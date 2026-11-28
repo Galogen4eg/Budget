@@ -291,3 +291,15 @@ details.terra-settings-group>summary{min-height:44px;}
    Neutral token fallback for clients without color-mix. Category names/amounts remain explicit. */
 .terra-category-color{background:var(--terra-soft);color:var(--terra-ink);color:color-mix(in srgb,var(--terra-category-tint,#858078) 35%,var(--terra-ink));}
 .terra-category-fill{background:var(--terra-ink);background:color-mix(in srgb,var(--terra-category-tint,#858078) 35%,var(--terra-ink));}
+
+
+/* Long monetary values: preserve complete numbers and readable typography.
+   When necessary the mobile amount owns its full row, independent of the privacy control. */
+.terra-overview-balance-header[data-wide-money="true"]{display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-rows:auto auto;align-items:center;gap:4px 8px;}
+.terra-overview-balance-header[data-wide-money="true"]>div:first-child{display:contents;}
+.terra-overview-balance-header[data-wide-money="true"] h2{grid-column:1;grid-row:1;}
+.terra-overview-balance-header[data-wide-money="true"]>button{grid-column:2;grid-row:1;}
+.terra-overview-balance-header[data-wide-money="true"] .terra-overview-main-amount{grid-column:1/-1;grid-row:2;margin:0;}
+.terra-overview-main-amount[data-wide-money="true"]{font-size:clamp(20px,5.4cqi,26px);line-height:1.25;overflow-wrap:normal;}
+.terra-overview-money-pair[data-wide-money="true"]{grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));}
+.terra-overview-money-pair[data-wide-money="true"] dd{overflow-wrap:normal;}

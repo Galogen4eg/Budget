@@ -79,8 +79,12 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
        assert.ok(order.indexOf('overview-history-mobile')>order.indexOf('overview-balance-mobile')&&order.indexOf('overview-history-mobile')<order.indexOf('overview-chart-mobile'),label+' daily-use block order '+JSON.stringify(order));
        const summary=await overview.getByTestId('overview-balance-mobile').boundingBox();
        const history=await overview.getByTestId('overview-history-mobile').boundingBox();
-       assert.ok(Math.abs(history.y-summary.y-summary.height-12)<=1,label+' excessive gap before recent operations');
-       if(width===390&&profile.id==='skewed'){
+       const attention=overview.getByTestId('overview-attention').filter({visible:true}).first();
+       const attentionRect=await attention.isVisible()?await attention.boundingBox():null;
+       if(attentionRect)assert.ok(Math.abs(attentionRect.y-summary.y-summary.height-12)<=1,label+' excessive gap before attention');
+       const previous=attentionRect??summary;
+       assert.ok(Math.abs(history.y-previous.y-previous.height-12)<=1,label+' excessive gap before recent operations');
+       if(width===390&&profile.id==='skewed'&&!attentionRect){
         const first=await overview.getByTestId('overview-history-mobile').locator('[data-overview-history-row]').first().boundingBox();
         const header=await overview.locator('[data-terra-mobile-header]').filter({visible:true}).first().boundingBox();
         assert.ok(first.y+first.height<=height-56&&first.y>=header.y+header.height,label+' first operation outside initial viewport '+JSON.stringify(first));

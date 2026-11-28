@@ -94,6 +94,22 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
      const chart=overview.getByTestId('overview-chart-'+suffix);
      await visible(chart.getByRole('button',{name:'Месяц',exact:true})).click();
      await chart.scrollIntoViewIfNeeded();
+     const controls=await chart.getByRole('group',{name:'Период динамики расходов'}).getByRole('button').evaluateAll(nodes=>nodes.map(el=>{const box=el.getBoundingClientRect(),css=getComputedStyle(el);return {w:box.width,h:box.height,pressed:el.getAttribute('aria-pressed'),background:css.backgroundColor}}));
+     assert.equal(controls.length,3,label+' scale controls');
+     for(const control of controls){assert.ok(control.w>=43.999&&control.h>=43.999&&control.h<=48,label+' incorrect scale target '+JSON.stringify(control));}
+     assert.ok(controls.filter(c=>c.pressed==='false').every(c=>c.background==='rgba(0, 0, 0, 0)'),label+' inactive controls compete with selected period');
+     if(profile.id==='empty'||profile.id==='income-only'){
+       assert.equal(await chart.locator('[data-overview-chart-metrics]').count(),0,label+' empty chart repeats zero metrics');
+       const plotHeight=(await chart.getByTestId('overview-chart-plot').boundingBox()).height;
+       assert.ok(plotHeight<=44,label+' empty chart wastes plot space '+plotHeight);
+     }
+     if(width<768){
+       const header=overview.locator('[data-terra-mobile-header]').filter({visible:true}).first();
+       const actions=await header.locator('.terra-mobile-actions>button').evaluateAll(nodes=>nodes.map(el=>{const box=el.getBoundingClientRect(),css=getComputedStyle(el);return {w:box.width,h:box.height,clip:css.backgroundClip,border:parseFloat(css.borderTopWidth)}}));
+       assert.ok(actions.length>=3,label+' missing mobile actions');
+       for(const action of actions){assert.ok(action.w>=43.999&&action.h>=43.999&&action.w<=44.001&&action.h<=44.001,label+' header target '+JSON.stringify(action));assert.equal(action.clip,'padding-box');assert.equal(action.border,4);}
+       assert.ok((await header.boundingBox()).height<=54,label+' header excessive height');
+     }
      await inspect(page,chart,label+'-month-chart');
      if(profile.id==='empty'||profile.id==='income-only')assert.equal(await chart.locator('.recharts-bar-rectangle path').count(),0,label+' chart must not invent expenses');
      if(profile.id==='kopeck')assert.ok(await chart.locator('.recharts-bar-rectangle path').count()>0,label+' one kopeck must have a graph');
@@ -102,6 +118,14 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
      await shop.scrollIntoViewIfNeeded();
      const expectedShop=Math.min(4,profile.shopping.length);
      await page.waitForFunction(({count})=>[...document.querySelectorAll('[data-testid="overview-shopping-card"]')].some(el=>el.getClientRects().length&&el.querySelectorAll('button[aria-label^="Отметить покупку"]').length===count),{count:expectedShop});
+     if(profile.id==='large-and-long'){
+       const controls=shop.getByRole('button',{name:/^Отметить покупку/});
+       for(const button of await controls.all()){
+        const box=await button.boundingBox();assert.ok(box.width>=43.999&&box.height>=43.999,label+' shopping touch target');
+       }
+       const rows=await controls.evaluateAll(nodes=>nodes.map(n=>{const p=n.parentElement;return {height:p.getBoundingClientRect().height,padding:parseFloat(getComputedStyle(p).paddingTop)+parseFloat(getComputedStyle(p).paddingBottom)}}));
+       assert.ok(rows.every(row=>row.padding<=8),label+' excess shopping row padding');
+     }
      await inspect(page,shop,label+'-shopping');
      const eventCard=overview.getByTestId('overview-events-'+suffix);
      if(profile.events.length){

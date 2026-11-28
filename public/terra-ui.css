@@ -335,3 +335,10 @@ details.terra-settings-group>summary{min-height:44px;}
 [data-testid="overview-scroll-container"] [data-testid="overview-shopping-card"] button[aria-label^="Отметить покупку"]{margin:0;}
 [data-testid="overview-scroll-container"] [data-testid="overview-shopping-card"] div:has(>button[aria-label^="Отметить покупку"]){padding-block:4px;}
 [data-testid="overview-scroll-container"] .terra-overview-chart-empty{min-height:32px;}
+
+/* Icon-only secondary actions use a smaller painted surface on both layouts. */
+[data-testid="overview-scroll-container"] :is([aria-label="Управление категориями"],[aria-label="Создать событие"],[aria-label="Показать суммы"],[aria-label="Скрыть суммы"],[aria-label="Спросить ИИ-помощника"]){
+ width:44px;min-width:44px;height:44px;min-height:44px;padding:0;
+ border:4px solid transparent;background-clip:padding-box;
+}
+[data-testid="overview-scroll-container"] [data-terra-grid="mobile"]{padding-top:8px;}

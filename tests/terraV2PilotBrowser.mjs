@@ -177,7 +177,7 @@ async function overviewGeometryPilot(page,settingsRef){
       const title=row.querySelector('[data-overview-'+kind+'-title]');
       const amount=row.querySelector('[data-overview-'+kind+'-amount]');
       const secondary=row.querySelector(kind==='history'?'[data-overview-history-meta]':'[data-overview-category-percent]');
-      return {row:rect(row),title:rect(title),amount:rect(amount),secondary:rect(secondary),overflow:row.scrollWidth-row.clientWidth,titleOverflow:title.scrollWidth-title.clientWidth,amountOverflow:amount.scrollWidth-amount.clientWidth};
+      return {row:rect(row),title:rect(title),amount:rect(amount),secondary:rect(secondary),inline:kind==='category'&&getComputedStyle(amount.parentElement).display==='grid',overflow:row.scrollWidth-row.clientWidth,titleOverflow:title.scrollWidth-title.clientWidth,amountOverflow:amount.scrollWidth-amount.clientWidth};
     }),kind);
     const first=boxes[0];
     for(const box of boxes){
@@ -187,7 +187,11 @@ async function overviewGeometryPilot(page,settingsRef){
      assert.ok(Math.abs((box.row.right-box.amount.right)-(first.row.right-first.amount.right))<=1,label+' '+kind+' amount right axis');
      assert.ok(Math.abs((box.title.left-box.row.left)-(first.title.left-first.row.left))<=1,label+' '+kind+' title left axis');
      if(kind==='history')assert.ok(Math.abs(box.secondary.left-box.title.left)<=1&&box.secondary.top>=box.title.bottom-1,label+' history author/date alignment');
-     else assert.ok(Math.abs(box.secondary.right-box.amount.right)<=1&&box.secondary.top>=box.amount.bottom-1,label+' category percentage alignment');
+     else if(box.inline){
+       assert.ok(box.amount.right<=box.secondary.left+1,label+' inline percentage overlaps amount');
+       assert.ok(Math.abs(box.secondary.bottom-box.amount.bottom)<=4,label+' inline percentage baseline');
+       assert.ok(Math.abs((box.row.right-box.secondary.right)-(first.row.right-first.secondary.right))<=1,label+' inline share right axis');
+     }else assert.ok(Math.abs(box.secondary.right-box.amount.right)<=1&&box.secondary.top>=box.amount.bottom-1,label+' category percentage alignment');
     }
     const card=overview.getByTestId((kind==='category'?'overview-categories':'overview-history')+(width<768?'-mobile':'-desktop'));
     await card.scrollIntoViewIfNeeded();

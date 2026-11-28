@@ -65,6 +65,15 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
      await assertMoney(page,'[data-tab-panel="overview"] [data-overview-month-money]',[profile.expected.incomeCents,profile.expected.expenseCents],profile.id+' overview');
      const label=profile.id+'-'+theme+'-'+width;
      await overview.getByTestId('overview-scroll-container').evaluate(el=>el.scrollTop=0);
+     await page.evaluate(async()=>{await document.fonts.ready;});
+     const amounts=await overview.locator('.terra-overview-main-amount,[data-overview-month-money] dd').filter({visible:true}).evaluateAll(nodes=>nodes.map(el=>{
+       const range=document.createRange();range.selectNodeContents(el);
+       return {text:el.textContent,lines:[...range.getClientRects()].filter(r=>r.width>0).map(r=>({top:r.top,bottom:r.bottom})),width:el.clientWidth,scrollWidth:el.scrollWidth};
+     }));
+     for(const amount of amounts){
+       assert.ok(amount.scrollWidth<=amount.width+2,label+' money overflow '+JSON.stringify(amount));
+       assert.ok(amount.lines.every(line=>Math.abs(line.top-amount.lines[0].top)<=1),label+' money wrapped '+JSON.stringify(amount));
+     }
      await inspect(page,visible(overview.locator('[data-terra-layout="'+suffix+'"]')),label+'-overview');
      const category=overview.getByTestId('overview-categories-'+suffix);
      await category.scrollIntoViewIfNeeded();

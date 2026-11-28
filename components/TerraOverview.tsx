@@ -1,4 +1,4 @@
-import { overviewCategoryShare, overviewChartGuide } from '../utils/overviewPresentation';
+import { overviewCategoryShare, overviewChartGuide, overviewMonthResult, overviewRemainingToday, overviewPeriodComparison, overviewAttention, overviewWidgetOrder, overviewHistoryGroups, type OverviewWidgetId } from '../utils/overviewPresentation';
 import React, { useState, useMemo, useCallback } from 'react';
 import { 
   AlertTriangle, TrendingUp, TrendingDown, ArrowDownRight, Lock, 
@@ -29,6 +29,7 @@ import { getIconById } from '../constants';
 import { fixPrepositions } from '../utils/typography';
 import { budgetDailyLimit, sumMoney, daysUntilNextSalary, formatBudgetMoney, cents, money } from '../utils/budgetFinancialMath';
 import { buildBudgetCategoryBreakdown } from '../utils/budgetCategoryBreakdown';
+import {buildCategoryBudgetRows} from '../utils/budgetPlanning';
 import {overviewLimitState} from '../utils/overviewLimitState';
 import { calculateFamilyBudgetProjection } from '../utils/familyBudgetProjection';
 import { toast } from 'sonner';
@@ -325,25 +326,9 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   const dailyUsagePercent=dailyLimitDisplay?.barWidth??0;
   const dailyUsageLabel=(dailyLimitDisplay?.percentage??0).toLocaleString("ru-RU",{maximumFractionDigits:1})+"%";
 
-  // Month-over-month trend comparison
-  const lastMonthComparison = useMemo(() => {
-    const prevMonthDate = new Date(activeMonth.getFullYear(), activeMonth.getMonth() - 1, 1);
-    const prevMonthExpenses = filteredTransactions.filter(t => {
-      const d = new Date(t.date);
-      return t.type === 'expense' && 
-             d.getMonth() === prevMonthDate.getMonth() && 
-             d.getFullYear() === prevMonthDate.getFullYear();
-    }).reduce((sum, t) => sum + t.amount, 0);
-
-    if (prevMonthExpenses <= 0) return { text: 'Нет данных', isPositive: null };
-    const diff = ((displayMonthSpent - prevMonthExpenses) / prevMonthExpenses) * 100;
-    const isPositive = diff <= 0; // Less spending is positive for savings
-    const sign = diff >= 0 ? '+' : '';
-    return {
-      text: `${sign}${diff.toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:1})}%`,
-      isPositive
-    };
-  }, [filteredTransactions, displayMonthSpent, activeMonth]);
+  const periodComparison=useMemo(()=>overviewPeriodComparison(filteredTransactions,activeMonth,realToday),[filteredTransactions,activeMonth,currentDay]);
+  const monthResult=overviewMonthResult(displayMonthIncome,displayMonthSpent);
+  const remainingToday=overviewRemainingToday(dailyLimit,spentToday,personalOpeningKnown);
 
   // A family budget target must not be reported as a personal spending target.
   const guideApplicable = budgetMode === 'family' || personalOnly;
@@ -559,10 +544,10 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
   // Recent Transactions (top 4)
   const recentTransactions = useMemo(() => {
-    return [...filteredTransactions]
+    return [...currentMonthTransactions]
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
       .slice(0, 4);
-  }, [filteredTransactions]);
+  }, [currentMonthTransactions]);
 
   // Color scheme based on merchant / category for history
   const getTransactionBadge = (tx: Transaction, idx: number) => {
@@ -657,11 +642,22 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">{!personalOnly&&budgetMode==='personal'?'Личные доходы':'Доходы за месяц'}</dt><dd className="terra-overview-summary-value text-base leading-snug font-semibold text-[var(--terra-primary-text)] [overflow-wrap:anywhere]">{settings.privacyMode?'••••••':formatAmount(displayMonthIncome)+' ₽'}</dd></div>
     <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">{!personalOnly&&budgetMode==='personal'?'Личные расходы':'Расходы за месяц'}</dt><dd className="terra-overview-summary-value text-base leading-snug font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere]">{settings.privacyMode?'••••••':formatAmount(displayMonthSpent)+' ₽'}</dd></div>
   </dl>;
+  const monthResultRow=<p data-testid="overview-month-result" className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-xs"><span className="text-[var(--terra-muted)]">Результат месяца</span><strong className={'tabular-nums text-sm '+(!settings.privacyMode&&monthResult<0?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]')}>{settings.privacyMode?'••••••':(monthResult>0?'+':'')+formatAmount(monthResult)+' ₽'}</strong></p>;
+  const attention=overviewAttention(detailedMandatoryExpenses.map(x=>({id:x.expense.id,name:x.expense.name,day:x.expense.day,amountNeeded:x.amountNeeded,isPaid:x.isPaid})),currentMonthTransactions,categories.map(c=>c.id),realToday,0);
+  const categoryOverages=guideApplicable?buildCategoryBudgetRows(currentMonthTransactions,categories,settings.categoryBudgets??{}).filter(x=>x.overLimit):[];
+  const attentionCard=isCurrentCalendarMonth&&!settings.privacyMode&&(attention.payments.length>0||attention.missingIds.length>0||categoryOverages.length>0)?<section data-testid="overview-attention" className={DASHBOARD_CARD+' terra-layout-surface space-y-1'}>
+    <h3 className="text-sm font-semibold text-[var(--terra-ink)]">Требует внимания</h3>
+    <div className="divide-y divide-[var(--terra-border)]">
+      {attention.payments.length>0&&<button type="button" onClick={()=>setIsReserveModalOpen(true)} className="min-h-[44px] w-full flex items-center gap-2 text-left py-1 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><AlertTriangle size={16} className="shrink-0 text-[var(--terra-offline-text)]" aria-hidden="true"/><span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">{attention.payments[0].name} · {attention.payments[0].days<0?'Просрочен':attention.payments[0].days===0?'Сегодня':attention.payments[0].days===1?'Завтра':'Через '+attention.payments[0].days+' дн.'}<span className="block text-xs text-[var(--terra-muted)]">К оплате {formatAmount(attention.payments[0].amountNeeded)} ₽{attention.payments.length>1?' · ещё '+(attention.payments.length-1):''}</span></span><ChevronRight size={14} className="shrink-0" aria-hidden="true"/></button>}
+      {categoryOverages.length>0&&<button type="button" onClick={()=>onNavigateTab('budget')} className="min-h-[44px] w-full flex items-center gap-2 text-left py-1 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><AlertTriangle size={16} className="shrink-0 text-[var(--terra-danger-text)]" aria-hidden="true"/><span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">Превышены лимиты категорий: {categoryOverages.length}</span><ChevronRight size={14} className="shrink-0" aria-hidden="true"/></button>}
+      {attention.missingIds.length>0&&<button type="button" aria-label="Проверить первую операцию без категории" onClick={()=>{const tx=currentMonthTransactions.find(t=>t.id===attention.missingIds[0]);if(tx)onEditTransaction(tx);}} className="min-h-[44px] w-full flex items-center gap-2 text-left py-1 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><Tag size={16} className="shrink-0 text-[var(--terra-muted)]" aria-hidden="true"/><span className="min-w-0 flex-1 text-sm">Без категории: {attention.missingIds.length}<span className="block text-xs text-[var(--terra-muted)]">Проверить операцию</span></span><ChevronRight size={14} className="shrink-0" aria-hidden="true"/></button>}
+    </div>
+  </section>:null;
   const dailySummary = (
     <div className="space-y-1.5 min-w-0" data-testid="overview-daily-summary">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">{!personalOnly&&budgetMode==='personal'?'Сегодня · семья':'Сегодня'}</h3>
-        {!settings.privacyMode&&personalOpeningKnown&&dailyLimit>0&&<span className={"text-xs tabular-nums font-semibold "+(isOverDailyLimit?"text-[var(--terra-danger-text)]":"text-[var(--terra-muted)]")}>{isOverDailyLimit?"Превышение: "+formatAmount(overLimitDelta)+" ₽":dailyUsageLabel+" использовано"}</span>}
+        {!settings.privacyMode&&personalOpeningKnown&&dailyLimit>0&&<span className={"text-xs tabular-nums font-semibold "+(isOverDailyLimit?"text-[var(--terra-danger-text)]":"text-[var(--terra-muted)]")}>{isOverDailyLimit?"Превышение: "+formatAmount(overLimitDelta)+" ₽":"Осталось "+formatAmount(remainingToday??0)+" ₽"}</span>}
       </div>
       <dl className="terra-daily-pair">
         <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Ориентир на день</dt><dd className="terra-overview-summary-value text-base leading-snug font-semibold tabular-nums [overflow-wrap:anywhere]">{personalOpeningKnown?formatAmount(dailyLimit)+' ₽':'—'}</dd></div>
@@ -676,11 +672,10 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     </div>
   );
 
-  const renderHistoryRows=(rows:Transaction[])=>rows.map((tx,idx)=>{
+  const renderHistoryRows=(rows:Transaction[])=>overviewHistoryGroups(rows).map(group=><div key={group.key} data-overview-history-group className="divide-y divide-[var(--terra-border)]"><h4 className="px-1 pt-1.5 pb-1 text-xs font-medium text-[var(--terra-muted)]">{group.key==="unknown"?"Дата не указана":new Date(group.key+"T12:00:00").toLocaleDateString("ru-RU",{day:"numeric",month:"long",year:"numeric"})}</h4>{group.rows.map((tx,idx)=>{
     const cat=categories.find(c=>c.id===tx.category);
-    const catLabel=cat?.label||'Операция';
+    const catLabel=cat?.label||'Без категории';
     const title=tx.note||tx.rawNote||catLabel;
-    const date=new Date(tx.date).toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
     const member=members.find(m=>m.id===tx.memberId)?.name||'Участник';
     const isExpense=tx.type==='expense';
     return <button type="button" key={tx.id||idx} onClick={()=>onEditTransaction(tx)} aria-label={`Редактировать операцию: ${title}`}
@@ -688,14 +683,13 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       <BrandIcon name={title} brandKey={getMerchantBrandKey(title)} category={cat} quiet size="sm" className="w-9 h-9 rounded-xl"/>
       <span className="min-w-0 flex flex-col gap-1">
         <span data-overview-history-title className="text-sm font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere] leading-snug">{title}</span>
-        <span data-overview-history-meta className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">{date}{!personalOnly&&budgetMode==='family'?' · '+member:''}</span>
+        <span data-overview-history-meta className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">{catLabel}{!personalOnly&&budgetMode==='family'?' · '+member:''}</span>
       </span>
       <span className="min-w-0 flex flex-col gap-1 text-right">
         <span data-overview-history-amount className={'text-sm font-semibold tabular-nums [overflow-wrap:anywhere] '+(isExpense?'text-[var(--terra-ink)]':'text-[var(--terra-primary-text)]')}>{settings.privacyMode?'•••':(isExpense?'-':'+')+formatAmount(tx.amount)+' ₽'}</span>
-        <span className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">{catLabel}</span>
       </span>
     </button>;
-  });
+  })}</div>);
   const inlineCategoryMoney = !settings.privacyMode && mobileCategories.slice(0,OVERVIEW_CATEGORY_PREVIEW_LIMIT).every(cat=>formatAmount(cat.amount).length<=12);
   const renderCategoryRows=()=>mobileCategories.slice(0,OVERVIEW_CATEGORY_PREVIEW_LIMIT).map((cat,idx)=><button type="button" key={cat.id||idx} onClick={()=>onDrillDown(cat.id||'all')}
     aria-label={`Аналитика категории: ${cat.name}`} data-overview-category-row data-inline-money={inlineCategoryMoney}
@@ -808,6 +802,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             </div>
             {balanceExplanation&&<p data-testid="overview-balance-explanation" className="text-xs text-[var(--terra-muted)]">{balanceExplanation}</p>}
             <div className="pt-1.5 border-t border-[var(--terra-border)]">{monthMoneyPair}</div>
+            {monthResultRow}
             {monthlySummary}
             {isCurrentCalendarMonth&&<div className="space-y-1 pt-1.5 border-t border-[var(--terra-border)]" data-testid="overview-daily-mobile">
             {dailySummary}
@@ -817,6 +812,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             </div>}
           </section>
 
+          {attentionCard}
           {/* 6. История операций Card */}
           <section data-testid="overview-history-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-overview-list-card space-y-2`}>
             <div data-overview-section-head className="terra-overview-section-head flex items-center justify-between gap-2">
@@ -852,7 +848,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               <OverviewExpenseChart
                 mobile scale={chartScale} setScale={setChartScale} points={dynamicsData.points}
                 subtitle={dynamicsData.subtitle} average={dynamicsData.avg} maximum={dynamicsData.max}
-                limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} complianceText={dynamicsData.complianceText}
+                limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} complianceText={dynamicsData.complianceText} comparison={periodComparison}
                 privacyMode={settings.privacyMode===true} formatAmount={formatAmount}
                 onPointSelect={point=>{if(chartScale==='month')handleMonthChange(new Date(point.dateObj));else setSelectedDayDetailDate(new Date(point.dateObj));}}
                 onOpenBudget={()=>onNavigateTab('budget')}
@@ -1049,8 +1045,8 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           <div className="terra-overview-summary-period terra-overview-summary-zone min-w-0 flex flex-col gap-2" data-overview-summary-zone="period">
             <h3 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">{!personalOnly&&budgetMode==='personal'?'Личные операции':'За месяц'}</h3>
             {monthMoneyPair}
+            {monthResultRow}
             {monthlySummary&&<div className="border-t border-[var(--terra-border)] pt-2">{monthlySummary}</div>}
-            {!settings.privacyMode&&lastMonthComparison.isPositive!==null&&<p className="flex flex-wrap items-center gap-1.5 text-xs text-[var(--terra-muted)]"><span className={'font-semibold tabular-nums '+(lastMonthComparison.isPositive?'text-[var(--terra-primary-text)]':'text-[var(--terra-danger-text)]')}>{lastMonthComparison.text}</span><span>к прошлому полному месяцу</span></p>}
           </div>
           {isCurrentCalendarMonth&&<div className="terra-overview-summary-side terra-overview-summary-zone min-w-0" data-overview-summary-zone="today" data-testid="overview-daily-reserve-desktop">
             <div data-testid="overview-daily-desktop">{dailySummary}</div>
@@ -1059,6 +1055,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         </section>
 
         {/* 2. Основная рабочая область (12 колонок: 8 слева + 4 справа, выровненных по нижнему краю) */}
+        {attentionCard}
         <div data-terra-grid="workspace" className="terra-layout-grid terra-overview-columns">
           {/* LEFT COLUMN: 8 columns */}
           <div data-terra-stack="main" className="terra-layout-stack min-w-0">

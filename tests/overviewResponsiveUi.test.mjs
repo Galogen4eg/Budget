@@ -18,11 +18,15 @@ test('mobile overview supports safe-area insets and long balance values', () => 
   assert.match(app, /data-terra-tabbar className="md:hidden shrink-0/);
   assert.match(css, /\.terra-shell \{padding-top:env\(safe-area-inset-top,0px\);\}/);
   assert.doesNotMatch(overview,/pb-\[calc\(6rem\+env/);
-  const balanceClass = overview.match(/data-testid="overview-balance-value-mobile"\s+className="([^"]+)"/)?.[1];
+  const balanceClass = overview.match(/data-testid="overview-balance-value-mobile"[^>]*?\s+className="([^"]+)"/)?.[1];
   assert.ok(balanceClass, 'mobile balance value must be present');
   const tokens = balanceClass.split(/\s+/);
   assert.ok(tokens.includes('tabular-nums'), 'mobile balance must use tabular figures');
-  assert.ok(tokens.includes('[overflow-wrap:anywhere]'), 'mobile balance must wrap long values');
+  assert.ok(tokens.includes('[overflow-wrap:anywhere]'), 'mobile balance retains an emergency fallback for ordinary values');
+  assert.match(overview,/data-testid="overview-balance-value-mobile"[^>]*data-wide-money=\{wideBalance\}/);
+  assert.match(css,/\.terra-overview-balance-header\[data-wide-money="true"\] \.terra-overview-main-amount\{grid-column:1\/-1/);
+  assert.match(css,/\.terra-overview-main-amount\[data-wide-money="true"\]\{[^}]*overflow-wrap:normal/);
+  assert.match(css,/\.terra-overview-money-pair\[data-wide-money="true"\]\{grid-template-columns:repeat\(auto-fit/);
 });
 test('mobile header and spending scale controls expose touch-size targets', () => {
   assert.match(overview, /addTitle="Добавить операцию"/);

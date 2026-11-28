@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+const visible=locator=>locator.filter({visible:true}).first();
+const ids=['recent_transactions','month_chart','category_analysis','shopping','week_events'];
+export async function runOverviewPersonalization(page,otherPage,{family,settingsRef,otherSettingsRef}){
+ if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099'||!family.id.startsWith('crud-'))throw new Error('Overview personalization requires isolated emulator');
+ const sharedRef=family.collection('config').doc('settings');
+ const [original,otherBefore,sharedBefore]=await Promise.all([settingsRef,otherSettingsRef,sharedRef].map(ref=>ref.get()));
+ const otherData=otherBefore.data(),sharedData=sharedBefore.data();
+ const overview=page.locator('[data-tab-panel="overview"]');
+ const nav=p=>visible(p.locator('nav').getByRole('button',{name:'Обзор',exact:true}));
+ const modal=page.getByRole('dialog',{name:'Настройки',exact:true});
+ const section=modal.getByTestId('overview-widget-settings');
+ const readOrder=()=>section.locator('[data-widget-id]').evaluateAll(nodes=>nodes.map(el=>el.dataset.widgetId));
+ const waitSaved=async(predicate,label)=>{
+  for(let i=0;i<80;i++){const data=(await settingsRef.get()).data();if(predicate(data?.widgets??[]))return;await new Promise(r=>setTimeout(r,250));}
+  throw new Error('Widget setting not persisted: '+label);
+ };
+ const open=async()=>{
+  await visible(overview.getByRole('button',{name:'Настройки и профиль',exact:true})).click();
+  await modal.waitFor({state:'visible'});
+  await visible(modal.getByRole('navigation',{name:'Разделы настроек'}).getByRole('button',{name:/^Меню и обзор/})).click();
+  await section.waitFor({state:'visible'});
+ };
+ const close=async()=>{await visible(modal.getByRole('button',{name:'Закрыть настройки',exact:true})).click();await modal.waitFor({state:'hidden'});};
+ const setVisible=async(id,value)=>{
+  const box=section.locator('[data-widget-id="'+id+'"]').getByRole('checkbox');
+  await box.setChecked(value);
+  await waitSaved(w=>w.some(x=>x.id===id&&x.isVisible===value),id);
+  await page.waitForFunction(()=>document.querySelector('[data-testid="overview-widget-settings"]')?.getAttribute('aria-busy')==='false');
+ };
+ try{
+  await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+  // Start with a known default order while retaining legacy widget fields.
+  const defaults=ids.map(id=>({id,isVisible:true,mobile:{colSpan:2,rowSpan:1},desktop:{colSpan:1,rowSpan:1}}));
+  await settingsRef.set({widgets:defaults,privacyMode:false},{merge:true});
+  await page.setViewportSize({width:390,height:844});await nav(page).click();
+  await open();assert.deepEqual(await readOrder(),ids);
+  await section.getByRole('button',{name:'Выше: Динамика расходов',exact:true}).click();
+  await waitSaved(w=>w.some(x=>x.id==='month_chart'&&x.overviewOrder===0),'move chart up');
+  await page.waitForFunction(()=>document.querySelector('[data-testid="overview-widget-settings"]')?.getAttribute('aria-busy')==='false');
+  assert.deepEqual(await readOrder(),['month_chart','recent_transactions','category_analysis','shopping','week_events']);
+  await page.screenshot({path:'artifacts/terra-v2-pilot/overview-widget-settings-mobile.png',animations:'disabled'});
+  await close();
+  const actualOrder=()=>overview.locator('[data-terra-grid="mobile"]>section').filter({visible:true}).evaluateAll(nodes=>nodes.map(el=>el.dataset.testid));
+  assert.ok((await actualOrder()).indexOf('overview-chart-mobile')<(await actualOrder()).indexOf('overview-history-mobile'));
+  await page.reload({waitUntil:'domcontentloaded'});await nav(page).waitFor({state:'visible',timeout:60000});await nav(page).click();
+  await overview.getByTestId('overview-chart-mobile').waitFor({state:'visible'});
+  assert.ok((await actualOrder()).indexOf('overview-chart-mobile')<(await actualOrder()).indexOf('overview-history-mobile'),'order lost after reload');
+  await open();await setVisible('month_chart',false);await setVisible('category_analysis',false);await close();
+  await page.setViewportSize({width:1440,height:900});
+  const workspace=overview.locator('[data-terra-grid="workspace"]').filter({visible:true});
+  await workspace.waitFor({state:'visible'});
+  assert.equal(await workspace.getAttribute('data-single-column'),'true');
+  assert.equal(await workspace.locator('[data-terra-stack="main"]').count(),0);
+  const stack=workspace.locator('[data-terra-stack="aside"]');
+  const [whole,side]=await Promise.all([workspace.boundingBox(),stack.boundingBox()]);
+  assert.ok(Math.abs(whole.width-side.width)<=1,'hidden column still reserves width');
+  await page.screenshot({path:'artifacts/terra-v2-pilot/overview-widget-single-column.png',animations:'disabled'});
+  await nav(otherPage).click();
+  await otherPage.locator('[data-tab-panel="overview"] [data-testid^="overview-chart-"]').filter({visible:true}).first().waitFor({state:'visible'});
+  assert.deepEqual((await otherSettingsRef.get()).data(),otherData,'other account settings changed');
+  assert.deepEqual((await sharedRef.get()).data(),sharedData,'shared settings changed');
+  console.log('PASS OVERVIEW PERSONALIZATION persisted order, hidden columns, full width and isolated account settings');
+ }finally{
+  if(original.exists)await settingsRef.set(original.data());else await settingsRef.delete();
+  await page.setViewportSize({width:1440,height:900});
+  await page.reload({waitUntil:'domcontentloaded'});
+  await nav(page).waitFor({state:'visible',timeout:60000});
+ }
+}

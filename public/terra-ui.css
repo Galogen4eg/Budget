@@ -281,3 +281,90 @@ details.terra-settings-group>summary{min-height:44px;}
 .terra-reserve-content{container-type:inline-size;}
 @container(min-width:400px){.terra-reserve-bill{grid-template-columns:44px minmax(0,1fr) minmax(85px,auto) auto;}.terra-reserve-bill-actions{grid-column:auto;}}
 .terra-overview-scope button[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--terra-primary-text);}
+
+
+/* Overview reacceptance: allow natural header width before wrapping, without shrinking touch targets. */
+.terra-layout-context .terra-overview-section-head:is(.terra-overview-category-header,.terra-overview-event-head){display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;}
+.terra-layout-context .terra-overview-section-head:is(.terra-overview-category-header,.terra-overview-event-head)>div:first-child{flex:1 1 auto;min-width:0;max-width:100%;}
+.terra-layout-context .terra-overview-section-head:is(.terra-overview-category-header,.terra-overview-event-head)>div:last-child{flex:0 0 auto;margin-left:auto;max-width:100%;flex-wrap:wrap;justify-content:flex-end;}
+/* Keep user colors in the data; mix only rendered non-brand foregrounds with the theme ink.
+   Neutral token fallback for clients without color-mix. Category names/amounts remain explicit. */
+.terra-category-color{background:var(--terra-soft);color:var(--terra-ink);color:color-mix(in srgb,var(--terra-category-tint,#858078) 35%,var(--terra-ink));}
+.terra-category-fill{background:var(--terra-ink);background:color-mix(in srgb,var(--terra-category-tint,#858078) 35%,var(--terra-ink));}
+
+
+/* Long monetary values: preserve complete numbers and readable typography.
+   When necessary the mobile amount owns its full row, independent of the privacy control. */
+.terra-overview-balance-header[data-wide-money="true"]{display:grid;grid-template-columns:minmax(0,1fr) 44px;grid-template-rows:auto auto;align-items:center;gap:4px 8px;}
+.terra-overview-balance-header[data-wide-money="true"]>div:first-child{display:contents;}
+.terra-overview-balance-header[data-wide-money="true"] h2{grid-column:1;grid-row:1;}
+.terra-overview-balance-header[data-wide-money="true"]>button{grid-column:2;grid-row:1;}
+.terra-overview-balance-header[data-wide-money="true"] .terra-overview-main-amount{grid-column:1/-1;grid-row:2;margin:0;}
+.terra-overview-main-amount[data-wide-money="true"]{font-size:clamp(20px,5.4cqi,26px);line-height:1.25;overflow-wrap:normal;}
+.terra-overview-money-pair[data-wide-money="true"]{grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));}
+.terra-overview-money-pair[data-wide-money="true"] dd{overflow-wrap:normal;}
+
+
+/* Overview density: a 44px hit target is not a mandatory 44px colored surface.
+   Scoped to this page so other sections and nested dialogs retain their contract. */
+[data-testid="overview-scroll-container"] [data-terra-mobile-header]{padding-block:4px;}
+[data-testid="overview-scroll-container"] [data-terra-mobile-header] .terra-mobile-actions>button{
+ border:4px solid transparent;background-clip:padding-box;padding:0;
+}
+[data-testid="overview-scroll-container"] [data-terra-mobile-header] .terra-mobile-actions>button:not([aria-label="Добавить операцию"]){
+ background-color:transparent;
+}
+[data-testid="overview-scroll-container"] [data-terra-mobile-header] .terra-mobile-actions>button:not([aria-label="Добавить операцию"]):hover{
+ background-color:var(--terra-soft);
+}
+[data-testid="overview-scroll-container"] .terra-overview-chart-card .terra-chart-rail{
+ gap:2px;padding-block:0;
+}
+[data-testid="overview-scroll-container"] .terra-overview-chart-card .terra-chart-rail>button{
+ border:4px solid transparent;background-clip:padding-box;padding-inline:10px;
+}
+[data-testid="overview-scroll-container"] .terra-overview-chart-card .terra-chart-rail>button[aria-pressed="false"]{
+ background-color:transparent;
+}
+[data-testid="overview-scroll-container"] .terra-overview-chart-card .terra-chart-rail>button[aria-pressed="false"]:hover{
+ background-color:var(--terra-soft);
+}
+[data-testid="overview-scroll-container"] .terra-overview-mobile-controls:not(:has(.terra-overview-month-open)) [data-testid="overview-month-selector"]:only-child>button{
+ width:auto;min-width:152px;max-width:100%;
+}
+[data-testid="overview-scroll-container"] [data-testid="overview-shopping-card"] button[aria-label^="Отметить покупку"]{margin:0;}
+[data-testid="overview-scroll-container"] [data-testid="overview-shopping-card"] div:has(>button[aria-label^="Отметить покупку"]){padding-block:4px;}
+[data-testid="overview-scroll-container"] .terra-overview-chart-empty{min-height:32px;}
+
+/* Icon-only secondary actions use a smaller painted surface on both layouts. */
+[data-testid="overview-scroll-container"] :is([aria-label="Управление категориями"],[aria-label="Создать событие"],[aria-label="Показать суммы"],[aria-label="Скрыть суммы"],[aria-label="Спросить ИИ-помощника"]){
+ width:44px;min-width:44px;height:44px;min-height:44px;padding:0;
+ border:4px solid transparent;background-clip:padding-box;
+}
+[data-testid="overview-scroll-container"] [data-terra-grid="mobile"]{padding-top:8px;}
+
+
+/* Compact information hierarchy. Keep the hero numeral and page heading,
+   but use the quieter end of the existing 16–18px section-heading scale. */
+[data-testid="overview-scroll-container"] .terra-overview-section-head h3{font-size:17px;font-weight:600;line-height:1.3;}
+[data-testid="overview-scroll-container"] [data-overview-category-row]{container-type:inline-size;}
+@container(min-width:460px){
+ [data-overview-category-row][data-inline-money="true"] .terra-overview-category-row{grid-template-columns:24px minmax(0,1fr) minmax(0,clamp(196px,42%,250px));}
+ [data-overview-category-row][data-inline-money="true"] .terra-overview-category-values{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:baseline;gap:8px;}
+ [data-overview-category-row][data-inline-money="true"] [data-overview-category-percent]{white-space:nowrap;}
+}
+[data-testid="overview-scroll-container"] .terra-overview-chart-disclosure>p{margin-bottom:4px;}
+
+
+/* Final Overview polish: hidden widgets must not leave an empty desktop column. */
+.terra-overview-columns[data-single-column="true"]>[data-terra-stack]{grid-column:1/-1;}
+.terra-overview-history-group>button+button{border-top:1px solid var(--terra-border);}
+.terra-overview-history-row{align-items:center;}
+.terra-overview-chart-footer:has(.terra-overview-chart-disclosure[open]){grid-template-columns:minmax(0,1fr);}
+.terra-overview-chart-disclosure[open]>summary{max-width:none;}
+.terra-overview-chart-disclosure[open]+.terra-overview-chart-budget{grid-column:1;grid-row:auto;z-index:auto;}
+.terra-overview-chart-disclosure>summary{list-style:none;}
+.terra-overview-chart-disclosure>summary::-webkit-details-marker{display:none;}
+.terra-overview-details-chevron{transition:transform 150ms ease-out;}
+.terra-overview-chart-disclosure[open] .terra-overview-details-chevron{transform:rotate(180deg);}
+@media(prefers-reduced-motion:reduce){.terra-overview-details-chevron{transition:none;}}

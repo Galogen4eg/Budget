@@ -173,7 +173,7 @@ export const ReserveDetailsModal: React.FC<ReserveDetailsModalProps> = ({
               <p className="text-xs text-[var(--terra-muted)]">Исключено из доступных средств при расчёте бюджета.</p>
             </div>
             <dl className="grid grid-cols-2 gap-3 border-t border-[var(--terra-border)] pt-3">
-              <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Автокопилка · {savingsRate.toLocaleString('ru-RU')}%</dt><dd className="text-base font-semibold tabular-nums [overflow-wrap:anywhere]">{formatMoney(savingsAmount)} {!privacyMode&&currency}</dd></div>
+              <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Автокопилка · {savingsRate.toLocaleString('ru-RU')}%</dt><dd className="text-base font-semibold tabular-nums [overflow-wrap:anywhere]">{formatMoney(savingsAmount)} {!privacyMode&&currency}</dd><dd className="text-xs text-[var(--terra-muted)]">Осталось отложить</dd></div>
               <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Обязательные платежи</dt><dd className="text-base font-semibold tabular-nums [overflow-wrap:anywhere]">{formatMoney(unpaidMandatoryTotal)} {!privacyMode&&currency}</dd></div>
               <div className="min-w-0 col-span-2 sm:col-span-1"><dt className="text-xs text-[var(--terra-muted)]">Ручной резерв</dt><dd className="min-w-0">{privacyMode?<span>••••</span>:<div className="flex items-center gap-2 mt-1">
                 <input type="text" inputMode="decimal" disabled={busy||!onUpdateManualSavings} value={manualInput} onChange={e=>setManualInput(e.target.value)}

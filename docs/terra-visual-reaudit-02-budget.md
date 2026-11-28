@@ -57,3 +57,10 @@ Based on six captured history/calendar screens of successful commit 2b1b028 (320
 
 ## Import narrow-footer follow-up
 3c62a1f: four gates green; navigation and 16/16 Budget geometry passed; additional authenticated scenarios 10/11. Failure only at 320px footer primary/cancel same-row assertion. Actual artifact 15283588334, screenshot budget-import-review-320-geometry.png: the two rigid flex controls wrap; the unrecognized banner repeats the count/status and consumes almost the entire list viewport. Candidate uses a two-column grid when there are exactly two footer actions, preserves partial import separately; removes duplicate decorative banner but keeps both bulk category actions and exact counts/warnings. Adds geometry diagnostics, 180px minimum list in this specific 320×568 one-item review scenario and target checks. Full app retest required. Prior screenshots show the main summary density pass successful. History/calendar candidate also included; production unchanged.
+
+
+## Savings reserve audit — 2026-11-29
+- Found a double reservation of the same funds: savings contributions are expenses in the ledger, while the monthly salary-based savings reserve was still charged in full.
+- Treat the rate as the monthly target: reserve only the unfulfilled portion after net savings transfers in that month. Recognize explicit goal links, reviewed external transfers and savings category IDs; do not infer completion from note text. Floor net credit at zero and remaining reserve at zero. Keep historical transfers, ledger, goals, manual reserve and persistence unchanged. Legacy fallback for absent manual reserve is intentionally retained pending evidence about old records.
+- Focused RED/GREEN: six Node tests executed in an isolated copy of the projection and relevant money helpers, with 4 failures before and 6/6 successes after. Full exact-commit CI, authenticated browser rendering and visual acceptance remain required.
+- The reserve details now label the savings component as the remaining amount to set aside. Update the stale iteration 71 source assertion to the explicit manual-mark contract; do not weaken the ledger or linked-debt checks.

@@ -354,3 +354,17 @@ details.terra-settings-group>summary{min-height:44px;}
  [data-overview-category-row][data-inline-money="true"] [data-overview-category-percent]{white-space:nowrap;}
 }
 [data-testid="overview-scroll-container"] .terra-overview-chart-disclosure>p{margin-bottom:4px;}
+
+
+/* Final Overview polish: hidden widgets must not leave an empty desktop column. */
+.terra-overview-columns[data-single-column="true"]>[data-terra-stack]{grid-column:1/-1;}
+.terra-overview-history-group>button+button{border-top:1px solid var(--terra-border);}
+.terra-overview-history-row{align-items:center;}
+.terra-overview-chart-footer:has(.terra-overview-chart-disclosure[open]){grid-template-columns:minmax(0,1fr);}
+.terra-overview-chart-disclosure[open]>summary{max-width:none;}
+.terra-overview-chart-disclosure[open]+.terra-overview-chart-budget{grid-column:1;grid-row:auto;z-index:auto;}
+.terra-overview-chart-disclosure>summary{list-style:none;}
+.terra-overview-chart-disclosure>summary::-webkit-details-marker{display:none;}
+.terra-overview-details-chevron{transition:transform 150ms ease-out;}
+.terra-overview-chart-disclosure[open] .terra-overview-details-chevron{transform:rotate(180deg);}
+@media(prefers-reduced-motion:reduce){.terra-overview-details-chevron{transition:none;}}

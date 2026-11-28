@@ -661,14 +661,13 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     <div className="space-y-1.5 min-w-0" data-testid="overview-daily-summary">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">{!personalOnly&&budgetMode==='personal'?'Сегодня · семья':'Сегодня'}</h3>
-        {!settings.privacyMode&&personalOpeningKnown&&dailyLimit>0&&isOverDailyLimit&&<span className="text-xs font-semibold text-[var(--terra-danger-text)]">Выше ориентира</span>}
+        {!settings.privacyMode&&personalOpeningKnown&&dailyLimit>0&&<span className={"text-xs tabular-nums font-semibold "+(isOverDailyLimit?"text-[var(--terra-danger-text)]":"text-[var(--terra-muted)]")}>{isOverDailyLimit?"Превышение: "+formatAmount(overLimitDelta)+" ₽":dailyUsageLabel+" использовано"}</span>}
       </div>
       <dl className="terra-daily-pair">
         <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Ориентир на день</dt><dd className="terra-overview-summary-value text-base leading-snug font-semibold tabular-nums [overflow-wrap:anywhere]">{personalOpeningKnown?formatAmount(dailyLimit)+' ₽':'—'}</dd></div>
         <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Потрачено</dt><dd className={`terra-overview-summary-value text-base leading-snug font-semibold tabular-nums [overflow-wrap:anywhere] ${!settings.privacyMode&&isOverDailyLimit?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]'}`}>{formatAmount(spentToday)} ₽</dd></div>
       </dl>
       {!settings.privacyMode&&personalOpeningKnown&&dailyLimit>0&&<div className="space-y-1.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs"><span className={isOverDailyLimit?'text-[var(--terra-danger-text)]':'text-[var(--terra-muted)]'}>{isOverDailyLimit?'Превышение: '+formatAmount(overLimitDelta)+' ₽':'Использовано'}</span><span className="tabular-nums font-semibold">{dailyUsageLabel}</span></div>
         <div role="progressbar" aria-label="Использование дневного ориентира" aria-valuemin={0} aria-valuemax={100} aria-valuenow={dailyUsagePercent} aria-valuetext={dailyUsageLabel+" использовано"} className="h-2 bg-[var(--terra-soft)] rounded-full overflow-hidden">
           <div className={`h-full rounded-full terra-progress ${isOverDailyLimit?'bg-[var(--terra-danger-text)]':'bg-[var(--terra-primary-solid)]'}`} style={{width:dailyUsagePercent+'%'}}/>
         </div>
@@ -791,7 +790,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         {/* Mobile Dashboard Cards Stream */}
         <div data-terra-grid="mobile" className="terra-layout-grid terra-layout-inset pt-3 pb-2">
           {/* 1. Hero Balance Card */}
-          <section data-testid="overview-balance-mobile" className={`${DASHBOARD_CARD} terra-layout-surface terra-overview-balance-card space-y-2`}>
+          <section data-testid="overview-balance-mobile" className={`${DASHBOARD_CARD} terra-layout-surface terra-overview-balance-card space-y-1.5`}>
             <div data-wide-money={wideBalance} className="terra-overview-balance-header flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">
@@ -807,26 +806,14 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               </button>
             </div>
             {balanceExplanation&&<p data-testid="overview-balance-explanation" className="text-xs text-[var(--terra-muted)]">{balanceExplanation}</p>}
-            <div className="pt-2 border-t border-[var(--terra-border)]">{monthMoneyPair}</div>
+            <div className="pt-1.5 border-t border-[var(--terra-border)]">{monthMoneyPair}</div>
             {monthlySummary}
-            {isCurrentCalendarMonth&&<div className="space-y-1.5 pt-2 border-t border-[var(--terra-border)]" data-testid="overview-daily-mobile">
+            {isCurrentCalendarMonth&&<div className="space-y-1 pt-1.5 border-t border-[var(--terra-border)]" data-testid="overview-daily-mobile">
             {dailySummary}
             <button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности личного резерва':'Открыть подробности семейного резерва'} className="terra-overview-reserve-link min-h-[44px] w-full flex flex-wrap items-center justify-between gap-2 text-left border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
               <span className="text-sm text-[var(--terra-muted)]">{personalOnly?'Личный резерв':'Семейный резерв'}</span><span className="flex items-center gap-1 text-sm font-semibold tabular-nums text-[var(--terra-ink)]">{formatAmount(reservedAmount)} ₽<ChevronRight size={16} aria-hidden="true"/></span>
             </button>
             </div>}
-          </section>
-
-          {/* 2. Динамика расходов Card */}
-          <section data-testid="overview-chart-mobile" className={`${DASHBOARD_CARD} terra-layout-surface terra-overview-chart-card space-y-2`}>
-              <OverviewExpenseChart
-                mobile scale={chartScale} setScale={setChartScale} points={dynamicsData.points}
-                subtitle={dynamicsData.subtitle} average={dynamicsData.avg} maximum={dynamicsData.max}
-                limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} complianceText={dynamicsData.complianceText}
-                privacyMode={settings.privacyMode===true} formatAmount={formatAmount}
-                onPointSelect={point=>{if(chartScale==='month')handleMonthChange(new Date(point.dateObj));else setSelectedDayDetailDate(new Date(point.dateObj));}}
-                onOpenBudget={()=>onNavigateTab('budget')}
-              />
           </section>
 
           {/* 6. История операций Card */}
@@ -859,6 +846,18 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               {renderHistoryRows(recentMobileTransactions)}
             </div>
           </section>
+          {/* 2. Динамика расходов Card */}
+          <section data-testid="overview-chart-mobile" className={`${DASHBOARD_CARD} terra-layout-surface terra-overview-chart-card space-y-2`}>
+              <OverviewExpenseChart
+                mobile scale={chartScale} setScale={setChartScale} points={dynamicsData.points}
+                subtitle={dynamicsData.subtitle} average={dynamicsData.avg} maximum={dynamicsData.max}
+                limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} complianceText={dynamicsData.complianceText}
+                privacyMode={settings.privacyMode===true} formatAmount={formatAmount}
+                onPointSelect={point=>{if(chartScale==='month')handleMonthChange(new Date(point.dateObj));else setSelectedDayDetailDate(new Date(point.dateObj));}}
+                onOpenBudget={()=>onNavigateTab('budget')}
+              />
+          </section>
+
           {/* 3. Категории расходов Card */}
           <section data-testid="overview-categories-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-overview-list-card space-y-2`}>
             <div data-overview-section-head className="terra-overview-section-head terra-overview-category-header flex flex-wrap items-center justify-between gap-2">

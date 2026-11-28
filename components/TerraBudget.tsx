@@ -431,7 +431,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   </section>;
 
   const renderTodayMetrics=(embedded:boolean)=><>{isCurrentMonthView && (
-        <div data-testid="budget-today-metrics" className={embedded?'flex min-w-0 flex-col gap-2 pt-2 border-t border-[var(--terra-border)]':SURFACE_CARD+' terra-layout-surface flex min-w-0 flex-col justify-start gap-2'}>
+        <div data-testid="budget-today-metrics" className={embedded?'terra-budget-today-compact flex min-w-0 flex-col gap-1 pt-1.5 border-t border-[var(--terra-border)]':SURFACE_CARD+' terra-layout-surface flex min-w-0 flex-col justify-start gap-2'}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-semibold text-graphite-muted dark:text-gray-400">
               {personalOnly?'Личные траты':'Траты семьи'} сегодня ({currentDayNum} {currentMonth.toLocaleDateString('ru-RU', { month: 'short' })})
@@ -471,7 +471,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           </div>
         </div>
         )}</>;
-  const renderMonthTotals=(embedded:boolean)=>(<div data-testid="budget-month-totals" className={embedded?'flex min-w-0 flex-col gap-2 pt-2 border-t border-[var(--terra-border)]':SURFACE_CARD+' terra-layout-surface flex min-w-0 flex-col justify-start gap-2'}>
+  const renderMonthTotals=(embedded:boolean)=>(<div data-testid="budget-month-totals" className={embedded?'flex min-w-0 flex-col gap-1 pt-1.5 border-t border-[var(--terra-border)]':SURFACE_CARD+' terra-layout-surface flex min-w-0 flex-col justify-start gap-2'}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-semibold text-graphite-muted dark:text-gray-400">
               {isCurrentMonthView?'Итоги месяца':'Итоги выбранного месяца'}
@@ -511,7 +511,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           onOpenSettings={onOpenSettings}
           onOpenNotifications={onOpenNotifications}
         />
-        <div className="terra-layout-inset pt-3 space-y-2" data-testid="budget-month-selector">
+        <div className="terra-layout-inset pt-2 space-y-2" data-testid="budget-month-selector">
               <button 
                 type="button"
                 onClick={() => setIsMonthPickerOpen(!isMonthPickerOpen)}
@@ -563,26 +563,26 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             </div>
 
         {/* Mobile Page Content */}
-        <div data-terra-grid="mobile" className="terra-layout-grid terra-layout-inset w-full pb-4 pt-3 max-w-3xl mx-auto">
+        <div data-terra-grid="mobile" className="terra-layout-grid terra-layout-inset w-full pb-4 pt-2 max-w-3xl mx-auto">
           {/* KPI & Family Overview Card */}
-          <section data-testid="budget-metrics-mobile" className={`${SURFACE_CARD} terra-layout-surface flex flex-col gap-2`}>
+          <section data-testid="budget-metrics-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-budget-summary-compact flex flex-col gap-1.5`}>
             {/* Top Row: Daily Safe Limit & Pace Badge */}
             {isCurrentMonthView&&<div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="flex flex-col min-w-0">
-                <span className="text-xs font-semibold text-[var(--terra-muted)] dark:text-gray-400">{isCurrentMonthView ? (personalOnly?'Личный ориентир в день':'Семейный ориентир в день') : 'История бюджета'}</span>
-                <div className="flex flex-wrap items-baseline gap-1.5 mt-0.5">
-                  <span data-testid="family-daily-limit-mobile" className="text-2xl font-headline font-bold text-[var(--terra-ink)] dark:text-white tabular-nums [overflow-wrap:anywhere] min-w-0">
+              <div className="terra-budget-daily-compact flex flex-col min-w-0 w-full">
+                <span className="text-xs font-semibold text-[var(--terra-muted)] dark:text-gray-400 terra-budget-daily-label">{isCurrentMonthView ? (personalOnly?'Личный ориентир в день':'Семейный ориентир в день') : 'История бюджета'}</span>
+                <div className="terra-budget-daily-value flex flex-wrap items-baseline gap-1.5">
+                  <span data-testid="family-daily-limit-mobile" className="text-xl font-headline font-semibold text-[var(--terra-ink)] dark:text-white tabular-nums [overflow-wrap:anywhere] min-w-0">
                     {!isCurrentMonthView||!personalOpeningKnown?'—':settings.privacyMode ? '•••' : `${formatBudgetMoney(safeDailyLimit)} ₽`}
                   </span>
-                  <span className="text-xs text-[var(--terra-muted)] dark:text-gray-400 font-medium">/ день</span>
+                  
                 </div>
-                {isCurrentMonthView&&personalOpeningKnown&&<span className="text-xs text-[var(--terra-muted)] mt-0.5">
+                {isCurrentMonthView&&personalOpeningKnown&&<span className="terra-budget-daily-available text-xs text-[var(--terra-muted)]">
                   {personalOnly?'Доступно лично до зарплаты':'Доступно семье до зарплаты'} ({remainingDays} дн.): <strong className="text-[var(--terra-ink)] font-semibold">{settings.privacyMode ? '•••' : `${formatBudgetMoney(availableBalance)} ₽`}</strong>
                 </span>}
               </div>
-              {(!isCurrentMonthView || !personalOpeningKnown || safeDailyLimit <= 0) && (
+              {!personalOpeningKnown && (
                 <span className="text-xs text-[var(--terra-muted)] dark:text-gray-400">
-                  {!isCurrentMonthView ? 'Архив' : !personalOpeningKnown ? 'Укажите остаток' : 'Нет остатка'}
+                  Укажите остаток
                 </span>
               )}
             </div>}
@@ -992,8 +992,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       {/* ========================================================= */}
       <div data-terra-layout="desktop" className="terra-layout-context terra-layout-inset terra-budget-layout hidden md:flex flex-col min-w-0 min-h-0 flex-1 overflow-y-auto no-scrollbar w-full max-w-[1600px] mx-auto text-[var(--terra-ink)]">
         {/* 1. TOP HEADER: Title, Month, Family Filters, Actions */}
-        <header className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-surface-border/70 dark:border-white/10">
-        <div className="flex flex-wrap items-center gap-3 md:gap-4">
+        <header data-testid="budget-desktop-toolbar" className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-surface-border/70 dark:border-white/10">
+        <div className="flex flex-wrap items-center gap-3 md:gap-4 min-w-0 flex-1">
           <h1 className="text-2xl lg:text-3xl font-headline font-bold text-graphite dark:text-white tracking-tight">
             Бюджет
           </h1>
@@ -1072,7 +1072,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         </div>
 
         {/* Action Buttons */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
           <button 
             onClick={()=>openCategory('all')}
             className="inline-flex min-h-[44px] items-center gap-1.5 px-3 py-2 text-sm font-semibold text-graphite dark:text-white bg-white dark:bg-[var(--terra-surface)] hover:bg-[#F3EFE7] dark:hover:bg-[var(--terra-soft)] border border-surface-border dark:border-white/10 rounded-xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
@@ -1080,7 +1080,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             title="Открыть список всех операций за выбранный месяц"
           >
             <List size={15} className="text-[var(--terra-primary)]" />
-            <span>Все операции ({monthTransactions.length})</span>
+            <span className="whitespace-nowrap">Все операции ({monthTransactions.length})</span>
           </button>
 
           {onImportClick && (

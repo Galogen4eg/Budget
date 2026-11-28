@@ -926,31 +926,32 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         </div>
 
         {/* ФУТЕР С ДЕЙСТВИЯМИ */}
-        <footer data-testid="import-footer" className="px-3 sm:px-4 py-2 bg-[var(--terra-surface)] border-t border-[var(--terra-border)] flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <footer data-testid="import-footer" className="px-3 sm:px-4 py-2 bg-[var(--terra-surface)] border-t border-[var(--terra-border)] flex flex-wrap items-center justify-between gap-x-2 gap-y-1 shrink-0 min-w-0">
           {importError&&<p role="alert" className="w-full text-sm text-[var(--terra-danger-text)]">{importError}</p>}
           
           {/* Индикатор статуса */}
-          <div className="flex items-center text-xs text-stone-600 dark:text-gray-300">
+          <div className="flex items-center min-w-0 text-xs text-stone-600 dark:text-gray-300">
             <div>
               Категория назначена: <span className="font-semibold tabular-nums text-[var(--terra-ink)]">{items.length - unassignedCount} из {items.length}</span> операций
               {savingsChoiceCount>0&&<p role="status" className="text-[var(--terra-offline-text)]">Выберите назначение для переводов: {savingsChoiceCount}.</p>}
               {unassignedCount > 0 && (
                 <span className="text-[var(--terra-offline-text)] font-semibold ml-1">
-                  ({unassignedCount} требуют назначения категории)
+                  · Без категории: {unassignedCount}
                 </span>
               )}
             </div>
           </div>
 
+          {unassignedCount>0&&<p role="status" className="w-full min-w-0 text-xs text-[var(--terra-offline-text)] [overflow-wrap:anywhere]">Полный импорт недоступен без категорий. {reviewMode?"Остальные останутся в очереди разбора.":"Повторите загрузку XLSX для остальных."}</p>}
           {/* Кнопки футера */}
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+          <div className="terra-import-footer-actions flex flex-wrap items-center gap-1.5 w-full sm:w-auto min-w-0 justify-end">
             
             {/* Кнопка "Отмена" */}
             <button 
               type="button"
               onClick={requestClose}
               disabled={isConfirmingImport}
-              className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_IDLE}
+              className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_IDLE+" terra-import-cancel"}
             >
               Отмена
             </button>
@@ -966,19 +967,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 {isConfirmingImport ? 'Сохранение…' : `Импортировать распознанные (${items.length - unassignedCount})`}
               </button>
             )}
-            {unassignedCount > 0 && (
-              <p className="text-xs text-amber-800 dark:text-amber-300 w-full sm:basis-full" role="status">
-                Полный импорт недоступен, пока есть операции без подходящей категории.
-                {reviewMode?'Остальные операции останутся в очереди разбора.':'Остальные можно разобрать после повторной загрузки XLSX.'}
-              </p>
-            )}
-
             {/* Кнопка "Подтвердить импорт" */}
             <button 
               type="button"
               onClick={() => void handleConfirm()}
               disabled={isConfirmingImport || items.length === 0 || unassignedCount > 0 || savingsChoiceCount>0}
-              className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_PRIMARY+" terra-press"}
+              className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_PRIMARY+" terra-press terra-import-submit"}
             >
               <Check size={16} strokeWidth={3} />
               <span>{isConfirmingImport ? 'Сохранение…' : `Импортировать все (${items.length})`}</span>

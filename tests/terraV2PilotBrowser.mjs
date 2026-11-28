@@ -117,6 +117,19 @@ async function budgetGeometryPilot(page,settingsRef){
     const box=await row.boundingBox();if(box)assert.ok(box.height>=48,label+' short history row');
    }
    await layout.evaluate(el=>el.scrollTop=0);
+   if(mobile){
+    const summary=await layout.getByTestId('budget-metrics-mobile').boundingBox();
+    assert.ok(summary.height<=380,label+' mobile summary too tall '+summary.height);
+    const actions=await layout.locator('.terra-mobile-actions>button').evaluateAll(nodes=>nodes.map(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,clip:getComputedStyle(el).backgroundClip})));
+    for(const action of actions){assert.ok(meetsTouchTarget(action),label+' mobile action too small');assert.equal(action.clip,'padding-box');}
+    if(width===390){const first=await history.locator('[data-history-row]').first().boundingBox();const tab=await page.locator('[data-terra-tabbar]').boundingBox();assert.ok(first&&tab&&first.y<tab.y,label+' first operation starts below fold '+JSON.stringify(first));}
+   }else{
+    const toolbar=layout.getByTestId('budget-desktop-toolbar');
+    const allOps=toolbar.getByRole('button',{name:/^Все операции/});
+    const lines=await allOps.locator('span').evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);return [...r.getClientRects()].filter(x=>x.width>0).map(x=>x.top);});
+    assert.ok(lines.every(y=>Math.abs(y-lines[0])<=1),label+' all operations label wraps');
+    await noOverflow(toolbar,label+' desktop toolbar');
+   }
    await capture(page,'budget-reaudit-main-'+theme+'-'+width);
    await history.scrollIntoViewIfNeeded();
    await capture(page,'budget-reaudit-history-'+theme+'-'+width);

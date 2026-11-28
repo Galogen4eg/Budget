@@ -303,3 +303,35 @@ details.terra-settings-group>summary{min-height:44px;}
 .terra-overview-main-amount[data-wide-money="true"]{font-size:clamp(20px,5.4cqi,26px);line-height:1.25;overflow-wrap:normal;}
 .terra-overview-money-pair[data-wide-money="true"]{grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));}
 .terra-overview-money-pair[data-wide-money="true"] dd{overflow-wrap:normal;}
+
+
+/* Overview density: a 44px hit target is not a mandatory 44px colored surface.
+   Scoped to this page so other sections and nested dialogs retain their contract. */
+[data-testid="overview-scroll-container"] [data-terra-mobile-header]{padding-block:4px;}
+[data-testid="overview-scroll-container"] [data-terra-mobile-header] .terra-mobile-actions>button{
+ border:4px solid transparent;background-clip:padding-box;padding:0;
+}
+[data-testid="overview-scroll-container"] [data-terra-mobile-header] .terra-mobile-actions>button:not([aria-label="Добавить операцию"]){
+ background-color:transparent;
+}
+[data-testid="overview-scroll-container"] [data-terra-mobile-header] .terra-mobile-actions>button:not([aria-label="Добавить операцию"]):hover{
+ background-color:var(--terra-soft);
+}
+[data-testid="overview-scroll-container"] .terra-overview-chart-card .terra-chart-rail{
+ gap:2px;padding-block:0;
+}
+[data-testid="overview-scroll-container"] .terra-overview-chart-card .terra-chart-rail>button{
+ border:4px solid transparent;background-clip:padding-box;padding-inline:10px;
+}
+[data-testid="overview-scroll-container"] .terra-overview-chart-card .terra-chart-rail>button[aria-pressed="false"]{
+ background-color:transparent;
+}
+[data-testid="overview-scroll-container"] .terra-overview-chart-card .terra-chart-rail>button[aria-pressed="false"]:hover{
+ background-color:var(--terra-soft);
+}
+[data-testid="overview-scroll-container"] .terra-overview-mobile-controls:not(:has(.terra-overview-month-open)) [data-testid="overview-month-selector"]:only-child>button{
+ width:auto;min-width:152px;max-width:100%;
+}
+[data-testid="overview-scroll-container"] [data-testid="overview-shopping-card"] button[aria-label^="Отметить покупку"]{margin:0;}
+[data-testid="overview-scroll-container"] [data-testid="overview-shopping-card"] div:has(>button[aria-label^="Отметить покупку"]){padding-block:4px;}
+[data-testid="overview-scroll-container"] .terra-overview-chart-empty{min-height:32px;}

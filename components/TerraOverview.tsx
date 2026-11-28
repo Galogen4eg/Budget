@@ -849,7 +849,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
             <div className="divide-y divide-[var(--terra-border)]">
               {recentMobileTransactions.length === 0 && (
-                <div className="py-4 text-center space-y-2">
+                <div className="py-1 space-y-1">
                   <p className="text-sm text-graphite-muted dark:text-gray-400">Операций пока нет.</p>
                   <button type="button" onClick={onOpenAddModal} className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)] hover:underline">
                     Добавить первую операцию
@@ -896,7 +896,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
             <div className="divide-y divide-[var(--terra-border)]">
               {mobileCategories.length === 0 && (
-                <p className="text-sm text-graphite-muted dark:text-gray-400 py-3">
+                <p className="text-sm text-[var(--terra-muted)] py-1">
                   За выбранный период пока нет расходов по категориям.
                 </p>
               )}
@@ -1088,7 +1088,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               </div>
 
               <div className="terra-overview-category-grid divide-y divide-[var(--terra-border)]">
-                {mobileCategories.length===0&&<p className="py-4 text-sm text-[var(--terra-muted)]">За выбранный период пока нет расходов по категориям.</p>}
+                {mobileCategories.length===0&&<p className="py-1 text-sm text-[var(--terra-muted)]">За выбранный период пока нет расходов по категориям.</p>}
                 {renderCategoryRows()}
               </div>
               {categoryBreakdown.items.length>OVERVIEW_CATEGORY_PREVIEW_LIMIT&&<div className="flex items-center justify-between flex-wrap gap-1 border-t border-[var(--terra-border)] pt-1">
@@ -1120,7 +1120,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
               <div className="divide-y divide-[var(--terra-border)] flex flex-col justify-start">
                 {recentTransactions.length === 0 ? (
-                  <div className="py-6 text-center text-xs text-graphite-muted dark:text-gray-400">
+                  <div className="py-1 text-sm text-[var(--terra-muted)]">
                     Нет операций за выбранный период
                   </div>
                 ) : (

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {buildBudgetCategoryBreakdown} from '../utils/budgetCategoryBreakdown.ts';
+import {overviewChartGuide} from '../utils/overviewPresentation.ts';
 
 const source=readFileSync(new URL('../components/TerraOverview.tsx',import.meta.url),'utf8');
 const categories=[
@@ -31,8 +32,17 @@ test('iteration 72: overview uses same category allocation as Budget',()=>{
 });
 
 test('iteration 72: personal chart does not pretend family daily/monthly limit is personal',()=>{
- assert.ok(source.includes("const chartDailyLimit = budgetMode === 'family' || personalOnly ? dailyLimit : 0"));
- assert.ok(source.includes("const monthlyLimit = budgetMode === 'family' || personalOnly ?"));
+ assert.match(source,/const guideApplicable = budgetMode === 'family' \|\| personalOnly;/);
+ assert.match(source,/const chartDailyLimit = overviewChartGuide\('day', settings\.targetMonthlyBudget, dailyLimit, guideApplicable\)\.value;/);
+ assert.match(source,/const totalMonthlyLimit = overviewChartGuide\('month', settings\.targetMonthlyBudget, dailyLimit, guideApplicable\)\.value;/);
+ assert.match(source,/const monthlyLimit = totalMonthlyLimit;/);
+ // Test the actual shared guide, not the removed inline expression.
+ for(const scale of ['day','week','month']){
+  assert.equal(overviewChartGuide(scale,10000,100,true).value,scale==='month'?10000:100);
+  assert.equal(overviewChartGuide(scale,10000,100,false).value,0);
+  assert.equal(overviewChartGuide(scale,0,100,true).value,scale==='month'?0:100);
+ }
+ assert.equal(overviewChartGuide('month',undefined,100,true).value,0);
  assert.ok(source.includes("budgetMode === 'personal' && !personalOnly ? 'Семейный лимит не применяется к личному графику'"));
  assert.ok(source.includes("budgetMode === 'personal' && !personalOnly ? 'Семейный план не применяется к личному графику'"));
  assert.ok(source.includes('limit: chartDailyLimit'));

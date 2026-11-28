@@ -97,7 +97,9 @@ test('overview transaction history uses compact rows and preserves edit actions'
   assert.doesNotMatch(section,/СЕГОДНЯ|whitespace-nowrap/);
  }
  const row=overview.split('const renderHistoryRows=')[1].split('const renderCategoryRows=')[0];
- assert.match(row,/min-h-\[56px\]/);
+ assert.match(row,/min-h-\[48px\]/);
+ assert.match(row,/overviewHistoryGroups\(rows\)/);
+ assert.match(read('public/terra-ui.css'),/\.terra-overview-history-group>button\+button\{border-top:/);
  assert.match(row,/<button type="button"/);
  assert.match(row,/onEditTransaction\(tx\)/);
  assert.match(row,/formatAmount\(tx.amount\)/);

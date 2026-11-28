@@ -241,7 +241,7 @@ async function reset(p){
  await btn(p.locator('nav'),'Бюджет').waitFor({state:'visible',timeout:45000});
 }
 async function scenario(name,fn){
- try{phase='reset';await reset(a);await reset(b);await fn();console.log('PASS FULL '+name);}
+ try{phase='reset';await a.setViewportSize({width:390,height:844});await b.setViewportSize({width:1440,height:900});await reset(a);await reset(b);await fn();console.log('PASS FULL '+name);}
  catch(error){failures.push({name,phase});console.error('FAIL FULL '+name+' at '+phase+': '+String(error?.message??error).slice(0,800));}
 }
 const eventDialog=p=>p.getByRole('dialog').filter({has:p.locator('#event-title-input')});
@@ -327,13 +327,18 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  phase='review geometry and keyboard controls';
  const originalViewport=a.viewportSize();
  await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+ try{
  for(const [width,height] of [[320,568],[390,844],[1440,900]]){
   await a.setViewportSize({width,height});
   const header=dialog.getByTestId('import-header'),list=dialog.getByTestId('import-scroll'),footer=dialog.getByTestId('import-footer');
+  // Capture before the assertion, including the failing desktop state.
+  await dialog.screenshot({path:'artifacts/terra-v2-pilot/budget-import-review-'+width+'-geometry.png',animations:'disabled'});
   for(const area of [header,list,footer]){
-   const geometry=await area.evaluate(el=>({width:el.clientWidth,scrollWidth:el.scrollWidth,height:el.clientHeight}));
-   assert.ok(geometry.scrollWidth<=geometry.width+2,'Import '+width+' horizontal overflow');
+   const geometry=await area.evaluate(el=>({id:el.dataset.testid,width:el.clientWidth,scrollWidth:el.scrollWidth,height:el.clientHeight,overflowing:[...el.querySelectorAll('*')].filter(n=>n.getClientRects().length&&n.getBoundingClientRect().right>el.getBoundingClientRect().right+2&&!n.closest('[aria-label="Фильтр операций выписки"]')).slice(0,8).map(n=>({tag:n.tagName,label:n.getAttribute('aria-label'),width:n.getBoundingClientRect().width,right:n.getBoundingClientRect().right}))}));
+   assert.ok(geometry.scrollWidth<=geometry.width+2,'Import '+width+' horizontal overflow '+JSON.stringify(geometry));
   }
+  const searchBox=await header.getByRole('searchbox',{name:'Поиск по выписке'}).boundingBox();
+  assert.ok(searchBox.width>=Math.min(192,width-32)&&searchBox.height>=43.999,'Import '+width+' search collapsed '+JSON.stringify(searchBox));
   assert.ok((await list.boundingBox()).height>=100,'Import '+width+' list squeezed by chrome');
   const axes=await Promise.all([header,list,footer].map(area=>area.evaluate(el=>{const r=el.getBoundingClientRect();const s=getComputedStyle(el);return [r.left+parseFloat(s.paddingLeft),r.right-parseFloat(s.paddingRight)];})));
   assert.ok(axes.every(x=>Math.abs(x[0]-axes[0][0])<=1&&Math.abs(x[1]-axes[0][1])<=1),'Import '+width+' inconsistent inset');
@@ -343,7 +348,9 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
   await a.keyboard.press('Space');assert.equal(await remember.isChecked(),false,'keyboard undo remember rule');
   await dialog.screenshot({path:'artifacts/terra-v2-pilot/budget-import-review-'+width+'.png',animations:'disabled'});
  }
- if(originalViewport)await a.setViewportSize(originalViewport);
+ }finally{
+  if(originalViewport)await a.setViewportSize(originalViewport);
+ }
  phase='review filters and consistent counts';
  const filters=dialog.getByRole('group',{name:'Фильтр операций выписки'});
  const without=filters.getByRole('button',{name:'Без категории 1',exact:true});

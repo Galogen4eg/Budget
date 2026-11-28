@@ -623,7 +623,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           {/* Тулбар фильтрации и поиска */}
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 min-w-0">
             
-            <div role="group" aria-label="Фильтр операций выписки" className={FILTER_RAIL}>
+            <div role="group" aria-label="Фильтр операций выписки" className={FILTER_RAIL+" md:w-auto md:flex-1"}>
               {(['all','unrecognized','income','expense'] as const).map(tab=>{
                 const label=tab==='all'?'Все':tab==='unrecognized'?'Без категории':tab==='income'?'Доходы':'Расходы';
                 const count=tab==='all'?items.length:tab==='unrecognized'?unassignedCount:items.filter(item=>item.type===tab).length;
@@ -635,8 +635,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             </div>
 
             {/* Поиск */}
-            <div className="flex items-center gap-2 flex-1 min-w-0 md:w-64">
-              <div className="relative w-full">
+            <div className="flex items-center gap-2 w-full min-w-0 md:w-64 md:flex-[0_1_16rem] md:min-w-[192px]">
+              <div className="relative w-full min-w-0">
                 <Search size={14} className="text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input 
                   type="search" aria-label="Поиск по выписке" disabled={isConfirmingImport}

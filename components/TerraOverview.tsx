@@ -705,6 +705,345 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     {!settings.privacyMode&&<span className="block h-1.5 rounded-full bg-[var(--terra-soft)] overflow-hidden"><span data-overview-category-fill className="terra-category-fill block h-full rounded-full terra-progress" style={{width:cat.percent+'%','--terra-category-tint':/^#[\da-f]{3}([\da-f]{3})?$/i.test(cat.barColor)?cat.barColor:'#858078'} as React.CSSProperties}/></span>}
   </button>);
 
+  const widgetOrder=overviewWidgetOrder(settings.widgets);
+  const widgetVisible=(id:OverviewWidgetId)=>settings.widgets?.find(w=>w.id===id)?.isVisible!==false;
+  const mobileWidgets:Record<OverviewWidgetId,React.ReactNode>={
+    recent_transactions: (<section data-testid="overview-history-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-overview-list-card space-y-2`}>
+            <div data-overview-section-head className="terra-overview-section-head flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className={SECTION_HEADING}>
+                  История операций
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => onDrillDown('all')}
+                data-testid="overview-history-all-mobile" aria-label="Все операции" className="terra-overview-link min-h-[44px] px-2 flex items-center gap-1 text-sm font-semibold text-[var(--terra-primary-text)] transition-colors rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
+              >
+                <span>Все</span>
+                <ChevronRight size={14} aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="divide-y divide-[var(--terra-border)]">
+              {recentMobileTransactions.length === 0 && (
+                <div className="py-1 space-y-1">
+                  <p className="text-sm text-graphite-muted dark:text-gray-400">Операций пока нет.</p>
+                  <button type="button" onClick={onOpenAddModal} className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)] hover:underline">
+                    Добавить первую операцию
+                  </button>
+                </div>
+              )}
+              {renderHistoryRows(recentMobileTransactions)}
+            </div>
+          </section>),
+    month_chart: (<section data-testid="overview-chart-mobile" className={`${DASHBOARD_CARD} terra-layout-surface terra-overview-chart-card space-y-2`}>
+              <OverviewExpenseChart
+                mobile scale={chartScale} setScale={setChartScale} points={dynamicsData.points}
+                subtitle={dynamicsData.subtitle} average={dynamicsData.avg} maximum={dynamicsData.max}
+                limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} complianceText={dynamicsData.complianceText} comparison={periodComparison}
+                privacyMode={settings.privacyMode===true} formatAmount={formatAmount}
+                onPointSelect={point=>{if(chartScale==='month')handleMonthChange(new Date(point.dateObj));else setSelectedDayDetailDate(new Date(point.dateObj));}}
+                onOpenBudget={()=>onNavigateTab('budget')}
+              />
+          </section>),
+    category_analysis: (<section data-testid="overview-categories-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-overview-list-card space-y-2`}>
+            <div data-overview-section-head className="terra-overview-section-head terra-overview-category-header flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className={SECTION_HEADING}>
+                  Категории
+                </h3>
+                <p className="text-xs text-graphite-muted dark:text-gray-400 mt-0.5">
+                  Всего: {formatAmount(categoryBreakdown.total)} ₽
+                </p>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onDrillDown('all')}
+                  className="terra-overview-link min-h-[44px] flex items-center gap-1 text-sm font-semibold text-[var(--terra-primary-text)] transition-colors cursor-pointer px-2 rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
+                  title="Открыть аналитику всех категорий" aria-label="Аналитика всех категорий"
+                >
+                  <span>Аналитика</span>
+                  <ChevronRight size={14} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCatModalId(null);
+                    setIsCatModalOpen(true);
+                  }}
+                  title="Создать новую категорию или настроить"
+                  aria-label="Управление категориями" className={`${ICON_ACTION} ${TOOLBAR_ACTION_IDLE} cursor-pointer`}
+                >
+                  <Plus size={14} />
+                </button>
+              </div>
+            </div>
+
+            <div className="divide-y divide-[var(--terra-border)]">
+              {mobileCategories.length === 0 && (
+                <p className="text-sm text-[var(--terra-muted)] py-1">
+                  За выбранный период пока нет расходов по категориям.
+                </p>
+              )}
+              {renderCategoryRows()}
+            </div>
+            {mobileCategories.length>OVERVIEW_CATEGORY_PREVIEW_LIMIT&&<div className="flex items-center justify-between flex-wrap gap-1 border-t border-[var(--terra-border)] pt-1">
+                <p data-testid="overview-category-preview-count" className="text-xs text-[var(--terra-muted)]">Показано {OVERVIEW_CATEGORY_PREVIEW_LIMIT} из {mobileCategories.length}</p>
+                <button type="button" onClick={()=>setAllCategoriesOpen(true)} className="min-h-[44px] px-2 text-sm font-semibold text-[var(--terra-primary-text)] rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" aria-label="Все категории расходов">Все категории <ChevronRight size={14} className="inline" aria-hidden="true"/></button>
+              </div>}
+          </section>),
+    shopping: (showShopping && <QuickShoppingWidget
+            activeShoppingItems={activeShoppingItems}
+            displayShoppingItems={displayShoppingItems}
+            newShoppingTitle={newShoppingTitle}
+            setNewShoppingTitle={setNewShoppingTitle}
+            isAddingShopping={isAddingShopping}
+            handleToggleShopping={handleToggleShopping}
+            handleAddShoppingInline={handleAddShoppingInline}
+            onNavigateTab={onNavigateTab}
+            liveParsedShopping={liveParsedShopping}
+          />),
+    week_events: (showWeekEvents && upcomingWeekEvents.length > 0 && (
+            <section data-testid="overview-events-mobile" className={`${SURFACE_CARD} terra-layout-surface space-y-2`}>
+              <div data-overview-section-head className="terra-overview-section-head terra-overview-event-head flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h3 className={SECTION_HEADING}>
+                    События недели
+                  </h3>
+                </div>
+                <div className="flex items-center gap-2">
+                  {onOpenAddEventModal && (
+                    <button
+                      type="button"
+                      onClick={onOpenAddEventModal}
+                      title="Запланировать событие"
+                      aria-label="Создать событие"
+                      className={`${TOOLBAR_ACTION} ${TOOLBAR_ACTION_IDLE} cursor-pointer`}
+                    >
+                      <Plus size={15} strokeWidth={2.4} />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => onNavigateTab('plans')}
+                    className="terra-overview-link min-h-[44px] px-2 rounded-lg flex items-center gap-1 text-sm font-semibold text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer"
+                  >
+                    <span>Все</span>
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="divide-y divide-[var(--terra-border)]">
+                {upcomingWeekEvents.slice(0,3).map((ev, idx) => {
+                  const evDate = new Date(ev.date);
+                  const dayOfWeekNames = ['ВС', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ'];
+                  const dayLabel = dayOfWeekNames[evDate.getDay()];
+                  const dayNum = evDate.getDate();
+
+                  const primaryMemberId = ev.memberIds && ev.memberIds[0];
+                  const memberMeta = primaryMemberId ? members.find(m => m.id === primaryMemberId) : null;
+
+                  return (
+                    <button type="button"
+                      key={ev.id ? `mob-ev-${ev.id}` : `mob-ev-idx-${idx}`}
+                      onClick={() => onEditEvent ? onEditEvent(ev) : onNavigateTab('plans')}
+                      aria-label={`Открыть событие: ${ev.title}`}
+                      className="min-h-[48px] w-full text-left px-1 py-2.5 flex items-center justify-between gap-3 hover:bg-[var(--terra-soft)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-9 h-9 rounded-xl bg-[#EAE6DE] dark:bg-white/10 flex flex-col items-center justify-center shrink-0">
+                          <span className="text-xs font-medium text-graphite-muted dark:text-gray-400 uppercase leading-none">
+                            {dayLabel}
+                          </span>
+                          <span className="text-xs font-bold text-[#2E3230] dark:text-white leading-none mt-0.5">
+                            {dayNum}
+                          </span>
+                        </div>
+
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere]">
+                            {ev.title}
+                          </p>
+                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-[var(--terra-muted)] mt-0.5">
+                            <span className="font-semibold text-[#2E3230] dark:text-gray-200">{ev.time}</span>
+                            <span className="font-medium text-[var(--terra-muted)]">
+                              {memberMeta?.name || 'Вся семья'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <ChevronRight size={16} className="text-graphite-muted dark:text-gray-400 shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ))
+  };
+  const desktopWidgets:Record<OverviewWidgetId,React.ReactNode>={
+    month_chart: (<div data-testid="overview-chart-desktop" className={DASHBOARD_CARD+' terra-layout-surface terra-overview-chart-card space-y-2'}>
+              <OverviewExpenseChart
+                scale={chartScale} setScale={setChartScale} points={dynamicsData.points}
+                subtitle={dynamicsData.subtitle} average={dynamicsData.avg} maximum={dynamicsData.max}
+                limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} complianceText={dynamicsData.complianceText}
+                privacyMode={settings.privacyMode===true} formatAmount={formatAmount}
+                onPointSelect={point=>{if(chartScale==='month')handleMonthChange(new Date(point.dateObj));else setSelectedDayDetailDate(new Date(point.dateObj));}}
+                onOpenBudget={()=>onNavigateTab('budget')}
+              />
+            </div>),
+    category_analysis: (<div data-testid="overview-categories-desktop" className={`${DASHBOARD_CARD} terra-layout-surface flex flex-col gap-2`}>
+              <div data-overview-section-head className="terra-overview-section-head terra-overview-category-header flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className={SECTION_HEADING}>Категории расходов</h3>
+                  <p className="text-xs text-[var(--terra-muted)] mt-0.5">Всего: {formatAmount(categoryBreakdown.total)} ₽</p>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button type="button" onClick={()=>onDrillDown('all')} aria-label="Аналитика всех категорий" className="terra-overview-link min-h-[44px] px-2 text-sm font-semibold text-[var(--terra-primary-text)] flex items-center gap-1 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">Аналитика <ChevronRight size={14} aria-hidden="true"/></button>
+                  <button type="button" onClick={()=>{setSelectedCatModalId(null);setIsCatModalOpen(true);}} title="Управление категориями" aria-label="Управление категориями" className={ICON_ACTION+' '+TOOLBAR_ACTION_IDLE}><Plus size={16} aria-hidden="true"/></button>
+                </div>
+              </div>
+
+              <div className="terra-overview-category-grid divide-y divide-[var(--terra-border)]">
+                {mobileCategories.length===0&&<p className="py-1 text-sm text-[var(--terra-muted)]">За выбранный период пока нет расходов по категориям.</p>}
+                {renderCategoryRows()}
+              </div>
+              {categoryBreakdown.items.length>OVERVIEW_CATEGORY_PREVIEW_LIMIT&&<div className="flex items-center justify-between flex-wrap gap-1 border-t border-[var(--terra-border)] pt-1">
+                <p data-testid="overview-category-preview-count" className="text-xs text-[var(--terra-muted)]">Показано {OVERVIEW_CATEGORY_PREVIEW_LIMIT} из {categoryBreakdown.items.length}</p>
+                <button type="button" onClick={()=>setAllCategoriesOpen(true)} className="min-h-[44px] px-2 text-sm font-semibold text-[var(--terra-primary-text)] rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" aria-label="Все категории расходов">Все категории <ChevronRight size={14} className="inline" aria-hidden="true"/></button>
+              </div>}
+            </div>),
+    recent_transactions: (<div data-testid="overview-history-desktop" className={`${DASHBOARD_CARD} terra-layout-surface flex flex-col gap-2 justify-start`}>
+              <div data-overview-section-head className="terra-overview-section-head flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className={SECTION_HEADING}>
+                    История операций
+                  </h3>
+                </div>
+                <button 
+                  type="button"
+                  onClick={() => onDrillDown('all')}
+                  data-testid="overview-history-all-desktop" aria-label="Все операции" className="terra-overview-link min-h-[44px] px-2 rounded-lg text-sm text-[var(--terra-primary-text)] transition-colors flex items-center gap-1 font-semibold cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
+                >
+                  Все
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+
+              <div className="divide-y divide-[var(--terra-border)] flex flex-col justify-start">
+                {recentTransactions.length === 0 ? (
+                  <div className="py-1 text-sm text-[var(--terra-muted)]">
+                    Нет операций за выбранный период
+                  </div>
+                ) : (
+                  renderHistoryRows(recentTransactions)
+                )}
+              </div>
+            </div>),
+    shopping: (showShopping && <QuickShoppingWidget
+              activeShoppingItems={activeShoppingItems}
+              displayShoppingItems={displayShoppingItems}
+              newShoppingTitle={newShoppingTitle}
+              setNewShoppingTitle={setNewShoppingTitle}
+              isAddingShopping={isAddingShopping}
+              handleToggleShopping={handleToggleShopping}
+              handleAddShoppingInline={handleAddShoppingInline}
+              onNavigateTab={onNavigateTab}
+              liveParsedShopping={liveParsedShopping}
+              desktop
+            />),
+    week_events: (showWeekEvents && upcomingWeekEvents.length > 0 && (
+              <div data-testid="overview-events-desktop" className={DASHBOARD_CARD+" terra-layout-surface space-y-2"}>
+                <div data-overview-section-head className="terra-overview-section-head terra-overview-event-head flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    
+                    <div className="flex items-center gap-2">
+                      <h3 className={SECTION_HEADING}>
+                        События недели
+                      </h3>
+                      <span className="w-5 h-5 rounded-md bg-[var(--terra-soft)] text-[var(--terra-muted)] text-xs font-semibold flex items-center justify-center">
+                        {upcomingWeekEvents.length}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {onOpenAddEventModal && (
+                      <button
+                        type="button"
+                        onClick={onOpenAddEventModal}
+                        title="Запланировать событие"
+                        aria-label="Создать событие"
+                        className={ICON_ACTION+" "+TOOLBAR_ACTION_IDLE+" min-h-[44px] min-w-[44px]"}
+                      >
+                        <Plus size={14} strokeWidth={2.4} />
+                      </button>
+                    )}
+                    <button 
+                      type="button"
+                      onClick={() => onNavigateTab('plans')}
+                      className="terra-overview-link min-h-[44px] px-2 rounded-lg flex items-center gap-1 text-sm font-semibold text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer"
+                    >
+                      Все
+                      <ChevronRight size={14} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="divide-y divide-[var(--terra-border)] mt-1">
+                  {upcomingWeekEvents.slice(0, 3).map((ev, idx) => {
+                    const evDate = new Date(ev.date);
+                    const dayOfWeekNames = ['ВС', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ'];
+                    const dayLabel = dayOfWeekNames[evDate.getDay()];
+                    const dayNum = evDate.getDate();
+
+                    const primaryMemberId = ev.memberIds && ev.memberIds[0];
+                    const memberMeta = primaryMemberId ? members.find(m => m.id === primaryMemberId) : null;
+
+                    return (
+                      <button type="button"
+                        key={ev.id ? `desk-ev-${ev.id}` : `desk-ev-idx-${idx}`}
+                        onClick={() => onEditEvent ? onEditEvent(ev) : onNavigateTab('plans')}
+                        aria-label={`Открыть событие: ${ev.title}`}
+                        className="min-h-[48px] w-full text-left px-1 py-2.5 flex items-center justify-between gap-3 hover:bg-[var(--terra-soft)] transition-colors cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-9 h-9 rounded-xl bg-[#EAE5DC] dark:bg-white/10 flex flex-col items-center justify-center shrink-0">
+                            <span className="text-xs font-medium text-graphite-muted dark:text-gray-400 uppercase leading-none">
+                              {dayLabel}
+                            </span>
+                            <span className="text-xs font-bold text-[#2E3230] dark:text-white leading-none mt-0.5">
+                              {dayNum}
+                            </span>
+                          </div>
+
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere]">
+                              {ev.title}
+                            </p>
+                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-[var(--terra-muted)] mt-0.5">
+                              <span className="font-semibold text-[#2E3230] dark:text-gray-200">{ev.time}</span>
+                              <span className="font-medium text-[var(--terra-muted)]">
+                                {memberMeta?.name || 'Вся семья'}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <ChevronRight size={14} className="text-graphite-muted dark:text-gray-400 group-hover:text-primary transition shrink-0" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))
+  };
+  const renderWidgets=(widgets:Record<OverviewWidgetId,React.ReactNode>,column?:readonly OverviewWidgetId[])=>widgetOrder
+    .filter(id=>widgetVisible(id)&&(!column||column.includes(id)))
+    .map(id=><React.Fragment key={id}>{widgets[id]}</React.Fragment>);
+
   return (
     <div data-testid="overview-scroll-container" className="flex-1 min-h-0 flex flex-col min-w-0 bg-[var(--terra-canvas)] overflow-y-auto overscroll-y-contain no-scrollbar pb-4 md:pb-8 text-[var(--terra-ink)]">
       {/* ========================================================= */}
@@ -813,189 +1152,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           </section>
 
           {attentionCard}
-          {/* 6. История операций Card */}
-          <section data-testid="overview-history-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-overview-list-card space-y-2`}>
-            <div data-overview-section-head className="terra-overview-section-head flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h3 className={SECTION_HEADING}>
-                  История операций
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => onDrillDown('all')}
-                data-testid="overview-history-all-mobile" aria-label="Все операции" className="terra-overview-link min-h-[44px] px-2 flex items-center gap-1 text-sm font-semibold text-[var(--terra-primary-text)] transition-colors rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
-              >
-                <span>Все</span>
-                <ChevronRight size={14} aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="divide-y divide-[var(--terra-border)]">
-              {recentMobileTransactions.length === 0 && (
-                <div className="py-1 space-y-1">
-                  <p className="text-sm text-graphite-muted dark:text-gray-400">Операций пока нет.</p>
-                  <button type="button" onClick={onOpenAddModal} className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)] hover:underline">
-                    Добавить первую операцию
-                  </button>
-                </div>
-              )}
-              {renderHistoryRows(recentMobileTransactions)}
-            </div>
-          </section>
-          {/* 2. Динамика расходов Card */}
-          <section data-testid="overview-chart-mobile" className={`${DASHBOARD_CARD} terra-layout-surface terra-overview-chart-card space-y-2`}>
-              <OverviewExpenseChart
-                mobile scale={chartScale} setScale={setChartScale} points={dynamicsData.points}
-                subtitle={dynamicsData.subtitle} average={dynamicsData.avg} maximum={dynamicsData.max}
-                limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} complianceText={dynamicsData.complianceText} comparison={periodComparison}
-                privacyMode={settings.privacyMode===true} formatAmount={formatAmount}
-                onPointSelect={point=>{if(chartScale==='month')handleMonthChange(new Date(point.dateObj));else setSelectedDayDetailDate(new Date(point.dateObj));}}
-                onOpenBudget={()=>onNavigateTab('budget')}
-              />
-          </section>
-
-          {/* 3. Категории расходов Card */}
-          <section data-testid="overview-categories-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-overview-list-card space-y-2`}>
-            <div data-overview-section-head className="terra-overview-section-head terra-overview-category-header flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className={SECTION_HEADING}>
-                  Категории
-                </h3>
-                <p className="text-xs text-graphite-muted dark:text-gray-400 mt-0.5">
-                  Всего: {formatAmount(categoryBreakdown.total)} ₽
-                </p>
-              </div>
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => onDrillDown('all')}
-                  className="terra-overview-link min-h-[44px] flex items-center gap-1 text-sm font-semibold text-[var(--terra-primary-text)] transition-colors cursor-pointer px-2 rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
-                  title="Открыть аналитику всех категорий" aria-label="Аналитика всех категорий"
-                >
-                  <span>Аналитика</span>
-                  <ChevronRight size={14} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedCatModalId(null);
-                    setIsCatModalOpen(true);
-                  }}
-                  title="Создать новую категорию или настроить"
-                  aria-label="Управление категориями" className={`${ICON_ACTION} ${TOOLBAR_ACTION_IDLE} cursor-pointer`}
-                >
-                  <Plus size={14} />
-                </button>
-              </div>
-            </div>
-
-            <div className="divide-y divide-[var(--terra-border)]">
-              {mobileCategories.length === 0 && (
-                <p className="text-sm text-[var(--terra-muted)] py-1">
-                  За выбранный период пока нет расходов по категориям.
-                </p>
-              )}
-              {renderCategoryRows()}
-            </div>
-            {mobileCategories.length>OVERVIEW_CATEGORY_PREVIEW_LIMIT&&<div className="flex items-center justify-between flex-wrap gap-1 border-t border-[var(--terra-border)] pt-1">
-                <p data-testid="overview-category-preview-count" className="text-xs text-[var(--terra-muted)]">Показано {OVERVIEW_CATEGORY_PREVIEW_LIMIT} из {mobileCategories.length}</p>
-                <button type="button" onClick={()=>setAllCategoriesOpen(true)} className="min-h-[44px] px-2 text-sm font-semibold text-[var(--terra-primary-text)] rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" aria-label="Все категории расходов">Все категории <ChevronRight size={14} className="inline" aria-hidden="true"/></button>
-              </div>}
-          </section>
-
-          {/* 4. Список покупок Card (Extracted Widget) */}
-          {showShopping && <QuickShoppingWidget
-            activeShoppingItems={activeShoppingItems}
-            displayShoppingItems={displayShoppingItems}
-            newShoppingTitle={newShoppingTitle}
-            setNewShoppingTitle={setNewShoppingTitle}
-            isAddingShopping={isAddingShopping}
-            handleToggleShopping={handleToggleShopping}
-            handleAddShoppingInline={handleAddShoppingInline}
-            onNavigateTab={onNavigateTab}
-            liveParsedShopping={liveParsedShopping}
-          />}
-
-          {/* 5. События на текущую неделю Card (скрыт, если событий на неделе нет) */}
-          {showWeekEvents && upcomingWeekEvents.length > 0 && (
-            <section data-testid="overview-events-mobile" className={`${SURFACE_CARD} terra-layout-surface space-y-2`}>
-              <div data-overview-section-head className="terra-overview-section-head terra-overview-event-head flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <h3 className={SECTION_HEADING}>
-                    События недели
-                  </h3>
-                </div>
-                <div className="flex items-center gap-2">
-                  {onOpenAddEventModal && (
-                    <button
-                      type="button"
-                      onClick={onOpenAddEventModal}
-                      title="Запланировать событие"
-                      aria-label="Создать событие"
-                      className={`${TOOLBAR_ACTION} ${TOOLBAR_ACTION_IDLE} cursor-pointer`}
-                    >
-                      <Plus size={15} strokeWidth={2.4} />
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => onNavigateTab('plans')}
-                    className="terra-overview-link min-h-[44px] px-2 rounded-lg flex items-center gap-1 text-sm font-semibold text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer"
-                  >
-                    <span>Все</span>
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
-              </div>
-
-              <div className="divide-y divide-[var(--terra-border)]">
-                {upcomingWeekEvents.slice(0,3).map((ev, idx) => {
-                  const evDate = new Date(ev.date);
-                  const dayOfWeekNames = ['ВС', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ'];
-                  const dayLabel = dayOfWeekNames[evDate.getDay()];
-                  const dayNum = evDate.getDate();
-
-                  const primaryMemberId = ev.memberIds && ev.memberIds[0];
-                  const memberMeta = primaryMemberId ? members.find(m => m.id === primaryMemberId) : null;
-
-                  return (
-                    <button type="button"
-                      key={ev.id ? `mob-ev-${ev.id}` : `mob-ev-idx-${idx}`}
-                      onClick={() => onEditEvent ? onEditEvent(ev) : onNavigateTab('plans')}
-                      aria-label={`Открыть событие: ${ev.title}`}
-                      className="min-h-[48px] w-full text-left px-1 py-2.5 flex items-center justify-between gap-3 hover:bg-[var(--terra-soft)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-9 h-9 rounded-xl bg-[#EAE6DE] dark:bg-white/10 flex flex-col items-center justify-center shrink-0">
-                          <span className="text-xs font-medium text-graphite-muted dark:text-gray-400 uppercase leading-none">
-                            {dayLabel}
-                          </span>
-                          <span className="text-xs font-bold text-[#2E3230] dark:text-white leading-none mt-0.5">
-                            {dayNum}
-                          </span>
-                        </div>
-
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere]">
-                            {ev.title}
-                          </p>
-                          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-[var(--terra-muted)] mt-0.5">
-                            <span className="font-semibold text-[#2E3230] dark:text-gray-200">{ev.time}</span>
-                            <span className="font-medium text-[var(--terra-muted)]">
-                              {memberMeta?.name || 'Вся семья'}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <ChevronRight size={16} className="text-graphite-muted dark:text-gray-400 shrink-0" />
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          )}
+          {renderWidgets(mobileWidgets)}
 
 
         </div>
@@ -1059,171 +1216,12 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         <div data-terra-grid="workspace" className="terra-layout-grid terra-overview-columns">
           {/* LEFT COLUMN: 8 columns */}
           <div data-terra-stack="main" className="terra-layout-stack min-w-0">
-            {/* Блок «Динамика расходов» */}
-            <div data-testid="overview-chart-desktop" className={DASHBOARD_CARD+' terra-layout-surface terra-overview-chart-card space-y-2'}>
-              <OverviewExpenseChart
-                scale={chartScale} setScale={setChartScale} points={dynamicsData.points}
-                subtitle={dynamicsData.subtitle} average={dynamicsData.avg} maximum={dynamicsData.max}
-                limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} complianceText={dynamicsData.complianceText}
-                privacyMode={settings.privacyMode===true} formatAmount={formatAmount}
-                onPointSelect={point=>{if(chartScale==='month')handleMonthChange(new Date(point.dateObj));else setSelectedDayDetailDate(new Date(point.dateObj));}}
-                onOpenBudget={()=>onNavigateTab('budget')}
-              />
-            </div>
-
-            {/* Сетка «Категории расходов» (4 карточки, растянута до нижней границы) */}
-            <div data-testid="overview-categories-desktop" className={`${DASHBOARD_CARD} terra-layout-surface flex flex-col gap-2`}>
-              <div data-overview-section-head className="terra-overview-section-head terra-overview-category-header flex flex-wrap items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <h3 className={SECTION_HEADING}>Категории расходов</h3>
-                  <p className="text-xs text-[var(--terra-muted)] mt-0.5">Всего: {formatAmount(categoryBreakdown.total)} ₽</p>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  <button type="button" onClick={()=>onDrillDown('all')} aria-label="Аналитика всех категорий" className="terra-overview-link min-h-[44px] px-2 text-sm font-semibold text-[var(--terra-primary-text)] flex items-center gap-1 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">Аналитика <ChevronRight size={14} aria-hidden="true"/></button>
-                  <button type="button" onClick={()=>{setSelectedCatModalId(null);setIsCatModalOpen(true);}} title="Управление категориями" aria-label="Управление категориями" className={ICON_ACTION+' '+TOOLBAR_ACTION_IDLE}><Plus size={16} aria-hidden="true"/></button>
-                </div>
-              </div>
-
-              <div className="terra-overview-category-grid divide-y divide-[var(--terra-border)]">
-                {mobileCategories.length===0&&<p className="py-1 text-sm text-[var(--terra-muted)]">За выбранный период пока нет расходов по категориям.</p>}
-                {renderCategoryRows()}
-              </div>
-              {categoryBreakdown.items.length>OVERVIEW_CATEGORY_PREVIEW_LIMIT&&<div className="flex items-center justify-between flex-wrap gap-1 border-t border-[var(--terra-border)] pt-1">
-                <p data-testid="overview-category-preview-count" className="text-xs text-[var(--terra-muted)]">Показано {OVERVIEW_CATEGORY_PREVIEW_LIMIT} из {categoryBreakdown.items.length}</p>
-                <button type="button" onClick={()=>setAllCategoriesOpen(true)} className="min-h-[44px] px-2 text-sm font-semibold text-[var(--terra-primary-text)] rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" aria-label="Все категории расходов">Все категории <ChevronRight size={14} className="inline" aria-hidden="true"/></button>
-              </div>}
-            </div>
+            {renderWidgets(desktopWidgets,['month_chart','category_analysis'])}
           </div>
 
           {/* RIGHT COLUMN: 4 columns */}
           <div data-terra-stack="aside" className="terra-layout-stack min-w-0">
-            {/* Виджет «История операций» (компактный список без пустых разрывов) */}
-            <div data-testid="overview-history-desktop" className={`${DASHBOARD_CARD} terra-layout-surface flex flex-col gap-2 justify-start`}>
-              <div data-overview-section-head className="terra-overview-section-head flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <h3 className={SECTION_HEADING}>
-                    История операций
-                  </h3>
-                </div>
-                <button 
-                  type="button"
-                  onClick={() => onDrillDown('all')}
-                  data-testid="overview-history-all-desktop" aria-label="Все операции" className="terra-overview-link min-h-[44px] px-2 rounded-lg text-sm text-[var(--terra-primary-text)] transition-colors flex items-center gap-1 font-semibold cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
-                >
-                  Все
-                  <ChevronRight size={14} />
-                </button>
-              </div>
-
-              <div className="divide-y divide-[var(--terra-border)] flex flex-col justify-start">
-                {recentTransactions.length === 0 ? (
-                  <div className="py-1 text-sm text-[var(--terra-muted)]">
-                    Нет операций за выбранный период
-                  </div>
-                ) : (
-                  renderHistoryRows(recentTransactions)
-                )}
-              </div>
-            </div>
-            {/* Виджет «Список покупок» */}
-            {showShopping && <QuickShoppingWidget
-              activeShoppingItems={activeShoppingItems}
-              displayShoppingItems={displayShoppingItems}
-              newShoppingTitle={newShoppingTitle}
-              setNewShoppingTitle={setNewShoppingTitle}
-              isAddingShopping={isAddingShopping}
-              handleToggleShopping={handleToggleShopping}
-              handleAddShoppingInline={handleAddShoppingInline}
-              onNavigateTab={onNavigateTab}
-              liveParsedShopping={liveParsedShopping}
-              desktop
-            />}
-
-            {/* Виджет «События недели» (ПК, скрыт если нет событий) */}
-            {showWeekEvents && upcomingWeekEvents.length > 0 && (
-              <div data-testid="overview-events-desktop" className={DASHBOARD_CARD+" terra-layout-surface space-y-2"}>
-                <div data-overview-section-head className="terra-overview-section-head terra-overview-event-head flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    
-                    <div className="flex items-center gap-2">
-                      <h3 className={SECTION_HEADING}>
-                        События недели
-                      </h3>
-                      <span className="w-5 h-5 rounded-md bg-[var(--terra-soft)] text-[var(--terra-muted)] text-xs font-semibold flex items-center justify-center">
-                        {upcomingWeekEvents.length}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {onOpenAddEventModal && (
-                      <button
-                        type="button"
-                        onClick={onOpenAddEventModal}
-                        title="Запланировать событие"
-                        aria-label="Создать событие"
-                        className={ICON_ACTION+" "+TOOLBAR_ACTION_IDLE+" min-h-[44px] min-w-[44px]"}
-                      >
-                        <Plus size={14} strokeWidth={2.4} />
-                      </button>
-                    )}
-                    <button 
-                      type="button"
-                      onClick={() => onNavigateTab('plans')}
-                      className="terra-overview-link min-h-[44px] px-2 rounded-lg flex items-center gap-1 text-sm font-semibold text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer"
-                    >
-                      Все
-                      <ChevronRight size={14} />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="divide-y divide-[var(--terra-border)] mt-1">
-                  {upcomingWeekEvents.slice(0, 3).map((ev, idx) => {
-                    const evDate = new Date(ev.date);
-                    const dayOfWeekNames = ['ВС', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ'];
-                    const dayLabel = dayOfWeekNames[evDate.getDay()];
-                    const dayNum = evDate.getDate();
-
-                    const primaryMemberId = ev.memberIds && ev.memberIds[0];
-                    const memberMeta = primaryMemberId ? members.find(m => m.id === primaryMemberId) : null;
-
-                    return (
-                      <button type="button"
-                        key={ev.id ? `desk-ev-${ev.id}` : `desk-ev-idx-${idx}`}
-                        onClick={() => onEditEvent ? onEditEvent(ev) : onNavigateTab('plans')}
-                        aria-label={`Открыть событие: ${ev.title}`}
-                        className="min-h-[48px] w-full text-left px-1 py-2.5 flex items-center justify-between gap-3 hover:bg-[var(--terra-soft)] transition-colors cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-9 h-9 rounded-xl bg-[#EAE5DC] dark:bg-white/10 flex flex-col items-center justify-center shrink-0">
-                            <span className="text-xs font-medium text-graphite-muted dark:text-gray-400 uppercase leading-none">
-                              {dayLabel}
-                            </span>
-                            <span className="text-xs font-bold text-[#2E3230] dark:text-white leading-none mt-0.5">
-                              {dayNum}
-                            </span>
-                          </div>
-
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere]">
-                              {ev.title}
-                            </p>
-                            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-[var(--terra-muted)] mt-0.5">
-                              <span className="font-semibold text-[#2E3230] dark:text-gray-200">{ev.time}</span>
-                              <span className="font-medium text-[var(--terra-muted)]">
-                                {memberMeta?.name || 'Вся семья'}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <ChevronRight size={14} className="text-graphite-muted dark:text-gray-400 group-hover:text-primary transition shrink-0" />
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+            {renderWidgets(desktopWidgets,['recent_transactions','shopping','week_events'])}
 
 
           </div>

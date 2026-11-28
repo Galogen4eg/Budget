@@ -19,7 +19,7 @@ import { FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, SURFACE
 import BudgetPlanningPanel from './BudgetPlanningPanel';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { clampBudgetDay, formatBudgetMonthLabel, formatBudgetCalendarMagnitude, budgetSpendForDay } from '../utils/budgetUi';
+import { clampBudgetDay, formatBudgetMonthLabel, formatBudgetCalendarNetBadge, groupBudgetTransactions, budgetSpendForDay } from '../utils/budgetUi';
 import { shiftCalendarMonth } from '../utils/calendarMonthNavigation';
 import { buildBudgetCategoryBreakdown } from '../utils/budgetCategoryBreakdown';
 import { formatBudgetMoney } from '../utils/budgetFinancialMath';
@@ -215,6 +215,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   ), [historyScope, historyType, historySearch, historyCategory, selectedDayTransactions, monthTransactions, categories, members]);
   useEffect(()=>{setHistoryLimit(BUDGET_HISTORY_PAGE_SIZE);},[currentMonth.getFullYear(),currentMonth.getMonth(),selectedMember,historyScope,historyScope==='day'?selectedDay:0,historyType,historySearch,historyCategory]);
   const historyWindow=useMemo(()=>budgetHistoryWindow(visibleHistory,historyLimit),[visibleHistory,historyLimit]);
+  const historyGroups=useMemo(()=>groupBudgetTransactions(historyWindow),[historyWindow]);
   const historyMore=historyWindow.length<visibleHistory.length;
   const historyCategoryOptions=useMemo(()=>{
     const ids=new Set(monthTransactions.map(tx=>tx.category));
@@ -373,13 +374,6 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
   const fullCategoryItems=useMemo(()=>categoryBreakdown.map(cat=>({id:cat.id,name:cat.label,amount:cat.sum,percent:monthExpense>0?Math.round(cat.sum/monthExpense*100):0,color:cat.color||'#4A7C59'})),[categoryBreakdown,monthExpense]);
   const openCategory=(id:string)=>onSelectCategory?.(id,selectedMember==='all'?undefined:selectedMember);
-  // Format calendar net badge
-  const formatCalendarNetBadge = (net: number, count: number) => {
-    if (count === 0 && net === 0) return '—';
-    if (net === 0) return '0 ₽';
-    return `${net > 0 ? '+' : '-'}${formatBudgetCalendarMagnitude(net)}`;
-  };
-
   // Helper for mandatory payment icon
   const getMandatoryIcon = (title?: string) => {
     const t = (title || '').toLowerCase();
@@ -395,6 +389,29 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   const rawDayDate = activeSelectedDate.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', weekday: 'long' });
   const selectedDayDateFormatted = rawDayDate.charAt(0).toUpperCase() + rawDayDate.slice(1);
   const isSelectedDayToday = isCurrentMonthView && selectedDay === today.getDate();
+
+  const renderBudgetHistoryRows=()=>historyGroups.map(group=><div key={group.date} data-budget-history-group={group.date} className="terra-budget-history-group">
+    {historyScope==='month'&&<h4 className="text-xs font-medium text-[var(--terra-muted)] py-1.5" data-budget-history-date>{new Date(group.date+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'})}</h4>}
+    {group.transactions.map(tx=>{
+      const member=members.find(m=>m.id===tx.memberId);
+      const category=categories.find(c=>c.id===tx.category);
+      const title=tx.note||tx.payee||category?.label||(tx.type==='income'?'Доход':'Расход');
+      const income=tx.type==='income';
+      const time=new Date(tx.date).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+      return <button type="button" key={tx.id} data-history-row={tx.id} data-history-category={tx.category} data-history-type={tx.type}
+        onClick={()=>onEditTransaction(tx)} aria-label={`Редактировать операцию: ${title}`}
+        className="terra-budget-history-row min-h-[48px] w-full flex items-center justify-between gap-2 py-1.5 text-left hover:bg-[var(--terra-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors motion-reduce:transition-none">
+        <span className="flex items-center gap-2 min-w-0 flex-1">
+          <BrandIcon name={title} brandKey={getMerchantBrandKey(title)} category={category} quiet size="sm" className="w-9 h-9 rounded-xl shrink-0"/>
+          <span className="min-w-0 flex-1">
+            <span data-history-title className="block text-sm font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere] leading-snug">{title}</span>
+            <span className="block text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere] leading-snug">{!personalOnly&&selectedMember==='all'?(member?.name||'Семья')+' · ':''}{category?.label||'Неизвестная категория'} · {time}</span>
+          </span>
+        </span>
+        <span data-history-amount className={'text-sm font-semibold tabular-nums shrink-0 min-w-0 max-w-[46%] text-right [overflow-wrap:anywhere] '+(income?'text-[var(--terra-primary-text)]':'text-[var(--terra-ink)]')}>{settings.privacyMode?'•••':(income?'+':'−')+formatBudgetMoney(tx.amount)+'\u00a0₽'}</span>
+      </button>;
+    })}
+  </div>);
 
   const renderMandatoryPayments=(layout:'mobile'|'desktop')=><section id={'budget-payments-'+layout} tabIndex={-1} data-testid={'budget-payments-'+layout} className={SURFACE_CARD+' terra-layout-surface min-w-0 space-y-3'}>
     <header className="flex flex-wrap items-center justify-between gap-2">
@@ -633,59 +650,15 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             {([['Операции','history'],['Календарь','calendar'],['Лимиты','limits'],['Платежи','payments']] as const).map(([label,id])=><button key={id} type="button" className={'min-h-[44px] min-w-0 rounded-xl px-1 py-2 text-xs font-semibold leading-tight text-center transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] '+FILTER_CHIP_IDLE} onClick={()=>{const target=document.getElementById('budget-'+id+'-mobile');target?.scrollIntoView({block:'start',behavior:'auto'});target?.focus({preventScroll:true});}}>{label}</button>)}
           </div>
           {/* Shared history controls retain day/member context */}
-          <section id="budget-history-mobile" tabIndex={-1} aria-label="История операций бюджета" data-testid="budget-history-mobile" className={SURFACE_CARD+' terra-layout-surface space-y-3'}>
+          <section id="budget-history-mobile" tabIndex={-1} aria-label="История операций бюджета" data-testid="budget-history-mobile" className={SURFACE_CARD+' terra-layout-surface space-y-2'}>
             <BudgetHistoryControls historyScope={historyScope} setHistoryScope={setHistoryScope}
               historyType={historyType} setHistoryType={setHistoryType} historySearch={historySearch} setHistorySearch={setHistorySearch}
               historyCategory={historyCategory} setHistoryCategory={setHistoryCategory} categoryOptions={historyCategoryOptions}
               selectedDay={selectedDay} selectedDateLabel={activeSelectedDate.toLocaleDateString("ru-RU",{day:"numeric",month:"short"})} count={visibleHistory.length} total={historyScope==='day'?selectedDayTransactions.length:monthTransactions.length}/>
             {/* Transactions List */}
-            <div className="divide-y divide-[var(--terra-border)] pt-1">
-              {visibleHistory.length===0 && (
-                <div className="rounded-xl border border-dashed border-[var(--terra-border)] dark:border-white/10 p-4 text-center text-xs text-[var(--terra-muted)] dark:text-gray-400">
-                  {historyEmptyText}
-                </div>
-              )}
-              {historyWindow.map(tx => {
-                const txMember = members.find(m => m.id === tx.memberId);
-                const isIncome = tx.type === 'income';
-                const cat = categories.find(c => c.id === tx.category);
-                const catLabel = cat?.label || (isIncome ? 'Доход' : 'Расход');
-                const displayTitle = tx.note || tx.payee || catLabel;
-                const brandKey = getMerchantBrandKey(displayTitle);
-                const txDate = new Date(tx.date);
-                const timeFormatted = txDate.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-                const dateFormatted = `${txDate.getDate()} ${txDate.toLocaleDateString('ru-RU', { month: 'short' })}`;
-
-                return (
-                  <button type="button"
-                    key={tx.id} data-history-row={tx.id} data-history-category={tx.category} data-history-type={tx.type}
-                    onClick={() => onEditTransaction(tx)}
-                    aria-label={`Редактировать операцию: ${displayTitle}`}
-                    className="min-h-[48px] w-full flex items-center justify-between gap-2 py-2.5 text-left hover:bg-[var(--terra-soft)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 overflow-hidden">
-                        <BrandIcon name={displayTitle} brandKey={brandKey} category={cat} size="sm" className="w-9 h-9 rounded-xl" />
-                      </div>
-                      <div className="flex flex-col min-w-0">
-                        <span className="text-sm font-semibold text-[var(--terra-ink)] line-clamp-2 [overflow-wrap:anywhere]">
-                          {displayTitle}
-                        </span>
-                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-[var(--terra-muted)] dark:text-gray-400">
-                          {!personalOnly&&selectedMember==='all'&&<span className="font-medium">{txMember?.name||'Семья'} ·</span>}
-                          <span className="min-w-0 [overflow-wrap:anywhere]">{cat?.label || 'Неизвестная категория'}</span>
-                          <span>· {dateFormatted}, {timeFormatted}</span>
-                        </div>
-                      </div>
-                    </div>
-                    <span className={`text-sm font-semibold tabular-nums shrink-0 min-w-0 max-w-[46%] text-right [overflow-wrap:anywhere] ${
-                      isIncome ? 'text-[var(--terra-primary-text)]' : 'text-[var(--terra-ink)]'
-                    }`}>
-                      {settings.privacyMode ? '•••' : `${isIncome ? '+' : '-'}${formatBudgetMoney(tx.amount)} ₽`}
-                    </span>
-                  </button>
-                );
-              })}
+            <div className="terra-budget-history-list min-w-0">
+              {visibleHistory.length===0&&<p className="py-2 text-sm text-[var(--terra-muted)]">{historyEmptyText}</p>}
+              {renderBudgetHistoryRows()}
             </div>
             {historyMore&&<div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--terra-border)]">
               <p role="status" className="text-xs tabular-nums text-[var(--terra-muted)]">Показано {historyWindow.length} из {visibleHistory.length}</p>
@@ -697,7 +670,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           {/* Financial Calendar Section */}
           <section id="budget-calendar-mobile" tabIndex={-1} data-testid="budget-calendar-mobile" className={`${SURFACE_CARD} terra-layout-surface flex flex-col min-w-0 gap-2.5`}>
             {/* Header with full-width controls */}
-            <div className="w-full flex items-center justify-between p-1 rounded-xl bg-[var(--terra-soft)] dark:bg-[var(--terra-soft)]">
+            <div className="w-full flex items-center justify-between gap-1">
               <button 
                 type="button"
                 onClick={handlePrevMonth}
@@ -721,14 +694,15 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               </button>
             </div>
 
-            <div role="group" aria-label="Масштаб календаря расходов" className={FILTER_RAIL}>
+            <div role="group" aria-label="Масштаб календаря расходов" className={FILTER_RAIL+" terra-budget-quiet-rail"}>
               {(['month','week'] as const).map(scale=><button type="button" key={scale} aria-pressed={calendarScale===scale}
                 onClick={()=>setCalendarScale(scale)} className={FILTER_CHIP+' '+(calendarScale===scale?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE)}>{scale==='month'?'Месяц':'Неделя'}</button>)}
             </div>
-            <div className="min-w-0 overflow-x-auto overscroll-x-contain" data-testid="budget-calendar-grid-scroll">
+            <p className="terra-budget-calendar-scroll-hint text-xs text-[var(--terra-muted)]">Прокрутите календарь по горизонтали</p>
+            <div className="min-w-0 overflow-x-auto overscroll-x-contain focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" role="region" aria-label="Сетка календаря расходов" tabIndex={0} data-testid="budget-calendar-grid-scroll">
               <div className="min-w-[332px]">
             {/* Weekday Labels */}
-            <div className="grid grid-cols-7 text-center text-xs font-medium text-[var(--terra-muted)] dark:text-gray-400 uppercase tracking-wider py-1">
+            <div className="grid grid-cols-7 gap-1 text-center text-xs font-medium text-[var(--terra-muted)] dark:text-gray-400 uppercase tracking-wider py-1">
               <span>Пн</span>
               <span>Вт</span>
               <span>Ср</span>
@@ -756,17 +730,17 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                   const isSelected = dayNum === selectedDay;
                   const dayDate = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), dayNum);
                   const isWeekend = dayDate.getDay() === 0 || dayDate.getDay() === 6;
-                  const badgeText = formatCalendarNetBadge(stat.net, stat.count);
+                  const badgeText = formatBudgetCalendarNetBadge(stat.net, stat.count);
 
                   return (
                     <div 
                       key={`day-${dayNum}`}
                       onClick={() => setSelectedDay(dayNum)}
                       role="button" tabIndex={0} aria-pressed={isSelected}
-                      aria-label={`Выбрать ${dayNum} ${mobileMonthName}`}
+                      aria-label={`Выбрать ${dayNum} ${mobileMonthName}`} aria-current={isToday?"date":undefined}
                       title={settings.privacyMode ? undefined : `Доходы: ${formatBudgetMoney(stat.income)} ₽, расходы: ${formatBudgetMoney(stat.expense)} ₽, итог: ${formatBudgetMoney(stat.net)} ₽`}
                       onKeyDown={(e) => { if (e.key==='Enter'||e.key===' ') {e.preventDefault();setSelectedDay(dayNum);} }}
-                      className={`h-12 rounded-lg p-1 flex flex-col justify-between relative cursor-pointer transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                      className={`terra-budget-calendar-cell h-12 rounded-lg p-1 flex flex-col justify-between relative cursor-pointer transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                         isSelected ? 'ring-2 ring-inset ring-[var(--terra-focus)]' : ''
                       } ${
                         isToday 
@@ -781,11 +755,11 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                           {dayNum}
                         </span>
                         {stat.hasMandatory && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#C4A66A] shrink-0" title="Обязательный платёж" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#C4A66A] shrink-0" title="Срок обязательного платежа" />
                         )}
                       </div>
 
-                      <span className={`text-[9px] font-bold rounded px-0.5 text-center leading-tight truncate ${
+                      <span data-budget-calendar-amount className={`terra-budget-calendar-amount rounded text-center leading-tight ${
                         stat.net < 0
                           ? 'text-[var(--terra-danger-text)] bg-[var(--terra-danger-soft)]'
                           : stat.net > 0
@@ -814,7 +788,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                   const isSelected = dayNum === selectedDay && inMonth;
                   const stat = inMonth ? (dayStatsMap[dayNum] || { net: 0, count: 0, hasMandatory: false }) : { net: 0, count: 0, hasMandatory: false };
                   const isWeekend = date.getDay() === 0 || date.getDay() === 6;
-                  const badgeText = inMonth ? formatCalendarNetBadge(stat.net, stat.count) : '—';
+                  const badgeText = inMonth ? formatBudgetCalendarNetBadge(stat.net, stat.count) : '—';
 
                   return (
                     <div 
@@ -822,9 +796,10 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                       onClick={() => { if (inMonth) setSelectedDay(dayNum); }}
                       role={inMonth?'button':undefined} tabIndex={inMonth?0:-1}
                       aria-pressed={inMonth?isSelected:undefined}
-                      aria-label={inMonth?`Выбрать ${dayNum} ${mobileMonthName}`:undefined}
+                      aria-label={inMonth?`Выбрать ${dayNum} ${mobileMonthName}`:undefined} aria-current={isToday?"date":undefined}
+                      title={settings.privacyMode||!inMonth?undefined:`Доходы: ${formatBudgetMoney(dayStatsMap[dayNum]?.income||0)} ₽, расходы: ${formatBudgetMoney(dayStatsMap[dayNum]?.expense||0)} ₽, итог: ${formatBudgetMoney(stat.net)} ₽`}
                       onKeyDown={(e) => { if(inMonth&&(e.key==='Enter'||e.key===' ')){e.preventDefault();setSelectedDay(dayNum);} }}
-                      className={`h-14 rounded-lg p-1.5 flex flex-col justify-between relative cursor-pointer transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                      className={`terra-budget-calendar-cell h-14 rounded-lg p-1 flex flex-col justify-between relative cursor-pointer transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
                         isSelected ? 'ring-2 ring-inset ring-[var(--terra-focus)]' : ''
                       } ${
                         !inMonth ? 'bg-[#EAE6DE]/30 dark:bg-white/5 opacity-40' :
@@ -838,10 +813,10 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                           {dayNum}
                         </span>
                         {stat.hasMandatory && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#C4A66A] shrink-0" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#C4A66A] shrink-0" title="Срок обязательного платежа" />
                         )}
                       </div>
-                      <span className={`text-[9px] font-bold rounded px-0.5 text-center leading-tight truncate ${
+                      <span data-budget-calendar-amount className={`terra-budget-calendar-amount rounded text-center leading-tight ${
                         stat.net < 0 ? 'text-[var(--terra-danger-text)] bg-[var(--terra-danger-soft)]' : stat.net > 0 ? 'text-[var(--terra-primary-text)] bg-[var(--terra-primary-soft)]' : 'text-[var(--terra-muted)]'
                       }`}>
                         {settings.privacyMode ? '•••' : badgeText}
@@ -854,19 +829,20 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
               </div>
             </div>
+            <p className="text-xs text-[var(--terra-muted)]">Итог дня, ₽: доходы − расходы</p>
             {/* Calendar Legend */}
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-1.5 text-xs text-[var(--terra-muted)] dark:text-gray-400">
               <div className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-[#4A7C59]"></span>
-                <span>Доход (+)</span>
+                <span>Итог +</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-[#B83230]"></span>
-                <span>Расход (-)</span>
+                <span>Итог −</span>
               </div>
               <div className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-[#C4A66A]"></span>
-                <span>Платеж</span>
+                <span>Срок платежа</span>
               </div>
             </div>
           </section>
@@ -1149,38 +1125,15 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         {/* LEFT / CENTER: Full Calendar & Selected Day Detail (7 cols) */}
         <div className="terra-layout-stack min-w-0" data-terra-stack="main">
           {/* 3. Family Operations Feed: explicit day/month scope, never a silent fallback. */}
-          <section className={`${SURFACE_CARD} terra-layout-surface min-w-0 flex flex-col gap-3`}
+          <section className={`${SURFACE_CARD} terra-layout-surface min-w-0 flex flex-col gap-2`}
             aria-label="История операций бюджета" data-testid="budget-history-desktop">
             <BudgetHistoryControls historyScope={historyScope} setHistoryScope={setHistoryScope}
               historyType={historyType} setHistoryType={setHistoryType} historySearch={historySearch} setHistorySearch={setHistorySearch}
               historyCategory={historyCategory} setHistoryCategory={setHistoryCategory} categoryOptions={historyCategoryOptions}
               selectedDay={selectedDay} selectedDateLabel={activeSelectedDate.toLocaleDateString("ru-RU",{day:"numeric",month:"short"})} count={visibleHistory.length} total={historyScope==='day'?selectedDayTransactions.length:monthTransactions.length}/>
-            <div className="divide-y divide-[var(--terra-border)] max-h-[420px] overflow-y-auto overscroll-contain">
-              {visibleHistory.length===0 && (
-                <p className="rounded-xl border border-dashed border-surface-border p-4 text-xs text-graphite-muted dark:text-gray-400">
-                  {historyEmptyText}
-                </p>
-              )}
-              {historyWindow.map(tx => {
-                const member=members.find(m=>m.id===tx.memberId);
-                const category=categories.find(cat=>cat.id===tx.category);
-                const title=tx.note || tx.payee || category?.label || 'Операция';
-                return (
-                  <button type="button" key={tx.id} data-history-row={tx.id} data-history-category={tx.category} data-history-type={tx.type} onClick={() => onEditTransaction(tx)}
-                    aria-label={`Редактировать операцию: ${title}`}
-                    className="min-h-[48px] w-full flex items-center justify-between gap-3 py-2.5 rounded-lg text-left hover:bg-[var(--terra-soft)] dark:hover:bg-[var(--terra-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold text-graphite dark:text-white break-words">{title}</span>
-                      <span className="block text-[11px] text-graphite-muted dark:text-gray-400">
-                        {!personalOnly&&selectedMember==='all'?(member?.name||'Семья')+' · ':''}{category?.label || 'Неизвестная категория'} · {new Date(tx.date).toLocaleDateString('ru-RU', {day:'numeric',month:'short'})}
-                      </span>
-                    </span>
-                    <span className={`shrink-0 min-w-0 max-w-[46%] text-right text-sm font-semibold tabular-nums [overflow-wrap:anywhere] ${tx.type==='income' ? 'text-[var(--terra-primary-text)]' : 'text-[var(--terra-ink)]'}`}>
-                      {settings.privacyMode ? '•••' : `${tx.type==='income' ? '+' : '-'}${formatBudgetMoney(tx.amount)} ₽`}
-                    </span>
-                  </button>
-                );
-              })}
+            <div className="terra-budget-history-list min-w-0 max-h-[420px] overflow-y-auto overscroll-contain">
+              {visibleHistory.length===0&&<p className="py-2 text-sm text-[var(--terra-muted)]">{historyEmptyText}</p>}
+              {renderBudgetHistoryRows()}
             </div>
             {historyMore&&<div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--terra-border)]">
               <p role="status" className="text-xs tabular-nums text-[var(--terra-muted)]">Показано {historyWindow.length} из {visibleHistory.length}</p>
@@ -1197,7 +1150,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                 </div>
                 <div>
                   <h3 className="text-base font-semibold font-headline text-graphite dark:text-white">
-                    Календарь
+                    Календарь расходов
                   </h3>
                   <p className="text-[11px] text-graphite-muted dark:text-gray-400">
                     {monthTitle}
@@ -1213,13 +1166,14 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                   <span className="w-2 h-2 rounded-full bg-[#D95C48]" /> Траты
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-[#C4A66A]" /> Платёж
+                  <span className="w-2 h-2 rounded-full bg-[#C4A66A]" /> Срок платежа
                 </span>
               </div>
             </div>
 
+            <p className="text-xs text-[var(--terra-muted)] mb-1">Итог дня, ₽: доходы − расходы</p>
             {/* Calendar Weekday Headers (Пн - Вс) */}
-            <div className="grid grid-cols-7 text-center text-xs font-bold text-graphite-muted dark:text-gray-400 uppercase tracking-wider py-1 border-b border-surface-border/50 dark:border-white/5">
+            <div className="grid grid-cols-7 gap-1.5 text-center text-xs font-medium text-graphite-muted dark:text-gray-400 uppercase tracking-wider py-1 border-b border-surface-border/50 dark:border-white/5">
               <div>Пн</div>
               <div>Вт</div>
               <div>Ср</div>
@@ -1243,7 +1197,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                 const hasTransactions = dayTxs.length > 0;
 
                 // Mandatory payment on this day - only mark after fact of payment
-                const paidMandatory = mandatoryExpenses.find(e => (e.day ?? (e as any).dayOfMonth) === dayNum && checkMandatoryPaid(e));
+                const dueMandatory = mandatoryExpenses.filter(e => (e.day ?? (e as any).dayOfMonth) === dayNum);
+                const hasPaidMandatory=dueMandatory.some(checkMandatoryPaid);
 
                 const isSelected = selectedDay === dayNum;
                 const isCurrentToday = isCurrentMonthView && today.getDate() === dayNum;
@@ -1280,7 +1235,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                     aria-current={isCurrentToday ? "date" : undefined}
                     title={settings.privacyMode ? undefined : `Доходы: ${formatBudgetMoney(dayIncome)} ₽, расходы: ${formatBudgetMoney(dayExpense)} ₽, итог: ${formatBudgetMoney(dayNet)} ₽`}
                     onKeyDown={(e) => { if (e.key==='Enter'||e.key===' ') {e.preventDefault();setSelectedDay(dayNum);} }}
-                    className={`h-14 sm:h-16 p-1 sm:p-1.5 rounded-xl border transition-colors flex flex-col justify-between cursor-pointer select-none relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${dayBgClass} ${dayBorderClass}`}
+                    className={`terra-budget-calendar-cell h-14 sm:h-16 p-1 sm:p-1.5 rounded-xl border transition-colors flex flex-col justify-between cursor-pointer select-none relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${dayBgClass} ${dayBorderClass}`}
                   >
                     <div className="flex justify-between items-start min-w-0">
                       <div className="flex items-center gap-0.5 sm:gap-1 min-w-0">
@@ -1291,8 +1246,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                       </div>
 
                       <div className="flex items-center gap-0.5 shrink-0">
-                        {paidMandatory && (
-                          <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-[#C4A66A]" title={`Оплаченный обязательный платеж: ${paidMandatory.name}`} />
+                        {dueMandatory.length>0 && (
+                          <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-[#C4A66A]" title={hasPaidMandatory?"Срок обязательного платежа; есть отметка об оплате":"Срок обязательного платежа"} />
                         )}
                         {dayIncome > 0 && (
                           <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-primary" title="Доход" />
@@ -1303,26 +1258,10 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                       </div>
                     </div>
 
-                    {/* Amount badge on cell: Income minus expense (Day Net) */}
-                    {hasTransactions ? (
-                      dayNet > 0 ? (
-                        <div className="hidden sm:block bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] font-headline text-xs tabular-nums font-extrabold px-1 py-0.5 rounded border border-primary/30 truncate text-right">
-                          {settings.privacyMode ? '•••' : `+${formatBudgetCalendarMagnitude(dayNet)} ₽`}
-                        </div>
-                      ) : dayNet < 0 ? (
-                        <div className="hidden sm:block bg-[var(--terra-danger-soft)] text-[var(--terra-danger-text)] font-headline text-xs tabular-nums font-bold px-1 py-0.5 rounded border border-red-200 dark:border-red-900/30 truncate text-right">
-                          {settings.privacyMode ? '•••' : `-${formatBudgetCalendarMagnitude(dayNet)} ₽`}
-                        </div>
-                      ) : (
-                        <div className="hidden sm:block bg-[var(--terra-soft)] text-[var(--terra-muted)] font-headline text-xs tabular-nums font-semibold px-1 py-0.5 rounded border border-surface-border/60 dark:border-white/10 truncate text-right">
-                          {settings.privacyMode ? '•••' : '0 ₽'}
-                        </div>
-                      )
-                    ) : paidMandatory ? (
-                      <div className="hidden sm:block bg-[var(--terra-offline-soft)] text-[var(--terra-offline-text)] font-headline text-xs tabular-nums font-bold px-1 py-0.5 rounded border border-amber-200 truncate text-right">
-                        {settings.privacyMode ? '•••' : `${formatBudgetCalendarMagnitude(paidMandatory.amount)} ₽`}
-                      </div>
-                    ) : null}
+                    {/* The number is the ledger net, never the scheduled or manually marked amount. */}
+                    <span data-budget-calendar-amount className={'terra-budget-calendar-amount rounded text-right leading-tight '+(dayNet>0?'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)]':dayNet<0?'bg-[var(--terra-danger-soft)] text-[var(--terra-danger-text)]':'text-[var(--terra-muted)]')}>
+                      {settings.privacyMode?'•••':formatBudgetCalendarNetBadge(dayNet,dayTxs.length)}
+                    </span>
                   </div>
                 );
               })}

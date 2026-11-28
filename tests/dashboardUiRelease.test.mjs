@@ -185,7 +185,14 @@ test('budget calendar, operations and category cards retain stable actions and p
  const history=budget.split('data-testid="budget-history-desktop"')[1]?.split('</section>')[0];
  assert.match(history,/historySearch=\{historySearch\}/);
  assert.match(history,/historyCategory=\{historyCategory\}/);
- assert.match(history,/onEditTransaction\(tx\)/);
+ assert.match(history,/renderBudgetHistoryRows\(\)/);
+ const rows=budget.split('const renderBudgetHistoryRows=')[1]?.split('const renderMandatoryPayments=')[0];
+ assert.match(rows,/onEditTransaction\(tx\)/);
+ assert.match(rows,/data-history-row/);
+ assert.match(rows,/formatBudgetMoney\(tx.amount\)/);
+ assert.match(mobile,/formatBudgetCalendarNetBadge\(stat.net, stat.count\)/);
+ assert.match(desktop,/formatBudgetCalendarNetBadge\(dayNet,dayTxs.length\)/);
+ assert.doesNotMatch(desktop,/formatBudgetCalendarMagnitude\(paidMandatory.amount\)/);
 });
 
  test('monthly metrics use aligned rows and negative results have a distinct semantic color',()=>{

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {groupBudgetTransactions, filterBudgetPeriod, clampBudgetDay, visibleBudgetTransactions, formatBudgetMonthLabel, formatBudgetCalendarMagnitude, budgetSpendForDay} from '../utils/budgetUi.ts';
+import {groupBudgetTransactions, filterBudgetPeriod, clampBudgetDay, visibleBudgetTransactions, formatBudgetMonthLabel, formatBudgetCalendarMagnitude, formatBudgetCalendarNetBadge, budgetSpendForDay} from '../utils/budgetUi.ts';
 
 const transactions=[
   {id:'a',date:'2026-11-20T09:00:00',amount:0.1,type:'expense'},
@@ -69,4 +69,17 @@ test('yesterday is a local calendar day even at month and year boundaries',()=>{
  assert.equal(budgetSpendForDay(rows,new Date(2027,0,1),-1),1500.25);
  assert.equal(budgetSpendForDay(rows,new Date(2027,0,1),0),900);
  assert.equal(budgetSpendForDay(rows,new Date(2026,11,1),-1),100);
+});
+
+test('calendar cell shows ledger net, not scheduled or manually marked payments',()=>{
+ assert.equal(formatBudgetCalendarNetBadge(0,0),'—');
+ assert.equal(formatBudgetCalendarNetBadge(0,2),'0');
+ assert.equal(formatBudgetCalendarNetBadge(0.01,1),'+0,01');
+ assert.equal(formatBudgetCalendarNetBadge(-1500,1),'-1,5к');
+});
+test('date-grouped history keeps all visible paginated transaction IDs and exact day totals',()=>{
+ const rows=[...transactions].reverse();
+ const groups=groupBudgetTransactions(rows);
+ assert.deepEqual(groups.flatMap(g=>g.transactions.map(t=>t.id)),['c','b','a']);
+ assert.equal(groups[1].net,-0.3);
 });

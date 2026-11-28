@@ -396,3 +396,14 @@ details.terra-settings-group>summary{min-height:44px;}
  .terra-import-footer-actions>.terra-import-cancel,.terra-import-footer-actions>.terra-import-submit{padding-inline:8px;font-size:13px;}
  .terra-import-footer-actions>.terra-import-submit{height:auto;min-height:44px;min-width:0;max-width:100%;white-space:normal;}
 }
+
+/* Budget history: same date groups, natural row height and restrained inactive controls. */
+.terra-budget-history-group+.terra-budget-history-group{border-top:1px solid var(--terra-border);}
+.terra-budget-history-group>button+button{border-top:1px solid var(--terra-border);}
+.terra-budget-quiet-rail{padding-block:0;gap:4px;}
+.terra-budget-quiet-rail>button[aria-pressed="false"]{background:transparent;}
+.terra-budget-quiet-rail>button[aria-pressed="false"]:hover{background:var(--terra-soft);}
+.terra-budget-calendar-amount{display:block;font-size:10px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:0;padding-inline:0;}
+.terra-budget-calendar-cell{padding-inline:2px;}
+.terra-budget-calendar-scroll-hint{display:none;}
+@container(max-width:380px){.terra-budget-calendar-scroll-hint{display:block;}}

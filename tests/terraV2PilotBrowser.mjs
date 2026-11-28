@@ -680,6 +680,11 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
      assert.ok(await dates.count()>=28,label+' wrong month size');
      for(const day of await dates.all())await targetSize(day,label+' month date');
     }
+    const dayCells=calendar.locator('[aria-label^="Выбрать "][aria-pressed]');
+    for(const cell of await dayCells.all())await targetSize(cell,label+' calendar date');
+    const netBadges=await calendar.locator('[data-budget-calendar-amount]').evaluateAll(nodes=>nodes.map(el=>({text:el.textContent,width:el.clientWidth,scrollWidth:el.scrollWidth})));
+    assert.ok(netBadges.length>=28,label+' missing daily net badges');
+    for(const badge of netBadges)assert.ok(badge.scrollWidth<=badge.width+1,label+' clipped calendar amount '+JSON.stringify(badge));
     await calendar.scrollIntoViewIfNeeded();await capture(page,'budget-calendar-month-'+label);
     const dateChoice=calendar.locator('[aria-label^="Выбрать 1 "][aria-pressed]').first();
     await dateChoice.click();
@@ -712,6 +717,11 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     const budgetRows=budgetHistory.locator('[data-history-row]');
     assert.equal(await budgetRows.count(),20,label+' initial month history window');
     const firstIds=await budgetRows.evaluateAll(nodes=>nodes.map(el=>el.dataset.historyRow));
+    const groups=budgetHistory.locator('[data-budget-history-group]');
+    assert.ok(await groups.count()>0,label+' missing history date groups');
+    assert.equal(await budgetHistory.locator('[data-budget-history-date]').count(),await groups.count());
+    const dateKeys=await groups.evaluateAll(nodes=>nodes.map(el=>el.dataset.budgetHistoryGroup));
+    assert.deepEqual(dateKeys,[...new Set(dateKeys)].sort().reverse(),label+' duplicate or unordered date groups');
     const totalText=await controls.getByRole('status').innerText();
     assert.ok(Number(totalText.split(' из ')[0])>=500,label+' month history dataset too small');
     const rowsGeometry=await budgetRows.evaluateAll(rows=>rows.map(row=>{

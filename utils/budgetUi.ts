@@ -100,3 +100,9 @@ export function budgetSpendForDay(rows:readonly {date:string;type:string;amount:
  const end=new Date(start.getFullYear(),start.getMonth(),start.getDate()+1);
  return sumMoney(rows.filter(row=>{const time=new Date(row.date).getTime();return row.type==='expense'&&time>=start.getTime()&&time<end.getTime();}).map(row=>row.amount));
 }
+
+/** A compact ledger result only; an obligation or manual paid mark is not a transaction. */
+export function formatBudgetCalendarNetBadge(net:number,count:number):string{
+ if(count===0)return '—';
+ return net===0?'0':(net>0?'+':'-')+formatBudgetCalendarMagnitude(net);
+}

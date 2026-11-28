@@ -176,8 +176,11 @@ test('budget calendar, operations and category cards retain stable actions and p
  assert.match(detail,/onEditTransaction\(tx\)/);
  assert.match(detail,/onClick=\{handleQuickAdd\}/);
  const sidebar=budget.split('{/* RIGHT: Analytics Sidebar')[1]?.split('{/* Modals */}')[0];
- assert.match(sidebar,/formatBudgetMoney\(cat.sum\)/);
- assert.doesNotMatch(sidebar,/Math.round\(cat.sum\)/);
+ assert.match(sidebar,/renderBudgetCategories\(\)/);
+ const categoryRows=budget.split('const renderBudgetCategories=')[1]?.split('const getMandatoryIcon')[0];
+ assert.ok(categoryRows);
+ assert.match(categoryRows,/formatBudgetMoney\(cat.sum\)/);
+ assert.doesNotMatch(categoryRows,/Math.round\(cat.sum\)/);
  assert.match(sidebar,/renderMandatoryPayments\('desktop'\)/);
  const payments=budget.split('const renderMandatoryPayments=')[1]?.split('const renderTodayMetrics=')[0];
  assert.match(payments,/onToggleMandatoryPaid\(exp.id\)/);

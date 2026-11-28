@@ -757,10 +757,19 @@ await scenario('OVR-reserve actual empty state and confirmed mark',async()=>{
  await saveReserve.waitFor({state:'visible'});
  await btn(dialog,'Закрыть').click();
  await dialog.waitFor({state:'hidden'});
- phase='real reserve payment';await ref.set({mandatoryExpenses:[{id:'qa-reserve',name:'QA резерв',amount:100.25,day:10,remind:false}]},{merge:true});
+ phase='real reserve payment';await ref.set({mandatoryExpenses:[{id:'qa-reserve',name:'QA резерв',amount:100.25,day:10,remind:false},{id:'qa-reserve-auto',name:'QA операция оплаты',amount:20.01,day:10,remind:false}]},{merge:true});
+ const partialRef=rows.doc('qa-reserve-partial'),paidRef=rows.doc('qa-reserve-auto-payment');
+ await partialRef.set({...original,id:partialRef.id,note:'QA часть оплаты',amount:40.1,memberId:'a',userId:users[0].uid,linkedExpenseId:'qa-reserve'});
+ await paidRef.set({...original,id:paidRef.id,note:'QA полная оплата',amount:20.01,memberId:'b',userId:users[1].uid,linkedExpenseId:'qa-reserve-auto'});
+ const ledgerBefore=JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()]));
  await btn(panel(b,'overview'),/^Открыть подробности (семейного|личного) резерва$/,false).click();
  const checkbox=dialog.getByRole('checkbox',{name:'Выбрать платёж: QA резерв',exact:true});
  await checkbox.waitFor({state:'visible'});
+ const partialRow=dialog.locator('[data-reserve-bill]').filter({hasText:'QA резерв'});
+ const autoRow=dialog.locator('[data-reserve-bill]').filter({hasText:'QA операция оплаты'});
+ await partialRow.getByText(/60,15/).waitFor({state:'visible'});
+ await autoRow.getByText('Оплачено операцией',{exact:true}).waitFor({state:'visible'});
+ assert.equal(await autoRow.getByRole('button',{name:/Снять ручную отметку/}).count(),0);
  const editPayment=btn(dialog,'Редактировать обязательный платеж: QA резерв');
  phase='nested payment editor returns to reserve';
  await editPayment.click();
@@ -776,8 +785,16 @@ await scenario('OVR-reserve actual empty state and confirmed mark',async()=>{
  await checkbox.check();
  await btn(dialog,'Отметить выбранные как оплаченные').click();
  await currentDoc(ref,snapshot=>Object.values(snapshot.data()?.manualPaidExpenses??{}).some(ids=>Array.isArray(ids)&&ids.includes('qa-reserve')),'confirmed reserve paid mark');
- await dialog.getByText('Оплачено',{exact:true}).waitFor({state:'visible'});
+ await partialRow.getByText('Отмечено вручную',{exact:true}).waitFor({state:'visible'});
+ phase='undo manual acknowledgment with a recorded partial payment';
+ await partialRow.getByRole('button',{name:'Снять ручную отметку оплаты: QA резерв'}).click();
+ await currentDoc(ref,snapshot=>!Object.values(snapshot.data()?.manualPaidExpenses??{}).some(ids=>Array.isArray(ids)&&ids.includes('qa-reserve')),'manual mark removed');
+ await partialRow.getByText(/60,15/).waitFor({state:'visible'});
+ await autoRow.getByText('Оплачено операцией',{exact:true}).waitFor({state:'visible'});
+ assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),ledgerBefore,'reserve marking changed the ledger');
  await btn(dialog,'Закрыть').click();
+ await dialog.waitFor({state:'hidden'});
+ await partialRef.delete();await paidRef.delete();
 });
 await scenario('SVC-debt linked obligation create, edit, unlink and conflict rejection',async()=>{
  const ref=family.collection('config').doc('settings');

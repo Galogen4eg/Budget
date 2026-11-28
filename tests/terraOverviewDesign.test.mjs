@@ -10,7 +10,9 @@ test('overview uses content-width layout and matching dashboard card surfaces',(
  // The shared layout context replaces the old overview-only container.
  assert.match(s,/className="terra-layout-context[^"]*" data-terra-layout="mobile"/);
  assert.match(s,/data-terra-layout="desktop" className="terra-layout-context[^"]*terra-layout-page/);
- assert.match(s,/data-terra-grid="workspace" className="terra-layout-grid/);
+ assert.match(s,/data-terra-grid="workspace"[^>]*className="terra-layout-grid/);
+ assert.match(s,/data-single-column=\{!\(hasMain&&hasAside\)\}/);
+ assert.match(css,/\.terra-overview-columns\[data-single-column="true"\]>\[data-terra-stack\]\{grid-column:1\/-1;\}/);
  assert.match(css,/\.terra-layout-context\s*\{[^}]*container-type:\s*inline-size\s*;/);
  assert.match(css,/\.terra-layout-grid\s*\{[^}]*--terra-grid-columns:\s*4\s*;[^}]*grid-template-columns:\s*repeat\(var\(--terra-grid-columns\),minmax\(0,1fr\)\)[^}]*align-items:\s*start/);
  for (const [width, tracks] of [[520,8],[1040,12]]) {

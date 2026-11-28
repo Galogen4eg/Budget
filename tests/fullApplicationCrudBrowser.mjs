@@ -224,6 +224,8 @@ if(process.argv.includes('--navigation')){
   await b.getByText('Создана категория «'+categoryLabel+'»',{exact:true}).waitFor({state:'visible',timeout:20000});
   const createdCategories=await family.collection('categories').where('label','==',categoryLabel).get();
   assert.equal(createdCategories.size,1,'Budget category was persisted exactly once');
+  await createPanel.waitFor({state:'hidden'});
+  await b.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Поиск по категориям'&&Boolean(document.activeElement.closest('[aria-label="Выбор категории"]')));
   await b.keyboard.press('Escape');
   await picker.waitFor({state:'hidden'});
   await createdCategories.docs[0].ref.delete();

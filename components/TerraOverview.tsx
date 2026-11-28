@@ -651,7 +651,9 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       <span className="font-semibold">{monthLimit.percentage.toLocaleString('ru-RU',{maximumFractionDigits:1})}%</span>
     </div>
   </div>:null;
-  const monthMoneyPair = <dl data-overview-month-money className="terra-overview-money-pair grid grid-cols-2 gap-3 tabular-nums">
+  const wideBalance = !settings.privacyMode && formatAmount(sharedLedger).length > 12;
+  const wideMonthlyMoney = !settings.privacyMode && Math.max(formatAmount(displayMonthIncome).length,formatAmount(displayMonthSpent).length)>12;
+  const monthMoneyPair = <dl data-overview-month-money data-wide-money={wideMonthlyMoney} className="terra-overview-money-pair grid grid-cols-2 gap-3 tabular-nums">
     <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">{!personalOnly&&budgetMode==='personal'?'Личные доходы':'Доходы за месяц'}</dt><dd className="terra-overview-summary-value text-base leading-snug font-semibold text-[var(--terra-primary-text)] [overflow-wrap:anywhere]">{settings.privacyMode?'••••••':formatAmount(displayMonthIncome)+' ₽'}</dd></div>
     <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">{!personalOnly&&budgetMode==='personal'?'Личные расходы':'Расходы за месяц'}</dt><dd className="terra-overview-summary-value text-base leading-snug font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere]">{settings.privacyMode?'••••••':formatAmount(displayMonthSpent)+' ₽'}</dd></div>
   </dl>;
@@ -790,12 +792,12 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         <div data-terra-grid="mobile" className="terra-layout-grid terra-layout-inset pt-3 pb-2">
           {/* 1. Hero Balance Card */}
           <section data-testid="overview-balance-mobile" className={`${DASHBOARD_CARD} terra-layout-surface terra-overview-balance-card space-y-2`}>
-            <div className="flex items-start justify-between gap-2">
+            <div data-wide-money={wideBalance} className="terra-overview-balance-header flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">
                   {personalOnly?(personalOpeningKnown?'Личный баланс':'Итог личных операций'):'Семейный баланс'}
                 </h2>
-                <div data-testid="overview-balance-value-mobile" className="mt-0.5 terra-overview-main-amount text-[30px] leading-tight font-headline font-bold text-[var(--terra-ink)] tabular-nums [overflow-wrap:anywhere]" data-negative={!settings.privacyMode&&sharedLedger<0}>
+                <div data-testid="overview-balance-value-mobile" data-wide-money={wideBalance} className="mt-0.5 terra-overview-main-amount text-[30px] leading-tight font-headline font-bold text-[var(--terra-ink)] tabular-nums [overflow-wrap:anywhere]" data-negative={!settings.privacyMode&&sharedLedger<0}>
                   {settings.privacyMode?'••••••':formatAmount(sharedLedger)+' ₽'}
                 </div>
               </div>
@@ -1036,7 +1038,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         <section data-testid="overview-metrics-desktop" className={DASHBOARD_CARD+' terra-layout-grid terra-overview-metrics terra-overview-summary terra-layout-surface'} data-terra-grid="summary" data-current-period={isCurrentCalendarMonth}>
           <div className="terra-overview-summary-main terra-overview-summary-zone min-w-0 flex flex-col gap-2" data-overview-summary-zone="balance">
             <h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">{personalOnly?(personalOpeningKnown?'Личный баланс':'Итог личных операций'):'Семейный баланс'}</h2>
-            <div className="terra-overview-balance terra-overview-main-amount font-headline font-bold text-[var(--terra-ink)] tracking-tight tabular-nums [overflow-wrap:anywhere] min-w-0" data-negative={!settings.privacyMode&&sharedLedger<0}>{formatAmount(sharedLedger)} ₽</div>
+            <div data-wide-money={wideBalance} className="terra-overview-balance terra-overview-main-amount font-headline font-bold text-[var(--terra-ink)] tracking-tight tabular-nums [overflow-wrap:anywhere] min-w-0" data-negative={!settings.privacyMode&&sharedLedger<0}>{formatAmount(sharedLedger)} ₽</div>
             {balanceExplanation&&<p className="text-xs text-[var(--terra-muted)]">{balanceExplanation}</p>}
             <button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности личного резерва':'Открыть подробности семейного резерва'}
               className="terra-overview-reserve-link min-h-[44px] w-full text-left flex flex-wrap items-center justify-between gap-1 border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] hover:bg-[var(--terra-soft)]">

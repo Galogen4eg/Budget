@@ -1,5 +1,6 @@
 import {meetsTouchTarget} from './touchTargetGeometry.mjs';
 import {runTerraV2Pilot} from './terraV2PilotBrowser.mjs';
+import {runOverviewPersonalization} from './overviewPersonalizationBrowser.mjs';
 import {runVisualDataProfiles} from './visualDataProfilesBrowser.mjs';
 import {makeFamilyFixtures,fixtureSettings,fixtureCategories} from './fixtures/realisticFamily.mjs';
 import {runNavigationAudit} from './navigationAudit.mjs';
@@ -205,6 +206,7 @@ if(process.argv.includes('--navigation')){
   await close(b).click();
   assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),beforeLedger,'Limit editor changed financial ledger');
   console.log('PASS TERRA category limit invalid input, exact decimal save, other account update and restored ledger');
+  await runOverviewPersonalization(b,a,{family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),otherSettingsRef:family.collection('members').doc(users[0].uid).collection('config').doc('settings')});
   await runTerraV2Pilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows});
  }
  const result=await runNavigationAudit(b,{captureScreens:true,includeInventoryDetails:true,extraViewports:[[320,568],[360,800],[375,812],[768,1024],[1024,768],[1280,800],[1920,1080]]});

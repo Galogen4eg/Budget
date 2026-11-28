@@ -36,7 +36,10 @@ test('overview chart uses restrained focus handling with a text alternative',()=
  assert.match(overview,/Месячный лимит не задан/);
  assert.match(overview,/Семейный лимит не применяется к личному графику/);
  assert.equal((overview.match(/complianceText=\{dynamicsData\.complianceText\}/g)||[]).length,2);
- assert.match(chart,/!privacyMode && <span[^>]*>\{complianceText\}<\/span>/);
+ assert.match(chart,/!privacyMode && hasExpenses && <details/);
+ const disclosure=chart.slice(chart.indexOf('<details'),chart.indexOf('</details>'));
+ assert.match(disclosure,/<p[^>]*>\{complianceText\}<\/p>/);
+ assert.match(disclosure,/data-overview-chart-metrics/);
 });
 test('overview and budget share mobile surface and minimum 44px actions',()=>{
  assert.match(overview,/bg-\[var\(--terra-canvas\)\]/);

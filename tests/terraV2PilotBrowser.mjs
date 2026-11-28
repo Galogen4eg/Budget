@@ -467,8 +467,11 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     if(mobile){
      const balance=overview.getByTestId('overview-balance-mobile');const rect=await balance.boundingBox();
      assert.ok(rect&&rect.height<=430,label+' first-screen balance too tall '+JSON.stringify(rect));
-     const top=await chart.boundingBox();const tab=await page.locator('[data-terra-tabbar]').boundingBox();
-     assert.ok(top&&tab&&top.y+32<tab.y,label+' chart heading outside first viewport');
+     const historyCard=overview.getByTestId('overview-history-mobile');
+     const attention=overview.getByTestId('overview-attention').filter({visible:true}).first();
+     const top=await (await attention.isVisible()?attention:historyCard).boundingBox();
+     const tab=await page.locator('[data-terra-tabbar]').boundingBox();
+     assert.ok(top&&tab&&top.y+32<tab.y,label+' primary recent history or attention heading outside first viewport');
      const scope=overview.getByTestId('overview-scope-mobile');if(await scope.isVisible())assert.equal(await scope.getByRole('button').count(),2);
     }
     const history=overview.getByTestId(mobile?'overview-history-mobile':'overview-history-desktop');

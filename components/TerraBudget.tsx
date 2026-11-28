@@ -374,6 +374,28 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
   const fullCategoryItems=useMemo(()=>categoryBreakdown.map(cat=>({id:cat.id,name:cat.label,amount:cat.sum,percent:monthExpense>0?Math.round(cat.sum/monthExpense*100):0,color:cat.color||'#4A7C59'})),[categoryBreakdown,monthExpense]);
   const openCategory=(id:string)=>onSelectCategory?.(id,selectedMember==='all'?undefined:selectedMember);
+  const renderBudgetCategories=()=>(
+    <div className="space-y-1 min-w-0" data-testid="budget-category-rows">
+      {displayTopCategories.length===0&&<p className="py-2 text-sm text-[var(--terra-muted)]">За этот месяц ещё нет расходов по категориям.</p>}
+      {displayTopCategories.map(cat=><button type="button" key={cat.id} data-budget-category-row={cat.id}
+        disabled={!onSelectCategory} aria-label={'Аналитика категории: '+cat.label} onClick={()=>openCategory(cat.id)}
+        className="min-h-[44px] w-full min-w-0 text-left space-y-1.5 px-1 py-2 rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors motion-reduce:transition-none">
+        <span className="flex items-start gap-2 min-w-0 text-sm">
+          <span className="flex items-start gap-1.5 flex-1 min-w-0">
+            <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full shrink-0 mt-1.5" style={{backgroundColor:cat.color||'#4A7C59'}}/>
+            <span data-budget-category-name className="font-semibold text-[var(--terra-ink)] min-w-0 [overflow-wrap:anywhere]">{cat.label}</span>
+          </span>
+          <span data-budget-category-money className="shrink-0 min-w-0 max-w-[46%] text-right tabular-nums [overflow-wrap:anywhere]">
+            <span className="block font-semibold text-[var(--terra-ink)]">{settings.privacyMode?'•••':formatBudgetMoney(cat.sum)+' ₽'}</span>
+            {!settings.privacyMode&&<span className="block text-xs text-[var(--terra-muted)]">{cat.percent}%</span>}
+          </span>
+        </span>
+        {!settings.privacyMode&&<span aria-hidden="true" className="block w-full bg-[var(--terra-soft)] h-1.5 rounded-full overflow-hidden">
+          <span className="block h-full rounded-full terra-progress" style={{width:Math.min(100,Math.max(0,monthExpense>0?cat.sum/monthExpense*100:0))+'%',backgroundColor:cat.color||'#4A7C59'}}/>
+        </span>}
+      </button>)}
+    </div>
+  );
   // Helper for mandatory payment icon
   const getMandatoryIcon = (title?: string) => {
     const t = (title || '').toLowerCase();
@@ -891,43 +913,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               </span>
             </div>
 
-            <div className="flex flex-col gap-2.5">
-              {displayTopCategories.length === 0 && (
-                <p className="rounded-xl border border-[var(--terra-border)] dark:border-white/10 px-3 py-4 text-sm text-[var(--terra-muted)] dark:text-gray-400">За этот месяц ещё нет расходов по категориям.</p>
-              )}
-              {displayTopCategories.map((cat, idx) => (
-                <div 
-                  key={cat.id || idx} 
-                  role={cat.id!=='uncategorized'&&onSelectCategory?'button':undefined}
-                  tabIndex={cat.id!=='uncategorized'&&onSelectCategory?0:undefined}
-                  aria-label={cat.id!=='uncategorized'&&onSelectCategory?`Аналитика категории: ${cat.label || (cat as any).name || 'Категория'}`:undefined}
-                  onKeyDown={e=>{if(cat.id!=='uncategorized'&&onSelectCategory&&(e.key==='Enter'||e.key===' ')){e.preventDefault();openCategory(cat.id);}}}
-                  onClick={cat.id === 'uncategorized' ? undefined : ()=>openCategory(cat.id)}
-                  className={`flex flex-col gap-1 min-h-[44px] px-1 py-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] ${cat.id === 'uncategorized' ? '' : 'hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer'}`}
-                  title={cat.id === 'uncategorized' ? 'Расходы без назначенной категории' : `Аналитика категории «${cat.label || (cat as any).name || ''}»`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <span className="font-semibold text-[var(--terra-ink)] min-w-0 [overflow-wrap:anywhere]">
-                      {idx + 1}. {cat.label || (cat as any).name || 'Категория'}
-                    </span>
-                    <div className="flex items-center gap-1.5 font-bold tabular-nums">
-                      <span className="text-[var(--terra-ink)] dark:text-white">
-                        {settings.privacyMode ? '•••' : `${formatBudgetMoney(cat.sum)} ₽`}
-                      </span>
-                      <span className="text-[var(--terra-muted)] dark:text-gray-400 text-[11px] font-normal">
-                        {!settings.privacyMode&&`(${cat.percent}%)`}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="w-full bg-[var(--terra-soft)] dark:bg-[var(--terra-soft)] h-2 rounded-full overflow-hidden">
-                    <div 
-                      className="h-full rounded-full terra-progress"
-                      style={{ width: `${settings.privacyMode?0:Math.min(100, cat.percent)}%`, backgroundColor: cat.color || '#4A7C59' }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
+            {renderBudgetCategories()}
 
             {categoryBreakdown.length>6&&<div className="flex flex-wrap justify-between items-center gap-1 border-t border-[var(--terra-border)] pt-1">
               <span className="text-xs text-[var(--terra-muted)]">Показано 6 из {categoryBreakdown.length}</span>
@@ -1450,46 +1436,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               </div>
             </div>
 
-            {/* Category Bars */}
-            <div className="space-y-1 mt-2">
-              {categoryBreakdown.length === 0 ? (
-                <div className="text-center py-4 text-xs text-graphite-muted dark:text-gray-500 italic">
-                  Пока нет расходов для отображения
-                </div>
-              ) : (
-                categoryBreakdown.slice(0, 6).map(cat => {
-                  const pct = monthExpense > 0 ? (cat.sum / monthExpense) * 100 : 0;
-                  const roundedPct = Math.round(pct);
-
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={()=>openCategory(cat.id)}
-                      className="min-h-[44px] w-full text-left space-y-1.5 px-1 py-2 rounded-xl hover:bg-[var(--terra-surface)] dark:hover:bg-[var(--terra-soft)] transition cursor-pointer group"
-                      title={`Аналитика категории «${cat.label}»`}
-                    >
-                      <div className="flex flex-wrap justify-between gap-2 text-sm">
-                        <span className="font-bold text-graphite dark:text-white group-hover:text-primary dark:group-hover:text-green-400 transition-colors flex items-center gap-1.5">
-                          <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
-                          {cat.label}
-                        </span>
-                        <span className="text-[11px] text-graphite-muted dark:text-gray-400 font-semibold tabular-nums">
-                          {settings.privacyMode ? '•••' : `${formatBudgetMoney(cat.sum)} ₽`} 
-                          <span className="text-primary dark:text-green-400 font-bold ml-1">{!settings.privacyMode&&`(${roundedPct}%)`}</span>
-                        </span>
-                      </div>
-                      <div className="w-full bg-[var(--terra-soft)] dark:bg-white/10 h-1.5 rounded-full overflow-hidden">
-                        <div 
-                          className="h-full rounded-full terra-progress"
-                          style={{ width: `${settings.privacyMode?0:pct}%`, backgroundColor: cat.color }}
-                        />
-                      </div>
-                    </button>
-                  );
-                })
-              )}
-            </div>
+            {renderBudgetCategories()}
 
             {categoryBreakdown.length>6&&<div className="flex flex-wrap justify-between items-center gap-1 border-t border-[var(--terra-border)] pt-1">
               <span className="text-xs text-[var(--terra-muted)]">Показано 6 из {categoryBreakdown.length}</span>
@@ -1507,8 +1454,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               </button>
 
               <button 
-                onClick={() => setIsCatModalOpen(true)}
-                className="min-h-[44px] py-1.5 px-3 bg-[#4A7C59] hover:bg-[#3D684A] text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition shadow-xs cursor-pointer group"
+                onClick={() => onOpenCategoriesModal ? onOpenCategoriesModal() : setIsCatModalOpen(true)}
+                className="min-h-[44px] py-1.5 px-3 bg-[var(--terra-primary-solid)] hover:bg-[var(--terra-primary-hover)] text-[var(--terra-on-primary)] rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
                 type="button"
                 title="Добавить новую категорию или настроить"
               >

@@ -771,6 +771,17 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     await button(historyPeriod,/^День ·/,false).click();
     const budgetAll=button(budget,'Все категории расходов');
     await targetSize(budgetAll,label+' budget full categories');await budgetAll.scrollIntoViewIfNeeded();
+    const categoryPreview=visible(budget.getByTestId('budget-category-rows'));
+    const previewRows=categoryPreview.locator('[data-budget-category-row]');
+    assert.equal(await previewRows.count(),6,label+' preview category count');
+    await noOverflow(categoryPreview,label+' category preview');
+    for(const row of await previewRows.all()){
+      await targetSize(row,label+' category preview target');
+      const name=await row.locator('[data-budget-category-name]').innerText();
+      assert.equal(await row.getAttribute('aria-label'),'Аналитика категории: '+name);
+      const geometry=await row.evaluate(el=>({name:el.querySelector('[data-budget-category-name]').getBoundingClientRect().right,money:el.querySelector('[data-budget-category-money]').getBoundingClientRect().left}));
+      assert.ok(geometry.name<=geometry.money+1,label+' category name overlaps money');
+    }
     await capture(page,'budget-category-preview-'+label);
     await budgetAll.click();
     const budgetCategories=page.getByTestId('budget-all-categories');

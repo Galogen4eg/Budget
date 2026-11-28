@@ -1,5 +1,5 @@
 import { buildAnalyticsSeries, chartBarPercent } from '../utils/analyticsPresentation';
-import {budgetCategoryDescendantIds} from '../utils/budgetCategoryBreakdown';
+import {budgetCategoryDescendantIds,isUncategorizedBudgetExpense} from '../utils/budgetCategoryBreakdown';
 import { formatBudgetMoney, monthlyMoneyTotals, sumMoney } from '../utils/budgetFinancialMath';
 import { DASHBOARD_CARD, SECTION_HEADING } from './filterUiTokens';
 import { useModalSurface } from '../hooks/useDialogFocus';
@@ -46,7 +46,9 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
 }) => {
   const formatAmount=(value:number)=>settings.privacyMode?'•••':formatBudgetMoney(value);
   useModalBackHandler(true, onClose);
-  const isOtherOrTraining = categoryId === 'other' || categoryId === 'uncategorized';
+  const isUncategorized=categoryId==='uncategorized';
+  const categoryById=useMemo(()=>new Map(categories.map(category=>[category.id,category])),[categories]);
+  const isOtherOrTraining = categoryId === 'other' || isUncategorized;
   const isAllTransactions = categoryId === 'all' || (!categoryId && !merchantName);
 
   // Active View Mode: 'inspector' (Registry & Split Inspector) vs 'analytics' (Analytics & Chart)
@@ -160,9 +162,10 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
         return (t.note || '').toLowerCase().includes(query) || (t.rawNote || '').toLowerCase().includes(query);
       }
 
+      if(isUncategorized)return isUncategorizedBudgetExpense(t,categoryById);
       return familyCategoryIds.includes(t.category);
     });
-  }, [transactions, selectedDate, currentMonth, merchantName, familyCategoryIds, isAllTransactions]);
+  }, [transactions, selectedDate, currentMonth, merchantName, familyCategoryIds, isAllTransactions,isUncategorized,categoryById]);
 
   // Top level categories for ribbon when viewing "All"
   const topParentCategoriesStats = useMemo(() => {
@@ -285,9 +288,10 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
       const d=new Date(t.date);
       if(d.getFullYear()!==previous.getFullYear()||d.getMonth()!==previous.getMonth()||d.getDate()>through)return false;
       if(merchantName){const q=merchantName.toLowerCase();return (t.note||'').toLowerCase().includes(q)||(t.rawNote||'').toLowerCase().includes(q);}
+      if(isUncategorized)return isUncategorizedBudgetExpense(t,categoryById);
       return !ids||ids.includes(t.category);
     }).map(t=>t.amount));
-  },[transactions,currentMonth,selectedDate,isAllTransactions,activeAllCatId,activeSubcategoryId,topParentCategoriesStats,familyCategoryIds,merchantName,categories]);
+  },[transactions,currentMonth,selectedDate,isAllTransactions,activeAllCatId,activeSubcategoryId,topParentCategoriesStats,familyCategoryIds,merchantName,categories,isUncategorized,categoryById]);
 
   const trendPercent = useMemo(() => {
     if (prevMonthExpense === 0) return 0;
@@ -341,7 +345,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
 
   const title = isAllTransactions 
     ? (activeAllCatId ? (categories.find(c => c.id === activeAllCatId)?.label || 'Аналитика категории') : 'Аналитика категорий') 
-    : (merchantName || currentActiveCategory?.label || 'Реестр операций');
+    : (merchantName || (isUncategorized?'Без категории':currentActiveCategory?.label) || 'Реестр операций');
 
   // Lock body scroll with scrollbar compensation to eliminate layout shift/flicker
   useBodyScrollLock();
@@ -416,7 +420,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
 
   const categoryTitle = isAllTransactions 
     ? 'Все операции за месяц' 
-    : (parentCategory?.label || initialCategory?.label || merchantName || 'Категория');
+    : (isUncategorized?'Без категории':parentCategory?.label || initialCategory?.label || merchantName || 'Категория');
     
   const categoryIcon = isAllTransactions 
     ? <List size={20} className="text-[#4A7C59]" />

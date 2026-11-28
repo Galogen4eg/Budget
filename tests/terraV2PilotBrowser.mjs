@@ -732,6 +732,31 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
      assert.ok(row.titleRight<=row.amountLeft+1,label+' history content overlaps sum');
      assert.ok(Math.abs(row.rowRight-row.amountRight-(rowsGeometry[0].rowRight-rowsGeometry[0].amountRight))<=1,label+' history sum alignment');
     }
+    // Exercise the common row in the actual visible layout, not merely its source syntax.
+    const firstHistoryRow=budgetRows.first();
+    const rowTitle=await firstHistoryRow.locator('[data-history-title]').innerText();
+    assert.equal(await firstHistoryRow.getAttribute('aria-label'),'Редактировать операцию: '+rowTitle,label+' accessible history name');
+    assert.equal(await firstHistoryRow.evaluate(el=>el.tagName==='BUTTON'&&el.tabIndex===0),true,label+' history keyboard target');
+    await firstHistoryRow.focus();
+    await firstHistoryRow.press('Enter');
+    const historyEditor=page.getByRole('dialog',{name:'Редактирование операции',exact:true});
+    await historyEditor.waitFor({state:'visible'});
+    await button(historyEditor,'Закрыть модальное окно').click();
+    await historyEditor.waitFor({state:'hidden'});
+    assert.equal(await firstHistoryRow.evaluate(el=>document.activeElement===el),true,label+' history editor focus return');
+    const historySearch=controls.getByRole('searchbox',{name:'Поиск по истории операций'});
+    await historySearch.fill('terra-no-matching-history-91763');
+    assert.equal(await budgetRows.count(),0,label+' unmatched history search');
+    await controls.getByRole('button',{name:'Сбросить фильтры истории'}).click();
+    assert.deepEqual(await budgetRows.evaluateAll(nodes=>nodes.map(el=>el.dataset.historyRow)),firstIds,label+' reset restores history');
+    const historyType=controls.getByRole('combobox',{name:'Тип операций в истории'});
+    const firstType=await budgetRows.first().getAttribute('data-history-type');
+    assert.ok(['income','expense'].includes(firstType));
+    await historyType.selectOption(firstType);
+    const filteredTypes=await budgetRows.evaluateAll(nodes=>nodes.map(el=>el.dataset.historyType));
+    assert.ok(filteredTypes.length>0&&filteredTypes.every(type=>type===firstType),label+' history type filter');
+    await controls.getByRole('button',{name:'Сбросить фильтры истории'}).click();
+    assert.deepEqual(await budgetRows.evaluateAll(nodes=>nodes.map(el=>el.dataset.historyRow)),firstIds,label+' type reset restores history');
     await controls.scrollIntoViewIfNeeded();await capture(page,'budget-month-history-'+label);
     const more=button(budgetHistory,/^Показать ещё /,false);
     await targetSize(more,label+' history next page');await more.click();

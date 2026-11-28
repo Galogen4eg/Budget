@@ -188,6 +188,7 @@ if(process.argv.includes('--navigation')){
   await food(b).waitFor({state:'visible',timeout:20000}).catch(async error=>{console.error('TERRA planning evidence',await planning(b).innerText().catch(()=>''));throw error;});
   await food(b).click();
   assert.equal(await select(b).inputValue(),'food');
+  assert.equal(await amount(b).evaluate(el=>document.activeElement===el),true,'Limit edit must focus the amount field');
   assert.equal(Number(await amount(b).inputValue()),beforeLimits.food);
   const targetIds=await b.locator('[data-testid="budget-planning"] [id]').evaluateAll(nodes=>nodes.map(el=>el.id));
   assert.equal(new Set(targetIds).size,targetIds.length,'Duplicate planning form IDs');
@@ -195,6 +196,7 @@ if(process.argv.includes('--navigation')){
   await planning(b).getByRole('button',{name:'Сохранить лимит',exact:true}).click();
   await planning(b).getByRole('alert').waitFor({state:'visible'});
   assert.equal(await amount(b).inputValue(),'12abc');
+  assert.equal(await amount(b).getAttribute('aria-invalid'),'true');
   assert.deepEqual((await limitSettings.get()).data().categoryBudgets,beforeLimits);
   await savedLimit(b,'12345,67');
   assert.deepEqual((await limitSettings.get()).data().categoryBudgets,{...beforeLimits,food:12345.67});
@@ -207,6 +209,25 @@ if(process.argv.includes('--navigation')){
   await close(b).click();
   assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),beforeLedger,'Limit editor changed financial ledger');
   console.log('PASS TERRA category limit invalid input, exact decimal save, other account update and restored ledger');
+  // Create from the Budget entry itself, using the existing authenticated save handler.
+  const categoryLabel='QA Budget category '+id.slice(0,8);
+  const categoryTrigger=visible(b.getByRole('button',{name:'Категория',exact:true}));
+  await categoryTrigger.click();
+  const picker=b.getByRole('dialog',{name:'Выбор категории',exact:true});
+  await picker.waitFor({state:'visible'});
+  await picker.getByRole('button',{name:/^(Создать|Создать категорию)$/}).click();
+  const createPanel=picker.locator('[data-terra-create-panel]');
+  await createPanel.getByRole('textbox',{name:'Название категории',exact:true}).fill(categoryLabel);
+  const saveCategory=createPanel.getByRole('button',{name:'Сохранить категорию',exact:true});
+  assert.equal(await saveCategory.isEnabled(),true,'Budget category creation has a working save handler');
+  await saveCategory.click();
+  await b.getByText('Создана категория «'+categoryLabel+'»',{exact:true}).waitFor({state:'visible',timeout:20000});
+  const createdCategories=await family.collection('categories').where('label','==',categoryLabel).get();
+  assert.equal(createdCategories.size,1,'Budget category was persisted exactly once');
+  await b.keyboard.press('Escape');
+  await picker.waitFor({state:'hidden'});
+  await createdCategories.docs[0].ref.delete();
+  console.log('PASS Budget category creation via actual application handler and Firestore emulator');
   await runOverviewPersonalization(b,a,{family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),otherSettingsRef:family.collection('members').doc(users[0].uid).collection('config').doc('settings')});
   await runTerraV2Pilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows});
  }

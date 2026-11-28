@@ -41,6 +41,7 @@ interface TerraBudgetProps {
   onOpenAddModal: () => void;
   onOpenAddModalForDate?: (date:Date) => void;
   onOpenCategoriesModal?: () => void;
+  onAddCategory?: (category:Category)=>void|Promise<void>;
   onOpenTrainModal?: () => void;
   onImportClick?: () => void;
   onToggleMandatoryPaid?: (expenseId: string) => void;
@@ -68,6 +69,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   onOpenAddModal,
   onOpenAddModalForDate,
   onOpenCategoriesModal,
+  onAddCategory,
   onOpenTrainModal,
   onImportClick,
   onToggleMandatoryPaid,
@@ -1488,6 +1490,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         currentMonth={currentMonth}
         settings={settings}
         onSelectCategory={openCategory}
+        onAddCategory={onAddCategory}
       />
 
       <DayDetailModal 

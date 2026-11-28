@@ -65,5 +65,10 @@ test('financial result is not labelled available cash or always declared normal'
  assert.equal((budget.match(/\{renderBudgetCategories\(\)\}/g)||[]).length,2);
  assert.match(drilldown,/isUncategorizedBudgetExpense\(t,categoryById\)/);
  assert.match(drilldown,/categoryId==='uncategorized'/);
+ const app=readFileSync(new URL('../App.tsx',import.meta.url),'utf8');
+ const entry=app.split('<TerraBudget')[1]?.split('/>')[0];
+ assert.ok(entry);
+ assert.match(entry,/onAddCategory=\{handleAddCategory\}/);
+ assert.match(budget,/onAddCategory=\{onAddCategory\}/);
  assert.match(budget,/Результат месяца<\/dt><dd[^>]*>\{settings\.privacyMode \? '•••'/);
 });

@@ -1163,6 +1163,7 @@ export default function App() {
                     onOpenAddModal={()=>{setNewTransactionDate(null);setSelectedTx(null);setIsAddModalOpen(true);}}
                     onOpenAddModalForDate={date=>{setNewTransactionDate(date);setSelectedTx(null);setIsAddModalOpen(true);}}
                     onOpenSettings={() => setIsSettingsOpen(true)}
+                    onAddCategory={handleAddCategory}
                     onOpenTrainModal={() => setDrillDownState({ categoryId: 'other' })}
                     onImportClick={() => {if(!importingRef.current)document.getElementById('import-input')?.click();}}
                     onToggleMandatoryPaid={handleToggleMandatoryPaid}

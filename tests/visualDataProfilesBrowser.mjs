@@ -74,6 +74,18 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
        assert.ok(amount.scrollWidth<=amount.width+2,label+' money overflow '+JSON.stringify(amount));
        assert.ok(amount.lines.every(line=>Math.abs(line.top-amount.lines[0].top)<=1),label+' money wrapped '+JSON.stringify(amount));
      }
+     if(width<768){
+       const order=await overview.locator('[data-terra-grid="mobile"]>section').filter({visible:true}).evaluateAll(nodes=>nodes.map(el=>el.dataset.testid));
+       assert.ok(order.indexOf('overview-history-mobile')>order.indexOf('overview-balance-mobile')&&order.indexOf('overview-history-mobile')<order.indexOf('overview-chart-mobile'),label+' daily-use block order '+JSON.stringify(order));
+       const summary=await overview.getByTestId('overview-balance-mobile').boundingBox();
+       const history=await overview.getByTestId('overview-history-mobile').boundingBox();
+       assert.ok(Math.abs(history.y-summary.y-summary.height-12)<=1,label+' excessive gap before recent operations');
+       if(width===390&&profile.id==='skewed'){
+        const first=await overview.getByTestId('overview-history-mobile').locator('[data-overview-history-row]').first().boundingBox();
+        const header=await overview.locator('[data-terra-mobile-header]').filter({visible:true}).first().boundingBox();
+        assert.ok(first.y+first.height<=height-56&&first.y>=header.y+header.height,label+' first operation outside initial viewport '+JSON.stringify(first));
+       }
+     }
      await inspect(page,visible(overview.locator('[data-terra-layout="'+suffix+'"]')),label+'-overview');
      const category=overview.getByTestId('overview-categories-'+suffix);
      await category.scrollIntoViewIfNeeded();
@@ -94,6 +106,8 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
      const chart=overview.getByTestId('overview-chart-'+suffix);
      await visible(chart.getByRole('button',{name:'Месяц',exact:true})).click();
      await chart.scrollIntoViewIfNeeded();
+     await page.mouse.move(1,1);
+     await page.waitForFunction(()=>[...document.querySelectorAll('.terra-chart-rail>button[aria-pressed="false"]')].filter(el=>el.getClientRects().length).every(el=>getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)'),null,{timeout:3000});
      const controls=await chart.getByRole('group',{name:'Период динамики расходов'}).getByRole('button').evaluateAll(nodes=>nodes.map(el=>{const box=el.getBoundingClientRect(),css=getComputedStyle(el);return {w:box.width,h:box.height,pressed:el.getAttribute('aria-pressed'),background:css.backgroundColor}}));
      assert.equal(controls.length,3,label+' scale controls');
      for(const control of controls){assert.ok(control.w>=43.999&&control.h>=43.999&&control.h<=48,label+' incorrect scale target '+JSON.stringify(control));}
@@ -109,6 +123,15 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
        assert.ok(actions.length>=3,label+' missing mobile actions');
        for(const action of actions){assert.ok(action.w>=43.999&&action.h>=43.999&&action.w<=44.001&&action.h<=44.001,label+' header target '+JSON.stringify(action));assert.equal(action.clip,'padding-box');assert.equal(action.border,4);}
        assert.ok((await header.boundingBox()).height<=54,label+' header excessive height');
+     }
+     if(profile.expected.expenseCents>0){
+       const disclosure=chart.locator('details.terra-overview-chart-disclosure');
+       assert.equal(await disclosure.getAttribute('open'),null,label+' details expanded by default');
+       await disclosure.locator('summary').click();
+       await chart.locator('[data-overview-chart-metrics]').waitFor({state:'visible'});
+       await inspect(page,chart,label+'-chart-details');
+       await disclosure.locator('summary').click();
+       await chart.locator('[data-overview-chart-metrics]').waitFor({state:'hidden'});
      }
      await inspect(page,chart,label+'-month-chart');
      if(profile.id==='empty'||profile.id==='income-only')assert.equal(await chart.locator('.recharts-bar-rectangle path').count(),0,label+' chart must not invent expenses');

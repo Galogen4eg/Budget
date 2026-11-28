@@ -672,14 +672,14 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     </div>
   );
 
-  const renderHistoryRows=(rows:Transaction[])=>overviewHistoryGroups(rows).map(group=><div key={group.key} data-overview-history-group className="divide-y divide-[var(--terra-border)]"><h4 className="px-1 pt-1.5 pb-1 text-xs font-medium text-[var(--terra-muted)]">{group.key==="unknown"?"Дата не указана":new Date(group.key+"T12:00:00").toLocaleDateString("ru-RU",{day:"numeric",month:"long",year:"numeric"})}</h4>{group.rows.map((tx,idx)=>{
+  const renderHistoryRows=(rows:Transaction[])=>overviewHistoryGroups(rows).map(group=><div key={group.key} data-overview-history-group className="terra-overview-history-group"><h4 className="px-1 pt-1.5 pb-1 text-xs font-medium text-[var(--terra-muted)]">{group.key==="unknown"?"Дата не указана":new Date(group.key+"T12:00:00").toLocaleDateString("ru-RU",{day:"numeric",month:"long",year:"numeric"})}</h4>{group.rows.map((tx,idx)=>{
     const cat=categories.find(c=>c.id===tx.category);
     const catLabel=cat?.label||'Без категории';
     const title=tx.note||tx.rawNote||catLabel;
     const member=members.find(m=>m.id===tx.memberId)?.name||'Участник';
     const isExpense=tx.type==='expense';
     return <button type="button" key={tx.id||idx} onClick={()=>onEditTransaction(tx)} aria-label={`Редактировать операцию: ${title}`}
-      data-overview-history-row className="terra-overview-history-row min-h-[56px] w-full text-left px-1 py-2 hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
+      data-overview-history-row className="terra-overview-history-row min-h-[48px] w-full text-left px-1 py-1.5 hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
       <BrandIcon name={title} brandKey={getMerchantBrandKey(title)} category={cat} quiet size="sm" className="w-9 h-9 rounded-xl"/>
       <span className="min-w-0 flex flex-col gap-1">
         <span data-overview-history-title className="text-sm font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere] leading-snug">{title}</span>
@@ -889,7 +889,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               <OverviewExpenseChart
                 scale={chartScale} setScale={setChartScale} points={dynamicsData.points}
                 subtitle={dynamicsData.subtitle} average={dynamicsData.avg} maximum={dynamicsData.max}
-                limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} complianceText={dynamicsData.complianceText}
+                limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} complianceText={dynamicsData.complianceText} comparison={periodComparison}
                 privacyMode={settings.privacyMode===true} formatAmount={formatAmount}
                 onPointSelect={point=>{if(chartScale==='month')handleMonthChange(new Date(point.dateObj));else setSelectedDayDetailDate(new Date(point.dateObj));}}
                 onOpenBudget={()=>onNavigateTab('budget')}
@@ -964,9 +964,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                       <h3 className={SECTION_HEADING}>
                         События недели
                       </h3>
-                      <span className="w-5 h-5 rounded-md bg-[var(--terra-soft)] text-[var(--terra-muted)] text-xs font-semibold flex items-center justify-center">
-                        {upcomingWeekEvents.length}
-                      </span>
+
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1040,6 +1038,10 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               </div>
             ))
   };
+  const mainWidgets=['month_chart','category_analysis'] as const;
+  const asideWidgets=['recent_transactions','shopping','week_events'] as const;
+  const hasMain=mainWidgets.some(id=>widgetVisible(id)&&Boolean(desktopWidgets[id]));
+  const hasAside=asideWidgets.some(id=>widgetVisible(id)&&Boolean(desktopWidgets[id]));
   const renderWidgets=(widgets:Record<OverviewWidgetId,React.ReactNode>,column?:readonly OverviewWidgetId[])=>widgetOrder
     .filter(id=>widgetVisible(id)&&(!column||column.includes(id)))
     .map(id=><React.Fragment key={id}>{widgets[id]}</React.Fragment>);
@@ -1213,19 +1215,17 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
         {/* 2. Основная рабочая область (12 колонок: 8 слева + 4 справа, выровненных по нижнему краю) */}
         {attentionCard}
-        <div data-terra-grid="workspace" className="terra-layout-grid terra-overview-columns">
+        {(hasMain||hasAside)&&<div data-terra-grid="workspace" data-single-column={!(hasMain&&hasAside)} className="terra-layout-grid terra-overview-columns">
           {/* LEFT COLUMN: 8 columns */}
-          <div data-terra-stack="main" className="terra-layout-stack min-w-0">
+          {hasMain&&<div data-terra-stack="main" className="terra-layout-stack min-w-0">
             {renderWidgets(desktopWidgets,['month_chart','category_analysis'])}
-          </div>
+          </div>}
 
           {/* RIGHT COLUMN: 4 columns */}
-          <div data-terra-stack="aside" className="terra-layout-stack min-w-0">
+          {hasAside&&<div data-terra-stack="aside" className="terra-layout-stack min-w-0">
             {renderWidgets(desktopWidgets,['recent_transactions','shopping','week_events'])}
-
-
-          </div>
-        </div>
+          </div>}
+        </div>}
       </div>
     </div>
 

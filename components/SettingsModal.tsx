@@ -711,7 +711,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             <section className="terra-settings-group">
               <h3 className="text-base font-semibold">Карточки обзора</h3>
               <p className="text-sm text-gray-500 dark:text-gray-400">Скрытие карточек не удаляет данные и не меняет основной раздел.</p>
-              <p className="text-xs text-[var(--terra-muted)]">Финансовая сводка остаётся первой. Порядок и видимость сохраняются только для вашего аккаунта.</p>
+              <p className="text-xs text-[var(--terra-muted)]">Финансовая сводка остаётся первой. На телефоне меняется общий порядок, на ПК — внутри колонок. Настройки сохраняются только для вашего аккаунта.</p>
               <div className="divide-y divide-[var(--terra-border)]" data-testid="overview-widget-settings">
                 <div className="min-h-[44px] flex items-center justify-between gap-2 text-sm"><span>Финансовая сводка</span><Lock size={16} aria-label="Обязательная карточка"/></div>
                 {overviewWidgetOrder(settings.widgets).map((id,index,order)=>{

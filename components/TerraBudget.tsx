@@ -700,7 +700,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             </div>
             <p className="terra-budget-calendar-scroll-hint text-xs text-[var(--terra-muted)]">Прокрутите календарь по горизонтали</p>
             <div className="min-w-0 overflow-x-auto overscroll-x-contain focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" role="region" aria-label="Сетка календаря расходов" tabIndex={0} data-testid="budget-calendar-grid-scroll">
-              <div className="min-w-[332px]">
+              <div className="terra-budget-calendar-grid min-w-[346px]">
             {/* Weekday Labels */}
             <div className="grid grid-cols-7 gap-1 text-center text-xs font-medium text-[var(--terra-muted)] dark:text-gray-400 uppercase tracking-wider py-1">
               <span>Пн</span>

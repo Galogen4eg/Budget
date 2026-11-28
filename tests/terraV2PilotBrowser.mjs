@@ -675,6 +675,12 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
      const dates=calendar.locator('[aria-label^="Выбрать "][aria-pressed]');
      assert.ok(await dates.count()<=7 && await dates.count()>0,label+' wrong week size');
      for(const day of await dates.all())await targetSize(day,label+' week date');
+     const scrollRegion=calendar.getByTestId('budget-calendar-grid-scroll');
+     const horizontalOverflow=await scrollRegion.evaluate(el=>el.scrollWidth>el.clientWidth+1);
+     assert.equal(await calendar.locator('.terra-budget-calendar-scroll-hint').isVisible(),horizontalOverflow,label+' calendar scroll hint matches actual overflow');
+     for(const badge of await calendar.locator('[data-budget-calendar-amount]').evaluateAll(nodes=>nodes.map(el=>({text:el.textContent,width:el.clientWidth,scrollWidth:el.scrollWidth,height:el.clientHeight,scrollHeight:el.scrollHeight})))){
+      assert.ok(badge.scrollWidth<=badge.width+1&&badge.scrollHeight<=badge.height+1,label+' clipped weekly calendar amount '+JSON.stringify(badge));
+     }
      await capture(page,'budget-calendar-week-'+label);
      await month.click();assert.equal(await month.getAttribute('aria-pressed'),'true');
      assert.ok(await dates.count()>=28,label+' wrong month size');
@@ -682,9 +688,9 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     }
     const dayCells=calendar.locator('[aria-label^="Выбрать "][aria-pressed]');
     for(const cell of await dayCells.all())await targetSize(cell,label+' calendar date');
-    const netBadges=await calendar.locator('[data-budget-calendar-amount]').evaluateAll(nodes=>nodes.map(el=>({text:el.textContent,width:el.clientWidth,scrollWidth:el.scrollWidth})));
+    const netBadges=await calendar.locator('[data-budget-calendar-amount]').evaluateAll(nodes=>nodes.map(el=>({text:el.textContent,width:el.clientWidth,scrollWidth:el.scrollWidth,height:el.clientHeight,scrollHeight:el.scrollHeight})));
     assert.ok(netBadges.length>=28,label+' missing daily net badges');
-    for(const badge of netBadges)assert.ok(badge.scrollWidth<=badge.width+1,label+' clipped calendar amount '+JSON.stringify(badge));
+    for(const badge of netBadges)assert.ok(badge.scrollWidth<=badge.width+1&&badge.scrollHeight<=badge.height+1,label+' clipped calendar amount '+JSON.stringify(badge));
     await calendar.scrollIntoViewIfNeeded();await capture(page,'budget-calendar-month-'+label);
     const dateChoice=calendar.locator('[aria-label^="Выбрать 1 "][aria-pressed]').first();
     await dateChoice.click();

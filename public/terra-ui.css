@@ -403,10 +403,13 @@ details.terra-settings-group>summary{min-height:44px;}
 .terra-budget-quiet-rail{padding-block:0;gap:4px;}
 .terra-budget-quiet-rail>button[aria-pressed="false"]{background:transparent;}
 .terra-budget-quiet-rail>button[aria-pressed="false"]:hover{background:var(--terra-soft);}
-.terra-budget-calendar-amount{display:block;font-size:10px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:0;padding-inline:0;}
+.terra-budget-calendar-amount{display:block;font-size:10px;font-weight:600;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere;min-width:0;padding-inline:0;}
 .terra-budget-calendar-cell{padding-inline:2px;}
+/* 7 equal 46px tracks + 6 gaps of 4px; keep the actual badge width clear of cell borders. */
+[data-testid="budget-calendar-mobile"]{container-type:inline-size;}
+[data-testid="budget-calendar-grid-scroll"] .terra-budget-calendar-cell{padding-inline:1px;}
 .terra-budget-calendar-scroll-hint{display:none;}
-@container(max-width:380px){.terra-budget-calendar-scroll-hint{display:block;}}
+@container(max-width:345px){.terra-budget-calendar-scroll-hint{display:block;}}
 
 /* On narrow screens the two footer actions share the available row instead of wrapping as rigid flex items. */
 @media(max-width:639px){

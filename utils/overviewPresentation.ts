@@ -1,0 +1,67 @@
+import { cents, money } from './budgetFinancialMath.ts';
+
+/** Presentation only: keep the original proportion in the bar; never imply a nonzero expense is zero. */
+export function overviewCategoryShare(amount:number,total:number):{percent:number;label:string}{
+ const denominator=cents(total);
+ const percent=denominator>0?Math.max(0,Math.min(100,cents(amount)/denominator*100)):0;
+ return {percent,label:percent>0&&percent<1?'<1%':percent>99&&percent<100?'>99%':new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1}).format(percent)+'%'};
+}
+
+/** A daily forecast is not a configured monthly spending limit. */
+export function overviewChartGuide(scale:'day'|'week'|'month',monthly:number|null|undefined,daily:number,applicable:boolean):{value:number;label:string}{
+ const candidate=scale==='month'?monthly??0:daily;
+ const value=applicable&&Number.isFinite(candidate)&&candidate>0?money(cents(candidate)):0;
+ return {value,label:scale==='month'?'Лимит на месяц':'Ориентир на день'};
+}
+
+
+export function overviewMonthResult(income:number,expense:number){return money(cents(income)-cents(expense));}
+export function overviewRemainingToday(guide:number,spent:number,known:boolean){return known?money(Math.max(0,cents(guide)-cents(spent))):null;}
+type DateRow={date:string};
+type ExpenseRow=DateRow&{type:string;amount:number};
+function calendarKey(date:Date){return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');}
+export function overviewPeriodComparison(rows:readonly ExpenseRow[],month:Date,now:Date){
+ const first=new Date(month.getFullYear(),month.getMonth(),1),currentMonth=new Date(now.getFullYear(),now.getMonth(),1);
+ if(first>currentMonth)return null;
+ const prev=new Date(first.getFullYear(),first.getMonth()-1,1);
+ const length=(date:Date)=>new Date(date.getFullYear(),date.getMonth()+1,0).getDate();
+ const days=Math.min(first.getTime()===currentMonth.getTime()?now.getDate():length(first),length(first),length(prev));
+ const sum=(start:Date)=>{const a=calendarKey(start),b=calendarKey(new Date(start.getFullYear(),start.getMonth(),days));return rows.reduce((total,row)=>{const d=new Date(row.date);if(row.type!=='expense'||!Number.isFinite(d.getTime()))return total;const key=calendarKey(d);return key>=a&&key<=b?total+cents(row.amount):total;},0);};
+ const current=sum(first),previous=sum(prev);
+ if(previous<=0)return null;
+ return {current:money(current),previous:money(previous),percent:(current-previous)/previous*100,days};
+}
+type AttentionBill={id:string;name:string;day:number;amountNeeded:number;isPaid:boolean};
+type AttentionRow=ExpenseRow&{id:string;category:string};
+export function overviewAttention(bills:readonly AttentionBill[],rows:readonly AttentionRow[],categoryIds:readonly string[],now:Date,overage:number){
+ const last=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
+ const payments=bills.filter(b=>!b.isPaid&&cents(b.amountNeeded)>0&&Number.isInteger(b.day)&&b.day>=1&&b.day<=31)
+  .map(b=>({...b,days:Math.min(b.day,last)-now.getDate()})).filter(b=>b.days<=3).sort((a,b)=>a.days-b.days||a.id.localeCompare(b.id));
+ const known=new Set(categoryIds),today=calendarKey(now),first=today.slice(0,7)+'-01';
+ const missingIds=rows.filter(t=>{const d=new Date(t.date);if(!Number.isFinite(d.getTime()))return false;const key=calendarKey(d);return key>=first&&key<=today&&(!t.category||!known.has(t.category)||t.category==='uncategorized');}).map(t=>t.id);
+ return {payments,missingIds,overage:money(Math.max(0,cents(overage)))};
+}
+
+export const OVERVIEW_WIDGET_IDS=['recent_transactions','month_chart','category_analysis','shopping','week_events'] as const;
+export type OverviewWidgetId=typeof OVERVIEW_WIDGET_IDS[number];
+type WidgetRank={id:string;overviewOrder?:number};
+export function overviewWidgetOrder(widgets:readonly WidgetRank[]|undefined):OverviewWidgetId[]{
+ const ranks=new Map<string,number>();
+ for(const w of widgets??[]){if(!ranks.has(w.id)&&Number.isInteger(w.overviewOrder)&&w.overviewOrder!>=0&&w.overviewOrder!<OVERVIEW_WIDGET_IDS.length)ranks.set(w.id,w.overviewOrder!);}
+ return [...OVERVIEW_WIDGET_IDS].sort((a,b)=>(ranks.get(a)??OVERVIEW_WIDGET_IDS.indexOf(a))-(ranks.get(b)??OVERVIEW_WIDGET_IDS.indexOf(b))||OVERVIEW_WIDGET_IDS.indexOf(a)-OVERVIEW_WIDGET_IDS.indexOf(b));
+}
+export function moveOverviewWidget<T extends WidgetRank>(widgets:readonly T[],id:OverviewWidgetId,step:-1|1){
+ const order=overviewWidgetOrder(widgets),index=order.indexOf(id),next=index+step;
+ if(index<0||next<0||next>=order.length)return [...widgets];
+ [order[index],order[next]]=[order[next],order[index]];
+ const known=new Set<string>(order);
+ return [...widgets.filter(w=>!known.has(w.id)),...order.map((key,overviewOrder)=>({
+  id:key,isVisible:true,mobile:{colSpan:2,rowSpan:1},desktop:{colSpan:1,rowSpan:1},
+  ...widgets.find(w=>w.id===key),overviewOrder
+ }))];
+}
+export function overviewHistoryGroups<T extends DateRow>(rows:readonly T[]){
+ const groups:{key:string;rows:T[]}[]=[];
+ for(const row of rows){const date=new Date(row.date);const key=Number.isFinite(date.getTime())?calendarKey(date):'unknown';const last=groups[groups.length-1];if(last?.key===key)last.rows.push(row);else groups.push({key,rows:[row]});}
+ return groups;
+}

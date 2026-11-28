@@ -186,7 +186,7 @@ async function overviewGeometryPilot(page,settingsRef){
       const title=row.querySelector('[data-overview-'+kind+'-title]');
       const amount=row.querySelector('[data-overview-'+kind+'-amount]');
       const secondary=row.querySelector(kind==='history'?'[data-overview-history-meta]':'[data-overview-category-percent]');
-      return {row:rect(row),title:rect(title),amount:rect(amount),secondary:rect(secondary),overflow:row.scrollWidth-row.clientWidth,titleOverflow:title.scrollWidth-title.clientWidth,amountOverflow:amount.scrollWidth-amount.clientWidth};
+      return {row:rect(row),title:rect(title),amount:rect(amount),secondary:rect(secondary),inline:kind==='category'&&getComputedStyle(amount.parentElement).display==='grid',overflow:row.scrollWidth-row.clientWidth,titleOverflow:title.scrollWidth-title.clientWidth,amountOverflow:amount.scrollWidth-amount.clientWidth};
     }),kind);
     const first=boxes[0];
     for(const box of boxes){
@@ -196,7 +196,11 @@ async function overviewGeometryPilot(page,settingsRef){
      assert.ok(Math.abs((box.row.right-box.amount.right)-(first.row.right-first.amount.right))<=1,label+' '+kind+' amount right axis');
      assert.ok(Math.abs((box.title.left-box.row.left)-(first.title.left-first.row.left))<=1,label+' '+kind+' title left axis');
      if(kind==='history')assert.ok(Math.abs(box.secondary.left-box.title.left)<=1&&box.secondary.top>=box.title.bottom-1,label+' history author/date alignment');
-     else assert.ok(Math.abs(box.secondary.right-box.amount.right)<=1&&box.secondary.top>=box.amount.bottom-1,label+' category percentage alignment');
+     else if(box.inline){
+       assert.ok(box.amount.right<=box.secondary.left+1,label+' inline percentage overlaps amount');
+       assert.ok(Math.abs(box.secondary.bottom-box.amount.bottom)<=4,label+' inline percentage baseline');
+       assert.ok(Math.abs((box.row.right-box.secondary.right)-(first.row.right-first.secondary.right))<=1,label+' inline share right axis');
+     }else assert.ok(Math.abs(box.secondary.right-box.amount.right)<=1&&box.secondary.top>=box.amount.bottom-1,label+' category percentage alignment');
     }
     const card=overview.getByTestId((kind==='category'?'overview-categories':'overview-history')+(width<768?'-mobile':'-desktop'));
     await card.scrollIntoViewIfNeeded();
@@ -210,6 +214,33 @@ async function overviewGeometryPilot(page,settingsRef){
  }
  await settingsRef.set({theme:'light',privacyMode:false},{merge:true});
  await page.setViewportSize({width:1440,height:900});
+}
+
+async function checkBarHighlight(page,plot,label){
+  await plot.scrollIntoViewIfNeeded();
+  const bars=plot.locator('.recharts-bar-rectangle path');
+  await bars.first().waitFor({state:'attached'});
+  const index=await bars.evaluateAll(nodes=>nodes.reduce((best,el,i)=>{const b=el.getBoundingClientRect();const area=b.width*b.height;return b.width>2&&b.height>2&&area>best.area?{index:i,area}:best;},{index:-1,area:0}).index);
+  assert.ok(index>=0,label+' populated bar missing');
+  const bar=bars.nth(index);
+  await bar.scrollIntoViewIfNeeded();
+  const box=await bar.boundingBox();
+  assert.ok(box,label+' bar bounds missing');
+  // Use Playwright's hit-tested hover rather than stale page coordinates.
+  await bar.hover();
+  await capture(page,'chart-hover-probe-'+label);
+  // Recharts may move the active shape into a separate SVG layer.
+  const active=plot.locator('path[stroke="var(--terra-ink)"]');
+  try{await active.first().waitFor({state:'visible',timeout:5000});}
+  catch(error){
+    console.error('CHART HIGHLIGHT '+label+' '+JSON.stringify(await plot.evaluate(el=>({hovered:[...el.querySelectorAll(':hover')].map(n=>n.getAttribute('class')),paths:[...el.querySelectorAll('path')].slice(0,40).map(n=>({class:n.getAttribute('class'),stroke:n.getAttribute('stroke'),fill:n.getAttribute('fill')}))}))));
+    throw error;
+  }
+  assert.equal(await plot.locator('.recharts-tooltip-cursor').count(),0,label+' full-height hover band');
+  const activeBoxes=await active.evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
+  assert.ok(activeBoxes.some(b=>Math.abs(b.x-box.x)<=1&&Math.abs(b.y-box.y)<=1&&Math.abs(b.width-box.width)<=1&&Math.abs(b.height-box.height)<=1),label+' highlight changes bar geometry');
+  await capture(page,'chart-active-'+label);
+  return box;
 }
 
 export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
@@ -240,7 +271,30 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
      assert.equal(await tab.getAttribute('aria-pressed'),'true');
      assert.ok(Math.abs((await plot.boundingBox()).height-beforeHeight)<=1,label+' chart height changed');
     }
+    // Reproduce the reported monthly-chart selection after scrolling the actual page.
+    await button(periods,'Месяц').click();
+    const monthBar=await checkBarHighlight(page,plot,'overview-month-'+label);
+    const activeMonthText=(await plot.locator('.recharts-tooltip-wrapper').innerText()).trim();
+    const monthMatch=activeMonthText.match(/(Янв|Фев|Мар|Апр|Май|Июн|Июл|Авг|Сен|Окт|Ноя|Дек)\s+(\d{4})/i);
+    assert.ok(monthMatch,label+' missing monthly tooltip date '+activeMonthText);
+    const monthIndex=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'].indexOf(monthMatch[1].toLowerCase());
+    const monthWord=new Date(Number(monthMatch[2]),monthIndex,1).toLocaleDateString('ru-RU',{month:'long'});
+    await page.mouse.click(monthBar.x+monthBar.width/2,monthBar.y+monthBar.height/2);
+    await page.waitForFunction(({month,year})=>[...document.querySelectorAll('button[aria-label^="Выбрать месяц"]')].some(el=>el.getClientRects().length&&el.getAttribute('aria-label').toLowerCase().includes(month)&&el.getAttribute('aria-label').includes(year)),{month:monthWord.toLowerCase(),year:monthMatch[2]});
+    await capture(page,'overview-month-click-'+label);
+    // Reset navigation/selected month before the original current-day scenarios.
+    await page.reload({waitUntil:'domcontentloaded'});
+    await button(page.locator('nav'),'Обзор').waitFor({state:'visible',timeout:60000});
+    await button(page.locator('nav'),'Обзор').click();
+    await chart.waitFor({state:'visible',timeout:30000});
+    await button(periods,'День').click();
     await axisFits(plot,label+' overview');
+    const selectedBar=await checkBarHighlight(page,plot,'overview-'+label);
+    await page.mouse.click(selectedBar.x+selectedBar.width/2,selectedBar.y+selectedBar.height/2);
+    const clickedDay=page.getByTestId('terra-day-detail');
+    await clickedDay.waitFor({state:'visible'});
+    await page.keyboard.press('Escape');
+    await clickedDay.waitFor({state:'hidden'});
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await button(periods,'День').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
     await page.emulateMedia({reducedMotion:'no-preference'});
@@ -422,8 +476,11 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     if(mobile){
      const balance=overview.getByTestId('overview-balance-mobile');const rect=await balance.boundingBox();
      assert.ok(rect&&rect.height<=430,label+' first-screen balance too tall '+JSON.stringify(rect));
-     const top=await chart.boundingBox();const tab=await page.locator('[data-terra-tabbar]').boundingBox();
-     assert.ok(top&&tab&&top.y+32<tab.y,label+' chart heading outside first viewport');
+     const historyCard=overview.getByTestId('overview-history-mobile');
+     const attention=overview.getByTestId('overview-attention').filter({visible:true}).first();
+     const top=await (await attention.isVisible()?attention:historyCard).boundingBox();
+     const tab=await page.locator('[data-terra-tabbar]').boundingBox();
+     assert.ok(top&&tab&&top.y+32<tab.y,label+' primary recent history or attention heading outside first viewport');
      const scope=overview.getByTestId('overview-scope-mobile');if(await scope.isVisible())assert.equal(await scope.getByRole('button').count(),2);
     }
     const history=overview.getByTestId(mobile?'overview-history-mobile':'overview-history-desktop');
@@ -526,6 +583,12 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     }
     await noOverflow(dialog.getByTestId('drilldown-chart'),label+' shared chart');
     await axisFits(dialog.getByTestId('drilldown-chart'),label+' analytics');
+    // At 390px, daily paired bars can be narrower than 2 CSS px.
+    // Verify highlight on a genuinely hit-testable populated weekly bar;
+    // daily axes and filters above remain covered independently.
+    if(mobile)await button(grouping,'По неделям').click();
+    await checkBarHighlight(page,dialog.getByTestId('drilldown-chart'),'analytics-'+label);
+    if(mobile)await button(grouping,'По дням').click();
     const analyticsValues=dialog.locator('summary').filter({hasText:'Значения графика'});await analyticsValues.click();
     await dialog.getByTestId('analytics-values').waitFor({state:'visible'});
     await analyticsValues.click();

@@ -97,7 +97,9 @@ test('overview transaction history uses compact rows and preserves edit actions'
   assert.doesNotMatch(section,/СЕГОДНЯ|whitespace-nowrap/);
  }
  const row=overview.split('const renderHistoryRows=')[1].split('const renderCategoryRows=')[0];
- assert.match(row,/min-h-\[56px\]/);
+ assert.match(row,/min-h-\[48px\]/);
+ assert.match(row,/overviewHistoryGroups\(rows\)/);
+ assert.match(read('public/terra-ui.css'),/\.terra-overview-history-group>button\+button\{border-top:/);
  assert.match(row,/<button type="button"/);
  assert.match(row,/onEditTransaction\(tx\)/);
  assert.match(row,/formatAmount\(tx.amount\)/);
@@ -108,8 +110,10 @@ test('overview transaction history uses compact rows and preserves edit actions'
 
 test('desktop overview widgets retain actions and avoid decorative card clutter',()=>{
  const overview=read('components/TerraOverview.tsx');
- const section=overview.split('{/* Сетка «Категории расходов»')[1]?.split('{/* Reserve Details Modal */}')[0];
+ const section=overview.split('const desktopWidgets:')[1]?.split('const renderWidgets=')[0];
  assert.ok(section);
+ assert.match(overview,/renderWidgets\(desktopWidgets,\['month_chart','category_analysis'\]\)/);
+ assert.match(overview,/renderWidgets\(desktopWidgets,\['recent_transactions','shopping','week_events'\]\)/);
  assert.doesNotMatch(section,/КАТЕГОРИИ РАСХОДОВ|СПИСОК ПОКУПОК|СОБЫТИЯ НА ЭТОЙ НЕДЕЛЕ|Все покупки сделаны!|whitespace-nowrap/);
  for(const action of ['renderCategoryRows()','handleToggleShopping={handleToggleShopping}','handleAddShoppingInline','onEditEvent(ev)'])assert.ok(section.includes(action),action);
  assert.match(section,/<QuickShoppingWidget/);

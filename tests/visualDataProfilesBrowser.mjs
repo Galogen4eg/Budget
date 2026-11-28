@@ -32,11 +32,13 @@ async function inspect(page,root,label){
  await page.evaluate(async()=>{await document.fonts.ready;});
  await page.screenshot({path:out+'/profile-'+label+'.png',animations:'disabled'});
 }
-export async function runVisualDataProfiles(page,{db,family,settingsRef,members,now}){
+export async function runVisualDataProfiles(page,{db,family,settingsRef,members,now,sections=['overview']}){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')throw new Error('Visual profile test requires both isolated emulators');
  if(!family.id.startsWith('crud-'))throw new Error('Expected disposable test family');
  const rows=family.collection('transactions'),categories=family.collection('categories');
- const originalRows=(await rows.get()).docs.map(doc=>({id:doc.id,data:doc.data()}));
+ const shopping=family.collection('shopping'),events=family.collection('events');
+ const snapshots=await Promise.all([rows,shopping,events].map(async collection=>(await collection.get()).docs.map(doc=>({id:doc.id,data:doc.data()}))));
+ const [originalRows,originalShopping,originalEvents]=snapshots;
  const originalSettings=(await settingsRef.get()).data();
  const profiles=makeVisualDataProfiles({now,members});
  const profileCategories=profiles.flatMap(p=>p.categories);
@@ -47,6 +49,8 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
   for(const cat of profileCategories)await categories.doc(cat.id).set(cat);
   for(const profile of profiles){
    await replace(db,rows,profile.transactions.map(data=>({id:data.id,data})));
+   await replace(db,shopping,profile.shopping.map(data=>({id:data.id,data})));
+   await replace(db,events,profile.events.map(data=>({id:data.id,data})));
    await page.reload({waitUntil:'domcontentloaded'});
    const nav=page.locator('nav');
    await visible(nav.getByRole('button',{name:'Обзор',exact:true})).waitFor({state:'visible',timeout:60000});
@@ -60,23 +64,139 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
      const overview=page.locator('[data-tab-panel="overview"]');
      await assertMoney(page,'[data-tab-panel="overview"] [data-overview-month-money]',[profile.expected.incomeCents,profile.expected.expenseCents],profile.id+' overview');
      const label=profile.id+'-'+theme+'-'+width;
+     const net=profile.expected.incomeCents-profile.expected.expenseCents;
+     const netText=norm((net>0?'+':'')+money(net));
+     await page.waitForFunction(want=>[...document.querySelectorAll('[data-testid="overview-month-result"] strong')].some(el=>el.getClientRects().length&&el.textContent.replace(/[\s\u00a0\u202f]+/g,' ').trim()===want),netText);
+     const historyRows=overview.getByTestId('overview-history-'+suffix).locator('[data-overview-history-row]');
+     for(const row of await historyRows.all()){const box=await row.boundingBox();assert.ok(box.height>=47.999,label+' short history row');}
+
      await overview.getByTestId('overview-scroll-container').evaluate(el=>el.scrollTop=0);
+     await page.evaluate(async()=>{await document.fonts.ready;});
+     const amounts=await overview.locator('.terra-overview-main-amount,[data-overview-month-money] dd').filter({visible:true}).evaluateAll(nodes=>nodes.map(el=>{
+       const range=document.createRange();range.selectNodeContents(el);
+       return {text:el.textContent,lines:[...range.getClientRects()].filter(r=>r.width>0).map(r=>({top:r.top,bottom:r.bottom})),width:el.clientWidth,scrollWidth:el.scrollWidth};
+     }));
+     for(const amount of amounts){
+       assert.ok(amount.scrollWidth<=amount.width+2,label+' money overflow '+JSON.stringify(amount));
+       assert.ok(amount.lines.every(line=>Math.abs(line.top-amount.lines[0].top)<=1),label+' money wrapped '+JSON.stringify(amount));
+     }
+     if(width<768){
+       const order=await overview.locator('[data-terra-grid="mobile"]>section').filter({visible:true}).evaluateAll(nodes=>nodes.map(el=>el.dataset.testid));
+       assert.ok(order.indexOf('overview-history-mobile')>order.indexOf('overview-balance-mobile')&&order.indexOf('overview-history-mobile')<order.indexOf('overview-chart-mobile'),label+' daily-use block order '+JSON.stringify(order));
+       const summary=await overview.getByTestId('overview-balance-mobile').boundingBox();
+       const history=await overview.getByTestId('overview-history-mobile').boundingBox();
+       const attention=overview.getByTestId('overview-attention').filter({visible:true}).first();
+       const attentionRect=await attention.isVisible()?await attention.boundingBox():null;
+       if(attentionRect)assert.ok(Math.abs(attentionRect.y-summary.y-summary.height-12)<=1,label+' excessive gap before attention');
+       const previous=attentionRect??summary;
+       assert.ok(Math.abs(history.y-previous.y-previous.height-12)<=1,label+' excessive gap before recent operations');
+       if(width===390&&profile.id==='skewed'&&!attentionRect){
+        const first=await overview.getByTestId('overview-history-mobile').locator('[data-overview-history-row]').first().boundingBox();
+        const header=await overview.locator('[data-terra-mobile-header]').filter({visible:true}).first().boundingBox();
+        assert.ok(first.y+first.height<=height-56&&first.y>=header.y+header.height,label+' first operation outside initial viewport '+JSON.stringify(first));
+       }
+     }
      await inspect(page,visible(overview.locator('[data-terra-layout="'+suffix+'"]')),label+'-overview');
      const category=overview.getByTestId('overview-categories-'+suffix);
      await category.scrollIntoViewIfNeeded();
+     const bars=await category.locator('[data-overview-category-fill]').evaluateAll(nodes=>nodes.map(el=>{
+       const canvas=document.createElement('canvas');canvas.width=1;canvas.height=1;
+       const ctx=canvas.getContext('2d');
+       function rgb(color){ctx.clearRect(0,0,1,1);ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data].slice(0,3);}
+       function luminance(channels){return channels.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);}
+       const a=luminance(rgb(getComputedStyle(el).backgroundColor)),b=luminance(rgb(getComputedStyle(el.parentElement).backgroundColor));
+       return {contrast:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),width:parseFloat(el.style.width)};
+     }));
+     for(const bar of bars){assert.ok(bar.contrast>=3,label+' category bar contrast '+JSON.stringify(bar));assert.ok(bar.width>0,label+' nonzero category share vanished');}
+     if(profile.id==='skewed')assert.ok(bars.length>=6,label+' expected six preview categories');
+     const heading=category.locator('h3');
+     if(width>=390&&width<768){const lines=await heading.evaluate(el=>el.getBoundingClientRect().height/parseFloat(getComputedStyle(el).lineHeight));assert.ok(lines<=1.05,label+' category heading wraps unnecessarily');}
+
      await page.screenshot({path:out+'/profile-'+label+'-categories.png',animations:'disabled'});
+     const chart=overview.getByTestId('overview-chart-'+suffix);
+     await visible(chart.getByRole('button',{name:'Месяц',exact:true})).click();
+     await chart.scrollIntoViewIfNeeded();
+     await page.mouse.move(1,1);
+     await page.waitForFunction(()=>[...document.querySelectorAll('.terra-chart-rail>button[aria-pressed="false"]')].filter(el=>el.getClientRects().length).every(el=>getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)'),null,{timeout:3000});
+     const controls=await chart.getByRole('group',{name:'Период динамики расходов'}).getByRole('button').evaluateAll(nodes=>nodes.map(el=>{const box=el.getBoundingClientRect(),css=getComputedStyle(el);return {w:box.width,h:box.height,pressed:el.getAttribute('aria-pressed'),background:css.backgroundColor}}));
+     assert.equal(controls.length,3,label+' scale controls');
+     for(const control of controls){assert.ok(control.w>=43.999&&control.h>=43.999&&control.h<=48,label+' incorrect scale target '+JSON.stringify(control));}
+     assert.ok(controls.filter(c=>c.pressed==='false').every(c=>c.background==='rgba(0, 0, 0, 0)'),label+' inactive controls compete with selected period');
+     if(profile.id==='empty'||profile.id==='income-only'){
+       assert.equal(await chart.locator('[data-overview-chart-metrics]').count(),0,label+' empty chart repeats zero metrics');
+       const plotHeight=(await chart.getByTestId('overview-chart-plot').boundingBox()).height;
+       assert.ok(plotHeight<=44,label+' empty chart wastes plot space '+plotHeight);
+     }
+     if(width<768){
+       const header=overview.locator('[data-terra-mobile-header]').filter({visible:true}).first();
+       const actions=await header.locator('.terra-mobile-actions>button').evaluateAll(nodes=>nodes.map(el=>{const box=el.getBoundingClientRect(),css=getComputedStyle(el);return {w:box.width,h:box.height,clip:css.backgroundClip,border:parseFloat(css.borderTopWidth)}}));
+       assert.ok(actions.length>=3,label+' missing mobile actions');
+       for(const action of actions){assert.ok(action.w>=43.999&&action.h>=43.999&&action.w<=44.001&&action.h<=44.001,label+' header target '+JSON.stringify(action));assert.equal(action.clip,'padding-box');assert.equal(action.border,4);}
+       assert.ok((await header.boundingBox()).height<=54,label+' header excessive height');
+     }
+     if(profile.expected.expenseCents>0){
+       const disclosure=chart.locator('details.terra-overview-chart-disclosure');
+       assert.equal(await disclosure.getAttribute('open'),null,label+' details expanded by default');
+       await disclosure.locator('summary').click();
+       await chart.locator('[data-overview-chart-metrics]').waitFor({state:'visible'});
+       const disclosureBox=await disclosure.boundingBox();
+       const budgetLink=await chart.getByRole('button',{name:'К бюджету'}).boundingBox();
+       assert.ok(budgetLink.y>=disclosureBox.y+disclosureBox.height-1,label+' chart disclosure overlaps budget link');
+       const marker=disclosure.locator('.terra-overview-details-chevron');
+       await marker.waitFor({state:'visible'});
+       await inspect(page,chart,label+'-chart-details');
+       await disclosure.locator('summary').click();
+       await chart.locator('[data-overview-chart-metrics]').waitFor({state:'hidden'});
+     }
+     await inspect(page,chart,label+'-month-chart');
+     if(profile.id==='empty'||profile.id==='income-only')assert.equal(await chart.locator('.recharts-bar-rectangle path').count(),0,label+' chart must not invent expenses');
+     if(profile.id==='kopeck')assert.ok(await chart.locator('.recharts-bar-rectangle path').count()>0,label+' one kopeck must have a graph');
+     await visible(chart.getByRole('button',{name:'День',exact:true})).click();
+     const shop=visible(overview.getByTestId('overview-shopping-card'));
+     await shop.scrollIntoViewIfNeeded();
+     const expectedShop=Math.min(4,profile.shopping.length);
+     await page.waitForFunction(({count})=>[...document.querySelectorAll('[data-testid="overview-shopping-card"]')].some(el=>el.getClientRects().length&&el.querySelectorAll('button[aria-label^="Отметить покупку"]').length===count),{count:expectedShop});
+     if(profile.id==='large-and-long'){
+       const controls=shop.getByRole('button',{name:/^Отметить покупку/});
+       for(const button of await controls.all()){
+        const box=await button.boundingBox();assert.ok(box.width>=43.999&&box.height>=43.999,label+' shopping touch target');
+       }
+       const rows=await controls.evaluateAll(nodes=>nodes.map(n=>{const p=n.parentElement;return {height:p.getBoundingClientRect().height,padding:parseFloat(getComputedStyle(p).paddingTop)+parseFloat(getComputedStyle(p).paddingBottom)}}));
+       assert.ok(rows.every(row=>row.padding<=8),label+' excess shopping row padding');
+     }
+     await inspect(page,shop,label+'-shopping');
+     const eventCard=overview.getByTestId('overview-events-'+suffix);
+     if(profile.events.length){
+      await eventCard.waitFor({state:'visible'});await eventCard.scrollIntoViewIfNeeded();
+      assert.equal(await eventCard.getByRole('button',{name:/^Открыть событие:/}).count(),Math.min(3,profile.events.length),label+' event preview count');
+      await inspect(page,eventCard,label+'-events');
+     }else await eventCard.waitFor({state:'hidden'});
+     if(profile.id==='large-and-long'&&width===390){
+      const history=overview.getByTestId('overview-history-'+suffix);
+      const edit=history.getByRole('button',{name:/^Редактировать операцию: Очень длинное синтетическое/});
+      await edit.click();
+      const editor=page.getByRole('dialog',{name:'Редактирование операции',exact:true});
+      await editor.waitFor({state:'visible'});await inspect(page,editor,label+'-long-operation-editor');
+      await visible(editor.getByRole('button',{name:'Закрыть модальное окно',exact:true})).click();
+      await editor.waitFor({state:'hidden'});
+      assert.equal(await edit.evaluate(el=>document.activeElement===el),true,label+' editor focus return');
+     }
+     if(sections.includes('budget')){
      await visible(nav.getByRole('button',{name:'Бюджет',exact:true})).click();
      const budget=page.locator('[data-tab-panel="budget"]');
      await assertMoney(page,'[data-tab-panel="budget"] [data-testid="budget-month-totals"]',[profile.expected.incomeCents,profile.expected.expenseCents,profile.expected.incomeCents-profile.expected.expenseCents],profile.id+' budget',true);
      const layout=visible(budget.locator('[data-terra-layout="'+suffix+'"]'));
      await layout.evaluate(el=>el.scrollTop=0);
      await inspect(page,layout,label+'-budget');
+     }
      console.log('PASS VISUAL PROFILE '+label+' exact monthly totals and geometry');
     }
    }
   }
  }finally{
   await replace(db,rows,originalRows);
+  await replace(db,shopping,originalShopping);
+  await replace(db,events,originalEvents);
   for(const [id,data] of beforeCategory){const ref=categories.doc(id);if(data)await ref.set(data);else await ref.delete();}
   if(originalSettings)await settingsRef.set(originalSettings);
   await page.setViewportSize({width:1440,height:900});

@@ -233,6 +233,7 @@ export interface MandatoryExpense {
 
 export interface WidgetConfig {
   id: string;
+  overviewOrder?: number; // Personal display order, independent of financial data
   isVisible: boolean;
   mobile: { colSpan: number; rowSpan: number };
   desktop: { colSpan: number; rowSpan: number };

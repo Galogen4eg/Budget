@@ -15,6 +15,7 @@ interface OverviewExpenseChartProps {
   limit: number;
   limitLabel: string;
   complianceText: string;
+  comparison?: {current:number;previous:number;percent:number;days:number}|null;
   privacyMode: boolean;
   formatAmount: (value: number) => string;
   onPointSelect: (point: Point) => void;
@@ -27,7 +28,7 @@ const axisAmount = (value: number) => new Intl.NumberFormat('ru-RU', { notation:
 
 export function OverviewExpenseChart({
   scale, setScale, points, subtitle, average, maximum, limit, limitLabel,
-  complianceText, privacyMode, formatAmount, onPointSelect, onOpenBudget, mobile = false
+  complianceText, comparison, privacyMode, formatAmount, onPointSelect, onOpenBudget, mobile = false
 }: OverviewExpenseChartProps) {
   const hasExpenses = points.some(point => point.amount > 0);
   const ceiling = Math.max(0, limit, ...points.map(point => point.amount));
@@ -72,6 +73,7 @@ export function OverviewExpenseChart({
           </BarChart>
         </ResponsiveContainer>}
     </div>
+    {!privacyMode&&hasExpenses&&limit>0&&<div data-testid="overview-chart-guide" className="flex items-baseline flex-wrap gap-x-2 gap-y-1 text-xs text-[var(--terra-muted)]"><span className="inline-block w-4 border-t border-dashed border-[var(--terra-offline-text)] self-center" aria-hidden="true"/><span>{scale==="month"?"Лимит на месяц":"Ориентир на день"}: <strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></span></div>}
     <div className="terra-overview-chart-footer border-t border-[var(--terra-border)]">
     {!privacyMode && hasExpenses && <details className="terra-overview-chart-disclosure space-y-2">
       <summary className="min-h-[44px] flex items-center cursor-pointer rounded-lg text-sm font-semibold text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">Значения графика</summary>
@@ -81,6 +83,10 @@ export function OverviewExpenseChart({
       {!privacyMode && limit > 0 && <div className="min-w-0"><dt className="text-[var(--terra-muted)]">{scale==="month"?"Лимит на месяц":"Ориентир на день"}</dt><dd className="font-semibold text-[var(--terra-offline-text)]">{amount(limit)}</dd></div>}
       </dl>
       <p className="text-xs text-[var(--terra-muted)]">{complianceText}</p>
+      {comparison&&<div data-testid="overview-period-comparison" className="border-t border-[var(--terra-border)] pt-2 space-y-1 text-xs">
+        <p className="text-[var(--terra-muted)]">Первые {comparison.days} дн. месяца и прошлого месяца</p>
+        <div className="flex flex-wrap justify-between items-baseline gap-2"><span className="tabular-nums">{amount(comparison.current)} / {amount(comparison.previous)}</span><strong className={'tabular-nums '+(comparison.percent>0?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]')}>{comparison.percent>0?'+':''}{comparison.percent.toLocaleString('ru-RU',{maximumFractionDigits:1})}%</strong></div>
+      </div>}
       <div data-testid="overview-chart-values" className="max-h-64 overflow-y-auto overscroll-y-contain divide-y divide-[var(--terra-border)]">
         {points.map((point,index) => <button key={index} type="button" onClick={() => onPointSelect(point)}
           className="min-h-[44px] w-full flex flex-wrap items-center justify-between gap-2 text-left px-2 py-2 text-sm rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">

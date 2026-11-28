@@ -342,7 +342,14 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
   assert.ok((await list.boundingBox()).height>=(width===320?144:100),'Import '+width+' list squeezed by chrome');
   const cancel=await footer.getByRole('button',{name:'Отмена',exact:true}).boundingBox();const submit=await footer.getByRole('button',{name:'Импортировать все (1)',exact:true}).boundingBox();
   assert.ok(cancel.height>=43.999&&submit.height>=43.999,'Import footer touch target');
-  if(width===320)assert.ok(Math.abs(cancel.y-submit.y)<=1,'Import footer primary and cancel waste a row');
+  if(width===320){
+   assert.ok(Math.abs(cancel.y-submit.y)<=1,'Import footer primary and cancel waste a row '+JSON.stringify({cancel,submit}));
+   assert.ok((await list.boundingBox()).height>=180,'Import first review list has insufficient useful height');
+  }
+  const reviewActions=dialog.getByTestId('import-review-actions');
+  assert.equal(await reviewActions.getByRole('button',{name:/^Предложить категории/}).count(),1);
+  assert.equal(await reviewActions.getByRole('button',{name:'Назначить всем без категории'}).count(),1);
+  for(const control of await reviewActions.getByRole('button').all())assert.ok(meetsTouchTarget(await control.boundingBox()),'Import review action target');
   const axes=await Promise.all([header,list,footer].map(area=>area.evaluate(el=>{const r=el.getBoundingClientRect();const s=getComputedStyle(el);return [r.left+parseFloat(s.paddingLeft),r.right-parseFloat(s.paddingRight)];})));
   assert.ok(axes.every(x=>Math.abs(x[0]-axes[0][0])<=1&&Math.abs(x[1]-axes[0][1])<=1),'Import '+width+' inconsistent inset');
   const close=dialog.getByRole('button',{name:'Закрыть модальное окно',exact:true});assert.ok(meetsTouchTarget(await close.boundingBox()));

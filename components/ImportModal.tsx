@@ -654,46 +654,19 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
         {/* СПИСОК ОПЕРАЦИЙ */}
         <div data-testid="import-scroll" className="overflow-y-auto overscroll-y-contain min-h-0 px-3 sm:px-4 py-3 space-y-2 flex-1 bg-[var(--terra-canvas)]">
-          {unassignedCount > 0 && (
-            <div className="bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-2xl p-3 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-[#E09F3E] text-white flex items-center justify-center font-bold shrink-0 shadow-sm">
-                  <Sparkles size={20} />
-                </div>
-                <div>
-                  <div className="text-sm font-bold text-stone-900 dark:text-white flex flex-wrap items-center gap-2">
-                    <span>Найдено {unassignedCount} нераспознанных операций</span>
-                    <span className="text-[10px] bg-[#E09F3E]/20 text-[#B87008] dark:text-amber-300 font-extrabold px-2 py-0.5 rounded-md uppercase tracking-wider">
-                      Требует разбора
-                    </span>
-                  </div>
-                  <div className="text-xs text-stone-500 dark:text-gray-400 mt-0.5">
-                    Проверьте предложенные категории перед сохранением.
-                  </div>
-                </div>
-              </div>
-              <button type="button" disabled={isConfirmingImport}
-                onClick={() => setIsAnalyzerOpen(true)}
-                className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_IDLE}
-              >
-                <Sparkles size={16} />
+          {unassignedCount>0&&<div data-testid="import-review-actions" className="min-w-0 space-y-1">
+            <div role="group" aria-label="Действия с операциями без категории" className="flex flex-wrap items-center gap-1.5 min-w-0">
+              <button type="button" disabled={isConfirmingImport} onClick={()=>setIsAnalyzerOpen(true)}
+                className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_IDLE+" max-w-full !h-auto min-h-[44px] whitespace-normal"}>
+                <Sparkles size={16} className="shrink-0"/>
                 <span>Предложить категории ({unassignedCount})</span>
               </button>
+              <button type="button" disabled={isConfirmingImport} aria-expanded={isBatchCategoryOpen} onClick={()=>setIsBatchCategoryOpen(!isBatchCategoryOpen)}
+                className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_IDLE+" max-w-full !h-auto min-h-[44px] whitespace-normal"}>
+                <Tag size={14} className="shrink-0"/>
+                <span>Назначить всем без категории</span>
+              </button>
             </div>
-          )}
-
-            {/* Кнопка "Назначить выбранным" */}
-            {unassignedCount > 0 && (
-              <div className="min-w-0">
-                <button 
-                  type="button"
-                  disabled={isConfirmingImport} aria-expanded={isBatchCategoryOpen} onClick={() => setIsBatchCategoryOpen(!isBatchCategoryOpen)}
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl border border-stone-200 dark:border-white/10 hover:border-stone-300 bg-[var(--terra-soft)] hover:bg-stone-50 dark:hover:bg-white/5 text-stone-700 dark:text-gray-200 text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Tag size={14} className="text-[#4A7C59]" />
-                  <span>Назначить всем без категории</span>
-                </button>
-
                 {isBatchCategoryOpen && (
                   <div ref={batchDropdownRef} className="mt-2 w-full max-w-[390px] rounded-xl border border-[var(--terra-border)]">
                     <p className="px-3 py-2 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 text-xs rounded-t-xl">
@@ -707,8 +680,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                     />
                   </div>
                 )}
-              </div>
-            )}
+          </div>}
 
           {items.some(isSavingsTransfer)&&(
             <fieldset className="min-w-0 rounded-2xl border border-[#EBE4DC] dark:border-white/10 bg-[var(--terra-surface)] p-3 sm:p-4 space-y-3">
@@ -961,7 +933,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 type="button"
                 onClick={() => void handleConfirm(true)}
                 disabled={isConfirmingImport||readyCategorySavingsCount>0}
-                className="py-2.5 px-4 rounded-xl border border-amber-600/40 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 font-bold text-xs min-h-[44px]"
+                className="terra-import-partial py-2.5 px-4 rounded-xl border border-amber-600/40 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 font-bold text-xs min-h-[44px]"
                 title="Нераспознанные операции не импортируются. Их можно разобрать при повторной загрузке той же выписки."
               >
                 {isConfirmingImport ? 'Сохранение…' : `Импортировать распознанные (${items.length - unassignedCount})`}

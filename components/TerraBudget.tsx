@@ -1194,7 +1194,6 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               {daysArray.map(dayNum => {
                 const dayTxs = monthTransactions.filter(t => new Date(t.date).getDate() === dayNum);
                 const {income:dayIncome,expense:dayExpense,net:dayNet}=monthlyMoneyTotals(dayTxs);
-                const hasTransactions = dayTxs.length > 0;
 
                 // Mandatory payment on this day - only mark after fact of payment
                 const dueMandatory = mandatoryExpenses.filter(e => (e.day ?? (e as any).dayOfMonth) === dayNum);

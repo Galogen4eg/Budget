@@ -27,7 +27,7 @@ test('iteration 73: desktop and mobile operation rows are buttons',()=>{
  const row=src.split('const renderHistoryRows=')[1].split('const renderCategoryRows=')[0];
  assert.match(row,/<button type="button"/);
  assert.match(row,/aria-label=\{\x60Редактировать операцию:/);
- assert.match(row,/min-h-\[56px\]/);
+ assert.match(row,/data-overview-history-row[^>]*min-h-\[48px\]/);
  assert.match(src,/\{renderHistoryRows\(recentMobileTransactions\)\}/);
  assert.match(src,/renderHistoryRows\(recentTransactions\)/);
 });
@@ -58,7 +58,8 @@ test('iteration 73: zero data renders stable empty charts without fake curves',(
 });
 test('iteration 73: desktop graph axis respects privacy mode',()=>{
  assert.match(chart,/\{privacyMode \? <p role="status"[\s\S]*?:\s*\n\s*!hasExpenses \? <p role="status"[\s\S]*?:\s*\n\s*<ResponsiveContainer/);
- assert.match(chart,/!privacyMode && limit > 0/);
+ assert.match(chart,/\{!privacyMode\s*&&\s*!hasExpenses\s*&&\s*limit\s*>\s*0\s*&&\s*<p/);
+ assert.match(chart,/\{!privacyMode\s*&&\s*hasExpenses\s*&&\s*limit\s*>\s*0\s*&&\s*<div\s+data-testid="overview-chart-guide"/);
  assert.match(chart,/!privacyMode && hasExpenses && <details/);
 });
 

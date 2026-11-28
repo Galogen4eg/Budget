@@ -64,6 +64,12 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
      const overview=page.locator('[data-tab-panel="overview"]');
      await assertMoney(page,'[data-tab-panel="overview"] [data-overview-month-money]',[profile.expected.incomeCents,profile.expected.expenseCents],profile.id+' overview');
      const label=profile.id+'-'+theme+'-'+width;
+     const net=profile.expected.incomeCents-profile.expected.expenseCents;
+     const netText=norm((net>0?'+':'')+money(net));
+     await page.waitForFunction(want=>[...document.querySelectorAll('[data-testid="overview-month-result"] strong')].some(el=>el.getClientRects().length&&el.textContent.replace(/[\s\u00a0\u202f]+/g,' ').trim()===want),netText);
+     const historyRows=overview.getByTestId('overview-history-'+suffix).locator('[data-overview-history-row]');
+     for(const row of await historyRows.all()){const box=await row.boundingBox();assert.ok(box.height>=47.999,label+' short history row');}
+
      await overview.getByTestId('overview-scroll-container').evaluate(el=>el.scrollTop=0);
      await page.evaluate(async()=>{await document.fonts.ready;});
      const amounts=await overview.locator('.terra-overview-main-amount,[data-overview-month-money] dd').filter({visible:true}).evaluateAll(nodes=>nodes.map(el=>{
@@ -133,6 +139,11 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
        assert.equal(await disclosure.getAttribute('open'),null,label+' details expanded by default');
        await disclosure.locator('summary').click();
        await chart.locator('[data-overview-chart-metrics]').waitFor({state:'visible'});
+       const disclosureBox=await disclosure.boundingBox();
+       const budgetLink=await chart.getByRole('button',{name:'К бюджету'}).boundingBox();
+       assert.ok(budgetLink.y>=disclosureBox.y+disclosureBox.height-1,label+' chart disclosure overlaps budget link');
+       const marker=disclosure.locator('.terra-overview-details-chevron');
+       await marker.waitFor({state:'visible'});
        await inspect(page,chart,label+'-chart-details');
        await disclosure.locator('summary').click();
        await chart.locator('[data-overview-chart-metrics]').waitFor({state:'hidden'});

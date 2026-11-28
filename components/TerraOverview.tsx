@@ -696,13 +696,14 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       </span>
     </button>;
   });
+  const inlineCategoryMoney = !settings.privacyMode && mobileCategories.slice(0,OVERVIEW_CATEGORY_PREVIEW_LIMIT).every(cat=>formatAmount(cat.amount).length<=12);
   const renderCategoryRows=()=>mobileCategories.slice(0,OVERVIEW_CATEGORY_PREVIEW_LIMIT).map((cat,idx)=><button type="button" key={cat.id||idx} onClick={()=>onDrillDown(cat.id||'all')}
-    aria-label={`Аналитика категории: ${cat.name}`} data-overview-category-row
+    aria-label={`Аналитика категории: ${cat.name}`} data-overview-category-row data-inline-money={inlineCategoryMoney}
     className="min-h-[56px] w-full text-left px-1 py-2 hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] space-y-1.5">
     <span className="terra-overview-category-row">
       <span className="terra-category-color w-6 h-6 rounded-lg flex items-center justify-center shrink-0" style={{'--terra-category-tint':/^#[\da-f]{3}([\da-f]{3})?$/i.test(cat.color)?cat.color:'#858078'} as React.CSSProperties} aria-hidden="true">{cat.icon}</span>
       <span data-overview-category-title className="text-sm font-medium text-[var(--terra-ink)] min-w-0 [overflow-wrap:anywhere]">{cat.name}</span>
-      <span className="min-w-0 text-right flex flex-col gap-0.5">
+      <span className="terra-overview-category-values min-w-0 text-right flex flex-col gap-0.5">
         <span data-overview-category-amount className="text-sm font-semibold text-[var(--terra-ink)] tabular-nums [overflow-wrap:anywhere]">{formatAmount(cat.amount)} ₽</span>
         <span data-overview-category-percent className="text-xs text-[var(--terra-muted)] tabular-nums">{settings.privacyMode?'•••':cat.label}</span>
       </span>

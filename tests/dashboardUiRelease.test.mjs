@@ -41,8 +41,16 @@ test('semantic palette and compact settings apply without removing keyboard focu
  const css=read('public/terra-ui.css');
  assert.match(css,/--terra-canvas:#F6F1E8/);
  assert.match(css,/html\.dark \{/);
- assert.match(css,/recharts-wrapper:focus:not\(:focus-visible\)/);
- assert.match(css,/recharts-surface:focus-visible/);
+ assert.match(css,/\[data-terra-chart-visual="true"\] \.recharts-surface \*\s*\{[\s\S]*?outline:none !important/);
+ assert.match(css,/\[data-terra-chart-visual="true"\] \.recharts-wrapper,/);
+ for(const path of ['components/overview/OverviewExpenseChart.tsx','components/drilldown/DrillDownAnalyticsChart.tsx']){
+  const chart=read(path);
+  assert.match(chart,/data-terra-chart-visual=\{/);
+  assert.match(chart,/aria-hidden=\{[^}]*\?true:undefined\}/);
+  assert.match(chart,/accessibilityLayer=\{false\}/);
+  assert.match(chart,/Значения графика/);
+ }
+ assert.match(read('components/overview/OverviewExpenseChart.tsx'),/data-testid="overview-chart-values"[\s\S]*?<button[^>]*type="button"/);
  assert.match(read('components/SettingsModal.tsx'),/md:max-w-\[min\(94vw,1120px\)\]/);
  assert.match(read('components/SettingsModal.tsx'),/data-terra-settings="true"/);
  for(const path of ['TerraBudget','ShoppingListMobile','ShoppingListDesktop','FamilyPlansMobile','FamilyPlansDesktop','FamilyChat','ServicesHub','Wallet','DebtSnowball'])assert.match(read('components/'+path+'.tsx'),/var\(--terra-/);

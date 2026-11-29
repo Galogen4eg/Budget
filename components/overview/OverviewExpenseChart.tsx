@@ -33,9 +33,10 @@ export function OverviewExpenseChart({
   const hasExpenses = points.some(point => point.amount > 0);
   const ceiling = Math.max(0, limit, ...points.map(point => point.amount));
   const amount = (value: number) => privacyMode ? '••••••' : formatAmount(value) + ' ₽';
-  const selectFromChart = (event: unknown) => {
-    const label = (event as {activeLabel?: unknown} | null)?.activeLabel;
-    const point = points.find(item => item.label === label);
+  // Recharts' Bar click provides the index of the actual rectangle. Do not rely
+  // on the chart-level tooltip's activeLabel, which can be unset on a first tap.
+  const selectBar = (_entry: unknown, index: number) => {
+    const point = points[index];
     if (point) onPointSelect(point);
   };
   return <>
@@ -51,12 +52,12 @@ export function OverviewExpenseChart({
       </div>
     </div>
     {!privacyMode&&!hasExpenses&&limit>0&&<p className="flex flex-wrap justify-between gap-2 text-xs text-[var(--terra-muted)]"><span>{scale==="month"?"Лимит на месяц":"Ориентир на день"}</span><strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></p>}
-    <div data-testid="overview-chart-plot" className={privacyMode||!hasExpenses?'terra-overview-chart-empty min-h-[32px] flex items-center w-full min-w-0':'terra-overview-chart-plot w-full min-w-0'}>
+    <div data-testid="overview-chart-plot" data-terra-chart-visual={!privacyMode&&hasExpenses?"true":undefined} aria-hidden={!privacyMode&&hasExpenses?true:undefined} className={privacyMode||!hasExpenses?'terra-overview-chart-empty min-h-[32px] flex items-center w-full min-w-0':'terra-overview-chart-plot w-full min-w-0'}>
       {privacyMode ? <p role="status" className="py-1 text-sm text-[var(--terra-muted)]">График скрыт в режиме приватности</p> :
         !hasExpenses ? <p role="status" className="py-1 text-sm text-[var(--terra-muted)]">За выбранный период расходов нет</p> :
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={points} margin={{top: 8, right: 4, bottom: 0, left: 4}} accessibilityLayer={false}
-            onClick={selectFromChart} barCategoryGap="22%">
+            barCategoryGap="22%">
             <CartesianGrid vertical={false} stroke="var(--terra-border)" strokeDasharray="3 3" />
             <XAxis dataKey="label" axisLine={false} tickLine={false} minTickGap={mobile ? 20 : 12}
               tick={{ fontSize: 12, fill: 'var(--terra-muted)' }} />
@@ -69,7 +70,7 @@ export function OverviewExpenseChart({
                 const point = payload[0].payload as Point;
                 return <div className={CHART_TOOLTIP}><div>{point.fullLabel || point.label}</div><strong className="tabular-nums">{amount(point.amount)}</strong></div>;
               }} />
-            <Bar dataKey="amount" name="Расходы" fill="var(--terra-expense-chart)" radius={[3,3,0,0]} activeBar={{stroke:"var(--terra-ink)",strokeWidth:1}} maxBarSize={38} isAnimationActive={false} cursor="pointer" />
+            <Bar dataKey="amount" name="Расходы" fill="var(--terra-expense-chart)" radius={[3,3,0,0]} activeBar={{stroke:"var(--terra-ink)",strokeWidth:1}} maxBarSize={38} isAnimationActive={false} cursor="pointer" onClick={selectBar} />
           </BarChart>
         </ResponsiveContainer>}
     </div>

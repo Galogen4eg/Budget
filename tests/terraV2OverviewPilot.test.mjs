@@ -22,3 +22,10 @@ test('mobile month selector stays in flow and all its actions use the shared con
  assert.match(block,/aria-pressed=\{isSelected\}/);
  assert.match(block,/TOOLBAR_ACTION/);
 });
+
+test('tap selection is resolved from the clicked rectangle, not tooltip state',()=>{
+ const chart=read('components/overview/OverviewExpenseChart.tsx');
+ assert.match(chart,/<Bar dataKey="amount"[^>]*onClick=\{selectBar\}/);
+ assert.match(chart,/const selectBar = \(_entry: unknown, index: number\) => \{[\s\S]*?const point = points\[index\]/);
+ assert.doesNotMatch(chart,/const label = .*activeLabel|onClick=\{selectFromChart\}/);
+});

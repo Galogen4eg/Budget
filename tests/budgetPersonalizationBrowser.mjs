@@ -31,6 +31,16 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
  };
  const layout=mode=>visible(budget.locator('[data-terra-layout="'+mode+'"]'));
  const order=mode=>layout(mode).locator('[data-budget-block]').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('data-budget-block')));
+ // Check the actual visible panel rather than retained hidden DOM from another tab.
+ const expectOrder=async(mode,expected)=>{
+  await page.waitForFunction(({mode,expected})=>{
+   const root=document.querySelector('[data-tab-panel="budget"] [data-terra-layout="'+mode+'"]');
+   if(!root?.getClientRects().length)return false;
+   const actual=[...root.querySelectorAll('[data-budget-block]')].map(el=>el.getAttribute('data-budget-block'));
+   return JSON.stringify(actual)===JSON.stringify(expected);
+  },{mode,expected});
+  assert.deepEqual(await order(mode),expected);
+ };
  const capture=async(name)=>{await section.scrollIntoViewIfNeeded();await section.screenshot({path:'artifacts/terra-v2-pilot/budget-widget-'+name+'.png',animations:'disabled'});};
  const theme=async(value)=>{await settingsRef.set({theme:value},{merge:true});await page.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),value);};
  try{
@@ -64,9 +74,14 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   assert.equal(await layout('mobile').getByTestId('budget-history-mobile').count(),0);
   assert.equal(await layout('mobile').getByRole('group',{name:'Разделы бюджета'}).getByRole('button',{name:'Операции',exact:true}).count(),0);
   assert.deepEqual(await order('mobile'),ids.filter(id=>id!=='budget_history'));
-  await page.reload({waitUntil:'domcontentloaded'});await nav(page,'Бюджет').waitFor({state:'visible',timeout:60000});await nav(page,'Бюджет').click();
-  await page.waitForFunction(()=>{const root=document.querySelector('[data-tab-panel="budget"] [data-terra-layout="mobile"]');return root?.querySelector('[data-budget-block]')?.getAttribute('data-budget-block')==='budget_calendar'&&!root.querySelector('[data-budget-block="budget_history"]');});
-  assert.equal((await order('mobile'))[0],'budget_calendar');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await nav(page,'Обзор').waitFor({state:'visible',timeout:60000});await nav(page,'Обзор').click();
+  // App startup applies startTab after the personal settings snapshot arrives.
+  // Wait for that authenticated screen before navigating, as at pilot entry.
+  await visible(overview.getByTestId('overview-chart-mobile')).waitFor({state:'visible',timeout:60000});
+  await nav(page,'Бюджет').click();
+  await nav(page,'Бюджет').and(page.locator('[aria-current="page"]')).waitFor({state:'visible'});
+  await expectOrder('mobile',ids.filter(id=>id!=='budget_history'));
   await page.setViewportSize({width:1440,height:900});await open();
   await section.getByRole('button',{name:'ПК',exact:true}).click();
   await row('budget_categories').getByRole('combobox').selectOption('main');
@@ -78,7 +93,7 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   assert.equal(await workspace.getAttribute('data-single-column'),'true');
   assert.equal(await workspace.locator('[data-terra-stack="aside"]').count(),0);
   const main=workspace.locator('[data-terra-stack="main"]');
-  assert.deepEqual(await order('desktop'),['budget_calendar','budget_day','budget_categories']);
+  await expectOrder('desktop',['budget_calendar','budget_day','budget_categories']);
   const [whole,stack]=await Promise.all([workspace.boundingBox(),main.boundingBox()]);
   assert.ok(whole&&stack&&Math.abs(whole.width-stack.width)<=1,'hidden column still occupies width');
   await page.screenshot({path:'artifacts/terra-v2-pilot/budget-widget-single-column.png',animations:'disabled'});
@@ -89,19 +104,19 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   await open();
   for(const id of ['budget_calendar','budget_day','budget_categories'])await setVisible(id,false);
   await close();await nav(page,'Бюджет').click();
-  assert.deepEqual(await order('desktop'),[]);
+  await expectOrder('desktop',[]);
   await layout('desktop').getByTestId('budget-hidden-blocks').waitFor({state:'visible'});
   await layout('desktop').getByTestId('budget-metrics-desktop').waitFor({state:'visible'});
   await page.setViewportSize({width:390,height:844});
-  assert.deepEqual(await order('mobile'),[]);
+  await expectOrder('mobile',[]);
   assert.equal(await layout('mobile').getByRole('group',{name:'Разделы бюджета'}).count(),0);
   await layout('mobile').getByTestId('budget-hidden-blocks').waitFor({state:'visible'});
   await open();await section.getByRole('button',{name:'Вернуть стандартные блоки',exact:true}).click();
   await waitSaved(w=>!w.some(x=>ids.includes(x.id)),'restore defaults');await idle();await close();
   await nav(page,'Бюджет').click();
-  assert.deepEqual(await order('mobile'),ids);
+  await expectOrder('mobile',ids);
   await page.setViewportSize({width:1440,height:900});
-  assert.deepEqual(await order('desktop'),['budget_history','budget_calendar','budget_day','budget_categories','budget_limits','budget_payments']);
+  await expectOrder('desktop',['budget_history','budget_calendar','budget_day','budget_categories','budget_limits','budget_payments']);
   assert.equal(await ledger(),before,'layout changes modified the ledger');
   console.log('PASS BUDGET PERSONALIZATION order, visibility, cross-column move, reload, empty layout, reset and isolated settings');
  }finally{

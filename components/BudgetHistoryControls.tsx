@@ -1,4 +1,5 @@
 import React from 'react';
+import {ChevronDown} from 'lucide-react';
 import { FILTER_RAIL,FILTER_CHIP,FILTER_CHIP_ACTIVE,FILTER_CHIP_IDLE,TOOLBAR_ACTION,TOOLBAR_ACTION_IDLE } from './filterUiTokens';
 import type { HistoryTransactionType } from '../utils/budgetHistory';
 interface Props{
@@ -30,14 +31,14 @@ export default function BudgetHistoryControls({historyScope,setHistoryScope,hist
   </div>
   <input type="search" aria-label="Поиск по истории операций" value={historySearch} onChange={event=>setHistorySearch(event.target.value)} placeholder="Магазин, название, участник" className={controlClass}/>
   <div className="terra-history-filters grid grid-cols-2 gap-2 min-w-0">
-   <select aria-label="Тип операций в истории" value={historyType} onChange={event=>setHistoryType(event.target.value as HistoryTransactionType)} className={controlClass}>
+   <div className="relative min-w-0"><select aria-label="Тип операций в истории" value={historyType} onChange={event=>setHistoryType(event.target.value as HistoryTransactionType)} className={controlClass+' terra-history-select'}>
     <option value="all">Все типы</option><option value="expense">Расходы</option><option value="income">Доходы</option>
-   </select>
-   <select aria-label="Категория операций в истории" value={historyCategory===null?'':'category:'+historyCategory}
-    onChange={event=>setHistoryCategory(event.target.value===''?null:event.target.value.slice('category:'.length))} className={controlClass}>
+   </select><ChevronDown size={16} aria-hidden="true" data-budget-select-chevron className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--terra-muted)]"/></div>
+   <div className="relative min-w-0"><select aria-label="Категория операций в истории" value={historyCategory===null?'':'category:'+historyCategory}
+    onChange={event=>setHistoryCategory(event.target.value===''?null:event.target.value.slice('category:'.length))} className={controlClass+' terra-history-select'}>
     <option value="">Все категории</option>
     {categoryOptions.map(option=><option key={option.id} value={'category:'+option.id}>{option.label}</option>)}
-   </select>
+   </select><ChevronDown size={16} aria-hidden="true" data-budget-select-chevron className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--terra-muted)]"/></div>
   </div>
   </div>
   {active&&<button type="button" aria-label="Сбросить фильтры истории" onClick={()=>{setHistorySearch('');setHistoryType('all');setHistoryCategory(null);}}

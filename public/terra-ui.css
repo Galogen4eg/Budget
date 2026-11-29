@@ -418,3 +418,8 @@ details.terra-settings-group>summary{min-height:44px;}
  .terra-import-footer-actions>.terra-import-submit>svg{flex-shrink:0;}
  .terra-import-footer-actions>.terra-import-submit>span{min-width:0;overflow-wrap:anywhere;}
 }
+
+/* Budget layout preferences and native-select affordances. */
+.terra-history-select{appearance:none;-webkit-appearance:none;padding-right:2.5rem;}
+.terra-budget-columns[data-single-column="true"]>[data-terra-stack]{grid-column:1/-1;}
+.terra-budget-widget-settings{grid-column:1/-1;}

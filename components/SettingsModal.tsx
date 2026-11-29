@@ -25,6 +25,7 @@ import {useMobileViewport} from '../hooks/useMobileViewport';
 import useAIKnowledgeBase from '../hooks/useAIKnowledgeBase';
 import CategoriesSettings from './CategoriesSettings';
 import BudgetSettingsSection from './BudgetSettingsSection';
+import BudgetWidgetSettings from './BudgetWidgetSettings';
 import { overviewWidgetOrder, moveOverviewWidget, type OverviewWidgetId } from '../utils/overviewPresentation';
 import { MENU_TABS, visibleMenuTabs, menuPreferencePatch, settingsSearchMatches } from '../utils/menuNavigation';
 import MembersSettingsSection from './MembersSettingsSection';
@@ -85,7 +86,7 @@ const SETTINGS_GROUPS: {id:SettingsGroup;label:string}[]=[
 const SECTIONS: SectionConfig[] = [
   { id:'account', label:'Профиль и безопасность', subtitle:'Аккаунт, email, пароль', keywords:'логин вход выход учетная запись', group:'personal', icon:<User size={18}/> },
   { id:'appearance', label:'Оформление и приватность', subtitle:'Тема, скрытие сумм', keywords:'темная светлая системная совместный личный бюджет видимость', group:'personal', icon:<Sun size={18}/> },
-  { id:'navigation', label:'Меню и обзор', subtitle:'Вкладки, стартовый экран, карточки', keywords:'навигация виджеты разделы покупки планы чат сервисы', group:'personal', icon:<LayoutGrid size={18}/> },
+  { id:'navigation', label:'Меню и обзор', subtitle:'Вкладки, стартовый экран, карточки обзора и бюджета', keywords:'навигация виджеты разделы блоки бюджет порядок покупки планы чат сервисы', group:'personal', icon:<LayoutGrid size={18}/> },
   { id:'family', label:'Семья и доступ', subtitle:'Участники, приглашения, права', keywords:'id пространство синхронизация владелец set-12', group:'family', icon:<Users size={18}/> },
   { id:'budget', label:'Параметры бюджета', subtitle:'Остатки, зарплата, накопления, резерв', keywords:'деньги баланс лимит финансовые личные семейные', group:'family', icon:<Calculator size={18}/> },
   { id:'categories', label:'Категории и правила', subtitle:'Категории расходов, авто-правила', keywords:'траты доходы классификация', group:'family', icon:<Tag size={18}/> },
@@ -741,6 +742,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
               <button type="button" disabled={!settingsReady||widgetsSaving} className="min-h-[44px] text-sm font-medium text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" onClick={()=>void saveOverviewWidgets((settings.widgets??[]).map(({overviewOrder,...widget})=>widget))}>Восстановить порядок</button>
             </section>
+            <BudgetWidgetSettings widgets={settings.widgets} disabled={!settingsReady||widgetsSaving} saving={widgetsSaving} onSave={saveOverviewWidgets}/>
           </div>
         );
       case 'account':

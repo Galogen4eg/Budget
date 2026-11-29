@@ -113,6 +113,13 @@ async function budgetGeometryPilot(page,settingsRef){
    }
    const history=visible(budget.locator('[data-testid="budget-history-'+(mobile?'mobile':'desktop')+'"]'));
    await noOverflow(history,label+' history');
+   for(const field of await history.getByRole('combobox').all()){
+    const geometry=await field.evaluate(el=>{
+     const icon=el.parentElement.querySelector('[data-budget-select-chevron]'),r=el.getBoundingClientRect(),i=icon?.getBoundingClientRect(),s=getComputedStyle(el);
+     return {appearance:s.appearance,padding:parseFloat(s.paddingRight),right:i?r.right-i.right:0,iconWidth:i?.width??0,pointer:icon?getComputedStyle(icon).pointerEvents:null,height:r.height};
+    });
+    assert.ok(geometry.appearance==='none'&&geometry.padding>=36&&geometry.right>=11&&geometry.iconWidth>=15&&geometry.pointer==='none'&&geometry.height>=44,label+' history select affordance '+JSON.stringify(geometry));
+   }
    for(const row of await history.locator('[data-history-row]').all()){
     const box=await row.boundingBox();if(box)assert.ok(box.height>=48,label+' short history row');
    }

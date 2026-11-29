@@ -37,8 +37,23 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   await mkdir('artifacts/terra-v2-pilot',{recursive:true});
   await settingsRef.set({widgets:originalWidgets.filter(w=>!ids.includes(w.id))},{merge:true});
   await theme('light');
-  await page.setViewportSize({width:390,height:844});await nav(page,'Бюджет').click();
-  await layout('mobile').getByTestId('budget-history-mobile').waitFor({state:'visible'});
+  await page.setViewportSize({width:390,height:844});
+  // The preceding personalization pilot reloads the app in its cleanup. Wait for the
+  // authenticated financial screen, not just the navigation shell, before switching tabs.
+  await nav(page,'Обзор').click();
+  await visible(overview.getByTestId('overview-chart-mobile')).waitFor({state:'visible',timeout:60000});
+  await nav(page,'Бюджет').click();
+  try{
+   await layout('mobile').getByTestId('budget-history-mobile').waitFor({state:'visible'});
+  }catch(error){
+   console.error('BUDGET PERSONALIZATION START '+JSON.stringify(await page.evaluate(()=>({
+    viewport:{width:innerWidth,height:innerHeight},
+    tabs:[...document.querySelectorAll('nav button[aria-current="page"]')].map(e=>e.getAttribute('aria-label')),
+    panel:[...document.querySelectorAll('[data-tab-panel="budget"]')].map(el=>({display:getComputedStyle(el).display,text:el.innerText.slice(0,300),blocks:[...el.querySelectorAll('[data-budget-block]')].map(e=>e.getAttribute('data-budget-block'))}))
+   }))));
+   await page.screenshot({path:'artifacts/terra-v2-pilot/budget-personalization-start-failure.png',animations:'disabled'});
+   throw error;
+  }
   assert.deepEqual(await order('mobile'),ids);
   await open();
   await row('budget_calendar').getByRole('button',{name:'Выше: Календарь расходов'}).click();

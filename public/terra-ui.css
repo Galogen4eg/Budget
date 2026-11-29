@@ -372,3 +372,53 @@ details.terra-settings-group>summary{min-height:44px;}
 .terra-overview-details-chevron{transition:transform 150ms ease-out;}
 .terra-overview-chart-disclosure[open] .terra-overview-details-chevron{transform:rotate(180deg);}
 @media(prefers-reduced-motion:reduce){.terra-overview-details-chevron{transition:none;}}
+
+
+/* Budget summary: align the cards within each actual grid row; keep workspace stacks independent. */
+.terra-layout-grid.terra-budget-metrics{align-items:stretch;}
+.terra-budget-metrics .terra-month-totals>div{padding-block:3px;}
+.terra-budget-metrics .terra-month-totals>div:first-child{padding-top:0;}
+.terra-budget-metrics .terra-month-totals>div:last-child{padding-bottom:0;}
+
+
+/* Budget density pass: keep exact money and natural height for long content. */
+[data-testid="budget-scroll-container"][data-terra-layout="mobile"] [data-terra-mobile-header]{padding-block:4px;}
+[data-testid="budget-scroll-container"][data-terra-layout="mobile"] .terra-mobile-actions>button{border:4px solid transparent;background-clip:padding-box;padding:0;}
+[data-testid="budget-scroll-container"][data-terra-layout="mobile"] .terra-mobile-actions>button:not([aria-label="Добавить операцию"]){background-color:transparent;}
+[data-testid="budget-scroll-container"][data-terra-layout="mobile"] .terra-mobile-actions>button:not([aria-label="Добавить операцию"]):hover{background-color:var(--terra-soft);}
+.terra-budget-summary-compact .terra-budget-daily-compact{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:2px 8px;}
+.terra-budget-daily-available{grid-column:1/-1;}
+.terra-budget-daily-value{max-width:100%;min-width:0;justify-self:end;text-align:right;}
+.terra-budget-today-compact>div:first-child{gap:4px;}
+.terra-budget-today-compact>div:nth-child(2)>div:first-child>div:first-child{font-size:20px;line-height:1.3;}
+.terra-budget-summary-compact .terra-month-totals>div{padding-block:2px;}
+.terra-budget-summary-compact .terra-month-totals>div:first-child{padding-top:0;}
+.terra-budget-summary-compact .terra-month-totals>div:last-child{padding-bottom:0;}
+.terra-budget-summary-compact [role="group"][aria-label="Участник бюджета"]{padding-block:0;gap:2px;}
+.terra-budget-summary-compact [role="group"][aria-label="Участник бюджета"]>button[aria-pressed="false"]{background:transparent;}
+@media(max-width:639px){
+ .terra-import-footer-actions>.terra-import-cancel,.terra-import-footer-actions>.terra-import-submit{padding-inline:8px;font-size:13px;}
+ .terra-import-footer-actions>.terra-import-submit{height:auto;min-height:44px;min-width:0;max-width:100%;white-space:normal;}
+}
+
+/* Budget history: same date groups, natural row height and restrained inactive controls. */
+.terra-budget-history-group+.terra-budget-history-group{border-top:1px solid var(--terra-border);}
+.terra-budget-history-group>button+button{border-top:1px solid var(--terra-border);}
+.terra-budget-quiet-rail{padding-block:0;gap:4px;}
+.terra-budget-quiet-rail>button[aria-pressed="false"]{background:transparent;}
+.terra-budget-quiet-rail>button[aria-pressed="false"]:hover{background:var(--terra-soft);}
+.terra-budget-calendar-amount{display:block;font-size:10px;font-weight:600;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere;min-width:0;padding-inline:0;}
+.terra-budget-calendar-cell{padding-inline:2px;}
+/* 7 equal 46px tracks + 6 gaps of 4px; keep the actual badge width clear of cell borders. */
+[data-testid="budget-calendar-mobile"]{container-type:inline-size;}
+[data-testid="budget-calendar-grid-scroll"] .terra-budget-calendar-cell{padding-inline:1px;}
+.terra-budget-calendar-scroll-hint{display:none;}
+@container(max-width:345px){.terra-budget-calendar-scroll-hint{display:block;}}
+
+/* On narrow screens the two footer actions share the available row instead of wrapping as rigid flex items. */
+@media(max-width:639px){
+ .terra-import-footer-actions:not(:has(>.terra-import-partial)){display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch;}
+ .terra-import-footer-actions>.terra-import-submit{min-width:0;gap:4px;line-height:1.25;}
+ .terra-import-footer-actions>.terra-import-submit>svg{flex-shrink:0;}
+ .terra-import-footer-actions>.terra-import-submit>span{min-width:0;overflow-wrap:anywhere;}
+}

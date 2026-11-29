@@ -102,12 +102,34 @@ async function budgetGeometryPilot(page,settingsRef){
      assert.ok(Math.abs(grid.children[0].top-grid.children[1].top)<=1,label+' workspace alignment');
     }
    }
+   if(!mobile){
+    const summary=g.grids.find(grid=>grid.id==='summary');
+    if(summary&&summary.columns===12&&summary.children.length===3){
+     const [a,b,c]=summary.children;
+     assert.ok(Math.max(a.top,b.top,c.top)-Math.min(a.top,b.top,c.top)<=1,label+' summary top axes');
+     assert.ok(Math.max(a.bottom,b.bottom,c.bottom)-Math.min(a.bottom,b.bottom,c.bottom)<=1,label+' summary bottom axes');
+     assert.ok(Math.abs(b.left-a.right-gap)<=1&&Math.abs(c.left-b.right-gap)<=1,label+' summary gap');
+    }
+   }
    const history=visible(budget.locator('[data-testid="budget-history-'+(mobile?'mobile':'desktop')+'"]'));
    await noOverflow(history,label+' history');
    for(const row of await history.locator('[data-history-row]').all()){
     const box=await row.boundingBox();if(box)assert.ok(box.height>=48,label+' short history row');
    }
    await layout.evaluate(el=>el.scrollTop=0);
+   if(mobile){
+    const summary=await layout.getByTestId('budget-metrics-mobile').boundingBox();
+    assert.ok(summary.height<=380,label+' mobile summary too tall '+summary.height);
+    const actions=await layout.locator('.terra-mobile-actions>button').evaluateAll(nodes=>nodes.map(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,clip:getComputedStyle(el).backgroundClip})));
+    for(const action of actions){assert.ok(meetsTouchTarget(action),label+' mobile action too small');assert.equal(action.clip,'padding-box');}
+    if(width===390){const first=await history.locator('[data-history-row]').first().boundingBox();const tab=await page.locator('[data-terra-tabbar]').boundingBox();assert.ok(first&&tab&&first.y<tab.y,label+' first operation starts below fold '+JSON.stringify(first));}
+   }else{
+    const toolbar=layout.getByTestId('budget-desktop-toolbar');
+    const allOps=toolbar.getByRole('button',{name:/^Все операции/});
+    const lines=await allOps.locator('span').evaluate(el=>{const r=document.createRange();r.selectNodeContents(el);return [...r.getClientRects()].filter(x=>x.width>0).map(x=>x.top);});
+    assert.ok(lines.every(y=>Math.abs(y-lines[0])<=1),label+' all operations label wraps');
+    await noOverflow(toolbar,label+' desktop toolbar');
+   }
    await capture(page,'budget-reaudit-main-'+theme+'-'+width);
    await history.scrollIntoViewIfNeeded();
    await capture(page,'budget-reaudit-history-'+theme+'-'+width);
@@ -692,6 +714,60 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
       assert.ok(rect&&rail&&rect.x>=rail.x-1&&rect.x+rect.width<=rail.x+rail.width+1,label+' clipped budget shortcut');
      }
     }
+    for(const name of ['budget-month-totals','budget-today-metrics']){
+     const block=metrics.getByTestId(name);
+     await block.waitFor({state:'visible'});
+     await noOverflow(block,label+' '+name);
+    }
+    const calendar=budget.getByTestId(mobile?'budget-calendar-mobile':'budget-calendar-desktop');
+    if(mobile){
+     const view=calendar.getByRole('group',{name:'Масштаб календаря расходов'});
+     const month=button(view,'Месяц'),week=button(view,'Неделя');
+     await targetSize(week,label+' week toggle');
+     await week.click();assert.equal(await week.getAttribute('aria-pressed'),'true');
+     const dates=calendar.locator('[aria-label^="Выбрать "][aria-pressed]');
+     assert.ok(await dates.count()<=7 && await dates.count()>0,label+' wrong week size');
+     for(const day of await dates.all())await targetSize(day,label+' week date');
+     const scrollRegion=calendar.getByTestId('budget-calendar-grid-scroll');
+     const horizontalOverflow=await scrollRegion.evaluate(el=>el.scrollWidth>el.clientWidth+1);
+     assert.equal(await calendar.locator('.terra-budget-calendar-scroll-hint').isVisible(),horizontalOverflow,label+' calendar scroll hint matches actual overflow');
+     for(const badge of await calendar.locator('[data-budget-calendar-amount]').evaluateAll(nodes=>nodes.map(el=>({text:el.textContent,width:el.clientWidth,scrollWidth:el.scrollWidth,height:el.clientHeight,scrollHeight:el.scrollHeight})))){
+      assert.ok(badge.scrollWidth<=badge.width+1&&badge.scrollHeight<=badge.height+1,label+' clipped weekly calendar amount '+JSON.stringify(badge));
+     }
+     await capture(page,'budget-calendar-week-'+label);
+     await month.click();assert.equal(await month.getAttribute('aria-pressed'),'true');
+     assert.ok(await dates.count()>=28,label+' wrong month size');
+     for(const day of await dates.all())await targetSize(day,label+' month date');
+    }
+    const dayCells=calendar.locator('[aria-label^="Выбрать "][aria-pressed]');
+    for(const cell of await dayCells.all())await targetSize(cell,label+' calendar date');
+    const netBadges=await calendar.locator('[data-budget-calendar-amount]').evaluateAll(nodes=>nodes.map(el=>({text:el.textContent,width:el.clientWidth,scrollWidth:el.scrollWidth,height:el.clientHeight,scrollHeight:el.scrollHeight})));
+    assert.ok(netBadges.length>=28,label+' missing daily net badges');
+    for(const badge of netBadges)assert.ok(badge.scrollWidth<=badge.width+1&&badge.scrollHeight<=badge.height+1,label+' clipped calendar amount '+JSON.stringify(badge));
+    await calendar.scrollIntoViewIfNeeded();await capture(page,'budget-calendar-month-'+label);
+    const dateChoice=calendar.locator('[aria-label^="Выбрать 1 "][aria-pressed]').first();
+    await dateChoice.click();
+    assert.equal(await dateChoice.getAttribute('aria-pressed'),'true');
+    await button(budget,mobile?'Операции за выбранный день':'Операции за день').click();
+    const budgetDay=page.getByTestId('terra-day-detail');
+    await budgetDay.waitFor({state:'visible'});
+    await capture(page,'budget-day-details-'+label);
+    await button(budgetDay,/Добавить операцию/,false).click();
+    const budgetEditor=page.getByRole('dialog',{name:'Новая операция',exact:true});
+    await budgetEditor.waitFor({state:'visible'});
+    const expectedBudgetDate=await page.evaluate(()=>{const date=new Date();return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-01';});
+    assert.equal(await budgetEditor.locator('[aria-label="Дата операции"]').inputValue(),expectedBudgetDate,label+' wrong date from Budget day details');
+    await targetSize(budgetEditor.getByRole('textbox',{name:'Название в истории'}),label+' transaction name field');
+    const ruleSwitch=budgetEditor.getByRole('checkbox',{name:'Запомнить правило',exact:true});
+    await targetSize(ruleSwitch.locator('..'),label+' transaction rule switch');
+    await noOverflow(budgetEditor,label+' transaction editor');
+    await capture(page,'budget-day-editor-'+label);
+    await page.keyboard.press('Escape');
+    await budgetEditor.waitFor({state:'hidden'});
+    await budgetDay.waitFor({state:'visible'});
+    await page.keyboard.press('Escape');
+    await budgetDay.waitFor({state:'hidden'});
+
     await metrics.scrollIntoViewIfNeeded();await capture(page,'budget-summary-'+label);
     const budgetHistory=budget.getByTestId(mobile?'budget-history-mobile':'budget-history-desktop');
     const controls=budgetHistory.getByTestId('budget-history-controls');
@@ -700,8 +776,46 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     const budgetRows=budgetHistory.locator('[data-history-row]');
     assert.equal(await budgetRows.count(),20,label+' initial month history window');
     const firstIds=await budgetRows.evaluateAll(nodes=>nodes.map(el=>el.dataset.historyRow));
+    const groups=budgetHistory.locator('[data-budget-history-group]');
+    assert.ok(await groups.count()>0,label+' missing history date groups');
+    assert.equal(await budgetHistory.locator('[data-budget-history-date]').count(),await groups.count());
+    const dateKeys=await groups.evaluateAll(nodes=>nodes.map(el=>el.dataset.budgetHistoryGroup));
+    assert.deepEqual(dateKeys,[...new Set(dateKeys)].sort().reverse(),label+' duplicate or unordered date groups');
     const totalText=await controls.getByRole('status').innerText();
     assert.ok(Number(totalText.split(' из ')[0])>=500,label+' month history dataset too small');
+    const rowsGeometry=await budgetRows.evaluateAll(rows=>rows.map(row=>{
+      const a=row.firstElementChild.getBoundingClientRect(),b=row.lastElementChild.getBoundingClientRect(),r=row.getBoundingClientRect();
+      return {titleRight:a.right,amountLeft:b.left,amountRight:b.right,rowRight:r.right};
+    }));
+    for(const row of rowsGeometry){
+     assert.ok(row.titleRight<=row.amountLeft+1,label+' history content overlaps sum');
+     assert.ok(Math.abs(row.rowRight-row.amountRight-(rowsGeometry[0].rowRight-rowsGeometry[0].amountRight))<=1,label+' history sum alignment');
+    }
+    // Exercise the common row in the actual visible layout, not merely its source syntax.
+    const firstHistoryRow=budgetRows.first();
+    const rowTitle=await firstHistoryRow.locator('[data-history-title]').innerText();
+    assert.equal(await firstHistoryRow.getAttribute('aria-label'),'Редактировать операцию: '+rowTitle,label+' accessible history name');
+    assert.equal(await firstHistoryRow.evaluate(el=>el.tagName==='BUTTON'&&el.tabIndex===0),true,label+' history keyboard target');
+    await firstHistoryRow.focus();
+    await firstHistoryRow.press('Enter');
+    const historyEditor=page.getByRole('dialog',{name:'Редактирование операции',exact:true});
+    await historyEditor.waitFor({state:'visible'});
+    await button(historyEditor,'Закрыть модальное окно').click();
+    await historyEditor.waitFor({state:'hidden'});
+    assert.equal(await firstHistoryRow.evaluate(el=>document.activeElement===el),true,label+' history editor focus return');
+    const historySearch=controls.getByRole('searchbox',{name:'Поиск по истории операций'});
+    await historySearch.fill('terra-no-matching-history-91763');
+    assert.equal(await budgetRows.count(),0,label+' unmatched history search');
+    await controls.getByRole('button',{name:'Сбросить фильтры истории'}).click();
+    assert.deepEqual(await budgetRows.evaluateAll(nodes=>nodes.map(el=>el.dataset.historyRow)),firstIds,label+' reset restores history');
+    const historyType=controls.getByRole('combobox',{name:'Тип операций в истории'});
+    const firstType=await budgetRows.first().getAttribute('data-history-type');
+    assert.ok(['income','expense'].includes(firstType));
+    await historyType.selectOption(firstType);
+    const filteredTypes=await budgetRows.evaluateAll(nodes=>nodes.map(el=>el.dataset.historyType));
+    assert.ok(filteredTypes.length>0&&filteredTypes.every(type=>type===firstType),label+' history type filter');
+    await controls.getByRole('button',{name:'Сбросить фильтры истории'}).click();
+    assert.deepEqual(await budgetRows.evaluateAll(nodes=>nodes.map(el=>el.dataset.historyRow)),firstIds,label+' type reset restores history');
     await controls.scrollIntoViewIfNeeded();await capture(page,'budget-month-history-'+label);
     const more=button(budgetHistory,/^Показать ещё /,false);
     await targetSize(more,label+' history next page');await more.click();
@@ -710,6 +824,17 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     await button(historyPeriod,/^День ·/,false).click();
     const budgetAll=button(budget,'Все категории расходов');
     await targetSize(budgetAll,label+' budget full categories');await budgetAll.scrollIntoViewIfNeeded();
+    const categoryPreview=visible(budget.getByTestId('budget-category-rows'));
+    const previewRows=categoryPreview.locator('[data-budget-category-row]');
+    assert.equal(await previewRows.count(),6,label+' preview category count');
+    await noOverflow(categoryPreview,label+' category preview');
+    for(const row of await previewRows.all()){
+      await targetSize(row,label+' category preview target');
+      const name=await row.locator('[data-budget-category-name]').innerText();
+      assert.equal(await row.getAttribute('aria-label'),'Аналитика категории: '+name);
+      const geometry=await row.evaluate(el=>({name:el.querySelector('[data-budget-category-name]').getBoundingClientRect().right,money:el.querySelector('[data-budget-category-money]').getBoundingClientRect().left}));
+      assert.ok(geometry.name<=geometry.money+1,label+' category name overlaps money');
+    }
     await capture(page,'budget-category-preview-'+label);
     await budgetAll.click();
     const budgetCategories=page.getByTestId('budget-all-categories');
@@ -723,6 +848,44 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     await page.keyboard.press('Escape');
     await budgetCategories.waitFor({state:'hidden'});
     assert.equal(await budgetAll.evaluate(el=>document.activeElement===el),true,label+' budget categories focus return');
+    const planning=visible(budget.getByTestId('budget-planning'));
+    const limitAdd=button(planning,'+ Лимит');
+    await targetSize(limitAdd,label+' add limit');await limitAdd.click();
+    const limitCategory=planning.getByRole('combobox',{name:'Категория',exact:true});
+    const limitOptions=await limitCategory.locator('option').evaluateAll(nodes=>nodes.map(el=>el.value).filter(Boolean));
+    assert.ok(limitOptions.length>0,label+' limit category options');
+    await limitCategory.selectOption(limitOptions[0]);
+    const limitInput=planning.getByRole('textbox',{name:/Лимит в месяц/});
+    await targetSize(limitInput,label+' limit amount');
+    await limitInput.fill('12.345');
+    await button(planning,'Сохранить лимит').click();
+    await planning.getByRole('alert').filter({hasText:'Укажите положительный лимит с точностью до копейки.'}).waitFor({state:'visible'});
+    await noOverflow(planning,label+' invalid limit form');
+    await capture(page,'budget-limit-invalid-'+label);
+    await button(planning,'Закрыть').click();
+    assert.equal(await limitInput.count(),0,label+' limit cancel did not close');
+    const paymentList=budget.getByTestId(mobile?'budget-payments-mobile':'budget-payments-desktop');
+    await paymentList.scrollIntoViewIfNeeded();
+    await noOverflow(paymentList,label+' payment list');
+    const paymentAmounts=await paymentList.locator('[data-payment-amount]').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().right));
+    assert.ok(paymentAmounts.every(x=>Math.abs(x-paymentAmounts[0])<=1),label+' payment amount axes');
+    await capture(page,'budget-payment-list-'+label);
+    const paymentAdd=button(budget,'Добавить обязательный платёж');
+    await paymentAdd.click();
+    const payment=page.getByTestId('terra-mandatory-dialog');
+    await payment.waitFor({state:'visible'});
+    await noOverflow(payment,label+' Budget payment editor');
+    const memberButtons=payment.getByRole('group',{name:'Кто платит?'}).getByRole('button');
+    assert.ok(await memberButtons.count()>=2,label+' payer choices');
+    for(const option of await memberButtons.all()){
+     await targetSize(option,label+' payer target');
+     const name=option.locator('[data-payment-member-name]');
+     assert.ok(await name.evaluate(el=>el.scrollWidth<=el.clientWidth+1),label+' payer name clipped');
+    }
+    await memberButtons.last().click();assert.equal(await memberButtons.last().getAttribute('aria-pressed'),'true');
+    await capture(page,'budget-payment-editor-'+label);
+    await page.keyboard.press('Escape');
+    await payment.waitFor({state:'hidden'});
     await button(page.locator('nav'),'Обзор').click();
     console.log('PASS TERRA BUDGET PILOT '+label+' summary, all shortcuts, month history 20/40, full categories, focus');
     await button(page.locator('nav'),'Планы').click();

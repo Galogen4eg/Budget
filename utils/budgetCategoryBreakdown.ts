@@ -25,6 +25,12 @@ export function resolveBudgetCategoryRoot(categoryId:string,byId:ReadonlyMap<str
  }
 }
 
+/** Match the synthetic “Без категории” expense group, without rewriting stored IDs. */
+export function isUncategorizedBudgetExpense(tx:ExpenseLike,byId:ReadonlyMap<string,{parentId?:string}>):boolean {
+ return tx.type==='expense'&&Number.isFinite(tx.amount)&&tx.amount>0&&cents(tx.amount)>0
+  &&resolveBudgetCategoryRoot(tx.category,byId)==='uncategorized';
+}
+
 export function budgetCategoryDescendantIds(id:string,categories:readonly {id:string;parentId?:string}[]):string[]{
  const ids=new Set([id]);
  let size=0;

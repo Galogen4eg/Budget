@@ -253,16 +253,10 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     const updated = isPaid
       ? Array.from(new Set([...existing, expenseId]))
       : existing.filter(id => id !== expenseId);
-    if (!isPaid) {
-      const recorded = familyMonthTransactions.some(tx =>
-        tx.type === 'expense' && tx.linkedExpenseId === expenseId
-      );
-      if (recorded || (personalDisplayOnly&&allTransactions.some(tx=>tx.type==='expense'&&tx.linkedExpenseId===expenseId&&tx.date.slice(0,7)===currentMonthKey))) {
-        toast.info('Платёж связан с финансовой операцией. Измените или удалите её, чтобы снять оплату.');
-        return false;
-      }
-    }
+    // Remove only the manual acknowledgment. Recorded operations remain in the ledger.
+    if(!isPaid&&!existing.includes(expenseId))return false;
     const bill = relevantMandatoryExpenses.find(expense => expense.id === expenseId);
+    if(!bill)return false;
     const debtChanges = isCurrentCalendarMonth && bill?.linkedDebtId
       ? [{ id:bill.linkedDebtId, changes:{ paidThisMonth:isPaid } }]
       : [];
@@ -276,8 +270,8 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       return false;
     }
     return true;
-  }, [financialSettings.manualPaidExpenses, financialSettings.mandatoryExpenses, currentMonthKey, familyMonthTransactions,
-      relevantMandatoryExpenses, isCurrentCalendarMonth, updateMandatoryPaymentBundle, personalDisplayOnly, allTransactions]);
+  }, [financialSettings.manualPaidExpenses, financialSettings.mandatoryExpenses, currentMonthKey,
+      relevantMandatoryExpenses, isCurrentCalendarMonth, updateMandatoryPaymentBundle]);
 
   const handlePayMandatoryExpenses = useCallback(async (expenseIds: string[]) => {
     const existing = financialSettings.manualPaidExpenses?.[currentMonthKey] || [];

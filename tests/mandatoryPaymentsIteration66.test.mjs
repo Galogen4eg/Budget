@@ -48,8 +48,12 @@ test('iteration 66: family reserve drops only by confirmed payments across membe
 
 test('iteration 66: desktop Budget paid presentation reads the shared monthly payment projection',()=>{
   const source=readFileSync(new URL('../components/TerraBudget.tsx',import.meta.url),'utf8');
-  assert.match(source,/mandatoryExpenses\.map\(expense => \{/);
-  assert.match(source,/const isPaid = paymentState\?\.isPaid \?\? false/);
+  assert.match(source,/const displayMandatoryExpenses = mandatoryExpenses/);
+  assert.match(source,/displayMandatoryExpenses\.map\(exp=>\{/);
+  assert.match(source,/renderMandatoryPayments\('desktop'\)/);
+  assert.match(source,/renderMandatoryPayments\('mobile'\)/);
+  assert.match(source,/const state=monthlyPaymentStates\.find\(item=>item\.id===exp\.id\)/);
+  assert.match(source,/const paid=state\?\.isPaid\?\?false/);
   assert.doesNotMatch(source,/const isPaid = \(settings\.manualPaidExpenses\?\.\[currentMonthKey\] \|\| \[\]\)\.includes\(expense\.id\)/);
 });
 
@@ -135,4 +139,23 @@ test('iteration 66: Firestore updates settings and debts in one transaction',()=
   assert.match(db,/transaction\.set\(configRef/);
   assert.match(db,/transaction\.update\(debtRefs\[i\]/);
   assert.match(data,/await commitMandatoryPaymentBundle\(familyId, user\.uid, changes, debtChanges\)/);
+});
+
+test('manual acknowledgment is reversible with a partial payment and cannot erase a fully recorded payment',()=>{
+ const partial=[payment('p1',400.2)];
+ const base={transactions:partial,monthTransactions:partial,bills:[bill],categories:[],initialBalance:5000,savingsRate:0,goalSavedAmounts:[],manualReservedAmount:0};
+ const marked=calculateFamilyBudgetProjection({...base,manuallyPaidIds:['rent']});
+ const unmarked=calculateFamilyBudgetProjection({...base,manuallyPaidIds:[]});
+ assert.equal(marked.ledger,unmarked.ledger);
+ assert.equal(unmarked.mandatoryReserve,600.05);
+ assert.equal(unmarked.monthlyPaymentStates[0].paidAmount,400.2);
+ const full=mandatoryPaymentStates([bill],[...partial,payment('p2',600.05,'two')],[])[0];
+ assert.equal(full.isPaid,true);
+ assert.equal(full.isManuallyPaid,false);
+ const overview=readFileSync(new URL('../components/TerraOverview.tsx',import.meta.url),'utf8');
+ const toggle=overview.split('const handleToggleMandatoryPaid =')[1]?.split('const handlePayMandatoryExpenses =')[0];
+ assert.match(toggle,/!isPaid&&!existing.includes\(expenseId\)/);
+ assert.doesNotMatch(toggle,/const recorded/);
+ const modal=readFileSync(new URL('../components/ReserveDetailsModal.tsx',import.meta.url),'utf8');
+ assert.match(modal,/item.isManuallyPaid&&<button type="button" onClick=\{e=>handleCancelExpense/);
 });

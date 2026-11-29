@@ -57,7 +57,12 @@ test('iteration 68: mobile day operations have labeled keyboard-accessible contr
  assert.match(source,/aria-label=\{\x60Редактировать операцию: \$\{displayTitle\}\x60\}/);
  const section=source.split('data-testid="budget-history-mobile"')[1]?.split('</section>')[0];
  assert.ok(section);
- const row=section.match(/<button type="button"\s+key=\{tx\.id[^\n]*[\s\S]*?aria-label=\{\x60Редактировать операцию:[^\n]*\n\s*className="([^"]+)"/)?.[1];
- assert.ok(row,'mobile transaction button must retain accessible label');
+ assert.match(section,/\{renderBudgetHistoryRows\(\)\}/);
+ const renderer=source.split('const renderBudgetHistoryRows=')[1]?.split('const renderMandatoryPayments=')[0];
+ assert.ok(renderer,'shared history renderer must exist');
+ assert.match(renderer,/<button type="button" key=\{tx\.id\} data-history-row=\{tx\.id\}/);
+ assert.match(renderer,/onClick=\{\(\)=>onEditTransaction\(tx\)\} aria-label=\{\x60Редактировать операцию: \$\{title\}\x60\}/);
+ const row=renderer.match(/className="(terra-budget-history-row [^"]+)"/)?.[1];
+ assert.ok(row,'shared transaction button must retain accessible label and geometry');
  for(const token of ['min-h-[48px]','w-full','text-left','focus-visible:ring-2'])assert.ok(row.split(/\s+/).includes(token),token);
 });

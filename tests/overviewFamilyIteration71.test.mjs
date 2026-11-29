@@ -40,7 +40,11 @@ test('iteration 71: overview computes shared money outside filtered personal his
 test('iteration 71: overview manual bill status is shared and atomic with linked debt',()=>{
  assert.ok(src.includes('updateMandatoryPaymentBundle({'));
  assert.ok(src.includes('manualPaidExpenses:{ [currentMonthKey]:updated }'));
- assert.ok(src.includes("const recorded = familyMonthTransactions.some(tx =>"));
+ const toggle=src.split('const handleToggleMandatoryPaid =')[1]?.split('const handlePayMandatoryExpenses =')[0];
+ assert.ok(toggle);
+ assert.match(toggle,/!isPaid&&!existing.includes\(expenseId\)/);
+ assert.match(toggle,/paidThisMonth:isPaid/);
+ assert.doesNotMatch(toggle,/const recorded/);
  assert.ok(src.includes('const debtChanges = Array.from(debtIds)'));
  assert.ok(!src.includes('const myMemberId = currentMember.id;'));
 });

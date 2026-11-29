@@ -262,6 +262,8 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
         existingParent ? 'Категория уже существует' : `Создана категория «${trimmedName}»`);
       setActiveSelectedId(selectedId);
       setExpandedCatIds(prev => ({ ...prev, [parentToUse.id]: true }));
+      // The focused save button disappears with the create panel. Keep keyboard focus inside the picker.
+      searchInputRef.current?.focus({preventScroll:true});
       setIsCreatePanelOpen(false);
       setNewCategoryName('');
       setNewSubcategoryInput('');

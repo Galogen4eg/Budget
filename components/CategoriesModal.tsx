@@ -13,7 +13,7 @@ export interface CategoriesModalProps {
   settings?: AppSettings;
   initialCategoryId?: string | null;
   onSaveCategoryLimit?: (categoryId: string, limit: number) => void;
-  onAddCategory?: (category?: any) => void;
+  onAddCategory?: (category: Category) => void | Promise<void>;
   onSelectCategory?: (categoryId: string) => void;
 }
 

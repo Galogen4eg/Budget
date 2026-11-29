@@ -54,8 +54,18 @@ test('iteration 70: quick add permits explicit payer without filtering family hi
 
 test('iteration 70: desktop day operations and month history have keyboard accessible actions',()=>{
   const src=read('../components/TerraBudget.tsx');
-  const labels=src.match(/aria-label=\{.?Редактировать операцию:/g)||[];
-  assert.ok(labels.length>=3,'day card, desktop history and mobile day cards should each be accessible');
+  for(const layout of ['desktop','mobile']){
+    const section=src.split('data-testid="budget-history-'+layout+'"')[1]?.split('</section>')[0];
+    assert.ok(section,layout+' history section');
+    assert.match(section,/\{renderBudgetHistoryRows\(\)\}/);
+  }
+  const renderer=src.split('const renderBudgetHistoryRows=')[1]?.split('const renderMandatoryPayments=')[0];
+  assert.ok(renderer);
+  assert.match(renderer,/<button type="button" key=\{tx\.id\} data-history-row=\{tx\.id\}/);
+  assert.match(renderer,/onClick=\{\(\)=>onEditTransaction\(tx\)\} aria-label=\{\x60Редактировать операцию: \$\{title\}\x60\}/);
+  const sharedClass=renderer.match(/className="(terra-budget-history-row [^"]+)"/)?.[1]||'';
+  for(const token of ['min-h-[48px]','w-full','text-left','focus-visible:ring-2'])assert.ok(sharedClass.split(/\s+/).includes(token),token);
+  assert.match(src,/<button type="button"\s+key=\{tx\.id\}\s+onClick=\{\(\) => onEditTransaction\(tx\)\}\s+aria-label=\{\x60Редактировать операцию: \$\{displayTitle\}\x60\}/);
   assert.ok(src.includes('min-h-[48px] w-full text-left flex items-center justify-between'));
   const controls=read('../components/BudgetHistoryControls.tsx');
   assert.equal((src.match(/<BudgetHistoryControls\b/g)||[]).length,2);

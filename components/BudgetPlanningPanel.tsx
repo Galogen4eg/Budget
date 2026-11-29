@@ -1,4 +1,4 @@
-import React,{useId,useMemo,useRef,useState} from 'react';
+import React,{useEffect,useId,useMemo,useRef,useState} from 'react';
 import { categoriesForType } from '../utils/categoryCatalog';
 import { SURFACE_CARD, TOOLBAR_ACTION, TOOLBAR_ACTION_IDLE, TOOLBAR_ACTION_PRIMARY, SECTION_HEADING } from './filterUiTokens';
 import { toast } from 'sonner';
@@ -6,6 +6,8 @@ import type { AppSettings, Category, Transaction } from '../types';
 import { useData } from '../contexts/DataContext';
 import { buildCategoryBudgetRows, forecastUntilSalary, parseCategoryBudgetInput } from '../utils/budgetPlanning';
 import { formatBudgetMoney } from '../utils/budgetFinancialMath';
+import { overviewLimitState } from '../utils/overviewLimitState';
+import { formatBudgetMonthLabel } from '../utils/budgetUi';
 import { buildMonthlyBudgetReport } from '../utils/budgetMonthlyReport';
 
 interface Props {
@@ -25,7 +27,15 @@ export default function BudgetPlanningPanel({
  const [amount,setAmount]=useState('');
  const [saving,setSaving]=useState(false);
  const [editing,setEditing]=useState(false);
- const formId=useId(),categoryInputId=useId(),amountId=useId();
+ const formId=useId(),categoryInputId=useId(),amountId=useId(),errorId=useId();
+ const categoryInput=useRef<HTMLSelectElement>(null),amountInput=useRef<HTMLInputElement>(null);
+ const focusRequest=useRef<'category'|'amount'|null>(null);
+ useEffect(()=>{
+  if(!editing||!focusRequest.current)return;
+  const target=focusRequest.current==='amount'?amountInput.current:categoryInput.current;
+  focusRequest.current=null;
+  target?.focus();
+ },[editing,categoryId]);
  const mutationPending=useRef(false);
  const [error,setError]=useState('');
  const expenseCategories=useMemo(()=>categoriesForType(categories,'expense'),[categories]);
@@ -39,7 +49,14 @@ export default function BudgetPlanningPanel({
    transactions,now:new Date(),daysRemaining:daysToSalary,totalBalance,reservedAmount
  }),[transactions,daysToSalary,totalBalance,reservedAmount]);
  const currency=(value:number)=>settings.privacyMode?'•••':formatBudgetMoney(value)+' ₽';
- const openLimit=(id:string)=>{if(mutationPending.current)return;setCategoryId(id);setAmount(id&&limits[id]?String(limits[id]):'');setError('');setEditing(true);};
+ const openLimit=(id:string,focusForm=true)=>{
+  if(mutationPending.current)return;
+  if(focusForm){
+   if(editing&&categoryId===id)(id?amountInput.current:categoryInput.current)?.focus();
+   else focusRequest.current=id?'amount':'category';
+  }
+  setCategoryId(id);setAmount(id&&limits[id]?String(limits[id]):'');setError('');setEditing(true);
+ };
  const save=async()=>{
    if(mutationPending.current||!categoryId)return;
    setError('');
@@ -62,7 +79,7 @@ export default function BudgetPlanningPanel({
  };
  return (
   <section data-testid="budget-planning" className={SURFACE_CARD+" terra-layout-surface space-y-4 min-w-0"}>
-   <div className="flex justify-between items-start gap-2">
+   <div className="flex flex-wrap justify-between items-start gap-2">
      <div>
        <h3 className={SECTION_HEADING}>Лимиты по категориям</h3>
        <p className="text-xs text-graphite-muted dark:text-gray-400">{personalOnly?'Личные лимиты на календарный месяц':'Общие семейные лимиты на календарный месяц'}</p>
@@ -78,62 +95,61 @@ export default function BudgetPlanningPanel({
    {editing&&(
     <div id={formId} className="flex flex-col gap-2 rounded-xl bg-[var(--terra-soft)] p-3">
       <label htmlFor={categoryInputId} className="text-xs font-semibold">Категория</label>
-      <select id={categoryInputId} value={categoryId} disabled={saving} onChange={e=>{
-       const id=e.target.value;openLimit(id);
+      <select ref={categoryInput} id={categoryInputId} value={categoryId} disabled={saving} onChange={e=>{
+       const id=e.target.value;openLimit(id,false);
       }} className="min-h-[44px] min-w-0 w-full rounded-lg border border-[var(--terra-control-border)] bg-[var(--terra-surface)] text-[var(--terra-ink)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] px-2 text-sm">
        <option value="">Выберите категорию</option>
        {expenseCategories.map(cat=><option key={cat.id} value={cat.id}>{cat.parentId ? `${categoryNames.get(cat.parentId) || 'Категория'} / ${cat.label}` : cat.label}</option>)}
       </select>
       <label htmlFor={amountId} className="text-xs font-semibold">Лимит в месяц, ₽ (пустое поле — удалить)</label>
       <p className="text-xs text-[var(--terra-muted)]">{personalOnly?'Устанавливается для личного бюджета.':'Устанавливается для всей семьи.'} Можно задать лимит и для подкатегории; в общем плане она не дублируется.</p>
-      <input id={amountId} type="text" inputMode="decimal" disabled={saving} value={amount}
+      <input ref={amountInput} id={amountId} type="text" inputMode="decimal" disabled={saving} value={amount}
+        aria-invalid={Boolean(error&&amount.trim()&&parseCategoryBudgetInput(amount)===null)} aria-describedby={error?errorId:undefined}
         placeholder="Например, 30000,50" onChange={e=>{setAmount(e.target.value);setError('');}}
         className="min-h-[44px] min-w-0 w-full rounded-lg border border-[var(--terra-control-border)] bg-[var(--terra-surface)] text-[var(--terra-ink)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] px-3 text-sm"/>
       <button type="button" onClick={save} disabled={saving||!categoryId||(!amount.trim()&&!limits[categoryId])} aria-busy={saving}
        className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_PRIMARY}>
        {saving?'Сохранение…':amount.trim()?'Сохранить лимит':'Удалить лимит'}
       </button>
-      {error&&<p role="alert" className="text-sm text-[var(--terra-danger-text)]">{error}</p>}
+      {error&&<p id={errorId} role="alert" className="text-sm text-[var(--terra-danger-text)]">{error}</p>}
     </div>
    )}
    {rows.length===0?<p className="text-sm text-graphite-muted dark:text-gray-400">Лимитов пока нет. Добавьте первый, чтобы отслеживать расходы.</p>:
     <div className="space-y-3">
-     {rows.map(row=><div key={row.categoryId} className="space-y-1.5">
-      <div className="flex flex-wrap justify-between items-center gap-2 text-sm">
-       <button type="button" disabled={saving} onClick={()=>openLimit(row.categoryId)} data-limit-category={row.categoryId} aria-label={"Изменить лимит: "+row.label} className="min-h-[44px] min-w-0 text-left font-semibold text-[var(--terra-ink)] rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] break-words">{row.label}</button>
-       <span className={"tabular-nums break-words "+(!settings.privacyMode&&row.overLimit?'font-semibold text-[var(--terra-danger-text)]':'text-[var(--terra-muted)]')}>
-        {currency(row.spent)} / {currency(row.limit)}
-       </span>
-      </div>
-      {!settings.privacyMode&&<div data-testid="category-limit-progress" role="progressbar" aria-label={"Использование лимита: "+row.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={row.percentage} className="h-2 w-full bg-[var(--terra-soft)] rounded-full overflow-hidden">
-       <div className={"h-full rounded-full transition-[width] duration-200 motion-reduce:transition-none "+(row.overLimit?'bg-[var(--terra-danger-text)]':'bg-[var(--terra-primary-solid)]')}
-        style={{width:row.percentage+'%'}}/>
-      </div>}
-      <p className="text-xs text-[var(--terra-muted)]">
-       {settings.privacyMode?'Суммы скрыты':row.overLimit?'Лимит превышен на '+currency(row.spent-row.limit):'Осталось '+currency(row.remaining)}
-      </p>
-     </div>)}
+     {rows.map(row=>{
+      const state=overviewLimitState(row.spent,row.limit);
+      if(!state)return null;
+      const percent=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(state.percentage);
+      const warning=state.status==='near'||state.status==='exhausted';
+      const statusText=state.status==='over'?'Лимит превышен на '+currency(state.difference):state.status==='exhausted'?'Лимит исчерпан':'Осталось '+currency(state.difference);
+      return <div key={row.categoryId} className="space-y-1.5 min-w-0">
+       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-2 text-sm">
+        <button type="button" disabled={saving} onClick={()=>openLimit(row.categoryId)} data-limit-category={row.categoryId} aria-label={"Изменить лимит: "+row.label} className="min-h-[44px] min-w-0 text-left font-semibold text-[var(--terra-ink)] rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] [overflow-wrap:anywhere]">{row.label}</button>
+        <span className={"min-w-0 text-right tabular-nums [overflow-wrap:anywhere] "+(!settings.privacyMode&&state.status==='over'?'font-semibold text-[var(--terra-danger-text)]':'text-[var(--terra-muted)]')}>
+         {currency(row.spent)} / {currency(row.limit)}
+        </span>
+       </div>
+       {!settings.privacyMode&&<div data-testid="category-limit-progress" role="progressbar" aria-label={"Использование лимита: "+row.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={state.barWidth} aria-valuetext={percent+'%. '+statusText} className="h-2 w-full bg-[var(--terra-soft)] rounded-full overflow-hidden">
+        <div className={"h-full rounded-full transition-[width] duration-200 motion-reduce:transition-none "+(state.status==='over'?'bg-[var(--terra-danger-text)]':warning?'bg-[var(--terra-offline-text)]':'bg-[var(--terra-primary-solid)]')}
+         style={{width:state.barWidth+'%'}}/>
+       </div>}
+       <p className="flex flex-wrap justify-between gap-1 text-xs text-[var(--terra-muted)]">
+        {settings.privacyMode?'Суммы скрыты':<><span>{statusText}</span><span className="tabular-nums">{percent}%</span></>}
+       </p>
+      </div>;
+     })}
     </div>
    }
    <div className="border-t border-surface-border dark:border-white/10 pt-3 space-y-2" aria-label="Месячный отчёт бюджета">
      <h3 className="text-sm font-bold text-graphite dark:text-white">План и факт за месяц</h3>
      <p className="text-xs text-graphite-muted dark:text-gray-400">
-       {currentMonth.toLocaleDateString('ru-RU',{month:'long',year:'numeric'})} · фактические операции из бюджета, без событий календаря
+       {formatBudgetMonthLabel(currentMonth)} · {personalOnly?'Личный бюджет':'Вся семья, независимо от фильтра участника'}
      </p>
-     <div className="grid grid-cols-2 gap-2">
-       <div className="rounded-xl bg-[var(--terra-soft)] p-3">
-         <p className="text-xs text-[var(--terra-muted)]">Доходы</p>
-         <p className="text-base font-semibold tabular-nums [overflow-wrap:anywhere]">{currency(monthlyReport.income)}</p>
-       </div>
-       <div className="rounded-xl bg-[var(--terra-soft)] p-3">
-         <p className="text-xs text-[var(--terra-muted)]">Расходы</p>
-         <p className="text-base font-semibold tabular-nums [overflow-wrap:anywhere]">{currency(monthlyReport.expense)}</p>
-       </div>
-     </div>
-     <div className="flex justify-between gap-2 text-sm">
-       <span className="text-graphite-muted dark:text-gray-400">Итог месяца</span>
-       <strong className="tabular-nums">{currency(monthlyReport.net)}</strong>
-     </div>
+     <dl className="terra-month-totals divide-y divide-[var(--terra-border)]">
+       <div><dt>Доходы</dt><dd className="text-[var(--terra-primary-text)]">{currency(monthlyReport.income)}</dd></div>
+       <div><dt>Расходы</dt><dd>{currency(monthlyReport.expense)}</dd></div>
+       <div><dt>Итог месяца</dt><dd>{currency(monthlyReport.net)}</dd></div>
+     </dl>
      {monthlyReport.planned > 0 ? (<>
        <div className="flex justify-between gap-2 text-sm">
          <span>План по категориям</span>
@@ -148,7 +164,7 @@ export default function BudgetPlanningPanel({
          <span>{currency(monthlyReport.plannedRemaining)}</span>
        </div>
        {!settings.privacyMode&&monthlyReport.overBudget > 0 && (
-         <p className="text-xs font-semibold text-red-600 dark:text-red-400">
+         <p className="text-xs font-semibold text-[var(--terra-danger-text)]">
            Превышение отдельных лимитов: {currency(monthlyReport.overBudget)}
          </p>
        )}

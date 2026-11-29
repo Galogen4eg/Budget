@@ -5,3 +5,5 @@ Before working on any UI section or interaction, reread [docs/ui-design-contract
 Apply equivalence classes, boundaries, decision tables, state transitions, representative pairwise combinations, negative and exploratory testing to every reachable screen, dialog, menu, editor and state; document actual evidence and missing checks. Require independently expected financial values, measured layout/contrast and human visual review; green CI alone is not UX acceptance.
 
 For every section and reachable window, review first-screen information density, task priority, painted button size vs touch target and composition under diverse content (VA-13–VA-16). Keep DOM reading order consistent with visible order.
+
+Use varied deterministic synthetic data profiles, not just one large ledger, for visual acceptance. Document representative combinations and explicitly report missing coverage.

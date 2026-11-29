@@ -1,5 +1,5 @@
 import type { Transaction, MandatoryExpense } from '../types';
-import { ledgerBalance, mandatoryPaymentStates, sumMoney } from './budgetFinancialMath.ts';
+import { cents, money, ledgerBalance, mandatoryPaymentStates, sumMoney } from './budgetFinancialMath.ts';
 
 type CategoryName={id:string;label:string};
 
@@ -40,7 +40,15 @@ export function calculateFamilyBudgetProjection(input:FamilyProjectionInput){
     return tx.type==='income'
       && (tx.category==='salary'||label.includes('зарплата')||label.includes('salary'));
   }).map(tx=>tx.amount));
-  const savingsReserve=sumMoney([monthlySalary*((input.savingsRate||0)/100)]);
+  // The monthly savings rate is a target, not a second debit of money already transferred.
+  const savingsTarget=Math.max(0,cents(monthlySalary*((input.savingsRate||0)/100)));
+  const netTransferred=input.monthTransactions.reduce((total,tx)=>{
+    const confirmed=Boolean(tx.linkedGoalId)||tx.externalSavingsConfirmed===true
+      ||tx.category==='savings'||tx.category==='transfer_savings';
+    if(!confirmed||!Number.isFinite(tx.amount)||tx.amount<=0)return total;
+    return total+(tx.type==='expense'?cents(tx.amount):tx.type==='income'?-cents(tx.amount):0);
+  },0);
+  const savingsReserve=money(Math.max(0,savingsTarget-Math.max(0,netTransferred)));
   const manualReserve=typeof input.manualReservedAmount==='number'
     ? input.manualReservedAmount : sumMoney(input.goalSavedAmounts);
   const reservedAmount=sumMoney([mandatoryReserve,savingsReserve,manualReserve]);

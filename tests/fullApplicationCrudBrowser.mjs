@@ -7,6 +7,7 @@ import {runNavigationAudit} from './navigationAudit.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {randomUUID,createHash} from 'node:crypto';
+import {mkdir} from 'node:fs/promises';
 import * as XLSX from 'xlsx';
 import {chromium} from 'playwright';
 import {initializeApp,deleteApp} from 'firebase-admin/app';
@@ -187,6 +188,7 @@ if(process.argv.includes('--navigation')){
   await food(b).waitFor({state:'visible',timeout:20000}).catch(async error=>{console.error('TERRA planning evidence',await planning(b).innerText().catch(()=>''));throw error;});
   await food(b).click();
   assert.equal(await select(b).inputValue(),'food');
+  assert.equal(await amount(b).evaluate(el=>document.activeElement===el),true,'Limit edit must focus the amount field');
   assert.equal(Number(await amount(b).inputValue()),beforeLimits.food);
   const targetIds=await b.locator('[data-testid="budget-planning"] [id]').evaluateAll(nodes=>nodes.map(el=>el.id));
   assert.equal(new Set(targetIds).size,targetIds.length,'Duplicate planning form IDs');
@@ -194,6 +196,7 @@ if(process.argv.includes('--navigation')){
   await planning(b).getByRole('button',{name:'Сохранить лимит',exact:true}).click();
   await planning(b).getByRole('alert').waitFor({state:'visible'});
   assert.equal(await amount(b).inputValue(),'12abc');
+  assert.equal(await amount(b).getAttribute('aria-invalid'),'true');
   assert.deepEqual((await limitSettings.get()).data().categoryBudgets,beforeLimits);
   await savedLimit(b,'12345,67');
   assert.deepEqual((await limitSettings.get()).data().categoryBudgets,{...beforeLimits,food:12345.67});
@@ -206,6 +209,27 @@ if(process.argv.includes('--navigation')){
   await close(b).click();
   assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),beforeLedger,'Limit editor changed financial ledger');
   console.log('PASS TERRA category limit invalid input, exact decimal save, other account update and restored ledger');
+  // Create from the Budget entry itself, using the existing authenticated save handler.
+  const categoryLabel='QA Budget category '+id.slice(0,8);
+  const categoryTrigger=visible(b.getByRole('button',{name:'Категория',exact:true}));
+  await categoryTrigger.click();
+  const picker=b.getByRole('dialog',{name:'Выбор категории',exact:true});
+  await picker.waitFor({state:'visible'});
+  await picker.getByRole('button',{name:/^(Создать|Создать категорию)$/}).click();
+  const createPanel=picker.locator('[data-terra-create-panel]');
+  await createPanel.getByRole('textbox',{name:'Название категории',exact:true}).fill(categoryLabel);
+  const saveCategory=createPanel.getByRole('button',{name:'Сохранить категорию',exact:true});
+  assert.equal(await saveCategory.isEnabled(),true,'Budget category creation has a working save handler');
+  await saveCategory.click();
+  await b.getByText('Создана категория «'+categoryLabel+'»',{exact:true}).waitFor({state:'visible',timeout:20000});
+  const createdCategories=await family.collection('categories').where('label','==',categoryLabel).get();
+  assert.equal(createdCategories.size,1,'Budget category was persisted exactly once');
+  await createPanel.waitFor({state:'hidden'});
+  await b.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Поиск по категориям'&&Boolean(document.activeElement.closest('[aria-label="Выбор категории"]')));
+  await b.keyboard.press('Escape');
+  await picker.waitFor({state:'hidden'});
+  await createdCategories.docs[0].ref.delete();
+  console.log('PASS Budget category creation via actual application handler and Firestore emulator');
   await runOverviewPersonalization(b,a,{family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),otherSettingsRef:family.collection('members').doc(users[0].uid).collection('config').doc('settings')});
   await runTerraV2Pilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows});
  }
@@ -215,7 +239,7 @@ if(process.argv.includes('--navigation')){
  await b.waitForFunction(()=>document.documentElement.classList.contains('dark'));
  const dark=await runNavigationAudit(b,{captureScreens:true,includeInventoryDetails:true,inventoryOnly:true,extraViewports:[[360,800],[375,812],[390,844],[768,1024],[1024,768],[1280,800],[1920,1080]]});
  if(dark.failures.length)process.exitCode=1;
- if(populated)await runVisualDataProfiles(b,{db,family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),members:users.map((u,i)=>({id:i?'b':'a',userId:u.uid})),now:new Date(date),sections:['overview']});
+ if(populated)await runVisualDataProfiles(b,{db,family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),members:users.map((u,i)=>({id:i?'b':'a',userId:u.uid})),now:new Date(date),sections:['overview','budget']});
 }else{
 const failures=[];
 let phase='';
@@ -240,7 +264,7 @@ async function reset(p){
  await btn(p.locator('nav'),'Бюджет').waitFor({state:'visible',timeout:45000});
 }
 async function scenario(name,fn){
- try{phase='reset';await reset(a);await reset(b);await fn();console.log('PASS FULL '+name);}
+ try{phase='reset';await a.setViewportSize({width:390,height:844});await b.setViewportSize({width:1440,height:900});await reset(a);await reset(b);await fn();console.log('PASS FULL '+name);}
  catch(error){failures.push({name,phase});console.error('FAIL FULL '+name+' at '+phase+': '+String(error?.message??error).slice(0,800));}
 }
 const eventDialog=p=>p.getByRole('dialog').filter({has:p.locator('#event-title-input')});
@@ -323,6 +347,66 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  assert.equal(await b.getByTestId('alfa-review-open').count(),0);
  await action.click();
  const dialog=a.getByRole('dialog',{name:'Операции на разбор',exact:true});await dialog.waitFor({state:'visible'});
+ phase='review geometry and keyboard controls';
+ const originalViewport=a.viewportSize();
+ const personalThemeRef=family.collection('members').doc(owner.uid).collection('config').doc('settings');
+ const originalTheme=(await personalThemeRef.get()).data()?.theme??'light';
+ const luminance=rgb=>{
+  const channels=rgb.match(/[\d.]+/g)?.slice(0,3).map(Number);
+  assert.equal(channels?.length,3,'Expected computed RGB: '+rgb);
+  return channels.map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[0.2126,0.7152,0.0722][i],0);
+ };
+ const contrast=(fg,bg)=>{const a=luminance(fg),b=luminance(bg);return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);};
+ await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+ try{
+ for(const theme of ['light','dark']){
+  await personalThemeRef.set({theme},{merge:true});
+  await a.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),theme);
+  await dialog.waitFor({state:'visible'});
+ for(const [width,height] of [[320,568],[390,844],[1440,900]]){
+  const label=theme+'-'+width;
+  await a.setViewportSize({width,height});
+  const header=dialog.getByTestId('import-header'),list=dialog.getByTestId('import-scroll'),footer=dialog.getByTestId('import-footer');
+  await list.evaluate(el=>{el.scrollTop=0;});
+  // Capture before assertions, including both themes and narrow viewports.
+  await dialog.screenshot({path:'artifacts/terra-v2-pilot/budget-import-review-'+label+'-geometry.png',animations:'disabled'});
+  const badge=await dialog.getByTestId('import-unrecognized-status').evaluate(el=>({fg:getComputedStyle(el).color,bg:getComputedStyle(el).backgroundColor}));
+  const searchColors=await header.getByRole('searchbox',{name:'Поиск по выписке'}).evaluate(el=>({fg:getComputedStyle(el,'::placeholder').color,bg:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderTopColor}));
+  assert.ok(contrast(badge.fg,badge.bg)>=4.5,'Import '+label+' unrecognized status contrast '+JSON.stringify(badge));
+  assert.ok(contrast(searchColors.fg,searchColors.bg)>=4.5,'Import '+label+' search placeholder contrast '+JSON.stringify(searchColors));
+  assert.ok(contrast(searchColors.border,searchColors.bg)>=3,'Import '+label+' search boundary contrast '+JSON.stringify(searchColors));
+  for(const area of [header,list,footer]){
+   const geometry=await area.evaluate(el=>({id:el.dataset.testid,width:el.clientWidth,scrollWidth:el.scrollWidth,height:el.clientHeight,overflowing:[...el.querySelectorAll('*')].filter(n=>n.getClientRects().length&&n.getBoundingClientRect().right>el.getBoundingClientRect().right+2&&!n.closest('[aria-label="Фильтр операций выписки"]')).slice(0,8).map(n=>({tag:n.tagName,label:n.getAttribute('aria-label'),width:n.getBoundingClientRect().width,right:n.getBoundingClientRect().right}))}));
+   assert.ok(geometry.scrollWidth<=geometry.width+2,'Import '+width+' horizontal overflow '+JSON.stringify(geometry));
+  }
+  const searchBox=await header.getByRole('searchbox',{name:'Поиск по выписке'}).boundingBox();
+  assert.ok(searchBox.width>=Math.min(192,width-32)&&searchBox.height>=43.999,'Import '+width+' search collapsed '+JSON.stringify(searchBox));
+  assert.ok((await list.boundingBox()).height>=(width===320?144:100),'Import '+width+' list squeezed by chrome');
+  const cancel=await footer.getByRole('button',{name:'Отмена',exact:true}).boundingBox();const submit=await footer.getByRole('button',{name:'Импортировать все (1)',exact:true}).boundingBox();
+  assert.ok(cancel.height>=43.999&&submit.height>=43.999,'Import footer touch target');
+  if(width===320){
+   assert.ok(Math.abs(cancel.y-submit.y)<=1,'Import footer primary and cancel waste a row '+JSON.stringify({cancel,submit}));
+   assert.ok((await list.boundingBox()).height>=180,'Import first review list has insufficient useful height');
+  }
+  const reviewActions=dialog.getByTestId('import-review-actions');
+  assert.equal(await reviewActions.getByRole('button',{name:/^Предложить категории/}).count(),1);
+  assert.equal(await reviewActions.getByRole('button',{name:'Назначить всем без категории'}).count(),1);
+  for(const control of await reviewActions.getByRole('button').all())assert.ok(meetsTouchTarget(await control.boundingBox()),'Import review action target');
+  const axes=await Promise.all([header,list,footer].map(area=>area.evaluate(el=>{const r=el.getBoundingClientRect();const s=getComputedStyle(el);return [r.left+parseFloat(s.paddingLeft),r.right-parseFloat(s.paddingRight)];})));
+  assert.ok(axes.every(x=>Math.abs(x[0]-axes[0][0])<=1&&Math.abs(x[1]-axes[0][1])<=1),'Import '+width+' inconsistent inset');
+  const close=dialog.getByRole('button',{name:'Закрыть модальное окно',exact:true});assert.ok(meetsTouchTarget(await close.boundingBox()));
+  const remember=dialog.getByRole('checkbox',{name:'Запомнить правило для будущих выписок'});
+  await remember.focus();await a.keyboard.press('Space');assert.equal(await remember.isChecked(),true,'keyboard remember rule');
+  await a.keyboard.press('Space');assert.equal(await remember.isChecked(),false,'keyboard undo remember rule');
+  await dialog.screenshot({path:'artifacts/terra-v2-pilot/budget-import-review-'+label+'.png',animations:'disabled'});
+  console.log('PASS BUDGET IMPORT GEOMETRY '+label+' contrast, keyboard and scroll');
+ }
+ }
+ }finally{
+  await personalThemeRef.set({theme:originalTheme},{merge:true});
+  if(originalTheme==='light'||originalTheme==='dark')await a.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),originalTheme);
+  if(originalViewport)await a.setViewportSize(originalViewport);
+ }
  phase='review filters and consistent counts';
  const filters=dialog.getByRole('group',{name:'Фильтр операций выписки'});
  const without=filters.getByRole('button',{name:'Без категории 1',exact:true});
@@ -698,10 +782,19 @@ await scenario('OVR-reserve actual empty state and confirmed mark',async()=>{
  await saveReserve.waitFor({state:'visible'});
  await btn(dialog,'Закрыть').click();
  await dialog.waitFor({state:'hidden'});
- phase='real reserve payment';await ref.set({mandatoryExpenses:[{id:'qa-reserve',name:'QA резерв',amount:100.25,day:10,remind:false}]},{merge:true});
+ phase='real reserve payment';await ref.set({mandatoryExpenses:[{id:'qa-reserve',name:'QA резерв',amount:100.25,day:10,remind:false},{id:'qa-reserve-auto',name:'QA операция оплаты',amount:20.01,day:10,remind:false}]},{merge:true});
+ const partialRef=rows.doc('qa-reserve-partial'),paidRef=rows.doc('qa-reserve-auto-payment');
+ await partialRef.set({...original,id:partialRef.id,note:'QA часть оплаты',amount:40.1,memberId:'a',userId:users[0].uid,linkedExpenseId:'qa-reserve'});
+ await paidRef.set({...original,id:paidRef.id,note:'QA полная оплата',amount:20.01,memberId:'b',userId:users[1].uid,linkedExpenseId:'qa-reserve-auto'});
+ const ledgerBefore=JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()]));
  await btn(panel(b,'overview'),/^Открыть подробности (семейного|личного) резерва$/,false).click();
  const checkbox=dialog.getByRole('checkbox',{name:'Выбрать платёж: QA резерв',exact:true});
  await checkbox.waitFor({state:'visible'});
+ const partialRow=dialog.locator('[data-reserve-bill]').filter({hasText:'QA резерв'});
+ const autoRow=dialog.locator('[data-reserve-bill]').filter({hasText:'QA операция оплаты'});
+ await partialRow.getByText(/60,15/).waitFor({state:'visible'});
+ await autoRow.getByText('Оплачено операцией',{exact:true}).waitFor({state:'visible'});
+ assert.equal(await autoRow.getByRole('button',{name:/Снять ручную отметку/}).count(),0);
  const editPayment=btn(dialog,'Редактировать обязательный платеж: QA резерв');
  phase='nested payment editor returns to reserve';
  await editPayment.click();
@@ -717,8 +810,16 @@ await scenario('OVR-reserve actual empty state and confirmed mark',async()=>{
  await checkbox.check();
  await btn(dialog,'Отметить выбранные как оплаченные').click();
  await currentDoc(ref,snapshot=>Object.values(snapshot.data()?.manualPaidExpenses??{}).some(ids=>Array.isArray(ids)&&ids.includes('qa-reserve')),'confirmed reserve paid mark');
- await dialog.getByText('Оплачено',{exact:true}).waitFor({state:'visible'});
+ await partialRow.getByText('Отмечено вручную',{exact:true}).waitFor({state:'visible'});
+ phase='undo manual acknowledgment with a recorded partial payment';
+ await partialRow.getByRole('button',{name:'Снять ручную отметку оплаты: QA резерв'}).click();
+ await currentDoc(ref,snapshot=>!Object.values(snapshot.data()?.manualPaidExpenses??{}).some(ids=>Array.isArray(ids)&&ids.includes('qa-reserve')),'manual mark removed');
+ await partialRow.getByText(/60,15/).waitFor({state:'visible'});
+ await autoRow.getByText('Оплачено операцией',{exact:true}).waitFor({state:'visible'});
+ assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),ledgerBefore,'reserve marking changed the ledger');
  await btn(dialog,'Закрыть').click();
+ await dialog.waitFor({state:'hidden'});
+ await partialRef.delete();await paidRef.delete();
 });
 await scenario('SVC-debt linked obligation create, edit, unlink and conflict rejection',async()=>{
  const ref=family.collection('config').doc('settings');

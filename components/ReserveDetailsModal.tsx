@@ -173,7 +173,7 @@ export const ReserveDetailsModal: React.FC<ReserveDetailsModalProps> = ({
               <p className="text-xs text-[var(--terra-muted)]">Исключено из доступных средств при расчёте бюджета.</p>
             </div>
             <dl className="grid grid-cols-2 gap-3 border-t border-[var(--terra-border)] pt-3">
-              <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Автокопилка · {savingsRate.toLocaleString('ru-RU')}%</dt><dd className="text-base font-semibold tabular-nums [overflow-wrap:anywhere]">{formatMoney(savingsAmount)} {!privacyMode&&currency}</dd></div>
+              <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Автокопилка · {savingsRate.toLocaleString('ru-RU')}%</dt><dd className="text-base font-semibold tabular-nums [overflow-wrap:anywhere]">{formatMoney(savingsAmount)} {!privacyMode&&currency}</dd><dd className="text-xs text-[var(--terra-muted)]">Осталось отложить</dd></div>
               <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Обязательные платежи</dt><dd className="text-base font-semibold tabular-nums [overflow-wrap:anywhere]">{formatMoney(unpaidMandatoryTotal)} {!privacyMode&&currency}</dd></div>
               <div className="min-w-0 col-span-2 sm:col-span-1"><dt className="text-xs text-[var(--terra-muted)]">Ручной резерв</dt><dd className="min-w-0">{privacyMode?<span>••••</span>:<div className="flex items-center gap-2 mt-1">
                 <input type="text" inputMode="decimal" disabled={busy||!onUpdateManualSavings} value={manualInput} onChange={e=>setManualInput(e.target.value)}
@@ -201,14 +201,14 @@ export const ReserveDetailsModal: React.FC<ReserveDetailsModalProps> = ({
                     <label className="w-11 h-11 flex items-center justify-center rounded-lg hover:bg-[var(--terra-soft)]"><input type="checkbox" checked={isChecked} disabled={busy} aria-label={`Выбрать платёж: ${item.expense.name}`} onChange={()=>handleToggleBill(item.expense.id)} className="w-5 h-5 accent-[var(--terra-primary-solid)]"/></label>}
                   <div className="min-w-0"><p className="text-sm font-semibold [overflow-wrap:anywhere]">{item.expense.name}</p>
                     <p className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">{item.subtitle|| (isDebt?'Кредит / долг':'Бытовой счёт')}</p>
-                    <p className={`text-xs ${isPaid?'text-[var(--terra-primary-text)]':item.isOverdue?'text-[var(--terra-danger-text)]':'text-[var(--terra-muted)]'}`}>{isPaid?'Оплачено':item.isOverdue?'Просрочено':`До ${item.expense.day} числа`}</p>
+                    <p className={`text-xs ${isPaid?'text-[var(--terra-primary-text)]':item.isOverdue?'text-[var(--terra-danger-text)]':'text-[var(--terra-muted)]'}`}>{isPaid?(item.isManuallyPaid?'Отмечено вручную':'Оплачено операцией'):item.isOverdue?'Просрочено':`До ${item.expense.day} числа`}</p>
                   </div>
-                  <span className="text-sm font-semibold tabular-nums text-right min-w-0 [overflow-wrap:anywhere]">{!isPaid&&<span className="block text-xs font-normal text-[var(--terra-muted)]">К оплате</span>}{formatMoney(isPaid?item.expense.amount:item.amountNeeded)} {!privacyMode&&currency}{!isPaid&&(item.paidAmount??0)>0&&<span className="block text-xs font-normal text-[var(--terra-muted)]">Оплачено: {formatMoney(item.paidAmount!)} {!privacyMode&&currency}</span>}</span>
+                  <span className="text-sm font-semibold tabular-nums text-right min-w-0 [overflow-wrap:anywhere]">{!isPaid&&<span className="block text-xs font-normal text-[var(--terra-muted)]">К оплате</span>}{formatMoney(isPaid?item.expense.amount:item.amountNeeded)} {!privacyMode&&currency}{(!isPaid||item.isManuallyPaid)&&(item.paidAmount??0)>0&&<span className="block text-xs font-normal text-[var(--terra-muted)]">Оплачено: {formatMoney(item.paidAmount!)} {!privacyMode&&currency}</span>}</span>
                   <div className="terra-reserve-bill-actions flex flex-wrap justify-end gap-1 min-w-0">
                     {onEditExpense&&<button type="button" disabled={busy} onClick={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.focus({preventScroll:true});onEditExpense(item.expense);}}
                       aria-label={`Редактировать обязательный платеж: ${item.expense.name}`} className={ICON_ACTION+' '+TOOLBAR_ACTION_IDLE}><Edit3 size={16}/></button>}
-                    {isPaid&&<button type="button" onClick={e=>handleCancelExpense(e,item.expense.id)} disabled={busy||!onTogglePaid}
-                      aria-label={`Отменить отметку об оплате: ${item.expense.name}`} className={ICON_ACTION+' '+TOOLBAR_ACTION_IDLE}><RotateCcw size={16}/></button>}
+                    {item.isManuallyPaid&&<button type="button" onClick={e=>handleCancelExpense(e,item.expense.id)} disabled={busy||!onTogglePaid}
+                      aria-label={`Снять ручную отметку оплаты: ${item.expense.name}`} className={ICON_ACTION+' '+TOOLBAR_ACTION_IDLE}><RotateCcw size={16}/></button>}
                   </div>
                 </div>;
               })}

@@ -26,3 +26,10 @@ test('analytics passes privacy to mobile and suppresses raw financial chart and 
  assert.match(desktop,/buildAnalyticsSeries\(familyTransactions/);
  assert.doesNotMatch(read('components/TerraOverview.tsx'),/targetReserveGoal|reservePercent/);
 });
+
+test('inspector uses the same recipient identity to build and filter its chips',()=>{
+ const modal=read('components/DrillDownModal.tsx');
+ assert.match(modal,/const p = analyticsPayeeName\(t\)/);
+ assert.match(modal,/const pName = analyticsPayeeName\(t\)/);
+ assert.match(read('utils/analyticsPresentation.ts'),/const name=analyticsPayeeName\(row\)/);
+});

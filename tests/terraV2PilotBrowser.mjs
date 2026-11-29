@@ -313,8 +313,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     // The accessible HTML values remain independently keyboard operable.
     const disclosure=chart.locator('summary').filter({hasText:'Значения графика'});
     await disclosure.focus();await page.keyboard.press('Enter');
-    const values=chart.getByTestId('overview-chart-values');await values.waitFor({state:'visible'});
-    const valueButton=values.getByRole('button').first();await valueButton.focus();
+    const keyboardChartValues=chart.getByTestId('overview-chart-values');await keyboardChartValues.waitFor({state:'visible'});
+    const valueButton=keyboardChartValues.getByRole('button').first();await valueButton.focus();
     assert.equal(await valueButton.evaluate(el=>document.activeElement===el&&el.matches(':focus-visible')&&(getComputedStyle(el).outlineStyle!=='none'||getComputedStyle(el).boxShadow!=='none')),true,label+' accessible chart value focus');
     await disclosure.focus();await page.keyboard.press('Enter');
     // Reset navigation/selected month before the original current-day scenarios.

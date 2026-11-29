@@ -1,4 +1,4 @@
-import { buildAnalyticsSeries, chartBarPercent } from '../utils/analyticsPresentation';
+import { analyticsPayeeName, buildAnalyticsSeries, chartBarPercent } from '../utils/analyticsPresentation';
 import {budgetCategoryDescendantIds,isUncategorizedBudgetExpense} from '../utils/budgetCategoryBreakdown';
 import { formatBudgetMoney, monthlyMoneyTotals, sumMoney } from '../utils/budgetFinancialMath';
 import { DASHBOARD_CARD, SECTION_HEADING } from './filterUiTokens';
@@ -227,8 +227,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
   const payeesStats = useMemo(() => {
     const map = new Map<string, { payee: string; count: number; spent: number }>();
     familyTransactions.forEach(t => {
-      const p = t.payee || t.note || 'Другое';
-      if (!p) return;
+      const p = analyticsPayeeName(t);
       const existing = map.get(p) || { payee: p, count: 0, spent: 0 };
       existing.count += 1;
       if (t.type === 'expense') existing.spent=sumMoney([existing.spent,t.amount]);
@@ -244,7 +243,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
       if (typeFilter === 'income' && t.type !== 'income') return false;
 
       if (payeeFilter) {
-        const pName = t.payee || t.note;
+        const pName = analyticsPayeeName(t);
         if (pName !== payeeFilter) return false;
       }
 

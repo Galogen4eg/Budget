@@ -40,6 +40,11 @@ export function buildAnalyticsSeries(rows:readonly AnalyticsRow[],month:Date,gro
  return {list:list.map(p=>({...p,expense:money(p.expense),income:money(p.income)})),expense:money(expense),income:money(income),avgDaily:money(expense/Math.max(1,days)),days};
 }
 
+/** Shared recipient identity for analytics and the transaction register. */
+export function analyticsPayeeName(row:Pick<PayeeRow,'payee'|'note'>):string{
+ return row.payee?.trim()||row.note?.trim()||'Без получателя';
+}
+
 /** Search filters rows, not financial denominators. */
 export function buildPayeeAnalytics(rows:readonly PayeeRow[],categories:readonly AnalyticsCategory[],search=''){
  const byId=new Map(categories.map(c=>[c.id,c]));
@@ -50,7 +55,7 @@ export function buildPayeeAnalytics(rows:readonly PayeeRow[],categories:readonly
   const amount=cents(row.amount);if(amount<=0)continue;
   const catId=resolveBudgetCategoryRoot(row.category,byId),cat=byId.get(catId);
   const group=groups.get(catId)||{catId,catName:cat?.label||'Без категории',catColor:cat?.color||'#858078',total:0,payees:new Map()};
-  const name=row.payee?.trim()||row.note?.trim()||'Без получателя';
+  const name=analyticsPayeeName(row);
   const p=group.payees.get(name)||{name,spent:0,txCount:0};
   p.spent+=amount;p.txCount++;group.payees.set(name,p);
   group.total+=amount;total+=amount;groups.set(catId,group);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildAnalyticsSeries,buildPayeeAnalytics} from '../utils/analyticsPresentation.ts';
+import {analyticsPayeeName,buildAnalyticsSeries,buildPayeeAnalytics} from '../utils/analyticsPresentation.ts';
 const month=new Date(2026,1,1);
 const today=new Date(2026,1,10);
 const rows=[
@@ -55,4 +55,24 @@ test('selected category includes all descendants without unrelated siblings or i
  assert.deepEqual(budgetCategoryDescendantIds('root',cats),['root','child','leaf']);
  assert.deepEqual(budgetCategoryDescendantIds('child',cats),['child','leaf']);
  assert.deepEqual(budgetCategoryDescendantIds('cycle-a',cats),['cycle-a','cycle-b']);
+});
+
+test('recipient labels round-trip from merchant analytics to register including blank and whitespace-only values',()=>{
+ const txs=Object.freeze([
+  {type:'expense',amount:0.11,category:'root',note:''},
+  {type:'expense',amount:0.22,category:'root',payee:'  ',note:'  '},
+  {type:'expense',amount:1.05,category:'root',payee:'  Аптека ',note:'Покупка'},
+  {type:'expense',amount:2.01,category:'root',payee:' ',note:'Аптека'}
+ ]);
+ const groups=buildPayeeAnalytics(txs,[{id:'root',label:'Корень'}]);
+ assert.equal(groups[0].totalSpent,3.39);
+ assert.equal(groups[0].payeesList.length,2);
+ for(const row of groups[0].payeesList){
+  const selected=txs.filter(tx=>analyticsPayeeName(tx)===row.name);
+  assert.equal(selected.length,row.txCount);
+  assert.equal(Math.round(selected.reduce((sum,tx)=>sum+tx.amount,0)*100),Math.round(row.spent*100));
+ }
+ assert.equal(analyticsPayeeName(txs[0]),'Без получателя');
+ assert.equal(analyticsPayeeName(txs[2]),'Аптека');
+ assert.equal(buildPayeeAnalytics(txs,[{id:'root',label:'Корень'}],'без получателя')[0].payeesList[0].spent,0.33);
 });

@@ -21,7 +21,7 @@ export default function BudgetWidgetSettings({widgets,disabled,saving,onSave}:Pr
    return <div key={id} data-budget-widget-id={id} className="grid grid-cols-[minmax(0,1fr)_44px_44px] items-center gap-1 py-1 min-w-0">
     <label className="flex items-center gap-2 min-h-[44px] min-w-0 text-sm cursor-pointer">
      <input type="checkbox" checked={budgetWidgetVisible(widgets,id)} disabled={disabled} onChange={e=>void onSave(setBudgetWidgetVisible(widgets,id,e.target.checked))} className="h-5 w-5 shrink-0 accent-[var(--terra-primary-solid)]"/>
-     <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
+     <span data-budget-widget-label className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
     </label>
     <button type="button" disabled={disabled||index===0} aria-label={'Выше: '+label} onClick={()=>void onSave(moveBudgetWidget(widgets,id,-1,layout))} className={action}><ArrowUp size={18} aria-hidden="true"/></button>
     <button type="button" disabled={disabled||index===ids.length-1} aria-label={'Ниже: '+label} onClick={()=>void onSave(moveBudgetWidget(widgets,id,1,layout))} className={action}><ArrowDown size={18} aria-hidden="true"/></button>
@@ -39,7 +39,7 @@ export default function BudgetWidgetSettings({widgets,disabled,saving,onSave}:Pr
   <div role="group" aria-label="Раскладка бюджета" className={FILTER_RAIL}>
    {(['mobile','desktop'] as const).map(mode=><button type="button" key={mode} aria-pressed={layout===mode} onClick={()=>setLayout(mode)} className={FILTER_CHIP+' '+(layout===mode?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE)}>{mode==='mobile'?'Телефон':'ПК'}</button>)}
   </div>
-  {layout==='mobile'?renderGroup(order):<div className="grid grid-cols-1 lg:grid-cols-2 gap-3">{renderGroup(order.filter(id=>budgetWidgetColumn(widgets,id)==='main'),'main')}{renderGroup(order.filter(id=>budgetWidgetColumn(widgets,id)==='aside'),'aside')}</div>}
+  {layout==='mobile'?renderGroup(order):<div className="terra-budget-widget-columns grid gap-3" data-testid="budget-widget-columns">{renderGroup(order.filter(id=>budgetWidgetColumn(widgets,id)==='main'),'main')}{renderGroup(order.filter(id=>budgetWidgetColumn(widgets,id)==='aside'),'aside')}</div>}
   <button type="button" disabled={disabled} className="min-h-[44px] text-sm font-medium text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" onClick={()=>void onSave(resetBudgetWidgets(widgets))}>Вернуть стандартные блоки</button>
  </section>;
 }

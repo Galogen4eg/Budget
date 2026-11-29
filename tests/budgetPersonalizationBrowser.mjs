@@ -46,7 +46,29 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   },{mode,expected});
   assert.deepEqual(await order(mode),expected);
  };
- const capture=async(name)=>{await section.scrollIntoViewIfNeeded();await section.screenshot({path:'artifacts/terra-v2-pilot/budget-widget-'+name+'.png',animations:'disabled'});};
+ const checkSettingsGeometry=async()=>{
+  const geometry=await section.evaluate(el=>{
+   const style=getComputedStyle(el),parent=el.parentElement;
+   const content=el.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+   const columns=el.querySelector('[data-testid="budget-widget-columns"]');
+   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
+   const labels=[...el.querySelectorAll('[data-budget-widget-label]')].map(label=>{
+    const s=getComputedStyle(label);
+    ctx.font=s.fontWeight+' '+s.fontSize+' '+s.fontFamily;
+    return {text:label.textContent,width:label.getBoundingClientRect().width,word:Math.max(...label.textContent.trim().split(/\s+/).map(w=>ctx.measureText(w).width))};
+   });
+   return {width:el.getBoundingClientRect().width,parent:parent.clientWidth,overflow:el.scrollWidth-el.clientWidth,content,columns:columns?getComputedStyle(columns).gridTemplateColumns.split(/\s+/).length:null,labels};
+  });
+  assert.ok(Math.abs(geometry.width-geometry.parent)<=2,'Budget settings must span the available workspace '+JSON.stringify(geometry));
+  assert.ok(geometry.overflow<=2,'Budget settings overflow');
+  if(geometry.columns!==null)assert.equal(geometry.columns,geometry.content>=640?2:1,'Budget column layout must depend on available space');
+  for(const label of geometry.labels)assert.ok(label.width+1>=label.word,'Budget settings label breaks a word '+JSON.stringify(label));
+ };
+ const capture=async(name)=>{
+  await checkSettingsGeometry();
+  await section.scrollIntoViewIfNeeded();
+  await section.screenshot({path:'artifacts/terra-v2-pilot/budget-widget-'+name+'.png',animations:'disabled'});
+ };
  const theme=async(value)=>{await settingsRef.set({theme:value},{merge:true});await page.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),value);};
  try{
   await mkdir('artifacts/terra-v2-pilot',{recursive:true});
@@ -93,6 +115,12 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   await waitSaved(w=>w.some(x=>x.id==='budget_categories'&&x.budgetColumn==='main'),'move categories');await idle();
   await setVisible('budget_limits',false);await setVisible('budget_payments',false);
   await capture('settings-desktop-dark');await theme('light');await capture('settings-desktop-light');
+  // Desktop preferences are also editable from a narrow phone.
+  for(const width of [320,390,768,1024]){
+   await page.setViewportSize({width,height:900});
+   await capture('settings-desktop-mode-'+width);
+  }
+  await page.setViewportSize({width:1440,height:900});
   await close();await nav(page,'Бюджет').click();
   const workspace=layout('desktop').locator('[data-terra-grid="workspace"]');
   assert.equal(await workspace.getAttribute('data-single-column'),'true');

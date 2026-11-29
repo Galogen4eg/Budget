@@ -19,7 +19,12 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
  const idle=()=>page.waitForFunction(()=>document.querySelector('[data-testid="budget-widget-settings"]')?.getAttribute('aria-busy')==='false');
  const open=async()=>{
   await nav(page,'Обзор').click();
-  await visible(overview.getByRole('button',{name:'Настройки и профиль',exact:true})).click();
+  await nav(page,'Обзор').and(page.locator('[aria-current="page"]')).waitFor({state:'visible'});
+  const mobile=page.viewportSize().width<768;
+  const trigger=mobile
+   ?visible(overview.getByRole('button',{name:'Настройки и профиль',exact:true}))
+   :visible(page.getByRole('button',{name:'Настройки',exact:true}));
+  await trigger.click();
   await modal.waitFor({state:'visible'});
   await visible(modal.getByRole('navigation',{name:'Разделы настроек'}).getByRole('button',{name:/^Меню и обзор/})).click();
   await section.waitFor({state:'visible'});

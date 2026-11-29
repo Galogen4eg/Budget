@@ -61,7 +61,7 @@ export const DrillDownAnalyticsChart:React.FC<DrillDownAnalyticsChartProps>=({
         {showExpense&&<span className="flex items-center gap-2"><span className="w-3 h-3 rounded-sm bg-[var(--terra-expense-chart)]" aria-hidden="true"/>Расходы</span>}
         {showIncome&&<span className="flex items-center gap-2"><span className="w-3 h-3 rounded-sm bg-[var(--terra-income-chart)]" aria-hidden="true"/>Доходы</span>}
       </div>
-      <div className="terra-overview-chart-plot w-full min-w-0" data-testid="drilldown-chart">
+      <div className="terra-overview-chart-plot w-full min-w-0" data-testid="drilldown-chart" data-terra-chart-visual={chartHasValues?"true":undefined} aria-hidden={chartHasValues?true:undefined}>
         {chartHasValues?<ResponsiveContainer width="100%" height="100%">
           <BarChart data={chartData} margin={{top:8,right:8,left:4,bottom:4}} barCategoryGap="18%" accessibilityLayer={false}>
             <CartesianGrid vertical={false} stroke="var(--terra-border)" strokeDasharray="3 3"/>

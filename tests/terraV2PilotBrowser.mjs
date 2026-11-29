@@ -236,10 +236,45 @@ async function overviewGeometryPilot(page,settingsRef){
  await page.setViewportSize({width:1440,height:900});
 }
 
+// Reproduce a browser focus on an SVG group rather than only testing the active bar.
+async function assertChartVisualFocus(plot,label,{probe=false}={}){
+ const result=await plot.evaluate((root,probe)=>{
+  const group=root.querySelector('.recharts-bar-rectangles')||root.querySelector('svg g');
+  const previous=document.activeElement,old=group?.getAttribute('tabindex');
+  try{
+   if(probe&&group){group.setAttribute('tabindex','-1');group.focus({preventScroll:true});}
+   const elements=[...root.querySelectorAll('.recharts-wrapper,.recharts-surface,.recharts-surface *')];
+   return {hidden:root.getAttribute('aria-hidden'),probed:!probe||document.activeElement===group,
+    outlines:elements.filter(el=>getComputedStyle(el).outlineStyle!=='none'&&parseFloat(getComputedStyle(el).outlineWidth)>0).map(el=>({tag:el.tagName,cls:el.getAttribute('class'),outline:getComputedStyle(el).outline})).slice(0,10)};
+  }finally{
+   if(probe&&group){
+    group.blur();if(old===null)group.removeAttribute('tabindex');else group.setAttribute('tabindex',old);
+    if(previous instanceof HTMLElement&&previous.isConnected&&previous!==document.body)previous.focus({preventScroll:true});
+   }
+  }
+ },probe);
+ assert.equal(result.hidden,'true',label+' visual plot exposed as an interactive SVG group');
+ assert.equal(result.probed,true,label+' SVG group focus probe did not focus');
+ assert.deepEqual(result.outlines,[],label+' native chart outline');
+}
+async function tapChartPoint(page,box){
+ // Chromium CDP sends touch events rather than treating a narrow viewport as a mouse.
+ const session=await page.context().newCDPSession(page);
+ try{
+  await session.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+  await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+box.width/2,y:box.y+box.height/2}]});
+  await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+ }finally{
+  await session.send('Emulation.setTouchEmulationEnabled',{enabled:false});
+  await session.detach();
+ }
+}
+
 async function checkBarHighlight(page,plot,label){
   await plot.scrollIntoViewIfNeeded();
   const bars=plot.locator('.recharts-bar-rectangle path');
   await bars.first().waitFor({state:'attached'});
+  await assertChartVisualFocus(plot,label,{probe:true});
   const index=await bars.evaluateAll(nodes=>nodes.reduce((best,el,i)=>{const b=el.getBoundingClientRect();const area=b.width*b.height;return b.width>2&&b.height>2&&area>best.area?{index:i,area}:best;},{index:-1,area:0}).index);
   assert.ok(index>=0,label+' populated bar missing');
   const bar=bars.nth(index);
@@ -259,6 +294,7 @@ async function checkBarHighlight(page,plot,label){
   assert.equal(await plot.locator('.recharts-tooltip-cursor').count(),0,label+' full-height hover band');
   const activeBoxes=await active.evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
   assert.ok(activeBoxes.some(b=>Math.abs(b.x-box.x)<=1&&Math.abs(b.y-box.y)<=1&&Math.abs(b.width-box.width)<=1&&Math.abs(b.height-box.height)<=1),label+' highlight changes bar geometry');
+  await assertChartVisualFocus(plot,label);
   await capture(page,'chart-active-'+label);
   return box;
 }
@@ -299,9 +335,17 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     assert.ok(monthMatch,label+' missing monthly tooltip date '+activeMonthText);
     const monthIndex=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'].indexOf(monthMatch[1].toLowerCase());
     const monthWord=new Date(Number(monthMatch[2]),monthIndex,1).toLocaleDateString('ru-RU',{month:'long'});
-    await page.mouse.click(monthBar.x+monthBar.width/2,monthBar.y+monthBar.height/2);
+    if(mobile){await page.mouse.move(0,0);await tapChartPoint(page,monthBar);}else await page.mouse.click(monthBar.x+monthBar.width/2,monthBar.y+monthBar.height/2);
     await page.waitForFunction(({month,year})=>[...document.querySelectorAll('button[aria-label^="Выбрать месяц"]')].some(el=>el.getClientRects().length&&el.getAttribute('aria-label').toLowerCase().includes(month)&&el.getAttribute('aria-label').includes(year)),{month:monthWord.toLowerCase(),year:monthMatch[2]});
+    await assertChartVisualFocus(plot,'overview-month-click-'+label);
     await capture(page,'overview-month-click-'+label);
+    // The accessible HTML values remain independently keyboard operable.
+    const disclosure=chart.locator('summary').filter({hasText:'Значения графика'});
+    await disclosure.focus();await page.keyboard.press('Enter');
+    const keyboardChartValues=chart.getByTestId('overview-chart-values');await keyboardChartValues.waitFor({state:'visible'});
+    const valueButton=keyboardChartValues.getByRole('button').first();await valueButton.focus();
+    assert.equal(await valueButton.evaluate(el=>document.activeElement===el&&el.matches(':focus-visible')&&(getComputedStyle(el).outlineStyle!=='none'||getComputedStyle(el).boxShadow!=='none')),true,label+' accessible chart value focus');
+    await disclosure.focus();await page.keyboard.press('Enter');
     // Reset navigation/selected month before the original current-day scenarios.
     await page.reload({waitUntil:'domcontentloaded'});
     await button(page.locator('nav'),'Обзор').waitFor({state:'visible',timeout:60000});
@@ -310,11 +354,18 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     await button(periods,'День').click();
     await axisFits(plot,label+' overview');
     const selectedBar=await checkBarHighlight(page,plot,'overview-'+label);
-    await page.mouse.click(selectedBar.x+selectedBar.width/2,selectedBar.y+selectedBar.height/2);
+    if(mobile){await page.mouse.move(0,0);await tapChartPoint(page,selectedBar);}else await page.mouse.click(selectedBar.x+selectedBar.width/2,selectedBar.y+selectedBar.height/2);
     const clickedDay=page.getByTestId('terra-day-detail');
-    await clickedDay.waitFor({state:'visible'});
+    try{await clickedDay.waitFor({state:'visible'});}catch(error){
+     console.error('CHART DAY TAP '+label+' '+JSON.stringify(await plot.evaluate((root,box)=>{
+      const x=box.x+box.width/2,y=box.y+box.height/2,el=document.elementFromPoint(x,y);
+      return {x,y,target:el?.outerHTML.slice(0,500),plot:root.getBoundingClientRect().toJSON(),active:document.activeElement?.outerHTML.slice(0,200)};
+     },selectedBar)));
+     await capture(page,'chart-day-tap-failure-'+label);throw error;
+    }
     await page.keyboard.press('Escape');
     await clickedDay.waitFor({state:'hidden'});
+    await assertChartVisualFocus(plot,'overview-day-return-'+label);
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await button(periods,'День').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
     await page.emulateMedia({reducedMotion:'no-preference'});
@@ -607,7 +658,9 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     // Verify highlight on a genuinely hit-testable populated weekly bar;
     // daily axes and filters above remain covered independently.
     if(mobile)await button(grouping,'По неделям').click();
-    await checkBarHighlight(page,dialog.getByTestId('drilldown-chart'),'analytics-'+label);
+    const analyticsPlot=dialog.getByTestId('drilldown-chart');
+    const analyticsBar=await checkBarHighlight(page,analyticsPlot,'analytics-'+label);
+    if(mobile){await page.mouse.move(0,0);await tapChartPoint(page,analyticsBar);await assertChartVisualFocus(analyticsPlot,'analytics-touch-'+label);await capture(page,'analytics-touch-'+label);}
     if(mobile)await button(grouping,'По дням').click();
     const analyticsValues=dialog.locator('summary').filter({hasText:'Значения графика'});await analyticsValues.click();
     await dialog.getByTestId('analytics-values').waitFor({state:'visible'});

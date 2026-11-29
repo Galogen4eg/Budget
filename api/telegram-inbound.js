@@ -12,8 +12,9 @@ function runtime(){
  const app=getApps().find(app=>app.name==='budget-telegram-inbound')??initializeApp({credential:cert(account),projectId},'budget-telegram-inbound');
  db??=initializeFirestore(app,{preferRest:true});
  const botId=process.env.BUDGET_TELEGRAM_INBOUND_BOT_ID,secret=process.env.BUDGET_TELEGRAM_INBOUND_SECRET;
- const enabled=process.env.BUDGET_TELEGRAM_PAIRING_ENABLED==='true'&&/^[1-9]\d{0,15}$/.test(botId||'')&&Number.isSafeInteger(Number(botId))&&/^[A-Za-z0-9_-]{32,256}$/.test(secret||'');
- return {db,enabled,botId,secret,verifyToken:token=>getAuth(app).verifyIdToken(token,true)};
+ const botUsername=process.env.BUDGET_TELEGRAM_INBOUND_BOT_USERNAME;
+ const enabled=/^[A-Za-z][A-Za-z0-9_]{3,28}bot$/i.test(botUsername||'')&&process.env.BUDGET_TELEGRAM_PAIRING_ENABLED==='true'&&/^[1-9]\d{0,15}$/.test(botId||'')&&Number.isSafeInteger(Number(botId))&&/^[A-Za-z0-9_-]{32,256}$/.test(secret||'');
+ return {db,enabled,botId,secret,botUsername,verifyToken:token=>getAuth(app).verifyIdToken(token,true)};
 }
 // Returns stored pairing state only, not current authorization to execute commands.
 async function status({db,uid}){

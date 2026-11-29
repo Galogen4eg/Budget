@@ -33,6 +33,7 @@ import type { BudgetOwnershipIssue, BudgetLinkIssue, SavingsLinkIssue } from '..
 import { confirmExternalSavingsTransfer, restoreMissingSavingsLink, alignLinkedTransactionOwner, subscribeToHouseholdBudgetPolicy, assignLegacyFinancialOwner, previewHouseholdBudgetPolicy, saveHouseholdBudgetPolicy, subscribeToFamilySyncStatus, syncOwnMemberEmail } from '../utils/db';
 import AIKnowledgeTab from './AIKnowledgeTab';
 import GrokSettingsSection from './GrokSettingsSection';
+import TelegramInboundSettings from './TelegramInboundSettings';
 import { ConfirmationModal } from './ConfirmationModal';
 import { toast } from 'sonner';
 import { testTelegramBotConnection, sendTelegramMessage, cleanTelegramBotToken, cleanTelegramChatId } from '../utils/telegram';
@@ -1220,6 +1221,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="pt-4 border-t border-[var(--terra-border)] space-y-1">
                 <h4 className="text-sm font-semibold text-[var(--terra-ink)]">Входящие команды Telegram</h4>
                 <p role="status" className="text-sm text-[var(--terra-muted)]">Входящие команды временно отключены для защиты семейных данных. Исходящие уведомления и фоновые напоминания не отключаются.</p>
+                {!isOfflineMode&&currentUser?.uid&&currentFamilyId?<TelegramInboundSettings key={JSON.stringify([currentUser.uid,currentFamilyId])} uid={currentUser.uid} familyId={currentFamilyId}/>:<p className="text-sm text-[var(--terra-muted)]">Войдите в семейное пространство для привязки Telegram.</p>}
               </div>
             </section>
 

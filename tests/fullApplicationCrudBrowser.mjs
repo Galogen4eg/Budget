@@ -349,13 +349,32 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  const dialog=a.getByRole('dialog',{name:'Операции на разбор',exact:true});await dialog.waitFor({state:'visible'});
  phase='review geometry and keyboard controls';
  const originalViewport=a.viewportSize();
+ const personalThemeRef=family.collection('members').doc(owner.uid).collection('config').doc('settings');
+ const originalTheme=(await personalThemeRef.get()).data()?.theme??'light';
+ const luminance=rgb=>{
+  const channels=rgb.match(/[\d.]+/g)?.slice(0,3).map(Number);
+  assert.equal(channels?.length,3,'Expected computed RGB: '+rgb);
+  return channels.map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[0.2126,0.7152,0.0722][i],0);
+ };
+ const contrast=(fg,bg)=>{const a=luminance(fg),b=luminance(bg);return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);};
  await mkdir('artifacts/terra-v2-pilot',{recursive:true});
  try{
+ for(const theme of ['light','dark']){
+  await personalThemeRef.set({theme},{merge:true});
+  await a.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),theme);
+  await dialog.waitFor({state:'visible'});
  for(const [width,height] of [[320,568],[390,844],[1440,900]]){
+  const label=theme+'-'+width;
   await a.setViewportSize({width,height});
   const header=dialog.getByTestId('import-header'),list=dialog.getByTestId('import-scroll'),footer=dialog.getByTestId('import-footer');
-  // Capture before the assertion, including the failing desktop state.
-  await dialog.screenshot({path:'artifacts/terra-v2-pilot/budget-import-review-'+width+'-geometry.png',animations:'disabled'});
+  await list.evaluate(el=>{el.scrollTop=0;});
+  // Capture before assertions, including both themes and narrow viewports.
+  await dialog.screenshot({path:'artifacts/terra-v2-pilot/budget-import-review-'+label+'-geometry.png',animations:'disabled'});
+  const badge=await dialog.getByTestId('import-unrecognized-status').evaluate(el=>({fg:getComputedStyle(el).color,bg:getComputedStyle(el).backgroundColor}));
+  const searchColors=await header.getByRole('searchbox',{name:'Поиск по выписке'}).evaluate(el=>({fg:getComputedStyle(el,'::placeholder').color,bg:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderTopColor}));
+  assert.ok(contrast(badge.fg,badge.bg)>=4.5,'Import '+label+' unrecognized status contrast '+JSON.stringify(badge));
+  assert.ok(contrast(searchColors.fg,searchColors.bg)>=4.5,'Import '+label+' search placeholder contrast '+JSON.stringify(searchColors));
+  assert.ok(contrast(searchColors.border,searchColors.bg)>=3,'Import '+label+' search boundary contrast '+JSON.stringify(searchColors));
   for(const area of [header,list,footer]){
    const geometry=await area.evaluate(el=>({id:el.dataset.testid,width:el.clientWidth,scrollWidth:el.scrollWidth,height:el.clientHeight,overflowing:[...el.querySelectorAll('*')].filter(n=>n.getClientRects().length&&n.getBoundingClientRect().right>el.getBoundingClientRect().right+2&&!n.closest('[aria-label="Фильтр операций выписки"]')).slice(0,8).map(n=>({tag:n.tagName,label:n.getAttribute('aria-label'),width:n.getBoundingClientRect().width,right:n.getBoundingClientRect().right}))}));
    assert.ok(geometry.scrollWidth<=geometry.width+2,'Import '+width+' horizontal overflow '+JSON.stringify(geometry));
@@ -379,9 +398,13 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
   const remember=dialog.getByRole('checkbox',{name:'Запомнить правило для будущих выписок'});
   await remember.focus();await a.keyboard.press('Space');assert.equal(await remember.isChecked(),true,'keyboard remember rule');
   await a.keyboard.press('Space');assert.equal(await remember.isChecked(),false,'keyboard undo remember rule');
-  await dialog.screenshot({path:'artifacts/terra-v2-pilot/budget-import-review-'+width+'.png',animations:'disabled'});
+  await dialog.screenshot({path:'artifacts/terra-v2-pilot/budget-import-review-'+label+'.png',animations:'disabled'});
+  console.log('PASS BUDGET IMPORT GEOMETRY '+label+' contrast, keyboard and scroll');
+ }
  }
  }finally{
+  await personalThemeRef.set({theme:originalTheme},{merge:true});
+  if(originalTheme==='light'||originalTheme==='dark')await a.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),originalTheme);
   if(originalViewport)await a.setViewportSize(originalViewport);
  }
  phase='review filters and consistent counts';

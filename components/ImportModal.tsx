@@ -643,7 +643,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
                   placeholder={settings.privacyMode?"Название или MCC":"Название, MCC, сумма"} 
-                  className="min-h-[44px] w-full pl-8 pr-3 py-2 bg-[var(--terra-soft)] border border-[#EBE4DC] dark:border-white/10 rounded-xl text-xs text-stone-800 dark:text-white placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-[#4A7C59] focus:border-[#4A7C59] transition-all"
+                  className="min-h-[44px] w-full pl-8 pr-3 py-2 bg-[var(--terra-soft)] border border-[var(--terra-control-border)] rounded-xl text-xs text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] placeholder:opacity-100 focus:outline-none focus:ring-2 focus:ring-[var(--terra-focus)] focus:border-[var(--terra-focus)] transition-colors motion-reduce:transition-none"
                 />
               </div>
             </div>
@@ -770,8 +770,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                             Категория определена
                           </span>
                         ) : isUnrecognized ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FEF7EC] dark:bg-amber-950/60 text-[#B87008] dark:text-amber-300 text-[11px] font-bold border border-[#F3D5A5]/60">
-                            <Lightbulb size={12} className="text-[#E09F3E]" />
+                          <span data-testid="import-unrecognized-status" className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--terra-offline-soft)] text-[var(--terra-offline-text)] text-[11px] font-bold border border-[var(--terra-border)]">
+                            <Lightbulb size={12} aria-hidden="true" />
                             Не определено
                           </span>
                         ) : item.mcc ? (

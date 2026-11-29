@@ -327,7 +327,13 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     const selectedBar=await checkBarHighlight(page,plot,'overview-'+label);
     if(mobile){await page.mouse.move(0,0);await tapChartPoint(page,selectedBar);}else await page.mouse.click(selectedBar.x+selectedBar.width/2,selectedBar.y+selectedBar.height/2);
     const clickedDay=page.getByTestId('terra-day-detail');
-    await clickedDay.waitFor({state:'visible'});
+    try{await clickedDay.waitFor({state:'visible'});}catch(error){
+     console.error('CHART DAY TAP '+label+' '+JSON.stringify(await plot.evaluate((root,box)=>{
+      const x=box.x+box.width/2,y=box.y+box.height/2,el=document.elementFromPoint(x,y);
+      return {x,y,target:el?.outerHTML.slice(0,500),plot:root.getBoundingClientRect().toJSON(),active:document.activeElement?.outerHTML.slice(0,200)};
+     },selectedBar)));
+     await capture(page,'chart-day-tap-failure-'+label);throw error;
+    }
     await page.keyboard.press('Escape');
     await clickedDay.waitFor({state:'hidden'});
     await assertChartVisualFocus(plot,'overview-day-return-'+label);

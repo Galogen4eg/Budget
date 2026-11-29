@@ -28,6 +28,7 @@ import { calculateFamilyBudgetProjection } from '../utils/familyBudgetProjection
 import { filterBudgetHistory, budgetHistoryWindow, BUDGET_HISTORY_PAGE_SIZE } from '../utils/budgetHistory';
 import { OverviewCategoriesModal } from './overview/OverviewCategoriesModal';
 import { buildBudgetDayMoney } from '../utils/budgetDayMoney';
+import { budgetWidgetOrder,budgetWidgetColumn,budgetWidgetVisible,type BudgetWidgetLayout,type BudgetWidgetId } from '../utils/budgetWidgetLayout';
 
 interface TerraBudgetProps {
   transactions: Transaction[];
@@ -437,7 +438,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
     })}
   </div>);
 
-  const renderMandatoryPayments=(layout:'mobile'|'desktop')=><section id={'budget-payments-'+layout} tabIndex={-1} data-testid={'budget-payments-'+layout} className={SURFACE_CARD+' terra-layout-surface min-w-0 space-y-3'}>
+  const renderMandatoryPayments=(layout:'mobile'|'desktop')=><section id={'budget-payments-'+layout} tabIndex={-1} data-testid={'budget-payments-'+layout} data-budget-block="budget_payments" className={SURFACE_CARD+' terra-layout-surface min-w-0 space-y-3'}>
     <header className="flex flex-wrap items-center justify-between gap-2">
       <div className="min-w-0">
         <h3 className="font-headline text-base font-semibold text-[var(--terra-ink)]">Обязательные платежи</h3>
@@ -535,6 +536,29 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             </span>
           </div>
         </div>);
+
+  const budgetBlocksVisible=(id:BudgetWidgetId)=>budgetWidgetVisible(settings.widgets,id);
+  const mobileBlockOrder=budgetWidgetOrder(settings.widgets,'mobile').filter(budgetBlocksVisible);
+  const desktopBlockOrder=budgetWidgetOrder(settings.widgets,'desktop').filter(budgetBlocksVisible);
+  const desktopMain=desktopBlockOrder.filter(id=>budgetWidgetColumn(settings.widgets,id)==='main');
+  const desktopAside=desktopBlockOrder.filter(id=>budgetWidgetColumn(settings.widgets,id)==='aside');
+  const mobileShortcuts=([['Операции','history'],['Календарь','calendar'],['Лимиты','limits'],['Платежи','payments']] as const).filter(([,id])=>budgetBlocksVisible(('budget_'+id) as BudgetWidgetId));
+  const emptyBudgetBlocks=<section className={SURFACE_CARD+' terra-layout-surface space-y-2'} data-testid="budget-hidden-blocks">
+    <p className="text-sm text-[var(--terra-muted)]">Все дополнительные блоки скрыты.</p>
+    <button type="button" onClick={onOpenSettings} className={FILTER_CHIP+' '+FILTER_CHIP_IDLE}>Настроить блоки</button>
+  </section>;
+  // Reorder keyed existing cards in DOM order; no CSS-only visual reordering or hidden financial mutations.
+  const renderBudgetBlocks=(layout:BudgetWidgetLayout,content:React.ReactElement<{children:React.ReactNode}>)=>{
+    const blocks=new Map<string,React.ReactElement>();
+    React.Children.forEach(content.props.children,child=>{
+      if(React.isValidElement<{'data-budget-block'?:string}>(child)){
+        const id=child.props['data-budget-block'];if(id)blocks.set(id,child);
+      }
+    });
+    const render=(ids:readonly BudgetWidgetId[])=>ids.map(id=><React.Fragment key={id}>{blocks.get(id)}</React.Fragment>);
+    if(layout==='mobile')return mobileBlockOrder.length?render(mobileBlockOrder):emptyBudgetBlocks;
+    return desktopBlockOrder.length?<>{desktopMain.length>0&&<div className="terra-layout-stack min-w-0" data-terra-stack="main">{render(desktopMain)}</div>}{desktopAside.length>0&&<div className="terra-layout-stack min-w-0" data-terra-stack="aside">{render(desktopAside)}</div>}</>:emptyBudgetBlocks;
+  };
 
   return (
     <div className="flex flex-col min-h-0 min-w-0 w-full h-full flex-1 overflow-hidden">
@@ -670,11 +694,12 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             </div>
           </section>
 
-          <div role="group" aria-label="Разделы бюджета" className="grid w-full min-w-0 grid-cols-4 gap-1">
-            {([['Операции','history'],['Календарь','calendar'],['Лимиты','limits'],['Платежи','payments']] as const).map(([label,id])=><button key={id} type="button" className={'min-h-[44px] min-w-0 rounded-xl px-1 py-2 text-xs font-semibold leading-tight text-center transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] '+FILTER_CHIP_IDLE} onClick={()=>{const target=document.getElementById('budget-'+id+'-mobile');target?.scrollIntoView({block:'start',behavior:'auto'});target?.focus({preventScroll:true});}}>{label}</button>)}
-          </div>
+          {mobileShortcuts.length>0&&<div role="group" aria-label="Разделы бюджета" className="grid w-full min-w-0 gap-1" style={{gridTemplateColumns:'repeat('+mobileShortcuts.length+', minmax(0, 1fr))'}}>
+            {mobileShortcuts.map(([label,id])=><button key={id} type="button" className={'min-h-[44px] min-w-0 rounded-xl px-1 py-2 text-xs font-semibold leading-tight text-center transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] '+FILTER_CHIP_IDLE} onClick={()=>{const target=document.getElementById('budget-'+id+'-mobile');target?.scrollIntoView({block:'start',behavior:'auto'});target?.focus({preventScroll:true});}}>{label}</button>)}
+          </div>}
+          {renderBudgetBlocks('mobile',<>
           {/* Shared history controls retain day/member context */}
-          <section id="budget-history-mobile" tabIndex={-1} aria-label="История операций бюджета" data-testid="budget-history-mobile" className={SURFACE_CARD+' terra-layout-surface space-y-2'}>
+          <section id="budget-history-mobile" tabIndex={-1} aria-label="История операций бюджета" data-testid="budget-history-mobile" data-budget-block="budget_history" className={SURFACE_CARD+' terra-layout-surface space-y-2'}>
             <BudgetHistoryControls historyScope={historyScope} setHistoryScope={setHistoryScope}
               historyType={historyType} setHistoryType={setHistoryType} historySearch={historySearch} setHistorySearch={setHistorySearch}
               historyCategory={historyCategory} setHistoryCategory={setHistoryCategory} categoryOptions={historyCategoryOptions}
@@ -692,7 +717,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
 
           {/* Financial Calendar Section */}
-          <section id="budget-calendar-mobile" tabIndex={-1} data-testid="budget-calendar-mobile" className={`${SURFACE_CARD} terra-layout-surface flex flex-col min-w-0 gap-2.5`}>
+          <section id="budget-calendar-mobile" tabIndex={-1} data-testid="budget-calendar-mobile" data-budget-block="budget_calendar" className={`${SURFACE_CARD} terra-layout-surface flex flex-col min-w-0 gap-2.5`}>
             {/* Header with full-width controls */}
             <div className="w-full flex items-center justify-between gap-1">
               <button 
@@ -872,7 +897,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           </section>
 
           {/* Selected Day Details & Transactions */}
-          <section className={`${SURFACE_CARD} terra-layout-surface flex flex-col gap-3`}>
+          <section data-budget-block="budget_day" className={`${SURFACE_CARD} terra-layout-surface flex flex-col gap-3`}>
             {/* Selected Day Banner */}
             <div className="flex items-center justify-between">
               <div className="flex flex-col">
@@ -907,7 +932,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           {renderMandatoryPayments('mobile')}
 
           {/* Top Spending Categories Section */}
-          <section className={`${SURFACE_CARD} terra-layout-surface flex flex-col min-w-0 gap-3`}>
+          <section data-budget-block="budget_categories" className={`${SURFACE_CARD} terra-layout-surface flex flex-col min-w-0 gap-3`}>
             <div className="flex items-center justify-between">
               <span className="text-sm font-headline font-bold text-[var(--terra-ink)] dark:text-white">Категории расходов</span>
               <span className="text-xs text-[var(--terra-muted)] dark:text-gray-400">
@@ -944,10 +969,11 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               </button>
             </div>
           </section>
-          <div id="budget-limits-mobile" tabIndex={-1}><BudgetPlanningPanel settings={settings} categories={categories}
+          <div id="budget-limits-mobile" tabIndex={-1} data-budget-block="budget_limits"><BudgetPlanningPanel settings={settings} categories={categories}
             transactions={transactions} monthTransactions={familyMonthTransactions}
             currentMonth={currentMonth} isCurrentMonth={isCurrentMonthView}
             totalBalance={ledger} reservedAmount={reservedAmount} daysToSalary={remainingDays}/></div>
+          </>)}
         </div>
       </div>
 
@@ -1109,12 +1135,11 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       </section>
 
       {/* 3. MAIN WORKSPACE: 7-col Interactive Calendar + 5-col Analytics Sidebar */}
-      <div className="terra-layout-grid terra-budget-columns" data-terra-grid="workspace">
-        {/* LEFT / CENTER: Full Calendar & Selected Day Detail (7 cols) */}
-        <div className="terra-layout-stack min-w-0" data-terra-stack="main">
+      <div className="terra-layout-grid terra-budget-columns" data-terra-grid="workspace" data-single-column={!desktopMain.length||!desktopAside.length}>
+        {renderBudgetBlocks('desktop',<>
           {/* 3. Family Operations Feed: explicit day/month scope, never a silent fallback. */}
           <section className={`${SURFACE_CARD} terra-layout-surface min-w-0 flex flex-col gap-2`}
-            aria-label="История операций бюджета" data-testid="budget-history-desktop">
+            aria-label="История операций бюджета" data-testid="budget-history-desktop" data-budget-block="budget_history">
             <BudgetHistoryControls historyScope={historyScope} setHistoryScope={setHistoryScope}
               historyType={historyType} setHistoryType={setHistoryType} historySearch={historySearch} setHistorySearch={setHistorySearch}
               historyCategory={historyCategory} setHistoryCategory={setHistoryCategory} categoryOptions={historyCategoryOptions}
@@ -1129,7 +1154,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             </div>}
           </section>
           {/* Full Interactive Calendar Card */}
-          <div data-testid="budget-calendar-desktop" className={`${SURFACE_CARD} terra-layout-surface min-w-0`}>
+          <div data-testid="budget-calendar-desktop" data-budget-block="budget_calendar" className={`${SURFACE_CARD} terra-layout-surface min-w-0`}>
             {/* Calendar Header */}
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-surface-border/70 dark:border-white/10">
               <div className="flex items-center gap-2">
@@ -1256,7 +1281,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           </div>
 
           {/* Selected Day Detail Box + Quick Add Form (выровнен по нижнему краю с правой колонкой) */}
-          <div className={`${SURFACE_CARD} terra-layout-surface min-w-0 flex-1 flex flex-col justify-between`}>
+          <div data-budget-block="budget_day" className={`${SURFACE_CARD} terra-layout-surface min-w-0 flex-1 flex flex-col justify-between`}>
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-surface-border/70 dark:border-white/10 shrink-0">
               <div className="flex items-center gap-2.5">
                 <span className="w-7 h-7 rounded-lg bg-primary text-white text-xs font-bold flex items-center justify-center font-headline shadow-xs">
@@ -1416,12 +1441,10 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               )}
             </div>
           </div>
-        </div>
 
         {/* RIGHT: Analytics Sidebar (5 cols) */}
-        <div className="terra-layout-stack min-w-0" data-terra-stack="aside">
           {/* 1. Category Breakdown Card */}
-          <div className={`${SURFACE_CARD} terra-layout-surface min-w-0`}>
+          <div data-budget-block="budget_categories" className={`${SURFACE_CARD} terra-layout-surface min-w-0`}>
             <div className="flex items-center justify-between pb-2.5 mb-3 border-b border-surface-border/70 dark:border-white/10">
               <div className="flex items-center gap-2">
                 <div className="w-7 h-7 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-600 dark:text-purple-400 flex items-center justify-center font-bold">
@@ -1467,16 +1490,14 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             </div>
           </div>
 
-<BudgetPlanningPanel settings={settings} categories={categories}
+          <div data-budget-block="budget_limits"><BudgetPlanningPanel settings={settings} categories={categories}
             transactions={transactions} monthTransactions={familyMonthTransactions}
             currentMonth={currentMonth} isCurrentMonth={isCurrentMonthView}
-            totalBalance={ledger} reservedAmount={reservedAmount} daysToSalary={remainingDays}/>
+            totalBalance={ledger} reservedAmount={reservedAmount} daysToSalary={remainingDays}/></div>
           
                     {/* 2. Mandatory Payments Card */}
           {renderMandatoryPayments('desktop')}
-
-
-        </div>
+        </>)}
       </div>
       </div>
 

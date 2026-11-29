@@ -422,3 +422,11 @@ details.terra-settings-group>summary{min-height:44px;}
  .terra-import-footer-actions>.terra-import-submit>svg{flex-shrink:0;}
  .terra-import-footer-actions>.terra-import-submit>span{min-width:0;overflow-wrap:anywhere;}
 }
+
+/* Budget layout preferences and native-select affordances. */
+.terra-history-filters .terra-history-select{appearance:none;-webkit-appearance:none;padding-right:2.5rem;}
+.terra-layout-grid.terra-budget-columns[data-terra-grid="workspace"][data-single-column="true"]>[data-terra-stack]{grid-column:1/-1;}
+@media (forced-colors:active){.terra-history-filters .terra-history-select{appearance:auto;-webkit-appearance:auto;padding-right:.75rem;}.terra-history-filters [data-budget-select-chevron]{display:none;}}
+.terra-settings-two-up>section.terra-budget-widget-settings{grid-column:1/-1;container-type:inline-size;}
+.terra-budget-widget-columns{grid-template-columns:minmax(0,1fr);}
+@container(min-width:640px){.terra-budget-widget-columns{grid-template-columns:repeat(2,minmax(0,1fr));}}

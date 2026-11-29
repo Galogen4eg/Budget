@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../components/TerraBudget.tsx',import.meta.url),'utf8');
 const desktopLayout=source.slice(source.indexOf('TOP KPI CARDS'),source.indexOf('MAIN WORKSPACE'));
-const sharedMetrics=source.slice(source.indexOf('const renderTodayMetrics='),source.indexOf('  return (\n    <div className="flex flex-col min-h-0'));
+const sharedMetrics=source.slice(source.indexOf('const renderTodayMetrics='),source.indexOf('const budgetBlocksVisible='));
 const desktop=desktopLayout+sharedMetrics;
 test('desktop daily cards use calm shared Terra surfaces, not a decorative AI gradient',()=>{
  assert.doesNotMatch(desktop,/bg-gradient-to-br|border-2 border-primary\/30/);
@@ -27,7 +27,10 @@ test('desktop add-operation action uses accessible touch target',()=>{
 
 test('budget mobile section shortcuts fit without an overflowing rail and desktop summary stays compact',()=>{
  const shortcuts=source.match(/<div role="group" aria-label="Разделы бюджета"[^>]*>/)?.[0]||'';
- assert.match(shortcuts,/grid-cols-4/);
+ assert.match(shortcuts,/gridTemplateColumns/);
+ assert.ok(shortcuts.includes("repeat('+mobileShortcuts.length+', minmax(0, 1fr))"));
+ assert.match(source,/const mobileShortcuts=.*\.filter\(\(\[,id\]\)=>budgetBlocksVisible/);
+ assert.match(source,/mobileShortcuts.length>0&&<div role="group"/);
  assert.doesNotMatch(shortcuts,/FILTER_RAIL/);
  assert.match(desktop,/Итоги месяца/);
  assert.match(desktopLayout,/renderTodayMetrics\(false\)/);

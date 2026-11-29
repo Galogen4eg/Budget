@@ -23,11 +23,15 @@ html.dark {
 }
 .font-body {font-family:"Nunito Sans",system-ui,sans-serif;}
 .font-display {font-family:"Literata",serif;}
-/* Restrict focus changes to chart internals; preserve keyboard indication. */
-[data-testid^="overview-chart-"] .recharts-wrapper:focus:not(:focus-visible),
-[data-testid^="overview-chart-"] .recharts-surface:focus:not(:focus-visible) { outline:none !important; }
-[data-testid^="overview-chart-"] .recharts-wrapper:focus-visible,
-[data-testid^="overview-chart-"] .recharts-surface:focus-visible { outline:2px solid var(--terra-focus) !important; outline-offset:-2px; border-radius:8px; }
+/* These SVG plots have accessibilityLayer=false and equivalent accessible values below.
+   Mobile Chromium can outline an internal SVG group rather than the selected bar.
+   Do not suppress focus on the period controls, native value buttons or other charts. */
+[data-terra-chart-visual="true"] .recharts-wrapper,
+[data-terra-chart-visual="true"] .recharts-surface,
+[data-terra-chart-visual="true"] .recharts-surface * {
+ outline:none !important;
+ -webkit-tap-highlight-color:transparent;
+}
 .terra-settings-active { background:var(--terra-primary-soft); color:var(--terra-ink); }
 @media(min-width:768px) {
  [data-terra-settings] { background:var(--terra-surface); color:var(--terra-ink); border-color:var(--terra-border); }

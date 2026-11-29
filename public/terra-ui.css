@@ -420,6 +420,7 @@ details.terra-settings-group>summary{min-height:44px;}
 }
 
 /* Budget layout preferences and native-select affordances. */
-.terra-history-select{appearance:none;-webkit-appearance:none;padding-right:2.5rem;}
-.terra-budget-columns[data-single-column="true"]>[data-terra-stack]{grid-column:1/-1;}
+.terra-history-filters .terra-history-select{appearance:none;-webkit-appearance:none;padding-right:2.5rem;}
+.terra-layout-grid.terra-budget-columns[data-terra-grid="workspace"][data-single-column="true"]>[data-terra-stack]{grid-column:1/-1;}
+@media (forced-colors:active){.terra-history-filters .terra-history-select{appearance:auto;-webkit-appearance:auto;padding-right:.75rem;}.terra-history-filters [data-budget-select-chevron]{display:none;}}
 .terra-budget-widget-settings{grid-column:1/-1;}

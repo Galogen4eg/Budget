@@ -1,2 +1,1 @@
-import handler from './telegram-sync.js';
-export default handler;
+export {default} from '../lib/legacyTelegramDisabled.js';

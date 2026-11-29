@@ -11,7 +11,7 @@ import {
   Eye, EyeOff, Save, Calendar, AlertOctagon, ShoppingBag, ShieldCheck, 
   BellRing, FolderOpen, ArrowUp, ArrowDown, Gift, Moon, Sun, 
   MessageSquareQuote, Send, Cloud, CloudOff, BrainCircuit, Mail, MessageSquare, 
-  RefreshCcw, MoveUpRight, Play, Search, AtSign, Award, Shield, Laptop, CheckCircle2,
+  RefreshCcw, MoveUpRight, Search, AtSign, Award, Shield, Laptop, CheckCircle2,
   Database, CheckCheck
 } from 'lucide-react';
 import { AppSettings, FamilyMember, Category, LearnedRule, Transaction } from '../types';
@@ -37,7 +37,6 @@ import { ConfirmationModal } from './ConfirmationModal';
 import { toast } from 'sonner';
 import { testTelegramBotConnection, sendTelegramMessage, cleanTelegramBotToken, cleanTelegramChatId } from '../utils/telegram';
 import { getQueuedTelegramMessages, processTelegramQueue } from '../utils/telegramQueue';
-import { startTelegramBotListener, stopTelegramBotListener, isBotPollingActive, BotLogEntry } from '../utils/telegramBotListener';
 
 interface SettingsModalProps {
   settings: AppSettings;
@@ -284,66 +283,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const [telegramDeliveryResult, setTelegramDeliveryResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [isTestingDelivery, setIsTestingDelivery] = useState(false);
 
-  // Live Telegram Bot polling states
-  const { setTransactions, setShoppingItems, shoppingItems, householdPersonal, settingsReady, hideSharedBudget, setHideSharedBudget } = useData();
-  const [isBotActive, setIsBotActive] = useState(() => isBotPollingActive());
-  const [botLogs, setBotLogs] = useState<BotLogEntry[]>([]);
-
-  useEffect(()=>{if(householdPersonal||!settingsReady){stopTelegramBotListener();setIsBotActive(false);setBotLogs([]);}},[householdPersonal,settingsReady]);
-  const handleToggleBot = () => {
-    if(householdPersonal||!settingsReady){toast.error('В личном режиме входящие команды Telegram отключены: владелец операции не подтверждён');return;}
-    if (isBotActive) {
-      stopTelegramBotListener();
-      setIsBotActive(false);
-      setBotLogs(prev => [
-        ...prev,
-        {
-          timestamp: new Date().toLocaleTimeString(),
-          type: 'info',
-          text: 'Слушатель Telegram бота остановлен.'
-        }
-      ]);
-      toast.info('Слушатель Telegram бота остановлен');
-    } else {
-      if (!settings.telegramBotToken?.trim()) {
-        toast.error('Введите токен бота Telegram в настройках интеграции');
-        return;
-      }
-      setIsBotActive(true);
-      startTelegramBotListener(
-        settings.telegramBotToken,
-        (entry) => {
-          setBotLogs(prev => [...prev.slice(-39), entry]); // keep last 40 entries
-        },
-        async (newTx) => {
-          const txWithId = { ...newTx, id: 'tx_' + Date.now() };
-          if (onUpdateTransactions) {
-            onUpdateTransactions([txWithId, ...transactions]);
-          } else {
-            setTransactions(prev => [txWithId, ...prev]);
-          }
-        },
-        async (title, amount = 1, unit = 'шт', category = 'other') => {
-          const newItem = {
-            id: 'shop_' + Date.now(),
-            title,
-            amount: String(amount),
-            unit,
-            category,
-            completed: false,
-            memberId: members[0]?.id || 'user',
-            priority: 'medium' as const,
-            createdAt: new Date().toISOString()
-          };
-          setShoppingItems(prev => [newItem, ...prev]);
-        },
-        () => shoppingItems,
-        categories,
-        members
-      );
-      toast.success('Слушатель Telegram бота запущен!');
-    }
-  };
+  const { householdPersonal, settingsReady, hideSharedBudget, setHideSharedBudget } = useData();
 
   const handleTestTelegramConnection = async () => {
     if (isTestingTelegram || isTestingDelivery) return;
@@ -1277,59 +1217,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               )}
 
-              {/* Live Telegram Bot Listener Panel */}
-              <div className="pt-4 border-t border-gray-200 dark:border-white/5 space-y-3">
-                <div className="flex items-start justify-between gap-3 flex-wrap">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                      <Play size={16} />
-                    </div>
-                    <div>
-                      <h4 className="text-sm font-semibold text-[var(--terra-ink)]">Приём сообщений от бота</h4>
-                      <p className="text-xs leading-relaxed text-[var(--terra-muted)]">Входящие команды работают только при открытом приложении. Это не переключатель фоновых напоминаний.</p>
-                      <p role="status" className="text-xs font-medium text-[var(--terra-muted)]">{householdPersonal?'Недоступно в личном режиме':!settingsReady?'Ожидание настроек':isBotActive?'Слушатель запущен':'Слушатель остановлен'}</p>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={householdPersonal||!settingsReady||(!isBotActive&&!settings.telegramBotToken?.trim())}
-                    onClick={handleToggleBot}
-                    aria-pressed={isBotActive}
-                    className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4A7C59] cursor-pointer ${
-                      isBotActive 
-                        ? 'bg-red-500 hover:bg-red-600 text-white' 
-                        : 'bg-[#2D5A43] hover:bg-[#204332] text-white'
-                    }`}
-                  >
-                    {isBotActive ? 'Остановить' : 'Запустить слушатель'}
-                  </button>
-                </div>
-
-                {/* Console Log Terminal */}
-                {isBotActive && (
-                  <details className="space-y-1.5"><summary className="terra-settings-summary">Журнал работы бота</summary>
-                    
-                    <div className="p-3 bg-[var(--terra-soft)] text-xs font-mono text-[var(--terra-ink)] rounded-xl max-h-[160px] overflow-y-auto space-y-1.5 border border-[var(--terra-border)]">
-                      {botLogs.length === 0 ? (
-                        <div className="text-[var(--terra-muted)] text-xs">Ожидание входящих сообщений…</div>
-                      ) : (
-                        botLogs.map((log, lIdx) => (
-                          <div key={lIdx} className="leading-relaxed flex items-start gap-1.5">
-                            <span className="text-stone-500 font-semibold shrink-0">[{log.timestamp}]</span>
-                            <span className={
-                              log.type === 'error' ? 'text-[var(--terra-danger-text)] font-semibold' :
-                              log.type === 'success' ? 'text-[var(--terra-primary-text)] font-semibold' :
-                              'text-[var(--terra-ink)]'
-                            }>
-                              {log.text}
-                            </span>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </details>
-                )}
+              <div className="pt-4 border-t border-[var(--terra-border)] space-y-1">
+                <h4 className="text-sm font-semibold text-[var(--terra-ink)]">Входящие команды Telegram</h4>
+                <p role="status" className="text-sm text-[var(--terra-muted)]">Входящие команды временно отключены для защиты семейных данных. Исходящие уведомления и фоновые напоминания не отключаются.</p>
               </div>
             </section>
 

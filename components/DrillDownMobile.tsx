@@ -1,8 +1,10 @@
-import { DASHBOARD_CARD, SECTION_HEADING } from './filterUiTokens';
+import { DASHBOARD_CARD, SECTION_HEADING, TOOLBAR_ACTION, TOOLBAR_ACTION_IDLE, TOOLBAR_ACTION_PRIMARY } from './filterUiTokens';
+import DrillDownRow from './drilldown/DrillDownRow';
+import DrillDownFilters from './drilldown/DrillDownFilters';
 import DrillDownAnalyticsChart from './drilldown/DrillDownAnalyticsChart';
 import type {AnalyticsPoint,AnalyticsSeriesFilter} from '../utils/analyticsPresentation';
 import { chartBarPercent } from '../utils/analyticsPresentation';
-import { formatBudgetMoney, sumMoney, parseBudgetTransactionDate } from '../utils/budgetFinancialMath';
+import { formatBudgetMoney, sumMoney, formatSignedBudgetMoney } from '../utils/budgetFinancialMath';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
@@ -64,6 +66,7 @@ interface DrillDownMobileProps {
   monthLabel:string;
   currentMember?: FamilyMember | null;
   categories?: Category[];
+  members: FamilyMember[];
 }
 
 export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
@@ -102,7 +105,8 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
   familyTransactions,
   monthLabel,
   currentMember,
-  categories = []
+  categories = [],
+  members
 }) => {
   const formatAmount=(value:number)=>privacyMode?'•••':formatBudgetMoney(value);
   const [showFilterOptions, setShowFilterOptions] = useState(false);
@@ -188,214 +192,43 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
           /* ===================================================================== */
           /* SCREEN 1: КАРТОЧКА КАТЕГОРИИ (РЕЕСТР И САЛЬДО)                        */
           /* ===================================================================== */
-          <div className="flex flex-col space-y-4 pt-2">
+          <div className="flex flex-col space-y-3 pt-1">
             
-            {/* Search & Filter Controls */}
-            <div className="flex flex-col space-y-2.5">
-              <div className="flex items-center gap-2">
-                <div className="relative flex-1 flex items-center">
-                  <Search size={18} className="absolute left-3.5 text-[#74796E] dark:text-stone-400" />
-                  <input 
-                    type="text"
-                    value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
-                    placeholder="Поиск по названию или сумме..."
-                    className="w-full h-11 pl-10 pr-9 bg-[#F5F1EA] dark:bg-[#1C1C1E] rounded-xl text-sm placeholder:text-[#74796E]/70 text-[#2E3230] dark:text-white focus:outline-none focus:ring-1 focus:ring-[#4A7C59] transition-colors shadow-2xs border border-[#E4E0D8]/60 dark:border-white/10"
-                  />
-                  {searchQuery && (
-                    <button 
-                      type="button" 
-                      onClick={() => setSearchQuery('')}
-                      className="absolute right-3 text-stone-400 hover:text-stone-700"
-                    >
-                      <X size={15} />
-                    </button>
-                  )}
-                </div>
+            <DrillDownFilters searchQuery={searchQuery} setSearchQuery={setSearchQuery} typeFilter={typeFilter} setTypeFilter={setTypeFilter} count={familyTransactionsCount} privacy={privacyMode}/>
+            <section data-testid="drilldown-summary" className="rounded-2xl border border-[var(--terra-border)] bg-[var(--terra-surface)] p-3 space-y-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                <h2 className="text-sm font-semibold text-[var(--terra-ink)]">Итого за период</h2>
+                <span className="text-xs text-[var(--terra-muted)]">{currentMonthFormatted}</span>
               </div>
-
-              {/* Operation Type Segmented Pills */}
-              <div className="flex items-center gap-1.5 p-1 bg-[#F5F1EA] dark:bg-[#1C1C1E] rounded-xl overflow-x-auto border border-[#E4E0D8]/40 dark:border-white/5">
-                <button
-                  type="button"
-                  onClick={() => setTypeFilter('all')}
-                  className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    typeFilter === 'all'
-                      ? 'bg-white dark:bg-[#2A2A2E] text-[#4A7C59] shadow-2xs'
-                      : 'text-[#4A4E4A] dark:text-stone-400 hover:text-[#2E3230]'
-                  }`}
-                >
-                  <span>Все</span>
-                  <span className="px-1.5 py-0.2 text-[10px] rounded-full bg-[#C8E8D0] dark:bg-[#4A7C59]/30 text-[#002110] dark:text-green-300 font-bold">
-                    {familyTransactionsCount}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTypeFilter('expense')}
-                  className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    typeFilter === 'expense'
-                      ? 'bg-white dark:bg-[#2A2A2E] text-rose-600 dark:text-rose-400 shadow-2xs font-bold'
-                      : 'text-[#4A4E4A] dark:text-stone-400 hover:text-rose-600'
-                  }`}
-                >
-                  <ArrowUpRight size={15} className="text-rose-600 dark:text-rose-400" />
-                  <span>Расход</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setTypeFilter('income')}
-                  className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                    typeFilter === 'income'
-                      ? 'bg-white dark:bg-[#2A2A2E] text-[#4A7C59] dark:text-green-400 shadow-2xs font-bold'
-                      : 'text-[#4A4E4A] dark:text-stone-400 hover:text-[#4A7C59]'
-                  }`}
-                >
-                  <ArrowDownLeft size={15} className="text-[#4A7C59] dark:text-green-400" />
-                  <span>Доход</span>
-                </button>
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <span className="text-xl font-headline font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{formatSignedBudgetMoney(netBalance,privacyMode,true)}</span>
+                {!privacyMode&&trendPercent!==0&&<span className="text-xs text-[var(--terra-muted)]">{trendPercent>0?'+':''}{trendPercent}% расходов к {prevMonthShort}</span>}
               </div>
-            </div>
-
-            {/* Summary Card */}
-            <div className="bg-[#F0ECE4] dark:bg-[#1C1C1E] rounded-2xl p-4 shadow-sm space-y-3.5 border border-[#E4E0D8]/70 dark:border-white/10">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="text-[11px] uppercase tracking-wider font-semibold text-[#4A4E4A]/80 dark:text-stone-400">
-                    Сальдо категории за {currentMonthFormatted.toLowerCase()}
-                  </p>
-                  <div className="flex items-baseline gap-2 mt-0.5">
-                    <h2 className="text-2xl font-headline font-bold text-[#2E3230] dark:text-white tracking-tight">
-                      {!privacyMode && netBalance > 0 ? '+' : ''}{formatAmount(netBalance)} ₽
-                    </h2>
-                    {!privacyMode&&trendPercent !== 0 && (
-                      <span className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                        trendPercent < 0
-                          ? 'bg-[#C8E8D0] dark:bg-emerald-950/40 text-[#2A6038] dark:text-emerald-300'
-                          : 'bg-[#FFDAD8] dark:bg-rose-950/40 text-[#690005] dark:text-rose-300'
-                      }`}>
-                        {trendPercent > 0 ? '+' : ''}{trendPercent}% к {prevMonthShort}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="w-9 h-9 rounded-full bg-[#EAE6DE] dark:bg-white/10 flex items-center justify-center text-[#4A7C59] dark:text-green-400 shrink-0">
-                  {categoryIcon}
-                </div>
-              </div>
-
-              {/* Income / Expense Mini Bento Panels */}
-              <div className="grid grid-cols-2 gap-2">
-                {/* Income Bento */}
-                <div className="bg-[#C8E8D0]/40 dark:bg-emerald-950/30 rounded-xl p-2.5 flex flex-col justify-between border border-[#C8E8D0]/50 dark:border-emerald-800/30">
-                  <div className="flex items-center gap-1.5 text-[#4A7C59] dark:text-emerald-400 mb-1">
-                    <span className="w-5 h-5 rounded-full bg-[#4A7C59]/10 flex items-center justify-center">
-                      <ArrowDownLeft size={13} />
-                    </span>
-                    <span className="text-xs font-semibold text-[#4A4E4A] dark:text-stone-300">Доход</span>
-                  </div>
-                  <p className="text-base font-headline font-bold text-[#4A7C59] dark:text-emerald-400">
-                    +{formatAmount(totalIncome)} ₽
-                  </p>
-                  <p className="text-[11px] text-[#4A4E4A]/70 dark:text-stone-400 mt-0.5">
-                    {incomeCount} {incomeCount === 1 ? 'пополнение' : 'пополнения'}
-                  </p>
-                </div>
-
-                {/* Expense Bento */}
-                <div className="bg-[#FFDAD8]/35 dark:bg-rose-950/30 rounded-xl p-2.5 flex flex-col justify-between border border-[#FFDAD8]/50 dark:border-rose-800/30">
-                  <div className="flex items-center gap-1.5 text-[#B83230] dark:text-rose-400 mb-1">
-                    <span className="w-5 h-5 rounded-full bg-[#B83230]/10 flex items-center justify-center">
-                      <ArrowUpRight size={13} />
-                    </span>
-                    <span className="text-xs font-semibold text-[#4A4E4A] dark:text-stone-300">Расход</span>
-                  </div>
-                  <p className="text-base font-headline font-bold text-[#B83230] dark:text-rose-400">
-                    -{formatAmount(totalExpense)} ₽
-                  </p>
-                  <p className="text-[11px] text-[#4A4E4A]/70 dark:text-stone-400 mt-0.5">
-                    {expenseCount} {expenseCount === 1 ? 'списание' : 'списания'}
-                  </p>
-                </div>
-              </div>
-
-              {/* Family Member Contribution */}
-              {!privacyMode&&memberBreakdown.length > 0 && (
-                <div className="pt-1 space-y-2">
-                  <div className="flex items-center justify-between text-xs text-[#4A4E4A] dark:text-stone-400">
-                    <span className="font-semibold flex items-center gap-1.5">
-                      <Users size={14} className="text-[#705C30] dark:text-amber-300" />
-                      <span>Участники семьи</span>
-                    </span>
-                    <span className="text-[11px]">Доля оборота</span>
-                  </div>
-
-                  <div className="space-y-2">
-                    {memberBreakdown.map((item, idx) => {
-                      const name = item.member?.name || 'Общие';
-                      const initial = name.charAt(0).toUpperCase();
-                      const formattedSum=`${formatAmount(item.volume)} ₽ · ${item.share}%`;
-
-                      return (
-                        <div key={item.member?.id || idx} className="bg-white dark:bg-[#252528] rounded-xl p-2.5 flex flex-col gap-1.5 shadow-2xs border border-[#E4E0D8]/40 dark:border-white/5">
-                          <div className="flex items-center justify-between text-xs">
-                            <div className="flex items-center gap-2">
-                              <div 
-                                className="w-6 h-6 rounded-full text-white font-bold flex items-center justify-center text-[10px] shadow-2xs"
-                                style={{ backgroundColor: item.member?.color || '#4A7C59' }}
-                              >
-                                {initial}
-                              </div>
-                              <span className="font-semibold text-[#2E3230] dark:text-white">{name}</span>
-                              <span className="text-[11px] text-[#4A4E4A]/70 dark:text-stone-400">
-                                ({item.count} оп.)
-                              </span>
-                            </div>
-                            <span className="font-semibold text-sm text-[var(--terra-ink)] tabular-nums">
-                              {formattedSum}
-                            </span>
-                          </div>
-
-                          <div className="w-full bg-[#F0ECE4] dark:bg-white/10 h-1.5 rounded-full overflow-hidden">
-                            <div 
-                              className="h-full rounded-full terra-progress"
-                              style={{ 
-                                width: `${chartBarPercent(item.share,100)}%`,
-                                backgroundColor: item.member?.color || (idx === 0 ? '#4A7C59' : '#C4A66A')
-                              }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-            </div>
+              <dl className="grid grid-cols-2 gap-3 border-t border-[var(--terra-border)] pt-2">
+                <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Доходы · {incomeCount}</dt><dd className="text-sm font-semibold tabular-nums text-[var(--terra-primary-text)] [overflow-wrap:anywhere]">{formatSignedBudgetMoney(totalIncome,privacyMode,true)}</dd></div>
+                <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Расходы · {expenseCount}</dt><dd className="text-sm font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{formatSignedBudgetMoney(-totalExpense,privacyMode)}</dd></div>
+              </dl>
+              {!privacyMode&&memberBreakdown.length>0&&<div className="border-t border-[var(--terra-border)] pt-2 space-y-1.5">
+                <h3 className="text-xs font-medium text-[var(--terra-muted)]">Участники · доля оборота</h3>
+                {memberBreakdown.map((item,idx)=><div key={item.member?.id||idx} className="min-w-0 space-y-1">
+                 <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-xs">
+                  <span className="text-[var(--terra-ink)] font-medium min-w-0 [overflow-wrap:anywhere]">{item.member?.name||'Общие'} <span className="text-[var(--terra-muted)] font-normal">· {item.count} оп.</span></span>
+                  <span className="text-[var(--terra-ink)] tabular-nums font-medium [overflow-wrap:anywhere]">{formatAmount(item.volume)} ₽ · {item.share}%</span>
+                 </div>
+                 <div className="h-1 rounded-full bg-[var(--terra-soft)] overflow-hidden"><div className="h-full rounded-full bg-[var(--terra-primary-solid)] terra-progress" style={{width:`${chartBarPercent(item.share,100)}%`}}/></div>
+                </div>)}
+              </div>}
+            </section>
+            <button type="button" onClick={()=>setViewMode('analytics')} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY+' w-full'}>
+              <BarChart3 size={16} aria-hidden="true"/>Аналитика и график трат
+            </button>
 
             {/* Transactions Section */}
             <div className="flex flex-col space-y-3 pt-1">
-              {/* Header of Feed */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <h3 className="font-headline font-semibold text-base text-[#2E3230] dark:text-white">
-                    Лента транзакций
-                  </h3>
-                  <span className="px-2 py-0.5 rounded-full bg-[#F0ECE4] dark:bg-white/10 text-[#4A4E4A] dark:text-stone-300 text-[11px] font-medium">
-                    {filteredTransactionsCount} записей
-                  </span>
-                </div>
-
-                <button 
-                  type="button"
-                  onClick={() => setSortOrder(sortOrder === 'newest' ? 'oldest' : 'newest')}
-                  className="flex items-center gap-1 text-xs text-[#4A7C59] dark:text-green-400 font-semibold hover:opacity-80 transition-opacity cursor-pointer"
-                >
-                  <span>{sortOrder === 'newest' ? 'Сначала новые' : 'Сначала старые'}</span>
-                  {sortOrder === 'newest' ? <ArrowDown size={14} /> : <ArrowUp size={14} />}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-headline font-semibold text-base text-[var(--terra-ink)]">История операций <span role="status" className="text-xs font-normal text-[var(--terra-muted)]">{filteredTransactionsCount} из {familyTransactionsCount}</span></h3>
+                <button type="button" onClick={()=>setSortOrder(sortOrder==='newest'?'oldest':'newest')} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}>
+                  {sortOrder==='newest'?'Сначала новые':'Сначала старые'}{sortOrder==='newest'?<ArrowDown size={14} aria-hidden="true"/>:<ArrowUp size={14} aria-hidden="true"/>}
                 </button>
               </div>
 
@@ -406,93 +239,18 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
                   <p className="text-xs text-[#74796E] dark:text-stone-400 mt-1">Попробуйте изменить запрос или фильтры</p>
                 </div>
               ) : (
-                groupedTransactionsByDay.map(group => {
-                  const isDayExpense = group.dayTotal <= 0;
-                  const daySummaryLabel = `итог дня: ${isDayExpense ? '' : '+'}${formatAmount(group.dayTotal)} ₽`;
-
-                  return (
-                    <div key={group.dateObj.getTime()} data-drilldown-day={group.dateObj.toLocaleDateString('sv-SE')} className="flex flex-col space-y-1.5 pt-1">
-                      <div className="flex items-center justify-between px-1 text-[11px] font-semibold text-[#4A4E4A] dark:text-stone-400 tracking-wider uppercase">
-                        <span>{group.label}</span>
-                        <span className={`font-semibold lowercase ${isDayExpense ? 'text-[#B83230] dark:text-rose-400' : 'text-[#4A7C59] dark:text-green-400'}`}>
-                          {daySummaryLabel}
-                        </span>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        {group.txs.map(tx => {
-                          const isExpense = tx.type === 'expense';
-                          const timeStr = tx.date ? parseBudgetTransactionDate(tx.date).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '12:00';
-                          const member = memberBreakdown.find(m => m.member?.id === tx.memberId)?.member;
-                          const txCat = categories.find(c => c.id === tx.category);
-                          const displayTitle = tx.note || tx.rawNote || txCat?.label || categoryTitle;
-                          const brandKey = getMerchantBrandKey(displayTitle);
-
-                          return (
-                            <div 
-                              key={tx.id}
-                              onClick={() => onEditTransaction(tx)}
-                              className="bg-[#F5F1EA] dark:bg-[#1C1C1E] rounded-xl p-3 shadow-2xs flex items-center justify-between border border-[#E4E0D8]/40 dark:border-white/5 active:scale-[0.99] transition cursor-pointer"
-                            >
-                              <div className="flex items-center gap-3 min-w-0">
-                                <div className="shrink-0">
-                                  <BrandIcon 
-                                    name={displayTitle}
-                                    brandKey={brandKey}
-                                    category={txCat}
-                                    size="md"
-                                    className="rounded-xl shadow-2xs"
-                                  />
-                                </div>
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5">
-                                    <p className="text-sm font-semibold text-[#2E3230] dark:text-white truncate">
-                                      {displayTitle}
-                                    </p>
-                                    {member && (
-                                      <span 
-                                        className="px-1.5 py-0.2 rounded bg-white dark:bg-[#252528] text-[10px] font-bold shrink-0"
-                                        style={{ color: member.color || undefined }}
-                                      >
-                                        <span>{member.name}</span>
-                                      </span>
-                                    )}
-                                  </div>
-                                  <p className="text-xs text-[#74796E] dark:text-stone-400 truncate">
-                                    {tx.rawNote && tx.rawNote !== tx.note ? tx.rawNote : (txCat?.label || categoryTitle)}
-                                  </p>
-                                </div>
-                              </div>
-
-                              <div className="text-right shrink-0 ml-2">
-                                <p className={`text-sm font-bold ${isExpense ? 'text-[#B83230] dark:text-rose-400' : 'text-[#4A7C59] dark:text-green-400'}`}>
-                                  {isExpense ? '-' : '+'}{formatAmount(tx.amount)} ₽
-                                </p>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
+                groupedTransactionsByDay.map(group => (
+                  <div key={group.dateObj.getTime()} data-drilldown-day={group.dateObj.toLocaleDateString('sv-SE')} className="min-w-0">
+                    <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 py-1 text-xs text-[var(--terra-muted)]">
+                      <span>{group.label}</span>
+                      <span className="tabular-nums font-medium text-[var(--terra-ink)] [overflow-wrap:anywhere]">{privacyMode?'•••':`Итого: ${formatSignedBudgetMoney(group.dayTotal,false,true)}`}</span>
                     </div>
-                  );
-                })
+                    <div className="divide-y divide-[var(--terra-border)]">
+                     {group.txs.map(tx=><DrillDownRow key={tx.id} tx={tx} category={categories.find(c=>c.id===tx.category)} member={members.find(m=>m.id===tx.memberId)} privacy={privacyMode} onEdit={onEditTransaction}/>)}
+                    </div>
+                  </div>
+                ))
               )}
-            </div>
-
-            {/* Footer Actions & Sync Info */}
-            <div className="pt-3 pb-2 flex flex-col items-center space-y-3">
-              <div className="text-[11px] text-[#4A4E4A] dark:text-stone-400 text-center">
-                <span>Показано {filteredTransactionsCount} из {familyTransactionsCount} операций</span>
-              </div>
-
-              <button 
-                type="button"
-                onClick={() => setViewMode('analytics')}
-                className="w-full h-12 rounded-xl bg-[#4A7C59] hover:bg-[#3D684A] text-white font-bold text-sm flex items-center justify-center gap-2 shadow-sm active:scale-[0.99] transition cursor-pointer"
-              >
-                <BarChart3 size={18} />
-                <span>Аналитика и график трат</span>
-              </button>
             </div>
 
           </div>

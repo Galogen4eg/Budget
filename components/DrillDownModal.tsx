@@ -21,6 +21,7 @@ import { getMerchantBrandKey } from '../utils/categorizer';
 import useBodyScrollLock from '../hooks/useBodyScrollLock';
 import useModalBackHandler from '../hooks/useModalBackHandler';
 import DrillDownTransactionList from './drilldown/DrillDownTransactionList';
+import DrillDownFilters from './drilldown/DrillDownFilters';
 import DrillDownAnalyticsChart from './drilldown/DrillDownAnalyticsChart';
 
 interface DrillDownModalProps {
@@ -390,10 +391,9 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
   const groupedTransactionsByDay = useMemo(() => groupBudgetTransactions(filteredTransactions,sortOrder).map(group=>{
     const d=parseBudgetTransactionDate(group.date);
     const weekday=d.toLocaleString('ru-RU',{weekday:'short'});
-    const day=d.getDate();
-    const month=d.toLocaleString('ru-RU',{month:'long'});
+    const dayMonth=d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
     return {
-      label:weekday.charAt(0).toUpperCase()+weekday.slice(1)+', '+day+' '+month,
+      label:weekday.charAt(0).toUpperCase()+weekday.slice(1)+', '+dayMonth,
       dateObj:d,
       dayTotal:group.net,
       txs:group.transactions
@@ -451,6 +451,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
         monthLabel={monthLabel}
         currentMember={currentMember}
         categories={categories}
+        members={members}
       />,
       document.body
     );
@@ -701,71 +702,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
               <aside className="lg:col-span-5 bg-[#F5F1EA]/70 dark:bg-[#18181A] border-r border-[#E4E0D8] dark:border-white/10 p-5 sm:p-6 flex flex-col justify-between gap-4 h-full min-h-0 overflow-y-auto no-scrollbar">
                 <div className="space-y-4">
                   
-                  {/* Search Bar */}
-                  <div className="relative flex items-center w-full">
-                    <Search className="w-4 h-4 absolute left-3.5 text-[#68726B] dark:text-stone-400" />
-                    <input 
-                      type="text"
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Поиск по названию или сумме..."
-                      className="w-full pl-9 pr-9 py-2 rounded-xl bg-white dark:bg-[#242428] text-xs font-medium text-[#2E3230] dark:text-white placeholder:text-[#68726B]/60 focus:outline-none focus:ring-1 focus:ring-[#4A7C59] border border-[#E4E0D8] dark:border-white/10 shadow-2xs transition"
-                    />
-                    {searchQuery && (
-                      <button 
-                        type="button"
-                        onClick={() => setSearchQuery('')}
-                        className="absolute right-3 text-[#68726B] hover:text-[#2E3230]"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Segmented Flow Filters (Все, Расход, Доход) */}
-                  <div>
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-[#68726B] dark:text-stone-400 mb-1.5 flex items-center justify-between">
-                      <span>Тип операций</span>
-                      <span className="text-[10px] font-normal">{familyTransactions.length} всего</span>
-                    </div>
-                    <div className="grid grid-cols-3 p-1 rounded-xl bg-[#EAE6DE] dark:bg-[#2C2C2E] gap-1 text-xs font-semibold">
-                      <button 
-                        type="button"
-                        onClick={() => setTypeFilter('all')}
-                        className={`py-1.5 rounded-lg text-center transition-all cursor-pointer ${
-                          typeFilter === 'all'
-                            ? 'bg-[var(--terra-surface)] text-[#2E3230] dark:text-white shadow-2xs'
-                            : 'text-[#68726B] dark:text-stone-400 hover:text-[#2E3230]'
-                        }`}
-                      >
-                        Все ({familyTransactions.length})
-                      </button>
-                      <button 
-                        type="button"
-                        onClick={() => setTypeFilter('expense')}
-                        className={`py-1.5 rounded-lg flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                          typeFilter === 'expense'
-                            ? 'bg-[var(--terra-surface)] text-rose-600 dark:text-rose-400 shadow-2xs font-bold'
-                            : 'text-[#68726B] dark:text-stone-400 hover:text-rose-600'
-                        }`}
-                      >
-                        <ArrowUpRight className="w-3.5 h-3.5 text-rose-600" />
-                        <span>Расход</span>
-                      </button>
-                      <button 
-                        type="button"
-                        onClick={() => setTypeFilter('income')}
-                        className={`py-1.5 rounded-lg flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                          typeFilter === 'income'
-                            ? 'bg-[var(--terra-surface)] text-[#4A7C59] dark:text-green-400 shadow-2xs font-bold'
-                            : 'text-[#68726B] dark:text-stone-400 hover:text-[#4A7C59]'
-                        }`}
-                      >
-                        <ArrowDownRight className="w-3.5 h-3.5 text-[#4A7C59]" />
-                        <span>Доход</span>
-                      </button>
-                    </div>
-                  </div>
+                  <DrillDownFilters searchQuery={searchQuery} setSearchQuery={setSearchQuery} typeFilter={typeFilter} setTypeFilter={setTypeFilter} count={familyTransactions.length} privacy={settings.privacyMode===true}/>
 
                   {/* Financial KPIs Stacked Cards */}
                   <div className="space-y-2.5">

@@ -74,3 +74,11 @@ test('wallet surface redirects focus to its actual code button and duplicates pr
  assert.equal((wallet.match(/data-wallet-code-trigger\s+onClick/g)||[]).length,2);
  assert.match(read('App.tsx'),/onOpenDuplicates=\{\(\) => setIsDuplicatesOpen\(true\)\}/);
 });
+
+
+test('wallet grid and list expose identical accessible edit and delete actions',()=>{
+ const wallet=read('components/Wallet.tsx');
+ for(const name of ['Редактировать карту','Удалить карту']){
+  assert.equal(wallet.split('aria-label="'+name+'"').length-1,2,name);
+ }
+});

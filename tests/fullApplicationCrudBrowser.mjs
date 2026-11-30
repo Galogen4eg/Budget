@@ -791,7 +791,7 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
  await b.getByPlaceholder('7789 2034 5519...').fill('1234567890');
  await btn(b,'Добавить в кошелёк').click();
  const saved=await findOne('loyalty','name','QA карта');assert.equal(saved.data().number,'1234567890');
- phase='loyalty rename';await visible(b.getByTitle('Редактировать',{exact:true})).click();
+ phase='loyalty rename';await btn(panel(b,'services').locator('[data-wallet-card]').filter({hasText:'QA карта'}),'Редактировать карту').click();
  await b.getByPlaceholder('Магазин (Лента, Перекрёсток, FixPrice...)').fill('QA карта изменена');
  await btn(b,'Сохранить карту').click();
  await currentDoc(saved.ref,x=>x.exists&&x.data().name==='QA карта изменена','wallet rename');
@@ -803,6 +803,8 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
    phase='wallet '+page.viewportSize().width+' '+mode+' open, trap and restore focus';
    await visible(panel(page,'services').getByTitle(mode,{exact:true})).click();
    const trigger=card.locator('[data-wallet-code-trigger]');
+   assert.equal(await card.getByRole('button',{name:'Редактировать карту',exact:true}).count(),1,'wallet edit action missing');
+   assert.equal(await card.getByRole('button',{name:'Удалить карту',exact:true}).count(),1,'wallet delete action missing');
    // Opening via the card surface must restore focus to the actual keyboard-accessible control.
    await card.getByText('QA карта изменена',{exact:true}).click();
    const dialog=page.getByRole('dialog',{name:'Карта лояльности',exact:true});
@@ -818,7 +820,7 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
    assert.equal(await trigger.evaluate(el=>document.activeElement===el),true,'wallet keyboard opener focus not restored');
   }
  }
- phase='delete card';await visible(b.getByTitle('Удалить карту',{exact:true})).click();
+ phase='delete card';await btn(panel(b,'services').locator('[data-wallet-card]').filter({hasText:'QA карта изменена'}),'Удалить карту').click();
  await b.getByRole('heading',{name:'Удалить карту?'}).waitFor({state:'visible'});
  await btn(b,'Удалить').click();await currentDoc(saved.ref,x=>!x.exists,'wallet delete');
 });

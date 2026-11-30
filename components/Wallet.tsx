@@ -687,7 +687,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                         e.stopPropagation();
                         handleOpenEditModal(card);
                       }}
-                      title="Редактировать"
+                      title="Редактировать" aria-label="Редактировать карту"
                       className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl hover:bg-white/20 flex items-center justify-center text-white/90 hover:text-white transition-colors cursor-pointer"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
@@ -698,7 +698,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                         e.stopPropagation();
                         setCardToDelete(card);
                       }}
-                      title="Удалить карту"
+                      title="Удалить карту" aria-label="Удалить карту"
                       className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl hover:bg-white/20 flex items-center justify-center text-white/90 hover:text-rose-200 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -770,6 +770,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                       e.stopPropagation();
                       handleOpenEditModal(card);
                     }}
+                    title="Редактировать" aria-label="Редактировать карту"
                     className="p-1.5 rounded-xl hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-400 hover:text-stone-600 transition cursor-pointer"
                   >
                     <Edit2 className="w-4 h-4" />
@@ -780,6 +781,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                       e.stopPropagation();
                       setCardToDelete(card);
                     }}
+                    title="Удалить карту" aria-label="Удалить карту"
                     className="p-1.5 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 text-stone-400 hover:text-rose-500 transition cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />

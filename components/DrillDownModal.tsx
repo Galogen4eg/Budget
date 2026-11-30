@@ -1,6 +1,7 @@
 import { buildAnalyticsSeries, chartBarPercent } from '../utils/analyticsPresentation';
 import {budgetCategoryDescendantIds,isUncategorizedBudgetExpense} from '../utils/budgetCategoryBreakdown';
-import { formatBudgetMoney, monthlyMoneyTotals, sumMoney } from '../utils/budgetFinancialMath';
+import { formatBudgetMoney, monthlyMoneyTotals, sumMoney, parseBudgetTransactionDate } from '../utils/budgetFinancialMath';
+import { groupBudgetTransactions } from '../utils/budgetUi';
 import { DASHBOARD_CARD, SECTION_HEADING } from './filterUiTokens';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
@@ -145,11 +146,12 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
   // All transactions matching current month/date context for the category family
   const allFamilyTransactions = useMemo(() => {
     return transactions.filter(t => {
-      // Respect month / date filter
+      // Respect the same local calendar as the ledger and charts.
+      const d = parseBudgetTransactionDate(t.date);
+      if (!Number.isFinite(d.getTime())) return false;
       if (selectedDate) {
-        if (new Date(t.date).toDateString() !== selectedDate.toDateString()) return false;
+        if (d.toDateString() !== selectedDate.toDateString()) return false;
       } else if (currentMonth) {
-        const d = new Date(t.date);
         if (d.getMonth() !== currentMonth.getMonth() || d.getFullYear() !== currentMonth.getFullYear()) return false;
       }
 
@@ -262,8 +264,8 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
 
       return true;
     }).sort((a, b) => {
-      const timeA = new Date(a.date).getTime();
-      const timeB = new Date(b.date).getTime();
+      const timeA = parseBudgetTransactionDate(a.date).getTime();
+      const timeB = parseBudgetTransactionDate(b.date).getTime();
       return sortOrder === 'newest' ? timeB - timeA : timeA - timeB;
     });
   }, [familyTransactions, typeFilter, payeeFilter, searchQuery, sortOrder, members,settings.privacyMode]);
@@ -285,7 +287,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
     const ids=isAllTransactions?(activeAllCatId?topParentCategoriesStats.find(p=>p.cat.id===activeAllCatId)?.familyIds||[activeAllCatId]:null):activeSubcategoryId?budgetCategoryDescendantIds(activeSubcategoryId,categories):familyCategoryIds;
     return sumMoney(transactions.filter(t=>{
       if(t.type!=='expense')return false;
-      const d=new Date(t.date);
+      const d=parseBudgetTransactionDate(t.date);
       if(d.getFullYear()!==previous.getFullYear()||d.getMonth()!==previous.getMonth()||d.getDate()>through)return false;
       if(merchantName){const q=merchantName.toLowerCase();return (t.note||'').toLowerCase().includes(q)||(t.rawNote||'').toLowerCase().includes(q);}
       if(isUncategorized)return isUncategorizedBudgetExpense(t,categoryById);
@@ -385,38 +387,18 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
     return null;
   }, [categoryId, parentCategory, settings.categoryBudgets]);
 
-  const groupedTransactionsByDay = useMemo(() => {
-    const groups: { [dateStr: string]: { label: string; dateObj: Date; dayTotal: number; txs: Transaction[] } } = {};
-    
-    filteredTransactions.forEach(t => {
-      const d = new Date(t.date);
-      const dateKey = t.date.split('T')[0];
-      if (!groups[dateKey]) {
-        const weekday = d.toLocaleString('ru-RU', { weekday: 'short' });
-        const day = d.getDate();
-        const month = d.toLocaleString('ru-RU', { month: 'long' });
-        const capWeekday = weekday.charAt(0).toUpperCase() + weekday.slice(1);
-        groups[dateKey] = {
-          label: `${capWeekday}, ${day} ${month}`,
-          dateObj: d,
-          dayTotal: 0,
-          txs: []
-        };
-      }
-      groups[dateKey].txs.push(t);
-      if (t.type === 'expense') {
-        groups[dateKey].dayTotal=sumMoney([groups[dateKey].dayTotal,-t.amount]);
-      } else {
-        groups[dateKey].dayTotal=sumMoney([groups[dateKey].dayTotal,t.amount]);
-      }
-    });
-
-    return Object.values(groups).sort((a, b) => {
-      return sortOrder === 'newest' 
-        ? b.dateObj.getTime() - a.dateObj.getTime()
-        : a.dateObj.getTime() - b.dateObj.getTime();
-    });
-  }, [filteredTransactions, sortOrder]);
+  const groupedTransactionsByDay = useMemo(() => groupBudgetTransactions(filteredTransactions,sortOrder).map(group=>{
+    const d=parseBudgetTransactionDate(group.date);
+    const weekday=d.toLocaleString('ru-RU',{weekday:'short'});
+    const day=d.getDate();
+    const month=d.toLocaleString('ru-RU',{month:'long'});
+    return {
+      label:weekday.charAt(0).toUpperCase()+weekday.slice(1)+', '+day+' '+month,
+      dateObj:d,
+      dayTotal:group.net,
+      txs:group.transactions
+    };
+  }),[filteredTransactions,sortOrder]);
 
   const categoryTitle = isAllTransactions 
     ? 'Все операции за месяц' 

@@ -2,7 +2,7 @@ import { monthlyMoneyTotals, sumMoney, parseBudgetTransactionDate, budgetTransac
 
 type DatedTransaction = {id:string;date:string;amount:number;type:string};
 
-export function groupBudgetTransactions<T extends DatedTransaction>(transactions: readonly T[]) {
+export function groupBudgetTransactions<T extends DatedTransaction>(transactions: readonly T[],sortOrder:'newest'|'oldest'='newest') {
   const groups=new Map<string,T[]>();
   for(const tx of transactions){
     const day=budgetTransactionDay(tx.date);
@@ -10,8 +10,9 @@ export function groupBudgetTransactions<T extends DatedTransaction>(transactions
     if(!groups.has(day))groups.set(day,[]);
     groups.get(day)!.push(tx);
   }
-  return [...groups.entries()].sort(([a],[b])=>b.localeCompare(a)).map(([date,items])=>{
-    const sorted=[...items].sort((a,b)=>parseBudgetTransactionDate(b.date).getTime()-parseBudgetTransactionDate(a.date).getTime());
+  const direction=sortOrder==='newest'?-1:1;
+  return [...groups.entries()].sort(([a],[b])=>direction*a.localeCompare(b)).map(([date,items])=>{
+    const sorted=[...items].sort((a,b)=>direction*(parseBudgetTransactionDate(a.date).getTime()-parseBudgetTransactionDate(b.date).getTime()));
     const {income,expense,net}=monthlyMoneyTotals(sorted);
     return {date,transactions:sorted,dayIncome:income,dayExpense:expense,net};
   });

@@ -1,4 +1,5 @@
 import type { Transaction, Category, FamilyMember } from '../types';
+import {parseBudgetTransactionDate} from './budgetFinancialMath.ts';
 
 export type HistoryTransactionType='all'|'income'|'expense';
 
@@ -22,7 +23,7 @@ export function filterBudgetHistory<T extends Pick<Transaction,
     return [tx.note,tx.rawNote,tx.payee,categoryNames.get(tx.category),memberNames.get(tx.memberId)]
       .some(part=>part?.toLocaleLowerCase('ru-RU').includes(needle));
   }).sort((left,right)=>{
-    const a=new Date(left.date).getTime(), b=new Date(right.date).getTime();
+    const a=parseBudgetTransactionDate(left.date).getTime(), b=parseBudgetTransactionDate(right.date).getTime();
     return (Number.isFinite(b)?b:0)-(Number.isFinite(a)?a:0)||left.id.localeCompare(right.id);
   });
 }

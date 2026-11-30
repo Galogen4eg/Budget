@@ -1,4 +1,4 @@
-import {cents,money} from './budgetFinancialMath.ts';
+import {cents,money,parseBudgetTransactionDate} from './budgetFinancialMath.ts';
 import {resolveBudgetCategoryRoot} from './budgetCategoryBreakdown.ts';
 /** Bars reflect the actual ratio; zero is never drawn as nonzero. */
 export function chartBarPercent(value:number,max:number):number {
@@ -30,7 +30,7 @@ export function buildAnalyticsSeries(rows:readonly AnalyticsRow[],month:Date,gro
  let expense=0,income=0;
  for(const row of rows){
   if(row.type!=='expense'&&row.type!=='income')continue;
-  const date=new Date(row.date),day=date.getDate();
+  const date=parseBudgetTransactionDate(row.date),day=date.getDate();
   if(date.getFullYear()!==year||date.getMonth()!==m||day<first||day>last)continue;
   const point=list[Math.floor((day-first)/step)];if(!point)continue;
   const amount=cents(row.amount);point[row.type]+=amount;

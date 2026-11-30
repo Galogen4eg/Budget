@@ -21,6 +21,8 @@ import {useMobileViewport} from '../hooks/useMobileViewport';
 import {terraTransition} from '../utils/uiMotion';
 import { isCategoryForType } from '../utils/categoryCatalog';
 import { transactionSaveError, type TransactionSavePhase } from '../utils/transactionSaveError';
+import { parseBudgetTransactionDate } from '../utils/budgetFinancialMath';
+import { transactionEditorDay, transactionEditorTimestamp } from '../utils/transactionEditorDate';
 
 interface AddTransactionModalProps {
   onClose: () => void;
@@ -134,13 +136,7 @@ export default function AddTransactionModal({
   const [boundExpenseId, setBoundExpenseId] = useState<string>(() => initialTransaction ? (initialTransaction.linkedExpenseId || '') : '');
   
   // Date & Telegram Notification State
-  const [date, setDate] = useState(() => {
-    const targetDate = initialTransaction ? new Date(initialTransaction.date) : initialDate ?? new Date();
-    const year = targetDate.getFullYear();
-    const month = String(targetDate.getMonth() + 1).padStart(2, '0');
-    const day = String(targetDate.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  });
+  const [date, setDate] = useState(() => transactionEditorDay(initialTransaction?.date, initialDate ?? new Date()));
   const [notifyTelegram, setNotifyTelegram] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -227,6 +223,11 @@ export default function AddTransactionModal({
       setValidationError('Нет соединения. Операция не отправлена. Восстановите сеть, не закрывая форму.');
       return;
     }
+    const savedDate=transactionEditorTimestamp(date,initialTransaction?.date,new Date());
+    if(savedDate===null){
+      setValidationError('Выберите корректную дату операции.');
+      return;
+    }
     mutationPending.current=true;
     setIsSubmitting(true);
     let phase:TransactionSavePhase='prepare';
@@ -239,26 +240,6 @@ export default function AddTransactionModal({
         if (expense && !finalDisplayName.toLowerCase().includes(expense.name.toLowerCase())) {
           finalDisplayName = `${expense.name} ${finalDisplayName}`;
         }
-      }
-
-      let dateObj = new Date(date);
-      const now = new Date();
-      
-      if (dateObj.toDateString() === now.toDateString() && !initialTransaction) {
-        dateObj = now;
-      } else if (initialTransaction) {
-        const originalDate = new Date(initialTransaction.date);
-        const isSameDay = originalDate.getFullYear() === dateObj.getFullYear() &&
-                          originalDate.getMonth() === dateObj.getMonth() &&
-                          originalDate.getDate() === dateObj.getDate();
-        
-        if (isSameDay) {
-          dateObj = originalDate;
-        } else {
-          dateObj.setHours(12, 0, 0, 0);
-        }
-      } else {
-        dateObj.setHours(12, 0, 0, 0);
       }
 
       let finalLinkedExpenseId = boundExpenseId;
@@ -283,7 +264,7 @@ export default function AddTransactionModal({
         payee: finalDisplayName,
         memberId: memberId,
         note: finalDisplayName,
-        date: dateObj.toISOString(),
+        date: savedDate,
         rawNote: note.trim() || finalDisplayName, 
         userId: auth.currentUser?.uid,
         linkedExpenseId: finalLinkedExpenseId || undefined
@@ -777,7 +758,7 @@ export default function AddTransactionModal({
                         </div>
                         <div className="flex items-center gap-1 text-xs text-[#2E3230] dark:text-white font-bold group-hover:text-primary transition pointer-events-none">
                           <span>
-                            {new Date(date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}
+                            {date ? parseBudgetTransactionDate(date).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Выберите дату'}
                           </span>
                           <ChevronRight size={14} className="text-graphite-muted" />
                         </div>

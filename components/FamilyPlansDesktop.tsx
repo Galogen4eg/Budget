@@ -408,11 +408,11 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
           {viewMode === 'month' && (
             <>
               {/* Заголовки дней недели */}
-              <div className="grid grid-cols-7 mb-2 px-1 shrink-0">
+              <div data-testid="plans-weekday-heading" className="grid grid-cols-7 mb-2 px-1 shrink-0">
                 {WEEK_DAYS.map((day, idx) => (
                   <div 
                     key={day} 
-                    className="text-center text-xs font-semibold uppercase tracking-wider text-stone-400 dark:text-stone-500"
+                    className="text-center text-xs font-semibold uppercase tracking-wider text-[var(--terra-muted)]"
                   >
                     {day}
                   </div>
@@ -555,7 +555,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                   >
                     <div className="flex items-center justify-between pb-2 border-b border-stone-200/60 dark:border-white/10 mb-3">
                       <span className={`text-xs font-bold uppercase tracking-wider ${
-                        isWeekend ? 'text-[#D97763]' : 'text-stone-400 dark:text-stone-400'
+                        isWeekend ? 'text-[var(--terra-ink)]' : 'text-[var(--terra-muted)]'
                       }`}>
                         {WEEK_DAYS[i]}
                       </span>

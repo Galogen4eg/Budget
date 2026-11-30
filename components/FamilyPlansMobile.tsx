@@ -408,7 +408,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
     return (
       <div className={`${SURFACE_CARD} space-y-2.5`}>
         {/* Weekday Header */}
-        <div className="grid grid-cols-7 text-center text-xs font-bold text-graphite-muted/80 dark:text-gray-400 py-1">
+        <div data-testid="plans-weekday-heading" className="grid grid-cols-7 text-center text-xs font-bold text-[var(--terra-muted)] py-1">
           <span>ПН</span>
           <span>ВТ</span>
           <span>СР</span>

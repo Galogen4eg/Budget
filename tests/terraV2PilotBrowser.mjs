@@ -1175,6 +1175,26 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     await noOverflow(participants,label+' participants');
     for(const choice of await participants.getByRole('button').all())await targetSize(choice,label+' participant');
     await scroll.evaluate(el=>{el.scrollTop=0;});
+    const weekdayHeading=plans.getByTestId('plans-weekday-heading');
+    const weekdayLabels=weekdayHeading.locator(':scope > *');
+    assert.equal(await weekdayLabels.count(),7,label+' calendar weekday count');
+    for(const weekday of await weekdayLabels.all()){
+     const contrast=await weekday.evaluate(el=>{
+      const rgb=value=>value.match(/[\d.]+/g).map(Number);
+      const luminance=channels=>channels.slice(0,3).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);
+      const foreground=rgb(getComputedStyle(el).color);
+      let parent=el,background;
+      while(parent){
+       const color=rgb(getComputedStyle(parent).backgroundColor);
+       if(color.length===3||color[3]===1){background=color;break;}
+       parent=parent.parentElement;
+      }
+      if(!background||foreground.length!==3)return 0;
+      const a=luminance(foreground),b=luminance(background);
+      return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+     });
+     assert.ok(contrast>=4.5,label+' unreadable weekday '+await weekday.innerText()+' contrast '+contrast);
+    }
     await capture(page,'plans-month-'+label);
     const selectedDay=plans.getByTestId('plans-selected-day');
     if(mobile){

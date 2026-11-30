@@ -681,6 +681,15 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     await button(overview,'Аналитика всех категорий').click();
     const dialog=page.getByTestId('transaction-drilldown');
     await dialog.waitFor({state:'visible'});
+    // The desktop Motion panel enters at scale .98; a visible dialog is not
+    // necessarily at its final geometry. Do not relax the 44px requirement.
+    await page.waitForFunction(()=>{
+      const panel=document.querySelector('[data-testid="transaction-drilldown"]');
+      if(!panel||!panel.getClientRects().length)return false;
+      const style=getComputedStyle(panel);
+      const transform=new DOMMatrixReadOnly(style.transform==='none'?undefined:style.transform);
+      return Number(style.opacity)===1&&transform.isIdentity;
+    },null,{timeout:4000});
     // BUD-19: capture the affected registry, not just its analytics view.
     const registryDays=dialog.locator('[data-drilldown-day]');
     await registryDays.first().waitFor({state:'visible'});

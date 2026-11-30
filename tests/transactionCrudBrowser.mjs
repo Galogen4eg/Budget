@@ -122,6 +122,19 @@ try{
   await modal.getByRole('button',{name:'Закрыть',exact:true}).click();
   await modal.waitFor({state:'hidden'});
   console.log('PASS RC-01 authenticated empty notifications, filter and reopen');
+  const nav=b.getByRole('navigation',{name:'Основное меню',exact:true});
+  const tabButton=name=>nav.getByRole('button',{name,exact:true});
+  const tabPanel=id=>b.locator('[data-tab-panel="'+id+'"]');
+  async function requireTab(id,name){
+   await tabPanel(id).waitFor({state:'visible',timeout:15000});
+   await nav.locator('button[aria-current="page"]').filter({visible:true}).and(tabButton(name)).waitFor({state:'visible',timeout:15000});
+   assert.equal(await tabButton(name).getAttribute('aria-current'),'page','Expected selected tab '+name);
+  }
+  async function ensureBudget(){
+   if(await tabButton('Бюджет').getAttribute('aria-current')!=='page')await tabButton('Бюджет').click();
+   await requireTab('budget','Бюджет');
+   await tabPanel('overview').waitFor({state:'hidden',timeout:15000});
+  }
   // Long-lived test feedback uses the actual Sonner instance from the isolated app bundle.
   // Check both a real modal entry and an actual tab change, without waiting for natural expiry.
   for(const kind of ['error','warning','action']){
@@ -132,9 +145,11 @@ try{
    const importantToast=b.locator('[data-sonner-toast]').filter({hasText:important});
    const passiveToast=b.locator('[data-sonner-toast]').filter({hasText:passive});
    const passiveTabToast=b.locator('[data-sonner-toast]').filter({hasText:passiveTab});
-   let phase='modal';
+   let phase='prepare-budget';
    const snapshot=()=>b.evaluate(ids=>window.__budgetCrudTest.feedbackState(ids),ids);
    try{
+    await ensureBudget();
+    phase='modal';
     await b.evaluate(({kind,important,passive})=>{window.__budgetCrudTest.feedback(kind,important);window.__budgetCrudTest.feedback('success',passive);},{kind,important,passive});
     await importantToast.waitFor({state:'visible'});
     await passiveToast.waitFor({state:'visible'});
@@ -145,24 +160,41 @@ try{
     await passiveToast.waitFor({state:'hidden',timeout:1500});
     assert.equal(await importantToast.isVisible(),true,'Important feedback lost on modal entry: '+kind);
     await modal.getByRole('button',{name:'Закрыть',exact:true}).click();await modal.waitFor({state:'hidden'});
-    phase='tab';
+    phase='tab-prepare';
+    await requireTab('budget','Бюджет');
+    await tabPanel('overview').waitFor({state:'hidden',timeout:15000});
     await b.evaluate(id=>window.__budgetCrudTest.feedback('success',id),passiveTab);
     await passiveTabToast.waitFor({state:'visible'});
     const beforeTab=await snapshot();
     assert.ok(beforeTab.active.includes(important),'Important feedback missing before tab change');
     assert.deepEqual(beforeTab.passive,[passiveTab],'Unexpected passive feedback classification before tab change');
-    await visible(b.locator('nav').getByRole('button',{name:'Обзор',exact:true})).click();
+    phase='tab-transition';
+    assert.equal(await tabButton('Бюджет').getAttribute('aria-current'),'page','Navigation source must be Budget');
+    assert.notEqual(await tabButton('Обзор').getAttribute('aria-current'),'page','Navigation target must not already be selected');
+    await tabButton('Обзор').click();
+    await requireTab('overview','Обзор');
+    await tabPanel('budget').waitFor({state:'hidden',timeout:15000});
+    console.log('PASS F-04 actual Budget to Overview transition '+kind);
+    phase='tab-feedback';
     await passiveTabToast.waitFor({state:'hidden',timeout:1500});
     assert.equal(await importantToast.isVisible(),true,'Important feedback lost on tab change: '+kind);
     if(kind==='action')assert.equal(await importantToast.getByRole('button',{name:'Проверить'}).isVisible(),true);
-    await visible(b.locator('nav').getByRole('button',{name:'Бюджет',exact:true})).click();
+    phase='return-budget';
+    await ensureBudget();
    }catch(error){
     const state=await snapshot().catch(()=>null);
     const dom=await b.locator('[data-sonner-toast]').evaluateAll((nodes,ids)=>nodes.flatMap(node=>{
      const title=node.querySelector('[data-title]')?.textContent;
      return ids.includes(title)?[{title,type:node.getAttribute('data-type'),removed:node.getAttribute('data-removed')}]:[];
     }),ids).catch(()=>null);
-    console.error('F-04 feedback diagnostic',JSON.stringify({kind,phase,state,dom}));
+    const navigation=await b.evaluate(()=>{
+     const visible=node=>Boolean(node.getClientRects().length)&&getComputedStyle(node).visibility!=='hidden';
+     return {
+      selected:[...document.querySelectorAll('nav button[aria-current="page"]')].filter(visible).map(node=>node.getAttribute('aria-label')),
+      panels:[...document.querySelectorAll('[data-tab-panel]')].filter(visible).map(node=>node.getAttribute('data-tab-panel'))
+     };
+    }).catch(()=>null);
+    console.error('F-04 feedback diagnostic',JSON.stringify({kind,phase,state,dom,navigation}));
     throw error;
    }finally{
     await b.evaluate(ids=>ids.forEach(id=>window.__budgetCrudTest.clearFeedback(id)),ids);

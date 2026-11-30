@@ -533,6 +533,14 @@ await scenario('SHP-02/03 shopping create, mobile rename, quantity, bought/resto
  const expectedAmount=(Math.round(Number(prior.amount)*10)+Math.round(step*10))/10;
  await btn(p,'Увеличить количество: QA молоко изменено').click();
  await currentDoc(saved.ref,x=>x.exists&&Number(x.data().amount)===expectedAmount,'shopping quantity');
+ phase='desktop precision in product editor';
+ await btn(p,'Редактировать товар: QA молоко изменено').click();
+ await btn(b,'Единица: л').click();
+ const amountInput=b.getByRole('textbox',{name:'Количество товара',exact:true});
+ await amountInput.fill('0,125');
+ assert.equal(await amountInput.inputValue(),'0,125','editor must not silently round decimal amount');
+ await btn(b,'Сохранить изменения').click();
+ await currentDoc(saved.ref,x=>x.exists&&x.data().amount==='0.125'&&x.data().unit==='л','desktop exact quantity persistence');
  await p.getByRole('checkbox',{name:'Отметить купленным: QA молоко изменено',exact:true}).locator('xpath=..').click();
  await currentDoc(saved.ref,x=>x.exists&&x.data().completed===true,'shopping purchased');
  phase='restore from completed';await btn(p,'Вернуть в список: QA молоко изменено').click();

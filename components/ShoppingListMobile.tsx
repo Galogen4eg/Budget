@@ -201,7 +201,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
     const title = newItemTitle.trim();
     if (!title) return;
     const parsedQuantity = parseShoppingQuantity(newItemAmount.trim() || '1', newItemUnit);
-    if (parsedQuantity === null) { toast.error('Введите количество больше нуля, максимум один знак после запятой'); return; }
+    if (parsedQuantity === null) { toast.error('Введите количество от 0 до 10 000 (больше нуля): до 3 знаков после запятой для кг и л, до 1 для остальных единиц'); return; }
     try {
     const validMemberId = getShoppingMember(newItemMemberId);
     if (!validMemberId) return;
@@ -794,7 +794,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                       Количество
                     </label>
                     <input 
-                      type="text"
+                      type="text" inputMode="decimal" aria-label="Количество товара"
                       value={newItemAmount}
                       onChange={e => setNewItemAmount(e.target.value)}
                       className="min-h-[44px] w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[var(--terra-soft)] text-sm text-[var(--terra-ink)] dark:text-white border border-[var(--terra-border)] dark:border-white/10 focus:outline-none focus:border-[var(--terra-primary)]"

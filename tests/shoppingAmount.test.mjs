@@ -51,3 +51,14 @@ test('weight and volume editing retains thousandths while default input rules st
  assert.equal(parseShoppingQuantity('0.01'),null);
  assert.equal(nextShoppingAmount('0.125',0.5,0.5),'0.625');
 });
+
+ test('desktop product editor preserves fractional drafts for shared validation',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const src=readFileSync(new URL('../components/ShoppingListDesktop.tsx',import.meta.url),'utf8');
+ assert.match(src,/type="text" inputMode="decimal" aria-label="Количество товара"/);
+ assert.match(src,/onChange=\{\(e\) => setItemAmount\(e\.target\.value\)\}/);
+ assert.match(src,/parseShoppingQuantity\(itemAmount, itemUnit\)/);
+ assert.doesNotMatch(src,/setItemAmount\(Math\.max\(0\.5/);
+ for(const val of ['0,125','0.025'])assert.equal(parseShoppingQuantity(val,'л'),val.replace(',','.'));
+ assert.equal(parseShoppingQuantity('0','л'),null);
+ });

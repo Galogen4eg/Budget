@@ -39,7 +39,7 @@ import {
 } from 'lucide-react';
 import { ShoppingItem, AppSettings, FamilyMember } from '../types';
 import { useAuth } from '../contexts/AuthContext';
-import { shoppingQuantityStep, parseShoppingQuantity } from '../utils/shoppingAmount';
+import { shoppingQuantityStep, parseShoppingQuantity, nextShoppingAmount } from '../utils/shoppingAmount';
 import { adjustShoppingAmount, saveShoppingMerge, updateItem, deleteItem, deleteItemsBatch } from '../utils/db';
 import { detectProductCategory } from '../utils/categorizer';
 import { searchOnlineDatabase, searchProductsByName } from '../utils/barcodeLookup';
@@ -226,13 +226,16 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null);
   const [itemName, setItemName] = useState('');
-  const [itemAmount, setItemAmount] = useState<number>(1);
+  const [itemAmount, setItemAmount] = useState<string | number>(1);
   const [itemUnit, setItemUnit] = useState<typeof UNITS[number]>('шт');
   const [itemCategory, setItemCategory] = useState('dairy');
   const [itemMemberId, setItemMemberId] = useState<string>('all');
   const [isUrgent, setIsUrgent] = useState(false);
   const [itemEstimatedPrice, setItemEstimatedPrice] = useState<number>(100);
   
+  const validModalAmount = parseShoppingQuantity(itemAmount, itemUnit);
+  const modalStep = shoppingQuantityStep(itemUnit);
+
   // Scanning state
   const [isScanning, setIsScanning] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -501,7 +504,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
     if (!itemName.trim()) return;
     const cleanName = itemName.trim();
     const parsedQuantity = parseShoppingQuantity(itemAmount, itemUnit);
-    if (parsedQuantity === null) { toast.error('Введите количество больше нуля, максимум один знак после запятой'); return; }
+    if (parsedQuantity === null) { toast.error('Введите количество от 0 до 10 000 (больше нуля): до 3 знаков после запятой для кг и л, до 1 для остальных единиц'); return; }
     const targetMemberId = getShoppingMember(itemMemberId);
     if (!targetMemberId) return;
 
@@ -1270,7 +1273,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
               </div>
 
               {/* Smart Auto-Summing Alert Banner */}
-              {duplicateItem && (
+              {duplicateItem && validModalAmount !== null && (
                 <div className="p-4 rounded-xl bg-[#F8E0A8] dark:bg-amber-950/40 text-[#221A05] dark:text-amber-200 flex flex-col gap-2.5 border border-amber-300/40">
                   <div className="flex items-start gap-2.5">
                     <Lightbulb size={20} className="text-[#705C30] shrink-0 mt-0.5" />
@@ -1279,7 +1282,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                         Такой товар уже есть в корзине: {duplicateItem.title} ({duplicateItem.amount} {duplicateItem.unit})
                       </span>
                       <p className="text-xs text-[#554020] dark:text-amber-300/90 leading-relaxed">
-                        При добавлении ещё {itemAmount} {itemUnit} общее количество будет увеличено до <strong className="font-bold">{(parseFloat(duplicateItem.amount || '1') || 1) + itemAmount} {duplicateItem.unit}</strong> без дублирования строки!
+                        При добавлении ещё {itemAmount} {itemUnit} общее количество будет увеличено до <strong className="font-bold">{Number(nextShoppingAmount(duplicateItem.amount, Number(validModalAmount), 0.001))} {duplicateItem.unit}</strong> без дублирования строки!
                       </p>
                     </div>
                   </div>
@@ -1289,7 +1292,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                       onClick={() => handleSaveModal(true)}
                       className="px-3.5 py-1.5 rounded-lg bg-[#705C30] text-white text-xs font-bold shadow-xs hover:bg-[#554020] transition cursor-pointer"
                     >
-                      Суммировать (будет {(parseFloat(duplicateItem.amount || '1') || 1) + itemAmount} {duplicateItem.unit})
+                      Суммировать (будет {Number(nextShoppingAmount(duplicateItem.amount, Number(validModalAmount), 0.001))} {duplicateItem.unit})
                     </button>
                     <button 
                       onClick={() => handleSaveModal(false)}
@@ -1309,22 +1312,24 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                   </span>
                   <div className="flex items-center bg-white dark:bg-[var(--terra-soft)] rounded-xl p-1 border border-[var(--terra-border)] dark:border-white/5">
                     <button 
-                      onClick={() => setItemAmount(prev => Math.max(0.5, prev - (prev <= 1 ? 0.5 : 1)))}
-                      className="w-9 h-9 rounded-lg bg-[var(--terra-soft)] dark:bg-stone-700 flex items-center justify-center text-[var(--terra-ink)] dark:text-white hover:bg-[var(--terra-soft)] transition font-bold text-base cursor-pointer"
+                      type="button" aria-label="Уменьшить количество товара"
+                      disabled={validModalAmount === null || Number(validModalAmount) <= modalStep}
+                      onClick={() => setItemAmount(prev => nextShoppingAmount(prev, -modalStep, modalStep))}
+                      className="w-11 h-11 shrink-0 rounded-lg disabled:opacity-50 bg-[var(--terra-soft)] dark:bg-stone-700 flex items-center justify-center text-[var(--terra-ink)] dark:text-white hover:bg-[var(--terra-soft)] transition font-bold text-base cursor-pointer"
                     >
                       -
                     </button>
                     <input 
-                      type="number"
-                      step="0.5"
-                      min="0.5"
+                      type="text" inputMode="decimal" aria-label="Количество товара"
                       value={itemAmount}
-                      onChange={(e) => setItemAmount(Math.max(0.5, parseFloat(e.target.value) || 1))}
-                      className="w-full text-center bg-transparent font-serif font-bold text-base text-[var(--terra-ink)] dark:text-white outline-none"
+                      onChange={(e) => setItemAmount(e.target.value)}
+                      className="min-w-0 w-full min-h-[44px] text-center bg-transparent font-serif font-bold text-base text-[var(--terra-ink)] dark:text-white outline-none"
                     />
                     <button 
-                      onClick={() => setItemAmount(prev => prev + 1)}
-                      className="w-9 h-9 rounded-lg bg-[var(--terra-soft)] dark:bg-stone-700 flex items-center justify-center text-[var(--terra-ink)] dark:text-white hover:bg-[var(--terra-soft)] transition font-bold text-base cursor-pointer"
+                      type="button" aria-label="Увеличить количество товара"
+                      disabled={validModalAmount === null || Number(validModalAmount) + modalStep > 10000}
+                      onClick={() => setItemAmount(prev => nextShoppingAmount(prev, modalStep, modalStep))}
+                      className="w-11 h-11 shrink-0 rounded-lg disabled:opacity-50 bg-[var(--terra-soft)] dark:bg-stone-700 flex items-center justify-center text-[var(--terra-ink)] dark:text-white hover:bg-[var(--terra-soft)] transition font-bold text-base cursor-pointer"
                     >
                       +
                     </button>
@@ -1340,6 +1345,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                     {UNITS.map(u => (
                       <button 
                         key={u}
+                        type="button" aria-label={`Единица: ${u}`} aria-pressed={itemUnit === u}
                         onClick={() => setItemUnit(u)}
                         className={`flex-1 py-2 rounded-lg text-xs font-bold transition cursor-pointer ${
                           itemUnit === u 

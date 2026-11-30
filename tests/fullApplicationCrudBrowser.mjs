@@ -216,8 +216,16 @@ if(process.argv.includes('--navigation')){
   await categoryTrigger.click();
   const picker=b.getByRole('dialog',{name:'Выбор категории',exact:true});
   await picker.waitFor({state:'visible'});
-  await picker.getByRole('button',{name:/^(Создать|Создать категорию)$/}).click();
   const createPanel=picker.locator('[data-terra-create-panel]');
+  const search=picker.getByRole('textbox',{name:'Поиск по категориям',exact:true});
+  const create=picker.getByRole('button',{name:/^(Создать|Создать категорию)$/});
+  // Closing an opening panel must not let delayed focus escape into its exiting inputs.
+  await create.click();
+  await createPanel.getByRole('button',{name:'Скрыть форму',exact:true}).click();
+  await createPanel.waitFor({state:'hidden'});
+  await search.waitFor({state:'visible'});
+  await b.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Поиск по категориям'&&Boolean(document.activeElement.closest('[aria-label="Выбор категории"]')));
+  await create.click();
   await createPanel.getByRole('textbox',{name:'Название категории',exact:true}).fill(categoryLabel);
   const saveCategory=createPanel.getByRole('button',{name:'Сохранить категорию',exact:true});
   assert.equal(await saveCategory.isEnabled(),true,'Budget category creation has a working save handler');
@@ -226,7 +234,13 @@ if(process.argv.includes('--navigation')){
   const createdCategories=await family.collection('categories').where('label','==',categoryLabel).get();
   assert.equal(createdCategories.size,1,'Budget category was persisted exactly once');
   await createPanel.waitFor({state:'hidden'});
-  await b.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Поиск по категориям'&&Boolean(document.activeElement.closest('[aria-label="Выбор категории"]')));
+  await b.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Поиск по категориям'&&Boolean(document.activeElement.closest('[aria-label="Выбор категории"]'))).catch(async error=>{
+   console.error('Category focus evidence',await b.evaluate(()=>{
+    const active=document.activeElement,root=document.querySelector('[aria-label="Выбор категории"]'),search=root?.querySelector('[aria-label="Поиск по категориям"]');
+    return {active:active?.tagName,activeLabel:active?.getAttribute('aria-label'),activeInPicker:root?.contains(active),searchPresent:!!search,searchInert:!!search?.closest('[inert]'),pickerInert:!!root?.closest('[inert]')};
+   }));
+   throw error;
+  });
   await b.keyboard.press('Escape');
   await picker.waitFor({state:'hidden'});
   await createdCategories.docs[0].ref.delete();

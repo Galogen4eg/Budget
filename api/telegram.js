@@ -1,3 +1,1 @@
-import handler from './webhook.js';
-
-export default handler;
+export {default} from '../lib/legacyTelegramDisabled.js';

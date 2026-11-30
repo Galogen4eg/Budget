@@ -60,8 +60,6 @@ import { planAlfaReview, assertAlfaReviewResult, type AlfaReviewEntry } from './
 import { subscribeAlfaReview, stageAlfaReview, verifyAlfaReview, removeSavedAlfaReview, readAlfaReviewCount } from './utils/alfaReviewStore';
 import { AlfaStatementRowsError, type AlfaParseReport } from './utils/alfaRowValidation';
 import { isCategoryForType } from './utils/categoryCatalog';
-import { useTelegramSync } from './hooks/useTelegramSync';
-import { stopTelegramBotListener } from './utils/telegramBotListener';
 import { auth } from './firebase';
 import { isSavingsTransfer, applySavingsTransferToGoals } from './utils/savingsSync';
 import { assertBulkDeleteSafe, isGoalSavingsTransfer, savingsContributionKopecks, assertGoalDeletionSafe } from './utils/transactionSavingsConsistency';
@@ -286,17 +284,6 @@ export default function App() {
 
 
 
-  useEffect(()=>{if(householdPersonal||!settingsReady)stopTelegramBotListener();},[householdPersonal,settingsReady]);
-  // Двусторонняя синхронизация с Telegram-ботом в реальном времени
-  useTelegramSync({
-    settings,
-    familyId,
-    setShoppingItems,
-    setTransactions,
-    setEvents,
-    householdPersonal,
-    settingsReady,
-  });
 
   useEffect(() => {
     const handleOnline = () => {

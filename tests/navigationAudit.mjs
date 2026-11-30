@@ -81,6 +81,52 @@ async function inventory(id){
 const sections=[['overview','Обзор'],['budget','Бюджет'],['plans','Планы'],['shopping','Покупки'],['chat','Чат'],['services','Сервисы']];
 const settings=['Профиль и безопасность','Оформление и приватность','Меню и обзор','Семья и доступ','Параметры бюджета','Категории и правила','История операций','Интеграции','Диагностика и установка'];
 const expectVisible=loc=>loc.waitFor({state:'visible'});
+async function verifyTelegramSettings(content){
+ // UI-only deterministic API fixture. All other API calls remain blocked by the caller.
+ const box=content.getByTestId('telegram-inbound-settings');
+ await expectVisible(box);
+ let state='unlinked',commandsEnabled=false,unavailable=true,calls=0;
+ const code='a'.repeat(32);
+ const endpoint='**/api/telegram-inbound';
+ const fixture=async route=>{
+  const req=route.request();calls++;
+  if(!/^Bearer \S+$/.test(req.headers().authorization??''))return route.fulfill({status:401,contentType:'application/json',body:'{}'});
+  if(unavailable)return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({ok:false,code:'UNAVAILABLE'})});
+  let body;
+  if(req.method()==='GET')body={state,commandsEnabled};
+  else if(req.method()==='POST'){state='pending';body={code,expiresAt:Date.now()+600000,botUsername:'Budget_test_bot'};}
+  else if(req.method()==='DELETE'){state='unlinked';body={ok:true};}
+  else return route.fulfill({status:405,body:'{}'});
+  await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
+ };
+ await page.route(endpoint,fixture);
+ try{
+  action='Telegram status and pairing UI';
+  await expectVisible(box.getByText('Доступность команд не проверена.',{exact:true}));
+  await button(box,'Проверить привязку').click();
+  await expectVisible(box.getByText('Привязка Telegram сейчас недоступна.',{exact:true}));
+  if(await button(box,'Получить код').count())throw new Error('Unavailable service offered pairing');
+  await expectVisible(box.getByText('Доступность команд не проверена.',{exact:true}));
+  unavailable=false;
+  await button(box,'Проверить привязку').click();
+  await expectVisible(box.getByText('Не привязан',{exact:true}));
+  await expectVisible(box.getByText('Входящие команды временно отключены.',{exact:true}));
+  await button(box,'Получить код').click();
+  await expectVisible(box.getByText('/link '+code,{exact:true}));
+  await expectVisible(box.getByRole('link',{name:'@Budget_test_bot'}));
+  if(await box.getByRole('link',{name:'@Budget_test_bot'}).getAttribute('href')!=='https://t.me/Budget_test_bot')throw new Error('Wrong pairing bot');
+  if(!await box.evaluate((el,min)=>el.scrollWidth<=el.clientWidth+2&&[...el.querySelectorAll('button')].filter(e=>e.getClientRects().length).every(e=>{const r=e.getBoundingClientRect();return r.width>=min&&r.height>=min;}),TOUCH_TARGET_MEASURED_MIN_PX))throw new Error('Telegram pairing layout or target size');
+  const capture=async state=>{if(captureScreens){await box.scrollIntoViewIfNeeded();await mkdir('artifacts/terra-v2-pilot/settings',{recursive:true});const theme=await page.evaluate(()=>document.documentElement.classList.contains('dark')?'dark':'light');await page.screenshot({path:'artifacts/terra-v2-pilot/settings/'+theme+'-'+label+'-telegram-'+state+'.png',animations:'disabled'});}};
+  await capture('pending');
+  state='linked';commandsEnabled=true;
+  await button(box,'Проверить привязку').click();await expectVisible(box.getByText('Привязка сохранена',{exact:true}));
+  await expectVisible(box.getByText('Приём команд включён на сервере.',{exact:true}));
+  if(await box.getByText('/link '+code,{exact:true}).count())throw new Error('Confirmed pairing still exposes code');
+  await capture('linked');
+  await button(box,'Отозвать привязку').click();await expectVisible(box.getByText('Не привязан',{exact:true}));
+  if(calls!==5)throw new Error('Unexpected pairing requests: '+calls);
+ }finally{await page.unroute(endpoint,fixture);}
+}
 async function checkSections(){
  for(const [id,name] of sections)await run('NAV-'+id,async()=>{await nav(id,name);await inventory(id);});
  await run('OVR-periods',async()=>{
@@ -236,6 +282,7 @@ async function checkSections(){
    if(!(await days.evaluateAll((nodes,min)=>nodes.every(e=>{const r=e.getBoundingClientRect();return r.width>=min&&r.height>=min&&e.hasAttribute('aria-pressed');}),TOUCH_TARGET_MEASURED_MIN_PX)))throw new Error('Salary grid geometry or selection semantics');
   }
   if(geometry.section==='data'){await expectVisible(content.getByLabel('Начало периода'));await expectVisible(content.getByLabel('Конец периода'));}
+  if(geometry.section==='integrations'&&includeInventoryDetails)await verifyTelegramSettings(content);
   if(includeInventoryDetails){await mkdir('artifacts/terra-v2-pilot/settings',{recursive:true});await page.screenshot({path:'artifacts/terra-v2-pilot/settings/'+label+'-'+geometry.section+'.png',animations:'disabled'});}
   if(label.startsWith('mobile')){
    action='check mobile subsection heading';await expectVisible(first(dialog.getByRole('heading',{name,exact:true})));
@@ -481,6 +528,19 @@ async function extraViewportInventory(){
  await ready();
  if(!inventoryOnly){await checkSections();await checkButtons();
  label='mobile-390';await page.setViewportSize({width:390,height:844});await reload();await checkSections();await checkButtons();}
+ if(inventoryOnly&&includeInventoryDetails){
+  for(const [width,height] of [[1440,900],[390,844]]){
+   label=width<768?'mobile-390':'desktop-1440';await page.setViewportSize({width,height});await reload();
+   await run('SET-telegram-dark',async()=>{
+    await nav('overview','Обзор');const dialog=await openSettings();
+    try{
+     await button(dialog.getByRole('navigation',{name:'Разделы настроек'}),/^Интеграции/,false).click();
+     const content=first(dialog.locator('[data-settings-section="integrations"]'));await expectVisible(content);
+     await verifyTelegramSettings(content);
+    }finally{await button(dialog,'Закрыть настройки').click();await dialog.waitFor({state:'hidden'});}
+   });
+  }
+ }
  await extraViewportInventory();
  console.log('BUTTON AUDIT SUMMARY '+JSON.stringify({controlResults,unavailable,scope:'explicit named actions; not exhaustive, no external calls or intentional financial writes'}));
  console.log('SUMMARY '+JSON.stringify({failures,counts}));

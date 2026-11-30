@@ -1,0 +1,8 @@
+# FIX-01A: emergency containment of legacy Telegram inbound commands
+
+Baseline: 0830b16de186d424af95afbba880327b8b57f812.
+The old queue accepted unauthenticated reads and writes. The client also polled without a configured chat, and a separate manually started listener accepted messages without verifying the sender. A local copy of the exact old queue handler (blob 150452d64e33e03fa712d95ef55f7d04c8c61f8d) with a synthetic Redis stub returned HTTP 200 to an unauthenticated request and disclosed a synthetic entry. No production requests or writes were made.
+
+This is temporary containment, not restoration of inbound commands. All four legacy API routes return 410 and never call external services. Stop automatic polling and remove the manual inbound listener and its controls. Leave existing queue records untouched; do not replay them automatically. Existing financial records, outgoing Telegram notifications, encrypted calendar reminder backend and its queue are unchanged. Old already-open clients must reload; the direct Bot API polling path in an old client is not stopped by the server route guard.
+
+Before re-enabling inbound commands: authenticated family/account and verified Telegram sender binding, deny unset or ambiguous identity, validate payload and owner, persist via authoritative write paths, stable action IDs with retry-safe atomic receipts, acknowledge only after confirmed persistence, negative cross-family tests. Do not migrate old untrusted queue automatically. FIX-01 and FIX-04 remain open until that flow is verified. Separate curator endpoints require a dedicated review. Production publication of this containment requires acceptance of temporary inbound suspension and normal CI/release checks.

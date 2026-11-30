@@ -1,5 +1,5 @@
 import { useModalSurface } from '../hooks/useDialogFocus';
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { terraTransition } from '../utils/uiMotion';
 import { 
@@ -57,6 +57,19 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
   const [subcategoryTags, setSubcategoryTags] = useState<string[]>([]);
   const newCatNameInputRef = useRef<HTMLInputElement>(null);
   const newSubcatInputRef = useRef<HTMLInputElement>(null);
+  const createFocus = useRef<'category' | 'subcategory' | null>(null);
+  // Focus the committed input, never a delayed timer that can run during exit.
+  useLayoutEffect(() => {
+    if (!isOpen || !isCreatePanelOpen) { createFocus.current = null; return; }
+    const target = createFocus.current;
+    createFocus.current = null;
+    if (target) (target === 'category' ? newCatNameInputRef : newSubcatInputRef).current?.focus({preventScroll:true});
+  }, [isOpen, isCreatePanelOpen]);
+  const closeCreatePanel = () => {
+    createFocus.current = null;
+    searchInputRef.current?.focus({preventScroll:true});
+    setIsCreatePanelOpen(false);
+  };
 
   // Active selected subcategory or category ID
   const [activeSelectedId, setActiveSelectedId] = useState<string | null>(selectedCategoryId || null);
@@ -156,13 +169,9 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
 
   // Toggle inline creation drawer
   const handleToggleCreatePanel = () => {
-    setIsCreatePanelOpen(prev => {
-      const next = !prev;
-      if (next) {
-        setTimeout(() => newCatNameInputRef.current?.focus(), 150);
-      }
-      return next;
-    });
+    if (isCreatePanelOpen) { closeCreatePanel(); return; }
+    createFocus.current = 'category';
+    setIsCreatePanelOpen(true);
   };
 
   // Add subcategory tag inside creation panel
@@ -183,13 +192,15 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
 
   // Quick add subcategory for a specific parent
   const handleQuickAddSubcategoryForParent = (parentName: string) => {
-    setIsCreatePanelOpen(true);
     setNewCategoryName(parentName);
     setSubcategoryTags([]);
     setNewSubcategoryInput('');
-    setTimeout(() => {
-      newSubcatInputRef.current?.focus();
-    }, 150);
+    if (isCreatePanelOpen) {
+      newSubcatInputRef.current?.focus({preventScroll:true});
+    } else {
+      createFocus.current = 'subcategory';
+      setIsCreatePanelOpen(true);
+    }
   };
 
   // Move subcategory to a new parent category
@@ -262,9 +273,8 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
         existingParent ? 'Категория уже существует' : `Создана категория «${trimmedName}»`);
       setActiveSelectedId(selectedId);
       setExpandedCatIds(prev => ({ ...prev, [parentToUse.id]: true }));
-      // The focused save button disappears with the create panel. Keep keyboard focus inside the picker.
-      searchInputRef.current?.focus({preventScroll:true});
-      setIsCreatePanelOpen(false);
+      // The focused save button disappears with the create panel.
+      closeCreatePanel();
       setNewCategoryName('');
       setNewSubcategoryInput('');
       setSubcategoryTags([]);
@@ -375,7 +385,7 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
                     </div>
                     <button 
                       type="button"
-                      onClick={() => setIsCreatePanelOpen(false)} aria-label="Скрыть форму"
+                      onClick={closeCreatePanel} aria-label="Скрыть форму"
                       className="w-11 h-11 shrink-0 rounded-lg bg-[#F5F1EA] dark:bg-white/10 flex items-center justify-center text-stone-500 hover:text-stone-800 dark:hover:text-white active:scale-90 transition-transform cursor-pointer"
                     >
                       <X size={15} />

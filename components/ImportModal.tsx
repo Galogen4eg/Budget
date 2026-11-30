@@ -598,7 +598,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     const minDate = new Date(timestamps.reduce((min,n)=>Math.min(min,n),Infinity));
     const maxDate = new Date(timestamps.reduce((max,n)=>Math.max(max,n),-Infinity));
     const format = (d: Date) => d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
-    return `за период ${format(minDate)} – ${format(maxDate)}`;
+    const first = format(minDate), last = format(maxDate);
+    return first === last ? first : `${first} – ${last}`;
   }, [items]);
 
   // Фильтрация элементов
@@ -707,7 +708,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         {/* СПИСОК ОПЕРАЦИЙ */}
         <div data-testid="import-scroll" className="overflow-y-auto overscroll-y-contain min-h-0 px-3 sm:px-4 py-3 space-y-2 flex-1 bg-[var(--terra-canvas)]">
           {unassignedCount>0&&<div ref={isBatchCategoryOpen?batchDropdownRef:undefined} data-testid="import-review-actions" className="min-w-0 space-y-1">
-            <div role="group" aria-label="Действия с операциями без категории" className="flex flex-wrap items-center gap-1.5 min-w-0">
+            <div role="group" aria-label="Действия с операциями без категории" className="terra-import-review-tools flex flex-wrap items-center gap-1.5 min-w-0">
               <button type="button" disabled={isConfirmingImport} onClick={()=>{setIsBatchCategoryOpen(false);setIsAnalyzerOpen(true);}}
                 className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_IDLE+" max-w-full !h-auto min-h-[44px] whitespace-normal"}>
                 <Sparkles size={16} className="shrink-0"/>
@@ -958,9 +959,9 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           {importError&&<p role="alert" className="w-full text-sm break-words [overflow-wrap:anywhere] max-h-[20dvh] overflow-y-auto text-[var(--terra-danger-text)]">{importError}</p>}
           
           {/* Индикатор статуса */}
-          <div className="flex items-center min-w-0 text-xs text-stone-600 dark:text-gray-300">
+          <div className="terra-import-progress flex items-center min-w-0 text-xs text-[var(--terra-muted)]">
             <div>
-              Категория назначена: <span className="font-semibold tabular-nums text-[var(--terra-ink)]">{items.length - unassignedCount} из {items.length}</span> операций
+              Категории: <span className="font-semibold tabular-nums text-[var(--terra-ink)]">{items.length - unassignedCount} из {items.length}</span>
               {savingsChoiceCount>0&&<p role="status" className="text-[var(--terra-offline-text)]">Выберите назначение для переводов: {savingsChoiceCount}.</p>}
               {unassignedCount > 0 && (
                 <span className="text-[var(--terra-offline-text)] font-semibold ml-1">
@@ -970,7 +971,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             </div>
           </div>
 
-          {unassignedCount>0&&<p role="status" className="w-full min-w-0 text-xs text-[var(--terra-offline-text)] [overflow-wrap:anywhere]">Полный импорт недоступен без категорий. {reviewMode?"Остальные останутся в очереди разбора.":"Повторите загрузку XLSX для остальных."}</p>}
+          {unassignedCount>0&&<p role="status" className="w-full min-w-0 text-xs text-[var(--terra-offline-text)] [overflow-wrap:anywhere]">{reviewMode?"Для полного импорта назначьте категории. Остальные останутся на разборе.":"Для полного импорта назначьте категории. Для остальных загрузите XLSX повторно."}</p>}
           {/* Кнопки футера */}
           <div className="terra-import-footer-actions flex flex-wrap items-center gap-1.5 w-full sm:w-auto min-w-0 justify-end">
             

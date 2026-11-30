@@ -69,3 +69,13 @@ test('short import viewport uses shared keyboard measurements and a single scrol
  assert.match(css,/\.terra-import-dialog\[data-keyboard-open=true\]/);
  assert.match(css,/@media \(max-height:480px\)/);
 });
+
+test('compact import review keeps one date for same-day statements and two reachable actions',()=>{
+ assert.match(modal,/return first === last \? first :/);
+ assert.match(modal,/terra-import-review-tools/);
+ const css=readFileSync(new URL('../public/terra-ui.css',import.meta.url),'utf8');
+ const block=css.slice(css.indexOf('/* Import review: give the actual operations'),css.indexOf('/* PIN-01:'));
+ assert.match(block,/\.terra-import-dialog \.terra-import-review-tools \{ display:grid; grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+ assert.match(block,/min-width:44px/);
+ assert.match(modal,/max-w-full !h-auto min-h-\[44px\] whitespace-normal/);
+});

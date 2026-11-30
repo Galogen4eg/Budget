@@ -780,6 +780,13 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
 
     await button(dialog,mobile?'Аналитика и график трат':'Аналитика и графики трат').click();
     await page.locator('[data-testid="transaction-drilldown"][data-view="analytics"]').waitFor({state:'visible'});
+    if(mobile){
+      const defaultGrouping=dialog.getByRole('group',{name:'Группировка аналитики'});
+      assert.equal(await button(defaultGrouping,'По неделям').getAttribute('aria-pressed'),'true',label+' mobile default weekly');
+      const heading=dialog.getByTestId('drilldown-analytics-heading');
+      assert.ok((await heading.boundingBox()).height<=88,label+' redundant mobile analytics header');
+      await targetSize(button(dialog,'Назад к операциям'),label+' compact header back');
+    }
     const choosePayee=async value=>{
      if(mobile){const picker=dialog.getByRole('combobox',{name:'Получатель',exact:true});await targetSize(picker,label+' recipient selector');await picker.selectOption(value||'');}
      else{const picker=dialog.getByRole('group',{name:'Получатель',exact:true});const control=button(picker,value||'Все получатели');await targetSize(control,label+' recipient selector');await control.click();assert.equal(await control.getAttribute('aria-pressed'),'true');}
@@ -814,9 +821,40 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     }
     await noOverflow(dialog.getByTestId('drilldown-chart'),label+' shared chart');
     await axisFits(dialog.getByTestId('drilldown-chart'),label+' analytics');
-    // At 390px, daily paired bars can be narrower than 2 CSS px.
-    // Verify highlight on a genuinely hit-testable populated weekly bar;
-    // daily axes and filters above remain covered independently.
+    if(mobile){
+      const scroll=dialog.getByRole('region',{name:'Дневной график',exact:true});
+      const plot=dialog.getByTestId('drilldown-chart');
+      for(const width of [390,320]){
+        await page.setViewportSize({width,height:width===320?740:844});
+        await scroll.scrollIntoViewIfNeeded();
+        await plot.locator('.recharts-bar-rectangle path').first().waitFor({state:'attached'});
+        const geometry=await scroll.evaluate(el=>{
+          const plot=el.querySelector('[data-testid="drilldown-chart"]');
+          const bars=[...plot.querySelectorAll('.recharts-bar-rectangle path')].map(node=>node.getBoundingClientRect()).filter(box=>box.height>2);
+          return {clientWidth:el.clientWidth,scrollWidth:el.scrollWidth,plotWidth:plot.getBoundingClientRect().width,barWidths:bars.map(box=>box.width)};
+        });
+        assert.ok(geometry.scrollWidth>geometry.clientWidth+100,label+' daily scroll missing '+width);
+        assert.ok(geometry.barWidths.length>0&&geometry.barWidths.every(w=>w>=6),label+' unreadable daily bars '+JSON.stringify(geometry));
+        await noOverflow(dialog,label+' daily outer dialog '+width);
+        await axisFits(plot,label+' daily axes '+width);
+        await scroll.focus();
+        await page.keyboard.press('ArrowRight');
+        await page.waitForFunction(()=>document.querySelector('[data-testid="drilldown-chart-scroll"]').scrollLeft>0);
+        await scroll.evaluate(el=>{el.scrollLeft=el.scrollWidth;});
+        const end=await scroll.evaluate(el=>el.scrollLeft+el.clientWidth>=el.scrollWidth-2);
+        assert.ok(end,label+' last daily bars not reachable '+width);
+        await capture(page,'analytics-daily-end-'+label+'-'+width);
+        await scroll.evaluate(el=>{el.scrollLeft=0;});
+        await capture(page,'analytics-daily-start-'+label+'-'+width);
+      }
+      await page.setViewportSize({width:390,height:844});
+      await button(grouping,'По неделям').click();
+      const weeklyScroll=dialog.getByTestId('drilldown-chart-scroll');
+      assert.ok(await weeklyScroll.evaluate(el=>el.scrollWidth<=el.clientWidth+2),label+' weekly chart should fit');
+      await capture(page,'analytics-weekly-fit-'+label);
+      console.log('PASS BUD-22 mobile daily readable bars and reachable month at 390/320 '+label);
+    }
+    // Preserve independent hover/touch checks on the full weekly chart on mobile.
     if(mobile){
       const weekly=button(grouping,'По неделям');
       await weekly.click();

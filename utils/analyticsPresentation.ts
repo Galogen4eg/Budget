@@ -8,6 +8,19 @@ export function chartBarPercent(value:number,max:number):number {
 
 export type AnalyticsGranularity='daily'|'weekly';
 export type AnalyticsSeriesFilter='all'|'expense'|'income';
+
+/** Keep meaningful nonzero shares without implying false precision or full ownership. */
+export function formatAnalyticsShare(value:number):string {
+ const share=Number.isFinite(value)?Math.max(0,Math.min(100,value)):0;
+ if(share>0&&share<0.1)return '<0,1%';
+ if(share<100&&share>99.9)return '>99,9%';
+ return new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1}).format(share)+'%';
+}
+
+/** Reserve 24 CSS px per day plus axis space, without dropping any data. */
+export function analyticsDailyPlotMinWidth(mobile:boolean,grouping:AnalyticsGranularity,points:number):number {
+ return mobile&&grouping==='daily'&&points>7?72+24*points:0;
+}
 export interface AnalyticsPoint{id:string;label:string;dayNum?:number;expense:number;income:number}
 type AnalyticsRow={date:string;type:string;amount:number};
 type PayeeRow={type:string;amount:number;category:string;payee?:string;note?:string};

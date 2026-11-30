@@ -270,10 +270,52 @@ async function tapChartPoint(page,box){
  }
 }
 
-async function checkBarHighlight(page,plot,label){
+async function checkBarHighlight(page,plot,label,{weekly=false}={}){
+  // Scrolling underneath an existing pointer may itself activate a Recharts
+  // shape and replace the path. Clear pointer before selecting the new shape.
+  await page.mouse.move(0,0);
   await plot.scrollIntoViewIfNeeded();
+  if(weekly){
+    // aria-pressed changes before Recharts finishes replacing daily paths.
+    // Wait for the actual weekly SVG axis, not only the selected control.
+    // Use the rendered tick content, not Recharts' internal axis class.
+    const ticks=plot.locator('svg text').filter({hasText:/^\s*\d+–\d+\s*$/});
+    try{
+      await ticks.first().waitFor({state:'visible',timeout:5000});
+    }catch(error){
+      console.error('BUD-21 WEEKLY AXIS '+label+' '+JSON.stringify(await plot.evaluate(root=>({
+        text:root.textContent?.slice(0,1000),
+        ticks:[...root.querySelectorAll('svg text')].map(node=>({text:node.textContent,cls:node.getAttribute('class'),rect:node.getBoundingClientRect().toJSON()})),
+        bars:root.querySelectorAll('.recharts-bar-rectangle path').length
+      }))));
+      await capture(page,'analytics-weekly-axis-failure-'+label);
+      throw error;
+    }
+  }
   const bars=plot.locator('.recharts-bar-rectangle path');
   await bars.first().waitFor({state:'attached'});
+  // Require the same connected paths and geometry across consecutive frames.
+  // This is a bounded readiness condition, not a fixed delay or a retry.
+  await plot.evaluate(root=>new Promise((resolve,reject)=>{
+    const deadline=performance.now()+4000;
+    let previous=[],stable=0;
+    const frame=()=>{
+      const current=[...root.querySelectorAll('.recharts-bar-rectangle path')].map(node=>{
+        const {x,y,width,height}=node.getBoundingClientRect();
+        return {node,x,y,width,height};
+      });
+      const hasBar=current.some(bar=>bar.width>2&&bar.height>2);
+      const same=hasBar&&current.length===previous.length&&current.every((bar,i)=>{
+        const old=previous[i];
+        return bar.node.isConnected&&bar.node===old.node&&['x','y','width','height'].every(key=>Math.abs(bar[key]-old[key])<0.1);
+      });
+      stable=same?stable+1:0;previous=current;
+      if(stable>=3){resolve();return;}
+      if(performance.now()>deadline){reject(new Error('Chart paths did not settle'));return;}
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }));
   await assertChartVisualFocus(plot,label,{probe:true});
   const index=await bars.evaluateAll(nodes=>nodes.reduce((best,el,i)=>{const b=el.getBoundingClientRect();const area=b.width*b.height;return b.width>2&&b.height>2&&area>best.area?{index:i,area}:best;},{index:-1,area:0}).index);
   assert.ok(index>=0,label+' populated bar missing');
@@ -724,8 +766,41 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     assert.deepEqual(await readRegistryDays(),descending,label+' restored day order');
     await noOverflow(dialog,label+' drilldown registry');
     console.log('PASS BUD-19 registry local day grouping and both sort directions '+label);
+    const originalRegistryIds=await registryRows.evaluateAll(rows=>rows.map(row=>row.getAttribute('data-drilldown-row')));
+    const ledgerRows=(await transactionsRef.get()).docs.map(doc=>({id:doc.id,...doc.data()})).filter(row=>originalRegistryIds.includes(row.id));
+    assert.equal(ledgerRows.length,originalRegistryIds.length,label+' fixture identity');
+    const recipientName=row=>(row.payee||'').trim()||(row.note||'').trim()||'Без получателя';
+    const candidate=ledgerRows.find(row=>row.type==='expense'&&row.amount>0&&recipientName(row)!=='Без получателя');
+    assert.ok(candidate,label+' payee fixture missing');
+    const selectedPayee=recipientName(candidate);
+    const expectedPayeeRows=ledgerRows.filter(row=>recipientName(row)===selectedPayee);
+    assert.ok(expectedPayeeRows.length<ledgerRows.length,label+' fixture needs multiple payees');
+    const expectedPayeeExpense=expectedPayeeRows.filter(row=>row.type==='expense').reduce((sum,row)=>sum+Math.round(row.amount*100),0);
+    const readMoneyCents=text=>Math.round(Number(text.replace(/[^\d,.-]/g,'').replace(',','.'))*100);
+
     await button(dialog,mobile?'Аналитика и график трат':'Аналитика и графики трат').click();
     await page.locator('[data-testid="transaction-drilldown"][data-view="analytics"]').waitFor({state:'visible'});
+    const choosePayee=async value=>{
+     if(mobile){const picker=dialog.getByRole('combobox',{name:'Получатель',exact:true});await targetSize(picker,label+' recipient selector');await picker.selectOption(value||'');}
+     else{const picker=dialog.getByRole('group',{name:'Получатель',exact:true});const control=button(picker,value||'Все получатели');await targetSize(control,label+' recipient selector');await control.click();assert.equal(await control.getAttribute('aria-pressed'),'true');}
+    };
+    await choosePayee(selectedPayee);
+    const expenseTotal=dialog.getByTestId('drilldown-expense-total');
+    assert.equal(readMoneyCents(await expenseTotal.innerText()),expectedPayeeExpense,label+' recipient KPI expense');
+    const scopedValues=dialog.locator('summary').filter({hasText:'Значения графика'});
+    await scopedValues.click();
+    const scopedChart=dialog.getByTestId('analytics-values');
+    await scopedChart.waitFor({state:'visible'});
+    const displayedExpense=await scopedChart.locator(':scope > div > span:nth-child(2)').allTextContents();
+    assert.equal(displayedExpense.reduce((sum,value)=>sum+readMoneyCents(value),0),expectedPayeeExpense,label+' recipient chart total');
+    await scopedValues.click();
+    await expenseTotal.scrollIntoViewIfNeeded();await capture(page,'analytics-recipient-'+label);
+    await button(dialog,mobile?'Назад к операциям':'Реестр операций').click();
+    assert.deepEqual((await registryRows.evaluateAll(rows=>rows.map(row=>row.getAttribute('data-drilldown-row')))).sort(),expectedPayeeRows.map(row=>row.id).sort(),label+' registry recipient identity');
+    await choosePayee(null);
+    assert.deepEqual((await registryRows.evaluateAll(rows=>rows.map(row=>row.getAttribute('data-drilldown-row')))).sort(),[...originalRegistryIds].sort(),label+' registry recipient reset');
+    await button(dialog,mobile?'Аналитика и график трат':'Аналитика и графики трат').click();
+    console.log('PASS BUD-21 recipient scope KPI chart registry reset '+label);
     const grouping=dialog.getByRole('group',{name:'Группировка аналитики'});
     for(const period of ['По неделям','По дням']){
      const tab=button(grouping,period);await targetSize(tab,label+' analytics '+period);await tab.click();
@@ -742,9 +817,25 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     // At 390px, daily paired bars can be narrower than 2 CSS px.
     // Verify highlight on a genuinely hit-testable populated weekly bar;
     // daily axes and filters above remain covered independently.
-    if(mobile)await button(grouping,'По неделям').click();
+    if(mobile){
+      const weekly=button(grouping,'По неделям');
+      await weekly.click();
+      assert.equal(await weekly.getAttribute('aria-pressed'),'true',label+' weekly selected');
+      // Independent data-layer check before inspecting the SVG.
+      const values=dialog.locator('summary').filter({hasText:'Значения графика'});
+      await values.click();
+      const table=dialog.getByTestId('analytics-values');
+      await table.waitFor({state:'visible'});
+      const rows=await table.locator(':scope > div').evaluateAll(nodes=>nodes.map(node=>[...node.querySelectorAll(':scope > span')].map(span=>span.textContent||'')));
+      console.log('BUD-21 WEEKLY VALUES '+label+' '+JSON.stringify(rows));
+      assert.ok(rows.length>=4&&rows.length<=5,label+' weekly bucket count');
+      assert.ok(rows[0][0].startsWith('1–7 '),label+' weekly first bucket');
+      assert.equal(rows.reduce((sum,row)=>sum+readMoneyCents(row[1]),0),ledgerRows.filter(row=>row.type==='expense').reduce((sum,row)=>sum+Math.round(row.amount*100),0),label+' weekly expense sum');
+      assert.equal(rows.reduce((sum,row)=>sum+readMoneyCents(row[2]),0),ledgerRows.filter(row=>row.type==='income').reduce((sum,row)=>sum+Math.round(row.amount*100),0),label+' weekly income sum');
+      await values.click();
+    }
     const analyticsPlot=dialog.getByTestId('drilldown-chart');
-    const analyticsBar=await checkBarHighlight(page,analyticsPlot,'analytics-'+label);
+    const analyticsBar=await checkBarHighlight(page,analyticsPlot,'analytics-'+label,{weekly:mobile});
     if(mobile){await page.mouse.move(0,0);await tapChartPoint(page,analyticsBar);await assertChartVisualFocus(analyticsPlot,'analytics-touch-'+label);await capture(page,'analytics-touch-'+label);}
     if(mobile)await button(grouping,'По дням').click();
     const analyticsValues=dialog.locator('summary').filter({hasText:'Значения графика'});await analyticsValues.click();

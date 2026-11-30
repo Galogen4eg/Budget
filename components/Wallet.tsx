@@ -781,7 +781,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                   id="wallet-name" value={formName}
                   onChange={(e) => setFormName(e.target.value)}
                   placeholder="Например, Лента"
-                  className="w-full min-w-0 h-11 px-4 rounded-xl bg-stone-100 dark:bg-stone-800 text-sm font-bold text-stone-900 dark:text-white placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
+                  className="w-full min-w-0 h-11 px-4 rounded-xl bg-[var(--terra-soft)] text-sm font-bold text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
                 />
               </div>
 
@@ -794,7 +794,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                   <select 
                     id="wallet-category" value={formCategory}
                     onChange={(e) => setFormCategory(e.target.value)}
-                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-stone-100 dark:bg-stone-800 text-xs font-bold text-stone-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
+                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-[var(--terra-soft)] text-xs font-bold text-[var(--terra-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
                   >
                     {CATEGORIES.filter(c => c.id !== 'all').map(c => (
                       <option key={c.id} value={c.id}>{c.name}</option>
@@ -811,7 +811,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                     id="wallet-subtitle" value={formSubtitle}
                     onChange={(e) => setFormSubtitle(e.target.value)}
                     placeholder="Клубная карта"
-                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-stone-100 dark:bg-stone-800 text-xs font-bold text-stone-900 dark:text-white placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
+                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-[var(--terra-soft)] text-xs font-bold text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
                   />
                 </div>
               </div>
@@ -828,7 +828,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                     id="wallet-number" value={formNumber}
                     onChange={(e) => setFormNumber(e.target.value)}
                     placeholder="Номер карты"
-                    className="w-full min-w-0 h-11 pl-4 pr-10 rounded-xl bg-stone-100 dark:bg-stone-800 text-base md:text-sm font-mono tracking-wider font-bold text-stone-900 dark:text-white placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
+                    className="w-full min-w-0 h-11 pl-4 pr-10 rounded-xl bg-[var(--terra-soft)] text-base md:text-sm font-mono tracking-wider font-bold text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
                   />
                   <Barcode className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
                 </div>
@@ -966,7 +966,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                     id="wallet-discount" value={formDiscount}
                     onChange={(e) => setFormDiscount(e.target.value)}
                     placeholder="5% кэшбэк"
-                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-stone-100 dark:bg-stone-800 text-xs font-bold text-stone-900 dark:text-white placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
+                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-[var(--terra-soft)] text-xs font-bold text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
                   />
                 </div>
 
@@ -979,7 +979,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                     id="wallet-balance" value={formBalance}
                     onChange={(e) => setFormBalance(e.target.value)}
                     placeholder="450 ₽"
-                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-stone-100 dark:bg-stone-800 text-xs font-bold text-stone-900 dark:text-white placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
+                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-[var(--terra-soft)] text-xs font-bold text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
                   />
                 </div>
               </div>

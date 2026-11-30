@@ -135,3 +135,15 @@ test('all wallet editor placeholders use semantic muted color and browser contra
  assert.equal((s.match(/placeholder:text-\[var\(--terra-muted\)\]/g)||[]).length,6);
  assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/pair\.ratio>=4\.5&&pair\.opacity===1/);
 });
+
+test('wallet form field foreground, background and placeholder change theme without color interpolation',()=>{
+ const editor=read('components/Wallet.tsx').split('data-testid="terra-wallet-editor"')[1];
+ const fields=[...editor.matchAll(/className="(w-full min-w-0 h-11 [^"]*)"/g)];
+ assert.equal(fields.length,6);
+ for(const [,classes] of fields){
+  assert.match(classes,/bg-\[var\(--terra-soft\)\]/);
+  assert.match(classes,/text-\[var\(--terra-ink\)\]/);
+  assert.match(classes,/\btransition-none\b/);
+  assert.doesNotMatch(classes,/bg-stone-|dark:bg-|text-stone-|\btransition-colors\b/);
+ }
+});

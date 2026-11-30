@@ -845,12 +845,19 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
      const channels=color.match(/[\d.]+/g).slice(0,3).map(v=>Number(v)/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
      return .2126*channels[0]+.7152*channels[1]+.0722*channels[2];
     };
-    const placeholder=getComputedStyle(el,'::placeholder');
-    const a=luminance(placeholder.color),b=luminance(getComputedStyle(el).backgroundColor);
-    return {id:el.id,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),opacity:Number(placeholder.opacity)};
+    const placeholder=getComputedStyle(el,'::placeholder'),style=getComputedStyle(el);
+    const fg=placeholder.color,bg=style.backgroundColor,ink=style.color;
+    const a=luminance(fg),b=luminance(bg),c=luminance(ink);
+    return {id:el.id,fg,bg,ink,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),inkRatio:(Math.max(c,b)+.05)/(Math.min(c,b)+.05),opacity:Number(placeholder.opacity),transition:style.transitionProperty};
    }));
    assert.equal(pairs.length,5,'Expected all five wallet placeholders');
-   for(const pair of pairs)assert.ok(pair.ratio>=4.5&&pair.opacity===1,theme+' wallet placeholder contrast '+JSON.stringify(pair));
+   for(const pair of pairs){
+    assert.ok(pair.ratio>=4.5&&pair.opacity===1,theme+' wallet placeholder contrast '+JSON.stringify(pair));
+    assert.ok(pair.inkRatio>=4.5&&pair.transition==='none',theme+' wallet field theme transition '+JSON.stringify(pair));
+   }
+   const selectStyle=await editor.locator('#wallet-category').evaluate(el=>({bg:getComputedStyle(el).backgroundColor,ink:getComputedStyle(el).color,transition:getComputedStyle(el).transitionProperty}));
+   assert.deepEqual(selectStyle,{bg:pairs[0].bg,ink:pairs[0].ink,transition:'none'},theme+' wallet select palette');
+   console.log('PASS wallet field contrast '+theme+' '+JSON.stringify(pairs));
    await b.screenshot({path:'artifacts/terra-v2-pilot/wallet-editor-contrast-'+theme+'-390.png',animations:'disabled'});
   }
  }finally{

@@ -5,52 +5,14 @@ import { Wallet, ChevronRight, Plus, X, AlertCircle, QrCode, Barcode } from 'luc
 import { motion, AnimatePresence } from 'framer-motion';
 import { LoyaltyCard } from '../types';
 import { getIconById } from '../constants';
+import { LoyaltyCodeImage } from './LoyaltyCodeImage';
 
 interface WalletWidgetProps {
   cards: LoyaltyCard[];
   onClick: () => void;
 }
 
-const BarcodeDisplay: React.FC<{ number: string, format: string }> = ({ number, format }) => {
-    const [error, setError] = useState(false);
-
-    useEffect(() => {
-        setError(false);
-    }, [number, format]);
-
-    const getBarcodeUrl = (num: string, fmt: string) => {
-        const cleanNum = num.replace(/\s+/g, '');
-        if (!cleanNum) return '';
-        
-        if (fmt === 'qr') {
-            return `https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=10&data=${encodeURIComponent(cleanNum)}`;
-        } else {
-            const type = (fmt === 'ean13' && /^\d{12,13}$/.test(cleanNum)) ? 'EAN13' : 'Code128';
-            return `https://barcode.tec-it.com/barcode.ashx?data=${encodeURIComponent(cleanNum)}&code=${type}&translate-esc=true&qunit=Mm&dpi=96`;
-        }
-    };
-
-    if (error) {
-        return (
-            <div className="flex flex-col items-center justify-center h-24 gap-2 text-center">
-                <div className="text-xl font-black tracking-widest text-[#1C1C1E] break-all">{number}</div>
-                <div className="text-[9px] font-bold text-red-400 uppercase flex items-center gap-1">
-                    <AlertCircle size={10} /> Штрихкод недоступен
-                </div>
-            </div>
-        );
-    }
-
-    return (
-        <img 
-            key={`${number}-${format}`}
-            src={getBarcodeUrl(number, format)} 
-            alt={number} 
-            className={`mix-blend-multiply ${format === 'qr' ? 'w-40 h-40' : 'w-full h-20 object-contain'}`}
-            onError={() => setError(true)}
-        />
-    );
-};
+const BarcodeDisplay:React.FC<{number:string;format:string}>=({number,format})=><LoyaltyCodeImage code={number} format={format}/>;
 
 const WalletWidget: React.FC<WalletWidgetProps> = ({ cards, onClick }) => {
   const [selectedCard, setSelectedCard] = useState<LoyaltyCard | null>(null);

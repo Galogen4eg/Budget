@@ -9,6 +9,8 @@ import {
 } from 'lucide-react';
 import { LoyaltyCard } from '../types';
 import { toast } from 'sonner';
+import { LoyaltyCodeImage } from './LoyaltyCodeImage';
+import { normalizeLoyaltyCode } from '../utils/loyaltyCode';
 
 interface LoyaltyCardMobileModalProps {
   card: LoyaltyCard;
@@ -78,8 +80,8 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
   useModalBackHandler(true,onClose);
 
   const cleanNumber = useMemo(() => {
-    return (card.number || '').replace(/\s+/g, '');
-  }, [card.number]);
+    return normalizeLoyaltyCode(card.number||'',card.barcodeFormat||'code128');
+  }, [card.number,card.barcodeFormat]);
 
   const categoryLabel = useMemo(() => {
     return CATEGORY_NAMES[card.category || ''] || 'Супермаркет';
@@ -96,37 +98,6 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
     if(!card.number?.trim()){toast.error('Номер карты отсутствует');return;}
     try{if(!navigator.clipboard)throw new Error('Буфер обмена недоступен');await navigator.clipboard.writeText(cleanNumber);setCopied(true);setTimeout(()=>setCopied(false),2000);}catch{toast.error('Не удалось скопировать номер карты');}
   };
-
-  // Generate deterministic realistic SVG barcode bars from code
-  const barcodeBars = useMemo(() => {
-    const bars: { x: number; width: number }[] = [];
-    let currentX = 10;
-    
-    // Start guards
-    bars.push({ x: currentX, width: 3 }); currentX += 5;
-    bars.push({ x: currentX, width: 2 }); currentX += 4;
-    bars.push({ x: currentX, width: 3 }); currentX += 6;
-
-    for (let i = 0; i < cleanNumber.length; i++) {
-      const charCode = cleanNumber.charCodeAt(i);
-      const w1 = ((charCode * 3 + i) % 4) + 1;
-      const space1 = ((charCode * 7 + i) % 3) + 2;
-      const w2 = ((charCode * 5 + i * 2) % 4) + 1;
-      const space2 = ((charCode * 11 + i * 3) % 3) + 2;
-
-      bars.push({ x: currentX, width: w1 });
-      currentX += w1 + space1;
-      bars.push({ x: currentX, width: w2 });
-      currentX += w2 + space2;
-    }
-
-    // Stop guards
-    bars.push({ x: currentX, width: 3 }); currentX += 5;
-    bars.push({ x: currentX, width: 2 }); currentX += 4;
-    bars.push({ x: currentX, width: 3 });
-
-    return { bars, totalWidth: currentX + 15 };
-  }, [cleanNumber]);
 
   return (
     <div className="fixed inset-0 z-[2500] bg-black/60 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4 md:p-6 overflow-y-auto no-scrollbar font-body select-none">
@@ -227,7 +198,7 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
                   <div className="flex items-center gap-1.5">
                     <ScanLine size={18} className="text-[#4A7C59] dark:text-emerald-400" />
                     <span className="tracking-wide uppercase font-semibold text-[11px]">
-                      {card.barcodeFormat === 'qr' ? 'QR-код' : card.barcodeFormat === 'ean13' ? 'EAN-13' : 'Code 128'}
+                      {card.barcodeFormat === 'qr' ? 'QR-код' : card.barcodeFormat === 'ean13' ? 'EAN-13' : !card.barcodeFormat||card.barcodeFormat==='code128'?'Code 128':'Другой формат'}
                     </span>
                   </div>
 
@@ -242,7 +213,7 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
                   >
                     <Lightbulb size={16} className={isMaxBrightness ? 'text-[#554020]' : 'text-[#705C30] dark:text-amber-400'} />
                     <span className="font-medium text-[11px] tracking-tight">
-                      {isMaxBrightness ? 'Контрастный режим' : 'Контрастный режим'}
+                      Контрастный режим
                     </span>
                   </button>
                 </div>
@@ -253,38 +224,11 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
                     isMaxBrightness ? 'ring-2 ring-black' : 'border border-[#E4E0D8]/60'
                   }`}
                 >
-                  {!cleanNumber ? <p role="status" className="text-sm text-stone-700">Номер карты не указан</p> : card.barcodeFormat === 'qr' ? (
-                    <div className="w-full max-w-[220px] aspect-square flex items-center justify-center py-2">
-                      <img 
-                        src={`https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(cleanNumber)}`}
-                        alt={cleanNumber}
-                        className="w-48 h-48 object-contain"
-                      />
-                    </div>
-                  ) : (
-                    <div className="w-full max-w-[280px] h-28 flex items-center justify-center py-1">
-                      <svg 
-                        className="w-full h-full text-[#2E3230]" 
-                        fill="currentColor" 
-                        viewBox={`0 0 ${barcodeBars.totalWidth} 110`} 
-                        xmlns="http://www.w3.org/2000/svg"
-                      >
-                        {barcodeBars.bars.map((bar, idx) => (
-                          <rect 
-                            key={idx} 
-                            x={bar.x} 
-                            y={0} 
-                            width={bar.width} 
-                            height={110} 
-                          />
-                        ))}
-                      </svg>
-                    </div>
-                  )}
+                  <LoyaltyCodeImage code={cleanNumber} format={card.barcodeFormat||'code128'} height={112}/>
 
                   {/* Readable Loyalty Digits */}
-                  <button type="button" disabled={!cleanNumber} aria-label="Скопировать номер карты" onClick={handleCopy} className="min-h-[44px] max-w-full mt-2 px-2 font-semibold text-base sm:text-lg text-stone-900 text-center break-all cursor-pointer hover:bg-stone-100 rounded-xl" title="Нажмите, чтобы скопировать">
-                    {formatSpacedCardDigits(cleanNumber)}
+                  <button type="button" disabled={!cleanNumber} aria-label="Скопировать номер карты" onClick={handleCopy} className="min-h-[44px] max-w-full mt-2 px-2 font-semibold text-base sm:text-lg text-stone-900 text-center break-all whitespace-pre-wrap cursor-pointer hover:bg-stone-100 rounded-xl" title="Нажмите, чтобы скопировать">
+                    {cleanNumber||'Номер не указан'}
                   </button>
                 </div>
 
@@ -346,7 +290,7 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
             {/* Micro-interaction Quick Helper */}
             <div className="px-2 text-center">
               <p className="text-[11px] text-[#74796E] dark:text-stone-400 font-medium">
-                {card.barcodeFormat==='qr'?'Проверьте код перед использованием.':'Штрихкод пока не подтверждён для сканирования. При необходимости предъявите номер карты.'}
+                Если сканер не считывает код, предъявите номер карты.
               </p>
             </div>
 

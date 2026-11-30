@@ -788,7 +788,35 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
  await btn(panel(b,'services'),/^Карты лояльности/,false).click();
  phase='new loyalty card';await btn(panel(b,'services'),'Добавить карту').click();
  await b.getByPlaceholder('Магазин (Лента, Перекрёсток, FixPrice...)').fill('QA карта');
- await b.getByPlaceholder('7789 2034 5519...').fill('1234567890');
+ const codeInput=b.getByPlaceholder('7789 2034 5519...');
+ const decodePreview=async(format,expected)=>{
+  const image=b.locator('[data-loyalty-code="'+format+'"]');
+  await image.waitFor({state:'visible'});
+  assert.equal((await image.getAttribute('src')).startsWith('data:image/svg+xml'),true);
+  if(!await b.evaluate(()=>typeof window.Html5Qrcode==='function'))await b.addScriptTag({path:'node_modules/html5-qrcode/html5-qrcode.min.js'});
+  const decoded=await image.evaluate(async(el,{format})=>{
+   await el.decode();
+   const svg=decodeURIComponent(el.src.slice(el.src.indexOf(',')+1));
+   const box=svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+   if(!box)throw Error('Missing barcode viewBox');
+   const canvas=document.createElement('canvas');
+   const factor=Math.max(1,Math.ceil(640/Number(box[1])));
+   canvas.width=Math.ceil(Number(box[1])*factor);canvas.height=Math.ceil(Number(box[2])*factor);
+   const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.imageSmoothingEnabled=false;ctx.drawImage(el,0,0,canvas.width,canvas.height);
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+   const node=document.createElement('div');node.id='qa-loyalty-decoder';node.style.cssText='position:fixed;left:-10000px;top:0;width:800px';document.body.appendChild(node);
+   const formats=window.Html5QrcodeSupportedFormats;
+   const scanner=new window.Html5Qrcode(node.id,{formatsToSupport:[format==='qr'?formats.QR_CODE:format==='ean13'?formats.EAN_13:formats.CODE_128],experimentalFeatures:{useBarCodeDetectorIfSupported:false}});
+   try{return await scanner.scanFile(new File([blob],'qa-code.png',{type:'image/png'}),false);}
+   finally{try{scanner.clear();}finally{node.remove();}}
+  },{format});
+  assert.equal(decoded,expected,'Independent decode '+format);
+ };
+ phase='decode local EAN-13 and reject bad checksum';await btn(b,'EAN-13').click();await codeInput.fill('5901234123458');
+ await b.locator('[data-loyalty-code-error]').filter({hasText:'контрольная цифра'}).waitFor({state:'visible'});
+ await codeInput.fill('5901234123457');await decodePreview('ean13','5901234123457');
+ phase='decode local QR with exact spaces';await btn(b,'QR').click();await codeInput.fill('QA 0123 / test');await decodePreview('qr','QA 0123 / test');
+ phase='decode local Code 128';await btn(b,'Code 128').click();await codeInput.fill('1234567890');await decodePreview('code128','1234567890');
  await btn(b,'Добавить в кошелёк').click();
  const saved=await findOne('loyalty','name','QA карта');assert.equal(saved.data().number,'1234567890');
  phase='loyalty rename';await btn(panel(b,'services').locator('[data-wallet-card]').filter({hasText:'QA карта'}),'Редактировать карту').click();
@@ -810,6 +838,8 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
    const dialog=page.getByRole('dialog',{name:'Карта лояльности',exact:true});
    const close=dialog.getByRole('button',{name:'Закрыть модальное окно',exact:true});
    await dialog.waitFor({state:'visible'});
+   const renderedCode=dialog.locator('[data-loyalty-code="code128"]');await renderedCode.waitFor({state:'visible'});
+   assert.equal((await renderedCode.getAttribute('src')).startsWith('data:image/svg+xml'),true,'Wallet modal code is not local');
    await close.evaluate(el=>{if(document.activeElement!==el)throw new Error('Initial wallet dialog focus missing');});
    await page.keyboard.press('Shift+Tab');
    assert.equal(await dialog.evaluate(el=>el.contains(document.activeElement)),true,'wallet focus escaped');

@@ -16,6 +16,8 @@ import { addItem, updateItem, deleteItem } from '../utils/db';
 import { useData } from '../contexts/DataContext';
 import { toast } from 'sonner';
 import { LoyaltyCardMobileModal } from './LoyaltyCardMobileModal';
+import { LoyaltyCodeImage } from './LoyaltyCodeImage';
+import { generateLoyaltyCode,normalizeLoyaltyCode } from '../utils/loyaltyCode';
 import {FILTER_CHIP,FILTER_CHIP_ACTIVE,FILTER_CHIP_IDLE} from './filterUiTokens';
 
 interface WalletProps {
@@ -93,91 +95,8 @@ export const getCategoryIcon = (catId: string) => {
   }
 };
 
-// Pure vector realistic SVG barcode generator
-export const BarcodeSvgRenderer: React.FC<{ code: string; format?: string; height?: number }> = ({ 
-  code, 
-  format = 'code128', 
-  height = 80 
-}) => {
-  const cleanCode = (code || '123456789012').replace(/\s+/g, '');
-
-  if (format === 'qr') {
-    return (
-      <div className="flex flex-col items-center justify-center p-2 bg-white rounded-xl">
-        <img 
-          src={`https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(cleanCode)}`} 
-          alt={cleanCode}
-          className="w-44 h-44 object-contain"
-          onError={(e) => {
-            (e.target as HTMLElement).style.display = 'none';
-          }}
-        />
-      </div>
-    );
-  }
-
-  // Deterministic bar widths calculated from code digits/hash for realistic scan representation
-  const bars: { width: number; isSpace: boolean }[] = [];
-  let sum = 0;
-  for (let i = 0; i < cleanCode.length; i++) {
-    sum = (sum * 31 + cleanCode.charCodeAt(i)) % 1000;
-  }
-
-  // Generate standard start guard
-  bars.push({ width: 3, isSpace: false });
-  bars.push({ width: 2, isSpace: true });
-  bars.push({ width: 3, isSpace: false });
-  bars.push({ width: 2, isSpace: true });
-
-  const numChars = cleanCode.length || 10;
-  for (let i = 0; i < numChars; i++) {
-    const charCode = cleanCode.charCodeAt(i % cleanCode.length);
-    const w1 = ((charCode * 3 + i) % 4) + 1;
-    const w2 = ((charCode * 7 + i * 2) % 3) + 1;
-    const w3 = ((charCode * 5 + i * 3) % 4) + 1;
-    const w4 = ((charCode * 11 + i * 5) % 3) + 1;
-
-    bars.push({ width: w1, isSpace: false });
-    bars.push({ width: w2, isSpace: true });
-    bars.push({ width: w3, isSpace: false });
-    bars.push({ width: w4, isSpace: true });
-  }
-
-  // Stop guard
-  bars.push({ width: 3, isSpace: false });
-  bars.push({ width: 2, isSpace: true });
-  bars.push({ width: 3, isSpace: false });
-
-  let currentX = 10;
-  const barElements = bars.map((b, idx) => {
-    const x = currentX;
-    currentX += b.width + 1;
-    if (b.isSpace) return null;
-    return (
-      <rect 
-        key={idx} 
-        x={x} 
-        y="0" 
-        width={b.width} 
-        height={height} 
-        fill="currentColor" 
-      />
-    );
-  });
-
-  const totalWidth = currentX + 10;
-
-  return (
-    <svg 
-      className="w-full text-stone-900 overflow-visible" 
-      style={{ height: `${height}px`, maxHeight: '100px' }}
-      viewBox={`0 0 ${totalWidth} ${height}`} 
-      preserveAspectRatio="none"
-    >
-      {barElements}
-    </svg>
-  );
-};
+// Kept as a compatibility export; both views use the same local encoder.
+export const BarcodeSvgRenderer=LoyaltyCodeImage;
 
 export const formatCardNumberSpaced = (num?: string): string => {
   if (!num) return '•••• •••• ••••';
@@ -295,7 +214,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
   const [formNumber, setFormNumber] = useState('');
   const [formColor, setFormColor] = useState(COLOR_PALETTES[0].hex);
   const [formIcon, setFormIcon] = useState('ShoppingBag');
-  const [formFormat, setFormFormat] = useState<'code128' | 'ean13' | 'qr'>('code128');
+  const [formFormat, setFormFormat] = useState<NonNullable<LoyaltyCard['barcodeFormat']>>('code128');
   const [formSubtitle, setFormSubtitle] = useState('');
   const [formDiscount, setFormDiscount] = useState('');
   const [formBalance, setFormBalance] = useState('');
@@ -375,7 +294,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
     setFormNumber(card.number);
     setFormColor(card.color || '#4a7c59');
     setFormIcon(card.icon || 'ShoppingBag');
-    setFormFormat((card.barcodeFormat as any) || 'code128');
+    setFormFormat(card.barcodeFormat || 'code128');
     setFormSubtitle(card.subtitle || '');
     setFormDiscount(card.discount && card.discount.toLowerCase() !== 'активна' ? card.discount : '');
     setFormBalance(card.balance && card.balance.toLowerCase() !== 'активна' ? card.balance : '');
@@ -387,8 +306,11 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
   const handleSaveCard = async (e: React.FormEvent) => {
     e.preventDefault();
     if(mutationRef.current)return;
-    const cleanNumber = formNumber.replace(/\s+/g, '');
-    if(!formName.trim()||!cleanNumber){toast.warning('Введите название и номер карты');return;}
+    const cleanNumber=normalizeLoyaltyCode(formNumber,formFormat);
+    if(!formName.trim()||!cleanNumber.trim()){toast.warning('Введите название и номер карты');return;}
+    const encoded=generateLoyaltyCode(cleanNumber,formFormat);
+    const unchangedLegacy=Boolean(editingCard?.id&&editingCard.number===formNumber&&(editingCard.barcodeFormat||'code128')===formFormat);
+    if(!encoded.ok&&!unchangedLegacy){toast.warning('error' in encoded?encoded.error:'Проверьте код карты');return;}
     if(!familyId&&!isOfflineMode){toast.error('Семейный аккаунт недоступен');return;}
 
     const cardData: LoyaltyCard = {
@@ -918,21 +840,21 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                 <div className="grid grid-cols-3 gap-2">
                   <button 
                     type="button"
-                    onClick={() => setFormFormat('code128')}
-                    className={`flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    aria-pressed={formFormat==='code128'} onClick={() => setFormFormat('code128')}
+                    className={`flex items-center justify-center gap-1 min-h-[44px] min-w-0 px-1 rounded-xl text-xs font-semibold transition-colors motion-reduce:transition-none cursor-pointer ${
                       formFormat === 'code128' 
                         ? 'bg-[#4a7c59] text-white shadow-xs' 
                         : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200'
                     }`}
                   >
                     <Barcode className="w-4 h-4" />
-                    <span>BAR</span>
+                    <span>Code 128</span>
                   </button>
 
                   <button 
                     type="button"
-                    onClick={() => setFormFormat('ean13')}
-                    className={`flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    aria-pressed={formFormat==='ean13'} onClick={() => setFormFormat('ean13')}
+                    className={`flex items-center justify-center gap-1 min-h-[44px] min-w-0 px-1 rounded-xl text-xs font-semibold transition-colors motion-reduce:transition-none cursor-pointer ${
                       formFormat === 'ean13' 
                         ? 'bg-[#4a7c59] text-white shadow-xs' 
                         : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200'
@@ -944,8 +866,8 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
 
                   <button 
                     type="button"
-                    onClick={() => setFormFormat('qr')}
-                    className={`flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    aria-pressed={formFormat==='qr'} onClick={() => setFormFormat('qr')}
+                    className={`flex items-center justify-center gap-1 min-h-[44px] min-w-0 px-1 rounded-xl text-xs font-semibold transition-colors motion-reduce:transition-none cursor-pointer ${
                       formFormat === 'qr' 
                         ? 'bg-[#4a7c59] text-white shadow-xs' 
                         : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200'
@@ -963,9 +885,6 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                   <label className="text-xs font-medium text-[var(--terra-muted)]">
                     Предпросмотр кода
                   </label>
-                  <span className="text-[11px] text-[#4a7c59] dark:text-green-400 font-bold">
-                    Готов к сканированию
-                  </span>
                 </div>
 
                 <div 
@@ -975,13 +894,13 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                   <div className="bg-white px-5 py-3 rounded-xl shadow-xs flex flex-col items-center w-full max-w-[340px]">
                     <div className="w-full flex justify-center py-1">
                       <BarcodeSvgRenderer 
-                        code={formNumber || '778920345519'} 
+                        code={formNumber} 
                         format={formFormat} 
                         height={52} 
                       />
                     </div>
-                    <p className="font-mono text-xs font-extrabold text-stone-900 tracking-[0.25em] mt-1">
-                      {formatCardNumberSpaced(formNumber || '778920345519')}
+                    <p className="max-w-full break-all whitespace-pre-wrap font-mono text-xs font-semibold text-stone-900 mt-1">
+                      {formNumber?normalizeLoyaltyCode(formNumber,formFormat):''}
                     </p>
                   </div>
                 </div>

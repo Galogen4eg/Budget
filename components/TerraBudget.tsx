@@ -23,7 +23,7 @@ import { clampBudgetDay, formatBudgetMonthLabel, formatBudgetCalendarNetBadge, g
 import { shiftCalendarMonth } from '../utils/calendarMonthNavigation';
 import { buildBudgetCategoryBreakdown } from '../utils/budgetCategoryBreakdown';
 import { formatBudgetMoney } from '../utils/budgetFinancialMath';
-import { monthlyMoneyTotals, sumMoney, budgetDailyLimit, daysUntilNextSalary } from '../utils/budgetFinancialMath';
+import { monthlyMoneyTotals, sumMoney, budgetDailyLimit, daysUntilNextSalary, parseBudgetTransactionDate, budgetTransactionMonth } from '../utils/budgetFinancialMath';
 import { calculateFamilyBudgetProjection } from '../utils/familyBudgetProjection';
 import { filterBudgetHistory, budgetHistoryWindow, BUDGET_HISTORY_PAGE_SIZE } from '../utils/budgetHistory';
 import { OverviewCategoriesModal } from './overview/OverviewCategoriesModal';
@@ -130,7 +130,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
   // Category limits are shared family-wide, regardless of member filter.
   const familyMonthTransactions = useMemo(() => transactions.filter(t => {
-    const date = new Date(t.date);
+    const date = parseBudgetTransactionDate(t.date);
     return date.getMonth() === currentMonth.getMonth()
       && date.getFullYear() === currentMonth.getFullYear();
   }), [transactions, currentMonth]);
@@ -139,7 +139,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   const monthTransactions = useMemo(() => {
     return memberFilteredTransactions
       .filter(t => {
-        const d = new Date(t.date);
+        const d = parseBudgetTransactionDate(t.date);
         return d.getMonth() === currentMonth.getMonth() && d.getFullYear() === currentMonth.getFullYear();
       })
       .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
@@ -173,7 +173,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
     savingsRate: settings.savingsRate || 0,
     manualReservedAmount: settings.manualReservedAmount,
     goalSavedAmounts: goals.map(goal=>goal.currentAmount||0),
-    paymentContext:personalDisplayOnly?{bills:financialSettings.mandatoryExpenses,transactions:allTransactions.filter(tx=>tx.date.slice(0,7)===`${currentMonth.getFullYear()}-${String(currentMonth.getMonth()+1).padStart(2,'0')}`),manuallyPaidIds:financialSettings.manualPaidExpenses?.[`${currentMonth.getFullYear()}-${String(currentMonth.getMonth()+1).padStart(2,'0')}`]||[]}:undefined,
+    paymentContext:personalDisplayOnly?{bills:financialSettings.mandatoryExpenses,transactions:allTransactions.filter(tx=>budgetTransactionMonth(tx.date)===`${currentMonth.getFullYear()}-${String(currentMonth.getMonth()+1).padStart(2,'0')}`),manuallyPaidIds:financialSettings.manualPaidExpenses?.[`${currentMonth.getFullYear()}-${String(currentMonth.getMonth()+1).padStart(2,'0')}`]||[]}:undefined,
   }), [personalDisplayOnly,financialSettings,allTransactions,transactions, familyMonthTransactions, mandatoryExpenses, categories,
        settings.manualPaidExpenses, currentMonth, settings.initialBalance,
        settings.initialBalanceDate, settings.enableSmartReserve,
@@ -186,7 +186,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   // Today's spend
   const todaySpent = useMemo(() => {
     return sumMoney(familyMonthTransactions.filter(t => {
-      const d = new Date(t.date);
+      const d = parseBudgetTransactionDate(t.date);
       return d.getDate() === currentDayNum && t.type === 'expense';
     }).map(t => t.amount));
   }, [familyMonthTransactions, currentDayNum]);
@@ -205,7 +205,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   // Selected day's transactions
   const selectedDayTransactions = useMemo(() => {
     return monthTransactions.filter(t => {
-      const d = new Date(t.date);
+      const d = parseBudgetTransactionDate(t.date);
       return d.getDate() === selectedDay;
     });
   }, [monthTransactions, selectedDay]);
@@ -422,7 +422,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       const category=categories.find(c=>c.id===tx.category);
       const title=tx.note||tx.payee||category?.label||(tx.type==='income'?'Доход':'Расход');
       const income=tx.type==='income';
-      const time=new Date(tx.date).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
+      const time=parseBudgetTransactionDate(tx.date).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
       return <button type="button" key={tx.id} data-history-row={tx.id} data-history-category={tx.category} data-history-type={tx.type}
         onClick={()=>onEditTransaction(tx)} aria-label={`Редактировать операцию: ${title}`}
         className="terra-budget-history-row min-h-[48px] w-full flex items-center justify-between gap-2 py-1.5 text-left hover:bg-[var(--terra-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors motion-reduce:transition-none">
@@ -1205,7 +1205,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
               {/* Day cells */}
               {daysArray.map(dayNum => {
-                const dayTxs = monthTransactions.filter(t => new Date(t.date).getDate() === dayNum);
+                const dayTxs = monthTransactions.filter(t => parseBudgetTransactionDate(t.date).getDate() === dayNum);
                 const {income:dayIncome,expense:dayExpense,net:dayNet}=monthlyMoneyTotals(dayTxs);
 
                 // Mandatory payment on this day - only mark after fact of payment

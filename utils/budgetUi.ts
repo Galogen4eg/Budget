@@ -1,18 +1,17 @@
-import { monthlyMoneyTotals, sumMoney } from './budgetFinancialMath.ts';
+import { monthlyMoneyTotals, sumMoney, parseBudgetTransactionDate, budgetTransactionDay } from './budgetFinancialMath.ts';
 
 type DatedTransaction = {id:string;date:string;amount:number;type:string};
 
 export function groupBudgetTransactions<T extends DatedTransaction>(transactions: readonly T[]) {
   const groups=new Map<string,T[]>();
   for(const tx of transactions){
-    const date=new Date(tx.date);
-    if(!Number.isFinite(date.getTime()))continue;
-    const day=`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
+    const day=budgetTransactionDay(tx.date);
+    if(day===null)continue;
     if(!groups.has(day))groups.set(day,[]);
     groups.get(day)!.push(tx);
   }
   return [...groups.entries()].sort(([a],[b])=>b.localeCompare(a)).map(([date,items])=>{
-    const sorted=[...items].sort((a,b)=>new Date(b.date).getTime()-new Date(a.date).getTime());
+    const sorted=[...items].sort((a,b)=>parseBudgetTransactionDate(b.date).getTime()-parseBudgetTransactionDate(a.date).getTime());
     const {income,expense,net}=monthlyMoneyTotals(sorted);
     return {date,transactions:sorted,dayIncome:income,dayExpense:expense,net};
   });
@@ -67,7 +66,7 @@ export function filterBudgetPeriod<T extends {date:string}>(
     }
   }
   return rows.filter(tx=>{
-    const time=new Date(tx.date).getTime();
+    const time=parseBudgetTransactionDate(tx.date).getTime();
     return Number.isFinite(time)&&time>=start.getTime()&&time<end.getTime();
   });
 }
@@ -98,7 +97,7 @@ export function formatBudgetCalendarMagnitude(value:number):string{
 export function budgetSpendForDay(rows:readonly {date:string;type:string;amount:number}[],reference:Date,offset=0):number{
  const start=new Date(reference.getFullYear(),reference.getMonth(),reference.getDate()+offset);
  const end=new Date(start.getFullYear(),start.getMonth(),start.getDate()+1);
- return sumMoney(rows.filter(row=>{const time=new Date(row.date).getTime();return row.type==='expense'&&time>=start.getTime()&&time<end.getTime();}).map(row=>row.amount));
+ return sumMoney(rows.filter(row=>{const time=parseBudgetTransactionDate(row.date).getTime();return row.type==='expense'&&time>=start.getTime()&&time<end.getTime();}).map(row=>row.amount));
 }
 
 /** A compact ledger result only; an obligation or manual paid mark is not a transaction. */

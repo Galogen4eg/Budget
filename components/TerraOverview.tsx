@@ -27,7 +27,7 @@ import { getMerchantBrandKey } from '../utils/categorizer';
 import { shiftCalendarMonth } from '../utils/calendarMonthNavigation';
 import { getIconById } from '../constants';
 import { fixPrepositions } from '../utils/typography';
-import { budgetDailyLimit, sumMoney, daysUntilNextSalary, formatBudgetMoney, cents, money } from '../utils/budgetFinancialMath';
+import { budgetDailyLimit, sumMoney, daysUntilNextSalary, formatBudgetMoney, cents, money, parseBudgetTransactionDate, budgetTransactionMonth } from '../utils/budgetFinancialMath';
 import { buildBudgetCategoryBreakdown } from '../utils/budgetCategoryBreakdown';
 import {buildCategoryBudgetRows} from '../utils/budgetPlanning';
 import {overviewLimitState} from '../utils/overviewLimitState';
@@ -191,7 +191,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   // Transactions this month
   const currentMonthTransactions = useMemo(() => {
     return filteredTransactions.filter(t => {
-      const d = new Date(t.date);
+      const d = parseBudgetTransactionDate(t.date);
       return d.getMonth() === activeMonth.getMonth() && d.getFullYear() === activeMonth.getFullYear();
     });
   }, [filteredTransactions, activeMonth]);
@@ -199,7 +199,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   // Family commitments and spendable cash are shared even when personal
   // history is selected. Never apply the family's opening balance to one member.
   const familyMonthTransactions = useMemo(() => transactions.filter(tx => {
-    const d = new Date(tx.date);
+    const d = parseBudgetTransactionDate(tx.date);
     return d.getMonth() === activeMonth.getMonth() && d.getFullYear() === activeMonth.getFullYear();
   }), [transactions, activeMonth]);
 
@@ -223,7 +223,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     savingsRate: settings.savingsRate ?? savingsRate,
     manualReservedAmount: settings.manualReservedAmount,
     goalSavedAmounts: goals.map(goal => goal.currentAmount || 0),
-    paymentContext:personalDisplayOnly?{bills:financialSettings.mandatoryExpenses,transactions:allTransactions.filter(tx=>tx.date.slice(0,7)===currentMonthKey),manuallyPaidIds:financialSettings.manualPaidExpenses?.[currentMonthKey]||[]}:undefined
+    paymentContext:personalDisplayOnly?{bills:financialSettings.mandatoryExpenses,transactions:allTransactions.filter(tx=>budgetTransactionMonth(tx.date)===currentMonthKey),manuallyPaidIds:financialSettings.manualPaidExpenses?.[currentMonthKey]||[]}:undefined
   }), [personalDisplayOnly,financialSettings,allTransactions,transactions, familyMonthTransactions, relevantMandatoryExpenses, categories,
       settings.manualPaidExpenses, currentMonthKey, settings.initialBalance,
       settings.initialBalanceDate, settings.enableSmartReserve,
@@ -305,7 +305,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   const todayTransactions = useMemo(() => {
     const todayStr = realToday.toDateString();
     return transactions.filter(t => {
-      const d = new Date(t.date);
+      const d = parseBudgetTransactionDate(t.date);
       return d.toDateString() === todayStr && t.type === 'expense';
     });
   }, [transactions, realToday]);
@@ -339,7 +339,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       const dailyExpensesMap: Record<number, number> = {};
       currentMonthTransactions.forEach(t => {
         if (t.type === 'expense') {
-          const day = new Date(t.date).getDate();
+          const day = parseBudgetTransactionDate(t.date).getDate();
           dailyExpensesMap[day] = sumMoney([dailyExpensesMap[day] || 0, t.amount]);
         }
       });
@@ -408,7 +408,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       const dailyExpensesMap: Record<string, number> = {};
       filteredTransactions.forEach(t => {
         if (t.type === 'expense') {
-          const tDateString = new Date(t.date).toDateString();
+          const tDateString = parseBudgetTransactionDate(t.date).toDateString();
           dailyExpensesMap[tDateString] = sumMoney([dailyExpensesMap[tDateString] || 0, t.amount]);
         }
       });
@@ -462,7 +462,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
     filteredTransactions.forEach(t => {
       if (t.type === 'expense') {
-        const d = new Date(t.date);
+        const d = parseBudgetTransactionDate(t.date);
         if (d.getFullYear() === year) {
           const m = d.getMonth();
           monthlyExpensesMap[m] = sumMoney([monthlyExpensesMap[m] || 0, t.amount]);

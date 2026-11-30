@@ -1,4 +1,4 @@
-import { cents, money } from './budgetFinancialMath.ts';
+import { cents, money, parseBudgetTransactionDate } from './budgetFinancialMath.ts';
 
 export type CalendarTransaction = {date:string;type:'income'|'expense';amount:number};
 
@@ -10,7 +10,7 @@ export function buildBudgetDayMoney(
   const days=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
   const sums=Array.from({length:days},()=>({income:0,expense:0,count:0}));
   for(const transaction of transactions){
-    const date=new Date(transaction.date);
+    const date=parseBudgetTransactionDate(transaction.date);
     if(!Number.isFinite(date.getTime())||
        date.getFullYear()!==month.getFullYear()||date.getMonth()!==month.getMonth())continue;
     const index=date.getDate()-1;

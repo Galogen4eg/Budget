@@ -30,5 +30,11 @@ jobs:
         run: npm install --prefer-offline --no-audit --no-fund
       - name: TypeScript diagnostics
         run: npx tsc --noEmit
+      - name: Verify financial date boundaries in four time zones
+        run: |
+          for zone in Europe/Moscow Europe/Berlin America/Los_Angeles UTC; do
+            echo "TZ=$zone"
+            TZ="$zone" node --experimental-strip-types --test tests/budgetLocalDates.test.mjs
+          done
       - name: Run all regression tests and compile Vite
         run: npm run build

@@ -164,6 +164,52 @@ async function checkSections(){
   action='wait for new transaction heading';await expectVisible(heading);
   action='fill amount without saving';await page.getByRole('textbox',{name:'Сумма операции'}).fill('12.34');
   const editor=page.getByRole('dialog',{name:'Новая операция',exact:true,includeHidden:true});
+  // BUD-18: real editor controls must fit, including the conditional reset.
+  const quick=editor.getByRole('group',{name:'Быстрое изменение суммы',exact:true});
+  const amount=editor.getByRole('textbox',{name:'Сумма операции'});
+  action='exercise quick amount controls';
+  await quick.getByRole('button',{name:'+100',exact:true}).click();
+  check(await amount.inputValue()==='112.34','Quick addition changed expected amount');
+  const fitQuick=async()=>{
+   const geometry=await quick.evaluate((el,min)=>{
+    const box=el.getBoundingClientRect();
+    const actions=[...el.querySelectorAll('button')].map(btn=>{
+     const r=btn.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(btn);
+     const t=range.getBoundingClientRect();
+     return {name:btn.textContent.trim(),width:r.width,height:r.height,fit:r.left>=box.left-1&&r.right<=box.right+1&&t.left>=r.left-1&&t.right<=r.right+1};
+    });
+    return {overflow:el.scrollWidth>el.clientWidth+1,actions,ok:actions.length===5&&actions.every(x=>x.width>=min&&x.height>=min&&x.fit)};
+   },TOUCH_TARGET_MEASURED_MIN_PX);
+   check(!geometry.overflow&&geometry.ok,'BUD-18 quick actions geometry '+JSON.stringify(geometry));
+  };
+  action='quick amount full labels and targets';
+  await fitQuick();
+  if(captureScreens){
+   await mkdir('artifacts/terra-v2-pilot/transaction-editor',{recursive:true});
+   const theme=await page.evaluate(()=>document.documentElement.classList.contains('dark')?'dark':'light');
+   await page.screenshot({path:'artifacts/terra-v2-pilot/transaction-editor/'+theme+'-'+label+'-quick-amount.png',animations:'disabled'});
+  }
+  action='reset quick amount';
+  await quick.getByRole('button',{name:'Сброс',exact:true}).click();
+  check(await amount.inputValue()==='','Quick reset must clear the amount');
+  await amount.fill('12.34');
+  if(mobile()){
+   const size=page.viewportSize();
+   try{
+    action='quick actions at 320px';
+    await page.setViewportSize({width:320,height:740});
+    await quick.getByRole('button',{name:'+500',exact:true}).click();
+    check(await amount.inputValue()==='512.34','Quick addition failed on compact phone');
+    await fitQuick();
+    if(captureScreens){
+     const theme=await page.evaluate(()=>document.documentElement.classList.contains('dark')?'dark':'light');
+     await page.screenshot({path:'artifacts/terra-v2-pilot/transaction-editor/'+theme+'-320-quick-amount.png',animations:'disabled'});
+    }
+    await quick.getByRole('button',{name:'Сброс',exact:true}).click();
+    check(await amount.inputValue()==='','Compact phone reset must clear the amount');
+   }finally{if(size)await page.setViewportSize(size);}
+   await amount.fill('12.34');
+  }
   const category=button(editor,'Выбрать категорию');
   action='open nested category picker';await category.click();
   const picker=page.getByRole('dialog',{name:'Выбор категории',exact:true});

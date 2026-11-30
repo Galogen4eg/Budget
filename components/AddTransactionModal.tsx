@@ -493,9 +493,8 @@ export default function AddTransactionModal({
 
                     </div>
 
-                    {/* Quick Sum Modifier Chips for Mobile */}
-                    <div className="flex items-center gap-1.5 pt-1 border-t border-gray-100 dark:border-white/5 overflow-x-auto no-scrollbar">
-                      <span className="text-[10px] font-bold text-gray-400 uppercase shrink-0">Быстро:</span>
+                    {/* Frequent amount adjustments wrap within the available card width. */}
+                    <div role="group" aria-label="Быстрое изменение суммы" className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[var(--terra-border)]">
                       {[100, 500, 1000, 5000].map(addVal => (
                         <button
                           key={addVal}
@@ -511,9 +510,9 @@ export default function AddTransactionModal({
                             setAmount(String(Math.round((currentNum+addVal)*100)/100));
                             triggerHaptic('light');
                           }}
-                          className="min-h-[44px] px-3 py-2 text-[11px] font-extrabold bg-gray-100 dark:bg-white/5 hover:bg-gray-200 dark:hover:bg-white/10 text-graphite dark:text-white rounded-lg transition active:scale-95 shrink-0 cursor-pointer"
+                          className="min-h-[44px] min-w-[44px] flex-auto whitespace-nowrap px-2.5 py-2 text-xs font-semibold bg-[var(--terra-soft)] text-[var(--terra-ink)] rounded-lg hover:bg-[var(--terra-primary-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors cursor-pointer"
                         >
-                          +{addVal >= 1000 ? `${addVal / 1000}k` : addVal}
+                          +{addVal.toLocaleString('ru-RU').replace(/\u00a0/g, ' ')}
                         </button>
                       ))}
                       {amount && amount !== '0' && (
@@ -523,7 +522,7 @@ export default function AddTransactionModal({
                             setAmount('');
                             triggerHaptic('light');
                           }}
-                          className="min-h-[44px] px-2 py-1 text-xs font-semibold text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)] rounded-lg transition shrink-0 cursor-pointer"
+                          className="min-h-[44px] min-w-[44px] whitespace-nowrap px-2.5 py-1 text-xs font-semibold text-[var(--terra-muted)] hover:bg-[var(--terra-soft)] rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors shrink-0 cursor-pointer"
                         >
                           Сброс
                         </button>

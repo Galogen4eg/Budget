@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { connectFirestoreEmulator, terminate, doc, getDoc, getDocs, collection, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
-import { saveTransactionWithGoal, deleteTransactionWithGoal, saveAppSettingsPatch, updateItem, commitMandatoryPaymentBundle } from '../utils/db';
+import { saveTransactionWithGoal, deleteTransactionWithGoal, saveAppSettingsPatch, updateItem, commitMandatoryPaymentBundle, saveShoppingMerge } from '../utils/db';
 import { monthlyMoneyTotals } from '../utils/budgetFinancialMath';
-import type { Transaction, SavingsGoal } from '../types';
+import type { Transaction, SavingsGoal, ShoppingItem } from '../types';
 
 // These tests MUST NEVER contact a real Firebase project.
 if (process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8080') {
@@ -171,4 +171,42 @@ test('Firestore emulator: missing linked debt rejects the entire obligation chan
   assert.equal(saved.mandatoryExpenses[0].amount,999.05);
   assert.deepEqual(saved.manualPaidExpenses['2026-11'],[]);
   assert.equal((await getDoc(doc(db,'families',family,'debts','missing-linked-debt'))).exists(),false);
+});
+
+// Two stale observations; real transactional writes must accumulate both additions.
+test('DEF-167: stale shopping additions preserve both quantities and current metadata', async () => {
+  const family=createFamily();
+  const ref=doc(db,'families',family,'shopping','milk');
+  const original:ShoppingItem={id:'milk',title:'Молоко',amount:'1',unit:'л',category:'dairy',memberId:'member-a',completed:false,priority:'medium',note:'Keep original note'};
+  await setDoc(ref,original);
+  const a=(await getDoc(ref)).data() as ShoppingItem;
+  const b=(await getDoc(ref)).data() as ShoppingItem;
+  const intent=(amount:string,memberId:string):Omit<ShoppingItem,'id'>=>({title:'Молоко',amount,unit:'л',memberId,category:'dairy',priority:'medium'});
+  await saveShoppingMerge(family,[a],[intent('2','member-a')],'member-a');
+  await updateItem(family,'shopping','milk',{note:'Updated by another member'});
+  const committed=await saveShoppingMerge(family,[b],[intent('3','member-b')],'member-b');
+  const saved=(await getDoc(ref)).data()!;
+  assert.equal(saved.memberId,'member-a');
+  assert.equal(saved.completed,false);
+  assert.equal(saved.note,'Updated by another member');
+  assert.equal(saved.amount,'6');
+  assert.equal(committed.itemsToUpdateInDb[0].amount,'6');
+  assert.equal(committed.itemsToUpdateInDb[0].note,'Updated by another member');
+  const c=saved as ShoppingItem;
+  await Promise.all([
+    saveShoppingMerge(family,[c],[intent('0.125','member-a')],'member-a'),
+    saveShoppingMerge(family,[c],[intent('0.025','member-b')],'member-b')
+  ]);
+  assert.equal((await getDoc(ref)).data()?.amount,'6.15');
+  await updateItem(family,'shopping','milk',{completed:true});
+  await assert.rejects(saveShoppingMerge(family,[c],[intent('1','member-a')],'member-a'),/изменился/);
+  assert.equal((await getDoc(ref)).data()?.completed,true);
+  console.log('PASS DEF-167 stale and simultaneous additions, metadata and completion protection');
+});
+test('DEF-167: missing target aborts entire shopping addition',async()=>{
+  const family=createFamily();
+  const stale:ShoppingItem={id:'missing',title:'Хлеб',amount:'1',unit:'шт',memberId:'member-a',category:'bakery',priority:'medium',completed:false};
+  const {id,...incoming}=stale;
+  await assert.rejects(saveShoppingMerge(family,[stale],[incoming,{...incoming,title:'Чай'}],'member-a'),/изменился/);
+  assert.equal((await getDocs(collection(db,'families',family,'shopping'))).size,0);
 });

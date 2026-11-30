@@ -22,7 +22,7 @@ import {
   parseQuickShoppingInput, 
   createShoppingItemsFromQuickText 
 } from '../utils/quickShoppingParser';
-import { recordCommittedShoppingEvents, mergeOrRestoreShoppingItems, applyCommittedShoppingChanges } from '../utils/shoppingManager';
+import { recordCommittedShoppingEvents, applyCommittedShoppingChanges } from '../utils/shoppingManager';
 import { recordPurchaseEvent } from '../utils/frequentPurchases';
 import { toast } from 'sonner';
 import { resolveShoppingMemberId } from '../utils/shoppingMember';
@@ -222,11 +222,12 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
       setIsAddModalOpen(false);
     } else {
       // Check if item is in completed or active list without creating duplicate
+            if (!familyId) throw new Error('Family is not ready');
       const {
         purchaseEvents,
         itemsToUpdateInDb,
         itemsToAddInDb
-      } = mergeOrRestoreShoppingItems(items, [{
+      } = await saveShoppingMerge(familyId, items, [{
         title,
         amount: parsedQuantity,
         unit: newItemUnit,
@@ -234,12 +235,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
         category: selectedAisle,
         memberId: validMemberId
       }], validMemberId);
-
-      if (!familyId) throw new Error('Family is not ready');
-      {
-        await saveShoppingMerge(familyId, itemsToUpdateInDb, itemsToAddInDb);
-        recordCommittedShoppingEvents(purchaseEvents);
-      }
+      recordCommittedShoppingEvents(purchaseEvents);
       setItems(prev => applyCommittedShoppingChanges(prev, itemsToUpdateInDb, itemsToAddInDb));
 
       if (closeAfterSave) {
@@ -347,17 +343,13 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
       const parsedItems = createShoppingItemsFromQuickText(raw, targetMemberId);
       if (parsedItems.length === 0) return;
 
-      const {
+            if (!familyId) throw new Error('Семейный аккаунт пока недоступен');
+    const {
         purchaseEvents,
         itemsToUpdateInDb,
         itemsToAddInDb
-      } = mergeOrRestoreShoppingItems(items, parsedItems, targetMemberId);
-
-      if (!familyId) throw new Error('Семейный аккаунт пока недоступен');
-    {
-        await saveShoppingMerge(familyId, itemsToUpdateInDb, itemsToAddInDb);
-        recordCommittedShoppingEvents(purchaseEvents);
-      }
+      } = await saveShoppingMerge(familyId, items, parsedItems, targetMemberId);
+    recordCommittedShoppingEvents(purchaseEvents);
       setItems(prev => applyCommittedShoppingChanges(prev, itemsToUpdateInDb, itemsToAddInDb));
       setQuickAddText('');
       setTimeout(() => {
@@ -433,17 +425,13 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
               priority: 'medium' as const
             }));
 
+                        if (!familyId) throw new Error('Family is not ready');
             const {
         purchaseEvents,
               itemsToUpdateInDb,
               itemsToAddInDb
-            } = mergeOrRestoreShoppingItems(items, incoming, targetMemberId);
-
-            if (!familyId) throw new Error('Family is not ready');
-            {
-              await saveShoppingMerge(familyId, itemsToUpdateInDb, itemsToAddInDb);
-              recordCommittedShoppingEvents(purchaseEvents);
-            }
+            } = await saveShoppingMerge(familyId, items, incoming, targetMemberId);
+            recordCommittedShoppingEvents(purchaseEvents);
             setItems(prev => applyCommittedShoppingChanges(prev, itemsToUpdateInDb, itemsToAddInDb));
           }
         } catch {

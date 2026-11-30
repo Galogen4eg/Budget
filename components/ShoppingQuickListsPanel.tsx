@@ -9,7 +9,7 @@ import { generateUniqueId, saveShoppingMerge } from '../utils/db';
 import PantryInventory from './PantryInventory';
 import { unseenPurchaseCompletions } from '../utils/familyWorkspace';
 import { resolveShoppingMemberId } from '../utils/shoppingMember';
-import { mergeOrRestoreShoppingItems, recordCommittedShoppingEvents } from '../utils/shoppingManager';
+import { recordCommittedShoppingEvents } from '../utils/shoppingManager';
 import { recentRepeatItems, frequentFamilyPurchases, type ListProduct, type SavedShoppingList, type PurchasedProduct } from '../utils/shoppingLists';
 import {
   subscribeShoppingListLibrary, saveFamilyShoppingTemplate,
@@ -118,8 +118,7 @@ export const ShoppingQuickListsPanel: React.FC<Props> = ({ items, members }) => 
     if (products.length === 0) throw new Error('Нет товаров для добавления');
     const memberId = resolveShoppingMemberId(members, user?.uid);
     const incoming = products.map(p => ({ ...p, memberId, completed: false }));
-    const changes = mergeOrRestoreShoppingItems(items, incoming, memberId);
-    await saveShoppingMerge(familyId, changes.itemsToUpdateInDb, changes.itemsToAddInDb);
+    const changes = await saveShoppingMerge(familyId, items, incoming, memberId);
     recordCommittedShoppingEvents(changes.purchaseEvents);
     // Firestore listener updates the actual shared list; do not replace another
     // family member's fresh list with our outdated local snapshot.

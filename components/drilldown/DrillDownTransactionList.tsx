@@ -1,10 +1,11 @@
 import { formatBudgetMoney, sumMoney, parseBudgetTransactionDate } from '../../utils/budgetFinancialMath';
 import { groupBudgetTransactions } from '../../utils/budgetUi';
 import React, { useMemo } from 'react';
-import { ArrowUpDown, Check } from 'lucide-react';
+import { ArrowUpDown } from 'lucide-react';
+import {TOOLBAR_ACTION,TOOLBAR_ACTION_IDLE} from '../filterUiTokens';
 import { Transaction, Category, FamilyMember, AppSettings } from '../../types';
-import BrandIcon from '../BrandIcon';
-import { getMerchantBrandKey } from '../../utils/categorizer';
+import DrillDownRow from './DrillDownRow';
+import DrillDownEmpty from './DrillDownEmpty';
 
 interface DrillDownTransactionListProps {
   transactions: Transaction[];
@@ -42,7 +43,7 @@ export const DrillDownTransactionList: React.FC<DrillDownTransactionListProps> =
   }),[transactions,sortOrder]);
 
   return (
-    <section className="lg:col-span-7 p-5 sm:p-6 flex flex-col justify-between bg-white dark:bg-[#1C1C1E] h-full min-h-0 overflow-hidden">
+    <section className="lg:col-span-7 p-4 sm:p-5 flex flex-col justify-between bg-[var(--terra-surface)] h-full min-h-0 min-w-0 overflow-hidden">
       <div className="space-y-3 flex flex-col h-full min-h-0">
         
         {/* Right Header: Transactions Feed Meta & Sort Action */}
@@ -61,7 +62,7 @@ export const DrillDownTransactionList: React.FC<DrillDownTransactionListProps> =
             <button 
               type="button"
               onClick={onToggleSortOrder}
-              className="min-h-[44px] font-semibold text-[var(--terra-ink)] hover:text-[var(--terra-primary-text)] motion-reduce:transition-none transition-colors flex items-center gap-1 cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
+              className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}
             >
               <span>{sortOrder === 'newest' ? 'Сначала новые' : 'Сначала старые'}</span>
               <ArrowUpDown className="w-3.5 h-3.5" />
@@ -70,11 +71,9 @@ export const DrillDownTransactionList: React.FC<DrillDownTransactionListProps> =
         </div>
 
         {/* Scrollable Timeline Stream Feed inside fixed height */}
-        <div className="flex-1 min-h-0 overflow-y-auto space-y-4 pr-1 py-3 no-scrollbar">
+        <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1 py-2 no-scrollbar">
           {groupedTransactionsByDate.length === 0 ? (
-            <div className="py-12 text-center text-stone-400">
-              <p className="text-xs font-semibold">Операций не найдено</p>
-            </div>
+            <DrillDownEmpty/>
           ) : (
             groupedTransactionsByDate.map(group => (
               <div key={group.dateKey} data-drilldown-day={group.dateKey} className="space-y-2">
@@ -88,59 +87,8 @@ export const DrillDownTransactionList: React.FC<DrillDownTransactionListProps> =
                   </span>
                 </div>
 
-                {/* Transaction Cards in Group */}
-                <div className="space-y-2">
-                  {group.txs.map(tx => {
-                    const member = members.find(m => m.id === tx.memberId);
-                    const memberName = member ? member.name : 'Семья';
-                    const txCat = categories.find(c => c.id === tx.category);
-                    const displayTitle = tx.note || tx.rawNote || txCat?.label || 'Операция';
-                    const brandKey = getMerchantBrandKey(displayTitle);
-
-                    return (
-                      <div 
-                        key={tx.id}
-                        onClick={() => onEditTransaction(tx)}
-                        className="p-3 rounded-2xl bg-[#F5F1EA]/60 dark:bg-[#242428] hover:bg-[#EAE6DE]/80 dark:hover:bg-[#2A2A2E] transition-all flex items-center justify-between group cursor-pointer border border-transparent hover:border-[#E4E0D8] dark:hover:border-white/10 shadow-2xs"
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="shrink-0">
-                            <BrandIcon 
-                              name={displayTitle}
-                              brandKey={brandKey}
-                              category={txCat}
-                              size="md"
-                              className="rounded-xl shadow-2xs"
-                            />
-                          </div>
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <span className="font-headline font-semibold text-sm text-[#2E3230] dark:text-white truncate">
-                                {displayTitle}
-                              </span>
-                              <span 
-                                className="text-[10px] px-1.5 py-0.5 rounded-md bg-white dark:bg-stone-800 font-bold shrink-0"
-                                style={{ color: member?.color || undefined }}
-                              >
-                                {memberName}
-                              </span>
-                            </div>
-                            <span className="block text-xs text-[#68726B] dark:text-stone-400 truncate mt-0.5">
-                              {tx.rawNote || txCat?.label || 'Перевод / Расход'}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="text-right shrink-0 pl-3">
-                          <span className={`font-headline font-bold text-sm ${
-                            tx.type === 'income' ? 'text-[#4A7C59] dark:text-green-400' : 'text-[#2E3230] dark:text-white'
-                          }`}>
-                            {tx.type === 'income' ? '+' : '-'}{settings.privacyMode ? '•••' : `${formatBudgetMoney(tx.amount)} ₽`}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
+                <div className="divide-y divide-[var(--terra-border)]">
+                  {group.txs.map(tx=><DrillDownRow key={tx.id} tx={tx} category={categories.find(c=>c.id===tx.category)} member={members.find(m=>m.id===tx.memberId)} privacy={settings.privacyMode===true} onEdit={onEditTransaction}/>)}
                 </div>
               </div>
             ))
@@ -150,10 +98,6 @@ export const DrillDownTransactionList: React.FC<DrillDownTransactionListProps> =
         {/* Right Column Footer */}
         <div className="pt-3 border-t border-[#E4E0D8] dark:border-white/10 flex items-center justify-between text-xs text-[#68726B] dark:text-stone-400 shrink-0">
           <span>Отображено {transactions.length} из {allTransactionsCount}</span>
-          <span className="flex items-center gap-1">
-            <Check className="w-3.5 h-3.5 text-[#4A7C59]" />
-            <span>Нажмите на строку для редактирования</span>
-          </span>
         </div>
 
       </div>

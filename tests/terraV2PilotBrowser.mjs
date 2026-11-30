@@ -644,6 +644,68 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     await registryDays.first().waitFor({state:'visible'});
     const readRegistryDays=()=>registryDays.evaluateAll(groups=>groups.map(group=>group.getAttribute('data-drilldown-day')));
     const newest=button(dialog,'Сначала новые');
+    const registryRows=dialog.locator('[data-drilldown-row]');
+    const checkRegistryRows=async(name)=>{
+     const rows=await registryRows.evaluateAll(items=>items.slice(0,20).map(el=>{
+      const row=el.getBoundingClientRect(),title=el.querySelector('[data-drilldown-title]'),amount=el.querySelector('[data-drilldown-amount]');
+      const a=amount.getBoundingClientRect(),t=title.getBoundingClientRect();
+      return {id:el.getAttribute('data-drilldown-row'),button:el.tagName==='BUTTON',width:row.width,height:row.height,
+       titleOverflow:title.scrollWidth>title.clientWidth+1,amountOverflow:amount.scrollWidth>amount.clientWidth+1,
+       overlap:t.right>a.left+1,right:a.right>row.right+1};
+     }));
+     assert.ok(rows.length>0,name+' populated rows');
+     for(const row of rows)assert.ok(row.button&&row.width>=44&&row.height>=44&&!row.titleOverflow&&!row.amountOverflow&&!row.overlap&&!row.right,name+' row geometry '+JSON.stringify(row));
+    };
+    const filters=dialog.getByTestId('drilldown-filters');
+    const registrySearch=filters.getByRole('textbox',{name:'Поиск по операциям'});
+    await targetSize(registrySearch,label+' registry search');
+    const typeControls=filters.getByRole('group',{name:'Тип операций в реестре'});
+    for(const filter of ['Расход','Доход']){
+     const control=button(typeControls,filter);await targetSize(control,label+' '+filter);await control.click();
+     assert.equal(await control.getAttribute('aria-pressed'),'true');
+     await registryRows.first().waitFor({state:'visible'});
+    }
+    await button(typeControls,/^Все \(/,false).click();
+    const registryTitle=await registryRows.first().locator('[data-drilldown-title]').innerText();
+    await registrySearch.fill('терра-нет-такой-операции');
+    const registryEmpty=dialog.getByTestId('drilldown-empty');
+    await registryEmpty.waitFor({state:'visible'});
+    assert.equal(await registryRows.count(),0,label+' unmatched registry search');
+    assert.match(await registryEmpty.innerText(),/Операции не найдены/);
+    await capture(page,'drilldown-registry-empty-'+label);
+    const clearRegistry=button(filters,'Очистить поиск операций');await targetSize(clearRegistry,label+' registry clear');await clearRegistry.click();
+    await registryRows.first().waitFor({state:'visible'});
+    await registrySearch.fill(registryTitle);
+    await registryRows.first().waitFor({state:'visible'});
+    await clearRegistry.click();
+    await registryRows.first().waitFor({state:'visible'});
+    await targetSize(newest,label+' registry sort');
+    await checkRegistryRows(label);
+    const registryEdit=registryRows.first();
+    assert.equal(await registryEdit.getAttribute('aria-label'),'Редактировать операцию: '+await registryEdit.locator('[data-drilldown-title]').innerText());
+    await registryEdit.focus();
+    await registryEdit.press('Enter');
+    const registryEditor=page.getByRole('dialog',{name:'Редактирование операции',exact:true});
+    await registryEditor.waitFor({state:'visible'});
+    await button(registryEditor,'Закрыть модальное окно').click();
+    await registryEditor.waitFor({state:'hidden'});
+    assert.equal(await registryEdit.evaluate(el=>document.activeElement===el),true,label+' registry editor focus return');
+    if(mobile){
+     const summary=dialog.getByTestId('drilldown-summary');
+     const analyticsEntry=button(dialog,'Аналитика и график трат');
+     await registrySearch.scrollIntoViewIfNeeded();
+     await targetSize(analyticsEntry,label+' analytics shortcut');
+     const summaryBounds=await summary.boundingBox(),entryBounds=await analyticsEntry.boundingBox();
+     assert.ok(summaryBounds&&summaryBounds.height<=280,label+' oversized mobile summary '+JSON.stringify(summaryBounds));
+     assert.ok(entryBounds&&entryBounds.y+entryBounds.height<=height,label+' analytics shortcut below first viewport '+JSON.stringify(entryBounds));
+     await capture(page,'drilldown-registry-start-'+label);
+     await page.setViewportSize({width:320,height:740});
+     await checkRegistryRows(theme+'-320');await noOverflow(dialog,theme+'-320 registry');
+     await targetSize(newest,theme+'-320 registry sort');
+     await newest.scrollIntoViewIfNeeded();
+     await capture(page,'drilldown-registry-320-'+theme);
+     await page.setViewportSize({width,height});
+    }
     await newest.scrollIntoViewIfNeeded();
     await capture(page,'drilldown-registry-newest-'+label);
     const descending=await readRegistryDays();
@@ -717,6 +779,9 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     }
     await button(overview,'Аналитика всех категорий').click();
     await dialog.waitFor({state:'visible'});
+    await dialog.locator('[data-drilldown-amount]').first().waitFor({state:'visible'});
+    const privateAmounts=await dialog.locator('[data-drilldown-amount]').allTextContents();
+    assert.ok(privateAmounts.length>0&&privateAmounts.every(value=>value==='•••'),label+' registry amount exposed in privacy mode');
     await button(dialog,mobile?'Аналитика и график трат':'Аналитика и графики трат').click();
     await dialog.getByText('График скрыт в режиме приватности',{exact:true}).waitFor({state:'visible'});
     assert.equal(await dialog.getByTestId('drilldown-chart').count(),0);

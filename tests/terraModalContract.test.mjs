@@ -89,3 +89,19 @@ test('savings goal editor has a reachable settings entry and a portal',()=>{
  assert.match(read('App.tsx'),/onEditGoal=\{goal=>/);
  assert.match(read('components/GoalModal.tsx'),/return createPortal\(/);
 });
+
+test('goal editor uses visible field labels, keyboard viewport, accessible choices and semantic actions',()=>{
+ const s=read('components/GoalModal.tsx');
+ assert.match(s,/useMobileViewport\(/);
+ assert.match(s,/aria-pressed=\{icon===i\}/);
+ assert.match(s,/aria-pressed=\{color===c\}/);
+ assert.match(s,/TOOLBAR_ACTION_PRIMARY/);
+ assert.match(s,/role="alert"/);
+ assert.doesNotMatch(s,/transition-all|active:scale/);
+});
+test('loyalty card no longer invents numbers or claims a working scanner and awaits copy',()=>{
+ const s=read('components/LoyaltyCardMobileModal.tsx');
+ assert.doesNotMatch(s,/778900012345|0000 0000 0000|Яркость: 100%|оптимизирован для бесконтактных/);
+ assert.match(s,/await navigator.clipboard.writeText/);
+ assert.match(s,/aria-pressed=\{isMaxBrightness\}/);
+});

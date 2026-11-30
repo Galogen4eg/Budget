@@ -991,10 +991,15 @@ await scenario('SVC-debt linked obligation create, edit, unlink and conflict rej
 await scenario('SET-goals create, edit without overwriting concurrent balance, delete',async()=>{
  phase='open savings goals';await nav(b,'overview','Обзор');await btn(b,'Настройки').click();
  const settings=b.locator('[data-terra-settings]');
- await btn(settings,/^Параметры бюджета/,false).click();
+ await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Параметры бюджета/,false).click();
  const section=settings.getByRole('region',{name:'Накопительные цели'});
  const add=btn(section,'Добавить цель');await add.click();
  const create=b.getByRole('dialog',{name:'Новая цель',exact:true});
+ const closeGoal=create.getByRole('button',{name:'Закрыть редактор цели'});
+ assert.equal(await closeGoal.evaluate(el=>document.activeElement===el),true,'goal editor initial focus');
+ await b.keyboard.press('Escape');await create.waitFor({state:'hidden'});
+ assert.equal(await add.evaluate(el=>document.activeElement===el),true,'goal opener focus not restored');await add.click();
+ for(const control of await create.locator('button,input').all())assert.ok(meetsTouchTarget(await control.boundingBox()),'goal control below 44px');
  await create.getByRole('textbox',{name:'Название цели'}).fill('QA цель');
  await create.getByLabel('Целевая сумма').fill('1000.25');
  await create.getByLabel('Накоплено').fill('100.50');

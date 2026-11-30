@@ -131,7 +131,7 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
         exit={{opacity:0}}
         transition={terraTransition(reduced)}
         onClick={requestClose}
-        className="absolute inset-0 bg-[#1C1C1E]/30 backdrop-blur-md" 
+        className="absolute inset-0 bg-black/40" 
       />
       
       <motion.div
@@ -143,41 +143,41 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
         role="dialog"
         aria-modal="true"
         aria-labelledby="duplicate-review-heading"
-        className="relative bg-[#FAF6F0] dark:bg-[#121214] w-full max-w-xl md:rounded-[24px] rounded-t-[24px] shadow-2xl overflow-hidden flex flex-col h-[100dvh] md:h-auto max-h-[100dvh] md:max-h-[90vh] pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
+        className="relative bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-xl md:rounded-[24px] rounded-t-[24px] shadow-2xl overflow-hidden flex flex-col h-[100dvh] md:h-auto max-h-[100dvh] md:max-h-[90dvh] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
       >
-        <div className="bg-white dark:bg-[#1C1C1E] px-4 sm:px-6 py-4 flex justify-between items-center gap-3 border-b border-gray-100 dark:border-white/5">
+        <div className="bg-[var(--terra-surface)] px-4 sm:px-6 py-4 flex justify-between items-center gap-3 border-b border-[var(--terra-border)]">
           <div className="flex items-center gap-3 min-w-0">
-              <div className="p-2 shrink-0 bg-orange-50 dark:bg-orange-900/30 rounded-full text-orange-500">
+              <div className="p-2 shrink-0 bg-orange-50 dark:bg-orange-900/30 rounded-full text-[var(--terra-offline-text)]">
                   <Copy size={20} />
               </div>
               <div className="min-w-0">
-                  <h3 id="duplicate-review-heading" className="text-xl font-bold font-headline text-[#1C1C1E] dark:text-white">Проверка возможных дублей</h3>
-                  <p className="text-xs font-medium text-gray-500 dark:text-gray-400">
+                  <h3 id="duplicate-review-heading" className="text-xl font-bold font-headline text-[var(--terra-ink)]">Проверка возможных дублей</h3>
+                  <p className="text-xs font-medium text-[var(--terra-muted)]">
                       Найдено групп: {duplicateGroups.length}
                   </p>
               </div>
           </div>
-          <button type="button" aria-label="Закрыть проверку дублей" disabled={deleting || isIgnoring} onClick={requestClose} className="w-11 h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4A7C59] bg-gray-100 dark:bg-[#2C2C2E] rounded-full flex items-center justify-center text-gray-500 dark:text-white hover:bg-gray-200 transition-colors"><X size={20}/></button>
+          <button type="button" aria-label="Закрыть проверку дублей" disabled={deleting || isIgnoring} onClick={requestClose} className="w-11 h-11 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] bg-gray-100 dark:bg-[#2C2C2E] rounded-full flex items-center justify-center text-gray-500 dark:text-white hover:bg-gray-200 transition-colors"><X size={20}/></button>
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-4 overscroll-contain">
             {duplicateGroups.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-48 text-gray-400">
+                <div className="flex flex-col items-center justify-center py-6 text-[var(--terra-muted)]">
                     <CheckCircle2 size={48} className="mb-4 text-green-500 opacity-50" />
                     <p className="font-semibold text-sm">Похожих операций не найдено</p>
                 </div>
             ) : (
                 duplicateGroups.map((group, idx) => (
-                    <div key={group.key} className="bg-white dark:bg-[#1C1C1E] rounded-2xl shadow-sm border border-gray-100 dark:border-white/5 overflow-hidden">
-                        <div className="bg-gray-50 dark:bg-[#2C2C2E] p-3 sm:p-4 flex flex-wrap justify-between items-center gap-2 border-b border-gray-100 dark:border-white/5">
+                    <div key={group.key} className="bg-[var(--terra-surface)] rounded-2xl shadow-sm border border-[var(--terra-border)] overflow-hidden">
+                        <div className="bg-[var(--terra-soft)] p-3 sm:p-4 flex flex-wrap justify-between items-center gap-2 border-b border-[var(--terra-border)]">
                             <div className="flex items-center gap-2">
-                                <span className="text-[10px] font-black text-gray-400 uppercase bg-white dark:bg-black/20 px-2 py-1 rounded-lg">Группа {idx + 1}</span>
-                                <span className="text-sm font-black text-[#1C1C1E] dark:text-white">{group.items[0].amount.toLocaleString('ru-RU')} ₽</span>
+                                <span className="text-[10px] font-black text-[var(--terra-muted)] uppercase bg-white dark:bg-black/20 px-2 py-1 rounded-lg">Группа {idx + 1}</span>
+                                <span className="text-sm font-black text-[var(--terra-ink)]">{group.items[0].amount.toLocaleString('ru-RU')} ₽</span>
                             </div>
                             <button type="button"
                                 disabled={isIgnoring || !onIgnore}
                                 onClick={() => void handleIgnoreGroup(group.items)}
-                                className="min-h-[44px] text-xs font-semibold text-[#2D5A43] dark:text-emerald-300 flex items-center gap-1 bg-[#EAF2EC] dark:bg-emerald-950/30 px-3 py-2 rounded-xl disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4A7C59]"
+                                className="min-h-[44px] text-xs font-semibold text-[var(--terra-primary-text)] flex items-center gap-1 bg-[var(--terra-primary-soft)] px-3 py-2 rounded-xl disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
                             >
                                 <ShieldCheck size={12} /> Не дубль
                             </button>
@@ -185,10 +185,10 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
                         
                         <div className="p-2 space-y-2">
                             {/* First comparison item is retained, but is not a verified original */}
-                            <div className="relative p-3 rounded-2xl border-2 border-green-500/20 bg-green-50/10">
-                                <div className="text-xs font-medium text-[#2D5A43] dark:text-emerald-300 mb-1">Запись для сравнения · останется без изменений</div>
-                                <div className="text-sm font-semibold text-[#1C1C1E] dark:text-white mb-1 break-words">{group.items[0].note || 'Без описания'}</div>
-                                <div className="flex flex-wrap gap-2 text-xs text-gray-500 dark:text-gray-400 tabular-nums">
+                            <div className="relative p-3 rounded-2xl border-2 border-[var(--terra-border)] bg-[var(--terra-soft)]">
+                                <div className="text-xs font-medium text-[var(--terra-primary-text)] mb-1">Запись для сравнения · останется без изменений</div>
+                                <div className="text-sm font-semibold text-[var(--terra-ink)] mb-1 break-words">{group.items[0].note || 'Без описания'}</div>
+                                <div className="flex flex-wrap gap-2 text-xs text-[var(--terra-muted)] tabular-nums">
                                     <span>{new Date(group.items[0].date).toLocaleTimeString()}</span>
                                     <span>{new Date(group.items[0].date).toLocaleDateString()}</span>
                                 </div>
@@ -196,7 +196,7 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
 
                             <div className="flex justify-center -my-3 relative z-10">
                                 <div className="bg-gray-100 dark:bg-[#3A3A3C] rounded-full p-1 border-4 border-white dark:border-[#1C1C1E]">
-                                    <ArrowRight size={14} className="text-gray-400 rotate-90" />
+                                    <ArrowRight size={14} className="text-[var(--terra-muted)] rotate-90" />
                                 </div>
                             </div>
 
@@ -210,22 +210,22 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
                                         aria-pressed={isSelected}
                                         aria-label={`Выбрать для удаления: ${item.note || 'Без описания'}, ${item.amount.toLocaleString('ru-RU')} ₽`}
                                         disabled={deleting || isIgnoring}
-                                        className={`relative w-full min-h-[56px] text-left p-3 rounded-xl border-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4A7C59] transition-colors ${isSelected ? 'border-red-500 bg-red-50/10' : 'border-gray-100 dark:border-white/10 bg-white dark:bg-[#1C1C1E]'}`}
+                                        className={`relative w-full min-h-[56px] text-left p-3 rounded-xl border-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors ${isSelected ? 'border-[var(--terra-danger-text)] bg-[var(--terra-danger-soft)]' : 'border-[var(--terra-border)] bg-[var(--terra-surface)]'}`}
                                     >
                                         <div className="flex justify-between items-start mb-1">
-                                            <div className="text-sm font-semibold text-[#1C1C1E] dark:text-white break-words pr-2 min-w-0">{item.note || 'Без описания'}</div>
-                                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'border-red-500 bg-red-500 text-white' : 'border-gray-300 dark:border-gray-600'}`}>
+                                            <div className="text-sm font-semibold text-[var(--terra-ink)] break-words pr-2 min-w-0">{item.note || 'Без описания'}</div>
+                                            <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 ${isSelected ? 'border-[var(--terra-danger-solid)] bg-[var(--terra-danger-solid)] text-[var(--terra-on-danger)]' : 'border-gray-300 dark:border-gray-600'}`}>
                                                 {isSelected && <Trash2 size={10} />}
                                             </div>
                                         </div>
-                                        <div className="flex flex-wrap gap-2 text-xs text-gray-500 dark:text-gray-400 tabular-nums">
-                                            <span className={item.date !== group.items[0].date ? 'text-orange-500 font-bold' : ''}>
+                                        <div className="flex flex-wrap gap-2 text-xs text-[var(--terra-muted)] tabular-nums">
+                                            <span className={item.date !== group.items[0].date ? 'text-[var(--terra-offline-text)] font-bold' : ''}>
                                                 {new Date(item.date).toLocaleTimeString()}
                                             </span>
                                             <span>{new Date(item.date).toLocaleDateString()}</span>
                                         </div>
                                         {item.category !== group.items[0].category && (
-                                            <div className="mt-1 text-[9px] text-gray-400 flex items-center gap-1">
+                                            <div className="mt-1 text-[9px] text-[var(--terra-muted)] flex items-center gap-1">
                                                 <AlertCircle size={10} /> Категория отличается
                                             </div>
                                         )}
@@ -239,8 +239,8 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
         </div>
         
         {duplicateGroups.length > 0 && (
-            <div className="p-3 sm:p-5 bg-white dark:bg-[#1C1C1E] border-t border-gray-100 dark:border-white/5">
-                <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300 mb-3" role="status">
+            <div className="p-3 sm:p-5 bg-[var(--terra-surface)] border-t border-[var(--terra-border)]">
+                <p className="text-sm leading-relaxed text-[var(--terra-muted)] mb-3" role="status">
                     {isConfirmingDelete
                       ? `Будут окончательно удалены ${selectedToDelete.size} выбранных записей из общего бюджета. Это действие нельзя отменить.`
                       : 'Это только возможные дубли. Ничего не выбрано заранее: отметьте операции после сверки.'}
@@ -249,20 +249,20 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
                   <button type="button"
                     disabled={deleting || isIgnoring}
                     onClick={() => { setSelectedToDelete(new Set()); setIsConfirmingDelete(false); }}
-                    className="mb-2 min-h-[44px] w-full rounded-xl border border-surface-border text-sm font-semibold text-graphite dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                    className="mb-2 min-h-[44px] w-full rounded-xl border border-surface-border text-sm font-semibold text-[var(--terra-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                     Снять выбор ({selectedToDelete.size})
                   </button>
                 )}
                 {isConfirmingDelete && (
                   <button type="button" onClick={() => setIsConfirmingDelete(false)}
-                    className="mb-2 min-h-[44px] w-full rounded-xl border border-stone-300 dark:border-white/20 font-semibold text-sm text-stone-700 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4A7C59]">
+                    className="mb-2 min-h-[44px] w-full rounded-xl border border-stone-300 dark:border-white/20 font-semibold text-sm text-stone-700 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
                     Отмена удаления
                   </button>
                 )}
                 <button type="button"
                     onClick={() => void handleExecute()} 
                     disabled={selectedToDelete.size === 0 || deleting || isIgnoring}
-                    className="w-full min-h-[48px] py-3 bg-red-600 hover:bg-red-700 text-white font-semibold text-sm rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 disabled:opacity-50 flex items-center justify-center gap-2"
+                    className="w-full min-h-[48px] py-3 bg-[var(--terra-danger-solid)] hover:bg-[var(--terra-danger-hover)] text-[var(--terra-on-danger)] font-semibold text-sm rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] disabled:opacity-50 flex items-center justify-center gap-2"
                 >
                     <Trash2 size={16} />
                     {deleting ? 'Удаление…' : isConfirmingDelete ? `Подтвердить удаление (${selectedToDelete.size})` : `Удалить выбранные (${selectedToDelete.size})`}

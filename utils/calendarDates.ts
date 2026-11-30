@@ -91,3 +91,16 @@ export function formatCalendarMonthTitle(date:Date):string {
  const month=date.toLocaleString('ru-RU',{month:'long'});
  return month.charAt(0).toUpperCase()+month.slice(1)+' '+date.getFullYear();
 }
+
+/** The next events across months, using the same local start-time semantics as the schedule. */
+export function upcomingCalendarEvents<T extends Pick<FamilyEvent,'date'|'time'>>(events:readonly T[],now:Date=new Date()):T[] {
+ const today=formatLocalCalendarDate(now);
+ const upcoming:{event:T;start:number}[]=[];
+ for(const event of events){
+  try{
+   const start=eventDateTime(event.date,event.time||'00:00').getTime();
+   if(event.time?start>=now.getTime():event.date>=today)upcoming.push({event,start});
+  }catch{continue;}
+ }
+ return upcoming.sort((a,b)=>a.start-b.start).map(item=>item.event);
+}

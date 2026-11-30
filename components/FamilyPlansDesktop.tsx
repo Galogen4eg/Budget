@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { FamilyEvent, AppSettings, FamilyMember, ChecklistItem } from '../types';
 import { findEventConflicts } from '../utils/eventConflicts';
-import { parseLocalCalendarDate, calendarEndTime, filterEventsForCalendarMonth, matchesCalendarMember, calendarViewPeriod, formatCalendarWeekRange, formatCalendarMonthTitle } from '../utils/calendarDates';
+import { parseLocalCalendarDate, calendarEndTime, filterEventsForCalendarMonth, matchesCalendarMember, calendarViewPeriod, formatCalendarWeekRange, formatCalendarMonthTitle, upcomingCalendarEvents } from '../utils/calendarDates';
 import { shiftCalendarMonth, selectedDayInMonth } from '../utils/calendarMonthNavigation';
 import { ConflictResolverModal } from './ConflictResolverModal';
 import { FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, SURFACE_CARD } from './filterUiTokens';
@@ -148,16 +148,8 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
   const scheduleUpcomingEvents = filterEventsForCalendarMonth(currentMonthEvents,currentDate,'upcoming');
   const schedulePastEvents = filterEventsForCalendarMonth(currentMonthEvents,currentDate,'past');
 
-  // Предстоящие события на ближайшую неделю
-  const upcomingEvents = useMemo(() => {
-    const now = new Date();
-    const todayStr = getLocalDateString(now);
-
-    return events
-      .filter(e => e.date >= todayStr && matchesMember(e))
-      .sort((a, b) => `${a.date}T${a.time || '00:00'}`.localeCompare(`${b.date}T${b.time || '00:00'}`))
-      .slice(0, 6);
-  }, [events, filterMemberId, memberIds]);
+  // Show the next six actual upcoming events from the loaded calendar window.
+  const upcomingEvents = upcomingCalendarEvents(events.filter(matchesMember)).slice(0,6);
 
   const getEventCategoryMeta = (title: string, member?: FamilyMember) => {
     const lower = title.toLowerCase();
@@ -901,7 +893,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
           </button>
         </div>
 
-        {/* Секция: ПРЕДСТОЯЩИЕ НА НЕДЕЛЕ (только не в режиме месяца) */}
+        {/* Ближайшие события (только не в режиме месяца) */}
         {viewMode !== 'month' && (
           <div className="space-y-3 pt-2">
             <div className="flex items-center justify-between">
@@ -909,11 +901,12 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                 Ближайшие события
               </span>
               <span className="text-xs font-bold text-stone-500">
-                Все ({upcomingEvents.length})
+                Показано: {upcomingEvents.length}
               </span>
             </div>
 
             <div className="space-y-2">
+              {upcomingEvents.length===0&&<p className="text-sm text-[var(--terra-muted)]">Нет ближайших событий</p>}
               {upcomingEvents.map(evt => {
                 const dateObj = parseLocalCalendarDate(evt.date);
                 const dayStr = dateObj.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -921,32 +914,34 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                 const meta = getEventCategoryMeta(evt.title, assignedMember);
 
                 return (
-                  <div 
+                  <button
+                    type="button"
+                    aria-label={`Открыть ближайшее событие: ${evt.title}`}
                     key={evt.id}
                     onClick={() => {
                       setSelectedDate(dateObj);
                       onOpenEvent(evt);
                     }}
-                    className="p-3.5 rounded-2xl bg-white dark:bg-[var(--terra-surface)] hover:border-stone-400 dark:hover:border-white/20 border border-[var(--terra-border)] dark:border-white/10 transition flex items-center justify-between cursor-pointer shadow-xs"
+                    className="w-full min-h-[44px] min-w-0 p-3.5 rounded-2xl text-left bg-[var(--terra-surface)] hover:border-stone-400 dark:hover:border-white/20 border border-[var(--terra-border)] transition flex items-center justify-between gap-2 cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
                   >
-                    <div className="flex items-center gap-3">
-                      <div className={`w-8 h-8 rounded-xl ${meta.bg} ${meta.text} flex items-center justify-center shrink-0`}>
+                    <span className="flex flex-1 min-w-0 items-center gap-3">
+                      <span aria-hidden="true" className={`w-8 h-8 rounded-xl ${meta.bg} ${meta.text} flex items-center justify-center shrink-0`}>
                         {meta.icon}
-                      </div>
-                      <div>
-                        <h4 className="text-xs font-bold text-stone-900 dark:text-white truncate max-w-[160px]">
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-xs font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere]">
                           {evt.title}
-                        </h4>
-                        <span className="text-xs text-stone-400 font-medium">
-                          {dayStr} • {assignedMember?.name || 'Семья'} ({meta.categoryName})
                         </span>
-                      </div>
-                    </div>
+                        <span className="block text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">
+                          {dayStr} · {assignedMember?.name || 'Семья'} ({meta.categoryName})
+                        </span>
+                      </span>
+                    </span>
 
                     <span className="text-xs font-bold text-stone-600 dark:text-stone-300 shrink-0">
                       {evt.time || 'Весь день'}
                     </span>
-                  </div>
+                  </button>
                 );
               })}
             </div>

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {filterEventsForCalendarMonth,matchesCalendarMember,calendarViewPeriod,formatCalendarWeekRange} from '../utils/calendarDates.ts';
+import {filterEventsForCalendarMonth,matchesCalendarMember,calendarViewPeriod,formatCalendarWeekRange,upcomingCalendarEvents} from '../utils/calendarDates.ts';
 import {selectedDayInMonth} from '../utils/calendarMonthNavigation.ts';
 test('selected day follows target month and clamps across February and year boundaries',()=>{
  assert.deepEqual(selectedDayInMonth(new Date(2027,0,31),new Date(2027,1,1)),new Date(2027,1,28));
@@ -51,4 +51,17 @@ test('week labels use correct Russian month case and preserve both years across 
  assert.equal(formatCalendarWeekRange(new Date(2026,10,23),new Date(2026,10,29)),'23 — 29 ноября');
  assert.equal(formatCalendarWeekRange(new Date(2026,10,23),new Date(2026,10,29),true),'23 — 29 ноября 2026');
  assert.equal(formatCalendarWeekRange(new Date(2026,11,28),new Date(2027,0,3)),'28 декабря 2026 — 3 января 2027');
+});
+
+test('nearest events omit already started timed items, retain untimed today and cross year boundaries',()=>{
+ const events=[{id:'jan',date:'2027-01-01',time:'09:00'},{id:'early',date:'2026-12-31',time:'09:00'},{id:'late',date:'2026-12-31',time:'20:00'},{id:'all-day',date:'2026-12-31',time:''},{id:'now',date:'2026-12-31',time:'12:00'},{id:'old',date:'2026-12-30',time:''},{id:'invalid',date:'2026-12-31',time:'25:00'}];
+ const now=new Date(2026,11,31,12);
+ assert.deepEqual(upcomingCalendarEvents(events,now).map(e=>e.id),['all-day','now','late','jan']);
+ assert.deepEqual(upcomingCalendarEvents(events,new Date(2027,0,1)).map(e=>e.id),['jan']);
+ assert.equal(events[0].id,'jan','input remains unmodified');
+});
+test('desktop nearest-event cards are accessible buttons using shared upcoming selector',()=>{
+ const source=readFileSync(new URL('../components/FamilyPlansDesktop.tsx',import.meta.url),'utf8');
+ assert.match(source,/upcomingCalendarEvents\(events.filter\(matchesMember\)\).slice\(0,6\)/);
+ assert.match(source,/<button\s+type="button"\s+aria-label=\{\x60Открыть ближайшее событие:/);
 });

@@ -66,3 +66,11 @@ test('all category lists use the shared precise percentage label',()=>{
  assert.match(s,/overviewCategoryShare\(item.amount,total\).label/);
  assert.doesNotMatch(s,/\{item.percent\}%/);
 });
+
+
+test('wallet surface redirects focus to its actual code button and duplicates preserve settings',()=>{
+ const wallet=read('components/Wallet.tsx');
+ assert.equal((wallet.match(/querySelector<HTMLButtonElement>\('\[data-wallet-code-trigger\]'\)\?\.focus/g)||[]).length,2);
+ assert.equal((wallet.match(/data-wallet-code-trigger\s+onClick/g)||[]).length,2);
+ assert.match(read('App.tsx'),/onOpenDuplicates=\{\(\) => setIsDuplicatesOpen\(true\)\}/);
+});

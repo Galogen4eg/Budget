@@ -797,6 +797,27 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
  await currentDoc(saved.ref,x=>x.exists&&x.data().name==='QA карта изменена','wallet rename');
  phase='mobile sees saved loyalty card';await nav(a,'services','Сервисы');await btn(panel(a,'services'),/^Карты лояльности/,false).click();
  await visible(panel(a,'services').getByText('QA карта изменена',{exact:true})).waitFor({state:'visible'});
+ for(const page of [a,b]){
+  const card=panel(page,'services').locator('[data-wallet-card]').filter({hasText:'QA карта изменена'});
+  for(const mode of ['Сетка','Список']){
+   phase='wallet '+page.viewportSize().width+' '+mode+' open, trap and restore focus';
+   await visible(panel(page,'services').getByTitle(mode,{exact:true})).click();
+   const trigger=card.locator('[data-wallet-code-trigger]');
+   // Opening via the card surface must restore focus to the actual keyboard-accessible control.
+   await card.getByText('QA карта изменена',{exact:true}).click();
+   const dialog=page.getByRole('dialog',{name:'Карта лояльности',exact:true});
+   const close=dialog.getByRole('button',{name:'Закрыть модальное окно',exact:true});
+   await dialog.waitFor({state:'visible'});
+   await close.evaluate(el=>{if(document.activeElement!==el)throw new Error('Initial wallet dialog focus missing');});
+   await page.keyboard.press('Shift+Tab');
+   assert.equal(await dialog.evaluate(el=>el.contains(document.activeElement)),true,'wallet focus escaped');
+   await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+   assert.equal(await trigger.evaluate(el=>document.activeElement===el),true,'wallet surface opener focus not restored');
+   await trigger.press('Enter');await dialog.waitFor({state:'visible'});
+   await close.click();await dialog.waitFor({state:'hidden'});
+   assert.equal(await trigger.evaluate(el=>document.activeElement===el),true,'wallet keyboard opener focus not restored');
+  }
+ }
  phase='delete card';await visible(b.getByTitle('Удалить карту',{exact:true})).click();
  await b.getByRole('heading',{name:'Удалить карту?'}).waitFor({state:'visible'});
  await btn(b,'Удалить').click();await currentDoc(saved.ref,x=>!x.exists,'wallet delete');
@@ -964,6 +985,25 @@ await scenario('SVC-debt linked obligation create, edit, unlink and conflict rej
  phase='delete unlinked debt';await btn(b,'Удалить карточку').click();
  await b.getByRole('heading',{name:'Удалить долг?'}).waitFor({state:'visible'});
  await btn(b,'Удалить').click();await currentDoc(saved.ref,x=>!x.exists,'linked debt delete after unlink');
+});
+await scenario('SET-duplicates nested review focus, cancel and return',async()=>{
+ for(const page of [a,b]){
+  phase='duplicate review '+page.viewportSize().width;
+  await nav(page,'overview','Обзор');
+  await btn(page,page.viewportSize().width<768?'Настройки и профиль':'Настройки').click();
+  const settings=page.locator('[data-terra-settings]');
+  await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^История операций/,false).click();
+  const trigger=btn(settings,'Найти дубли');
+  await trigger.click();
+  const dialog=page.getByRole('dialog',{name:'Проверка возможных дублей',exact:true});
+  await dialog.waitFor({state:'visible'});
+  assert.equal(await settings.count(),1,'Parent settings must stay mounted');
+  const close=dialog.getByRole('button',{name:'Закрыть проверку дублей'});
+  assert.equal(await close.evaluate(el=>document.activeElement===el),true,'duplicate review initial focus missing');
+  await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  assert.equal(await trigger.evaluate(el=>document.activeElement===el),true,'duplicate review opener focus not restored');
+  await btn(settings,'Закрыть настройки').click();await settings.waitFor({state:'hidden'});
+ }
 });
 await scenario('ACCOUNT actual login and password changes preserve family identity',async()=>{
  phase='capture unchanged records';

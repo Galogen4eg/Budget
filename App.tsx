@@ -1277,7 +1277,7 @@ export default function App() {
                     if (familyId) await updateItemsBatch(familyId, 'transactions', updatedTxs); 
                 }} 
                 onDeleteTransactionsByPeriod={handleDeleteTransactionsByPeriod} 
-                onOpenDuplicates={() => { setIsSettingsOpen(false); setIsDuplicatesOpen(true); }} 
+                onOpenDuplicates={() => setIsDuplicatesOpen(true)} 
             />}
             {isAIChatOpen && (
               <AIChatModal 

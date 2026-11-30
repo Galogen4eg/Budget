@@ -596,7 +596,11 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
             return (
               <div 
                 key={card.id}
-                onClick={() => setActiveBarcodeCard(card)}
+                data-wallet-card={card.id}
+                onClick={(event) => {
+                  event.currentTarget.querySelector<HTMLButtonElement>('[data-wallet-code-trigger]')?.focus({preventScroll:true});
+                  setActiveBarcodeCard(card);
+                }}
                 className={`group relative rounded-2xl sm:rounded-3xl p-4 sm:p-6 bg-gradient-to-br ${gradient} text-white shadow-xs transition-colors duration-150 flex flex-col justify-between min-h-[175px] sm:min-h-[240px] overflow-hidden cursor-pointer motion-safe:active:scale-[0.985]`}
               >
                 {/* Ambient watermark curves */}
@@ -664,8 +668,10 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                 <div className="pt-2.5 sm:pt-3.5 flex items-center justify-between bg-black/20 -mx-4 -mb-4 px-4 py-2.5 sm:-mx-6 sm:-mb-6 sm:px-6 sm:py-3 backdrop-blur-sm">
                   <button 
                     type="button"
+                    data-wallet-code-trigger
                     onClick={(e) => {
                       e.stopPropagation();
+                      e.currentTarget.focus({preventScroll:true});
                       setActiveBarcodeCard(card);
                     }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-white text-stone-900 font-display font-bold text-xs hover:bg-white/90 transition-all shadow-xs cursor-pointer active:scale-95"
@@ -711,7 +717,11 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
             return (
               <div 
                 key={card.id}
-                onClick={() => setActiveBarcodeCard(card)}
+                data-wallet-card={card.id}
+                onClick={(event) => {
+                  event.currentTarget.querySelector<HTMLButtonElement>('[data-wallet-code-trigger]')?.focus({preventScroll:true});
+                  setActiveBarcodeCard(card);
+                }}
                 className="bg-white dark:bg-[var(--terra-surface)] p-3 sm:p-4 rounded-2xl border border-stone-200/90 dark:border-white/10 shadow-xs flex items-center justify-between gap-3 hover:border-[#4a7c59]/40 active:scale-[0.99] transition cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -743,8 +753,10 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                   )}
                   <button 
                     type="button"
+                    data-wallet-code-trigger
                     onClick={(e) => {
                       e.stopPropagation();
+                      e.currentTarget.focus({preventScroll:true});
                       setActiveBarcodeCard(card);
                     }}
                     className="px-3 py-1.5 rounded-xl bg-[var(--terra-primary-soft)] dark:bg-[var(--terra-primary-soft)] hover:bg-[#4a7c59] hover:text-white text-[#4a7c59] dark:text-emerald-400 font-bold text-xs transition cursor-pointer flex items-center gap-1.5 shadow-2xs"

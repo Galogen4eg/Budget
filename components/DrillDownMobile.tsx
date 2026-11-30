@@ -262,9 +262,9 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
             
             {payeePicker}
             {/* Key KPI Metrics Grid */}
-            <div className="grid grid-cols-2 gap-3">
-              {/* Card 1: Расходы (Span 2) */}
-              <div className={DASHBOARD_CARD+" col-span-2 flex flex-col justify-between"}>
+            <div data-testid="analytics-kpi-grid" className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
+              {/* Expenses always occupy the full grid width. */}
+              <div className={DASHBOARD_CARD+" col-span-full flex flex-col justify-between"}>
                 <div className="flex items-center justify-between mb-1">
                   <span className="text-sm font-medium text-[var(--terra-muted)]">
                     Расходы
@@ -308,7 +308,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
                   <span className="text-xs font-medium">Среднее в день</span>
                 </div>
                 <div>
-                  <div className="text-xl font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">
+                  <div data-testid="analytics-daily-amount" className="text-xl font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">
                     {formatAmount(avgDaily)} <span className="text-xs font-normal text-[#4A4E4A]">₽</span>
                   </div>
 
@@ -322,7 +322,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
                   <span className="text-xs font-medium">Доходы</span>
                 </div>
                 <div>
-                  <div className="text-xl font-semibold tabular-nums text-[var(--terra-primary-text)] [overflow-wrap:anywhere]">
+                  <div data-testid="analytics-income-amount" className="text-xl font-semibold tabular-nums text-[var(--terra-primary-text)] [overflow-wrap:anywhere]">
                     +{formatAmount(totalIncome)} <span className="text-xs font-normal">₽</span>
                   </div>
                   <p className="text-[11px] text-[#4A4E4A] dark:text-stone-400 font-medium mt-0.5">

@@ -903,6 +903,16 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
         });
         assert.ok(tickGeometry,label+' weekly tick labels clipped or overlapping '+width);
         await capture(page,'analytics-weekly-fit-'+label+(width===320?'-320':''));
+        const kpis=dialog.getByTestId('analytics-kpi-grid');
+        await kpis.scrollIntoViewIfNeeded();
+        const layout=await kpis.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
+        assert.equal(layout,width===320?1:2,label+' analytics KPI columns '+width);
+        for(const id of ['analytics-daily-amount','analytics-income-amount']){
+          const amount=dialog.getByTestId(id);
+          const geometry=await amount.evaluate(el=>({height:el.getBoundingClientRect().height,lineHeight:parseFloat(getComputedStyle(el).lineHeight),client:el.clientWidth,scroll:el.scrollWidth,text:el.innerText}));
+          assert.ok(geometry.height<=geometry.lineHeight+1&&geometry.scroll<=geometry.client+1,label+' KPI amount wrapped or clipped '+width+' '+JSON.stringify(geometry));
+        }
+        await capture(page,'analytics-kpis-'+label+'-'+width);
       }
       await page.setViewportSize({width:390,height:844});
       console.log('PASS BUD-22 mobile daily readable bars and reachable month at 390/320 '+label);

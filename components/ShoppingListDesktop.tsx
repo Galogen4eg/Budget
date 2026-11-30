@@ -44,7 +44,7 @@ import { detectProductCategory } from '../utils/categorizer';
 import { searchOnlineDatabase, searchProductsByName } from '../utils/barcodeLookup';
 import { parseVoiceShoppingText, ParsedVoiceItem } from '../utils/voiceShoppingParser';
 import { parseQuickShoppingInput, createShoppingItemsFromQuickText, parseSingleQuickShoppingText } from '../utils/quickShoppingParser';
-import { recordCommittedShoppingEvents, mergeOrRestoreShoppingItems, applyCommittedShoppingChanges, sameShoppingProduct } from '../utils/shoppingManager';
+import { recordCommittedShoppingEvents, applyCommittedShoppingChanges, sameShoppingProduct } from '../utils/shoppingManager';
 import { recordPurchaseEvent } from '../utils/frequentPurchases';
 import {filterShoppingItems} from '../utils/shoppingLists';
 import { toast } from 'sonner';
@@ -466,18 +466,14 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
       const parsedItems = createShoppingItemsFromQuickText(raw, targetMemberId);
       if (parsedItems.length === 0) return;
 
-      const {
+            if (!familyId) throw new Error('Семейный аккаунт пока недоступен');
+    const {
         purchaseEvents,
         itemsToUpdateInDb,
         itemsToAddInDb,
         summaryMessage
-      } = mergeOrRestoreShoppingItems(items, parsedItems, targetMemberId);
-
-      if (!familyId) throw new Error('Семейный аккаунт пока недоступен');
-    {
-        await saveShoppingMerge(familyId, itemsToUpdateInDb, itemsToAddInDb);
-        recordCommittedShoppingEvents(purchaseEvents);
-      }
+      } = await saveShoppingMerge(familyId, items, parsedItems, targetMemberId);
+    recordCommittedShoppingEvents(purchaseEvents);
       setItems(prev => applyCommittedShoppingChanges(prev, itemsToUpdateInDb, itemsToAddInDb));
       toast.success(summaryMessage);
       setQuickInputText('');
@@ -523,12 +519,8 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
       toast.success('Товар обновлен');
     } else {
       // Check if this item is in completed or active list without creating duplicate
-      const {
-        purchaseEvents,
-        itemsToUpdateInDb,
-        itemsToAddInDb,
-        summaryMessage
-      } = mergeOrRestoreShoppingItems(items, [{
+            if (!familyId) { toast.error('Семейный аккаунт пока недоступен'); return; }
+      const committed = await saveShoppingMerge(familyId, items, [{
         title: cleanName,
         amount: parsedQuantity,
         unit: itemUnit,
@@ -536,13 +528,15 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
         memberId: targetMemberId,
         priority: isUrgent ? 'high' : 'medium',
         estimatedPrice: itemEstimatedPrice
-      }], targetMemberId);
-
-      if (!familyId) { toast.error('Семейный аккаунт пока недоступен'); return; }
-      try {
-        await saveShoppingMerge(familyId, itemsToUpdateInDb, itemsToAddInDb);
-        recordCommittedShoppingEvents(purchaseEvents);
-      } catch (error) { toast.error('Не удалось сохранить товар'); return; }
+      }], targetMemberId).catch(() => { toast.error('Не удалось сохранить товар'); return null; });
+      if (!committed) return;
+      const {
+        purchaseEvents,
+        itemsToUpdateInDb,
+        itemsToAddInDb,
+        summaryMessage
+      } = committed;
+      recordCommittedShoppingEvents(purchaseEvents);
       setItems(prev => applyCommittedShoppingChanges(prev, itemsToUpdateInDb, itemsToAddInDb));
       toast.success(summaryMessage);
     }
@@ -697,18 +691,14 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
         priority: 'medium' as const
       }));
 
+            if (!familyId) throw new Error('Family is not ready');
       const {
         purchaseEvents,
         itemsToUpdateInDb,
         itemsToAddInDb,
         summaryMessage
-      } = mergeOrRestoreShoppingItems(items, incoming, targetMemberId);
-
-      if (!familyId) throw new Error('Family is not ready');
-      {
-        await saveShoppingMerge(familyId, itemsToUpdateInDb, itemsToAddInDb);
-        recordCommittedShoppingEvents(purchaseEvents);
-      }
+      } = await saveShoppingMerge(familyId, items, incoming, targetMemberId);
+      recordCommittedShoppingEvents(purchaseEvents);
 
       setItems(prev => applyCommittedShoppingChanges(prev, itemsToUpdateInDb, itemsToAddInDb));
 

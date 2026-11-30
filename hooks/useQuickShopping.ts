@@ -1,7 +1,7 @@
 import { useState, useMemo, useCallback } from 'react';
 import { ShoppingItem } from '../types';
 import { parseQuickShoppingInput, createShoppingItemsFromQuickText } from '../utils/quickShoppingParser';
-import { mergeOrRestoreShoppingItems, recordCommittedShoppingEvents, applyCommittedShoppingChanges } from '../utils/shoppingManager';
+import { recordCommittedShoppingEvents, applyCommittedShoppingChanges } from '../utils/shoppingManager';
 import { recordPurchaseEvent } from '../utils/frequentPurchases';
 import { saveShoppingMerge, updateItem } from '../utils/db';
 import { toast } from 'sonner';
@@ -71,14 +71,12 @@ export function useQuickShopping({
       const parsedItems = createShoppingItemsFromQuickText(raw, targetMemberId);
       if (parsedItems.length === 0) return;
 
+            if (!familyId) throw new Error('Семейный аккаунт недоступен');
       const {
         itemsToUpdateInDb,
         itemsToAddInDb,
         purchaseEvents
-      } = mergeOrRestoreShoppingItems(shoppingItems, parsedItems, targetMemberId);
-
-      if (!familyId) throw new Error('Семейный аккаунт недоступен');
-      await saveShoppingMerge(familyId, itemsToUpdateInDb, itemsToAddInDb);
+      } = await saveShoppingMerge(familyId, shoppingItems, parsedItems, targetMemberId);
       recordCommittedShoppingEvents(purchaseEvents);
       setShoppingItems(prev => applyCommittedShoppingChanges(prev, itemsToUpdateInDb, itemsToAddInDb));
       setNewShoppingTitle('');

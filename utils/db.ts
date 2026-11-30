@@ -5,6 +5,7 @@ import {
 } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import { nextShoppingAmount } from './shoppingAmount';
+import { mergeOrRestoreShoppingItems, sameShoppingProduct } from './shoppingManager';
 import { planDebtExpenseLink } from './debtEdit';
 import { savingsContributionKopecks, nextSavingsGoalAmount, assertGoalDeletionSafe } from './transactionSavingsConsistency';
 import { isSavingsTransfer as isSavingsTransferForRepair } from './savingsSync';
@@ -641,34 +642,41 @@ export const createCategoriesIfMissing = async (familyId: string, categories: Ca
   return created;
 };
 
-/**
- * Commit the complete shopping merge in one Firestore batch.
- * Reject oversized lists instead of silently committing a partial update.
- * Repeated changes to one item are collapsed to its final value.
+/** Recompute shopping additions against current known matching documents.
+ * Reject changed identity, deletion or purchase state rather than restoring stale data.
+ * Concurrent creation without a known matching ID is a separate identity problem.
  */
 export const saveShoppingMerge = async (
   familyId: string,
-  updates: ShoppingItem[],
-  additions: ShoppingItem[]
-): Promise<void> => {
+  observed: readonly ShoppingItem[],
+  incoming: Parameters<typeof mergeOrRestoreShoppingItems>[1],
+  memberId: string
+): Promise<ReturnType<typeof mergeOrRestoreShoppingItems>> => {
   if (!familyId) throw new Error('No family ID');
-  const uniqueUpdates = new Map(updates.map(item => [item.id, item]));
-  const uniqueAdditions = new Map(additions.map(item => [item.id, item]));
-  for (const id of uniqueAdditions.keys()) uniqueUpdates.delete(id);
-  const total = uniqueUpdates.size + uniqueAdditions.size;
-  if (total === 0) return;
-  // Firestore batch limit is 500 writes. Bound this operation to preserve all-or-nothing.
-  if (total > 400) throw new Error('Слишком много товаров для одной операции (максимум 400)');
-  const batch = writeBatch(db);
-  for (const item of uniqueUpdates.values()) {
-    if (!item.id) throw new Error('Shopping item has no ID');
-    batch.update(doc(db, 'families', familyId, 'shopping', item.id), { ...cleanForFirestore(item) });
-  }
-  for (const item of uniqueAdditions.values()) {
-    if (!item.id) throw new Error('Shopping item has no ID');
-    batch.set(doc(db, 'families', familyId, 'shopping', item.id), cleanForFirestore(item));
-  }
-  await batch.commit();
+  const intents = incoming.filter(item => item.title.trim()).map(item => ({ ...item, id: generateUniqueId() }));
+  const candidates = [...new Map(observed.filter(item => intents.some(intent => sameShoppingProduct(item,intent))).map(item => [item.id,item])).values()];
+  if (candidates.length + intents.length > 400) throw new Error('Слишком много товаров для одной операции (максимум 400)');
+  if (!intents.length) return mergeOrRestoreShoppingItems([],[],memberId);
+  return runTransaction(db, async tx => {
+    const current = await Promise.all(candidates.map(async item => {
+      const snap = await tx.get(doc(db,'families',familyId,'shopping',item.id));
+      if (!snap.exists()) throw new Error('Список покупок изменился. Повторите добавление.');
+      const latest = { ...snap.data(), id: snap.id } as ShoppingItem;
+      if (!sameShoppingProduct(item,latest) || Boolean(item.completed) !== Boolean(latest.completed) || (item.completed && item.completedAt !== latest.completedAt)) {
+        throw new Error('Список покупок изменился. Повторите добавление.');
+      }
+      return latest;
+    }));
+    const result = mergeOrRestoreShoppingItems(current,intents,memberId);
+    const newRefs = result.itemsToAddInDb.map(item => doc(db,'families',familyId,'shopping',item.id));
+    const newSnapshots = await Promise.all(newRefs.map(ref => tx.get(ref)));
+    if (newSnapshots.some(snap => snap.exists())) throw new Error('Идентификатор товара уже существует. Повторите добавление.');
+    for (const item of result.itemsToUpdateInDb) {
+      tx.update(doc(db,'families',familyId,'shopping',item.id), { ...cleanForFirestore(item) });
+    }
+    result.itemsToAddInDb.forEach((item,index) => tx.set(newRefs[index], cleanForFirestore(item)));
+    return result;
+  });
 };
 
 export const addItemsBatch = async (familyId: string, collectionName: string, items: any[]) => {

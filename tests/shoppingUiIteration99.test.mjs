@@ -33,7 +33,7 @@ test('quick lists and repeat purchases retain shared actions and bounded panel s
  assert.match(source,/onClick=\{\(\)=>setPreviewId\(t.id\)\}/);
  assert.match(source,/aria-label="Состав быстрого списка"/);
  assert.doesNotMatch(source,/addProducts\(t.items\)/);
- assert.match(source,/saveShoppingMerge\(familyId, changes.itemsToUpdateInDb, changes.itemsToAddInDb\)/);
+ assert.match(source,/await saveShoppingMerge\(familyId, items, incoming, memberId\)/);
  assert.match(source,/min-h-\[44px\] min-w-0 flex-1 rounded-xl/);
 });
 

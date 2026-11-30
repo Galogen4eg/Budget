@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { terraTransition } from '../utils/uiMotion';
 import { User, Lock, Eye, EyeOff, ShieldCheck, ArrowRight, UserPlus, LogIn, X, Mail, KeyRound, Loader2, CheckCircle2, Leaf } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
 
 export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=false}) => {
+  const reduced = Boolean(useReducedMotion());
   const { enterDemoMode, loginWithEmail, registerWithEmail, resetPassword } = useAuth();
 
   const [mode, setMode] = useState<'login' | 'register'>('login');
@@ -100,9 +102,9 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
       {/* Главный контейнер */}
       <main className="w-full max-w-[420px] mx-auto my-auto shrink-0">
         <motion.div 
-          initial={{ opacity: 0, y: 15 }}
+          initial={reduced ? false : { opacity: 0, y: 4 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.18, ease: 'easeOut' }}
+          transition={terraTransition(reduced)}
           className="bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-2xl p-6 sm:p-8 relative overflow-hidden"
         >
 
@@ -253,9 +255,10 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
         {isResetModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
             <motion.div
-              initial={{ opacity: 0, scale: 0.95, y: 10 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              initial={reduced ? false : { opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={terraTransition(reduced)}
               className="bg-[#faf7f2] border border-[#e8e2d8] rounded-[2rem] p-6 sm:p-7 shadow-2xl max-w-sm w-full relative overflow-hidden"
             >
               <div className="flex items-center justify-between mb-4">

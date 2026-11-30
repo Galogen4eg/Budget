@@ -97,8 +97,8 @@ input[type=number] {
 
 /* Custom animation styles for category picker modal */
 @keyframes modalEntry {
-  from { opacity: 0; transform: scale(0.96) translateY(8px); }
-  to { opacity: 1; transform: scale(1) translateY(0); }
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 @keyframes pulseBadge {
   0% { transform: scale(1); }
@@ -110,7 +110,7 @@ input[type=number] {
   to { opacity: 1; transform: scale(1); }
 }
 .modal-animate-enter {
-  animation: modalEntry 0.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: modalEntry 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 .accordion-content {
   display: grid;

@@ -501,6 +501,13 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
           assert.equal(style.opacity,'1',label+' reduced-motion content visible');
         }
         await assertVoiceBounds();
+        // Computed CSS utility probe: not a real pending operation.
+        const utilityMotion=await page.evaluate(()=>{
+          const probe=document.createElement('span');probe.className='animate-spin';document.body.append(probe);
+          const spin=getComputedStyle(probe).animationName;probe.className='animate-pulse';
+          const pulse=getComputedStyle(probe).animationName;probe.remove();return {spin,pulse};
+        });
+        assert.deepEqual(utilityMotion,{spin:'none',pulse:'none'},label+' reduced CSS loaders');
         await capture(page,'overview-assistant-voice-reduced-'+label);
         console.log('PASS TERRA assistant reduced motion '+label);
       }finally{await page.emulateMedia({reducedMotion:'no-preference'});}

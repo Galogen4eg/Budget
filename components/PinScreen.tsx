@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { terraTransition } from '../utils/uiMotion';
 import { Delete, Lock, ShieldCheck, ChevronLeft } from 'lucide-react';
 
 interface PinScreenProps {
@@ -12,6 +13,7 @@ interface PinScreenProps {
 }
 
 const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForgot, savedPin }) => {
+  const reduced = Boolean(useReducedMotion());
   const [pin, setPin] = useState('');
   const [step, setStep] = useState<'enter' | 'confirm'>('enter');
   const [firstPin, setFirstPin] = useState('');
@@ -100,15 +102,16 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
       <div className="absolute bottom-[-20%] right-[-20%] w-[80%] h-[80%] bg-purple-400/20 rounded-full blur-[120px] pointer-events-none" />
       
       <motion.div 
-        initial={{ opacity: 0, scale: 0.95 }} 
-        animate={{ opacity: 1, scale: 1 }} 
-        exit={{ opacity: 0, scale: 1.05 }}
+        initial={reduced ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={terraTransition(reduced)}
         className="relative z-10 w-full max-w-sm flex flex-col h-full max-h-[800px] p-6"
       >
         {/* Header Section */}
         <div className="flex-1 flex flex-col items-center justify-center gap-6">
             <motion.div 
-                initial={{ y: -20 }} animate={{ y: 0 }}
+                initial={false}
                 className="w-20 h-20 bg-white/40 backdrop-blur-xl rounded-[2rem] flex items-center justify-center shadow-xl border border-white/60 mb-2"
             >
                 {mode === 'create' ? <ShieldCheck size={36} className="text-blue-600" /> : <Lock size={36} className="text-[#1C1C1E]" />}
@@ -124,19 +127,19 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
             {/* Dots */}
             <motion.div 
                 className="flex gap-6 mt-4"
-                animate={error ? { x: [-10, 10, -10, 10, 0] } : {}}
-                transition={{ type: "spring", stiffness: 500, damping: 15 }}
+                animate={{ x: error && !reduced ? [-4, 4, -4, 4, 0] : 0 }}
+                transition={terraTransition(reduced,.18)}
             >
                 {[1, 2, 3, 4].map(i => (
                     <motion.div 
                         key={i}
                         initial={false}
                         animate={{
-                            scale: pin.length >= i ? 1.2 : 1,
                             backgroundColor: pin.length >= i ? '#1C1C1E' : 'transparent',
                             borderColor: pin.length >= i ? '#1C1C1E' : '#D1D1D6'
                         }}
-                        className="w-4 h-4 rounded-full border-2 transition-colors duration-200"
+                        transition={terraTransition(reduced,.12)}
+                        className="w-4 h-4 rounded-full border-2"
                     />
                 ))}
             </motion.div>
@@ -149,7 +152,7 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
                     <button
                         key={num}
                         onClick={() => handleNum(num)}
-                        className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/50 backdrop-blur-md shadow-sm border border-white/60 flex items-center justify-center text-2xl sm:text-3xl font-medium text-[#1C1C1E] active:bg-white/80 active:scale-95 transition-all duration-100 select-none"
+                        className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/50 backdrop-blur-md shadow-sm border border-white/60 flex items-center justify-center text-2xl sm:text-3xl font-medium text-[#1C1C1E] active:bg-white/80 active:scale-95 transition-[color,background-color,border-color,box-shadow,transform] duration-100 select-none"
                     >
                         {num}
                     </button>
@@ -169,7 +172,7 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
                 
                 <button
                     onClick={() => handleNum(0)}
-                    className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/50 backdrop-blur-md shadow-sm border border-white/60 flex items-center justify-center text-2xl sm:text-3xl font-medium text-[#1C1C1E] active:bg-white/80 active:scale-95 transition-all duration-100 select-none"
+                    className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/50 backdrop-blur-md shadow-sm border border-white/60 flex items-center justify-center text-2xl sm:text-3xl font-medium text-[#1C1C1E] active:bg-white/80 active:scale-95 transition-[color,background-color,border-color,box-shadow,transform] duration-100 select-none"
                 >
                     0
                 </button>

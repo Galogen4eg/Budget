@@ -398,7 +398,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
       
       {/* Toast Alert Notification */}
       {toastMessage && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 flex items-center gap-2 bg-[#2e3230]/95 text-[#f5f0e8] text-xs font-semibold px-4 py-2 rounded-full shadow-lg backdrop-blur-md animate-msg-in">
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-[color,background-color,border-color,box-shadow,transform] duration-300 flex items-center gap-2 bg-[#2e3230]/95 text-[#f5f0e8] text-xs font-semibold px-4 py-2 rounded-full shadow-lg backdrop-blur-md animate-msg-in">
           <CheckCircle2 size={16} className="text-[#c8e8d0]" />
           <span>{toastMessage}</span>
         </div>
@@ -515,7 +515,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
                                     toggleShoppingCheck(m.id, title);
                                   }
                                 }}
-                                className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white dark:bg-[#1C1F1E] border border-gray-200/50 dark:border-white/5 text-xs text-[var(--terra-ink)] text-left cursor-pointer transition-all active:scale-[0.98]"
+                                className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white dark:bg-[#1C1F1E] border border-gray-200/50 dark:border-white/5 text-xs text-[var(--terra-ink)] text-left cursor-pointer transition-[color,background-color,border-color,box-shadow,transform] active:scale-[0.98]"
                               >
                                 {isChecked ? (
                                   <CheckSquare size={16} className="text-[var(--terra-primary-text)] shrink-0" />
@@ -624,7 +624,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
                 onClick={() => setShowAttachMenu(prev => !prev)}
                 aria-expanded={showAttachMenu} aria-controls={showAttachMenu?'terra-ai-attachments':undefined}
                 aria-label="Дополнительные действия" 
-                className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl text-[#4a4e4a] dark:text-stone-300 hover:text-[var(--terra-primary-text)] active:scale-95 transition-all cursor-pointer"
+                className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl text-[#4a4e4a] dark:text-stone-300 hover:text-[var(--terra-primary-text)] active:scale-95 transition-[color,background-color,border-color,box-shadow,transform] cursor-pointer"
               >
                 <PlusCircle size={22} className={showAttachMenu ? 'rotate-45 text-[var(--terra-primary-text)] transition-transform' : 'transition-transform'} />
               </button>
@@ -684,7 +684,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
               type="submit"
               disabled={!input.trim() || loading || provider==='loading' || provider==='unavailable' || Boolean(grokProposal)}
               aria-label="Отправить сообщение" 
-              className={`w-11 h-11 shrink-0 flex items-center justify-center rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] active:scale-95 transition-all shadow-[0_2px_8px_rgba(74,124,89,0.25)] cursor-pointer ${
+              className={`w-11 h-11 shrink-0 flex items-center justify-center rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] active:scale-95 transition-[color,background-color,border-color,box-shadow,transform] shadow-[0_2px_8px_rgba(74,124,89,0.25)] cursor-pointer ${
                 !input.trim() || loading ? 'opacity-50 cursor-not-allowed' : ''
               }`}
             >

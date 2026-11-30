@@ -3,6 +3,7 @@ import * as XLSX from 'xlsx';
 import { Transaction, AppSettings, LearnedRule, Category } from '../types';
 import { getSmartCategory, cleanMerchantName } from './categorizer';
 import { classifyAlfaDirection } from './alfaDirection';
+import { findAlfaHeaderRow, normalizeAlfaHeader, findAlfaTypeColumn } from './alfaHeaders';
 import { alfaOperationId } from './alfaIdentity';
 import { isAlfaOperationDuplicate } from './alfaDuplicates';
 import { analyzeTransaction, matchMerchantBrand } from './analyzerHelper';
@@ -47,7 +48,6 @@ export const parseAlfaStatement = (
 
           if (!json||json.every(rowIsBlank))continue;
 
-          let headerRowIndex = -1;
           const keywords = {
             date: ['дата', 'date', 'операци', 'день', 'время'],
             time: ['время', 'time'],
@@ -55,17 +55,7 @@ export const parseAlfaStatement = (
             note: ['описание', 'note', 'назначение', 'детали', 'комментарий', 'место', 'merchant', 'получатель', 'основание'],
           };
 
-          // Find header row by checking for presence of date and amount keywords
-          for (let i = 0; i < Math.min(json.length, 30); i++) {
-            const row = json[i].map(c => String(c).toLowerCase());
-            const hasDate = row.some(c => keywords.date.some(k => c.includes(k)));
-            const hasAmount = row.some(c => keywords.amount.some(k => c.includes(k)));
-            
-            if (hasDate && hasAmount) {
-              headerRowIndex = i;
-              break;
-            }
-          }
+          const headerRowIndex = findAlfaHeaderRow(json, mapping, keywords);
 
           // Without a reliable header we cannot safely identify all operation columns.
           if (headerRowIndex === -1){
@@ -80,11 +70,11 @@ export const parseAlfaStatement = (
             }else report.serviceRows++;
           }
 
-          const headers = json[headerRowIndex].map((h: any) => String(h).toLowerCase().trim());
+          const headers = json[headerRowIndex].map(normalizeAlfaHeader);
           
           const findCol = (pref: string, keys: string[]) => {
             if (pref) {
-              const idx = headers.findIndex(h => h === pref.toLowerCase());
+              const idx = headers.findIndex(h => h === normalizeAlfaHeader(pref));
               if (idx !== -1) return idx;
             }
             return headers.findIndex(h => keys.some(k => h.includes(k)));
@@ -94,7 +84,7 @@ export const parseAlfaStatement = (
           const colTime = findCol(mapping.time, keywords.time);
           const colAmount = findCol(mapping.amount, keywords.amount);
           const colNote = findCol(mapping.note, keywords.note);
-          const colType = headers.findIndex(h => h === 'тип' || h === 'тип операции' || h === 'направление операции');
+          const colType = findAlfaTypeColumn(headers);
           const colCard = headers.findIndex(h => h === 'номер карты');
           const colAccount = headers.findIndex(h => h === 'номер счета' || h === 'номер счёта');
           const colCurrency = headers.findIndex(h => h === 'валюта');

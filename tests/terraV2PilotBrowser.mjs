@@ -668,7 +668,11 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     await button(typeControls,/^Все \(/,false).click();
     const registryTitle=await registryRows.first().locator('[data-drilldown-title]').innerText();
     await registrySearch.fill('терра-нет-такой-операции');
-    await dialog.getByText('Операции не найдены',{exact:true}).waitFor({state:'visible'});
+    const registryEmpty=dialog.getByTestId('drilldown-empty');
+    await registryEmpty.waitFor({state:'visible'});
+    assert.equal(await registryRows.count(),0,label+' unmatched registry search');
+    assert.match(await registryEmpty.innerText(),/Операции не найдены/);
+    await capture(page,'drilldown-registry-empty-'+label);
     const clearRegistry=button(filters,'Очистить поиск операций');await targetSize(clearRegistry,label+' registry clear');await clearRegistry.click();
     await registryRows.first().waitFor({state:'visible'});
     await registrySearch.fill(registryTitle);

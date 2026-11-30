@@ -1,5 +1,6 @@
 import { DASHBOARD_CARD, SECTION_HEADING, TOOLBAR_ACTION, TOOLBAR_ACTION_IDLE, TOOLBAR_ACTION_PRIMARY } from './filterUiTokens';
 import DrillDownRow from './drilldown/DrillDownRow';
+import DrillDownEmpty from './drilldown/DrillDownEmpty';
 import DrillDownFilters from './drilldown/DrillDownFilters';
 import DrillDownAnalyticsChart from './drilldown/DrillDownAnalyticsChart';
 import type {AnalyticsPoint,AnalyticsSeriesFilter} from '../utils/analyticsPresentation';
@@ -234,10 +235,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
 
               {/* Grouped Day Feeds */}
               {groupedTransactionsByDay.length === 0 ? (
-                <div className="bg-white dark:bg-[#1C1C1E] rounded-2xl p-8 text-center border border-[#E4E0D8]/60 dark:border-white/10 shadow-2xs">
-                  <p className="text-sm font-semibold text-[#2E3230] dark:text-white">Операции не найдены</p>
-                  <p className="text-xs text-[#74796E] dark:text-stone-400 mt-1">Попробуйте изменить запрос или фильтры</p>
-                </div>
+                <DrillDownEmpty/>
               ) : (
                 groupedTransactionsByDay.map(group => (
                   <div key={group.dateObj.getTime()} data-drilldown-day={group.dateObj.toLocaleDateString('sv-SE')} className="min-w-0">

@@ -5,6 +5,7 @@ import { ArrowUpDown } from 'lucide-react';
 import {TOOLBAR_ACTION,TOOLBAR_ACTION_IDLE} from '../filterUiTokens';
 import { Transaction, Category, FamilyMember, AppSettings } from '../../types';
 import DrillDownRow from './DrillDownRow';
+import DrillDownEmpty from './DrillDownEmpty';
 
 interface DrillDownTransactionListProps {
   transactions: Transaction[];
@@ -72,9 +73,7 @@ export const DrillDownTransactionList: React.FC<DrillDownTransactionListProps> =
         {/* Scrollable Timeline Stream Feed inside fixed height */}
         <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1 py-2 no-scrollbar">
           {groupedTransactionsByDate.length === 0 ? (
-            <div className="py-12 text-center text-stone-400">
-              <p className="text-xs font-semibold">Операций не найдено</p>
-            </div>
+            <DrillDownEmpty/>
           ) : (
             groupedTransactionsByDate.map(group => (
               <div key={group.dateKey} data-drilldown-day={group.dateKey} className="space-y-2">

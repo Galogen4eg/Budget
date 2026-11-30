@@ -30,5 +30,5 @@ jobs:
           BUDGET_SET12_ENABLED: 'true'
         run: |
           printf 'BUDGET_SET12_ENABLED=true\n' > functions/.env.local
-          tests/firestore-emulator/node_modules/.bin/firebase emulators:exec --config firebase.test.json --only auth,firestore,functions --project demo-budget "node --test --test-concurrency=1 tests/firestore-emulator/rules.test.mjs tests/firestore-emulator/budgetPolicyCallable.test.mjs"
+          tests/firestore-emulator/node_modules/.bin/firebase emulators:exec --config firebase.test.json --only auth,firestore,functions --project demo-budget "node --experimental-strip-types --test --test-concurrency=1 tests/firestore-emulator/rules.test.mjs tests/firestore-emulator/budgetPolicyCallable.test.mjs tests/firestore-emulator/telegramInbound.test.mjs"
 

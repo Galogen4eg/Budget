@@ -31,4 +31,7 @@ async function status({db,uid}){
  const state=(await db.doc('budgetTelegramAccounts/'+uid).get()).data();
  return state?.binding?'linked':state?.pending?'pending':'unlinked';
 }
-export default createTelegramInboundHandler(runtime,{issue:issueTelegramLink,complete:completeTelegramLink,revoke:revokeTelegramLink,status,command});
+export function createTelegramInboundApi(runtimeFactory=runtime){
+ return createTelegramInboundHandler(runtimeFactory,{issue:issueTelegramLink,complete:completeTelegramLink,revoke:revokeTelegramLink,status,command});
+}
+export default createTelegramInboundApi();

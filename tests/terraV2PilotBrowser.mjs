@@ -1120,6 +1120,18 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
      assert.ok(contrast(colors.bg,colors.fg)>=4.5,label+' unreadable editor text '+JSON.stringify(colors));
      assert.ok(contrast(colors.bg,colors.placeholder)>=4.5,label+' unreadable editor placeholder '+JSON.stringify(colors));
     }
+    const startTimeInput=editor.getByLabel('Время начала',{exact:true});
+    const durationInput=editor.getByLabel('Длительность события',{exact:true});
+    const endTimePreview=editor.getByTestId('event-end-time');
+    for(const [start,duration,expected] of [['12:15','0.5','12:45'],['23:45','0.5','00:15 (+1 дн.)'],['09:30','24','09:30 (+1 дн.)']]){
+     await startTimeInput.fill(start);await durationInput.selectOption(duration);
+     await endTimePreview.scrollIntoViewIfNeeded();
+     assert.equal(await endTimePreview.innerText(),expected,label+' end-time preview '+start+' '+duration);
+     await noOverflow(editor,label+' overnight preview');
+    }
+    await capture(page,'plans-editor-overnight-'+label);
+    await startTimeInput.fill('12:00');await durationInput.selectOption('1');
+    console.log('PASS plans editor overnight preview '+label);
     await titleInput.fill('QA — проверка читаемости');
     await noteInput.fill('Тестовая заметка, без сохранения');
     await capture(page,'plans-editor-filled-'+label);

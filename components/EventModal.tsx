@@ -12,7 +12,7 @@ import {
 import { FamilyEvent, AppSettings, FamilyMember, ChecklistItem } from '../types';
 import { auth } from '../firebase';
 import { toast } from 'sonner';
-import { formatLocalCalendarDate, parseLocalCalendarDate, eventDateTime } from '../utils/calendarDates';
+import { formatLocalCalendarDate, parseLocalCalendarDate, eventDateTime, calendarEndTime } from '../utils/calendarDates';
 import { findEventConflicts } from '../utils/eventConflicts';
 import { parseCustomCalendarReminder } from '../utils/calendarReminders';
 import { buildCalendarOccurrences } from '../utils/familyPlanEngine';
@@ -59,12 +59,7 @@ export const formatReminderLabel = (minutes: number): string => {
 };
 
 export const calculateEndTime = (startTime: string, durationHours: number): string => {
-  const [h, m] = (startTime || '12:00').split(':').map(n => parseInt(n, 10) || 0);
-  const safeDuration = Number.isFinite(durationHours) ? Math.max(0.25, durationHours) : 1;
-  const totalMinutes = Math.max(0, h * 60 + m + Math.round(safeDuration * 60));
-  const endH = Math.floor(totalMinutes / 60) % 24;
-  const endM = totalMinutes % 60;
-  return `${String(endH).padStart(2, '0')}:${String(endM).padStart(2, '0')}`;
+  return calendarEndTime(startTime, durationHours);
 };
 
 export const EventModal: React.FC<EventModalProps> = ({ 
@@ -621,9 +616,10 @@ export const EventModal: React.FC<EventModalProps> = ({
                         <Clock size={12} className="text-[#4A7C59]" />
                         <span className="text-[10px] font-bold uppercase tracking-wider">Конец</span>
                       </div>
-                      <span className="text-[10px] font-bold text-[#4A7C59]">{endTimeStr}</span>
+                      <span data-testid="event-end-time" className="text-[10px] font-semibold text-[var(--terra-primary-text)] text-right">{endTimeStr}</span>
                     </div>
                     <select
+                      aria-label="Длительность события"
                       value={dur}
                       onChange={e => setDur(e.target.value)}
                       className="w-full bg-transparent font-bold text-xs sm:text-sm text-[#2C2723] dark:text-white outline-none cursor-pointer mt-1 py-0.5"
@@ -640,7 +636,7 @@ export const EventModal: React.FC<EventModalProps> = ({
                       <option value="5">5 часов</option>
                       <option value="6">6 часов</option>
                       <option value="8">8 часов</option>
-                      <option value="24">Весь день</option>
+                      <option value="24">24 часа</option>
                     </select>
                   </label>
                 </div>

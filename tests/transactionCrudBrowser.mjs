@@ -42,7 +42,7 @@ async function waitServer(){
  throw new Error('CRUD Vite server did not start');
 }
 async function openUser(user,viewport){
- const page=await browser.newPage({viewport,serviceWorkers:'block',hasTouch:viewport.width<768});
+ const page=await browser.newPage({viewport,serviceWorkers:'block',hasTouch:viewport.width<768,timezoneId:'America/Los_Angeles'});
  // These are disposable emulator users only; report errors, never tokens or request bodies.
  page.on('pageerror',error=>console.error('CRUD page error:',error.message));
  page.on('console',message=>{
@@ -148,6 +148,19 @@ try{
  await heading(a,'Новая операция').waitFor({state:'visible'});
  const form=a.getByRole('dialog',{name:'Новая операция'});
  const amount=form.getByRole('textbox',{name:'Сумма операции'});
+ // Regression: YYYY-MM-DD must not be interpreted as UTC by the editor.
+ // Both authenticated browsers use the same negative UTC offset.
+ assert.equal(await a.evaluate(()=>Intl.DateTimeFormat().resolvedOptions().timeZone),'America/Los_Angeles');
+ const localDay=(page,value)=>page.evaluate(value=>{
+  const d=value?new Date(value):new Date();
+  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+ },value);
+ const selectedDay=await localDay(a,null);
+ const dateField=form.getByLabel('Дата операции',{exact:true});
+ await dateField.fill(selectedDay);
+ assert.equal(await dateField.inputValue(),selectedDay);
+ const displayDate=await a.evaluate(day=>new Date(day+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}),selectedDay);
+ await dateField.locator('..').getByText(displayDate,{exact:true}).waitFor({state:'visible'});
  await nameField(a).fill('QA новая операция');
  // Malformed pasted text must never silently become a different valid amount.
  const countBefore=(await rows.get()).size;
@@ -181,13 +194,20 @@ try{
  const created=await rows.where('note','==','QA новая операция').get();
  assert.equal(created.size,1,'exactly one expense must be stored');
  const createdRef=created.docs[0].ref;
- assert.equal(created.docs[0].data().amount,45.67);
+ const createdData=created.docs[0].data();
+ assert.equal(createdData.amount,45.67);
+ assert.equal(await localDay(a,createdData.date),selectedDay,'Saved Firestore date must match the selected local day');
+ console.log('PASS BUD-17 editor displays and persists selected local date in America/Los_Angeles');
  await edit(b,'QA новая операция').waitFor({state:'visible',timeout:20000});
  // Update the amount then read from Firestore; reopen via the mobile UI.
  await edit(b,'QA новая операция').click();
+ assert.equal(await b.getByLabel('Дата операции',{exact:true}).inputValue(),selectedDay);
  await b.getByRole('textbox',{name:'Сумма операции'}).fill('56.78');
  await save(b,true);
- assert.equal((await createdRef.get()).data().amount,56.78);
+ const updatedData=(await createdRef.get()).data();
+ assert.equal(updatedData.amount,56.78);
+ assert.equal(updatedData.date,createdData.date,'Amount-only edit must preserve the exact persisted timestamp');
+ console.log('PASS BUD-17 other family member sees the selected day and preserves timestamp during edit');
  await a.waitForFunction(()=>Array.from(document.querySelectorAll('button[aria-label="Редактировать операцию: QA новая операция"]')).some(el=>el.getClientRects().length&&/56[,.]78/.test(el.textContent)),null,{timeout:20000});
  await edit(a,'QA новая операция').click();
  assert.equal(await a.getByRole('textbox',{name:'Сумма операции'}).inputValue(),'56.78');

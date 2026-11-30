@@ -11,7 +11,8 @@ import { triggerHaptic } from './utils/haptics';
 import { 
   Transaction, SavingsGoal, ShoppingItem, FamilyMember, PantryItem, MandatoryExpense, Debt, Category, LearnedRule, WidgetConfig, AppNotification, FamilyEvent
 } from './types';
-import { Toaster, toast } from 'sonner';
+import { toast } from 'sonner';
+import { TerraToaster } from './components/TerraToaster';
 
 
 import FamilyPlans from './components/FamilyPlans';
@@ -907,7 +908,7 @@ export default function App() {
 
   return (
     <div data-terra-shell data-keyboard-open={mobileViewport.keyboardOpen?'true':'false'} style={mobileViewport.height===null?undefined:{height:mobileViewport.height}} className="terra-shell h-[100dvh] w-full bg-[var(--terra-canvas)] text-[var(--terra-ink)] flex flex-col md:flex-row overflow-hidden font-sans relative selection:bg-primary/20 selection:text-primary-dark">
-      <Toaster position="top-center" richColors theme={resolvedTheme === 'dark' ? 'dark' : 'light'} />
+      <TerraToaster scope={JSON.stringify([tabScope,activeTab])} theme={resolvedTheme === 'dark' ? 'dark' : 'light'} />
 
       {/* BEGIN: LeftSidebar (Desktop Terra - Collapsed by default) */}
       <aside className={`hidden md:flex ${isSidebarExpanded ? 'w-56' : 'w-[72px]'} bg-[#FAF8F5] dark:bg-[#1C1C1E] border-r border-surface-border dark:border-white/5 flex-col justify-between shrink-0 min-h-0 z-30 transition-[width] duration-200 motion-reduce:transition-none`}>

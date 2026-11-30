@@ -163,3 +163,14 @@ test('wallet and category creation feedback stays in its own screen without glob
  }
  assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/Category success leaked beyond its dialog/);
 });
+
+test('shared toaster retires passive successes on new modal or tab without dismissing all messages',()=>{
+ const app=read('App.tsx');
+ const toaster=read('components/TerraToaster.tsx');
+ assert.match(app,/<TerraToaster scope=\{JSON.stringify\(\[tabScope,activeTab\]\)\}/);
+ assert.match(toaster,/for\(const id of passiveSuccessIds\(current\.current\)\)toast\.dismiss\(id\)/);
+ assert.match(toaster,/Array\.from\(next\)\.some\(node=>!previous\.has\(node\)\)/);
+ assert.doesNotMatch(toaster,/toast\.dismiss\(\)/);
+ assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/Previous limit success remains over mobile category picker/);
+ assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/Previous limit success survives tab change/);
+});

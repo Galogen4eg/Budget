@@ -209,6 +209,15 @@ if(process.argv.includes('--navigation')){
   await food(b).click();
   await close(b).click();
   assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),beforeLedger,'Limit editor changed financial ledger');
+  // Refresh the real success feedback immediately before a scope transition.
+  // Saving the existing value must not change the ledger or category limits.
+  const limitSuccess=b.locator('[data-sonner-toast][data-type="success"]').filter({hasText:'Лимит сохранён'}).filter({visible:true});
+  const refreshLimitSuccess=async()=>{
+   await food(b).click();
+   await savedLimit(b,String(beforeLimits.food));
+   await limitSuccess.first().waitFor({state:'visible'});
+  };
+  await refreshLimitSuccess();
   console.log('PASS TERRA category limit invalid input, exact decimal save, other account update and restored ledger');
   // Create from the Budget entry itself, using the existing authenticated save handler.
   const categoryLabel='QA Budget category '+id.slice(0,8);
@@ -216,6 +225,7 @@ if(process.argv.includes('--navigation')){
   await categoryTrigger.click();
   const picker=b.getByRole('dialog',{name:'Выбор категории',exact:true});
   await picker.waitFor({state:'visible'});
+  await limitSuccess.first().waitFor({state:'hidden',timeout:1500}).catch(()=>{throw Error('Previous limit success remains over desktop category picker');});
   const createPanel=picker.locator('[data-terra-create-panel]');
   const search=picker.getByRole('textbox',{name:'Поиск по категориям',exact:true});
   const create=picker.getByRole('button',{name:/^(Создать|Создать категорию)$/});
@@ -256,9 +266,11 @@ if(process.argv.includes('--navigation')){
   const mobileLabel=categoryLabel+' mobile';
   try{
    await b.setViewportSize({width:390,height:844});
+   await refreshLimitSuccess();
    await visible(b.getByRole('button',{name:'Категория',exact:true})).click();
    await picker.waitFor({state:'visible'});
    await picker.locator('[data-terra-picker-panel="mobile"]').waitFor({state:'visible'});
+   await limitSuccess.first().waitFor({state:'hidden',timeout:1500}).catch(()=>{throw Error('Previous limit success remains over mobile category picker');});
    await create.click();
    await createPanel.getByRole('textbox',{name:'Название категории',exact:true}).fill(mobileLabel);
    await saveCategory.click();
@@ -279,6 +291,12 @@ if(process.argv.includes('--navigation')){
    for(const doc of createdMobile.docs)await doc.ref.delete();
    await b.setViewportSize(previousCategoryViewport);
   }
+  await refreshLimitSuccess();
+  await visible(b.locator('nav').getByRole('button',{name:'Обзор',exact:true})).click();
+  await limitSuccess.first().waitFor({state:'hidden',timeout:1500}).catch(()=>{throw Error('Previous limit success survives tab change');});
+  assert.deepEqual((await limitSettings.get()).data().categoryBudgets,beforeLimits);
+  assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),beforeLedger,'Feedback scope test changed ledger');
+  console.log('PASS passive success retired on desktop/mobile dialog entry and tab change');
   await runOverviewPersonalization(b,a,{family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),otherSettingsRef:family.collection('members').doc(users[0].uid).collection('config').doc('settings')});
   await runBudgetPersonalization(b,a,{family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),otherSettingsRef:family.collection('members').doc(users[0].uid).collection('config').doc('settings')});
   await runTerraV2Pilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows});

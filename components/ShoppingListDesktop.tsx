@@ -15,7 +15,6 @@ import {
   ScanLine,
   X,
   Loader2,
-  Lightbulb,
   CheckCircle2,
   Milk,
   Apple,
@@ -45,7 +44,7 @@ import { detectProductCategory } from '../utils/categorizer';
 import { searchOnlineDatabase, searchProductsByName } from '../utils/barcodeLookup';
 import { parseVoiceShoppingText, ParsedVoiceItem } from '../utils/voiceShoppingParser';
 import { parseQuickShoppingInput, createShoppingItemsFromQuickText, parseSingleQuickShoppingText } from '../utils/quickShoppingParser';
-import { recordCommittedShoppingEvents, mergeOrRestoreShoppingItems, applyCommittedShoppingChanges, normalizeProductTitle } from '../utils/shoppingManager';
+import { recordCommittedShoppingEvents, mergeOrRestoreShoppingItems, applyCommittedShoppingChanges, sameShoppingProduct } from '../utils/shoppingManager';
 import { recordPurchaseEvent } from '../utils/frequentPurchases';
 import {filterShoppingItems} from '../utils/shoppingLists';
 import { toast } from 'sonner';
@@ -289,11 +288,8 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
   // Duplicate Check for Auto-Summing
   const duplicateItem = useMemo(() => {
     if (!itemName.trim() || editingItem) return null;
-    const clean = itemName.trim().toLowerCase();
-    return items.find(
-      i => !i.completed && i.title.toLowerCase() === clean
-    );
-  }, [itemName, items, editingItem]);
+    return items.find(i => !i.completed && sameShoppingProduct(i, { title: itemName, unit: itemUnit }));
+  }, [itemName, itemUnit, items, editingItem]);
 
   // Auto-detect category & amount when typing name in modal
   useEffect(() => {
@@ -500,7 +496,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
     }
   };
 
-  const handleSaveModal = async (shouldMerge = false) => {
+  const handleSaveModal = async () => {
     if (!itemName.trim()) return;
     const cleanName = itemName.trim();
     const parsedQuantity = parseShoppingQuantity(itemAmount, itemUnit);
@@ -1272,35 +1268,10 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                 )}
               </div>
 
-              {/* Smart Auto-Summing Alert Banner */}
               {duplicateItem && validModalAmount !== null && (
-                <div className="p-4 rounded-xl bg-[#F8E0A8] dark:bg-amber-950/40 text-[#221A05] dark:text-amber-200 flex flex-col gap-2.5 border border-amber-300/40">
-                  <div className="flex items-start gap-2.5">
-                    <Lightbulb size={20} className="text-[#705C30] shrink-0 mt-0.5" />
-                    <div className="flex flex-col gap-0.5">
-                      <span className="font-bold text-xs">
-                        Такой товар уже есть в корзине: {duplicateItem.title} ({duplicateItem.amount} {duplicateItem.unit})
-                      </span>
-                      <p className="text-xs text-[#554020] dark:text-amber-300/90 leading-relaxed">
-                        При добавлении ещё {itemAmount} {itemUnit} общее количество будет увеличено до <strong className="font-bold">{Number(nextShoppingAmount(duplicateItem.amount, Number(validModalAmount), 0.001))} {duplicateItem.unit}</strong> без дублирования строки!
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 ml-7">
-                    <button 
-                      onClick={() => handleSaveModal(true)}
-                      className="px-3.5 py-1.5 rounded-lg bg-[#705C30] text-white text-xs font-bold shadow-xs hover:bg-[#554020] transition cursor-pointer"
-                    >
-                      Суммировать (будет {Number(nextShoppingAmount(duplicateItem.amount, Number(validModalAmount), 0.001))} {duplicateItem.unit})
-                    </button>
-                    <button 
-                      onClick={() => handleSaveModal(false)}
-                      className="px-3 py-1.5 rounded-lg bg-white/70 dark:bg-stone-800 text-[var(--terra-ink)] dark:text-stone-200 text-xs font-medium hover:bg-white transition cursor-pointer"
-                    >
-                      Отдельной позицией
-                    </button>
-                  </div>
+                <div data-testid="shopping-merge-preview" role="status" className="rounded-xl border border-[var(--terra-border)] bg-[var(--terra-soft)] px-3 py-2 text-sm text-[var(--terra-ink)]">
+                  <p className="font-semibold">Товар уже в списке: {duplicateItem.title} ({duplicateItem.amount} {duplicateItem.unit})</p>
+                  <p className="mt-1 text-[var(--terra-muted)]">После добавления: {nextShoppingAmount(duplicateItem.amount, Number(validModalAmount), 0.001)} {duplicateItem.unit}</p>
                 </div>
               )}
 
@@ -1411,7 +1382,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                 Отмена
               </button>
               <button 
-                onClick={() => handleSaveModal(false)}
+                onClick={() => handleSaveModal()}
                 className="px-5 py-2.5 rounded-xl bg-[#4A7C59] text-white text-sm font-semibold hover:bg-[#3D694B] transition  cursor-pointer"
               >
                 {editingItem ? 'Сохранить изменения' : 'Добавить в список'}

@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { connectFirestoreEmulator, terminate, doc, getDoc, getDocs, collection, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
-import { saveTransactionWithGoal, deleteTransactionWithGoal, saveAppSettingsPatch, updateItem, commitMandatoryPaymentBundle } from '../utils/db';
+import { saveTransactionWithGoal, deleteTransactionWithGoal, saveAppSettingsPatch, updateItem, commitMandatoryPaymentBundle, saveShoppingMerge } from '../utils/db';
 import { monthlyMoneyTotals } from '../utils/budgetFinancialMath';
-import type { Transaction, SavingsGoal } from '../types';
+import type { Transaction, SavingsGoal, ShoppingItem } from '../types';
+import { mergeOrRestoreShoppingItems } from '../utils/shoppingManager';
 
 // These tests MUST NEVER contact a real Firebase project.
 if (process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8080') {
@@ -171,4 +172,26 @@ test('Firestore emulator: missing linked debt rejects the entire obligation chan
   assert.equal(saved.mandatoryExpenses[0].amount,999.05);
   assert.deepEqual(saved.manualPaidExpenses['2026-11'],[]);
   assert.equal((await getDoc(doc(db,'families',family,'debts','missing-linked-debt'))).exists(),false);
+});
+
+// Two precomputed plans from the same server state; ordered commits make the race reproducible without timing assumptions.
+test('DEF-167: stale shopping additions must preserve both quantities', async () => {
+  const family=createFamily();
+  const ref=doc(db,'families',family,'shopping','milk');
+  const original:ShoppingItem={id:'milk',title:'Молоко',amount:'1',unit:'л',category:'dairy',memberId:'member-a',completed:false,priority:'medium',note:'Keep original note'};
+  await setDoc(ref,original);
+  const snapshotA=(await getDoc(ref)).data() as ShoppingItem;
+  const snapshotB=(await getDoc(ref)).data() as ShoppingItem;
+  const planA=mergeOrRestoreShoppingItems([snapshotA],[{title:'Молоко',amount:'2',unit:'л',memberId:'member-a',category:'dairy'}],'member-a');
+  const planB=mergeOrRestoreShoppingItems([snapshotB],[{title:'Молоко',amount:'3',unit:'л',memberId:'member-b',category:'dairy'}],'member-b');
+  assert.equal(planA.itemsToUpdateInDb[0].amount,'3');
+  assert.equal(planB.itemsToUpdateInDb[0].amount,'4');
+  await saveShoppingMerge(family,planA.itemsToUpdateInDb,planA.itemsToAddInDb);
+  await saveShoppingMerge(family,planB.itemsToUpdateInDb,planB.itemsToAddInDb);
+  const saved=(await getDoc(ref)).data()!;
+  assert.equal(saved.memberId,'member-a');
+  assert.equal(saved.completed,false);
+  assert.equal(saved.note,'Keep original note');
+  console.log('DEF-167 emulator final amount:',saved.amount,'expected: 6');
+  assert.equal(saved.amount,'6','Two additions from the same snapshot must not lose quantity');
 });

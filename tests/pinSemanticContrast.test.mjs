@@ -29,3 +29,12 @@ test('PIN renders with semantic colors and opaque surfaces, without legacy palet
   assert.ok(pin.includes('data-filled={pin.length >= i}'));
   for (const declaration of [".terra-pin-screen { background:var(--terra-canvas); color:var(--terra-ink); }",".terra-pin-icon { background:var(--terra-surface); border-color:var(--terra-border); color:var(--terra-ink); }",".terra-pin-create-icon { color:var(--terra-primary-text); }",".terra-pin-status { color:var(--terra-muted); }",".terra-pin-status.is-error { color:var(--terra-danger-text); }",".terra-pin-dot { background:transparent; border-color:var(--terra-control-border); transition:background-color 120ms,border-color 120ms; }",".terra-pin-dot[data-filled=\"true\"] { background:var(--terra-ink); border-color:var(--terra-ink); }",".terra-pin-digit { background:var(--terra-surface); border-color:var(--terra-control-border); color:var(--terra-ink); }",".terra-pin-digit:active { background:var(--terra-soft); }",".terra-pin-action { color:var(--terra-ink); }",".terra-pin-action:active { background:var(--terra-soft); }",".terra-pin-recovery button { color:var(--terra-primary-text); }",".terra-pin-screen button:focus-visible { outline:2px solid var(--terra-focus); outline-offset:2px; }"]) assert.ok(css.includes(declaration), declaration);
 });
+
+test('short PIN layout has higher specificity than later Tailwind utilities', () => {
+  const block = css.split('/* PIN-01: preserve access to all controls on short viewports. */')[1]?.split('\n}\n')[0];
+  assert.ok(block && block.includes('@media (max-height: 650px)'));
+  for (const selector of ['content','header','icon','dots','keypad','grid','recovery']) {
+    assert.match(block, new RegExp('\\.terra-pin-screen\\s+\\.terra-pin-' + selector + '\\s*\\{'));
+  }
+  assert.match(block, /\.terra-pin-screen\s+\.terra-pin-grid\s+button\s*\{/);
+});

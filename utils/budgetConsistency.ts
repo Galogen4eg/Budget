@@ -33,3 +33,20 @@ export function personalTransactions<T extends {memberId:string}>(
   if (!memberId) return [];
   return transactions.filter(tx=>tx.memberId===memberId);
 }
+
+/** Overlay only pending changed keys on the most recent subscription snapshot.
+ * Removing one failed write leaves unrelated server fields and later writes intact.
+ */
+export function projectPendingSettings<T extends object>(snapshot:T, patches:Iterable<Partial<T>>):T{
+ let result=snapshot;
+ for(const patch of patches){
+  const next={...result,...patch};
+  const key='manualPaidExpenses' as keyof T;
+  const value=patch[key];
+  if(value&&typeof value==='object'&&!Array.isArray(value)){
+   next[key]={...(result[key] as object??{}),...value} as T[keyof T];
+  }
+  result=next;
+ }
+ return result;
+}

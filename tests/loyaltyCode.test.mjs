@@ -25,3 +25,9 @@ test('every wallet presentation uses the local image; no external barcode endpoi
  }
  assert.match(read('components/LoyaltyCodeImage.tsx'),/data:image\/svg\+xml/);
 });
+
+test('SVG encoder uses the platform-independent package with the same runtime and TypeScript entry',()=>{
+ const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
+ assert.equal(pkg.dependencies['@bwip-js/generic'],'4.11.4');
+ assert.equal(pkg.dependencies['bwip-js'],undefined);
+});

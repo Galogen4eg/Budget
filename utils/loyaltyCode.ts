@@ -1,4 +1,4 @@
-import { code128,ean13,qrcode,drawingSVG } from 'bwip-js';
+import { code128,ean13,qrcode,drawingSVG } from '@bwip-js/generic';
 
 export type LoyaltyCodeResult={ok:true;svg:string;payload:string;format:'code128'|'ean13'|'qr'}|{ok:false;error:string};
 export function normalizeLoyaltyCode(value:string,format:string='code128'):string{

@@ -19,7 +19,7 @@ import { toast } from 'sonner';
 import { missingMerchantCategories } from '../utils/merchantCategoryCatalog';
 import { missingIncomeCategories } from '../utils/categoryCatalog';
 import { displayBudgetMode, budgetDisplayPreferenceKey, projectPersonalDisplayFinance, projectPersonalFinance, visibleBudgetRecords, toPersonalSettingsPatch } from '../utils/familyBudgetPolicy';
-import { diffSettings, personalTransactions } from '../utils/budgetConsistency';
+import { diffSettings, personalTransactions, projectPendingSettings } from '../utils/budgetConsistency';
 import { ledgerBalance, sumMoney } from '../utils/budgetFinancialMath';
 import { planDebtExpenseLink } from '../utils/debtEdit';
 import { initialWorkspaceRead, updateWorkspaceRead, workspaceStatus, type WorkspaceCollection, type WorkspaceStatus } from '../utils/workspaceReadState';
@@ -266,6 +266,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const linkedMemberId=(!familyId||loadedMembersScope===memberScope)?members.find(m=>m.userId&&m.userId===user?.uid)?.id:undefined;
   const settingsScope=memberScope&&policyReady?memberScope+':'+(householdPersonal?'personal':'family'):null;
   const settingsReady=!familyId||Boolean(settingsScope&&loadedSettingsScope===settingsScope);
+  const settingsScopeRef=useRef(settingsScope);settingsScopeRef.current=settingsScope;
+  const pendingSettings=useRef<{scope:string;base:AppSettings;patches:Map<number,Partial<AppSettings>>}|null>(null);
+  const settingsWriteSequence=useRef(0);
+  const publishSettings=(entry:NonNullable<typeof pendingSettings.current>)=>{
+    if(pendingSettings.current!==entry||settingsScopeRef.current!==entry.scope)return;
+    const next=projectPendingSettings(entry.base,entry.patches.values());
+    settingsRef.current=next;setSettings(next);
+  };
   const workspaceScope=familyId?JSON.stringify([memberScope,workspaceRetry]):null;
   const workspaceStatuses={plans:workspaceStatus(workspaceRead,workspaceScope,['events','members']),shopping:workspaceStatus(workspaceRead,workspaceScope,['shopping','pantry','members']),wallet:workspaceStatus(workspaceRead,workspaceScope,['loyalty'])};
   const shoppingReady=!familyId||Boolean(memberScope&&loadedShoppingScope===memberScope&&workspaceStatuses.shopping==='ready');
@@ -285,14 +293,15 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if(!familyId||!user?.uid||!settingsScope)return;
     setLoadedSettingsScope(null);setSettingsReadError(false);
     let active=true;
+    const entry={scope:settingsScope,base:DEFAULT_SETTINGS,patches:new Map<number,Partial<AppSettings>>()};
+    pendingSettings.current=entry;
     const stop=subscribeToAppSettings(familyId,user.uid,data=>{
-      if(!active)return;
-      const next={...DEFAULT_SETTINGS,...data,widgets:mergeWidgets(data.widgets)};
-      settingsRef.current=next;
-      setSettings(next);setSettingsReadError(false);
+      if(!active||settingsScopeRef.current!==settingsScope)return;
+      entry.base={...DEFAULT_SETTINGS,...data,widgets:mergeWidgets(data.widgets)};
+      publishSettings(entry);setSettingsReadError(false);
       setLoadedSettingsScope(settingsScope);
     },error=>{if(active){rememberReadFailure(error);setSettingsReadError(true);setLoadedSettingsScope(null);}});
-    return ()=>{active=false;stop();};
+    return ()=>{active=false;if(pendingSettings.current===entry)pendingSettings.current=null;stop();};
   },[familyId,user?.uid,settingsScope,financialRetry]);
   // A settings snapshot for an unrelated field must not reset the current mode.
   useEffect(()=>{if(settingsReady)setBudgetMode(baseSettings.defaultBudgetMode||'personal');},[settingsScope,settingsReady,baseSettings.defaultBudgetMode]);
@@ -384,9 +393,19 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const patch=householdPersonal?toPersonalSettingsPatch<AppSettings>(changes):changes;
       if (!Object.keys(patch).length) return;
       if (familyId && user) {
-          // The SDK subscription publishes local mutations and server rollback.
-          // Never restore an entire stale object after an overlapping failed write.
-          await saveAppSettingsPatch(familyId, user.uid, patch);
+          const entry=pendingSettings.current;
+          if(!entry||entry.scope!==settingsScope||settingsScopeRef.current!==entry.scope)throw new Error('Настройки ещё синхронизируются');
+          const writeId=++settingsWriteSequence.current;
+          entry.patches.set(writeId,patch);
+          // React controlled inputs need the new value during the input event.
+          publishSettings(entry);
+          try{await saveAppSettingsPatch(familyId, user.uid, patch);}
+          finally{
+            // The subscription supplies server/local snapshots and SDK rollback.
+            // Remove only this intent, never restore an entire older object.
+            entry.patches.delete(writeId);
+            publishSettings(entry);
+          }
           return;
       }
       const merged = { ...current, ...patch,

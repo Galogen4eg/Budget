@@ -93,7 +93,8 @@ test('Telegram HTTP + real Auth, Firestore transactions, rules and production do
    silent(await link(codeB,senderA));
    success(await link(codeB,senderB),/Telegram привязан/);
    success(await link(codeC,senderC),/Telegram привязан/);
-   for(const account of [a,b,c])assert.equal((await call('GET',account)).body.state,'linked');
+   for(const account of [a,b,c])assert.deepEqual((await call('GET',account)).body,{state:'linked',commandsEnabled:true});
+   commandsEnabled=false;assert.deepEqual((await call('GET',a)).body,{state:'linked',commandsEnabled:false});commandsEnabled=true;
    assert.equal(await count('budgetTelegramChallenges'),0);
   });
   await t.test('duplicate HTTP deliveries use real transaction retries, precise money and correct family/owner',async()=>{

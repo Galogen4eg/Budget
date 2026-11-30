@@ -440,11 +440,29 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  await dialog.getByText('Операций по выбранным фильтрам не найдено',{exact:true}).waitFor({state:'visible'});
  await search.fill('');
  assert.equal(await dialog.locator('[data-import-row]').count(),1);
+ phase='keyboard category disclosures and focus restoration';
+ const categoryButton=btn(dialog,'Выбрать категорию');
+ const batchButton=btn(dialog,'Назначить всем без категории');
+ const categorySearch=dialog.getByPlaceholder('Поиск категории или подкатегории...');
+ for(const trigger of [categoryButton,batchButton]){
+  await trigger.focus();await a.keyboard.press('Enter');
+  await categorySearch.waitFor({state:'visible'});
+  await categorySearch.focus();await a.keyboard.press('Escape');
+  await categorySearch.waitFor({state:'hidden'});
+  assert.equal(await dialog.isVisible(),true,'Escape must retain import preview');
+  assert.equal(await trigger.evaluate(el=>document.activeElement===el),true,'Escape must restore category trigger');
+  assert.equal(await dialog.locator('[data-import-row]').count(),1);
+  assert.equal((await rows.doc(item.id).get()).exists,false,'keyboard disclosure must not import');
+ }
+ await categoryButton.focus();await a.keyboard.press('Enter');
+ await categorySearch.fill('Продукты');
+ const food=btn(dialog,'Продукты');await food.focus();await a.keyboard.press('Enter');
+ await categorySearch.waitFor({state:'hidden'});
+ assert.equal(await dialog.locator('[data-import-row]').count(),0,'assigned row exits without-category filter');
+ assert.equal(await search.evaluate(el=>document.activeElement===el),true,'removed row restores focus to preview search');
  await all.click();
- await btn(dialog,'Выбрать категорию').click();
- await dialog.getByPlaceholder('Поиск категории или подкатегории...').fill('Продукты');
- await btn(dialog,'Продукты').click();
  assert.equal(await dialog.locator('[data-import-row][data-needs-category="false"]').count(),1);
+ console.log('PASS ALFA keyboard category disclosures and filtered-row focus restoration');
  assert.equal(await filters.getByRole('button',{name:'Без категории 0',exact:true}).count(),1);
  assert.equal(await btn(dialog,'Импортировать все (1)').isEnabled(),true);
  await btn(dialog,'Импортировать все (1)').evaluate(button=>{button.click();button.click();});

@@ -1,7 +1,7 @@
 import { createPortal } from 'react-dom';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useModalSurface } from '../hooks/useDialogFocus';
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useLayoutEffect } from 'react';
 import { 
   Check, X, FileText, ArrowDownRight, ArrowUpRight, 
   ChevronDown, Plus, Trash2, Search, 
@@ -323,6 +323,35 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const batchDropdownRef = useRef<HTMLDivElement>(null);
   useClickAway(batchDropdownRef, () => setIsBatchCategoryOpen(false));
 
+  // Escape closes the active category disclosure before the import dialog.
+  // After selection the row can disappear under the "without category" filter.
+  const categoryTrigger=useRef<HTMLButtonElement|null>(null);
+  const restoreCategoryFocus=useRef(false);
+  useLayoutEffect(()=>{
+    if(!restoreCategoryFocus.current||activeCategoryDropdown||isBatchCategoryOpen)return;
+    restoreCategoryFocus.current=false;
+    const trigger=categoryTrigger.current;
+    const fallback=surface.ref.current?.querySelector<HTMLElement>('[aria-label="Поиск по выписке"]');
+    const target=trigger?.isConnected&&!trigger.disabled&&trigger.getClientRects().length?trigger:fallback;
+    target?.focus({preventScroll:true});
+  },[activeCategoryDropdown,isBatchCategoryOpen,items,surface.ref]);
+
+  const handleImportKeyDown=(event:React.KeyboardEvent<HTMLDivElement>)=>{
+    const target=event.target;
+    if(!event.defaultPrevented&&event.key==='Escape'&&!event.nativeEvent.isComposing&&
+      (activeCategoryDropdown||isBatchCategoryOpen)&&!importPending.current&&
+      target instanceof HTMLElement&&target.closest('[role="dialog"]')===event.currentTarget){
+      event.preventDefault();
+      event.stopPropagation();
+      restoreCategoryFocus.current=true;
+      setActiveCategoryDropdown(null);
+      setIsBatchCategoryOpen(false);
+      setCreatingCategoryFor(null);
+      return;
+    }
+    surface.onKeyDown(event);
+  };
+
   // Синхронизация с родителем
   const syncToParent = (updatedItems: ImportItem[]) => {
     if(importPending.current)return;
@@ -385,6 +414,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       }
     }
 
+    if(activeCategoryDropdown===tempId)restoreCategoryFocus.current=true;
     syncToParent(updated);
     setActiveCategoryDropdown(null);
     setCreatingCategoryFor(null);
@@ -476,6 +506,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     const assigned = updated.filter((item, index) => item !== items[index]).length;
     syncToParent(updated);
     toast.info(`Назначено операций: ${assigned}. Операции другого типа не изменены.`);
+    restoreCategoryFocus.current=true;
     setIsBatchCategoryOpen(false);
   };
 
@@ -597,6 +628,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       
       {/* Модальное диалоговое окно */}
       <div {...surface}
+        onKeyDown={handleImportKeyDown}
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true" aria-busy={isConfirmingImport}
@@ -654,21 +686,21 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
         {/* СПИСОК ОПЕРАЦИЙ */}
         <div data-testid="import-scroll" className="overflow-y-auto overscroll-y-contain min-h-0 px-3 sm:px-4 py-3 space-y-2 flex-1 bg-[var(--terra-canvas)]">
-          {unassignedCount>0&&<div data-testid="import-review-actions" className="min-w-0 space-y-1">
+          {unassignedCount>0&&<div ref={isBatchCategoryOpen?batchDropdownRef:undefined} data-testid="import-review-actions" className="min-w-0 space-y-1">
             <div role="group" aria-label="Действия с операциями без категории" className="flex flex-wrap items-center gap-1.5 min-w-0">
-              <button type="button" disabled={isConfirmingImport} onClick={()=>setIsAnalyzerOpen(true)}
+              <button type="button" disabled={isConfirmingImport} onClick={()=>{setIsBatchCategoryOpen(false);setIsAnalyzerOpen(true);}}
                 className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_IDLE+" max-w-full !h-auto min-h-[44px] whitespace-normal"}>
                 <Sparkles size={16} className="shrink-0"/>
                 <span>Предложить категории ({unassignedCount})</span>
               </button>
-              <button type="button" disabled={isConfirmingImport} aria-expanded={isBatchCategoryOpen} onClick={()=>setIsBatchCategoryOpen(!isBatchCategoryOpen)}
+              <button type="button" disabled={isConfirmingImport} aria-expanded={isBatchCategoryOpen} onClick={e=>{categoryTrigger.current=e.currentTarget;setActiveCategoryDropdown(null);setIsBatchCategoryOpen(!isBatchCategoryOpen);}}
                 className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_IDLE+" max-w-full !h-auto min-h-[44px] whitespace-normal"}>
                 <Tag size={14} className="shrink-0"/>
                 <span>Назначить всем без категории</span>
               </button>
             </div>
                 {isBatchCategoryOpen && (
-                  <div ref={batchDropdownRef} className="mt-2 w-full max-w-[390px] rounded-xl border border-[var(--terra-border)]">
+                  <div className="mt-2 w-full max-w-[390px] rounded-xl border border-[var(--terra-border)]">
                     <p className="px-3 py-2 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 text-xs rounded-t-xl">
                       Категория будет назначена только подходящим операциям из {unassignedCount} требующих разбора.
                     </p>
@@ -811,11 +843,13 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2 min-w-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-[var(--terra-border)]">
                     
                     {/* Выпадающее меню категорий */}
-                    <div className={isDropdownOpen?'relative w-full min-w-0 max-w-full lg:w-auto':'relative min-w-0 max-w-full'}>
+                    <div ref={isDropdownOpen?dropdownRef:undefined} className={isDropdownOpen?'relative w-full min-w-0 max-w-full lg:w-auto':'relative min-w-0 max-w-full'}>
                       <button 
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
+                          categoryTrigger.current=e.currentTarget;
+                          setIsBatchCategoryOpen(false);
                           setActiveCategoryDropdown(isDropdownOpen ? null : item.tempId);
                           setCategoryDropdownSearch('');
                         }}
@@ -832,7 +866,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                       </button>
 
                       {isDropdownOpen && (
-                        <div ref={dropdownRef} onClick={event => event.stopPropagation()}
+                        <div onClick={event => event.stopPropagation()}
                           className="mt-2 w-full min-w-0 max-w-[390px] lg:absolute lg:right-0 lg:top-full lg:w-[390px] z-50 rounded-2xl border border-[var(--terra-border)] bg-[var(--terra-surface)]">
                           <CategoryPickerAccordion
                             key={item.tempId}

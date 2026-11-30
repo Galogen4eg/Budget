@@ -127,25 +127,45 @@ try{
   for(const kind of ['error','warning','action']){
    const important='QA feedback '+kind;
    const passive='QA passive '+kind;
+   const passiveTab='QA tab passive '+kind;
+   const ids=[important,passive,passiveTab];
    const importantToast=b.locator('[data-sonner-toast]').filter({hasText:important});
    const passiveToast=b.locator('[data-sonner-toast]').filter({hasText:passive});
+   const passiveTabToast=b.locator('[data-sonner-toast]').filter({hasText:passiveTab});
+   let phase='modal';
+   const snapshot=()=>b.evaluate(ids=>window.__budgetCrudTest.feedbackState(ids),ids);
    try{
     await b.evaluate(({kind,important,passive})=>{window.__budgetCrudTest.feedback(kind,important);window.__budgetCrudTest.feedback('success',passive);},{kind,important,passive});
     await importantToast.waitFor({state:'visible'});
     await passiveToast.waitFor({state:'visible'});
+    const beforeModal=await snapshot();
+    assert.ok(beforeModal.active.includes(important),'Important feedback missing from Sonner store');
+    assert.deepEqual(beforeModal.passive,[passive],'Unexpected passive feedback classification before modal entry');
     await open.click();await modal.waitFor({state:'visible'});
     await passiveToast.waitFor({state:'hidden',timeout:1500});
     assert.equal(await importantToast.isVisible(),true,'Important feedback lost on modal entry: '+kind);
     await modal.getByRole('button',{name:'Закрыть',exact:true}).click();await modal.waitFor({state:'hidden'});
-    await b.evaluate(id=>window.__budgetCrudTest.feedback('success',id),passive);
-    await passiveToast.waitFor({state:'visible'});
+    phase='tab';
+    await b.evaluate(id=>window.__budgetCrudTest.feedback('success',id),passiveTab);
+    await passiveTabToast.waitFor({state:'visible'});
+    const beforeTab=await snapshot();
+    assert.ok(beforeTab.active.includes(important),'Important feedback missing before tab change');
+    assert.deepEqual(beforeTab.passive,[passiveTab],'Unexpected passive feedback classification before tab change');
     await visible(b.locator('nav').getByRole('button',{name:'Обзор',exact:true})).click();
-    await passiveToast.waitFor({state:'hidden',timeout:1500});
+    await passiveTabToast.waitFor({state:'hidden',timeout:1500});
     assert.equal(await importantToast.isVisible(),true,'Important feedback lost on tab change: '+kind);
     if(kind==='action')assert.equal(await importantToast.getByRole('button',{name:'Проверить'}).isVisible(),true);
     await visible(b.locator('nav').getByRole('button',{name:'Бюджет',exact:true})).click();
+   }catch(error){
+    const state=await snapshot().catch(()=>null);
+    const dom=await b.locator('[data-sonner-toast]').evaluateAll((nodes,ids)=>nodes.flatMap(node=>{
+     const title=node.querySelector('[data-title]')?.textContent;
+     return ids.includes(title)?[{title,type:node.getAttribute('data-type'),removed:node.getAttribute('data-removed')}]:[];
+    }),ids).catch(()=>null);
+    console.error('F-04 feedback diagnostic',JSON.stringify({kind,phase,state,dom}));
+    throw error;
    }finally{
-    await b.evaluate(({important,passive})=>{window.__budgetCrudTest.clearFeedback(important);window.__budgetCrudTest.clearFeedback(passive);},{important,passive});
+    await b.evaluate(ids=>ids.forEach(id=>window.__budgetCrudTest.clearFeedback(id)),ids);
    }
   }
   console.log('PASS F-04 important error, warning and action feedback survives modal and tab changes');

@@ -3,6 +3,7 @@ import {initializeApp} from 'firebase/app';
 import {getAuth,GoogleAuthProvider,connectAuthEmulator} from 'firebase/auth';
 import {initializeFirestore,memoryLocalCache,connectFirestoreEmulator,disableNetwork,enableNetwork,doc,setDoc} from 'firebase/firestore';
 import {toast} from 'sonner';
+import {passiveSuccessIds} from '../../utils/terraToastScope';
 if(typeof location==='undefined'||location.hostname!=='127.0.0.1')throw new Error('CRUD test Firebase must run on loopback');
 const app=initializeApp({apiKey:'demo-key',projectId:'demo-budget',authDomain:'demo-budget.firebaseapp.com',appId:'demo-crud-browser'});
 export const auth=getAuth(app);
@@ -19,6 +20,10 @@ Object.assign(window, {__budgetCrudTest: {
   const options={id,duration:60000};
   if(kind==='action')toast.success(id,{...options,action:{label:'Проверить',onClick:()=>{}}});
   else toast[kind](id,options);
+ },
+ feedbackState: (ids:string[])=>{
+  const active=toast.getToasts().filter(t=>ids.includes(String(t.id)));
+  return {active:active.map(t=>t.id),passive:passiveSuccessIds(active)};
  },
  clearFeedback: (id:string)=>toast.dismiss(id),
  deniedWrite: async (familyId:string)=>{

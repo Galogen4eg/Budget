@@ -1,5 +1,5 @@
 import {useLayoutEffect,useRef} from 'react';
-import {Toaster,toast,useSonner} from 'sonner';
+import {Toaster,toast} from 'sonner';
 import {passiveSuccessIds} from '../utils/terraToastScope';
 
 const dialogSelector='[role="dialog"][aria-modal="true"],[role="alertdialog"][aria-modal="true"]';
@@ -10,19 +10,15 @@ function containsDialog(node:Node){
  return node instanceof Element&&(node.matches(dialogSelector)||!!node.querySelector(dialogSelector));
 }
 export function TerraToaster({scope,theme}:{scope:string;theme:'light'|'dark'}){
- const {toasts}=useSonner();
- const current=useRef(toasts);
- current.current=toasts;
  const previousScope=useRef(scope);
  const retire=()=>{
-  for(const id of passiveSuccessIds(current.current))toast.dismiss(id);
+  // Read Sonner's live store at the navigation boundary, not a React render snapshot.
+  for(const id of passiveSuccessIds(toast.getToasts()))toast.dismiss(id);
  };
- const retireRef=useRef(retire);
- retireRef.current=retire;
  useLayoutEffect(()=>{
   if(previousScope.current!==scope){
    previousScope.current=scope;
-   retireRef.current();
+   retire();
   }
  },[scope]);
  useLayoutEffect(()=>{
@@ -35,7 +31,7 @@ export function TerraToaster({scope,theme}:{scope:string;theme:'light'|'dark'}){
    const next=visibleDialogs();
    // Only entering a new dialog retires existing feedback. Closing a save
    // form must still allow its fresh confirmation to reach the parent screen.
-   if(Array.from(next).some(node=>!previous.has(node)))retireRef.current();
+   if(Array.from(next).some(node=>!previous.has(node)))retire();
    previous=next;
   });
   observer.observe(document.body,{subtree:true,childList:true,attributes:true,attributeFilter:['role','aria-modal','hidden','class','style']});

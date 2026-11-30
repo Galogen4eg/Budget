@@ -278,7 +278,19 @@ async function checkBarHighlight(page,plot,label,{weekly=false}={}){
   if(weekly){
     // aria-pressed changes before Recharts finishes replacing daily paths.
     // Wait for the actual weekly SVG axis, not only the selected control.
-    await plot.locator('.recharts-xAxis text').filter({hasText:/\d+–\d+/}).first().waitFor({state:'visible',timeout:5000});
+    // Use the rendered tick content, not Recharts' internal axis class.
+    const ticks=plot.locator('svg text').filter({hasText:/^\s*\d+–\d+\s*$/});
+    try{
+      await ticks.first().waitFor({state:'visible',timeout:5000});
+    }catch(error){
+      console.error('BUD-21 WEEKLY AXIS '+label+' '+JSON.stringify(await plot.evaluate(root=>({
+        text:root.textContent?.slice(0,1000),
+        ticks:[...root.querySelectorAll('svg text')].map(node=>({text:node.textContent,cls:node.getAttribute('class'),rect:node.getBoundingClientRect().toJSON()})),
+        bars:root.querySelectorAll('.recharts-bar-rectangle path').length
+      }))));
+      await capture(page,'analytics-weekly-axis-failure-'+label);
+      throw error;
+    }
   }
   const bars=plot.locator('.recharts-bar-rectangle path');
   await bars.first().waitFor({state:'attached'});
@@ -805,7 +817,23 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     // At 390px, daily paired bars can be narrower than 2 CSS px.
     // Verify highlight on a genuinely hit-testable populated weekly bar;
     // daily axes and filters above remain covered independently.
-    if(mobile)await button(grouping,'По неделям').click();
+    if(mobile){
+      const weekly=button(grouping,'По неделям');
+      await weekly.click();
+      assert.equal(await weekly.getAttribute('aria-pressed'),'true',label+' weekly selected');
+      // Independent data-layer check before inspecting the SVG.
+      const values=dialog.locator('summary').filter({hasText:'Значения графика'});
+      await values.click();
+      const table=dialog.getByTestId('analytics-values');
+      await table.waitFor({state:'visible'});
+      const rows=await table.locator(':scope > div').evaluateAll(nodes=>nodes.map(node=>[...node.querySelectorAll(':scope > span')].map(span=>span.textContent||'')));
+      console.log('BUD-21 WEEKLY VALUES '+label+' '+JSON.stringify(rows));
+      assert.ok(rows.length>=4&&rows.length<=5,label+' weekly bucket count');
+      assert.ok(rows[0][0].startsWith('1–7 '),label+' weekly first bucket');
+      assert.equal(rows.reduce((sum,row)=>sum+readMoneyCents(row[1]),0),ledgerRows.filter(row=>row.type==='expense').reduce((sum,row)=>sum+Math.round(row.amount*100),0),label+' weekly expense sum');
+      assert.equal(rows.reduce((sum,row)=>sum+readMoneyCents(row[2]),0),ledgerRows.filter(row=>row.type==='income').reduce((sum,row)=>sum+Math.round(row.amount*100),0),label+' weekly income sum');
+      await values.click();
+    }
     const analyticsPlot=dialog.getByTestId('drilldown-chart');
     const analyticsBar=await checkBarHighlight(page,analyticsPlot,'analytics-'+label,{weekly:mobile});
     if(mobile){await page.mouse.move(0,0);await tapChartPoint(page,analyticsBar);await assertChartVisualFocus(analyticsPlot,'analytics-touch-'+label);await capture(page,'analytics-touch-'+label);}

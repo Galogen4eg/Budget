@@ -105,3 +105,14 @@ test('loyalty card no longer invents numbers or claims a working scanner and awa
  assert.match(s,/await navigator.clipboard.writeText/);
  assert.match(s,/aria-pressed=\{isMaxBrightness\}/);
 });
+
+test('wallet edit and delete surfaces share focus, keyboard viewport and semantic controls',()=>{
+ const s=read('components/Wallet.tsx');
+ assert.match(s,/useModalSurface\(closeEditor/);
+ assert.match(s,/useModalSurface\(closeDelete/);
+ assert.match(s,/useMobileViewport\(/);
+ assert.match(s,/role="alertdialog" aria-modal="true"/);
+ assert.match(s,/aria-label="Закрыть редактор карты"/);
+ assert.match(s,/htmlFor="wallet-number"/);
+ assert.match(s,/aria-pressed=\{isSelected\}/);
+});

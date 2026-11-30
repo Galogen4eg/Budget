@@ -786,7 +786,14 @@ await scenario('OVR-drilldown privacy on desktop and mobile',async()=>{
 await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
  await nav(b,'services','Сервисы');
  await btn(panel(b,'services'),/^Карты лояльности/,false).click();
- phase='new loyalty card';await btn(panel(b,'services'),'Добавить карту').click();
+ phase='new loyalty card';const addCard=btn(panel(b,'services'),'Добавить карту');await addCard.click();
+ const editor=b.getByRole('dialog',{name:'Новая карта',exact:true});await editor.waitFor({state:'visible'});
+ const editorClose=btn(editor,'Закрыть редактор карты');
+ await editorClose.evaluate(el=>{if(document.activeElement!==el)throw Error('Wallet editor initial focus missing');});
+ await b.keyboard.press('Escape');await editor.waitFor({state:'hidden'});
+ assert.equal(await addCard.evaluate(el=>document.activeElement===el),true,'Wallet editor opener focus not restored');
+ await addCard.click();await editor.waitFor({state:'visible'});
+ for(const control of await editor.locator('button,input,select').all())assert.ok(meetsTouchTarget(await control.boundingBox()),'Wallet editor touch target below 44px');
  await b.getByPlaceholder('Магазин (Лента, Перекрёсток, FixPrice...)').fill('QA карта');
  const codeInput=b.getByPlaceholder('7789 2034 5519...');
  const decodePreview=async(format,expected)=>{
@@ -850,9 +857,12 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
    assert.equal(await trigger.evaluate(el=>document.activeElement===el),true,'wallet keyboard opener focus not restored');
   }
  }
- phase='delete card';await btn(panel(b,'services').locator('[data-wallet-card]').filter({hasText:'QA карта изменена'}),'Удалить карту').click();
- await b.getByRole('heading',{name:'Удалить карту?'}).waitFor({state:'visible'});
- await btn(b,'Удалить').click();await currentDoc(saved.ref,x=>!x.exists,'wallet delete');
+ phase='delete card';const deleteCard=btn(panel(b,'services').locator('[data-wallet-card]').filter({hasText:'QA карта изменена'}),'Удалить карту');await deleteCard.click();
+ const confirm=b.getByRole('alertdialog',{name:'Удалить карту?',exact:true});await confirm.waitFor({state:'visible'});
+ assert.equal(await btn(confirm,'Отмена').evaluate(el=>document.activeElement===el),true,'Wallet delete initial focus missing');
+ await b.keyboard.press('Escape');await confirm.waitFor({state:'hidden'});
+ assert.equal(await deleteCard.evaluate(el=>document.activeElement===el),true,'Wallet delete opener focus not restored');
+ await deleteCard.click();await btn(confirm,'Удалить').click();await currentDoc(saved.ref,x=>!x.exists,'wallet delete');
 });
 await scenario('SVC-debts create, edit, payment toggle, delete',async()=>{
  await nav(b,'services','Сервисы');await btn(panel(b,'services'),/^Долги/,false).click();

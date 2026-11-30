@@ -2,7 +2,7 @@ import { DASHBOARD_CARD, SECTION_HEADING } from './filterUiTokens';
 import DrillDownAnalyticsChart from './drilldown/DrillDownAnalyticsChart';
 import type {AnalyticsPoint,AnalyticsSeriesFilter} from '../utils/analyticsPresentation';
 import { chartBarPercent } from '../utils/analyticsPresentation';
-import { formatBudgetMoney, sumMoney } from '../utils/budgetFinancialMath';
+import { formatBudgetMoney, sumMoney, parseBudgetTransactionDate } from '../utils/budgetFinancialMath';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
@@ -411,7 +411,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
                   const daySummaryLabel = `итог дня: ${isDayExpense ? '' : '+'}${formatAmount(group.dayTotal)} ₽`;
 
                   return (
-                    <div key={group.label} className="flex flex-col space-y-1.5 pt-1">
+                    <div key={group.dateObj.getTime()} data-drilldown-day={group.dateObj.toLocaleDateString('sv-SE')} className="flex flex-col space-y-1.5 pt-1">
                       <div className="flex items-center justify-between px-1 text-[11px] font-semibold text-[#4A4E4A] dark:text-stone-400 tracking-wider uppercase">
                         <span>{group.label}</span>
                         <span className={`font-semibold lowercase ${isDayExpense ? 'text-[#B83230] dark:text-rose-400' : 'text-[#4A7C59] dark:text-green-400'}`}>
@@ -422,7 +422,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
                       <div className="space-y-1.5">
                         {group.txs.map(tx => {
                           const isExpense = tx.type === 'expense';
-                          const timeStr = tx.date ? new Date(tx.date).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '12:00';
+                          const timeStr = tx.date ? parseBudgetTransactionDate(tx.date).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }) : '12:00';
                           const member = memberBreakdown.find(m => m.member?.id === tx.memberId)?.member;
                           const txCat = categories.find(c => c.id === tx.category);
                           const displayTitle = tx.note || tx.rawNote || txCat?.label || categoryTitle;

@@ -142,7 +142,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         const d = parseBudgetTransactionDate(t.date);
         return d.getMonth() === currentMonth.getMonth() && d.getFullYear() === currentMonth.getFullYear();
       })
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      .sort((a, b) => parseBudgetTransactionDate(b.date).getTime() - parseBudgetTransactionDate(a.date).getTime());
   }, [memberFilteredTransactions, currentMonth]);
 
   // Money is summed in integer kopecks; full ledger balance carries income

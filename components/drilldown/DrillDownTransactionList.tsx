@@ -1,4 +1,5 @@
-import { formatBudgetMoney, sumMoney } from '../../utils/budgetFinancialMath';
+import { formatBudgetMoney, sumMoney, parseBudgetTransactionDate } from '../../utils/budgetFinancialMath';
+import { groupBudgetTransactions } from '../../utils/budgetUi';
 import React, { useMemo } from 'react';
 import { ArrowUpDown, Check } from 'lucide-react';
 import { Transaction, Category, FamilyMember, AppSettings } from '../../types';
@@ -27,49 +28,18 @@ export const DrillDownTransactionList: React.FC<DrillDownTransactionListProps> =
   allTransactionsCount
 }) => {
   // Group transactions by calendar day with localized titles
-  const groupedTransactionsByDate = useMemo(() => {
-    const groups: {
-      [key: string]: {
-        date: Date;
-        dateTitle: string;
-        totalSpent: number;
-        totalIncome: number;
-        txs: Transaction[];
-      };
-    } = {};
-
-    transactions.forEach(t => {
-      const d = new Date(t.date);
-      const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-
-      if (!groups[dateKey]) {
-        const days = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
-        const months = [
-          'января', 'февраля', 'марта', 'апреля', 'мая', 'июня',
-          'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'
-        ];
-        const dateTitle = `${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]}`;
-
-        groups[dateKey] = {
-          date: d,
-          dateTitle,
-          totalSpent: 0,
-          totalIncome: 0,
-          txs: []
-        };
-      }
-
-      if (t.type === 'expense') groups[dateKey].totalSpent=sumMoney([groups[dateKey].totalSpent,t.amount]);
-      if (t.type === 'income') groups[dateKey].totalIncome=sumMoney([groups[dateKey].totalIncome,t.amount]);
-      groups[dateKey].txs.push(t);
-    });
-
-    return Object.values(groups).sort((a, b) => {
-      return sortOrder === 'newest' 
-        ? b.date.getTime() - a.date.getTime() 
-        : a.date.getTime() - b.date.getTime();
-    });
-  }, [transactions, sortOrder]);
+  const groupedTransactionsByDate=useMemo(()=>groupBudgetTransactions(transactions,sortOrder).map(group=>{
+    const date=parseBudgetTransactionDate(group.date);
+    const days=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
+    const months=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+    return {
+      dateKey:group.date,
+      dateTitle:days[date.getDay()]+', '+date.getDate()+' '+months[date.getMonth()],
+      totalSpent:group.dayExpense,
+      totalIncome:group.dayIncome,
+      txs:group.transactions
+    };
+  }),[transactions,sortOrder]);
 
   return (
     <section className="lg:col-span-7 p-5 sm:p-6 flex flex-col justify-between bg-white dark:bg-[#1C1C1E] h-full min-h-0 overflow-hidden">
@@ -106,8 +76,8 @@ export const DrillDownTransactionList: React.FC<DrillDownTransactionListProps> =
               <p className="text-xs font-semibold">Операций не найдено</p>
             </div>
           ) : (
-            groupedTransactionsByDate.map((group, gIdx) => (
-              <div key={gIdx} className="space-y-2">
+            groupedTransactionsByDate.map(group => (
+              <div key={group.dateKey} data-drilldown-day={group.dateKey} className="space-y-2">
                 {/* Group Day Header */}
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-bold tracking-wider text-[#68726B] dark:text-stone-400 uppercase text-[11px]">

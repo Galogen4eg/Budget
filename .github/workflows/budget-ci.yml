@@ -34,7 +34,7 @@ jobs:
         run: |
           for zone in Europe/Moscow Europe/Berlin America/Los_Angeles UTC; do
             echo "TZ=$zone"
-            TZ="$zone" node --experimental-strip-types --test tests/budgetLocalDates.test.mjs tests/transactionEditorDate.test.mjs
+            TZ="$zone" node --experimental-strip-types --test tests/budgetLocalDates.test.mjs tests/transactionEditorDate.test.mjs tests/drilldownLocalDates.test.mjs
           done
       - name: Run all regression tests and compile Vite
         run: npm run build

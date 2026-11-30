@@ -116,3 +116,9 @@ test('wallet edit and delete surfaces share focus, keyboard viewport and semanti
  assert.match(s,/htmlFor="wallet-number"/);
  assert.match(s,/aria-pressed=\{isSelected\}/);
 });
+
+test('passive success notifications cannot intercept navigation but actionable notifications remain interactive',()=>{
+ const css=read('public/terra-ui.css');
+ assert.match(css,/\[data-sonner-toast\]\[data-type="success"\]:not\(:has\(button,a,\[role="button"\],input,select,textarea\)\)\s*\{\s*pointer-events:\s*none/);
+ assert.match(read('tests/overviewPersonalizationBrowser.mjs'),/Passive toast intercepts navigation/);
+});

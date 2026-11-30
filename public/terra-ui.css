@@ -455,3 +455,9 @@ details.terra-settings-group>summary{min-height:44px;}
  .terra-compact-editor > form { flex:0 0 auto; }
  .terra-compact-editor > form > :is(fieldset,div) { flex:0 0 auto; overflow:visible; }
 }
+
+/* Passive success feedback must not trap the pointer over navigation.
+   Actionable toasts, errors and warnings retain their normal interactions. */
+[data-sonner-toast][data-type="success"]:not(:has(button,a,[role="button"],input,select,textarea)) {
+  pointer-events: none;
+}

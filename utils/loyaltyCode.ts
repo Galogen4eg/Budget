@@ -17,7 +17,7 @@ export function generateLoyaltyCode(value:string,format:string='code128'):Loyalt
  if(format==='code128'&&(!/^[\x20-\x7e]+$/.test(payload)||payload.length>128))return {ok:false,error:'Code 128: до 128 печатных ASCII-символов'};
  if(format==='qr'&&new TextEncoder().encode(payload).length>1024)return {ok:false,error:'QR: содержимое превышает 1024 байта'};
  try{
-  const opts={text:payload,scale:3,paddingwidth:format==='qr'?4:12,paddingheight:format==='qr'?4:3,backgroundcolor:'FFFFFF',barcolor:'000000',...(format==='qr'?{}:{height:18})};
+  const opts={bcid:format==='qr'?'qrcode':format,text:payload,scale:3,paddingwidth:format==='qr'?4:12,paddingheight:format==='qr'?4:3,backgroundcolor:'FFFFFF',barcolor:'000000',...(format==='qr'?{}:{height:18})};
   const svg=(format==='qr'?qrcode:format==='ean13'?ean13:code128)(opts,drawingSVG());
   if(typeof svg!=='string'||!svg.startsWith('<svg'))throw new Error('Invalid encoder output');
   return {ok:true,svg,payload,format};

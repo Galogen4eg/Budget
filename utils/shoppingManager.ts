@@ -24,6 +24,14 @@ export const normalizeProductTitle = (title: string): string => {
 /** Two products with identical names but different measurement units are distinct items. */
 const comparableUnit = (unit: string | undefined): string => (unit || 'шт').trim().toLowerCase();
 
+export function sameShoppingProduct(
+  first: Pick<ShoppingItem, 'title' | 'unit'>,
+  second: Pick<ShoppingItem, 'title' | 'unit'>
+): boolean {
+  return normalizeProductTitle(first.title) === normalizeProductTitle(second.title)
+    && comparableUnit(first.unit) === comparableUnit(second.unit);
+}
+
 
 /**
  * Core engine for adding or restoring shopping items without duplicate cards.
@@ -53,13 +61,10 @@ export function mergeOrRestoreShoppingItems(
     const cleanTitle = (incoming.title || '').trim();
     if (!cleanTitle) continue;
 
-    const normalized = normalizeProductTitle(cleanTitle);
     const incomingQty = parseFloat(String(incoming.amount || '1').replace(',', '.')) || 1;
 
     // Check for existing card in completed list
-    const incomingUnit = comparableUnit(incoming.unit);
-    const sameProduct = (i: ShoppingItem) =>
-      normalizeProductTitle(i.title) === normalized && comparableUnit(i.unit) === incomingUnit;
+    const sameProduct = (i: ShoppingItem) => sameShoppingProduct(i, incoming);
     const completedIdx = resultList.findIndex(i => i.completed && sameProduct(i));
 
     // Check for existing card in active list

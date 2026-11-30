@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeOrRestoreShoppingItems, recordCommittedShoppingEvents } from '../utils/shoppingManager.ts';
+import { mergeOrRestoreShoppingItems, recordCommittedShoppingEvents, sameShoppingProduct } from '../utils/shoppingManager.ts';
 
 const storage = new Map();
 globalThis.localStorage = {
@@ -42,4 +42,18 @@ test('restoring bought item records both restored and added only on commit', () 
   const stats = JSON.parse(storage.get(storageKey));
   assert.equal(stats['хлеб'].restoredCount, 1);
   assert.equal(stats['хлеб'].addedCount, 1);
+});
+
+test('shopping duplicate preview and merge agree on normalized name and unit',()=>{
+ const existing={...incoming('  Сыр   мягкий '),id:'cheese',amount:'0.125',unit:'кг',completed:false};
+ const same={...incoming('сыр мягкий'),amount:'0.025',unit:'кг'};
+ const distinct={...same,unit:'шт',amount:'1'};
+ assert.equal(sameShoppingProduct(existing,same),true);
+ assert.equal(sameShoppingProduct(existing,distinct),false);
+ const merged=mergeOrRestoreShoppingItems([existing],[same],'a');
+ assert.equal(merged.itemsToUpdateInDb[0].amount,'0.15');
+ assert.equal(merged.itemsToAddInDb.length,0);
+ const added=mergeOrRestoreShoppingItems([existing],[distinct],'a');
+ assert.equal(added.itemsToUpdateInDb.length,0);
+ assert.equal(added.itemsToAddInDb.length,1);
 });

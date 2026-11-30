@@ -832,9 +832,34 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
   await btn(editor,'Добавить в кошелёк').scrollIntoViewIfNeeded();
   await b.screenshot({path:'artifacts/terra-v2-pilot/wallet-editor-'+width+'.png',animations:'disabled'});
  }
+ // Measure the actual rendered placeholder/background pairs in both account themes.
+ const walletThemeRef=family.collection('members').doc(users[1].uid).collection('config').doc('settings');
+ const originalWalletTheme=(await walletThemeRef.get()).data()?.theme??'light';
+ try{
+  for(const theme of ['light','dark']){
+   await walletThemeRef.set({theme},{merge:true});
+   await b.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),theme);
+   await b.setViewportSize({width:390,height:844});
+   const pairs=await editor.locator('input[placeholder]').evaluateAll(inputs=>inputs.map(el=>{
+    const luminance=color=>{
+     const channels=color.match(/[\d.]+/g).slice(0,3).map(v=>Number(v)/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
+     return .2126*channels[0]+.7152*channels[1]+.0722*channels[2];
+    };
+    const placeholder=getComputedStyle(el,'::placeholder');
+    const a=luminance(placeholder.color),b=luminance(getComputedStyle(el).backgroundColor);
+    return {id:el.id,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),opacity:Number(placeholder.opacity)};
+   }));
+   assert.equal(pairs.length,5,'Expected all five wallet placeholders');
+   for(const pair of pairs)assert.ok(pair.ratio>=4.5&&pair.opacity===1,theme+' wallet placeholder contrast '+JSON.stringify(pair));
+   await b.screenshot({path:'artifacts/terra-v2-pilot/wallet-editor-contrast-'+theme+'-390.png',animations:'disabled'});
+  }
+ }finally{
+  await walletThemeRef.set({theme:originalWalletTheme},{merge:true});
+  if(originalWalletTheme==='light'||originalWalletTheme==='dark')await b.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),originalWalletTheme);
+ }
  await b.setViewportSize({width:1440,height:900});
- await b.getByPlaceholder('Магазин (Лента, Перекрёсток, FixPrice...)').fill('QA карта');
- const codeInput=b.getByPlaceholder('7789 2034 5519...');
+ await b.locator('#wallet-name').fill('QA карта');
+ const codeInput=b.locator('#wallet-number');
  const decodePreview=async(format,expected)=>{
   const image=b.locator('[data-loyalty-code="'+format+'"]');
   await image.waitFor({state:'visible'});
@@ -863,10 +888,21 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
  await codeInput.fill('5901234123457');await decodePreview('ean13','5901234123457');
  phase='decode local QR with exact spaces';await btn(b,'QR').click();await codeInput.fill('QA 0123 / test');await decodePreview('qr','QA 0123 / test');
  phase='decode local Code 128';await btn(b,'Code 128').click();await codeInput.fill('1234567890');await decodePreview('code128','1234567890');
+ await b.setViewportSize({width:390,height:844});
  await btn(b,'Добавить в кошелёк').click();
+ await editor.waitFor({state:'hidden'});
+ const success=b.locator('[data-sonner-toast][data-type="success"]').filter({hasText:'Карта сохранена'}).last();
+ await success.waitFor({state:'visible'});
+ const serviceHeader=visible(panel(b,'services').locator('[data-terra-mobile-header]'));
+ await serviceHeader.waitFor({state:'visible'});
+ await b.waitForFunction(()=>Array.from(document.querySelectorAll('[data-sonner-toast][data-type="success"]')).some(el=>el.textContent.includes('Карта сохранена')&&getComputedStyle(el).pointerEvents==='none'));
+ const [toastBox,headerBox]=await Promise.all([success.boundingBox(),serviceHeader.boundingBox()]);
+ assert.ok(toastBox&&headerBox&&toastBox.y>=headerBox.y+headerBox.height-1,'Wallet success toast overlaps mobile header');
+ await b.screenshot({path:'artifacts/terra-v2-pilot/wallet-success-header-390.png',animations:'disabled'});
+ await b.setViewportSize({width:1440,height:900});
  const saved=await findOne('loyalty','name','QA карта');assert.equal(saved.data().number,'1234567890');
  phase='loyalty rename';await btn(panel(b,'services').locator('[data-wallet-card]').filter({hasText:'QA карта'}),'Редактировать карту').click();
- await b.getByPlaceholder('Магазин (Лента, Перекрёсток, FixPrice...)').fill('QA карта изменена');
+ await b.locator('#wallet-name').fill('QA карта изменена');
  await btn(b,'Сохранить карту').click();
  await currentDoc(saved.ref,x=>x.exists&&x.data().name==='QA карта изменена','wallet rename');
  phase='mobile sees saved loyalty card';await nav(a,'services','Сервисы');await btn(panel(a,'services'),/^Карты лояльности/,false).click();

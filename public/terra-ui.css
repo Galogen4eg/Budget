@@ -461,3 +461,15 @@ details.terra-settings-group>summary{min-height:44px;}
 [data-sonner-toast][data-type="success"]:not(:has(button,a,[role="button"],input,select,textarea)) {
   pointer-events: none;
 }
+
+/* Toasts are feedback, not a second toolbar. Leave room for the mobile
+   heading and its wrapped actions, including the safe-area inset. */
+[data-terra-shell] [data-sonner-toaster][data-y-position="top"] {
+  top:calc(112px + env(safe-area-inset-top,0px));
+}
+@media(min-width:768px) {
+  [data-terra-shell] [data-sonner-toaster][data-y-position="top"] { top:88px; }
+  body:has([data-terra-settings][aria-modal="true"]) [data-terra-shell] [data-sonner-toaster][data-y-position="top"] {
+    top:max(88px,calc((100dvh - min(88dvh,780px))/2 + 64px));
+  }
+}

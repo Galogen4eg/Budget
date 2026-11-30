@@ -20,7 +20,11 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
   const trigger=visible(overview.getByRole('button',{name:'Настройки и профиль',exact:true}));
   // Do not force clicks or dismiss feedback: a passive success toast must not block navigation.
   const passive=page.locator('[data-sonner-toast][data-type="success"]:not(:has(button,a,[role="button"],input,select,textarea))').filter({visible:true});
-  for(const item of await passive.all())assert.equal(await item.evaluate(el=>getComputedStyle(el).pointerEvents),'none','Passive toast intercepts navigation');
+  for(const item of await passive.all()){
+   assert.equal(await item.evaluate(el=>getComputedStyle(el).pointerEvents),'none','Passive toast intercepts navigation');
+   const [toastBox,headerBox]=await Promise.all([item.boundingBox(),visible(overview.locator('[data-terra-mobile-header]')).boundingBox()]);
+   if(toastBox&&headerBox)assert.ok(toastBox.y>=headerBox.y+headerBox.height-1,'Passive toast overlaps overview header');
+  }
   await trigger.click();
   await modal.waitFor({state:'visible'});
   await visible(modal.getByRole('navigation',{name:'Разделы настроек'}).getByRole('button',{name:/^Меню и обзор/})).click();

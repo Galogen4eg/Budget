@@ -122,3 +122,16 @@ test('passive success notifications cannot intercept navigation but actionable n
  assert.match(css,/\[data-sonner-toast\]\[data-type="success"\]:not\(:has\(button,a,\[role="button"\],input,select,textarea\)\)\s*\{\s*pointer-events:\s*none/);
  assert.match(read('tests/overviewPersonalizationBrowser.mjs'),/Passive toast intercepts navigation/);
 });
+
+test('Terra toast offset reserves mobile header and settings header space',()=>{
+ const css=read('public/terra-ui.css');
+ assert.match(css,/\[data-terra-shell\] \[data-sonner-toaster\]\[data-y-position="top"\]\s*\{\s*top:calc\(112px \+ env\(safe-area-inset-top,0px\)\)/);
+ assert.match(css,/body:has\(\[data-terra-settings\]\[aria-modal="true"\]\)/);
+ assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/Wallet success toast overlaps mobile header/);
+});
+test('all wallet editor placeholders use semantic muted color and browser contrast gate',()=>{
+ const s=read('components/Wallet.tsx');
+ assert.doesNotMatch(s,/placeholder:text-stone-400/);
+ assert.equal((s.match(/placeholder:text-\[var\(--terra-muted\)\]/g)||[]).length,6);
+ assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/pair\.ratio>=4\.5&&pair\.opacity===1/);
+});

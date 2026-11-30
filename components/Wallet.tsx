@@ -780,8 +780,8 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                   required
                   id="wallet-name" value={formName}
                   onChange={(e) => setFormName(e.target.value)}
-                  placeholder="Магазин (Лента, Перекрёсток, FixPrice...)"
-                  className="w-full min-w-0 h-11 px-4 rounded-xl bg-stone-100 dark:bg-stone-800 text-sm font-bold text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
+                  placeholder="Например, Лента"
+                  className="w-full min-w-0 h-11 px-4 rounded-xl bg-stone-100 dark:bg-stone-800 text-sm font-bold text-stone-900 dark:text-white placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
                 />
               </div>
 
@@ -811,7 +811,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                     id="wallet-subtitle" value={formSubtitle}
                     onChange={(e) => setFormSubtitle(e.target.value)}
                     placeholder="Клубная карта"
-                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-stone-100 dark:bg-stone-800 text-xs font-bold text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
+                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-stone-100 dark:bg-stone-800 text-xs font-bold text-stone-900 dark:text-white placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
                   />
                 </div>
               </div>
@@ -827,8 +827,8 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                     required
                     id="wallet-number" value={formNumber}
                     onChange={(e) => setFormNumber(e.target.value)}
-                    placeholder="7789 2034 5519..."
-                    className="w-full min-w-0 h-11 pl-4 pr-10 rounded-xl bg-stone-100 dark:bg-stone-800 text-base md:text-sm font-mono tracking-wider font-bold text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
+                    placeholder="Номер карты"
+                    className="w-full min-w-0 h-11 pl-4 pr-10 rounded-xl bg-stone-100 dark:bg-stone-800 text-base md:text-sm font-mono tracking-wider font-bold text-stone-900 dark:text-white placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
                   />
                   <Barcode className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
                 </div>
@@ -966,7 +966,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                     id="wallet-discount" value={formDiscount}
                     onChange={(e) => setFormDiscount(e.target.value)}
                     placeholder="5% кэшбэк"
-                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-stone-100 dark:bg-stone-800 text-xs font-bold text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
+                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-stone-100 dark:bg-stone-800 text-xs font-bold text-stone-900 dark:text-white placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
                   />
                 </div>
 
@@ -978,8 +978,8 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                     type="text"
                     id="wallet-balance" value={formBalance}
                     onChange={(e) => setFormBalance(e.target.value)}
-                    placeholder="450 ₽ или Скидка 10%"
-                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-stone-100 dark:bg-stone-800 text-xs font-bold text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
+                    placeholder="450 ₽"
+                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-stone-100 dark:bg-stone-800 text-xs font-bold text-stone-900 dark:text-white placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
                   />
                 </div>
               </div>

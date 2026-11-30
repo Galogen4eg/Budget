@@ -13,12 +13,13 @@ The Node.js 20 deprecation warning was from older JavaScript action runtimes, no
 
 `npm install` is retained because this repository has `bun.lock`, not `package-lock.json`; `npm ci` would fail without the npm lockfile. Do not silently switch package managers during a UI or release fix.
 
-## GitHub repository setting required (one-time manual configuration)
-The installed GitHub connector does **not** expose branch rulesets/protection mutation; this cannot be certified as enabled by a workflow YAML change. Repository owner must open **Settings → Rules → Rulesets**, create/enable a branch ruleset targeting `main` (or update existing branch protection), and:
-- Require a pull request before merging.
-- Require status checks to pass; choose **Budget CI / check**, **Budget checks / test-and-build**, and **Budget browser smoke / chromium-smoke**, after their latest runs have appeared.
-- Require branches to be up to date before merging if compatible with the team's workflow; disallow bypasses for production.
-- Keep Vercel production deployments triggered only by GitHub merges to `main`.
+## GitHub branch protection (recommended, not a release prerequisite)
+Repository owner decision (2026-11-30): GitHub branch protection and rulesets targeting `main` are recommended defense in depth, not mandatory release gates. Absence of branch protection or rulesets alone must not block an otherwise accepted release or require manual owner intervention. The release agent may merge an accepted PR into `main` using its authorized GitHub access without an additional confirmation solely for branch protection. Existing GitHub protections, if configured, must be respected; do not disable or bypass them.
+
+- Keep the pull request workflow and Vercel production deployments triggered only by GitHub merges to `main`.
+- Verify all mandatory CI and applicable acceptance gates on the exact candidate revision before merging, even when GitHub does not enforce them as required status checks.
+- If branch protection is configured, recommended required checks are **Budget CI / check**, **Budget checks / test-and-build**, and **Budget browser smoke / chromium-smoke**; require PRs and disallow bypasses.
+- A missing protection setting is informational only. Missing, failed or cancelled mandatory CI, unaccepted mandatory visual scope, and other open release gates still block release.
 
 A failing / cancelled / missing required check means **do not merge**. A local successful `npm run build` never overrides a red GitHub run. If the branch already merged, treat the GitHub failure as a production follow-up, not proof of a successful release.
 

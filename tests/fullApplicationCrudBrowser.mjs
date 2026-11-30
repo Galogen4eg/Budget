@@ -988,6 +988,32 @@ await scenario('SVC-debt linked obligation create, edit, unlink and conflict rej
  await b.getByRole('heading',{name:'Удалить долг?'}).waitFor({state:'visible'});
  await btn(b,'Удалить').click();await currentDoc(saved.ref,x=>!x.exists,'linked debt delete after unlink');
 });
+await scenario('SET-goals create, edit without overwriting concurrent balance, delete',async()=>{
+ phase='open savings goals';await nav(b,'overview','Обзор');await btn(b,'Настройки').click();
+ const settings=b.locator('[data-terra-settings]');
+ await btn(settings,/^Параметры бюджета/,false).click();
+ const section=settings.getByRole('region',{name:'Накопительные цели'});
+ const add=btn(section,'Добавить цель');await add.click();
+ const create=b.getByRole('dialog',{name:'Новая цель',exact:true});
+ await create.getByRole('textbox',{name:'Название цели'}).fill('QA цель');
+ await create.getByLabel('Целевая сумма').fill('1000.25');
+ await create.getByLabel('Накоплено').fill('100.50');
+ phase='save new goal';await btn(create,'Создать цель').click();await create.waitFor({state:'hidden'});
+ const saved=await findOne('goals','title','QA цель');
+ assert.equal(saved.data().memberId,'b');assert.equal(saved.data().currentAmount,100.5);
+ phase='edit goal with concurrent balance update';const edit=btn(section,'Редактировать цель: QA цель');await edit.click();
+ const dialog=b.getByRole('dialog',{name:'Редактировать цель',exact:true});
+ await dialog.getByRole('textbox',{name:'Название цели'}).fill('QA цель новая');
+ await saved.ref.update({currentAmount:125.75});
+ await btn(dialog,'Обновить цель').click();await dialog.waitFor({state:'hidden'});
+ const updated=await currentDoc(saved.ref,s=>s.data()?.title==='QA цель новая','goal rename');
+ assert.equal(updated.data().currentAmount,125.75,'Concurrent balance overwritten');
+ assert.equal(updated.data().memberId,'b');
+ phase='delete unlinked goal';await btn(section,'Редактировать цель: QA цель новая').click();
+ b.once('dialog',d=>d.accept());await btn(dialog,'Удалить цель').click();
+ await currentDoc(saved.ref,s=>!s.exists,'goal deleted');
+ await dialog.waitFor({state:'hidden'});await btn(settings,'Закрыть настройки').click();
+});
 await scenario('SET-duplicates nested review focus, cancel and return',async()=>{
  for(const page of [a,b]){
   phase='duplicate review '+page.viewportSize().width;

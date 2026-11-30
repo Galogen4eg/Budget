@@ -61,7 +61,7 @@ import { resolveImportMemberId, assertImportRowsBelongToMember } from './utils/i
 import { assertImportBatchReady, assertImportSavingsReady } from './utils/importSafety';
 import { 
   addItem, updateItem, deleteItem, saveTransactionWithGoal, deleteTransactionWithGoal, 
-  addItemsBatch, addAlfaItemsIdempotent, addImportedSavingsItemIdempotent, deleteUnlinkedSavingsGoal, areAlfaItemsSavedOnServer, updateItemsBatch, deleteItemsBatch, joinFamily, moveShoppingToPantry, generateUniqueId,
+  addItemsBatch, addAlfaItemsIdempotent, addImportedSavingsItemIdempotent, deleteUnlinkedSavingsGoal, updateSavingsGoalDetails, areAlfaItemsSavedOnServer, updateItemsBatch, deleteItemsBatch, joinFamily, moveShoppingToPantry, generateUniqueId,
   saveFamilyPlanEvent, deleteFamilyPlanEvent, saveFamilyPlanOccurrence 
 } from './utils/db';
 
@@ -119,7 +119,7 @@ export default function App() {
     loyaltyCards,
     setPantry,
     events, setEvents,
-    goals, setGoals,
+    goals,
     members, setMembers,
     categories, setCategories,
     importSourcesReady, settingsReady, financialDataStatus,retryFinancialData,workspaceStatuses,retryWorkspace,
@@ -242,7 +242,7 @@ export default function App() {
   const [isMandatoryModalOpen, setIsMandatoryModalOpen] = useState(false);
   const [selectedMandatoryExpense, setSelectedMandatoryExpense] = useState<MandatoryExpense | null>(null);
   const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
-  const [editingGoal, setEditingGoal] = useState<any>(null);
+  const [editingGoal, setEditingGoal] = useState<SavingsGoal|null>(null);
   const [isDuplicatesOpen, setIsDuplicatesOpen] = useState(false);
   const [importPreview, setImportPreview] = useState<Omit<Transaction, 'id'>[] | null>(null);
   const [alfaReviewOpen,setAlfaReviewOpen]=useState(false);
@@ -859,32 +859,28 @@ export default function App() {
       }
   };
 
-  const handleGoalSave = async (goal: any) => {
+  const handleGoalSave = async (goal: SavingsGoal) => {
+      if(!familyId||!user?.uid||!navigator.onLine||financialDataStatus!=='ready')throw new Error('Дождитесь подключения и синхронизации бюджета');
       const owner = members.find(m => m.userId && m.userId === user?.uid)?.id;
-      if (householdPersonal && (!owner || (editingGoal && editingGoal.memberId !== owner)))
+      if (!owner || (householdPersonal && editingGoal && editingGoal.memberId !== owner))
           throw new Error('В личном режиме доступны только собственные цели');
-      goal = {...goal, ...(editingGoal?.memberId || (!editingGoal && owner) ? {memberId: editingGoal?.memberId || owner} : {})};
       if (editingGoal) {
-          if (!familyId) throw new Error('Family is not ready: goal was not saved');
-          await updateItem(familyId, 'goals', goal.id, goal);
-          setGoals(prev => prev.map(g => g.id === goal.id ? goal : g));
+          await updateSavingsGoalDetails(familyId,user.uid,editingGoal,goal,householdPersonal?owner:undefined);
       } else {
-          if (!familyId) throw new Error('Family is not ready: goal was not saved');
-          await addItem(familyId, 'goals', goal);
-          setGoals(prev => [...prev, goal]);
+          await addItem(familyId, 'goals', {...goal,memberId:owner});
       }
+      // The confirmed subscription, not a local stale draft, owns goal balances.
       setIsGoalModalOpen(false);
       setEditingGoal(null);
   };
 
   const handleGoalDelete = async (id: string) => {
       if (!goals.some(g=>g.id===id)) throw new Error('Цель недоступна');
-      if (!familyId) throw new Error('Family is not ready: goal was not deleted');
+      if(!familyId||!user?.uid||!navigator.onLine||financialDataStatus!=='ready')throw new Error('Дождитесь подключения и синхронизации бюджета');
       assertGoalDeletionSafe(id,transactions);
       const own=members.find(m=>m.userId&&m.userId===user?.uid)?.id;
       if(householdPersonal&&!own)throw new Error('Личный профиль не подтверждён');
       await deleteUnlinkedSavingsGoal(familyId,id,householdPersonal?own:undefined);
-      setGoals(prev => prev.filter(g => g.id !== id));
       setIsGoalModalOpen(false);
       setEditingGoal(null);
       toast.success('Цель удалена');
@@ -1277,7 +1273,8 @@ export default function App() {
                     if (familyId) await updateItemsBatch(familyId, 'transactions', updatedTxs); 
                 }} 
                 onDeleteTransactionsByPeriod={handleDeleteTransactionsByPeriod} 
-                onOpenDuplicates={() => setIsDuplicatesOpen(true)} 
+                onOpenDuplicates={() => setIsDuplicatesOpen(true)}
+                onEditGoal={goal=>{setEditingGoal(goal);setIsGoalModalOpen(true);}} 
             />}
             {isAIChatOpen && (
               <AIChatModal 

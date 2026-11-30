@@ -7,6 +7,7 @@ import { db, auth } from '../firebase';
 import { nextShoppingAmount } from './shoppingAmount';
 import { mergeOrRestoreShoppingItems, sameShoppingProduct } from './shoppingManager';
 import { planDebtExpenseLink } from './debtEdit';
+import { savingsGoalDetailsPatch } from './savingsGoalDetails';
 import { savingsContributionKopecks, nextSavingsGoalAmount, assertGoalDeletionSafe } from './transactionSavingsConsistency';
 import { isSavingsTransfer as isSavingsTransferForRepair } from './savingsSync';
 import { assertCalendarVersion, markOccurrenceSkipped } from './familyPlanEngine';
@@ -498,6 +499,19 @@ export const cleanForFirestore = <T = any>(obj: T): T => {
  * Firestore documents. runTransaction retries if another family member edits
  * the same transaction or savings goal concurrently.
  */
+export async function updateSavingsGoalDetails(familyId:string,uid:string,original:SavingsGoal,draft:SavingsGoal,owner?:string){
+ if(!familyId||!uid||auth.currentUser?.uid!==uid)throw new Error('Аккаунт изменился');
+ const ref=doc(db,'families',familyId,'goals',original.id);
+ await runTransaction(db,async tx=>{
+  if(auth.currentUser?.uid!==uid)throw new Error('Аккаунт изменился');
+  const snapshot=await tx.get(ref);
+  if(!snapshot.exists())throw new Error('Накопительная цель удалена');
+  const server=snapshot.data() as SavingsGoal;
+  if(owner&&server.memberId!==owner)throw new Error('Цель принадлежит другому участнику');
+  tx.update(ref,savingsGoalDetailsPatch(original,draft,server));
+ });
+}
+
 export const saveTransactionWithGoal = async (
   familyId: string, transaction: Transaction, isEdit: boolean, goal?: SavingsGoal
 ) => {

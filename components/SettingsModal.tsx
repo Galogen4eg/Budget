@@ -15,7 +15,7 @@ import {
   RefreshCcw, MoveUpRight, Search, AtSign, Award, Shield, Laptop, CheckCircle2,
   Database, CheckCheck
 } from 'lucide-react';
-import { AppSettings, FamilyMember, Category, LearnedRule, Transaction } from '../types';
+import { AppSettings, FamilyMember, Category, LearnedRule, Transaction, SavingsGoal } from '../types';
 import { auth } from '../firebase';
 import { updatePassword, updateEmail, sendPasswordResetEmail, sendEmailVerification, reauthenticateWithCredential, EmailAuthProvider } from 'firebase/auth';
 import { GoogleGenAI } from "@google/genai";
@@ -63,6 +63,7 @@ interface SettingsModalProps {
   onDeleteTransactionsByPeriod?: (startDate: string, endDate: string) => void;
   onUpdateTransactions?: (transactions: Transaction[]) => void;
   onOpenDuplicates?: () => void;
+  onEditGoal?: (goal:SavingsGoal|null)=>void;
 }
 
 const OVERVIEW_WIDGET_LABELS:Record<OverviewWidgetId,string>={recent_transactions:'Последние операции',month_chart:'Динамика расходов',category_analysis:'Категории расходов',shopping:'Список покупок',week_events:'События недели'};
@@ -116,7 +117,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   members, onUpdateMembers, categories, onUpdateCategories, 
   onDeleteCategory, learnedRules, onUpdateRules, currentFamilyId, 
   onJoinFamily, onLogout, installPrompt, onInstallPromptConsumed, transactions = [], 
-  onDeleteTransactionsByPeriod, onUpdateTransactions, onOpenDuplicates 
+  onDeleteTransactionsByPeriod, onUpdateTransactions, onOpenDuplicates, onEditGoal 
 }) => {
   const [activeSection, setActiveSection] = useState<SectionType>('account');
   const [showMobileMenu, setShowMobileMenu] = useState(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
@@ -285,7 +286,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const [telegramDeliveryResult, setTelegramDeliveryResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [isTestingDelivery, setIsTestingDelivery] = useState(false);
 
-  const { householdPersonal, settingsReady, hideSharedBudget, setHideSharedBudget } = useData();
+  const { householdPersonal, settingsReady, hideSharedBudget, setHideSharedBudget, displayGoals, financialDataStatus } = useData();
 
   const handleTestTelegramConnection = async () => {
     if (isTestingTelegram || isTestingDelivery) return;
@@ -1089,7 +1090,24 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           />
           </div>
         );
-        return <div className="terra-settings-stack">{householdPersonal?[personalFields,commonFields]:[commonFields,personalFields]}</div>;
+        return <div className="terra-settings-stack">{householdPersonal?[personalFields,commonFields]:[commonFields,personalFields]}
+          {onEditGoal&&<section aria-label="Накопительные цели" className="terra-settings-group space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-semibold">Накопительные цели</h3>
+              <button type="button" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY} disabled={!accountAvailable||!ownMember||financialDataStatus!=='ready'} onClick={()=>onEditGoal(null)}>Добавить цель</button>
+            </div>
+            {financialDataStatus!=='ready'?<p role="status" className="text-sm text-[var(--terra-muted)]">Дождитесь синхронизации бюджета.</p>:displayGoals.length===0?<p className="text-sm text-[var(--terra-muted)]">Нет накопительных целей.</p>:<div className="divide-y divide-[var(--terra-border)]">
+              {displayGoals.map(goal=><div key={goal.id} className="flex items-center justify-between gap-2 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold break-words">{goal.title}</p>
+                  <p className="text-xs text-[var(--terra-muted)] break-words">{goal.memberId?(members.find(m=>m.id===goal.memberId)?.name||'Участник'):'Общая цель без назначенного владельца'}</p>
+                  <p className="text-sm tabular-nums break-words">{settings.privacyMode?'•••':goal.currentAmount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' / '+goal.targetAmount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+settings.currency}</p>
+                </div>
+                <button type="button" aria-label={'Редактировать цель: '+goal.title} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE} disabled={!accountAvailable||!ownMember} onClick={()=>onEditGoal(goal)}>Изменить</button>
+              </div>)}
+            </div>}
+          </section>}
+        </div>;
       }
 
       case 'data':

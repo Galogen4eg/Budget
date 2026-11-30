@@ -1,5 +1,7 @@
 
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { generateUniqueId } from '../utils/db';
 import { motion, useReducedMotion } from 'framer-motion';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import useBodyScrollLock from '../hooks/useBodyScrollLock';
@@ -50,10 +52,10 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
     }
 
     const target=Number(targetAmount),current=Number(currentAmount||0);
-    if(!Number.isFinite(target)||target<=0||!Number.isFinite(current)||current<0){toast.warning('Проверьте суммы цели и накоплений');return;}
+    if(!Number.isSafeInteger(Math.round(target*100))||Math.round(target*100)<=0||!Number.isSafeInteger(Math.round(current*100))||current<0){toast.warning('Проверьте суммы цели и накоплений');return;}
     setBusy(true);
     try{await onSave({
-      id: goal?.id || Date.now().toString(),
+      id: goal?.id || generateUniqueId(),
       title: title.trim(),
       targetAmount: Math.round(target*100)/100,
       currentAmount: Math.round(current*100)/100,
@@ -67,8 +69,8 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
     try{await onDelete(goal.id);}catch(error){toast.error(error instanceof Error?error.message:'Не удалось удалить цель');}finally{setBusy(false);}
   };
 
-  return (
-    <div className="fixed inset-0 z-[600] flex items-end md:items-center justify-center p-0 md:p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[2000] flex items-end md:items-center justify-center p-0 md:p-4">
       <motion.div 
         initial={reduced?false:{opacity:0}}
         animate={{opacity:1}}
@@ -103,7 +105,7 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
             </div>
             <input
               type="text"
-              placeholder="Название цели (напр. Отпуск)"
+              aria-label="Название цели" placeholder="Название цели (напр. Отпуск)"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               className="w-full text-xl font-headline font-bold text-center outline-none bg-transparent text-gray-900 dark:text-white placeholder-gray-400"
@@ -117,7 +119,7 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
                 type="number"
                 min="0"
                 step="0.01"
-                value={targetAmount}
+                aria-label="Целевая сумма" value={targetAmount}
                 onChange={(e) => setTargetAmount(e.target.value)}
                 placeholder="0"
                 className="w-full font-headline font-bold text-lg outline-none bg-transparent text-gray-900 dark:text-white"
@@ -129,7 +131,7 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
                 type="number"
                 min="0"
                 step="0.01"
-                value={currentAmount}
+                aria-label="Накоплено" value={currentAmount}
                 onChange={(e) => setCurrentAmount(e.target.value)}
                 placeholder="0"
                 className="w-full font-headline font-bold text-lg outline-none bg-transparent text-gray-900 dark:text-white"
@@ -186,7 +188,7 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
           </div>
         </div>
       </motion.div>
-    </div>
+    </div>,document.body
   );
 };
 

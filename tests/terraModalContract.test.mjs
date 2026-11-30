@@ -82,3 +82,10 @@ test('wallet grid and list expose identical accessible edit and delete actions',
   assert.equal(wallet.split('aria-label="'+name+'"').length-1,2,name);
  }
 });
+
+
+test('savings goal editor has a reachable settings entry and a portal',()=>{
+ assert.match(read('components/SettingsModal.tsx'),/aria-label="Накопительные цели"/);
+ assert.match(read('App.tsx'),/onEditGoal=\{goal=>/);
+ assert.match(read('components/GoalModal.tsx'),/return createPortal\(/);
+});

@@ -1,4 +1,4 @@
-import { cents, money, monthlyMoneyTotals, sumMoney } from './budgetFinancialMath.ts';
+import { cents, money, monthlyMoneyTotals, sumMoney, budgetTransactionMonth } from './budgetFinancialMath.ts';
 import { buildCategoryBudgetRows } from './budgetPlanning.ts';
 
 type BudgetCategory = {id:string;label:string;parentId?:string};
@@ -30,8 +30,8 @@ export function buildMonthlyBudgetReport(
   const month=`${year}-${String(index+1).padStart(2,'0')}`;
   const prevDate=new Date(year,index-1,1);
   const previousMonth=`${prevDate.getFullYear()}-${String(prevDate.getMonth()+1).padStart(2,'0')}`;
-  const selected=transactions.filter(tx=>tx.date.slice(0,7)===month);
-  const prior=transactions.filter(tx=>tx.date.slice(0,7)===previousMonth);
+  const selected=transactions.filter(tx=>budgetTransactionMonth(tx.date)===month);
+  const prior=transactions.filter(tx=>budgetTransactionMonth(tx.date)===previousMonth);
   const {income,expense,net}=monthlyMoneyTotals(selected);
   const previousMonthExpense=monthlyMoneyTotals(prior).expense;
   const rows=buildCategoryBudgetRows(selected,categories,limits);

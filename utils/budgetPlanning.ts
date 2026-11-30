@@ -1,4 +1,4 @@
-import { cents, money, sumMoney } from './budgetFinancialMath.ts';
+import { cents, money, sumMoney, parseBudgetTransactionDate } from './budgetFinancialMath.ts';
 import { isSavingsTransfer } from './savingsSync.ts';
 
 type CategoryLike={id:string;label:string;parentId?:string};
@@ -80,7 +80,7 @@ export function forecastUntilSalary(input:{
  const start=new Date(today);start.setDate(start.getDate()-13);
  const end=new Date(today);end.setDate(end.getDate()+1);
  const costs=transactions.filter(tx=>{
-   const date=new Date(tx.date);
+   const date=parseBudgetTransactionDate(tx.date);
    return tx.type==='expense'&&!isSavingsTransfer(tx)&&!tx.linkedExpenseId&&!tx.linkedDebtId&&Number.isFinite(date.getTime())
      &&date>=start&&date<end;
  });

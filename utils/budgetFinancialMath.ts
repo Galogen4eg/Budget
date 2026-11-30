@@ -107,6 +107,27 @@ export function mandatoryPaymentStates(
   });
 }
 
+/** Transactions use the same local calendar as the history view. Date-only
+ * legacy records describe a calendar day, not midnight UTC. */
+export function parseBudgetTransactionDate(value: string): Date {
+  const match=typeof value==='string'?/^(\d{4}-\d{2}-\d{2})(?:$|T)/.exec(value):null;
+  if(!match)return new Date(NaN);
+  const day=match[1];
+  const validation=new Date(day+'T00:00:00Z');
+  if(!Number.isFinite(validation.getTime())||validation.toISOString().slice(0,10)!==day)return new Date(NaN);
+  return new Date(value===day?day+'T00:00:00':value);
+}
+
+export function budgetTransactionDay(value: string): string|null {
+  const date=parseBudgetTransactionDate(value);
+  if(!Number.isFinite(date.getTime()))return null;
+  return [String(date.getFullYear()).padStart(4,'0'),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+}
+
+export function budgetTransactionMonth(value: string): string|null {
+  return budgetTransactionDay(value)?.slice(0,7)??null;
+}
+
 /** Balance from persisted expenses/income, including carried initial balance. */
 export function ledgerBalance(
   transactions: readonly {date:string;type:string;amount:number}[],
@@ -114,10 +135,10 @@ export function ledgerBalance(
   initialBalanceDate?: string
 ): number {
   const since=initialBalanceDate?.slice(0,10);
-  const rows=transactions.filter(tx=>
-    /^\d{4}-\d{2}-\d{2}/.test(tx.date)
-    && (!since || tx.date.slice(0,10)>=since)
-  );
+  const rows=transactions.filter(tx=>{
+    const day=budgetTransactionDay(tx.date);
+    return day!==null&&(!since||day>=since);
+  });
   return money(cents(initialBalance)+cents(monthlyMoneyTotals(rows).net));
 }
 

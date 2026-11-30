@@ -300,7 +300,17 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
   return XLSX.write(wb,{type:'buffer',bookType:'xlsx'});
  };
  const date='2026-11-25 12:34:56';
- const xlsx=makeFile([[date,'12.34','Расход','QA продукты','5411','Продукты'],[date,'23.45','Расход','ZZQXVJ7U3','9999','']]);
+ // Exercise the actual parser and persistence using the bank's full layout,
+ // a misleading preamble, and formatting characters in the operation-type header.
+ const mixedBook=XLSX.utils.book_new();
+ const mixedHeader=['Дата операции','Дата проводки','Название счета','Номер счета','Название карты','Номер карты','Описание операции','Сумма','Валюта','Статус','Категория','MCC код','\uFEFFТип\u00A0  операции\u200B','','Комментарий','Кэшбэк','Тип кэшбэка'];
+ const mixedRow=(amount,note,mcc,category)=>[date,'','','','','',note,amount,'RUB','',category,mcc,'Расход','','','',''];
+ XLSX.utils.book_append_sheet(mixedBook,XLSX.utils.aoa_to_sheet([
+  ['Дата формирования выписки','Сумма операций'],[],mixedHeader,
+  mixedRow('12.34','QA продукты','5411','Продукты'),
+  mixedRow('23.45','ZZQXVJ7U3','9999','')
+ ]),'Выписка');
+ const xlsx=XLSX.write(mixedBook,{type:'buffer',bookType:'xlsx'});
  const send=async(buffer,{acceptEmpty=false,expectError=false}={})=>{
   const sha=createHash('sha256').update(buffer).digest('hex');
   await a.evaluate(({sha,acceptEmpty})=>{
@@ -350,7 +360,8 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  const pending=await inbox.get();assert.equal(pending.size,1);
  const item=pending.docs[0];assert.equal(item.data().row.amount,23.45);
  assert.equal((await rows.doc(item.id).get()).exists,false,'pending row must not enter transactions');
- const saved=await rows.where('rawNote','==','QA продукты').get();assert.equal(saved.size,1);assert.equal(saved.docs[0].data().amount,12.34);
+ const saved=await rows.where('rawNote','==','QA продукты').get();assert.equal(saved.size,1);assert.equal(saved.docs[0].data().amount,12.34);assert.equal(saved.docs[0].data().type,'expense');
+ console.log('PASS ALFA full export with misleading preamble and formatted type header');
  phase='replay';
  await reset(a);await a.waitForFunction(()=>window.__budgetAlfaReviewProtocol===1);
  const repeat=await send(xlsx);

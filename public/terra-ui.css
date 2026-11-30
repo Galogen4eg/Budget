@@ -483,3 +483,16 @@ details.terra-settings-group>summary{min-height:44px;}
  .terra-import-dialog > [data-testid="import-scroll"] { padding-block:8px; }
  .terra-import-dialog > [data-testid="import-footer"] { padding-block:6px; }
 }
+
+/* PIN-01: preserve access to all controls on short viewports. */
+@media (max-height: 650px) {
+  .terra-pin-content { padding: 12px 24px; }
+  .terra-pin-header { gap: 8px; }
+  .terra-pin-icon { width: 48px; height: 48px; margin-bottom: 0; flex-shrink: 0; }
+  .terra-pin-icon svg { width: 28px; height: 28px; }
+  .terra-pin-dots { margin-top: 4px; }
+  .terra-pin-keypad { padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
+  .terra-pin-grid { row-gap: 6px; }
+  .terra-pin-grid button { width: 56px; height: 56px; }
+  .terra-pin-recovery { margin-top: 8px; }
+}

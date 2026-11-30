@@ -106,13 +106,13 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={terraTransition(reduced)}
-        className="relative z-10 w-full max-w-sm flex flex-col h-full max-h-[800px] p-6"
+        className="terra-pin-content relative z-10 w-full max-w-sm flex flex-col h-full max-h-[800px] p-6 overflow-y-auto overflow-x-hidden"
       >
         {/* Header Section */}
-        <div className="flex-1 flex flex-col items-center justify-center gap-6">
+        <div className="terra-pin-header flex-1 flex flex-col items-center justify-center gap-6">
             <motion.div 
                 initial={false}
-                className="w-20 h-20 bg-white/40 backdrop-blur-xl rounded-[2rem] flex items-center justify-center shadow-xl border border-white/60 mb-2"
+                className="terra-pin-icon w-20 h-20 bg-white/40 backdrop-blur-xl rounded-[2rem] flex items-center justify-center shadow-xl border border-white/60 mb-2"
             >
                 {mode === 'create' ? <ShieldCheck size={36} className="text-blue-600" /> : <Lock size={36} className="text-[#1C1C1E]" />}
             </motion.div>
@@ -126,7 +126,7 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
 
             {/* Dots */}
             <motion.div 
-                className="flex gap-6 mt-4"
+                className="terra-pin-dots flex gap-6 mt-4"
                 animate={{ x: error && !reduced ? [-4, 4, -4, 4, 0] : 0 }}
                 transition={terraTransition(reduced,.18)}
             >
@@ -146,8 +146,8 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
         </div>
 
         {/* Keypad Section */}
-        <div className="pb-8 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] w-full">
-            <div className="grid grid-cols-3 gap-x-4 sm:gap-x-6 gap-y-3 sm:gap-y-5 w-full max-w-[280px] sm:max-w-[300px] mx-auto">
+        <div className="terra-pin-keypad shrink-0 pb-8 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] w-full">
+            <div className="terra-pin-grid grid grid-cols-3 gap-x-4 sm:gap-x-6 gap-y-3 sm:gap-y-5 w-full max-w-[280px] sm:max-w-[300px] mx-auto">
                 {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
                     <button
                         key={num}
@@ -186,10 +186,10 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
             </div>
             
             {mode === 'unlock' && onForgot && (
-                <div className="flex justify-center mt-8">
+                <div className="terra-pin-recovery flex justify-center mt-8">
                     <button 
                         onClick={onForgot} 
-                        className="text-xs font-bold text-blue-500 uppercase tracking-widest hover:text-blue-600 transition-colors"
+                        className="min-h-[44px] px-3 text-xs font-bold text-blue-500 uppercase tracking-widest hover:text-blue-600 transition-colors"
                     >
                         Забыли код?
                     </button>

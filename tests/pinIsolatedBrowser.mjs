@@ -39,8 +39,11 @@ try {
             await open('unlock');
             await page.screenshot({path:out+'/'+label+'-unlock.png'});
             for(const name of ['0','1','2','3','4','5','6','7','8','9','Отмена','Забыли код?']){
-              const b=await page.getByRole('button',{name,exact:true}).boundingBox();
+              const button=page.getByRole('button',{name,exact:true});
+              const b=await button.boundingBox();
               assert.ok(b && b.x>=-0.01 && b.y>=-0.01 && b.x+b.width<=width+0.01 && b.y+b.height<=height+0.01, 'button outside viewport: '+name+' '+JSON.stringify(b));
+              assert.ok(b.width>=44 && b.height>=44, 'undersized target: '+name);
+              await button.click({trial:true,timeout:3000});
             }
           });
           await scenario('create-confirm',async()=>{

@@ -12,10 +12,10 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - name: Verify unchanged candidate sources
+      - name: Verify candidate sources except scoped PIN layout patch
         run: |
           git fetch --depth=1 origin 716fb384d5532a74264bc357ba2e9e72fe8daeef
-          git diff --exit-code 716fb384d5532a74264bc357ba2e9e72fe8daeef HEAD -- . ':(exclude)tests/fixtures/pin-isolated.html' ':(exclude)tests/fixtures/pin-isolated.tsx' ':(exclude)tests/pinIsolatedBrowser.mjs' ':(exclude).github/workflows/budget-pin-isolated.yml'
+          git diff --exit-code 716fb384d5532a74264bc357ba2e9e72fe8daeef HEAD -- . ':(exclude)tests/fixtures/pin-isolated.html' ':(exclude)tests/fixtures/pin-isolated.tsx' ':(exclude)tests/pinIsolatedBrowser.mjs' ':(exclude).github/workflows/budget-pin-isolated.yml' ':(exclude)components/PinScreen.tsx' ':(exclude)public/terra-ui.css'
       - uses: actions/setup-node@v5
         with:
           node-version: '24'

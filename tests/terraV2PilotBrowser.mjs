@@ -270,10 +270,40 @@ async function tapChartPoint(page,box){
  }
 }
 
-async function checkBarHighlight(page,plot,label){
+async function checkBarHighlight(page,plot,label,{weekly=false}={}){
+  // Scrolling underneath an existing pointer may itself activate a Recharts
+  // shape and replace the path. Clear pointer before selecting the new shape.
+  await page.mouse.move(0,0);
   await plot.scrollIntoViewIfNeeded();
+  if(weekly){
+    // aria-pressed changes before Recharts finishes replacing daily paths.
+    // Wait for the actual weekly SVG axis, not only the selected control.
+    await plot.locator('.recharts-xAxis text').filter({hasText:/\d+–\d+/}).first().waitFor({state:'visible',timeout:5000});
+  }
   const bars=plot.locator('.recharts-bar-rectangle path');
   await bars.first().waitFor({state:'attached'});
+  // Require the same connected paths and geometry across consecutive frames.
+  // This is a bounded readiness condition, not a fixed delay or a retry.
+  await plot.evaluate(root=>new Promise((resolve,reject)=>{
+    const deadline=performance.now()+4000;
+    let previous=[],stable=0;
+    const frame=()=>{
+      const current=[...root.querySelectorAll('.recharts-bar-rectangle path')].map(node=>{
+        const {x,y,width,height}=node.getBoundingClientRect();
+        return {node,x,y,width,height};
+      });
+      const hasBar=current.some(bar=>bar.width>2&&bar.height>2);
+      const same=hasBar&&current.length===previous.length&&current.every((bar,i)=>{
+        const old=previous[i];
+        return bar.node.isConnected&&bar.node===old.node&&['x','y','width','height'].every(key=>Math.abs(bar[key]-old[key])<0.1);
+      });
+      stable=same?stable+1:0;previous=current;
+      if(stable>=3){resolve();return;}
+      if(performance.now()>deadline){reject(new Error('Chart paths did not settle'));return;}
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }));
   await assertChartVisualFocus(plot,label,{probe:true});
   const index=await bars.evaluateAll(nodes=>nodes.reduce((best,el,i)=>{const b=el.getBoundingClientRect();const area=b.width*b.height;return b.width>2&&b.height>2&&area>best.area?{index:i,area}:best;},{index:-1,area:0}).index);
   assert.ok(index>=0,label+' populated bar missing');
@@ -777,7 +807,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     // daily axes and filters above remain covered independently.
     if(mobile)await button(grouping,'По неделям').click();
     const analyticsPlot=dialog.getByTestId('drilldown-chart');
-    const analyticsBar=await checkBarHighlight(page,analyticsPlot,'analytics-'+label);
+    const analyticsBar=await checkBarHighlight(page,analyticsPlot,'analytics-'+label,{weekly:mobile});
     if(mobile){await page.mouse.move(0,0);await tapChartPoint(page,analyticsBar);await assertChartVisualFocus(analyticsPlot,'analytics-touch-'+label);await capture(page,'analytics-touch-'+label);}
     if(mobile)await button(grouping,'По дням').click();
     const analyticsValues=dialog.locator('summary').filter({hasText:'Значения графика'});await analyticsValues.click();

@@ -16,6 +16,7 @@ import { resolveDebtOwnerForSave } from '../utils/debtOwner';
 import { generateUniqueId, updateItem, deleteItem } from '../utils/db';
 import { parseDebtAmount, parseDebtAmounts } from '../utils/debtEdit';
 import { estimateDebtPayoff } from '../utils/debtPayoffEstimate';
+import { forecastDebtDates } from '../utils/debtForecastDates';
 import {privateAmount,privatePercentage} from '../utils/financialPrivacy';
 import { SURFACE_CARD, PAGE_HEADING, TOOLBAR_ACTION, TOOLBAR_ACTION_PRIMARY, ICON_ACTION } from './filterUiTokens';
 import { 
@@ -50,7 +51,8 @@ const DebtSnowball: React.FC<Props> = ({
   const money=(value:number)=>privateAmount(value,Boolean(settings.privacyMode),formatCurrencyWithKopecks);
   const ratio=(value:number)=>privatePercentage(value,Boolean(settings.privacyMode));
   const [showNotifySettings, setShowNotifySettings] = useState<Debt | null>(null);
-  const [showDebtStats, setShowDebtStats] = useState<ExtendedDebt | null>(null);
+  const [showDebtStatsId, setShowDebtStatsId] = useState<string | null>(null);
+  const showDebtStats=debts.find(debt=>debt.id===showDebtStatsId);
   const [showEarlyRepaymentCalc, setShowEarlyRepaymentCalc] = useState<boolean>(false);
   const [extraPaymentAmount, setExtraPaymentAmount] = useState<number>(5000);
   const [payoffDebtId,setPayoffDebtId]=useState<string>('');
@@ -201,38 +203,22 @@ const DebtSnowball: React.FC<Props> = ({
     }));
   };
 
-  const getForecastDates = (debt: ExtendedDebt, count: number = 3) => {
-    const dates: { date: Date, amount: number, isPaid: boolean }[] = [];
-    const monthly = debt.monthlyPayment || 0;
-    if(monthly<=0||(!debt.dueDate&&debt.strategy!=='auto'))return dates;
-    
-    let baseDate = new Date();
-    if (debt.strategy === 'auto') {
-      baseDate = getNextSalaryDate(new Date());
-    } else {
-      if (debt.dueDate) {
-        const due = new Date(debt.dueDate);
-        if (baseDate > due) {
-          baseDate = new Date(baseDate.getFullYear(), baseDate.getMonth() + 1, due.getDate());
-        } else {
-          baseDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), due.getDate());
-        }
-      }
+  const getForecastDates = (debt: Debt, count=6) => {
+    const monthly=debt.monthlyPayment||0;
+    if(!Number.isFinite(monthly)||monthly<=0)return [];
+    const now=new Date();
+    let dueDate=debt.dueDate;
+    if(!dueDate&&(debt as ExtendedDebt).strategy==='auto'){
+      const salary=getNextSalaryDate(now);
+      dueDate=getMonthKey(salary)+'-'+String(salary.getDate()).padStart(2,'0');
     }
-
-    for (let i = 0; i < count; i++) {
-      const d = new Date(baseDate);
-      d.setMonth(d.getMonth() + i);
-      const isCurrentMonth = i === 0;
-      const isPaid = isCurrentMonth && debt.paidThisMonth;
-
-      dates.push({
-        date: d,
-        amount: monthly,
-        isPaid: !!isPaid
-      });
-    }
-    return dates;
+    const status=computeDebtMonthPaymentStatus(debt,findLinkedExpenseForDebt(debt.id,settings.mandatoryExpenses),transactions,settings,now);
+    return forecastDebtDates(dueDate,now,count).map(row=>({
+      ...row,
+      amount:monthly,
+      isPaid:row.isCurrentMonth&&status.isPaid,
+      canToggle:row.isCurrentMonth&&status.source!=='transaction'&&((debt.currentBalance??debt.totalAmount)>0||status.isPaid)
+    }));
   };
 
   const scheduleData = useMemo(() => {
@@ -704,7 +690,7 @@ const DebtSnowball: React.FC<Props> = ({
                         </button>
                         <button 
                           type="button"
-                          onClick={() => setShowDebtStats(extendedDebt)}
+                          onClick={() => setShowDebtStatsId(debt.id)}
                           aria-label="История" 
                           title="История платежей и статистика" 
                           className="w-11 h-11 rounded-xl flex items-center justify-center text-stone-500 dark:text-stone-400 hover:text-[#4a7c59] dark:hover:text-emerald-400 hover:bg-[var(--terra-primary-soft)] dark:hover:bg-white/10 transition-colors cursor-pointer"
@@ -756,7 +742,7 @@ const DebtSnowball: React.FC<Props> = ({
                         </span>
                         <button 
                           type="button"
-                          onClick={() => setShowDebtStats(extendedDebt)}
+                          onClick={() => setShowDebtStatsId(debt.id)}
                           className="text-xs font-semibold text-[#4a7c59] hover:text-[#3d6749] dark:text-emerald-400 transition-colors inline-flex items-center gap-1 hover:underline cursor-pointer"
                         >
                           <PieChart className="w-3.5 h-3.5" />
@@ -1287,7 +1273,7 @@ const DebtSnowball: React.FC<Props> = ({
 
                   <button 
                     type="button"
-                    onClick={() => setShowDebtStats(null)} 
+                    onClick={() => setShowDebtStatsId(null)} 
                     aria-label="Закрыть окно"
                     className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-stone-100 dark:bg-stone-800 text-stone-500 hover:text-stone-900 dark:hover:text-white hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
                   >
@@ -1377,7 +1363,7 @@ const DebtSnowball: React.FC<Props> = ({
                         {money(showDebtStats.monthlyPayment || 0)}
                       </div>
                       <div className="flex justify-between items-center text-[11px] text-stone-500 dark:text-stone-400 mt-2.5">
-                        <span>{showDebtStats.strategy === 'auto' ? 'Расчёт взноса' : 'Плановый взнос'}</span>
+                        <span>{(showDebtStats as ExtendedDebt).strategy === 'auto' ? 'Расчёт взноса' : 'Плановый взнос'}</span>
                         <span className="font-medium text-[var(--terra-muted)]">По сохранённому взносу</span>
                       </div>
                     </div>
@@ -1421,7 +1407,7 @@ const DebtSnowball: React.FC<Props> = ({
                     <div className="flex items-center gap-2 text-stone-900 dark:text-white">
                       <CalendarCheck className="w-4 h-4 text-[#4a7c59] dark:text-emerald-400" />
                       <h3 className="text-xs font-bold uppercase tracking-wider text-stone-600 dark:text-stone-400">
-                        {fixPrepositions("Календарь и ближайшие платежи")}
+                        {fixPrepositions("Расчётный календарь взносов")}
                       </h3>
                     </div>
 
@@ -1440,7 +1426,7 @@ const DebtSnowball: React.FC<Props> = ({
                   {/* Responsive Grid of Upcoming Payments */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-[260px] sm:max-h-[300px] overflow-y-auto pr-1 no-scrollbar">
                     {forecastList.map((item, idx) => {
-                      const isFirst = idx === 0;
+                      const canToggle = item.canToggle;
                       const dateTitle = item.date.toLocaleDateString('ru-RU', { 
                         day: 'numeric', 
                         month: 'long', 
@@ -1450,18 +1436,21 @@ const DebtSnowball: React.FC<Props> = ({
                       return (
                         <div
                           key={idx}
+                          data-testid="debt-forecast-row"
+                          data-current-month={item.isCurrentMonth}
+                          data-paid={item.isPaid}
                           onClick={() => {
-                            if (isFirst) {
+                            if (canToggle) {
                               togglePaidStatus(showDebtStats.id);
                             }
                           }}
-                          role={isFirst ? 'button' : undefined}
-                          tabIndex={isFirst ? 0 : undefined}
-                          onKeyDown={e=>{if(isFirst&&(e.key==='Enter'||e.key===' ')){e.preventDefault();void togglePaidStatus(showDebtStats.id);}}}
+                          role={canToggle ? 'button' : undefined}
+                          tabIndex={canToggle ? 0 : undefined}
+                          onKeyDown={e=>{if(canToggle&&(e.key==='Enter'||e.key===' ')){e.preventDefault();void togglePaidStatus(showDebtStats.id);}}}
                           className={`group flex items-center justify-between p-3 sm:p-3.5 rounded-xl sm:rounded-2xl transition-all border ${
                             item.isPaid
                               ? 'bg-[#edf4ef]/70 dark:bg-emerald-950/20 border-[#4a7c59]/40'
-                              : isFirst
+                              : canToggle
                                 ? 'bg-white dark:bg-[var(--terra-soft)] border-[#4a7c59]/30 hover:border-[#4a7c59] cursor-pointer shadow-xs'
                                 : 'bg-[#f9f8f4]/90 dark:bg-[#222224] border-stone-200/70 dark:border-white/5'
                           }`}
@@ -1470,13 +1459,13 @@ const DebtSnowball: React.FC<Props> = ({
                             <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                               item.isPaid 
                                 ? 'bg-[#4a7c59] text-white shadow-xs' 
-                                : isFirst
+                                : canToggle
                                   ? 'bg-[var(--terra-primary-soft)] dark:bg-stone-800 text-[#4a7c59] dark:text-emerald-400'
                                   : 'bg-stone-200/70 dark:bg-stone-800 text-stone-400'
                             }`}>
                               {item.isPaid ? (
                                 <Check className="w-4 h-4 stroke-[2.5]" />
-                              ) : isFirst ? (
+                              ) : canToggle ? (
                                 <Clock className="w-4 h-4" />
                               ) : (
                                 <CalendarDays className="w-4 h-4" />
@@ -1490,15 +1479,15 @@ const DebtSnowball: React.FC<Props> = ({
                               <div className={`text-[10px] sm:text-[11px] font-medium mt-0.5 ${
                                 item.isPaid 
                                   ? 'text-[#4a7c59] dark:text-emerald-400 font-semibold' 
-                                  : isFirst 
+                                  : canToggle 
                                     ? 'text-amber-700 dark:text-amber-400 font-semibold' 
                                     : 'text-stone-500 dark:text-stone-400'
                               }`}>
                                 {item.isPaid 
                                   ? 'Оплачен' 
-                                  : isFirst 
-                                    ? 'Ближайший плановый платёж' 
-                                    : 'Регулярный взнос'}
+                                  : item.isCurrentMonth
+                                    ? 'Взнос текущего месяца'
+                                    : 'Плановый взнос'}
                               </div>
                             </div>
                           </div>

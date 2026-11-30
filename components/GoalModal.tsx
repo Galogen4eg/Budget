@@ -96,7 +96,7 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
         exit={{opacity:0}}
         transition={terraTransition(reduced)}
         data-testid="terra-goal-dialog" data-terra-settle-panel
-        className="relative bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-lg h-full md:h-auto max-h-full md:max-h-[90dvh] md:rounded-2xl md:border border-[var(--terra-border)] shadow-lg overflow-hidden flex flex-col min-h-0 pt-[env(safe-area-inset-top,0px)]"
+        className="terra-compact-editor relative bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-lg h-full md:h-auto max-h-full md:max-h-[90dvh] md:rounded-2xl md:border border-[var(--terra-border)] shadow-lg overflow-hidden flex flex-col min-h-0 pt-[env(safe-area-inset-top,0px)]"
       >
         <header className="shrink-0 px-4 py-2 flex justify-between items-center gap-2 border-b border-[var(--terra-border)]">
           <h2 className="text-lg font-semibold">{goal?'Редактировать цель':'Новая цель'}</h2>
@@ -134,7 +134,7 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
             </fieldset>
           </div>
           <footer className="shrink-0 border-t border-[var(--terra-border)] px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom,0px))] space-y-2">
-            {formError&&<p role="alert" className="text-sm break-words text-[var(--terra-danger-text)]">{formError}</p>}
+            {formError&&<p role="alert" className="text-sm break-words [overflow-wrap:anywhere] max-h-[20dvh] overflow-y-auto text-[var(--terra-danger-text)]">{formError}</p>}
             <div className="flex flex-wrap justify-end gap-2">
               {goal&&onDelete&&<button type="button" disabled={busy} onClick={()=>void handleDelete()} className={TOOLBAR_ACTION+' mr-auto text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)]'}>Удалить цель</button>}
               <button type="button" disabled={busy} onClick={requestClose} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}>Отмена</button>

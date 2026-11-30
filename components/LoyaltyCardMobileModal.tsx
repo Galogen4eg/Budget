@@ -110,7 +110,7 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
       />
 
       {/* Main Modal Container: Fullscreen on mobile, compact card container on PC */}
-      <div {...surface} role="dialog" aria-modal="true" aria-label="Карта лояльности" className="w-full h-full sm:h-auto sm:max-w-md md:max-w-lg bg-[#FAF6F0] dark:bg-[#121214] text-[#2E3230] dark:text-gray-100 flex flex-col sm:rounded-3xl sm:shadow-2xl sm:border sm:border-[#E4E0D8] sm:dark:border-white/10 sm:overflow-hidden relative max-h-screen sm:max-h-[92vh] overflow-y-auto no-scrollbar transition-colors motion-reduce:transition-none">
+      <div {...surface} role="dialog" aria-modal="true" aria-label="Карта лояльности" className="w-full h-full sm:h-auto sm:max-w-md md:max-w-lg bg-[#FAF6F0] dark:bg-[#121214] text-[#2E3230] dark:text-gray-100 flex flex-col sm:rounded-3xl sm:shadow-2xl sm:border sm:border-[#E4E0D8] sm:dark:border-white/10 relative max-h-[100dvh] sm:max-h-[92dvh] overflow-y-auto no-scrollbar transition-colors motion-reduce:transition-none">
         
         {/* 1. Header */}
         <header className="sticky top-0 left-0 right-0 z-50 pt-[env(safe-area-inset-top,0px)] bg-[#FAF6F0]/90 dark:bg-[#121214]/90 backdrop-blur-xl border-b border-[#E4E0D8]/60 dark:border-white/10 shrink-0">
@@ -148,7 +148,7 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
                 <div className="absolute -left-12 -bottom-12 w-36 h-36 rounded-full bg-white/10 pointer-events-none blur-xl" />
 
                 {/* Top Bar: Logo, Name & Quick Dismiss */}
-                <div className="relative z-10 flex items-center justify-between">
+                <div className="relative z-10 flex items-start justify-between gap-2 min-w-0">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center shrink-0 backdrop-blur-sm shadow-sm">
                       {getCardIconElement(card.icon)}
@@ -157,7 +157,7 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
                       <span className="text-[11px] font-semibold tracking-wider uppercase text-white/90">
                         {categoryLabel}
                       </span>
-                      <h2 className="text-xl font-headline font-bold text-white truncate tracking-tight">
+                      <h2 className="text-lg font-semibold text-white break-words [overflow-wrap:anywhere]">
                         {card.name}
                       </h2>
                     </div>
@@ -174,16 +174,16 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
                 </div>
 
                 {/* Card Sub-bar: Status Badge + Bonus Balance */}
-                <div className="relative z-10 mt-5 pt-3 flex items-center justify-between border-t border-white/15">
-                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm">
+                <div className="relative z-10 mt-3 pt-3 flex flex-wrap items-center justify-between gap-2 min-w-0 border-t border-white/15">
+                  <div className="inline-flex max-w-full min-w-0 items-center gap-1.5 px-3 py-1 rounded-xl bg-white/15">
                     <Star size={15} className="text-[#F8E0A8] fill-[#F8E0A8]" />
-                    <span className="text-xs font-semibold tracking-wide text-white">
+                    <span className="text-xs min-w-0 break-words [overflow-wrap:anywhere] font-semibold text-white">
                       {card.subtitle || 'Карта лояльности'}
                     </span>
                   </div>
 
                   {card.balance && card.balance.toLowerCase() !== 'активна' && (
-                    <div className="text-xs font-bold text-white bg-white/20 px-2.5 py-1 rounded-full backdrop-blur-sm">
+                    <div className="max-w-full break-words [overflow-wrap:anywhere] text-xs font-semibold text-white bg-white/20 px-2.5 py-1 rounded-xl">
                       {card.balance}
                     </div>
                   )}
@@ -194,7 +194,7 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
               <div className="p-5 flex flex-col items-center">
                 
                 {/* Utility Row: Standard Type & High Brightness Toggle */}
-                <div className="w-full flex items-center justify-between text-xs text-[#4A4E4A] dark:text-stone-400 font-medium mb-3 px-1">
+                <div className="w-full flex flex-wrap items-center justify-between gap-2 min-w-0 text-xs text-[var(--terra-muted)] font-medium mb-3 px-1">
                   <div className="flex items-center gap-1.5">
                     <ScanLine size={18} className="text-[#4A7C59] dark:text-emerald-400" />
                     <span className="tracking-wide uppercase font-semibold text-[11px]">
@@ -237,7 +237,7 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
                   <button 
                     type="button"
                     onClick={handleCopy}
-                    className="min-h-[44px] px-2 inline-flex items-center gap-1.5 text-sm font-semibold text-[#6B6358] dark:text-stone-300 hover:text-[#2E3230] active:scale-95 transition-colors cursor-pointer"
+                    className="min-h-[44px] px-2 inline-flex items-center gap-1.5 text-sm font-semibold text-[#6B6358] dark:text-stone-300 hover:text-[#2E3230] transition-colors cursor-pointer"
                   >
                     {copied ? (
                       <>
@@ -256,11 +256,11 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
               </div>
 
               {/* Bottom Actions Toolbar */}
-              <div className="bg-[#F5F1EA] dark:bg-[#18181A] p-4 flex items-center gap-2 mt-auto border-t border-[#E4E0D8]/60 dark:border-white/10">
+              <div className="bg-[#F5F1EA] dark:bg-[#18181A] p-4 flex flex-wrap items-center gap-2 mt-auto border-t border-[#E4E0D8]/60 dark:border-white/10">
                 <button 
                   type="button"
                   onClick={() => onEdit(card)}
-                  className="flex-1 h-12 rounded-xl bg-[var(--terra-soft)] text-[#4A4E4A] dark:text-stone-200 hover:text-[#2E3230] hover:bg-[#F0ECE4] active:scale-98 transition-colors motion-reduce:transition-none flex items-center justify-center gap-2 text-xs font-bold tracking-wide uppercase shadow-2xs border border-[#E4E0D8]/50 dark:border-white/5 cursor-pointer"
+                  className="flex-1 min-w-[132px] min-h-[44px] rounded-xl bg-[var(--terra-soft)] text-[#4A4E4A] dark:text-stone-200 hover:text-[#2E3230] hover:bg-[#F0ECE4] transition-colors motion-reduce:transition-none flex items-center justify-center gap-2 text-xs font-bold tracking-wide uppercase shadow-2xs border border-[#E4E0D8]/50 dark:border-white/5 cursor-pointer"
                 >
                   <Edit2 size={18} />
                   <span>Редактировать</span>
@@ -270,7 +270,7 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
                   type="button"
                   onClick={() => onDelete(card)}
                   aria-label="Удалить карту"
-                  className="w-12 h-12 rounded-xl bg-[var(--terra-soft)] text-[#4A4E4A] dark:text-stone-300 hover:text-[#B83230] hover:bg-[#FFDAD8]/40 active:scale-95 transition-colors motion-reduce:transition-none flex items-center justify-center shadow-2xs border border-[#E4E0D8]/50 dark:border-white/5 cursor-pointer"
+                  className="w-12 h-12 rounded-xl bg-[var(--terra-soft)] text-[#4A4E4A] dark:text-stone-300 hover:text-[#B83230] hover:bg-[#FFDAD8]/40 transition-colors motion-reduce:transition-none flex items-center justify-center shadow-2xs border border-[#E4E0D8]/50 dark:border-white/5 cursor-pointer"
                   title="Удалить карту"
                 >
                   <Trash2 size={20} />
@@ -279,7 +279,7 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
                 <button 
                   type="button"
                   onClick={onClose}
-                  className="h-12 px-6 rounded-xl bg-[#2E3230] text-[#F5F0E8] hover:opacity-90 active:scale-98 transition-colors motion-reduce:transition-none flex items-center justify-center text-xs font-bold tracking-wide uppercase shadow-2xs cursor-pointer"
+                  className="min-h-[44px] px-4 rounded-xl bg-[#2E3230] text-[#F5F0E8] hover:opacity-90 transition-colors motion-reduce:transition-none flex items-center justify-center text-xs font-bold tracking-wide uppercase shadow-2xs cursor-pointer"
                 >
                   <span>Закрыть</span>
                 </button>

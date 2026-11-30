@@ -61,3 +61,11 @@ test('large statement preview renders bounded pages but validates the complete s
  assert.match(modal,/const selected = onlyReady \? items.filter/);
  assert.match(app,/assertAlfaFileSize\(file.size\)/);
 });
+
+test('short import viewport uses shared keyboard measurements and a single scroll surface',()=>{
+ assert.match(modal,/useMobileViewport\(/);
+ assert.match(modal,/data-keyboard-open=\{viewport.keyboardOpen\}/);
+ const css=readFileSync(new URL('../public/terra-ui.css',import.meta.url),'utf8');
+ assert.match(css,/\.terra-import-dialog\[data-keyboard-open=true\]/);
+ assert.match(css,/@media \(max-height:480px\)/);
+});

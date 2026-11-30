@@ -1,6 +1,7 @@
 import {importPageWindow} from '../utils/alfaImportLimits';
 import { createPortal } from 'react-dom';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import {useMobileViewport} from '../hooks/useMobileViewport';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useMemo, useRef, useEffect, useLayoutEffect } from 'react';
 import { 
@@ -100,6 +101,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const [importError,setImportError]=useState('');
   const requestClose=()=>{if(!importPending.current)onCancel();};
   useBodyScrollLock();
+  const viewport=useMobileViewport();
   const surface=useModalSurface(requestClose,{initialSelector:'[aria-label="Закрыть модальное окно"]'});
   const pendingRulesRef = useRef<LearnedRule[]>([]);
   // Snapshot of saved family history, not the changing preview, keeps ranking stable.
@@ -640,7 +642,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           requestClose();
         }
       }}
-      className="fixed inset-0 bg-black/45 z-50 flex items-end sm:items-center justify-center p-0 sm:p-5 md:p-6 transition-opacity duration-150 cursor-pointer"
+      className="fixed inset-0 bg-black/45 z-50 flex items-end sm:items-center justify-center p-0 sm:p-5 md:p-6 transition-opacity motion-reduce:transition-none duration-150 cursor-pointer"
+      style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}
     >
       
       {/* Модальное диалоговое окно */}
@@ -651,7 +654,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         aria-modal="true" aria-busy={isConfirmingImport}
         onClickCapture={e=>{if(importPending.current){e.preventDefault();e.stopPropagation();}}}
         aria-labelledby="modal-headline"
-        className="relative w-full max-w-[96vw] lg:max-w-[94vw] xl:max-w-[1440px] 2xl:max-w-[1560px] bg-[var(--terra-canvas)] rounded-none sm:rounded-2xl shadow-xl border-0 sm:border border-[var(--terra-border)] flex flex-col h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[92dvh] overflow-hidden text-stone-900 dark:text-white cursor-default pb-[env(safe-area-inset-bottom,0px)]"
+        data-keyboard-open={viewport.keyboardOpen} className="terra-import-dialog relative w-full max-w-[96vw] lg:max-w-[94vw] xl:max-w-[1440px] 2xl:max-w-[1560px] bg-[var(--terra-canvas)] rounded-none sm:rounded-2xl shadow-xl border-0 sm:border border-[var(--terra-border)] flex flex-col h-full sm:h-auto max-h-full sm:max-h-[92dvh] overflow-hidden text-stone-900 dark:text-white cursor-default pb-[env(safe-area-inset-bottom,0px)]"
       >
         
         <div data-testid="import-header" className="shrink-0 min-w-0 px-3 sm:px-4 pt-[calc(0.75rem+env(safe-area-inset-top,0px))] sm:pt-4 pb-2 border-b border-[var(--terra-border)] bg-[var(--terra-surface)] space-y-2">
@@ -692,7 +695,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
                   placeholder={settings.privacyMode?"Название или MCC":"Название, MCC, сумма"} 
-                  className="min-h-[44px] w-full pl-8 pr-3 py-2 bg-[var(--terra-soft)] border border-[var(--terra-control-border)] rounded-xl text-xs text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] placeholder:opacity-100 focus:outline-none focus:ring-2 focus:ring-[var(--terra-focus)] focus:border-[var(--terra-focus)] transition-colors motion-reduce:transition-none"
+                  className="min-h-[44px] w-full pl-8 pr-3 py-2 bg-[var(--terra-soft)] border border-[var(--terra-control-border)] rounded-xl text-base md:text-sm text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] placeholder:opacity-100 focus:outline-none focus:ring-2 focus:ring-[var(--terra-focus)] focus:border-[var(--terra-focus)] transition-colors motion-reduce:transition-none"
                 />
               </div>
             </div>
@@ -952,7 +955,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
         {/* ФУТЕР С ДЕЙСТВИЯМИ */}
         <footer data-testid="import-footer" className="px-3 sm:px-4 py-2 bg-[var(--terra-surface)] border-t border-[var(--terra-border)] flex flex-wrap items-center justify-between gap-x-2 gap-y-1 shrink-0 min-w-0">
-          {importError&&<p role="alert" className="w-full text-sm text-[var(--terra-danger-text)]">{importError}</p>}
+          {importError&&<p role="alert" className="w-full text-sm break-words [overflow-wrap:anywhere] max-h-[20dvh] overflow-y-auto text-[var(--terra-danger-text)]">{importError}</p>}
           
           {/* Индикатор статуса */}
           <div className="flex items-center min-w-0 text-xs text-stone-600 dark:text-gray-300">

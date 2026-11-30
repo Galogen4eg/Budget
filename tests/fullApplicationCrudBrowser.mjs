@@ -783,6 +783,36 @@ await scenario('OVR-drilldown privacy on desktop and mobile',async()=>{
   }
  }finally{await Promise.all(refs.map(ref=>ref.set({privacyMode:false},{merge:true})));await record.delete();}
 });
+await scenario('ALFA large manual preview pagination, global search and cancel',async()=>{
+ phase='large preview setup';const before=(await rows.get()).size;
+ const wb=XLSX.utils.book_new();
+ const data=Array.from({length:205},(_,i)=>['25.11.2026 10:11:12','12.34','Расход','QA paginated '+String(i+1).padStart(3,'0')+' '+(i===204?'LONG'+('X'.repeat(140)):''),'5411','Продукты']);
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Дата','Сумма','Тип','Описание','MCC код','Категория'],...data]),'QA');
+ await a.locator('#import-input').setInputFiles({name:'alfa_205_qa.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:XLSX.write(wb,{type:'buffer',bookType:'xlsx'})});
+ const dialog=a.getByRole('dialog',{name:'Проверка выписки',exact:true});await dialog.waitFor({state:'visible',timeout:60000});
+ const page=dialog.getByRole('navigation',{name:'Страницы операций'});
+ const list=dialog.locator('[data-import-row]');
+ const counts=[];
+ for(const n of [100,100,5]){
+  phase='large preview page '+counts.length;assert.equal(await list.count(),n);counts.push(await list.count());
+  if(counts.length<3)await btn(page,'Далее').click();
+ }
+ assert.equal(counts.reduce((x,y)=>x+y,0),205);
+ await btn(page,'Назад').click();assert.equal(await list.count(),100);
+ phase='search last operation across all pages';
+ const search=dialog.getByRole('searchbox',{name:'Поиск по выписке'});await search.fill('QA paginated 205');
+ assert.equal(await list.count(),1);
+ await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+ for(const [width,height] of [[320,568],[568,320]]){
+  await a.setViewportSize({width,height});
+  const geometry=await dialog.evaluate(el=>({width:el.clientWidth,scrollWidth:el.scrollWidth}));
+  assert.ok(geometry.scrollWidth<=geometry.width+2,'Large preview overflow '+JSON.stringify(geometry));
+  await dialog.getByRole('button',{name:'Отмена',exact:true}).scrollIntoViewIfNeeded();
+  await a.screenshot({path:'artifacts/terra-v2-pilot/alfa-large-'+width+'.png',animations:'disabled'});
+ }
+ await btn(dialog,'Отмена').click();await dialog.waitFor({state:'hidden'});
+ assert.equal((await rows.get()).size,before,'Preview cancellation must not persist rows');
+});
 await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
  await nav(b,'services','Сервисы');
  await btn(panel(b,'services'),/^Карты лояльности/,false).click();
@@ -794,6 +824,15 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
  assert.equal(await addCard.evaluate(el=>document.activeElement===el),true,'Wallet editor opener focus not restored');
  await addCard.click();await editor.waitFor({state:'visible'});
  for(const control of await editor.locator('button,input,select').all())assert.ok(meetsTouchTarget(await control.boundingBox()),'Wallet editor touch target below 44px');
+ await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+ for(const [width,height] of [[320,568],[568,320]]){
+  await b.setViewportSize({width,height});
+  const geometry=await editor.evaluate(el=>({width:el.clientWidth,scrollWidth:el.scrollWidth}));
+  assert.ok(geometry.scrollWidth<=geometry.width+2,'Wallet editor overflow '+JSON.stringify(geometry));
+  await btn(editor,'Добавить в кошелёк').scrollIntoViewIfNeeded();
+  await b.screenshot({path:'artifacts/terra-v2-pilot/wallet-editor-'+width+'.png',animations:'disabled'});
+ }
+ await b.setViewportSize({width:1440,height:900});
  await b.getByPlaceholder('Магазин (Лента, Перекрёсток, FixPrice...)').fill('QA карта');
  const codeInput=b.getByPlaceholder('7789 2034 5519...');
  const decodePreview=async(format,expected)=>{
@@ -1040,6 +1079,15 @@ await scenario('SET-goals create, edit without overwriting concurrent balance, d
  await b.keyboard.press('Escape');await create.waitFor({state:'hidden'});
  assert.equal(await add.evaluate(el=>document.activeElement===el),true,'goal opener focus not restored');await add.click();
  for(const control of await create.locator('button,input').all())assert.ok(meetsTouchTarget(await control.boundingBox()),'goal control below 44px');
+ await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+ for(const [width,height] of [[320,568],[568,320]]){
+  await b.setViewportSize({width,height});
+  const geometry=await create.evaluate(el=>({width:el.clientWidth,scrollWidth:el.scrollWidth}));
+  assert.ok(geometry.scrollWidth<=geometry.width+2,'Goal editor overflow '+JSON.stringify(geometry));
+  await btn(create,'Создать цель').scrollIntoViewIfNeeded();
+  await b.screenshot({path:'artifacts/terra-v2-pilot/goal-editor-'+width+'.png',animations:'disabled'});
+ }
+ await b.setViewportSize({width:1440,height:900});
  await create.getByRole('textbox',{name:'Название цели'}).fill('QA цель');
  await create.getByLabel('Целевая сумма').fill('1000.25');
  await create.getByLabel('Накоплено').fill('100.50');

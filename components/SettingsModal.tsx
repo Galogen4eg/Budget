@@ -1099,9 +1099,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             {financialDataStatus!=='ready'?<p role="status" className="text-sm text-[var(--terra-muted)]">Дождитесь синхронизации бюджета.</p>:displayGoals.length===0?<p className="text-sm text-[var(--terra-muted)]">Нет накопительных целей.</p>:<div className="divide-y divide-[var(--terra-border)]">
               {displayGoals.map(goal=><div key={goal.id} className="flex items-center justify-between gap-2 py-2">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold break-words">{goal.title}</p>
+                  <p className="text-sm font-semibold break-words [overflow-wrap:anywhere]">{goal.title}</p>
                   <p className="text-xs text-[var(--terra-muted)] break-words">{goal.memberId?(members.find(m=>m.id===goal.memberId)?.name||'Участник'):'Общая цель без назначенного владельца'}</p>
-                  <p className="text-sm tabular-nums break-words">{settings.privacyMode?'•••':goal.currentAmount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' / '+goal.targetAmount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+settings.currency}</p>
+                  <p className="text-sm tabular-nums break-words [overflow-wrap:anywhere]">{settings.privacyMode?'•••':goal.currentAmount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' / '+goal.targetAmount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+settings.currency}</p>
                 </div>
                 <button type="button" aria-label={'Редактировать цель: '+goal.title} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE} disabled={!accountAvailable||!ownMember} onClick={()=>onEditGoal(goal)}>Изменить</button>
               </div>)}

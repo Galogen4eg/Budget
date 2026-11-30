@@ -748,11 +748,11 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
       {/* 6. Add / Edit Card Modal (Terra Design Prototype 3) */}
       {editingCard && createPortal(
         <div className="fixed inset-0 z-[2000] flex items-end md:items-center justify-center p-0 md:p-4 bg-black/40" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
-          <div {...editorSurface} role="dialog" aria-modal="true" aria-label={editingCard.id?'Редактировать карту':'Новая карта'} aria-busy={busy} data-testid="terra-wallet-editor" className="relative w-full max-w-[490px] bg-[var(--terra-surface)] text-[var(--terra-ink)] md:rounded-2xl shadow-lg overflow-hidden flex flex-col min-h-0 md:border border-[var(--terra-border)] h-full md:h-auto max-h-full md:max-h-[90dvh] pt-[env(safe-area-inset-top,0px)]">
+          <div {...editorSurface} role="dialog" aria-modal="true" aria-label={editingCard.id?'Редактировать карту':'Новая карта'} aria-busy={busy} data-testid="terra-wallet-editor" className="terra-compact-editor relative w-full max-w-[490px] bg-[var(--terra-surface)] text-[var(--terra-ink)] md:rounded-2xl shadow-lg overflow-hidden flex flex-col min-h-0 md:border border-[var(--terra-border)] h-full md:h-auto max-h-full md:max-h-[90dvh] pt-[env(safe-area-inset-top,0px)]">
             
             {/* Modal Header */}
             <div className="shrink-0 px-4 py-2 flex items-center justify-between gap-2 border-b border-[var(--terra-border)]">
-              <h2 className="font-display text-xl font-extrabold text-stone-900 dark:text-white tracking-tight">
+              <h2 className="min-w-0 break-words text-lg font-semibold text-[var(--terra-ink)]">
                 {editingCard.id ? 'Редактировать карту' : 'Новая карта'}
               </h2>
 
@@ -786,7 +786,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
               </div>
 
               {/* Category & Subtitle Fields */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="wallet-category" className="block text-xs font-medium text-[var(--terra-muted)] mb-1.5">
                     Категория
@@ -828,7 +828,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                     id="wallet-number" value={formNumber}
                     onChange={(e) => setFormNumber(e.target.value)}
                     placeholder="7789 2034 5519..."
-                    className="w-full min-w-0 h-11 px-4 rounded-xl bg-stone-100 dark:bg-stone-800 text-sm font-mono tracking-wider font-bold text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
+                    className="w-full min-w-0 h-11 pl-4 pr-10 rounded-xl bg-stone-100 dark:bg-stone-800 text-base md:text-sm font-mono tracking-wider font-bold text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
                   />
                   <Barcode className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
                 </div>
@@ -956,7 +956,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
               </div>
 
               {/* Optional: Cashback & Balance */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="wallet-discount" className="block text-xs font-medium text-[var(--terra-muted)] mb-1">
                     Скидка / Статус

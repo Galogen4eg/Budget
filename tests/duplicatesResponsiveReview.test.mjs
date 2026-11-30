@@ -40,3 +40,11 @@ test('iteration 67: mistaken duplicate selection can be cleared without deleting
  assert.match(source,/setSelectedToDelete\(new Set\(\)\)/);
  assert.match(source,/if \(!isConfirmingDelete\)/);
 });
+
+test('conditional cancel and clear actions transfer focus before unmounting',()=>{
+ assert.match(source,/const closeButtonRef=React\.useRef<HTMLButtonElement>\(null\)/);
+ assert.match(source,/const focusReviewClose=\(\)=>closeButtonRef\.current\?\.focus\(\{preventScroll:true\}\)/);
+ assert.match(source,/ref=\{closeButtonRef\} aria-label="Закрыть проверку дублей"/);
+ assert.match(source,/onClick=\{\(\) => \{ focusReviewClose\(\); setSelectedToDelete\(new Set\(\)\); setIsConfirmingDelete\(false\); \}\}/);
+ assert.match(source,/onClick=\{\(\) => \{ focusReviewClose\(\); setIsConfirmingDelete\(false\); \}\}/);
+});

@@ -82,6 +82,9 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
   const [deleting,setDeleting] = useState(false);
   const requestClose=()=>{if(!deleting&&!isIgnoring)onClose();};
   const surface=useModalSurface(requestClose,{initialSelector:'[aria-label="Закрыть проверку дублей"]'});
+  const closeButtonRef=React.useRef<HTMLButtonElement>(null);
+  // Move focus before a conditional action removes its own focused DOM node.
+  const focusReviewClose=()=>closeButtonRef.current?.focus({preventScroll:true});
   useBodyScrollLock(true);
   const reduced=Boolean(useReducedMotion());
   const handleExecute = async () => {
@@ -157,7 +160,7 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
                   </p>
               </div>
           </div>
-          <button type="button" aria-label="Закрыть проверку дублей" disabled={deleting || isIgnoring} onClick={requestClose} className="w-11 h-11 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] bg-gray-100 dark:bg-[#2C2C2E] rounded-full flex items-center justify-center text-gray-500 dark:text-white hover:bg-gray-200 transition-colors"><X size={20}/></button>
+          <button type="button" ref={closeButtonRef} aria-label="Закрыть проверку дублей" disabled={deleting || isIgnoring} onClick={requestClose} className="w-11 h-11 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] bg-gray-100 dark:bg-[#2C2C2E] rounded-full flex items-center justify-center text-gray-500 dark:text-white hover:bg-gray-200 transition-colors"><X size={20}/></button>
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-4 overscroll-contain">
@@ -248,13 +251,13 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
                 {selectedToDelete.size > 0 && !isConfirmingDelete && (
                   <button type="button"
                     disabled={deleting || isIgnoring}
-                    onClick={() => { setSelectedToDelete(new Set()); setIsConfirmingDelete(false); }}
+                    onClick={() => { focusReviewClose(); setSelectedToDelete(new Set()); setIsConfirmingDelete(false); }}
                     className="mb-2 min-h-[44px] w-full rounded-xl border border-surface-border text-sm font-semibold text-[var(--terra-ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
                     Снять выбор ({selectedToDelete.size})
                   </button>
                 )}
                 {isConfirmingDelete && (
-                  <button type="button" onClick={() => setIsConfirmingDelete(false)}
+                  <button type="button" onClick={() => { focusReviewClose(); setIsConfirmingDelete(false); }}
                     className="mb-2 min-h-[44px] w-full rounded-xl border border-stone-300 dark:border-white/20 font-semibold text-sm text-stone-700 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
                     Отмена удаления
                   </button>

@@ -672,7 +672,7 @@ export const saveShoppingMerge = async (
     const newSnapshots = await Promise.all(newRefs.map(ref => tx.get(ref)));
     if (newSnapshots.some(snap => snap.exists())) throw new Error('Идентификатор товара уже существует. Повторите добавление.');
     for (const item of result.itemsToUpdateInDb) {
-      tx.update(doc(db,'families',familyId,'shopping',item.id), cleanForFirestore(item));
+      tx.update(doc(db,'families',familyId,'shopping',item.id), { ...cleanForFirestore(item) });
     }
     result.itemsToAddInDb.forEach((item,index) => tx.set(newRefs[index], cleanForFirestore(item)));
     return result;

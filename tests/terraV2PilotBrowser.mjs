@@ -724,8 +724,41 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     assert.deepEqual(await readRegistryDays(),descending,label+' restored day order');
     await noOverflow(dialog,label+' drilldown registry');
     console.log('PASS BUD-19 registry local day grouping and both sort directions '+label);
+    const originalRegistryIds=await registryRows.evaluateAll(rows=>rows.map(row=>row.getAttribute('data-drilldown-row')));
+    const ledgerRows=(await transactionsRef.get()).docs.map(doc=>({id:doc.id,...doc.data()})).filter(row=>originalRegistryIds.includes(row.id));
+    assert.equal(ledgerRows.length,originalRegistryIds.length,label+' fixture identity');
+    const recipientName=row=>(row.payee||'').trim()||(row.note||'').trim()||'Без получателя';
+    const candidate=ledgerRows.find(row=>row.type==='expense'&&row.amount>0&&recipientName(row)!=='Без получателя');
+    assert.ok(candidate,label+' payee fixture missing');
+    const selectedPayee=recipientName(candidate);
+    const expectedPayeeRows=ledgerRows.filter(row=>recipientName(row)===selectedPayee);
+    assert.ok(expectedPayeeRows.length<ledgerRows.length,label+' fixture needs multiple payees');
+    const expectedPayeeExpense=expectedPayeeRows.filter(row=>row.type==='expense').reduce((sum,row)=>sum+Math.round(row.amount*100),0);
+    const readMoneyCents=text=>Math.round(Number(text.replace(/[^\d,.-]/g,'').replace(',','.'))*100);
+
     await button(dialog,mobile?'Аналитика и график трат':'Аналитика и графики трат').click();
     await page.locator('[data-testid="transaction-drilldown"][data-view="analytics"]').waitFor({state:'visible'});
+    const choosePayee=async value=>{
+     if(mobile){const picker=dialog.getByRole('combobox',{name:'Получатель',exact:true});await targetSize(picker,label+' recipient selector');await picker.selectOption(value||'');}
+     else{const picker=dialog.getByRole('group',{name:'Получатель',exact:true});const control=button(picker,value||'Все получатели');await targetSize(control,label+' recipient selector');await control.click();assert.equal(await control.getAttribute('aria-pressed'),'true');}
+    };
+    await choosePayee(selectedPayee);
+    const expenseTotal=dialog.getByTestId('drilldown-expense-total');
+    assert.equal(readMoneyCents(await expenseTotal.innerText()),expectedPayeeExpense,label+' recipient KPI expense');
+    const scopedValues=dialog.locator('summary').filter({hasText:'Значения графика'});
+    await scopedValues.click();
+    const scopedChart=dialog.getByTestId('analytics-values');
+    await scopedChart.waitFor({state:'visible'});
+    const displayedExpense=await scopedChart.locator(':scope > div > span:nth-child(2)').allTextContents();
+    assert.equal(displayedExpense.reduce((sum,value)=>sum+readMoneyCents(value),0),expectedPayeeExpense,label+' recipient chart total');
+    await scopedValues.click();
+    await expenseTotal.scrollIntoViewIfNeeded();await capture(page,'analytics-recipient-'+label);
+    await button(dialog,mobile?'Назад к операциям':'Реестр операций').click();
+    assert.deepEqual((await registryRows.evaluateAll(rows=>rows.map(row=>row.getAttribute('data-drilldown-row')))).sort(),expectedPayeeRows.map(row=>row.id).sort(),label+' registry recipient identity');
+    await choosePayee(null);
+    assert.deepEqual((await registryRows.evaluateAll(rows=>rows.map(row=>row.getAttribute('data-drilldown-row')))).sort(),[...originalRegistryIds].sort(),label+' registry recipient reset');
+    await button(dialog,mobile?'Аналитика и график трат':'Аналитика и графики трат').click();
+    console.log('PASS BUD-21 recipient scope KPI chart registry reset '+label);
     const grouping=dialog.getByRole('group',{name:'Группировка аналитики'});
     for(const period of ['По неделям','По дням']){
      const tab=button(grouping,period);await targetSize(tab,label+' analytics '+period);await tab.click();

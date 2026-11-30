@@ -1,8 +1,8 @@
-import { buildAnalyticsSeries, chartBarPercent } from '../utils/analyticsPresentation';
+import { buildAnalyticsSeries, chartBarPercent, analyticsPayeeName, scopeAnalyticsPayee } from '../utils/analyticsPresentation';
 import {budgetCategoryDescendantIds,isUncategorizedBudgetExpense} from '../utils/budgetCategoryBreakdown';
 import { formatBudgetMoney, monthlyMoneyTotals, sumMoney, parseBudgetTransactionDate } from '../utils/budgetFinancialMath';
 import { groupBudgetTransactions } from '../utils/budgetUi';
-import { DASHBOARD_CARD, SECTION_HEADING } from './filterUiTokens';
+import { DASHBOARD_CARD, SECTION_HEADING, FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE } from './filterUiTokens';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
@@ -194,7 +194,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
   }, [subcategories, allFamilyTransactions, categories]);
 
   // Filtered transactions for the current view (respecting activeAllCatId or activeSubcategoryId if chosen)
-  const familyTransactions = useMemo(() => {
+  const categoryTransactions = useMemo(() => {
     if (isAllTransactions) {
       if (!activeAllCatId) return allFamilyTransactions;
       const found = topParentCategoriesStats.find(p => p.cat.id === activeAllCatId);
@@ -205,6 +205,9 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
     const ids=budgetCategoryDescendantIds(activeSubcategoryId,categories);
     return allFamilyTransactions.filter(t=>ids.includes(t.category));
   }, [allFamilyTransactions, isAllTransactions, activeAllCatId, topParentCategoriesStats, activeSubcategoryId,categories]);
+
+  // Recipient scope is shared by the registry, KPIs, chart, merchant breakdown and comparison.
+  const familyTransactions=useMemo(()=>scopeAnalyticsPayee(categoryTransactions,payeeFilter),[categoryTransactions,payeeFilter]);
 
   // Check scroll overflow on render, resize and subcategory list change
   useEffect(() => {
@@ -226,11 +229,11 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
     };
   }, [checkScrollOverflow, sortedSubcategoriesStats]);
 
-  // Extract unique payees statistics from familyTransactions
+  // Keep the choices based on the category, not the selected recipient.
   const payeesStats = useMemo(() => {
     const map = new Map<string, { payee: string; count: number; spent: number }>();
-    familyTransactions.forEach(t => {
-      const p = t.payee || t.note || 'Другое';
+    categoryTransactions.forEach(t => {
+      const p = analyticsPayeeName(t);
       if (!p) return;
       const existing = map.get(p) || { payee: p, count: 0, spent: 0 };
       existing.count += 1;
@@ -238,18 +241,13 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
       map.set(p, existing);
     });
     return Array.from(map.values()).filter(i => i.spent > 0).sort((a, b) => b.spent - a.spent);
-  }, [familyTransactions]);
+  }, [categoryTransactions]);
 
-  // Apply search query, payee & operation type filters
+  // Search and operation type are registry-only filters.
   const filteredTransactions = useMemo(() => {
     return familyTransactions.filter(t => {
       if (typeFilter === 'expense' && t.type !== 'expense') return false;
       if (typeFilter === 'income' && t.type !== 'income') return false;
-
-      if (payeeFilter) {
-        const pName = t.payee || t.note;
-        if (pName !== payeeFilter) return false;
-      }
 
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
@@ -269,7 +267,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
       const timeB = parseBudgetTransactionDate(b.date).getTime();
       return sortOrder === 'newest' ? timeB - timeA : timeA - timeB;
     });
-  }, [familyTransactions, typeFilter, payeeFilter, searchQuery, sortOrder, members,settings.privacyMode]);
+  }, [familyTransactions, typeFilter, searchQuery, sortOrder, members,settings.privacyMode]);
 
   // Calculate Financial KPIs
   const {expense:totalExpense,income:totalIncome,net:netBalance}=useMemo(()=>monthlyMoneyTotals(familyTransactions),[familyTransactions]);
@@ -286,7 +284,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
     if(currentPeriod&&now.getDate()>previousDays)return 0;
     const through=currentPeriod?now.getDate():previousDays;
     const ids=isAllTransactions?(activeAllCatId?topParentCategoriesStats.find(p=>p.cat.id===activeAllCatId)?.familyIds||[activeAllCatId]:null):activeSubcategoryId?budgetCategoryDescendantIds(activeSubcategoryId,categories):familyCategoryIds;
-    return sumMoney(transactions.filter(t=>{
+    return sumMoney(scopeAnalyticsPayee(transactions,payeeFilter).filter(t=>{
       if(t.type!=='expense')return false;
       const d=parseBudgetTransactionDate(t.date);
       if(d.getFullYear()!==previous.getFullYear()||d.getMonth()!==previous.getMonth()||d.getDate()>through)return false;
@@ -294,7 +292,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
       if(isUncategorized)return isUncategorizedBudgetExpense(t,categoryById);
       return !ids||ids.includes(t.category);
     }).map(t=>t.amount));
-  },[transactions,currentMonth,selectedDate,isAllTransactions,activeAllCatId,activeSubcategoryId,topParentCategoriesStats,familyCategoryIds,merchantName,categories,isUncategorized,categoryById]);
+  },[transactions,currentMonth,selectedDate,isAllTransactions,activeAllCatId,activeSubcategoryId,topParentCategoriesStats,familyCategoryIds,merchantName,categories,isUncategorized,categoryById,payeeFilter]);
 
   const trendPercent = useMemo(() => {
     if (prevMonthExpense === 0) return 0;
@@ -379,6 +377,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
   }, [currentMonth]);
 
   const categoryLimit = useMemo(() => {
+    if (payeeFilter!==null)return null;
     if (categoryId && settings.categoryBudgets?.[categoryId]) {
       return settings.categoryBudgets[categoryId];
     }
@@ -386,7 +385,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
       return settings.categoryBudgets[parentCategory.id];
     }
     return null;
-  }, [categoryId, parentCategory, settings.categoryBudgets]);
+  }, [categoryId, parentCategory, settings.categoryBudgets,payeeFilter]);
 
   const groupedTransactionsByDay = useMemo(() => groupBudgetTransactions(filteredTransactions,sortOrder).map(group=>{
     const d=parseBudgetTransactionDate(group.date);
@@ -416,6 +415,9 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
     return createPortal(
       <DrillDownMobile
         privacyMode={settings.privacyMode===true}
+        payeeFilter={payeeFilter}
+        payeeOptions={payeesStats.map(item=>item.payee)}
+        setPayeeFilter={setPayeeFilter}
         categoryTitle={categoryTitle}
         categoryIcon={categoryIcon}
         currentMonthFormatted={currentMonthFormatted}
@@ -577,7 +579,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
               </span>
               <button
                 type="button"
-                onClick={() => isAllTransactions ? setActiveAllCatId(null) : setActiveSubcategoryId(null)}
+                onClick={() => {setPayeeFilter(null);if(isAllTransactions)setActiveAllCatId(null);else setActiveSubcategoryId(null);}}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 cursor-pointer ${
                   (isAllTransactions ? activeAllCatId === null : activeSubcategoryId === null)
                     ? 'bg-[#4A7C59] text-white shadow-xs'
@@ -597,7 +599,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                     <button
                       key={cat.id}
                       type="button"
-                      onClick={() => setActiveAllCatId(isActive ? null : cat.id)}
+                      onClick={() => {setPayeeFilter(null);setActiveAllCatId(isActive ? null : cat.id);}}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 cursor-pointer ${
                         isActive
                           ? 'bg-[#4A7C59] text-white shadow-xs'
@@ -620,7 +622,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                     <button
                       key={sub.id}
                       type="button"
-                      onClick={() => setActiveSubcategoryId(isActive ? null : sub.id)}
+                      onClick={() => {setPayeeFilter(null);setActiveSubcategoryId(isActive ? null : sub.id);}}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 cursor-pointer ${
                         isActive
                           ? 'bg-[#4A7C59] text-white shadow-xs'
@@ -650,43 +652,21 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
           </div>
         )}
 
-        {/* Payees / Merchants Filter Ribbon */}
-        {payeesStats.length > 0 && (
-          <div className="bg-[#FAF6F0] dark:bg-[#1C1C1E] px-4 sm:px-6 py-2 border-b border-[#E4E0D8]/60 dark:border-white/10 shrink-0 flex items-center gap-2 overflow-x-auto no-scrollbar">
-            <span className="text-[11px] font-bold text-[#68726B] dark:text-stone-400 uppercase tracking-wider shrink-0 mr-1">
-              Получатель/Магазин:
-            </span>
-            <button
-              type="button"
-              onClick={() => setPayeeFilter(null)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 cursor-pointer ${
-                payeeFilter === null
-                  ? 'bg-[#2D5A3F] text-white shadow-xs'
-                  : 'bg-[#F5F1EA] dark:bg-[#2C2C2E] text-[#2E3230] dark:text-stone-300 hover:bg-[#EAE6DE]'
-              }`}
-            >
-              Все ({familyTransactions.length})
-            </button>
-            {payeesStats.map(({ payee, spent, count }) => {
-              const isActive = payeeFilter === payee;
-              return (
-                <button
-                  key={payee}
-                  type="button"
-                  onClick={() => setPayeeFilter(isActive ? null : payee)}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 cursor-pointer ${
-                    isActive
-                      ? 'bg-[#2D5A3F] text-white shadow-xs'
-                      : 'bg-[#F5F1EA] dark:bg-[#2C2C2E] text-[#2E3230] dark:text-stone-300 hover:bg-[#EAE6DE]'
-                  }`}
-                >
-                  <span>{payee}</span>
-                  <span className={`text-[10px] ${isActive ? 'opacity-90' : 'text-[#68726B]'}`}>
-                    ({formatAmount(spent)} ₽)
-                  </span>
+        {/* The selection scopes both views and remains reversible even if its data disappears. */}
+        {(payeesStats.length>0||payeeFilter!==null)&&(
+          <div className="min-w-0 shrink-0 px-4 sm:px-6 border-b border-[var(--terra-border)] bg-[var(--terra-surface)]">
+            <div role="group" aria-label="Получатель" className={FILTER_RAIL}>
+              <span className="text-xs text-[var(--terra-muted)] shrink-0">Получатель</span>
+              <button type="button" aria-pressed={payeeFilter===null} aria-label="Все получатели" onClick={()=>setPayeeFilter(null)} className={FILTER_CHIP+' '+(payeeFilter===null?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE)}>Все ({categoryTransactions.length})</button>
+              {payeesStats.map(({payee,spent})=>(
+                <button type="button" key={payee} data-drilldown-payee={payee} aria-label={payee} aria-pressed={payeeFilter===payee} onClick={()=>setPayeeFilter(payeeFilter===payee?null:payee)} className={FILTER_CHIP+' '+(payeeFilter===payee?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE)}>
+                  {payee}{!settings.privacyMode&&<span className="text-xs">· {formatAmount(spent)} ₽</span>}
                 </button>
-              );
-            })}
+              ))}
+              {payeeFilter!==null&&!payeesStats.some(item=>item.payee===payeeFilter)&&(
+                <button type="button" aria-pressed="true" aria-label={payeeFilter} onClick={()=>setPayeeFilter(null)} className={FILTER_CHIP+' '+FILTER_CHIP_ACTIVE}>{payeeFilter} · нет расходов</button>
+              )}
+            </div>
           </div>
         )}
 
@@ -837,7 +817,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                     </span>
                   </div>
                   <div className="mt-2.5">
-                    <div className="text-2xl font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">
+                    <div data-testid="drilldown-expense-total" className="text-2xl font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">
                       {settings.privacyMode ? '••••••' : `${formatAmount(totalExpense)} ₽`}
                     </div>
 

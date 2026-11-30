@@ -20,6 +20,9 @@ import { getMerchantBrandKey } from '../utils/categorizer';
 
 interface DrillDownMobileProps {
   privacyMode:boolean;
+  payeeFilter:string|null;
+  payeeOptions:string[];
+  setPayeeFilter:(value:string|null)=>void;
   categoryTitle: string;
   categoryIcon: React.ReactNode;
   currentMonthFormatted: string;
@@ -72,6 +75,9 @@ interface DrillDownMobileProps {
 
 export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
   privacyMode,
+  payeeFilter,
+  payeeOptions,
+  setPayeeFilter,
   categoryTitle,
   categoryIcon,
   currentMonthFormatted,
@@ -120,6 +126,16 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
   }, [totalExpense, categoryLimit]);
 
   const memberInitial = (currentMember?.name || 'П').charAt(0).toUpperCase();
+  const payeePicker=(payeeOptions.length>0||payeeFilter!==null)&&(
+    <label className="flex flex-col gap-1 min-w-0">
+      <span className="text-xs font-medium text-[var(--terra-muted)]">Получатель</span>
+      <select aria-label="Получатель" value={payeeFilter??''} onChange={event=>setPayeeFilter(event.target.value||null)} className="w-full min-w-0 min-h-[44px] rounded-xl px-3 bg-[var(--terra-surface)] border border-[var(--terra-control-border)] text-sm text-[var(--terra-ink)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
+        <option value="">Все получатели</option>
+        {payeeOptions.map(name=><option key={name} value={name}>{name}</option>)}
+        {payeeFilter!==null&&!payeeOptions.includes(payeeFilter)&&<option value={payeeFilter}>{payeeFilter} · нет расходов</option>}
+      </select>
+    </label>
+  );
 
   return (
     <motion.div {...surface} role="dialog" aria-modal="true" aria-label="Аналитика операций" data-testid="transaction-drilldown" data-view={viewMode}
@@ -195,6 +211,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
           /* ===================================================================== */
           <div className="flex flex-col space-y-3 pt-1">
             
+            {payeeFilter!==null&&payeePicker}
             <DrillDownFilters searchQuery={searchQuery} setSearchQuery={setSearchQuery} typeFilter={typeFilter} setTypeFilter={setTypeFilter} count={familyTransactionsCount} privacy={privacyMode}/>
             <section data-testid="drilldown-summary" className="rounded-2xl border border-[var(--terra-border)] bg-[var(--terra-surface)] p-3 space-y-2">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -289,6 +306,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
               </button>
             </div>
 
+            {payeePicker}
             {/* Key KPI Metrics Grid */}
             <div className="grid grid-cols-2 gap-3">
               {/* Card 1: Расходы (Span 2) */}
@@ -309,11 +327,11 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-baseline justify-between gap-2 mt-1">
-                  <div className="text-2xl font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">
+                  <div data-testid="drilldown-expense-total" className="text-2xl font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">
                     {formatAmount(totalExpense)} <span className="text-lg font-normal text-[#4A4E4A] dark:text-stone-400">₽</span>
                   </div>
                   <div className="flex items-center text-xs text-[#4A4E4A] dark:text-stone-400 font-medium">
-                    {privacyMode?'Лимит скрыт':categoryLimit ? `Лимит: ${formatAmount(categoryLimit)} ₽` : 'Без лимита'}
+                    {privacyMode?'Лимит скрыт':payeeFilter!==null?'По получателю':categoryLimit ? `Лимит: ${formatAmount(categoryLimit)} ₽` : 'Без лимита'}
                   </div>
                 </div>
 

@@ -13,6 +13,15 @@ type AnalyticsRow={date:string;type:string;amount:number};
 type PayeeRow={type:string;amount:number;category:string;payee?:string;note?:string};
 type AnalyticsCategory={id:string;label:string;parentId?:string;color?:string};
 
+/** Shared recipient identity for registry, summaries, charts and comparisons. */
+export function analyticsPayeeName(row:{payee?:string;note?:string}):string {
+ return row.payee?.trim()||row.note?.trim()||'Без получателя';
+}
+
+export function scopeAnalyticsPayee<T extends {payee?:string;note?:string}>(rows:readonly T[],payee:string|null):T[]{
+ return rows.filter(row=>payee===null||analyticsPayeeName(row)===payee);
+}
+
 /** Seven-day blocks within the selected month, or the selected single day.
  * Average uses elapsed calendar days in the current month, full days otherwise. */
 export function buildAnalyticsSeries(rows:readonly AnalyticsRow[],month:Date,grouping:AnalyticsGranularity,selectedDate?:Date|null,today=new Date()){
@@ -50,7 +59,7 @@ export function buildPayeeAnalytics(rows:readonly PayeeRow[],categories:readonly
   const amount=cents(row.amount);if(amount<=0)continue;
   const catId=resolveBudgetCategoryRoot(row.category,byId),cat=byId.get(catId);
   const group=groups.get(catId)||{catId,catName:cat?.label||'Без категории',catColor:cat?.color||'#858078',total:0,payees:new Map()};
-  const name=row.payee?.trim()||row.note?.trim()||'Без получателя';
+  const name=analyticsPayeeName(row);
   const p=group.payees.get(name)||{name,spent:0,txCount:0};
   p.spent+=amount;p.txCount++;group.payees.set(name,p);
   group.total+=amount;total+=amount;groups.set(catId,group);

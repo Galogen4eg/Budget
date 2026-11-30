@@ -127,7 +127,7 @@ test('Terra toast offset reserves mobile header and settings header space',()=>{
  const css=read('public/terra-ui.css');
  assert.match(css,/\[data-terra-shell\] \[data-sonner-toaster\]\[data-y-position="top"\]\s*\{\s*top:calc\(112px \+ env\(safe-area-inset-top,0px\)\)/);
  assert.match(css,/body:has\(\[data-terra-settings\]\[aria-modal="true"\]\)/);
- assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/Wallet success toast overlaps mobile header/);
+ assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/Wallet inline success overlaps controls/);
 });
 test('all wallet editor placeholders use semantic muted color and browser contrast gate',()=>{
  const s=read('components/Wallet.tsx');
@@ -146,4 +146,20 @@ test('wallet form field foreground, background and placeholder change theme with
   assert.match(classes,/\btransition-none\b/);
   assert.doesNotMatch(classes,/bg-stone-|dark:bg-|text-stone-|\btransition-colors\b/);
  }
+});
+
+test('wallet and category creation feedback stays in its own screen without global success toast',()=>{
+ const wallet=read('components/Wallet.tsx');
+ assert.match(wallet,/setSaveStatus\('Карта сохранена'\)/);
+ assert.match(wallet,/role="status" data-testid="wallet-save-status"/);
+ assert.doesNotMatch(wallet,/toast\.success\('Карта сохранена'\)/);
+ for(const name of ['DesktopCategoryPickerModal','MobileCategoryPickerModal']){
+  const s=read('components/'+name+'.tsx');
+  assert.match(s,/setCategorySaveStatus\(createdCount/);
+  assert.match(s,/role="status" data-testid="category-save-status"/);
+  assert.match(s,/useEffect\(\(\)=>\{setCategorySaveStatus\(''\);\},\[isOpen\]\)/);
+  assert.doesNotMatch(s,/toast\.success\(createdCount/);
+  assert.match(s,/toast\.error\('Не удалось сохранить категорию в Firebase'\)/);
+ }
+ assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/Category success leaked beyond its dialog/);
 });

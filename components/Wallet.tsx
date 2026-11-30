@@ -226,6 +226,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
   const { familyId, isOfflineMode } = useAuth();
   const mutationRef=useRef(false);
   const [busy,setBusy]=useState(false);
+  const [saveStatus,setSaveStatus]=useState('');
   const closeEditor=()=>{if(!mutationRef.current)setEditingCard(null);};
   const closeDelete=()=>{if(!mutationRef.current)setCardToDelete(null);};
   const editorSurface=useModalSurface(closeEditor,{enabled:!!editingCard,initialSelector:'[data-wallet-editor-close]'});
@@ -274,6 +275,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
 
   // Open Edit/Add Modal
   const handleOpenAddModal = () => {
+    setSaveStatus('');
     setEditingCard({
       id: undefined,
       name: '',
@@ -298,6 +300,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
   };
 
   const handleOpenEditModal = (card: LoyaltyCard) => {
+    setSaveStatus('');
     setEditingCard(card);
     setFormName(card.name);
     setFormCategory(card.category || 'groceries');
@@ -342,7 +345,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
         if(editingCard?.id)await updateItem(familyId,'loyalty',editingCard.id,cardData);
         else await addItem(familyId,'loyalty',cardData);
       }else setCards(editingCard?.id?cards.map(c=>c.id===editingCard.id?cardData:c):[cardData,...cards]);
-      setEditingCard(null);toast.success('Карта сохранена');
+      setEditingCard(null);setSaveStatus('Карта сохранена');
     }catch{toast.error('Не удалось сохранить карту. Введённые данные сохранены в форме.');}
     finally{mutationRef.current=false;setBusy(false);}
   };
@@ -354,7 +357,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
     try{
       if(familyId)await deleteItem(familyId,'loyalty',id);
       else setCards(cards.filter(c=>c.id!==id));
-      setCardToDelete(null);
+      setCardToDelete(null);setSaveStatus('');
       if(activeBarcodeCard?.id===id)setActiveBarcodeCard(null);
       if(editingCard?.id===id)setEditingCard(null);
     }catch{toast.error('Не удалось удалить карту');}
@@ -385,6 +388,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
               {cards.length}
             </span>
           </div>
+          <p role="status" data-testid="wallet-save-status" className={saveStatus?'mt-1 text-sm text-[var(--terra-primary-text)] break-words':'sr-only'}>{saveStatus}</p>
         </div>
 
         <button 

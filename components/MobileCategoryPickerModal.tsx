@@ -53,6 +53,8 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
   // Inline Category Creation Drawer Panel
   const [isCreatePanelOpen, setIsCreatePanelOpen] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
+  const [categorySaveStatus,setCategorySaveStatus]=useState('');
+  useEffect(()=>{setCategorySaveStatus('');},[isOpen]);
   const [newSubcategoryInput, setNewSubcategoryInput] = useState('');
   const [subcategoryTags, setSubcategoryTags] = useState<string[]>([]);
   const newCatNameInputRef = useRef<HTMLInputElement>(null);
@@ -170,6 +172,7 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
   // Toggle inline creation drawer
   const handleToggleCreatePanel = () => {
     if (isCreatePanelOpen) { closeCreatePanel(); return; }
+    setCategorySaveStatus('');
     createFocus.current = 'category';
     setIsCreatePanelOpen(true);
   };
@@ -269,7 +272,7 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
         createdCount++;
       }
 
-      toast.success(createdCount ? `Создано подкатегорий: ${createdCount}` :
+      setCategorySaveStatus(createdCount ? `Создано подкатегорий: ${createdCount}` :
         existingParent ? 'Категория уже существует' : `Создана категория «${trimmedName}»`);
       setActiveSelectedId(selectedId);
       setExpandedCatIds(prev => ({ ...prev, [parentToUse.id]: true }));
@@ -473,6 +476,7 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
 
           {/* Live Search Bar */}
           <div className="px-4 mb-3">
+            <p role="status" data-testid="category-save-status" className={categorySaveStatus?'mb-2 text-sm text-[var(--terra-primary-text)] [overflow-wrap:anywhere]':'sr-only'}>{categorySaveStatus}</p>
             <div className="relative flex items-center bg-[var(--terra-surface)] rounded-xl px-2 border border-[var(--terra-border)] focus-within:border-[#4A7C59] transition-all">
               <Search size={18} className="text-[var(--terra-muted)] mr-2.5 shrink-0" />
               <input 

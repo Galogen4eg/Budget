@@ -230,10 +230,16 @@ if(process.argv.includes('--navigation')){
   const saveCategory=createPanel.getByRole('button',{name:'Сохранить категорию',exact:true});
   assert.equal(await saveCategory.isEnabled(),true,'Budget category creation has a working save handler');
   await saveCategory.click();
-  await b.getByText('Создана категория «'+categoryLabel+'»',{exact:true}).waitFor({state:'visible',timeout:20000});
+  const categoryStatus=picker.getByTestId('category-save-status');
+  await categoryStatus.filter({hasText:'Создана категория «'+categoryLabel+'»'}).waitFor({state:'visible',timeout:20000});
+  assert.equal(await categoryStatus.getAttribute('role'),'status');
+  assert.equal(await categoryStatus.evaluate(el=>getComputedStyle(el).position),'static','Category success feedback must be in normal flow');
+  assert.equal(await b.locator('[data-sonner-toast]').filter({hasText:'Создана категория «'+categoryLabel+'»'}).count(),0,'Category success leaked into global toast');
   const createdCategories=await family.collection('categories').where('label','==',categoryLabel).get();
   assert.equal(createdCategories.size,1,'Budget category was persisted exactly once');
   await createPanel.waitFor({state:'hidden'});
+  await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+  await b.screenshot({path:'artifacts/terra-v2-pilot/category-save-inline-desktop.png',animations:'disabled'});
   await b.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Поиск по категориям'&&Boolean(document.activeElement.closest('[aria-label="Выбор категории"]'))).catch(async error=>{
    console.error('Category focus evidence',await b.evaluate(()=>{
     const active=document.activeElement,root=document.querySelector('[aria-label="Выбор категории"]'),search=root?.querySelector('[aria-label="Поиск по категориям"]');
@@ -243,8 +249,36 @@ if(process.argv.includes('--navigation')){
   });
   await b.keyboard.press('Escape');
   await picker.waitFor({state:'hidden'});
+  assert.equal(await categoryStatus.isVisible(),false,'Category success leaked beyond its dialog');
   await createdCategories.docs[0].ref.delete();
   console.log('PASS Budget category creation via actual application handler and Firestore emulator');
+  const previousCategoryViewport=b.viewportSize();
+  const mobileLabel=categoryLabel+' mobile';
+  try{
+   await b.setViewportSize({width:390,height:844});
+   await visible(b.getByRole('button',{name:'Категория',exact:true})).click();
+   await picker.waitFor({state:'visible'});
+   await picker.locator('[data-terra-picker-panel="mobile"]').waitFor({state:'visible'});
+   await create.click();
+   await createPanel.getByRole('textbox',{name:'Название категории',exact:true}).fill(mobileLabel);
+   await saveCategory.click();
+   await categoryStatus.filter({hasText:'Создана категория «'+mobileLabel+'»'}).waitFor({state:'visible',timeout:20000});
+   await createPanel.waitFor({state:'hidden'});
+   assert.equal(await categoryStatus.evaluate(el=>getComputedStyle(el).position),'static','Mobile category feedback must be in normal flow');
+   assert.equal(await b.locator('[data-sonner-toast]').filter({hasText:'Создана категория «'+mobileLabel+'»'}).count(),0,'Mobile category success leaked into global toast');
+   const [statusBox,searchBox]=await Promise.all([categoryStatus.boundingBox(),search.boundingBox()]);
+   assert.ok(statusBox&&searchBox&&statusBox.y+statusBox.height<=searchBox.y+1,'Mobile category success overlaps search');
+   await b.screenshot({path:'artifacts/terra-v2-pilot/category-save-inline-mobile.png',animations:'disabled'});
+   await b.keyboard.press('Escape');
+   await picker.waitFor({state:'hidden'});
+   const persisted=await family.collection('categories').where('label','==',mobileLabel).get();
+   assert.equal(persisted.size,1,'Mobile category persisted exactly once');
+   console.log('PASS mobile category confirmation remains inside picker');
+  }finally{
+   const createdMobile=await family.collection('categories').where('label','==',mobileLabel).get();
+   for(const doc of createdMobile.docs)await doc.ref.delete();
+   await b.setViewportSize(previousCategoryViewport);
+  }
   await runOverviewPersonalization(b,a,{family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),otherSettingsRef:family.collection('members').doc(users[0].uid).collection('config').doc('settings')});
   await runBudgetPersonalization(b,a,{family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),otherSettingsRef:family.collection('members').doc(users[0].uid).collection('config').doc('settings')});
   await runTerraV2Pilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows});
@@ -898,13 +932,18 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
  await b.setViewportSize({width:390,height:844});
  await btn(b,'Добавить в кошелёк').click();
  await editor.waitFor({state:'hidden'});
- const success=b.locator('[data-sonner-toast][data-type="success"]').filter({hasText:'Карта сохранена'}).last();
- await success.waitFor({state:'visible'});
+ const success=panel(b,'services').getByTestId('wallet-save-status');
+ await success.filter({hasText:'Карта сохранена'}).waitFor({state:'visible'});
+ assert.equal(await success.getAttribute('role'),'status');
+ assert.equal(await success.evaluate(el=>getComputedStyle(el).position),'static','Wallet success feedback must be in normal flow');
+ assert.equal(await b.locator('[data-sonner-toast]').filter({hasText:'Карта сохранена'}).count(),0,'Wallet save leaked into global toast');
  const serviceHeader=visible(panel(b,'services').locator('[data-terra-mobile-header]'));
+ const addButton=btn(panel(b,'services'),'Добавить карту');
  await serviceHeader.waitFor({state:'visible'});
- await b.waitForFunction(()=>Array.from(document.querySelectorAll('[data-sonner-toast][data-type="success"]')).some(el=>el.textContent.includes('Карта сохранена')&&getComputedStyle(el).pointerEvents==='none'));
- const [toastBox,headerBox]=await Promise.all([success.boundingBox(),serviceHeader.boundingBox()]);
- assert.ok(toastBox&&headerBox&&toastBox.y>=headerBox.y+headerBox.height-1,'Wallet success toast overlaps mobile header');
+ const [statusBox,headerBox,addBox]=await Promise.all([success.boundingBox(),serviceHeader.boundingBox(),addButton.boundingBox()]);
+ const intersects=(x,y)=>x.x<y.x+y.width&&x.x+x.width>y.x&&x.y<y.y+y.height&&x.y+x.height>y.y;
+ assert.ok(statusBox&&headerBox&&addBox&&!intersects(statusBox,headerBox)&&!intersects(statusBox,addBox),'Wallet inline success overlaps controls');
+ await addButton.click({trial:true});
  await b.screenshot({path:'artifacts/terra-v2-pilot/wallet-success-header-390.png',animations:'disabled'});
  await b.setViewportSize({width:1440,height:900});
  const saved=await findOne('loyalty','name','QA карта');assert.equal(saved.data().number,'1234567890');

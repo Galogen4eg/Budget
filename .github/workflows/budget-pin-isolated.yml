@@ -1,0 +1,30 @@
+name: Budget isolated PIN QA
+on:
+  push:
+    branches: [qa/pin-f33-layout]
+permissions:
+  contents: read
+jobs:
+  pin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify all product files match exact candidate
+        run: |
+          git fetch --depth=1 origin b71b17cf43bc5949e3cc04e0e0a40c73bec43452
+          git diff --exit-code b71b17cf43bc5949e3cc04e0e0a40c73bec43452 HEAD -- . ':(exclude)tests/fixtures/pin-isolated.html' ':(exclude)tests/fixtures/pin-isolated.tsx' ':(exclude)tests/pinIsolatedBrowser.mjs' ':(exclude).github/workflows/budget-pin-isolated.yml'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: npm install --prefer-offline --no-audit --no-fund
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: node tests/pinIsolatedBrowser.mjs
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: pin-f33-layout-screenshots
+          path: artifacts/pin-isolated/
+          if-no-files-found: warn

@@ -572,9 +572,9 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
 
       {/* Voice Recording Overlay Modal */}
       {showVoiceOverlay && (
-        <div className="fixed inset-0 z-50 bg-[#2e3230]/40 backdrop-blur-xs flex items-end justify-center animate-msg-in">
-          <div {...voiceSurface} role="dialog" aria-modal="true" aria-label="Голосовой ввод" className="w-full max-w-lg bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-t-2xl p-4 flex flex-col items-center">
-            <div className="w-12 h-1.5 rounded-full bg-[#e4e0d8] dark:bg-white/10 mb-6" />
+        <div className="absolute inset-0 z-50 bg-black/40 flex items-end md:items-center justify-center md:p-4 animate-msg-in">
+          <div {...voiceSurface} role="dialog" aria-modal="true" aria-label="Голосовой ввод" className="w-full max-w-lg max-h-full overflow-y-auto overscroll-contain bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-t-2xl md:rounded-2xl p-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] flex flex-col items-center">
+            
             <div className="w-14 h-14 rounded-full bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] flex items-center justify-center mb-3">
               <Volume2 size={28} />
             </div>
@@ -596,7 +596,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
               <button 
                 type="button"
                 onClick={finishVoiceRecording}
-                className="flex-1 py-3.5 px-4 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-sm font-semibold shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-1 min-h-[44px] py-3.5 px-4 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <CheckCircle2 size={18} />
                 <span>Завершить запись</span>
@@ -676,7 +676,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
                 aria-label="Сообщение ассистенту"
                 placeholder="Сообщение"
                 rows={2}
-                className="w-full bg-transparent resize-none border-0 p-0 text-sm font-body text-[var(--terra-ink)] placeholder:text-[#4a4e4a]/60 focus:outline-none focus:ring-0 leading-snug"
+                className="w-full bg-transparent resize-none border-0 p-0 text-sm font-body text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] placeholder:opacity-100 focus:outline-none focus:ring-0 leading-snug"
               />
             </div>
 

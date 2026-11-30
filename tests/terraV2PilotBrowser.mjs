@@ -453,6 +453,10 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     await noOverflow(assistant,label+' assistant');
     const assistantComposer=assistant.getByRole('textbox',{name:'Сообщение ассистенту'});
     await targetSize(button(assistant,'Закрыть чат'),label+' assistant close');
+    const composerColors=await assistantComposer.evaluate(el=>({placeholder:getComputedStyle(el,'::placeholder').color,opacity:getComputedStyle(el,'::placeholder').opacity,muted:getComputedStyle(el).getPropertyValue('--terra-muted').trim()}));
+    assert.equal(composerColors.opacity,'1',label+' placeholder opacity');
+    assert.ok(composerColors.muted,label+' semantic muted color absent');
+    assert.equal(await assistantComposer.evaluate(el=>{const probe=document.createElement('span');probe.style.color='var(--terra-muted)';el.parentElement.append(probe);const color=getComputedStyle(probe).color;probe.remove();return getComputedStyle(el,'::placeholder').color===color;}),true,label+' placeholder must use Terra muted token');
     await capture(page,'overview-assistant-'+label);
     const attach=button(assistant,'Дополнительные действия');
     await attach.click();assert.equal(await attach.getAttribute('aria-expanded'),'true');
@@ -476,7 +480,15 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     try{
       await attach.click();await button(assistant,'Голосовой ввод / Запись').click();
       const voice=page.getByRole('dialog',{name:'Голосовой ввод',exact:true});await voice.waitFor({state:'visible'});
+      const assertVoiceBounds=async()=>{
+        const parent=await assistant.boundingBox(), panel=await voice.boundingBox();
+        assert.ok(parent&&panel,label+' voice geometry missing');
+        assert.ok(panel.x>=parent.x-1&&panel.y>=parent.y-1&&panel.x+panel.width<=parent.x+parent.width+1&&panel.y+panel.height<=parent.y+parent.height+1,label+' voice outside assistant '+JSON.stringify({parent,panel}));
+        if(!mobile)assert.ok(Math.abs((panel.y+panel.height/2)-(parent.y+parent.height/2))<=2,label+' desktop voice not centered');
+        for(const name of ['Отменить','Завершить запись'])await targetSize(button(voice,name),label+' voice '+name);
+      };
       await capture(page,'overview-assistant-voice-'+label);
+      await assertVoiceBounds();
       assert.equal(await voice.locator('[class*="animate-wave-"]').count(),0,label+' voice must not show simulated audio levels');
       const message=assistant.locator('.msg-in').first();
       await message.waitFor({state:'visible'});
@@ -488,6 +500,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
           assert.equal(style.animation,'none',label+' reduced-motion animation '+JSON.stringify(style));
           assert.equal(style.opacity,'1',label+' reduced-motion content visible');
         }
+        await assertVoiceBounds();
         await capture(page,'overview-assistant-voice-reduced-'+label);
         console.log('PASS TERRA assistant reduced motion '+label);
       }finally{await page.emulateMedia({reducedMotion:'no-preference'});}

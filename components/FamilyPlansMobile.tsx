@@ -20,7 +20,7 @@ import {
 import { FamilyEvent, AppSettings, FamilyMember } from '../types';
 import { findEventConflicts } from '../utils/eventConflicts';
 import { formatReminderLabel } from './EventModal';
-import { parseLocalCalendarDate, calendarEndTime, filterEventsForCalendarMonth, matchesCalendarMember, calendarViewPeriod, formatCalendarWeekRange } from '../utils/calendarDates';
+import { parseLocalCalendarDate, calendarEndTime, filterEventsForCalendarMonth, matchesCalendarMember, calendarViewPeriod, formatCalendarWeekRange, formatCalendarMonthTitle } from '../utils/calendarDates';
 import { shiftCalendarMonth, selectedDayInMonth } from '../utils/calendarMonthNavigation';
 import TerraMobileHeader from './TerraMobileHeader';
 import { FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, SURFACE_CARD, SECTION_HEADING } from './filterUiTokens';
@@ -179,12 +179,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
   }, [selectedDate]);
 
   // Month title & days count
-  const currentMonthTitle = useMemo(() => {
-    const month = currentDate.toLocaleString('ru-RU', { month: 'long' });
-    const year = currentDate.getFullYear();
-    const capitalizedMonth = month.charAt(0).toUpperCase() + month.slice(1);
-    return `${capitalizedMonth} ${year}`;
-  }, [currentDate]);
+  const currentMonthTitle = useMemo(() => formatCalendarMonthTitle(currentDate), [currentDate]);
 
   const daysCountInCurrentMonth = useMemo(() => {
     return daysInMonthCount(currentDate.getFullYear(), currentDate.getMonth());
@@ -413,7 +408,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
     return (
       <div className={`${SURFACE_CARD} space-y-2.5`}>
         {/* Weekday Header */}
-        <div className="grid grid-cols-7 text-center text-xs font-bold text-graphite-muted/80 dark:text-gray-400 py-1">
+        <div data-testid="plans-weekday-heading" className="grid grid-cols-7 text-center text-xs font-bold text-[var(--terra-muted)] py-1">
           <span>ПН</span>
           <span>ВТ</span>
           <span>СР</span>
@@ -709,8 +704,8 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
               <Check size={32} className="mx-auto text-graphite-muted/40 mb-2" />
               <p className="text-xs font-bold text-[var(--terra-ink)] dark:text-white uppercase tracking-wider">
                 {listTab === 'upcoming' 
-                  ? `В ${currentMonthTitle} нет запланированных событий` 
-                  : `В ${currentMonthTitle} нет прошедших событий`}
+                  ? 'Нет запланированных событий за выбранный месяц' 
+                  : 'Нет прошедших событий за выбранный месяц'}
               </p>
               {listTab === 'upcoming' && (
                 <button

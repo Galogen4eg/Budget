@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {formatCalendarMonthTitle} from '../utils/calendarDates.ts';
 
 const mobile=readFileSync(new URL('../components/FamilyPlansMobile.tsx',import.meta.url),'utf8');
 const desktop=readFileSync(new URL('../components/FamilyPlansDesktop.tsx',import.meta.url),'utf8');
@@ -23,4 +24,12 @@ test('event editor is usable on small screens with accessible actions',()=>{
  assert.match(editor, /aria-label="Закрыть редактор события"/);
  assert.match(editor, /min-h-\[44px\]/);
  assert.match(editor, /focus-visible:ring-2/);
+});
+
+test('all twelve calendar month titles preserve the Russian month name and year',()=>{
+ const expected=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+ for(let month=0;month<12;month++)assert.equal(formatCalendarMonthTitle(new Date(2026,month,1)),expected[month]+' 2026');
+ assert.equal(formatCalendarMonthTitle(new Date(2027,0,1)),'Январь 2027');
+ assert.match(desktop,/formatCalendarMonthTitle\(currentDate\)/);
+ assert.match(mobile,/formatCalendarMonthTitle\(currentDate\)/);
 });

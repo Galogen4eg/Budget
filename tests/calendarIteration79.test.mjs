@@ -43,3 +43,10 @@ test('iteration 79: both calendar layouts expose day navigation and real event e
  }
  assert.doesNotMatch(mobile,/<span>за 30 мин<\/span>/);
 });
+
+test('event editor delegates end-time preview to shared calendar formatter',()=>{
+ assert.match(modal,/return calendarEndTime\(startTime, durationHours\);/);
+ assert.match(modal,/aria-label="Длительность события"/);
+ assert.match(modal,/<option value="24">24 часа<\/option>/);
+ assert.match(modal,/data-testid="event-end-time"/);
+});

@@ -903,6 +903,16 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
         });
         assert.ok(tickGeometry,label+' weekly tick labels clipped or overlapping '+width);
         await capture(page,'analytics-weekly-fit-'+label+(width===320?'-320':''));
+        const kpis=dialog.getByTestId('analytics-kpi-grid');
+        await kpis.scrollIntoViewIfNeeded();
+        const layout=await kpis.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
+        assert.equal(layout,width===320?1:2,label+' analytics KPI columns '+width);
+        for(const id of ['analytics-daily-amount','analytics-income-amount']){
+          const amount=dialog.getByTestId(id);
+          const geometry=await amount.evaluate(el=>({height:el.getBoundingClientRect().height,lineHeight:parseFloat(getComputedStyle(el).lineHeight),client:el.clientWidth,scroll:el.scrollWidth,text:el.innerText}));
+          assert.ok(geometry.height<=geometry.lineHeight+1&&geometry.scroll<=geometry.client+1,label+' KPI amount wrapped or clipped '+width+' '+JSON.stringify(geometry));
+        }
+        await capture(page,'analytics-kpis-'+label+'-'+width);
       }
       await page.setViewportSize({width:390,height:844});
       console.log('PASS BUD-22 mobile daily readable bars and reachable month at 390/320 '+label);
@@ -1175,6 +1185,26 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     await noOverflow(participants,label+' participants');
     for(const choice of await participants.getByRole('button').all())await targetSize(choice,label+' participant');
     await scroll.evaluate(el=>{el.scrollTop=0;});
+    const weekdayHeading=plans.getByTestId('plans-weekday-heading');
+    const weekdayLabels=weekdayHeading.locator(':scope > *');
+    assert.equal(await weekdayLabels.count(),7,label+' calendar weekday count');
+    for(const weekday of await weekdayLabels.all()){
+     const contrast=await weekday.evaluate(el=>{
+      const rgb=value=>value.match(/[\d.]+/g).map(Number);
+      const luminance=channels=>channels.slice(0,3).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);
+      const foreground=rgb(getComputedStyle(el).color);
+      let parent=el,background;
+      while(parent){
+       const color=rgb(getComputedStyle(parent).backgroundColor);
+       if(color.length===3||color[3]===1){background=color;break;}
+       parent=parent.parentElement;
+      }
+      if(!background||foreground.length!==3)return 0;
+      const a=luminance(foreground),b=luminance(background);
+      return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+     });
+     assert.ok(contrast>=4.5,label+' unreadable weekday '+await weekday.innerText()+' contrast '+contrast);
+    }
     await capture(page,'plans-month-'+label);
     const selectedDay=plans.getByTestId('plans-selected-day');
     if(mobile){
@@ -1211,6 +1241,18 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
      assert.ok(contrast(colors.bg,colors.fg)>=4.5,label+' unreadable editor text '+JSON.stringify(colors));
      assert.ok(contrast(colors.bg,colors.placeholder)>=4.5,label+' unreadable editor placeholder '+JSON.stringify(colors));
     }
+    const startTimeInput=editor.getByLabel('Время начала',{exact:true});
+    const durationInput=editor.getByLabel('Длительность события',{exact:true});
+    const endTimePreview=editor.getByTestId('event-end-time');
+    for(const [start,duration,expected] of [['12:15','0.5','12:45'],['23:45','0.5','00:15 (+1 дн.)'],['09:30','24','09:30 (+1 дн.)']]){
+     await startTimeInput.fill(start);await durationInput.selectOption(duration);
+     await endTimePreview.scrollIntoViewIfNeeded();
+     assert.equal(await endTimePreview.innerText(),expected,label+' end-time preview '+start+' '+duration);
+     await noOverflow(editor,label+' overnight preview');
+    }
+    await capture(page,'plans-editor-overnight-'+label);
+    await startTimeInput.fill('12:00');await durationInput.selectOption('1');
+    console.log('PASS plans editor overnight preview '+label);
     await titleInput.fill('QA — проверка читаемости');
     await noteInput.fill('Тестовая заметка, без сохранения');
     await capture(page,'plans-editor-filled-'+label);

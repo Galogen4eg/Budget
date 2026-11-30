@@ -4,7 +4,7 @@ import DrillDownEmpty from './drilldown/DrillDownEmpty';
 import DrillDownFilters from './drilldown/DrillDownFilters';
 import DrillDownAnalyticsChart from './drilldown/DrillDownAnalyticsChart';
 import type {AnalyticsPoint,AnalyticsSeriesFilter} from '../utils/analyticsPresentation';
-import { chartBarPercent } from '../utils/analyticsPresentation';
+import { chartBarPercent, formatAnalyticsShare } from '../utils/analyticsPresentation';
 import { formatBudgetMoney, sumMoney, formatSignedBudgetMoney } from '../utils/budgetFinancialMath';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useMemo } from 'react';
@@ -24,7 +24,6 @@ interface DrillDownMobileProps {
   payeeOptions:string[];
   setPayeeFilter:(value:string|null)=>void;
   categoryTitle: string;
-  categoryIcon: React.ReactNode;
   currentMonthFormatted: string;
   prevMonthShort: string;
   totalExpense: number;
@@ -79,7 +78,6 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
   payeeOptions,
   setPayeeFilter,
   categoryTitle,
-  categoryIcon,
   currentMonthFormatted,
   prevMonthShort,
   totalExpense,
@@ -172,27 +170,14 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
             </>
           ) : (
             <>
-              <div className="flex items-center gap-1.5 min-w-0">
-                <button 
-                  type="button"
-                  onClick={() => setViewMode('inspector')}
-                  aria-label="Назад к операциям"
-                  className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] text-[#2E3230] dark:text-white hover:bg-[#F0ECE4] dark:hover:bg-white/10 transition-colors cursor-pointer"
-                >
-                  <ArrowLeft size={22} />
+              <div data-testid="drilldown-analytics-heading" className="flex items-center gap-2 min-w-0 flex-1">
+                <button type="button" onClick={()=>setViewMode('inspector')} aria-label="Назад к операциям"
+                  className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] text-[var(--terra-ink)] hover:bg-[var(--terra-soft)] transition-colors">
+                  <ArrowLeft size={22} aria-hidden="true"/>
                 </button>
-                <h1 className="text-base font-headline font-semibold text-[#2E3230] dark:text-white truncate">
-                  Аналитика: {categoryTitle}
-                </h1>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <div className="h-9 px-3 flex items-center gap-1.5 rounded-full bg-[#F0ECE4] dark:bg-white/10 text-xs font-semibold text-[#2E3230] dark:text-white">
-                  <Calendar size={14} className="text-[#4A7C59]" />
-                  <span>{currentMonthFormatted}</span>
-                </div>
-                <div className="w-8 h-8 rounded-full bg-[#4A7C59] text-white flex items-center justify-center text-xs font-bold shadow-2xs shrink-0">
-                  {memberInitial}
+                <div className="flex-1 min-w-0 py-1">
+                  <h1 className="text-base font-headline font-semibold text-[var(--terra-ink)] leading-tight [overflow-wrap:anywhere]">{categoryTitle==='Все операции за месяц'?'Аналитика операций':categoryTitle}</h1>
+                  <p className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">{currentMonthFormatted} · {familyTransactionsCount} оп.</p>
                 </div>
               </div>
             </>
@@ -231,7 +216,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
                 {memberBreakdown.map((item,idx)=><div key={item.member?.id||idx} className="min-w-0 space-y-1">
                  <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-xs">
                   <span className="text-[var(--terra-ink)] font-medium min-w-0 [overflow-wrap:anywhere]">{item.member?.name||'Общие'} <span className="text-[var(--terra-muted)] font-normal">· {item.count} оп.</span></span>
-                  <span className="text-[var(--terra-ink)] tabular-nums font-medium [overflow-wrap:anywhere]">{formatAmount(item.volume)} ₽ · {item.share}%</span>
+                  <span className="text-[var(--terra-ink)] tabular-nums font-medium [overflow-wrap:anywhere]">{formatAmount(item.volume)} ₽ · {formatAnalyticsShare(item.share)}</span>
                  </div>
                  <div className="h-1 rounded-full bg-[var(--terra-soft)] overflow-hidden"><div className="h-full rounded-full bg-[var(--terra-primary-solid)] terra-progress" style={{width:`${chartBarPercent(item.share,100)}%`}}/></div>
                 </div>)}
@@ -275,37 +260,6 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
           /* ===================================================================== */
           <div className="flex flex-col space-y-4 pt-2">
             
-            {/* Header Info / Category Card */}
-            <div className="bg-[#F0ECE4] dark:bg-[#1C1C1E] rounded-2xl p-4 flex items-center justify-between shadow-sm border border-[#E4E0D8]/70 dark:border-white/10">
-              <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-xl bg-[#C8E8D0] dark:bg-emerald-950/40 flex items-center justify-center text-[#4A7C59] dark:text-emerald-400 shrink-0 shadow-2xs">
-                  {categoryIcon}
-                </div>
-                <div>
-                  <div className="flex items-center gap-1.5">
-                    <h2 className="text-lg font-headline font-bold text-[#2E3230] dark:text-white">
-                      {categoryTitle}
-                    </h2>
-                    <span className="px-2 py-0.5 text-[11px] font-semibold bg-[#4A7C59]/10 text-[#4A7C59] dark:text-green-300 rounded-full">
-                      Семья
-                    </span>
-                  </div>
-                  <p className="text-xs text-[#4A4E4A] dark:text-stone-400 font-medium">
-                    {currentMonthFormatted} • {familyTransactionsCount} операций
-                  </p>
-                </div>
-              </div>
-
-              <button 
-                type="button"
-                onClick={() => setViewMode('inspector')}
-                className="px-3.5 py-2 rounded-xl bg-[#EAE6DE] dark:bg-white/10 hover:bg-[#E4E0D8] text-[#2E3230] dark:text-white text-xs font-semibold flex items-center gap-1 transition-all active:scale-95 shadow-2xs cursor-pointer"
-              >
-                <span>Операции</span>
-                <ArrowRight size={16} className="text-[#4A7C59] dark:text-green-400" />
-              </button>
-            </div>
-
             {payeePicker}
             {/* Key KPI Metrics Grid */}
             <div className="grid grid-cols-2 gap-3">
@@ -365,7 +319,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
               <div className={DASHBOARD_CARD+" flex flex-col justify-between"}>
                 <div className="flex items-center gap-1.5 text-[#4A4E4A] dark:text-stone-400 mb-2">
                   <PlusCircle size={16} className="text-[#4A7C59] dark:text-green-400" />
-                  <span className="text-xs font-medium">Пополнения</span>
+                  <span className="text-xs font-medium">Доходы</span>
                 </div>
                 <div>
                   <div className="text-xl font-semibold tabular-nums text-[var(--terra-primary-text)] [overflow-wrap:anywhere]">
@@ -424,7 +378,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
                               {formatAmount(sumMoney([item.expense,item.income]))} ₽
                             </span>
                             <span className="text-[#4A4E4A] dark:text-stone-400 text-[11px] ml-1">
-                              ({item.share}% оборота)
+                              ({formatAnalyticsShare(item.share)} оборота)
                             </span>
                           </div>
                         </div>
@@ -444,18 +398,6 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
                 </div>
               </div>
             )}
-
-            {/* Primary Bottom Action */}
-            <div className="pt-2 pb-2">
-              <button 
-                type="button"
-                onClick={() => setViewMode('inspector')}
-                className="w-full py-3.5 px-4 bg-[#4A7C59] hover:bg-[#3D684A] text-white font-bold text-sm rounded-xl flex items-center justify-center gap-2 shadow-sm transition active:scale-[0.98] cursor-pointer"
-              >
-                <List size={18} />
-                <span>К списку операций</span>
-              </button>
-            </div>
 
           </div>
         )}

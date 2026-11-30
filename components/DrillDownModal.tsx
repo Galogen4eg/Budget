@@ -1,4 +1,4 @@
-import { buildAnalyticsSeries, chartBarPercent, analyticsPayeeName, scopeAnalyticsPayee } from '../utils/analyticsPresentation';
+import { buildAnalyticsSeries, chartBarPercent, analyticsPayeeName, scopeAnalyticsPayee, formatAnalyticsShare } from '../utils/analyticsPresentation';
 import {budgetCategoryDescendantIds,isUncategorizedBudgetExpense} from '../utils/budgetCategoryBreakdown';
 import { formatBudgetMoney, monthlyMoneyTotals, sumMoney, parseBudgetTransactionDate } from '../utils/budgetFinancialMath';
 import { groupBudgetTransactions } from '../utils/budgetUi';
@@ -66,7 +66,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
 
   // Chart Granularity: 'daily' | 'weekly'
-  const [chartGranularity, setChartGranularity] = useState<'daily' | 'weekly'>('daily');
+  const [chartGranularity, setChartGranularity] = useState<'daily' | 'weekly'>(()=>!selectedDate&&typeof window!=='undefined'&&window.innerWidth<768?'weekly':'daily');
 
   // Interactive Chart Series Filter: 'all' | 'expense' | 'income'
   const [chartSeriesFilter, setChartSeriesFilter] = useState<'all' | 'expense' | 'income'>('all');
@@ -324,7 +324,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
     return Array.from(map.values())
       .map(item => {
         const volume = sumMoney([item.expense,item.income]);
-        const share = Math.round((volume / totalVolume) * 100);
+        const share = chartBarPercent(volume,totalVolume);
         return { ...item, volume, share };
       })
       .sort((a, b) => b.volume - a.volume);
@@ -403,10 +403,6 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
     ? 'Все операции за месяц' 
     : (isUncategorized?'Без категории':parentCategory?.label || initialCategory?.label || merchantName || 'Категория');
     
-  const categoryIcon = isAllTransactions 
-    ? <List size={20} className="text-[#4A7C59]" />
-    : getIconById(parentCategory?.icon || initialCategory?.icon || 'tag', 20);
-
   const currentMember = useMemo(() => {
     return members.find(m => m.userId === auth.currentUser?.uid) || members[0] || null;
   }, [members]);
@@ -419,7 +415,6 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
         payeeOptions={payeesStats.map(item=>item.payee)}
         setPayeeFilter={setPayeeFilter}
         categoryTitle={categoryTitle}
-        categoryIcon={categoryIcon}
         currentMonthFormatted={currentMonthFormatted}
         prevMonthShort={prevMonthShort}
         totalExpense={totalExpense}
@@ -769,7 +764,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                               </span>
                             </div>
                             <span className="font-headline font-semibold text-xs text-[#2E3230] dark:text-white">
-                              {formatAmount(sumMoney([expense,income]))} ₽ · {share}%
+                              {formatAmount(sumMoney([expense,income]))} ₽ · {formatAnalyticsShare(share)}
                             </span>
                           </div>
                           <div className="w-full bg-[#EAE6DE] dark:bg-stone-800 h-1.5 rounded-full overflow-hidden">
@@ -907,7 +902,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                               <span className="text-[11px] text-[#68726B]">({count} операций)</span>
                             </div>
                             <span className="font-headline font-bold text-[#2E3230] dark:text-white text-sm">
-                              {formatAmount(sumMoney([expense,income]))} ₽ <span className="text-xs font-normal text-[var(--terra-muted)]">({share}% оборота)</span>
+                              {formatAmount(sumMoney([expense,income]))} ₽ <span className="text-xs font-normal text-[var(--terra-muted)]">({formatAnalyticsShare(share)} оборота)</span>
                             </span>
                           </div>
                           <div className="w-full bg-[#EAE6DE] dark:bg-stone-800 h-2.5 rounded-full overflow-hidden">

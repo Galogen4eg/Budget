@@ -681,6 +681,15 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     await button(overview,'Аналитика всех категорий').click();
     const dialog=page.getByTestId('transaction-drilldown');
     await dialog.waitFor({state:'visible'});
+    // The desktop Motion panel enters at scale .98; a visible dialog is not
+    // necessarily at its final geometry. Do not relax the 44px requirement.
+    await page.waitForFunction(()=>{
+      const panel=document.querySelector('[data-testid="transaction-drilldown"]');
+      if(!panel||!panel.getClientRects().length)return false;
+      const style=getComputedStyle(panel);
+      const transform=new DOMMatrixReadOnly(style.transform==='none'?undefined:style.transform);
+      return Number(style.opacity)===1&&transform.isIdentity;
+    },null,{timeout:4000});
     // BUD-19: capture the affected registry, not just its analytics view.
     const registryDays=dialog.locator('[data-drilldown-day]');
     await registryDays.first().waitFor({state:'visible'});
@@ -780,6 +789,13 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
 
     await button(dialog,mobile?'Аналитика и график трат':'Аналитика и графики трат').click();
     await page.locator('[data-testid="transaction-drilldown"][data-view="analytics"]').waitFor({state:'visible'});
+    if(mobile){
+      const defaultGrouping=dialog.getByRole('group',{name:'Группировка аналитики'});
+      assert.equal(await button(defaultGrouping,'По неделям').getAttribute('aria-pressed'),'true',label+' mobile default weekly');
+      const heading=dialog.getByTestId('drilldown-analytics-heading');
+      assert.ok((await heading.boundingBox()).height<=88,label+' redundant mobile analytics header');
+      await targetSize(button(dialog,'Назад к операциям'),label+' compact header back');
+    }
     const choosePayee=async value=>{
      if(mobile){const picker=dialog.getByRole('combobox',{name:'Получатель',exact:true});await targetSize(picker,label+' recipient selector');await picker.selectOption(value||'');}
      else{const picker=dialog.getByRole('group',{name:'Получатель',exact:true});const control=button(picker,value||'Все получатели');await targetSize(control,label+' recipient selector');await control.click();assert.equal(await control.getAttribute('aria-pressed'),'true');}
@@ -814,9 +830,84 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     }
     await noOverflow(dialog.getByTestId('drilldown-chart'),label+' shared chart');
     await axisFits(dialog.getByTestId('drilldown-chart'),label+' analytics');
-    // At 390px, daily paired bars can be narrower than 2 CSS px.
-    // Verify highlight on a genuinely hit-testable populated weekly bar;
-    // daily axes and filters above remain covered independently.
+    if(mobile){
+      const scroll=dialog.getByRole('region',{name:'Дневной график',exact:true});
+      const plot=dialog.getByTestId('drilldown-chart');
+      for(const width of [390,320]){
+        await page.setViewportSize({width,height:width===320?740:844});
+        await scroll.scrollIntoViewIfNeeded();
+        await plot.locator('.recharts-bar-rectangle path').first().waitFor({state:'attached'});
+        const geometry=await scroll.evaluate(el=>{
+          const plot=el.querySelector('[data-testid="drilldown-chart"]');
+          const bars=[...plot.querySelectorAll('.recharts-bar-rectangle path')].map(node=>node.getBoundingClientRect()).filter(box=>box.height>2);
+          return {clientWidth:el.clientWidth,scrollWidth:el.scrollWidth,plotWidth:plot.getBoundingClientRect().width,barWidths:bars.map(box=>box.width)};
+        });
+        assert.ok(geometry.scrollWidth>geometry.clientWidth+100,label+' daily scroll missing '+width);
+        assert.ok(geometry.barWidths.length>0&&geometry.barWidths.every(w=>w>=6),label+' unreadable daily bars '+JSON.stringify(geometry));
+        await noOverflow(dialog,label+' daily outer dialog '+width);
+        await axisFits(plot,label+' daily axes '+width);
+        await scroll.focus();
+        await scroll.evaluate(el=>el.scrollTo({left:0,behavior:'instant'}));
+        await page.keyboard.press('ArrowRight');
+        await page.waitForFunction(()=>document.querySelector('[data-testid="drilldown-chart-scroll"]').scrollLeft>0);
+        // Wait for native keyboard scroll animation to settle before repositioning.
+        await scroll.evaluate(async el=>{
+          let last=el.scrollLeft,stable=0;
+          for(let frame=0;frame<120&&stable<8;frame++){
+            await new Promise(resolve=>requestAnimationFrame(resolve));
+            const now=el.scrollLeft;stable=now===last?stable+1:0;last=now;
+          }
+          if(stable<8)throw Error('Keyboard scrolling did not settle');
+          el.blur();
+          el.scrollTo({left:el.scrollWidth,behavior:'instant'});
+        });
+        const end=await scroll.evaluate(el=>el.scrollLeft+el.clientWidth>=el.scrollWidth-2);
+        assert.ok(end,label+' last daily bars not reachable '+width);
+        await capture(page,'analytics-daily-end-'+label+'-'+width);
+        await scroll.evaluate(el=>el.scrollTo({left:0,behavior:'instant'}));
+        await page.waitForFunction(()=>document.querySelector('[data-testid="drilldown-chart-scroll"]').scrollLeft===0);
+        const readVisibleAxis=()=>scroll.evaluate(el=>{
+          const left=el.getBoundingClientRect().left+el.clientLeft,right=left+el.clientWidth;
+          const ticks=[...el.querySelectorAll('[data-terra-money-tick]')];
+          return el.scrollLeft===0&&ticks.length>=2&&ticks.every(tick=>{const box=tick.getBoundingClientRect();return box.left>=left-.5&&box.right<=right+.5;});
+        });
+        assert.ok(await readVisibleAxis(),label+' Y-axis clipped at daily scroll start '+width);
+        await capture(page,'analytics-daily-start-'+label+'-'+width);
+        assert.ok(await readVisibleAxis(),label+' Y-axis moved during capture '+width);
+      }
+      await page.setViewportSize({width:390,height:844});
+      await button(grouping,'По неделям').click();
+      const weeklyScroll=dialog.getByTestId('drilldown-chart-scroll');
+      const expectedWeeklyTicks=(await dialog.getByTestId('analytics-values').locator(':scope > div > span:first-child').allTextContents()).map(value=>value.split(' ')[0]);
+      assert.ok(expectedWeeklyTicks.length>=4&&expectedWeeklyTicks.length<=5,label+' weekly fixture buckets');
+      for(const width of [390,320]){
+        await page.setViewportSize({width,height:width===320?740:844});
+        await weeklyScroll.scrollIntoViewIfNeeded();
+        try{
+          await page.waitForFunction(({width,expected})=>{
+            const el=document.querySelector('[data-testid="drilldown-chart-scroll"]');
+            const ticks=[...(el?.querySelectorAll('[data-terra-period-tick]')||[])];
+            const svg=ticks[0]?.ownerSVGElement;
+            return window.innerWidth===width&&svg&&Math.abs(svg.getBoundingClientRect().width-el.clientWidth)<2&&ticks.map(tick=>tick.textContent).join('|')===expected.join('|');
+          },{width,expected:expectedWeeklyTicks},{timeout:10000});
+        }catch(error){
+          console.error('BUD-22 WEEKLY DIAGNOSTIC '+JSON.stringify({width,expected:expectedWeeklyTicks,actual:await weeklyScroll.evaluate(el=>({clientWidth:el.clientWidth,scrollWidth:el.scrollWidth,scrollLeft:el.scrollLeft,ticks:[...el.querySelectorAll('[data-terra-period-tick]')].map(t=>({text:t.textContent,rect:t.getBoundingClientRect().toJSON()})),svgs:[...el.querySelectorAll('svg')].map(s=>({class:s.getAttribute('class'),width:s.getBoundingClientRect().width,text:s.textContent?.slice(0,160)}))}))}));
+          await capture(page,'analytics-weekly-diagnostic-'+label+'-'+width);
+          throw error;
+        }
+        assert.ok(await weeklyScroll.evaluate(el=>el.scrollWidth<=el.clientWidth+2),label+' weekly chart should fit '+width);
+        const tickGeometry=await weeklyScroll.evaluate(el=>{
+          const left=el.getBoundingClientRect().left+el.clientLeft,right=left+el.clientWidth;
+          const rects=[...el.querySelectorAll('[data-terra-period-tick]')].map(tick=>tick.getBoundingClientRect());
+          return rects.every((box,i)=>box.left>=left-.5&&box.right<=right+.5&&(!i||rects[i-1].right<=box.left+.5));
+        });
+        assert.ok(tickGeometry,label+' weekly tick labels clipped or overlapping '+width);
+        await capture(page,'analytics-weekly-fit-'+label+(width===320?'-320':''));
+      }
+      await page.setViewportSize({width:390,height:844});
+      console.log('PASS BUD-22 mobile daily readable bars and reachable month at 390/320 '+label);
+    }
+    // Preserve independent hover/touch checks on the full weekly chart on mobile.
     if(mobile){
       const weekly=button(grouping,'По неделям');
       await weekly.click();

@@ -473,3 +473,13 @@ details.terra-settings-group>summary{min-height:44px;}
     top:max(88px,calc((100dvh - min(88dvh,780px))/2 + 64px));
   }
 }
+
+/* Import review: give the actual operations more of a short phone viewport.
+   Preserve all financial/status text, 44px controls and the existing scroll owner. */
+@media (max-width:359px) {
+ .terra-import-dialog > [data-testid="import-header"] { padding-top:calc(6px + env(safe-area-inset-top,0px)); padding-bottom:6px; }
+ .terra-import-dialog > [data-testid="import-header"] > * + * { margin-top:4px; }
+ .terra-import-dialog > [data-testid="import-header"] > div:last-child { gap:4px; }
+ .terra-import-dialog > [data-testid="import-scroll"] { padding-block:8px; }
+ .terra-import-dialog > [data-testid="import-footer"] { padding-block:6px; }
+}

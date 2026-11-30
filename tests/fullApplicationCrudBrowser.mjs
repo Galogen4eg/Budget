@@ -455,6 +455,11 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
   if(width===320){
    assert.ok(Math.abs(cancel.y-submit.y)<=1,'Import footer primary and cancel waste a row '+JSON.stringify({cancel,submit}));
    assert.ok((await list.boundingBox()).height>=180,'Import first review list has insufficient useful height');
+   const density=await header.evaluate(el=>({top:parseFloat(getComputedStyle(el).paddingTop),bottom:parseFloat(getComputedStyle(el).paddingBottom)}));
+   assert.ok(density.top<=6&&density.bottom<=6,'Compact 320px import header spacing '+JSON.stringify(density));
+   const firstRow=await list.locator('[data-import-row]').first().boundingBox();
+   const listBox=await list.boundingBox();
+   assert.ok(firstRow&&firstRow.y<listBox.y+listBox.height,'First import operation must start inside the initial list viewport');
   }
   const reviewActions=dialog.getByTestId('import-review-actions');
   assert.equal(await reviewActions.getByRole('button',{name:/^Предложить категории/}).count(),1);

@@ -122,6 +122,33 @@ try{
   await modal.getByRole('button',{name:'Закрыть',exact:true}).click();
   await modal.waitFor({state:'hidden'});
   console.log('PASS RC-01 authenticated empty notifications, filter and reopen');
+  // Long-lived test feedback uses the actual Sonner instance from the isolated app bundle.
+  // Check both a real modal entry and an actual tab change, without waiting for natural expiry.
+  for(const kind of ['error','warning','action']){
+   const important='QA feedback '+kind;
+   const passive='QA passive '+kind;
+   const importantToast=b.locator('[data-sonner-toast]').filter({hasText:important});
+   const passiveToast=b.locator('[data-sonner-toast]').filter({hasText:passive});
+   try{
+    await b.evaluate(({kind,important,passive})=>{window.__budgetCrudTest.feedback(kind,important);window.__budgetCrudTest.feedback('success',passive);},{kind,important,passive});
+    await importantToast.waitFor({state:'visible'});
+    await passiveToast.waitFor({state:'visible'});
+    await open.click();await modal.waitFor({state:'visible'});
+    await passiveToast.waitFor({state:'hidden',timeout:1500});
+    assert.equal(await importantToast.isVisible(),true,'Important feedback lost on modal entry: '+kind);
+    await modal.getByRole('button',{name:'Закрыть',exact:true}).click();await modal.waitFor({state:'hidden'});
+    await b.evaluate(id=>window.__budgetCrudTest.feedback('success',id),passive);
+    await passiveToast.waitFor({state:'visible'});
+    await visible(b.locator('nav').getByRole('button',{name:'Обзор',exact:true})).click();
+    await passiveToast.waitFor({state:'hidden',timeout:1500});
+    assert.equal(await importantToast.isVisible(),true,'Important feedback lost on tab change: '+kind);
+    if(kind==='action')assert.equal(await importantToast.getByRole('button',{name:'Проверить'}).isVisible(),true);
+    await visible(b.locator('nav').getByRole('button',{name:'Бюджет',exact:true})).click();
+   }finally{
+    await b.evaluate(({important,passive})=>{window.__budgetCrudTest.clearFeedback(important);window.__budgetCrudTest.clearFeedback(passive);},{important,passive});
+   }
+  }
+  console.log('PASS F-04 important error, warning and action feedback survives modal and tab changes');
  }catch(error){
   notificationFailure=true;
   console.error('FAIL RC-01 notifications:',String(error?.message??error).slice(0,500));
@@ -143,6 +170,29 @@ try{
  await edit(a,'QA переименовано').click();
  assert.equal(await nameField(a).inputValue(),'QA переименовано');
  await a.getByRole('button',{name:'Закрыть модальное окно'}).click();
+ // SDK-level permission rejection: a real authenticated client attempts a write
+ // to an unrelated, nonexistent family. No production network or data is involved.
+ const deniedFamily='denied-'+randomUUID();
+ assert.equal(await a.evaluate(id=>window.__budgetCrudTest.deniedWrite(id),deniedFamily),'permission-denied');
+ assert.equal((await db.collection('families').doc(deniedFamily).collection('transactions').doc('qa-denied').get()).exists,false);
+ console.log('PASS RC-13 actual denied Firestore write leaves no server document (SDK-level)');
+ // Read recovery: a real second-account UI mutation while the first SDK is offline.
+ // Restore the original note via the same UI to keep subsequent assertions unchanged.
+ await a.evaluate(()=>window.__budgetCrudTest.network(false));
+ try{
+  await a.context().setOffline(true);
+  await a.waitForFunction(()=>navigator.onLine===false);
+  await edit(b,'QA переименовано').click();
+  await nameField(b).fill('QA восстановление сети');await save(b,true);
+  assert.equal((await rows.doc(original.id).get()).data().note,'QA восстановление сети');
+ }finally{
+  await a.context().setOffline(false);
+  await a.evaluate(()=>window.__budgetCrudTest.network(true));
+ }
+ await edit(a,'QA восстановление сети').waitFor({state:'visible',timeout:30000});
+ await edit(b,'QA восстановление сети').click();await nameField(b).fill('QA переименовано');await save(b,true);
+ await edit(a,'QA переименовано').waitFor({state:'visible',timeout:30000});
+ console.log('PASS RC-02/03 reconnect resubscribes to another account changes without reload');
  // C + R: create a new expense on mobile and confirm it in the other session.
  await visible(a.getByRole('button',{name:'Добавить операцию',exact:true})).click();
  await heading(a,'Новая операция').waitFor({state:'visible'});

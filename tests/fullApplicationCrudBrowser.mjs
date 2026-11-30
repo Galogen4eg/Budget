@@ -682,27 +682,28 @@ await scenario('CHAT topic drafts stay separate on desktop and mobile',async()=>
    const field=p.getByRole('textbox',{name:'Сообщение семье',exact:true});
    const selectTopic=async(name)=>{
     if(mobile)await btn(p,'К спискам чатов').click();
-    await p.getByRole('button',{name}).filter({visible:true}).first().click();
+    phase='select chat topic '+name+' '+page.viewportSize().width;
+    await p.getByTestId('chat-topics-scroll-container').getByRole('button').filter({has:page.getByText(name,{exact:true})}).click();
    };
    const suffix=mobile?'телефон':'ПК';
    await field.fill('QA общий черновик '+suffix);
-   await selectTopic(/^Покупки/);
+   await selectTopic('Покупки');
    assert.equal(await field.inputValue(),'','general draft must not appear in shopping topic');
    await field.fill('QA покупки черновик '+suffix);
-   await selectTopic(/^Общий семейный чат/);
+   await selectTopic('Общий семейный чат');
    assert.equal(await field.inputValue(),'QA общий черновик '+suffix);
    await btn(p,'Отправить сообщение').click();
    const general=await findOne('chat','text','QA общий черновик '+suffix);
    assert.equal(general.data().topicId,'general');
    await field.waitFor({state:'visible'});
    await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Сообщение семье"]')?.value==='');
-   await selectTopic(/^Покупки/);
+   await selectTopic('Покупки');
    assert.equal(await field.inputValue(),'QA покупки черновик '+suffix);
    await btn(p,'Отправить сообщение').click();
    const shopping=await findOne('chat','text','QA покупки черновик '+suffix);
    assert.equal(shopping.data().topicId,'shopping');
    await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Сообщение семье"]')?.value==='');
-   await selectTopic(/^Общий семейный чат/);
+   await selectTopic('Общий семейный чат');
    assert.equal(await field.inputValue(),'');
    await Promise.all([general.ref.delete(),shopping.ref.delete()]);
   }

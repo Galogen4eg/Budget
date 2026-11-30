@@ -22,3 +22,22 @@ test('services expose one back action in every loading or ready subpage',()=>{
  assert.match(source,/activeService !== 'debts' \|\| financialDataStatus!=='ready'/);
  assert.match(source,/returnService/);
 });
+
+import {forecastDebtDates} from '../utils/debtForecastDates.ts';
+const dateKey=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
+test('debt forecast keeps the saved future month and never treats first future row as current',()=>{
+ const rows=forecastDebtDates('2027-01-31',new Date(2026,10,30),3);
+ assert.deepEqual(rows.map(x=>dateKey(x.date)),['2027-01-31','2027-02-28','2027-03-31']);
+ assert.deepEqual(rows.map(x=>x.isCurrentMonth),[false,false,false]);
+});
+test('debt forecast keeps current due day even after that day and clamps each month independently',()=>{
+ const rows=forecastDebtDates('2024-01-31',new Date(2024,1,29,18),3);
+ assert.deepEqual(rows.map(x=>dateKey(x.date)),['2024-02-29','2024-03-31','2024-04-30']);
+ assert.deepEqual(rows.map(x=>x.isCurrentMonth),[true,false,false]);
+ const today=forecastDebtDates('2026-11-15',new Date(2026,10,15,20),2);
+ assert.equal(dateKey(today[0].date),'2026-11-15');
+ assert.equal(today[0].isCurrentMonth,true);
+});
+test('debt forecast rejects nonexistent or missing dates',()=>{
+ for(const bad of [undefined,'2026-02-30','2026-13-01','not-a-date'])assert.deepEqual(forecastDebtDates(bad,new Date(2026,10,30)),[]);
+});

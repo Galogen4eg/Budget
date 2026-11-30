@@ -25,3 +25,24 @@ export function isAlfaOperationDuplicate(
       && (saved.rawNote === incoming.rawNote || saved.note === incoming.note);
   });
 }
+
+/** Bank IDs use constant-time lookup. Legacy matches preserve the old predicate. */
+export function createAlfaDuplicateLookup(existing:readonly AlfaCandidate[]){
+ const ids=new Set(existing.map(row=>row.id));
+ const bySecond=new Map<number,AlfaCandidate[]>();
+ for(const row of existing){
+  if(row.id.startsWith('alfa_'))continue;
+  const time=new Date(row.date).getTime();if(!Number.isFinite(time))continue;
+  const second=Math.floor(time/1000);
+  const bucket=bySecond.get(second);
+  if(bucket)bucket.push(row);else bySecond.set(second,[row]);
+ }
+ return (incoming:AlfaCandidate)=>{
+  if(ids.has(incoming.id))return true;
+  if(!incoming.id.startsWith('alfa_'))return isAlfaOperationDuplicate(existing,incoming);
+  const second=Math.floor(new Date(incoming.date).getTime()/1000);
+  if(!Number.isFinite(second))return false;
+  for(let offset=-2;offset<=2;offset++)if(isAlfaOperationDuplicate(bySecond.get(second+offset)??[],incoming))return true;
+  return false;
+ };
+}

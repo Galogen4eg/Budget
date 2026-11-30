@@ -54,3 +54,10 @@ test('savings review requires explicit disposition before the first import write
  assert.doesNotMatch(app,/savings_import_default/);
  assert.match(app,/const normalRows = prepared\.filter\(t=>!isGoalSavingsTransfer\(t\)\)/);
 });
+
+test('large statement preview renders bounded pages but validates the complete selection',()=>{
+ assert.match(modal,/filteredItems\.slice\(rowWindow.start,rowWindow.end\)/);
+ assert.match(modal,/savingsRows\.slice\(savingsWindow.start,savingsWindow.end\)/);
+ assert.match(modal,/const selected = onlyReady \? items.filter/);
+ assert.match(app,/assertAlfaFileSize\(file.size\)/);
+});

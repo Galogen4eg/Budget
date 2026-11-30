@@ -48,7 +48,8 @@ const NotificationsModal = React.lazy(() => import('./components/NotificationsMo
 
 import { parseAlfaStatement } from './utils/alfaParser';
 import { confirmAlfaFile } from './utils/alfaFileConfirmation';
-import { isAlfaOperationDuplicate } from './utils/alfaDuplicates';
+import { createAlfaDuplicateLookup } from './utils/alfaDuplicates';
+import {assertAlfaFileSize} from './utils/alfaImportLimits';
 import { planAlfaReview, assertAlfaReviewResult, type AlfaReviewEntry } from './utils/alfaReviewPlan';
 import { subscribeAlfaReview, stageAlfaReview, verifyAlfaReview, removeSavedAlfaReview, readAlfaReviewCount } from './utils/alfaReviewStore';
 import { AlfaStatementRowsError, type AlfaParseReport } from './utils/alfaRowValidation';
@@ -531,11 +532,15 @@ export default function App() {
     const reviewRequest=(window as any).__budgetAlfaReviewRequest;
     delete (window as any).__budgetAlfaReviewRequest;
     let reviewWriteStarted=false;
+    const importScope=tabScope;
+    const scopeStillCurrent=()=>alfaScopeRef.current===importScope&&auth.currentUser?.uid===user?.uid;
+    const reportIfCurrent=(report:AlfaParseReport)=>{if(scopeStillCurrent())setImportReport(report);};
     importingRef.current=true;
     setIsImporting(true);
     importFileDigestRef.current = null;
     importFileRef.current = file;
     try {
+        assertAlfaFileSize(file.size);
         const memberId = resolveImportMemberId(members, user?.uid);
         if(reviewRequest!==undefined){
           if(!alfaReviewReady||!importSourcesReady||!familyId||!user?.uid)throw new Error('ALFA_REVIEW_NOT_READY');
@@ -544,7 +549,7 @@ export default function App() {
           const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
           const fileSha256=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
           if((window as any).__budgetAlfaReviewRun!==true||reviewRequest?.fileSha256!==fileSha256||reviewRequest?.scope!==scope)throw new Error('ALFA_REVIEW_FILE_MISMATCH');
-          const allRows=await parseAlfaStatement(file,settings.alfaMapping,memberId,learnedRules,categories,[],setImportReport,reviewRequest.acceptEmpty===true);
+          const allRows=await parseAlfaStatement(file,settings.alfaMapping,memberId,learnedRules,categories,[],reportIfCurrent,reviewRequest.acceptEmpty===true);
           if(allRows.length===0){
             assertScope();
             const result={fileSha256,requested:0,created:0,existing:0,queued:0,unverified:0,emptyVerified:true as const};
@@ -556,7 +561,8 @@ export default function App() {
           assertScope();
           // Preserve legacy duplicate detection. Do not turn approximate matches into
           // confirmed server IDs or create replacements merely to acknowledge a file.
-          const candidates=plan.filter(({row})=>!isAlfaOperationDuplicate(transactions,row));
+          const duplicate=createAlfaDuplicateLookup(transactions);
+          const candidates=plan.filter(({row})=>!duplicate(row));
           reviewWriteStarted=true;
           const created=await stageAlfaReview(familyId,uid,memberId,candidates,assertScope);
           assertScope();
@@ -568,11 +574,13 @@ export default function App() {
           if(!result.queued&&!result.unverified)window.dispatchEvent(new CustomEvent('budget:import-committed',{detail:{count:result.created,requested:result.requested,fileSha256}}));
           return;
         }
-        const data = await parseAlfaStatement(file, settings.alfaMapping, memberId, learnedRules, categories, transactions,setImportReport);
+        const data = await parseAlfaStatement(file, settings.alfaMapping, memberId, learnedRules, categories, transactions,reportIfCurrent);
         const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+        if(!scopeStillCurrent())return;
         importFileDigestRef.current = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
         setImportPreview(data);
     } catch (err: any) {
+        if(!scopeStillCurrent())return;
         if(reviewRequest!==undefined){
           const message=err instanceof Error?err.message:'';
           const code=reviewWriteStarted?'WRITE_UNVERIFIED':err instanceof AlfaStatementRowsError?'PARSE_ROWS':message==='Новых уникальных операций не найдено.'?'EMPTY_STATEMENT':message.startsWith('Неизвестное или неоднозначное значение столбца')||message.startsWith('Не удалось определить направление операции')?'DIRECTION':message==='Не удалось прочитать файл'?'READ_ERROR':'IMPORT_BLOCKED';
@@ -589,6 +597,7 @@ export default function App() {
             if (await areAlfaItemsSavedOnServer(familyId, allRows.map(row => row.id))) {
               const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
               const fileSha256 = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+              if(!scopeStillCurrent())return;
               window.dispatchEvent(new CustomEvent('budget:import-committed', {
                 detail: { count: 0, requested: allRows.length, fileSha256 }
               }));

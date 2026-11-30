@@ -1,3 +1,4 @@
+import {importPageWindow} from '../utils/alfaImportLimits';
 import { createPortal } from 'react-dom';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useModalSurface } from '../hooks/useDialogFocus';
@@ -123,6 +124,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   // Фильтры и поиск
   const [filterTab, setFilterTab] = useState<'all' | 'unrecognized' | 'income' | 'expense'>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [rowPage,setRowPage]=useState(0);
+  const [savingsPage,setSavingsPage]=useState(0);
   const [categoryDropdownSearch, setCategoryDropdownSearch] = useState('');
 
   // Иерархическое дерево категорий с подкатегориями
@@ -590,8 +593,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     if (items.length === 0) return 'нет операций';
     const timestamps = items.map(t => new Date(t.date).getTime()).filter(n => !isNaN(n));
     if (timestamps.length === 0) return 'даты не указаны';
-    const minDate = new Date(Math.min(...timestamps));
-    const maxDate = new Date(Math.max(...timestamps));
+    const minDate = new Date(timestamps.reduce((min,n)=>Math.min(min,n),Infinity));
+    const maxDate = new Date(timestamps.reduce((max,n)=>Math.max(max,n),-Infinity));
     const format = (d: Date) => d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
     return `за период ${format(minDate)} – ${format(maxDate)}`;
   }, [items]);
@@ -615,6 +618,20 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       return true;
     });
   }, [items, filterTab, searchQuery, categories,settings.privacyMode]);
+
+  const savingsRows=items.filter(isSavingsTransfer);
+  const rowWindow=importPageWindow(filteredItems.length,rowPage);
+  const savingsWindow=importPageWindow(savingsRows.length,savingsPage);
+  useEffect(()=>{setRowPage(0);setActiveCategoryDropdown(null);},[filterTab,searchQuery]);
+  const pageControls=(label:string,total:number,window:ReturnType<typeof importPageWindow>,setPage:(page:number)=>void)=>window.pages>1&&(
+    <nav aria-label={label} className="flex flex-wrap items-center justify-between gap-2 text-sm text-[var(--terra-ink)]">
+      <span role="status" className="tabular-nums">{window.start+1}–{window.end} из {total}</span>
+      <div className="flex gap-2">
+        <button type="button" disabled={window.page===0||isConfirmingImport} onClick={()=>{setActiveCategoryDropdown(null);setPage(window.page-1);}} className="min-h-[44px] px-3 rounded-xl bg-[var(--terra-soft)] disabled:opacity-50">Назад</button>
+        <button type="button" disabled={window.page+1>=window.pages||isConfirmingImport} onClick={()=>{setActiveCategoryDropdown(null);setPage(window.page+1);}} className="min-h-[44px] px-3 rounded-xl bg-[var(--terra-soft)] disabled:opacity-50">Далее</button>
+      </div>
+    </nav>
+  );
 
   return createPortal(
     <div 
@@ -714,11 +731,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                 )}
           </div>}
 
-          {items.some(isSavingsTransfer)&&(
+          {savingsRows.length>0&&(
             <fieldset className="min-w-0 rounded-2xl border border-[#EBE4DC] dark:border-white/10 bg-[var(--terra-surface)] p-3 sm:p-4 space-y-3">
               <legend className="px-1 text-sm font-bold text-stone-900 dark:text-white">Переводы в накопления</legend>
               <p className="text-xs leading-relaxed text-stone-600 dark:text-gray-300">Укажите для каждого перевода его цель. Если деньги переводились между банковскими счетами и не относятся к целям Terra, выберите «Без цели». Новые цели автоматически не создаются.</p>
-              {items.filter(isSavingsTransfer).map(item=>(
+              {pageControls('Страницы переводов',savingsRows.length,savingsWindow,setSavingsPage)}
+              {savingsRows.slice(savingsWindow.start,savingsWindow.end).map(item=>(
                 <label key={item.tempId} className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
                   <span className="flex-1 min-w-0 text-sm break-words text-stone-800 dark:text-white">{item.note||'Перевод'} · {settings.privacyMode?'•••':formatBudgetMoney(item.amount)} ₽</span>
                   <select aria-label={'Цель перевода: '+(item.note||'Перевод')+' '+item.date} disabled={isConfirmingImport} value={item.externalSavingsConfirmed===true&&!item.linkedGoalId?'external':goals.some(g=>g.id===item.linkedGoalId&&g.memberId===globalMemberId)?'goal:'+item.linkedGoalId:''} onChange={event=>{
@@ -734,13 +752,14 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             </fieldset>
           )}
 
+          {pageControls('Страницы операций',filteredItems.length,rowWindow,setRowPage)}
           {filteredItems.length === 0 ? (
             <div className="bg-[var(--terra-surface)] rounded-2xl p-10 text-center border border-[#EBE4DC] dark:border-white/10 space-y-2">
               <p className="text-sm font-bold text-stone-700 dark:text-gray-300">Операций по выбранным фильтрам не найдено</p>
               <p className="text-xs text-stone-400">Сбросьте поиск или переключите вкладку</p>
             </div>
           ) : (
-            filteredItems.map(item => {
+            filteredItems.slice(rowWindow.start,rowWindow.end).map(item => {
               const category = categories.find(c => c.id === item.category);
               const isUnrecognized = needsCategory(item);
               const isExpense = item.type === 'expense';

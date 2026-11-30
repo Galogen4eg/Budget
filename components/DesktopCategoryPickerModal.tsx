@@ -1,5 +1,5 @@
 import { useModalSurface } from '../hooks/useDialogFocus';
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { terraTransition } from '../utils/uiMotion';
 import { 
@@ -57,6 +57,19 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
   const [subcategoryTags, setSubcategoryTags] = useState<string[]>([]);
   const newCatNameInputRef = useRef<HTMLInputElement>(null);
   const newSubcatInputRef = useRef<HTMLInputElement>(null);
+  const createFocus = useRef<'category' | 'subcategory' | null>(null);
+  // Focus the committed input, never a delayed timer that can run during exit.
+  useLayoutEffect(() => {
+    if (!isOpen || !isCreatePanelOpen) { createFocus.current = null; return; }
+    const target = createFocus.current;
+    createFocus.current = null;
+    if (target) (target === 'category' ? newCatNameInputRef : newSubcatInputRef).current?.focus({preventScroll:true});
+  }, [isOpen, isCreatePanelOpen]);
+  const closeCreatePanel = () => {
+    createFocus.current = null;
+    searchInputRef.current?.focus({preventScroll:true});
+    setIsCreatePanelOpen(false);
+  };
 
   // Active selected subcategory or category ID
   const [activeSelectedId, setActiveSelectedId] = useState<string | null>(selectedCategoryId || null);
@@ -157,13 +170,9 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
 
   // Toggle inline creation panel
   const handleToggleCreatePanel = () => {
-    setIsCreatePanelOpen(prev => {
-      const next = !prev;
-      if (next) {
-        setTimeout(() => newCatNameInputRef.current?.focus(), 150);
-      }
-      return next;
-    });
+    if (isCreatePanelOpen) { closeCreatePanel(); return; }
+    createFocus.current = 'category';
+    setIsCreatePanelOpen(true);
   };
 
   // Add subcategory tag inside creation panel
@@ -184,13 +193,15 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
 
   // Quick add subcategory for a specific parent
   const handleQuickAddSubcategoryForParent = (parentName: string) => {
-    setIsCreatePanelOpen(true);
     setNewCategoryName(parentName);
     setSubcategoryTags([]);
     setNewSubcategoryInput('');
-    setTimeout(() => {
-      newSubcatInputRef.current?.focus();
-    }, 150);
+    if (isCreatePanelOpen) {
+      newSubcatInputRef.current?.focus({preventScroll:true});
+    } else {
+      createFocus.current = 'subcategory';
+      setIsCreatePanelOpen(true);
+    }
   };
 
   // Move subcategory to a new parent category
@@ -263,9 +274,8 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
         existingParent ? 'Категория уже существует' : `Создана категория «${trimmedName}»`);
       setActiveSelectedId(selectedId);
       setExpandedCatIds(prev => ({ ...prev, [parentToUse.id]: true }));
-      // The focused save button disappears with the create panel. Keep keyboard focus inside the picker.
-      searchInputRef.current?.focus({preventScroll:true});
-      setIsCreatePanelOpen(false);
+      // The focused save button disappears with the create panel.
+      closeCreatePanel();
       setNewCategoryName('');
       setNewSubcategoryInput('');
       setSubcategoryTags([]);
@@ -363,7 +373,7 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
                     onClick={(e) => {
                       e.preventDefault();
                       e.stopPropagation();
-                      setIsCreatePanelOpen(false);
+                      closeCreatePanel();
                     }}
                     className="text-xs text-stone-500 dark:text-[var(--terra-muted)] hover:text-stone-900 dark:hover:text-white font-semibold transition-colors hover:underline cursor-pointer relative z-30 min-h-[44px] min-w-[44px] px-2 rounded-lg"
                   >

@@ -841,19 +841,30 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
         await scroll.evaluate(el=>el.scrollTo({left:0,behavior:'instant'}));
         await page.keyboard.press('ArrowRight');
         await page.waitForFunction(()=>document.querySelector('[data-testid="drilldown-chart-scroll"]').scrollLeft>0);
-        await scroll.evaluate(el=>el.scrollTo({left:el.scrollWidth,behavior:'instant'}));
+        // Wait for native keyboard scroll animation to settle before repositioning.
+        await scroll.evaluate(async el=>{
+          let last=el.scrollLeft,stable=0;
+          for(let frame=0;frame<120&&stable<8;frame++){
+            await new Promise(resolve=>requestAnimationFrame(resolve));
+            const now=el.scrollLeft;stable=now===last?stable+1:0;last=now;
+          }
+          if(stable<8)throw Error('Keyboard scrolling did not settle');
+          el.blur();
+          el.scrollTo({left:el.scrollWidth,behavior:'instant'});
+        });
         const end=await scroll.evaluate(el=>el.scrollLeft+el.clientWidth>=el.scrollWidth-2);
         assert.ok(end,label+' last daily bars not reachable '+width);
         await capture(page,'analytics-daily-end-'+label+'-'+width);
         await scroll.evaluate(el=>el.scrollTo({left:0,behavior:'instant'}));
         await page.waitForFunction(()=>document.querySelector('[data-testid="drilldown-chart-scroll"]').scrollLeft===0);
-        const visibleAxis=await scroll.evaluate(el=>{
+        const readVisibleAxis=()=>scroll.evaluate(el=>{
           const left=el.getBoundingClientRect().left+el.clientLeft,right=left+el.clientWidth;
           const ticks=[...el.querySelectorAll('[data-terra-money-tick]')];
-          return ticks.length>=2&&ticks.every(tick=>{const box=tick.getBoundingClientRect();return box.left>=left-.5&&box.right<=right+.5;});
+          return el.scrollLeft===0&&ticks.length>=2&&ticks.every(tick=>{const box=tick.getBoundingClientRect();return box.left>=left-.5&&box.right<=right+.5;});
         });
-        assert.ok(visibleAxis,label+' Y-axis clipped at daily scroll start '+width);
+        assert.ok(await readVisibleAxis(),label+' Y-axis clipped at daily scroll start '+width);
         await capture(page,'analytics-daily-start-'+label+'-'+width);
+        assert.ok(await readVisibleAxis(),label+' Y-axis moved during capture '+width);
       }
       await page.setViewportSize({width:390,height:844});
       await button(grouping,'По неделям').click();
@@ -863,16 +874,22 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
       for(const width of [390,320]){
         await page.setViewportSize({width,height:width===320?740:844});
         await weeklyScroll.scrollIntoViewIfNeeded();
-        await page.waitForFunction(({width,expected})=>{
-          const el=document.querySelector('[data-testid="drilldown-chart-scroll"]');
-          const svg=el?.querySelector('.recharts-surface');
-          const ticks=[...(el?.querySelectorAll('.recharts-xAxis .recharts-cartesian-axis-tick-value')||[])];
-          return window.innerWidth===width&&svg&&Math.abs(svg.getBoundingClientRect().width-el.clientWidth)<2&&ticks.map(tick=>tick.textContent).join('|')===expected.join('|');
-        },{width,expected:expectedWeeklyTicks});
+        try{
+          await page.waitForFunction(({width,expected})=>{
+            const el=document.querySelector('[data-testid="drilldown-chart-scroll"]');
+            const ticks=[...(el?.querySelectorAll('[data-terra-period-tick]')||[])];
+            const svg=ticks[0]?.ownerSVGElement;
+            return window.innerWidth===width&&svg&&Math.abs(svg.getBoundingClientRect().width-el.clientWidth)<2&&ticks.map(tick=>tick.textContent).join('|')===expected.join('|');
+          },{width,expected:expectedWeeklyTicks},{timeout:10000});
+        }catch(error){
+          console.error('BUD-22 WEEKLY DIAGNOSTIC '+JSON.stringify({width,expected:expectedWeeklyTicks,actual:await weeklyScroll.evaluate(el=>({clientWidth:el.clientWidth,scrollWidth:el.scrollWidth,scrollLeft:el.scrollLeft,ticks:[...el.querySelectorAll('[data-terra-period-tick]')].map(t=>({text:t.textContent,rect:t.getBoundingClientRect().toJSON()})),svgs:[...el.querySelectorAll('svg')].map(s=>({class:s.getAttribute('class'),width:s.getBoundingClientRect().width,text:s.textContent?.slice(0,160)}))}))}));
+          await capture(page,'analytics-weekly-diagnostic-'+label+'-'+width);
+          throw error;
+        }
         assert.ok(await weeklyScroll.evaluate(el=>el.scrollWidth<=el.clientWidth+2),label+' weekly chart should fit '+width);
         const tickGeometry=await weeklyScroll.evaluate(el=>{
           const left=el.getBoundingClientRect().left+el.clientLeft,right=left+el.clientWidth;
-          const rects=[...el.querySelectorAll('.recharts-xAxis .recharts-cartesian-axis-tick-value')].map(tick=>tick.getBoundingClientRect());
+          const rects=[...el.querySelectorAll('[data-terra-period-tick]')].map(tick=>tick.getBoundingClientRect());
           return rects.every((box,i)=>box.left>=left-.5&&box.right<=right+.5&&(!i||rects[i-1].right<=box.left+.5));
         });
         assert.ok(tickGeometry,label+' weekly tick labels clipped or overlapping '+width);

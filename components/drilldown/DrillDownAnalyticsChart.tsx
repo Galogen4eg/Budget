@@ -68,7 +68,7 @@ export const DrillDownAnalyticsChart:React.FC<DrillDownAnalyticsChartProps>=({
         {chartHasValues?<ResponsiveContainer width="100%" height="100%">
           <BarChart data={chartData} margin={{top:8,right:8,left:4,bottom:4}} barCategoryGap={dailyPlotMinWidth>0?'12%':'18%'} barGap={dailyPlotMinWidth>0?2:4} accessibilityLayer={false}>
             <CartesianGrid vertical={false} stroke="var(--terra-border)" strokeDasharray="3 3"/>
-            <XAxis dataKey="label" axisLine={false} tickLine={false} minTickGap={mobile?16:12} tickFormatter={value=>String(value).split(" ")[0]} tick={{fontSize:12,fill:'var(--terra-muted)'}}/>
+            <XAxis dataKey="label" axisLine={false} tickLine={false} interval={mobile&&chartGranularity==='weekly'?0:undefined} minTickGap={mobile?16:12} tickFormatter={value=>String(value).split(" ")[0]} tick={{fontSize:mobile&&chartGranularity==='weekly'?11:12,fill:'var(--terra-muted)'}}/>
             <YAxis domain={[0,chartMax]} width={mobile?62:80} axisLine={false} tickLine={false} tick={({x,y,payload})=><text x={x} y={y} textAnchor="end" dominantBaseline="central" fontSize={12} fill="var(--terra-muted)" data-terra-money-tick="true">{axisAmount(Number(payload.value))}</text>} />
             <Tooltip isAnimationActive={false} cursor={false} content={({active,payload})=>{
               if(!active||!payload?.length)return null;

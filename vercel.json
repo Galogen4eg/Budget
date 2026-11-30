@@ -21,6 +21,18 @@
   },
   "rewrites": [
     {
+      "source": "/api/telegram-sync",
+      "destination": "/api/telegram"
+    },
+    {
+      "source": "/api/tg-sync",
+      "destination": "/api/telegram"
+    },
+    {
+      "source": "/api/webhook",
+      "destination": "/api/telegram"
+    },
+    {
       "source": "/((?!api/|.*\\..*).*)",
       "destination": "/index.html"
     }

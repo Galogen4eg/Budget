@@ -38,3 +38,14 @@ test('unacknowledged snapshots are pending, not ready; stale/error and scope out
  state=updateFinancialRead(state,'family-a','debts','error');
  assert.equal(financialReadStatus(state,'family-a',true),'error');
 });
+
+import { reconnectReadPlan } from '../utils/reconnectReadPlan.ts';
+test('network recovery restarts terminal reads only, and respects backoff',()=>{
+ const base={authenticated:true,financialError:true,workspaceError:true,now:100,retryAfter:100};
+ assert.deepEqual(reconnectReadPlan(base),{financial:true,workspace:true});
+ assert.deepEqual(reconnectReadPlan({...base,financialError:false}),{financial:false,workspace:true});
+ assert.deepEqual(reconnectReadPlan({...base,workspaceError:false}),{financial:true,workspace:false});
+ assert.deepEqual(reconnectReadPlan({...base,financialError:false,workspaceError:false}),{financial:false,workspace:false});
+ assert.deepEqual(reconnectReadPlan({...base,retryAfter:101}),{financial:false,workspace:false});
+ assert.deepEqual(reconnectReadPlan({...base,authenticated:false}),{financial:false,workspace:false});
+});

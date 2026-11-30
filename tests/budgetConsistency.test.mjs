@@ -68,3 +68,11 @@ test('payment handlers submit only month patches, not stale full month maps',()=
    assert.doesNotMatch(source,/manualPaidExpenses:\s*\{\s*\.\.\.(settings\.manualPaidExpenses|currentManuals)/,path);
  }
 });
+
+test('connected settings use authoritative subscription instead of full-object rollback',()=>{
+ const source=readFileSync(new URL('../contexts/DataContext.tsx',import.meta.url),'utf8');
+ const block=source.split('const updateSettings = async')[1].split('const updateMandatoryPaymentBundle')[0];
+ assert.match(block,/!navigator\.onLine/);
+ assert.match(block,/await saveAppSettingsPatch\(familyId, user\.uid, patch\);\s*return;/);
+ assert.doesNotMatch(block,/setSettings\(current\)|settingsRef\.current\s*=\s*current/);
+});

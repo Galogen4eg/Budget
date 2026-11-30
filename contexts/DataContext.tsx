@@ -24,6 +24,7 @@ import { ledgerBalance, sumMoney } from '../utils/budgetFinancialMath';
 import { planDebtExpenseLink } from '../utils/debtEdit';
 import { initialWorkspaceRead, updateWorkspaceRead, workspaceStatus, type WorkspaceCollection, type WorkspaceStatus } from '../utils/workspaceReadState';
 import { initialFinancialRead, updateFinancialRead, financialReadStatus, financialSnapshotStatus, type FinancialCollection, type FinancialReadStatus } from '../utils/financialReadState';
+import { reconnectReadPlan } from '../utils/reconnectReadPlan';
 
 // Default Settings
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -180,6 +181,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [workspaceRead,setWorkspaceRead]=useState(()=>initialWorkspaceRead(null));
   const [workspaceRetry,setWorkspaceRetry]=useState(0);
   const retryWorkspace=()=>{
+    if(!navigator.onLine){toast.info('Нет подключения к сети.');return;}
     if(Date.now()<financialRetryAfter.current){toast.info('Повторная проверка временно недоступна. Попробуйте позже.');return;}
     financialRetryAfter.current=Date.now()+10000;
     setWorkspaceRead(initialWorkspaceRead(null));setWorkspaceRetry(n=>n+1);
@@ -192,6 +194,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       financialRetryAfter.current=Math.max(financialRetryAfter.current,Date.now()+300_000);
   };
   const retryFinancialData=()=>{
+    if(!navigator.onLine){toast.info('Нет подключения к сети.');return;}
     if(Date.now()<financialRetryAfter.current){toast.info('Повторная проверка временно недоступна. Попробуйте позже.');return;}
     financialRetryAfter.current=Date.now()+10_000;
     setTransactionsReady(false);
@@ -298,6 +301,31 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const financialQueryMemberId=householdPersonal?linkedMemberId:undefined;
   const financialScope=familyId?JSON.stringify([familyId,user?.uid??null,policyReady,householdPersonal,financialQueryMemberId??null,financialRetry]):null;
   const financialScopeMatches=!familyId||financialRead.scope===financialScope;
+  // Cached snapshots recover through Firestore itself. Only restart terminal
+  // subscriptions on a real offline -> online transition, respecting quota backoff.
+  const reconnectState=useRef({familyId,uid:user?.uid,financialError:false,workspaceError:false});
+  reconnectState.current={familyId,uid:user?.uid,
+    financialError:Boolean(policyReadError||settingsReadError||financialRead.scope===financialScope&&Object.values(financialRead.collections).includes('error')),
+    workspaceError:workspaceRead.scope===workspaceScope&&Object.values(workspaceRead.states).includes('error')};
+  useEffect(()=>{
+    let wasOffline=!navigator.onLine;
+    const offline=()=>{wasOffline=true;};
+    const online=()=>{
+      if(!wasOffline)return;
+      wasOffline=false;
+      const state=reconnectState.current;
+      const plan=reconnectReadPlan({authenticated:Boolean(state.familyId&&state.uid),financialError:state.financialError,workspaceError:state.workspaceError,now:Date.now(),retryAfter:financialRetryAfter.current});
+      if(!plan.financial&&!plan.workspace)return;
+      financialRetryAfter.current=Date.now()+10_000;
+      if(plan.financial){
+        setTransactionsReady(false);setFinancialRead(initialFinancialRead(null));
+        setPolicyReadError(false);setSettingsReadError(false);setFinancialRetry(n=>n+1);
+      }
+      if(plan.workspace){setWorkspaceRead(initialWorkspaceRead(null));setWorkspaceRetry(n=>n+1);}
+    };
+    window.addEventListener('offline',offline);window.addEventListener('online',online);
+    return ()=>{window.removeEventListener('offline',offline);window.removeEventListener('online',online);};
+  },[]);
   const financialDataStatus:FinancialReadStatus=familyId&&(policyReadError||settingsReadError)?'error':financialReadStatus(financialRead,financialScope,settingsReady&&policyReady);
   const visibleTransactions=useMemo(()=>!financialScopeMatches?[]:householdPersonal?visibleBudgetRecords(transactions,'personal',policyReady?linkedMemberId:undefined):transactions,[financialScopeMatches,householdPersonal,transactions,linkedMemberId,policyReady]);
   const visibleGoals=useMemo(()=>!financialScopeMatches?[]:householdPersonal?visibleBudgetRecords(goals,'personal',policyReady?linkedMemberId:undefined):goals,[financialScopeMatches,householdPersonal,goals,linkedMemberId,policyReady]);
@@ -352,10 +380,16 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // family fields belonging to another person's settings change.
   const updateSettings = async (newSettings: Partial<AppSettings>) => {
       const current = settingsRef.current;
-      if(familyId&&(!policyReady||!settingsReady))throw new Error('Дождитесь загрузки настроек бюджета');
+      if(familyId&&(!user?.uid||!navigator.onLine||!policyReady||!settingsReady))throw new Error('Дождитесь подключения и загрузки настроек бюджета');
       const changes=diffSettings(householdPersonal?projectPersonalFinance(current,linkedMemberId):current,newSettings);
       const patch=householdPersonal?toPersonalSettingsPatch<AppSettings>(changes):changes;
       if (!Object.keys(patch).length) return;
+      if (familyId && user) {
+          // The SDK subscription publishes local mutations and server rollback.
+          // Never restore an entire stale object after an overlapping failed write.
+          await saveAppSettingsPatch(familyId, user.uid, patch);
+          return;
+      }
       const merged = { ...current, ...patch,
           ...(patch.manualPaidExpenses ? { manualPaidExpenses: {
               ...(current.manualPaidExpenses || {}), ...patch.manualPaidExpenses
@@ -363,16 +397,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
       settingsRef.current = merged;
       setSettings(merged);
-      if (familyId && user) {
-          try {
-              await saveAppSettingsPatch(familyId, user.uid, patch);
-          } catch (error) {
-              // Firestore subscription is authoritative; do not claim success.
-              settingsRef.current = current;
-              setSettings(current);
-              throw error;
-          }
-      }
   };
 
   // One atomic commit across family obligations and linked debts.

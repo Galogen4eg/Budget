@@ -70,7 +70,17 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
   useEffect(()=>{if(active&&scope)setOpenedScope(scope);},[active,scope]);
   
   // UI states
-  const [inputText, setInputText] = useState('');
+  // Keep unsent text separate for each topic and account/family scope.
+  const [drafts, setDrafts] = useState<Map<string,string>>(() => new Map());
+  const draftKey=JSON.stringify([scope,activeTopicId]);
+  const inputText=drafts.get(draftKey)??'';
+  const activeTopicRef=useRef(activeTopicId);
+  activeTopicRef.current=activeTopicId;
+  const setInputText=(text:string)=>setDrafts(prev=>{
+    const next=new Map(prev);
+    if(text)next.set(draftKey,text);else next.delete(draftKey);
+    return next;
+  });
   const composerRef=useRef<HTMLTextAreaElement>(null);
   useEffect(()=>{const el=composerRef.current;if(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,128)+'px';}},[inputText]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -125,7 +135,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
   },[active,activeTopicId,currentMessages.length,mobileView,isSearching]);
 
   // Keep each message in its own topic. Empty snapshots must clear stale messages.
-  useEffect(()=>{setInputText('');setSearchQuery('');setIsSearching(false);setActiveTopicId('general');setMobileView('chat');setSelectedReceipt(null);setIsReceiptModalOpen(false);beforeSearch.current=null;restoreSearch.current=null;followChat.current=true;setNearEnd(true);},[scope]);
+  useEffect(()=>{setDrafts(new Map());setSearchQuery('');setIsSearching(false);setActiveTopicId('general');setMobileView('chat');setSelectedReceipt(null);setIsReceiptModalOpen(false);beforeSearch.current=null;restoreSearch.current=null;followChat.current=true;setNearEnd(true);},[scope]);
   useEffect(() => {
     setMessagesMap({ general: [] });setTopics(INITIAL_TOPICS);
     setLoadedScope(null);setLoadError(false);setChatStale(false);
@@ -176,7 +186,8 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
   // Send only confirmed messages; retain the draft when saving fails.
   const handleSendMessage = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    const text = inputText.trim();
+    const rawDraft=inputText;
+    const text = rawDraft.trim();
     if (!text || sendingRef.current || loadError || chatStale || (scope&&loadedScope!==scope)) return;
     if (!familyId || !user) {
       toast.error('Для отправки сообщений войдите в семейное пространство');
@@ -198,8 +209,14 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
       await addItem(familyId, 'chat', newMsg);
       if(currentScopeRef.current!==scope)return;
       triggerHaptic('medium');
-      beforeSearch.current=null;restoreSearch.current=null;setIsSearching(false);setSearchQuery('');jumpToLatest();
-      setInputText(prev => prev.trim() === text ? '' : prev);
+      // An acknowledgement must not clear a draft or interrupt search in another topic.
+      if(activeTopicRef.current===topicId){
+        beforeSearch.current=null;restoreSearch.current=null;setIsSearching(false);setSearchQuery('');jumpToLatest();
+      }
+      setDrafts(prev=>{
+        if(prev.get(draftKey)!==rawDraft)return prev;
+        const next=new Map(prev);next.delete(draftKey);return next;
+      });
       setTopics(prev => prev.map(t => t.id === topicId ? {
         ...t,
         time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),

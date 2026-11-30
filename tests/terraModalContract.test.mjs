@@ -48,3 +48,21 @@ test('transaction selector transitions do not shift full-width mobile content si
   assert.doesNotMatch(panel,/\bx:|\bscale:/);
  }
 });
+
+
+test('legacy goal, duplicate and loyalty windows share focus and accessible dialog semantics',()=>{
+ for(const name of ['GoalModal','DuplicatesModal','LoyaltyCardMobileModal']){
+  const s=read('components/'+name+'.tsx');
+  assert.match(s,/useModalSurface\(/,name);
+  assert.match(s,/role="dialog"/,name);
+  assert.match(s,/aria-modal="true"/,name);
+  assert.match(s,/useBodyScrollLock\(true\)/,name);
+ }
+ assert.match(read('components/GoalModal.tsx'),/if\(!busy\)onClose\(\)/);
+ assert.match(read('components/DuplicatesModal.tsx'),/if\(!deleting&&!isIgnoring\)onClose\(\)/);
+});
+test('all category lists use the shared precise percentage label',()=>{
+ const s=read('components/overview/OverviewCategoriesModal.tsx');
+ assert.match(s,/overviewCategoryShare\(item.amount,total\).label/);
+ assert.doesNotMatch(s,/\{item.percent\}%/);
+});

@@ -695,6 +695,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     const allRows=categoryDialog.getByRole('button',{name:/^Операции категории:/});
     assert.equal(await allRows.count(),Number(countMatch[1]),label+' complete category list');
     await noOverflow(categoryDialog,label+' categories dialog');
+    const shares=await categoryDialog.locator('[data-category-share]').allTextContents();
+    assert.ok(shares.length>0&&shares.every(value=>/^(?:<1|>99|\d+(?:,\d)?)%$/.test(value)),label+' category share presentation '+JSON.stringify(shares));
     await capture(page,'overview-all-categories-'+label);
     await allRows.last().scrollIntoViewIfNeeded();
     await targetSize(allRows.last(),label+' last category');
@@ -1163,6 +1165,10 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     const categoryItems=budgetCategories.locator('[data-category-id]');
     assert.ok(await categoryItems.count()>=30,label+' budget active root categories');
     await noOverflow(budgetCategories,label+' budget all categories');
+    {
+    const shares=await budgetCategories.locator('[data-category-share]').allTextContents();
+    assert.ok(shares.length>0&&shares.every(value=>/^(?:<1|>99|\d+(?:,\d)?)%$/.test(value)),label+' category share presentation '+JSON.stringify(shares));
+    }
     await capture(page,'budget-all-categories-'+label);
     await categoryItems.last().scrollIntoViewIfNeeded();
     await targetSize(categoryItems.last(),label+' budget last category');

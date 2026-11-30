@@ -1,6 +1,9 @@
 
 import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
+import { useModalSurface } from '../hooks/useDialogFocus';
+import useBodyScrollLock from '../hooks/useBodyScrollLock';
+import { terraTransition } from '../utils/uiMotion';
 import { X, Check, Trash2, Plus, Minus, Target } from 'lucide-react';
 import { SavingsGoal, AppSettings } from '../types';
 import { getIconById } from '../constants';
@@ -35,6 +38,10 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
   const [color, setColor] = useState(goal?.color || PRESET_COLORS[0]);
 
   const [busy,setBusy]=useState(false);
+  const requestClose=()=>{if(!busy)onClose();};
+  const surface=useModalSurface(requestClose,{initialSelector:'[aria-label="Закрыть редактор цели"]'});
+  useBodyScrollLock(true);
+  const reduced=Boolean(useReducedMotion());
   const handleSave = async () => {
     if(busy)return;
     if (!title.trim() || !targetAmount) {
@@ -63,23 +70,25 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
   return (
     <div className="fixed inset-0 z-[600] flex items-end md:items-center justify-center p-0 md:p-4">
       <motion.div 
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={onClose}
+        initial={reduced?false:{opacity:0}}
+        animate={{opacity:1}}
+        exit={{opacity:0}}
+        transition={terraTransition(reduced)}
+        onClick={requestClose}
         className="absolute inset-0 bg-[#1C1C1E]/20 backdrop-blur-md" 
       />
       
       <motion.div
-        initial={{ y: "100%" }}
-        animate={{ y: 0 }}
-        exit={{ y: "100%" }}
-        transition={{ type: 'spring', damping: 32, stiffness: 350 }}
+        {...surface} role="dialog" aria-modal="true" aria-label={goal ? "Редактировать цель" : "Новая цель"} aria-busy={busy}
+        initial={reduced?false:{opacity:0,y:4}}
+        animate={{opacity:1,y:0}}
+        exit={{opacity:0}}
+        transition={terraTransition(reduced)}
         className="relative bg-[var(--terra-surface)] w-full max-w-lg h-[100dvh] md:h-auto max-h-[100dvh] md:max-h-[90vh] md:rounded-3xl rounded-t-3xl shadow-2xl overflow-hidden flex flex-col pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
       >
         <div className="bg-[var(--terra-surface)] p-5 sm:p-6 flex justify-between items-center border-b border-gray-100 dark:border-white/10">
           <h2 className="text-xl font-headline font-bold text-gray-900 dark:text-white">{goal ? 'Редактировать цель' : 'Новая цель'}</h2>
-          <button onClick={onClose} className="w-9 h-9 bg-gray-100 dark:bg-white/10 rounded-xl flex items-center justify-center text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white cursor-pointer active:scale-95 transition">
+          <button type="button" aria-label="Закрыть редактор цели" disabled={busy} onClick={requestClose} className="w-11 h-11 bg-gray-100 dark:bg-white/10 rounded-xl flex items-center justify-center text-gray-500 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white cursor-pointer active:scale-95 transition">
             <X size={18} strokeWidth={2.2} />
           </button>
         </div>

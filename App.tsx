@@ -13,19 +13,12 @@ import {
 } from './types';
 import { Toaster, toast } from 'sonner';
 
-import SmartHeader from './components/SmartHeader';
-import MonthlyAnalyticsWidget from './components/MonthlyAnalyticsWidget';
-import RecentTransactionsWidget from './components/RecentTransactionsWidget';
 
-import ShoppingWidget from './components/ShoppingWidget';
-import WalletWidget from './components/WalletWidget';
 import FamilyPlans from './components/FamilyPlans';
 import TransactionHistory from './components/TransactionHistory';
 import SpendingCalendar from './components/SpendingCalendar';
 import MandatoryExpensesList from './components/MandatoryExpensesList';
 import CategoryProgress from './components/CategoryProgress';
-import CategoryAnalysisWidget from './components/CategoryAnalysisWidget';
-import GoalsSection from './components/GoalsSection';
 import LoginScreen from './components/LoginScreen';
 
 import TerraOverview from './components/TerraOverview';
@@ -897,69 +890,7 @@ export default function App() {
       toast.success('Цель удалена');
   };
 
-  // Helper to check widget visibility
-  const isWidgetVisible = (id: string) => {
-      const widget = settings.widgets?.find(w => w.id === id);
-      return widget ? widget.isVisible : true; // Default to true if not found in config
-  };
-
   const unreadNotificationsCount = notifications.filter(n => !n.isRead).length;
-
-  const renderWidget = (id: string) => {
-      switch (id) {
-          case 'balance':
-              return <SmartHeader balance={totalBalance} spent={currentMonthSpent} savingsRate={savingsRate} settings={financialSettings} budgetMode={budgetMode} transactions={filteredTransactions} onToggleBudgetMode={householdPersonal ? undefined : () => setBudgetMode(prev => prev === 'family' ? 'personal' : 'family')} onTogglePrivacy={() => updateSettings({ privacyMode: !settings.privacyMode })} className="shrink-0" />;
-          case 'month_chart':
-              return (
-                  <div className="flex-1 h-[280px] lg:h-auto min-h-[250px]">
-                      <MonthlyAnalyticsWidget transactions={filteredTransactions} currentMonth={currentMonth} settings={settings} />
-                  </div>
-              );
-          case 'shopping':
-              return (
-                  <div className="flex-shrink-0 h-auto">
-                      <ShoppingWidget items={shoppingItems} onClick={() => setActiveTab('shopping')} />
-                  </div>
-              );
-          case 'wallet':
-              return (
-                  <div className="flex-shrink-0 h-72">
-                      <WalletWidget 
-                        cards={loyaltyCards} 
-                        onClick={() => {
-                            setTargetService('wallet');
-                            setActiveTab('services');
-                        }} 
-                      />
-                  </div>
-              );
-          case 'recent_transactions':
-              return (
-                  <div className="flex-shrink-0 h-80">
-                      <RecentTransactionsWidget transactions={filteredTransactions} categories={categories} members={members} settings={settings} onTransactionClick={handleEditTransaction} onViewAllClick={() => setActiveTab('budget')} />
-                  </div>
-              );
-          case 'goals':
-              return (
-                  <div className="flex-shrink-0 h-auto min-h-[120px]">
-                      <GoalsSection goals={goals} settings={settings} onEditGoal={(g) => { setEditingGoal(g); setIsGoalModalOpen(true); }} onAddGoal={() => { setEditingGoal(null); setIsGoalModalOpen(true); }} />
-                  </div>
-              );
-          case 'category_analysis':
-              return (
-                  <div className="lg:flex-1 lg:min-h-0 h-[320px] lg:h-auto">
-                      <CategoryAnalysisWidget 
-                          transactions={filteredTransactions} 
-                          categories={categories} 
-                          settings={settings} 
-                          onClick={() => setDrillDownState({ categoryId: 'all' })} 
-                      />
-                  </div>
-              );
-          default:
-              return null;
-      }
-  };
 
   const activeShoppingCount = useMemo(() => {
     return (shoppingItems || []).filter(i => !i.completed).length;

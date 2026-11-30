@@ -1,7 +1,10 @@
 
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { useModalSurface } from '../hooks/useDialogFocus';
+import useBodyScrollLock from '../hooks/useBodyScrollLock';
+import { terraTransition } from '../utils/uiMotion';
 import { X, Copy, Trash2, CheckCircle2, ArrowRight, ShieldCheck, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Transaction } from '../types';
@@ -77,6 +80,10 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
   };
 
   const [deleting,setDeleting] = useState(false);
+  const requestClose=()=>{if(!deleting&&!isIgnoring)onClose();};
+  const surface=useModalSurface(requestClose,{initialSelector:'[aria-label="Закрыть проверку дублей"]'});
+  useBodyScrollLock(true);
+  const reduced=Boolean(useReducedMotion());
   const handleExecute = async () => {
       if (!selectedToDelete.size || deleting || isIgnoring) return;
       if (!isConfirmingDelete) { setIsConfirmingDelete(true); return; }
@@ -119,17 +126,20 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
   return createPortal(
     <div className="fixed inset-0 z-[2000] flex items-end md:items-center justify-center p-0 md:p-4">
       <motion.div 
-        initial={{ opacity: 0 }} 
-        animate={{ opacity: 1 }} 
-        exit={{ opacity: 0 }} 
-        onClick={() => { if (!deleting && !isIgnoring) onClose(); }}
+        initial={reduced?false:{opacity:0}}
+        animate={{opacity:1}}
+        exit={{opacity:0}}
+        transition={terraTransition(reduced)}
+        onClick={requestClose}
         className="absolute inset-0 bg-[#1C1C1E]/30 backdrop-blur-md" 
       />
       
       <motion.div
-        initial={{ y: '100%' }} 
-        animate={{ y: 0 }} 
-        exit={{ y: '100%' }} 
+        {...surface} aria-busy={deleting||isIgnoring}
+        initial={reduced?false:{opacity:0,y:4}}
+        animate={{opacity:1,y:0}}
+        exit={{opacity:0}}
+        transition={terraTransition(reduced)} 
         role="dialog"
         aria-modal="true"
         aria-labelledby="duplicate-review-heading"
@@ -147,7 +157,7 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
                   </p>
               </div>
           </div>
-          <button type="button" aria-label="Закрыть проверку дублей" disabled={deleting || isIgnoring} onClick={onClose} className="w-11 h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4A7C59] bg-gray-100 dark:bg-[#2C2C2E] rounded-full flex items-center justify-center text-gray-500 dark:text-white hover:bg-gray-200 transition-colors"><X size={20}/></button>
+          <button type="button" aria-label="Закрыть проверку дублей" disabled={deleting || isIgnoring} onClick={requestClose} className="w-11 h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4A7C59] bg-gray-100 dark:bg-[#2C2C2E] rounded-full flex items-center justify-center text-gray-500 dark:text-white hover:bg-gray-200 transition-colors"><X size={20}/></button>
         </div>
 
         <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-4 overscroll-contain">

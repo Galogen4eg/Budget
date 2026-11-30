@@ -1,4 +1,7 @@
 import React, { useState, useMemo } from 'react';
+import { useModalSurface } from '../hooks/useDialogFocus';
+import useBodyScrollLock from '../hooks/useBodyScrollLock';
+import useModalBackHandler from '../hooks/useModalBackHandler';
 import { 
   X, Star, Copy, Check, Edit2, Trash2, Lightbulb, 
   ScanLine, User, ShoppingBag, ShoppingCart, Utensils,
@@ -69,6 +72,9 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
 }) => {
   const [isMaxBrightness, setIsMaxBrightness] = useState(false);
   const [copied, setCopied] = useState(false);
+  const surface=useModalSurface(onClose,{initialSelector:'[aria-label="Закрыть модальное окно"]'});
+  useBodyScrollLock(true);
+  useModalBackHandler(true,onClose);
 
   const cleanNumber = useMemo(() => {
     return (card.number || '778900012345').replace(/\s+/g, '');
@@ -135,7 +141,7 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
       />
 
       {/* Main Modal Container: Fullscreen on mobile, compact card container on PC */}
-      <div className="w-full h-full sm:h-auto sm:max-w-md md:max-w-lg bg-[#FAF6F0] dark:bg-[#121214] text-[#2E3230] dark:text-gray-100 flex flex-col sm:rounded-3xl sm:shadow-2xl sm:border sm:border-[#E4E0D8] sm:dark:border-white/10 sm:overflow-hidden relative max-h-screen sm:max-h-[92vh] overflow-y-auto no-scrollbar transition-all">
+      <div {...surface} role="dialog" aria-modal="true" aria-label="Карта лояльности" className="w-full h-full sm:h-auto sm:max-w-md md:max-w-lg bg-[#FAF6F0] dark:bg-[#121214] text-[#2E3230] dark:text-gray-100 flex flex-col sm:rounded-3xl sm:shadow-2xl sm:border sm:border-[#E4E0D8] sm:dark:border-white/10 sm:overflow-hidden relative max-h-screen sm:max-h-[92vh] overflow-y-auto no-scrollbar transition-all">
         
         {/* 1. Header */}
         <header className="sticky top-0 left-0 right-0 z-50 pt-[env(safe-area-inset-top,0px)] bg-[#FAF6F0]/90 dark:bg-[#121214]/90 backdrop-blur-xl border-b border-[#E4E0D8]/60 dark:border-white/10 shrink-0">
@@ -144,7 +150,7 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Закрыть модальное окно"
-              className="w-10 h-10 sm:w-11 sm:h-11 flex items-center justify-center rounded-full text-[#4A4E4A] dark:text-stone-300 hover:text-[#2E3230] hover:bg-[#F0ECE4] dark:hover:bg-white/10 transition-colors cursor-pointer"
+              className="w-11 h-11 flex items-center justify-center rounded-full text-[#4A4E4A] dark:text-stone-300 hover:text-[#2E3230] hover:bg-[#F0ECE4] dark:hover:bg-white/10 transition-colors cursor-pointer"
             >
               <X size={22} />
             </button>

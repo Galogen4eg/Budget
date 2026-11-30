@@ -4,7 +4,7 @@ import React, { createContext, useContext, useEffect, useState, useMemo, useRef 
 import { 
   Transaction, AppSettings, FamilyMember, ShoppingItem, FamilyEvent, 
   Debt, PantryItem, 
-  LoyaltyCard, SavingsGoal, LearnedRule, Category, AppNotification, Reminder, AIKnowledgeItem
+  LoyaltyCard, SavingsGoal, LearnedRule, Category, AppNotification, AIKnowledgeItem
 } from '../types';
 import { 
   FAMILY_MEMBERS, INITIAL_CATEGORIES, DEFAULT_RULES, DEMO_TRANSACTIONS,
@@ -25,6 +25,7 @@ import { planDebtExpenseLink } from '../utils/debtEdit';
 import { initialWorkspaceRead, updateWorkspaceRead, workspaceStatus, type WorkspaceCollection, type WorkspaceStatus } from '../utils/workspaceReadState';
 import { initialFinancialRead, updateFinancialRead, financialReadStatus, financialSnapshotStatus, type FinancialCollection, type FinancialReadStatus } from '../utils/financialReadState';
 import { reconnectReadPlan } from '../utils/reconnectReadPlan';
+import { useLocalNotifications } from '../hooks/useLocalNotifications';
 
 // Default Settings
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -205,9 +206,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [catalogReady, setCatalogReady] = useState(false);
   const [localRules, setLocalRules] = useState<LearnedRule[]>([]);
   const [globalRules, setGlobalRules] = useState<LearnedRule[]>([]);
-  const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [dismissedNotificationIds, setDismissedNotificationIds] = useState<string[]>([]);
-  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const { notifications,setNotifications,dismissedNotificationIds,dismissNotification,addReminder }=useLocalNotifications({familyId,uid:user?.uid,authLoading,isOfflineMode});
   const [aiKnowledge, setAiKnowledge] = useState<AIKnowledgeItem[]>([]);
   
   const learnedRules = useMemo(() => {
@@ -455,7 +454,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
   useEffect(()=>{
     if(!familyId||!user?.uid)return;
-    setLocalRules([]);setAiKnowledge([]);setNotifications([]);
+    setLocalRules([]);setAiKnowledge([]);
     if(!policyReady)return;
     const subscribe=(kind:'rules'|'knowledge',callback:(rows:any[])=>void)=>householdPersonal
       ?subscribeToPersonalCollection(familyId,user.uid,kind,callback)
@@ -523,7 +522,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loadLocal('debts', setDebts, demoDebts);
         loadLocal('pantry', setPantryState, []);
         loadLocal('loyalty', setLoyaltyCards, demoCards);
-        loadLocal('reminders', setReminders, []);
         loadLocal('knowledge', setAiKnowledge, []);
         // RESTORED: Loading local rules for offline mode
         loadLocal('rules', setLocalRules, []);
@@ -539,7 +537,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             };
             setSettings(prev => ({...prev, ...mergedSettings}));
         }, DEFAULT_SETTINGS);
-        loadLocal('dismissed_notifs', setDismissedNotificationIds, []);
         
         const storedMembers = localStorage.getItem('local_members');
         if (storedMembers) {
@@ -610,11 +607,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     ];
     
-    // Always load dismissed notifications from local storage (device specific preference)
-    const storedDismissed = localStorage.getItem('local_dismissed_notifs');
-    if (storedDismissed) {
-        try { setDismissedNotificationIds(JSON.parse(storedDismissed)); } catch {}
-    }
 
     isInitialLoad.current = false;
     return () => {active=false;unsubs.forEach(u => u());};
@@ -622,8 +614,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // --- Local Storage Sync ---
   useEffect(() => {
-      // Sync dismissed notifications to local storage immediately
-      localStorage.setItem('local_dismissed_notifs', JSON.stringify(dismissedNotificationIds));
       // Always keep local rules backed up on device
       if(!familyId)try { localStorage.setItem('local_rules', JSON.stringify(localRules)); } catch {}
 
@@ -638,80 +628,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           localStorage.setItem('local_settings', JSON.stringify(settings));
           localStorage.setItem('local_members', JSON.stringify(members));
           localStorage.setItem('local_knowledge', JSON.stringify(aiKnowledge));
-          localStorage.setItem('local_reminders', JSON.stringify(reminders));
-      } else {
-          localStorage.setItem('local_reminders', JSON.stringify(reminders));
       }
   }, [
       authLoading, familyId, transactions, shoppingItems, events, pantry, 
-      goals, debts, loyaltyCards, settings, members, reminders, 
-      aiKnowledge, dismissedNotificationIds, localRules
+      goals, debts, loyaltyCards, settings, members,
+      aiKnowledge, localRules
   ]);
-
-  const dismissNotification = (id: string) => {
-      setNotifications(prev => prev.filter(n => n.id !== id));
-      setDismissedNotificationIds(prev => [...prev, id]);
-  };
-
-  // --- Reminder Logic ---
-  useEffect(() => {
-      const checkReminders = () => {
-          const now = Date.now();
-          let hasChanges = false;
-          
-          setReminders(prev => {
-              const due = prev.filter(r => r.targetTime <= now);
-              const upcoming = prev.filter(r => r.targetTime > now);
-              
-              if (due.length > 0) {
-                  hasChanges = true;
-                  const newNotifs: AppNotification[] = due.map(r => ({
-                      id: `reminder_${r.id}`,
-                      title: 'Напоминание ⏰',
-                      message: r.text,
-                      type: 'info',
-                      date: new Date().toISOString(),
-                      isRead: false
-                  }));
-                  
-                  // Filter out if they were somehow already dismissed/seen in this session
-                  const filteredNew = newNotifs.filter(n => !dismissedNotificationIds.includes(n.id));
-                  
-                  if (filteredNew.length > 0) {
-                      setNotifications(curr => {
-                          // Prevent duplicates in current list
-                          const unique = filteredNew.filter(n => !curr.some(c => c.id === n.id));
-                          return [...unique, ...curr];
-                      });
-                      
-                      if ("Notification" in window && Notification.permission === "granted") {
-                          due.forEach(r => new Notification("Напоминание", { body: r.text, icon: '/favicon.ico' }));
-                      }
-                      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-                  }
-              }
-              
-              return hasChanges ? upcoming : prev;
-          });
-      };
-
-      if ("Notification" in window && Notification.permission === "default") {
-          Notification.requestPermission();
-      }
-
-      const interval = setInterval(checkReminders, 5000); 
-      return () => clearInterval(interval);
-  }, [dismissedNotificationIds]);
-
-  const addReminder = (text: string, delayMs: number) => {
-      const newReminder: Reminder = {
-          id: Date.now().toString(),
-          text,
-          targetTime: Date.now() + delayMs,
-          createdAt: Date.now()
-      };
-      setReminders(prev => [...prev, newReminder]);
-  };
 
   const addAIKnowledge = async (text: string) => {
       const newItem: AIKnowledgeItem = {

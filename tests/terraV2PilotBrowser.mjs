@@ -477,6 +477,20 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
       await attach.click();await button(assistant,'Голосовой ввод / Запись').click();
       const voice=page.getByRole('dialog',{name:'Голосовой ввод',exact:true});await voice.waitFor({state:'visible'});
       await capture(page,'overview-assistant-voice-'+label);
+      assert.equal(await voice.locator('[class*="animate-wave-"]').count(),0,label+' voice must not show simulated audio levels');
+      const message=assistant.locator('.msg-in').first();
+      await message.waitFor({state:'visible'});
+      const voiceOverlay=voice.locator('..');
+      await page.emulateMedia({reducedMotion:'reduce'});
+      try{
+        for(const target of [message,voiceOverlay]){
+          const style=await target.evaluate(el=>({animation:getComputedStyle(el).animationName,opacity:getComputedStyle(el).opacity}));
+          assert.equal(style.animation,'none',label+' reduced-motion animation '+JSON.stringify(style));
+          assert.equal(style.opacity,'1',label+' reduced-motion content visible');
+        }
+        await capture(page,'overview-assistant-voice-reduced-'+label);
+        console.log('PASS TERRA assistant reduced motion '+label);
+      }finally{await page.emulateMedia({reducedMotion:'no-preference'});}
       await button(voice,'Завершить запись').click();await voice.waitFor({state:'hidden'});
       assert.equal(await assistantComposer.inputValue(),'QA голосовой черновик',label+' real transcript remains a draft');
     }finally{await page.evaluate(()=>{window.__terraQaRestoreSpeech?.();delete window.__terraQaRestoreSpeech;});}

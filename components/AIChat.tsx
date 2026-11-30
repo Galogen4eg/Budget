@@ -140,7 +140,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
   }, [messages,historyKey]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    bottomRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   }, [messages, loading]);
 
   const showToast = (msg: string) => {
@@ -555,10 +555,10 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
               </div>
               <div className="bg-[var(--terra-soft)] px-4 py-3 rounded-2xl rounded-tl-xs shadow-xs flex items-center gap-2">
                 <span className="text-xs text-[#4a4e4a] dark:text-stone-300 font-semibold">Terra думает</span>
-                <div className="flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#4a7c59] animate-bounce" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#4a7c59] animate-bounce [animation-delay:150ms]" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#4a7c59] animate-bounce [animation-delay:300ms]" />
+                <div className="flex items-center gap-1" aria-hidden="true">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#4a7c59] animate-bounce motion-reduce:animate-none" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#4a7c59] animate-bounce motion-reduce:animate-none [animation-delay:150ms]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#4a7c59] animate-bounce motion-reduce:animate-none [animation-delay:300ms]" />
                 </div>
               </div>
             </div>
@@ -584,16 +584,6 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
             <p className="text-xs text-[#4a4e4a] dark:text-stone-400 mb-6 text-center">
               Распознанный текст появится в поле сообщения.
             </p>
-
-            {/* Audio Waveform Live Bars */}
-            <div className="flex items-center justify-center gap-1.5 h-14 mb-8 w-full max-w-xs px-4">
-              <span className="w-1.5 bg-[#4a7c59] rounded-full animate-wave-1 h-3" />
-              <span className="w-1.5 bg-[#4a7c59] rounded-full animate-wave-2 h-7" />
-              <span className="w-1.5 bg-[#4a7c59] rounded-full animate-wave-3 h-12" />
-              <span className="w-1.5 bg-[#4a7c59] rounded-full animate-wave-4 h-5" />
-              <span className="w-1.5 bg-[#4a7c59] rounded-full animate-wave-2 h-9" />
-              <span className="w-1.5 bg-[#4a7c59] rounded-full animate-wave-1 h-4" />
-            </div>
 
             <div className="flex items-center gap-3 w-full">
               <button 

@@ -96,10 +96,7 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-[#EBEFF5] overflow-hidden flex flex-col items-center justify-center font-sans text-[#1C1C1E]">
-      {/* Dynamic Background */}
-      <div className="absolute top-[-20%] left-[-20%] w-[80%] h-[80%] bg-blue-400/20 rounded-full blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-[-20%] right-[-20%] w-[80%] h-[80%] bg-purple-400/20 rounded-full blur-[120px] pointer-events-none" />
+    <div className="terra-pin-screen fixed inset-0 z-[9999] overflow-hidden flex flex-col items-center justify-center font-sans">
       
       <motion.div 
         initial={reduced ? false : { opacity: 0 }}
@@ -112,14 +109,14 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
         <div className="terra-pin-header flex-1 flex flex-col items-center justify-center gap-6">
             <motion.div 
                 initial={false}
-                className="terra-pin-icon w-20 h-20 bg-white/40 backdrop-blur-xl rounded-[2rem] flex items-center justify-center shadow-xl border border-white/60 mb-2"
+                className="terra-pin-icon w-20 h-20 rounded-[2rem] flex items-center justify-center border mb-2"
             >
-                {mode === 'create' ? <ShieldCheck size={36} className="text-blue-600" /> : <Lock size={36} className="text-[#1C1C1E]" />}
+                {mode === 'create' ? <ShieldCheck size={36} className="terra-pin-create-icon" /> : <Lock size={36} />}
             </motion.div>
             
             <div className="text-center space-y-2">
-                <h2 className="text-2xl font-black tracking-tight text-[#1C1C1E]">{title}</h2>
-                <p className={`text-sm font-bold transition-colors ${error ? 'text-red-500' : 'text-gray-400'}`}>
+                <h2 className="text-2xl font-black tracking-tight">{title}</h2>
+                <p className={`terra-pin-status text-sm font-bold transition-colors${error ? ' is-error' : ''}`}>
                     {error ? 'Неверный код' : subTitle}
                 </p>
             </div>
@@ -134,12 +131,8 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
                     <motion.div 
                         key={i}
                         initial={false}
-                        animate={{
-                            backgroundColor: pin.length >= i ? '#1C1C1E' : 'transparent',
-                            borderColor: pin.length >= i ? '#1C1C1E' : '#D1D1D6'
-                        }}
-                        transition={terraTransition(reduced,.12)}
-                        className="w-4 h-4 rounded-full border-2"
+                        data-filled={pin.length >= i}
+                        className="terra-pin-dot w-4 h-4 rounded-full border-2"
                     />
                 ))}
             </motion.div>
@@ -152,7 +145,7 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
                     <button
                         key={num}
                         onClick={() => handleNum(num)}
-                        className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/50 backdrop-blur-md shadow-sm border border-white/60 flex items-center justify-center text-2xl sm:text-3xl font-medium text-[#1C1C1E] active:bg-white/80 active:scale-95 transition-[color,background-color,border-color,box-shadow,transform] duration-100 select-none"
+                        className="terra-pin-digit w-16 h-16 sm:w-20 sm:h-20 rounded-full border flex items-center justify-center text-2xl sm:text-3xl font-medium active:scale-95 transition-[color,background-color,border-color,transform] duration-100 select-none"
                     >
                         {num}
                     </button>
@@ -163,7 +156,7 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
                     {onCancel && (
                         <button 
                             onClick={onCancel} 
-                            className="w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center text-xs sm:text-sm font-bold text-[#1C1C1E] active:opacity-50 transition-opacity"
+                            className="terra-pin-action w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center text-xs sm:text-sm font-bold transition-colors"
                         >
                             Отмена
                         </button>
@@ -172,14 +165,14 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
                 
                 <button
                     onClick={() => handleNum(0)}
-                    className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/50 backdrop-blur-md shadow-sm border border-white/60 flex items-center justify-center text-2xl sm:text-3xl font-medium text-[#1C1C1E] active:bg-white/80 active:scale-95 transition-[color,background-color,border-color,box-shadow,transform] duration-100 select-none"
+                    className="terra-pin-digit w-16 h-16 sm:w-20 sm:h-20 rounded-full border flex items-center justify-center text-2xl sm:text-3xl font-medium active:scale-95 transition-[color,background-color,border-color,transform] duration-100 select-none"
                 >
                     0
                 </button>
                 
                 <button
                     onClick={handleDelete}
-                    className="w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center text-[#1C1C1E] active:opacity-50 transition-opacity active:scale-95"
+                    className="terra-pin-action w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center transition-colors active:scale-95"
                 >
                     <Delete size={24} className="sm:w-7 sm:h-7" strokeWidth={1.5} />
                 </button>
@@ -189,7 +182,7 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
                 <div className="terra-pin-recovery flex justify-center mt-8">
                     <button 
                         onClick={onForgot} 
-                        className="min-h-[44px] px-3 text-xs font-bold text-blue-500 uppercase tracking-widest hover:text-blue-600 transition-colors"
+                        className="min-h-[44px] px-3 text-xs font-bold uppercase tracking-widest transition-colors"
                     >
                         Забыли код?
                     </button>

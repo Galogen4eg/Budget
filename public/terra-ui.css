@@ -496,3 +496,24 @@ details.terra-settings-group>summary{min-height:44px;}
   .terra-pin-grid button { width: 56px; height: 56px; }
   .terra-pin-recovery { margin-top: 8px; }
 }
+
+
+/* PIN: opaque semantic surfaces keep text and control contrast stable in both themes. */
+.terra-pin-screen { background:var(--terra-canvas); color:var(--terra-ink); }
+.terra-pin-icon { background:var(--terra-surface); border-color:var(--terra-border); color:var(--terra-ink); }
+.terra-pin-create-icon { color:var(--terra-primary-text); }
+.terra-pin-status { color:var(--terra-muted); }
+.terra-pin-status.is-error { color:var(--terra-danger-text); }
+.terra-pin-dot { background:transparent; border-color:var(--terra-control-border); transition:background-color 120ms,border-color 120ms; }
+.terra-pin-dot[data-filled="true"] { background:var(--terra-ink); border-color:var(--terra-ink); }
+.terra-pin-digit { background:var(--terra-surface); border-color:var(--terra-control-border); color:var(--terra-ink); }
+.terra-pin-digit:active { background:var(--terra-soft); }
+.terra-pin-action { color:var(--terra-ink); }
+.terra-pin-action:active { background:var(--terra-soft); }
+.terra-pin-recovery button { color:var(--terra-primary-text); }
+.terra-pin-recovery button:hover { text-decoration:underline; }
+.terra-pin-screen button:focus-visible { outline:2px solid var(--terra-focus); outline-offset:2px; }
+@media(prefers-reduced-motion:reduce) {
+ .terra-pin-screen button,.terra-pin-dot,.terra-pin-status { transition:none!important; }
+ .terra-pin-screen button:active { transform:none!important; }
+}

@@ -46,3 +46,18 @@ test('monthly report and daily grid agree across month rollover for both members
  const selected=rows.filter(tx=>math.budgetTransactionMonth(tx.date)==='2026-11');
  assert.equal(math.mandatoryPaymentStates([{id:'bill',name:'Интернет',amount:250.05}],selected.map(tx=>({...tx,linkedExpenseId:tx.id==='new'?'bill':undefined})),[])[0].amountNeeded,0);
 });
+
+test('history groups, date filters and previous-day spending keep legacy date-only records on their day',async()=>{
+ const {groupBudgetTransactions,filterBudgetPeriod,budgetSpendForDay}=await import('../utils/budgetUi.ts');
+ const rows=[
+  {...expense(new Date(2026,9,31,23,30).toISOString(),99.99),id:'old'},
+  {...expense(new Date(2026,10,1,0,30).toISOString(),250.05),id:'new'},
+  {...expense('2026-11-01',0.15),id:'legacy'}
+ ];
+ const month=new Date(2026,10,1);
+ assert.deepEqual(groupBudgetTransactions(rows).map(g=>[g.date,g.dayExpense]),[['2026-11-01',250.20],['2026-10-31',99.99]]);
+ assert.deepEqual(filterBudgetPeriod(rows,'current_month',month).map(tx=>tx.id),['new','legacy']);
+ assert.deepEqual(filterBudgetPeriod(rows,'custom',month,'2026-11-01','2026-11-01').map(tx=>tx.id),['new','legacy']);
+ assert.equal(budgetSpendForDay(rows,month),250.20);
+ assert.equal(budgetSpendForDay(rows,month,-1),99.99);
+});

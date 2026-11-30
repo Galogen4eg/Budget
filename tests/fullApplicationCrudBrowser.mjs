@@ -671,6 +671,43 @@ await scenario('CHAT message and other-account heart reaction',async()=>{
  await heart.click();await currentDoc(saved.ref,x=>x.exists&&x.data().heartUsers?.includes(users[0].uid),'heart set');
  phase='heart undo';await heart.click();await currentDoc(saved.ref,x=>x.exists&&!x.data().heartUsers?.includes(users[0].uid),'heart removed');
 });
+await scenario('CHAT topic drafts stay separate on desktop and mobile',async()=>{
+ const seed=family.collection('chat').doc('qa-shopping-topic');
+ await seed.set({id:seed.id,topicId:'shopping',text:'QA тема покупок',userId:users[0].uid,userName:'QA A',timestamp:Date.now(),type:'text'});
+ try{
+  for(const page of [b,a]){
+   await nav(page,'chat','Чат');
+   const p=panel(page,'chat');
+   const mobile=page.viewportSize().width<768;
+   const field=p.getByRole('textbox',{name:'Сообщение семье',exact:true});
+   const selectTopic=async(name)=>{
+    if(mobile)await btn(p,'К спискам чатов').click();
+    await p.getByRole('button',{name}).filter({visible:true}).first().click();
+   };
+   const suffix=mobile?'телефон':'ПК';
+   await field.fill('QA общий черновик '+suffix);
+   await selectTopic(/^Покупки/);
+   assert.equal(await field.inputValue(),'','general draft must not appear in shopping topic');
+   await field.fill('QA покупки черновик '+suffix);
+   await selectTopic(/^Общий семейный чат/);
+   assert.equal(await field.inputValue(),'QA общий черновик '+suffix);
+   await btn(p,'Отправить сообщение').click();
+   const general=await findOne('chat','text','QA общий черновик '+suffix);
+   assert.equal(general.data().topicId,'general');
+   await field.waitFor({state:'visible'});
+   await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Сообщение семье"]')?.value==='');
+   await selectTopic(/^Покупки/);
+   assert.equal(await field.inputValue(),'QA покупки черновик '+suffix);
+   await btn(p,'Отправить сообщение').click();
+   const shopping=await findOne('chat','text','QA покупки черновик '+suffix);
+   assert.equal(shopping.data().topicId,'shopping');
+   await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Сообщение семье"]')?.value==='');
+   await selectTopic(/^Общий семейный чат/);
+   assert.equal(await field.inputValue(),'');
+   await Promise.all([general.ref.delete(),shopping.ref.delete()]);
+  }
+ }finally{await seed.delete();}
+});
 await scenario('SET-02 personal theme persistence and isolation',async()=>{
  phase='open desktop settings';await btn(b,'Настройки').click();
  const d=b.getByRole('dialog',{name:'Настройки',exact:true});

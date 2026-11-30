@@ -85,3 +85,9 @@ export function formatCalendarWeekRange(start:Date,end:Date,includeYear=false):s
  const left=sameMonth?String(start.getDate()):fmt(start,!sameYear);
  return left+' — '+fmt(end,includeYear||!sameYear);
 }
+
+/** Month heading shared by both layouts; never strip letters from month names. */
+export function formatCalendarMonthTitle(date:Date):string {
+ const month=date.toLocaleString('ru-RU',{month:'long'});
+ return month.charAt(0).toUpperCase()+month.slice(1)+' '+date.getFullYear();
+}

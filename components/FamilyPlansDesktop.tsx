@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { FamilyEvent, AppSettings, FamilyMember, ChecklistItem } from '../types';
 import { findEventConflicts } from '../utils/eventConflicts';
-import { parseLocalCalendarDate, calendarEndTime, filterEventsForCalendarMonth, matchesCalendarMember, calendarViewPeriod, formatCalendarWeekRange } from '../utils/calendarDates';
+import { parseLocalCalendarDate, calendarEndTime, filterEventsForCalendarMonth, matchesCalendarMember, calendarViewPeriod, formatCalendarWeekRange, formatCalendarMonthTitle } from '../utils/calendarDates';
 import { shiftCalendarMonth, selectedDayInMonth } from '../utils/calendarMonthNavigation';
 import { ConflictResolverModal } from './ConflictResolverModal';
 import { FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, SURFACE_CARD } from './filterUiTokens';
@@ -67,7 +67,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
 
   const hasPeriodConflicts=conflictPairs.length>0;
 
-  const monthName = currentDate.toLocaleString('ru-RU', { month: 'long', year: 'numeric' }).replace(/\s*г\.?/gi, '');
+  const monthName = formatCalendarMonthTitle(currentDate);
   const daysInCurrentMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate();
 
   const getLocalDateString = (date: Date) => {
@@ -747,8 +747,8 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                     <CheckCircle2 size={40} className="mx-auto text-stone-400 mb-2 opacity-60" />
                     <p className="text-sm font-bold text-stone-700 dark:text-stone-300">
                       {listTab === 'upcoming' 
-                        ? `В ${monthName} нет запланированных событий` 
-                        : `В ${monthName} нет прошедших событий`}
+                        ? 'Нет запланированных событий за выбранный месяц' 
+                        : 'Нет прошедших событий за выбранный месяц'}
                     </p>
                     {listTab === 'upcoming' && (
                       <button

@@ -236,6 +236,44 @@ async function checkSections(){
    if(!(await days.evaluateAll((nodes,min)=>nodes.every(e=>{const r=e.getBoundingClientRect();return r.width>=min&&r.height>=min&&e.hasAttribute('aria-pressed');}),TOUCH_TARGET_MEASURED_MIN_PX)))throw new Error('Salary grid geometry or selection semantics');
   }
   if(geometry.section==='data'){await expectVisible(content.getByLabel('Начало периода'));await expectVisible(content.getByLabel('Конец периода'));}
+  if(geometry.section==='integrations'&&includeInventoryDetails){
+   // UI-only deterministic API fixture. All other API calls remain blocked by the caller.
+   const box=content.getByTestId('telegram-inbound-settings'),availability=box.getByTestId('telegram-command-availability');
+   await expectVisible(box);
+   let state='unlinked',commandsEnabled=false,calls=0;
+   const code='a'.repeat(32);
+   const endpoint='**/api/telegram-inbound';
+   const fixture=async route=>{
+    const req=route.request();calls++;
+    if(!/^Bearer \S+$/.test(req.headers().authorization??''))return route.fulfill({status:401,contentType:'application/json',body:'{}'});
+    let body;
+    if(req.method()==='GET')body={state,commandsEnabled};
+    else if(req.method()==='POST'){state='pending';body={code,expiresAt:Date.now()+600000,botUsername:'Budget_test_bot'};}
+    else if(req.method()==='DELETE'){state='unlinked';body={ok:true};}
+    else return route.fulfill({status:405,body:'{}'});
+    await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
+   };
+   await page.route(endpoint,fixture);
+   try{
+    action='Telegram status and pairing UI';
+    await expectVisible(availability.getByText('Доступность команд не проверена.',{exact:true}));
+    await button(box,'Проверить привязку').click();
+    await expectVisible(box.getByText('Не привязан',{exact:true}));
+    await expectVisible(availability.getByText('Входящие команды временно отключены.',{exact:true}));
+    await button(box,'Получить код').click();
+    await expectVisible(box.getByText('/link '+code,{exact:true}));
+    await expectVisible(box.getByRole('link',{name:'@Budget_test_bot'}));
+    if(await box.getByRole('link',{name:'@Budget_test_bot'}).getAttribute('href')!=='https://t.me/Budget_test_bot')throw new Error('Wrong pairing bot');
+    if(!await box.evaluate((el,min)=>el.scrollWidth<=el.clientWidth+2&&[...el.querySelectorAll('button')].filter(e=>e.getClientRects().length).every(e=>{const r=e.getBoundingClientRect();return r.width>=min&&r.height>=min;}),TOUCH_TARGET_MEASURED_MIN_PX))throw new Error('Telegram pairing layout or target size');
+    if(captureScreens){await box.scrollIntoViewIfNeeded();await mkdir('artifacts/terra-v2-pilot/settings',{recursive:true});await page.screenshot({path:'artifacts/terra-v2-pilot/settings/'+label+'-telegram-pending.png',animations:'disabled'});}
+    state='linked';commandsEnabled=true;
+    await button(box,'Проверить привязку').click();await expectVisible(box.getByText('Привязка сохранена',{exact:true}));
+    await expectVisible(availability.getByText('Приём команд включён на сервере.',{exact:true}));
+    if(await box.getByText('/link '+code,{exact:true}).count())throw new Error('Confirmed pairing still exposes code');
+    await button(box,'Отозвать привязку').click();await expectVisible(box.getByText('Не привязан',{exact:true}));
+    if(calls!==4)throw new Error('Unexpected pairing requests: '+calls);
+   }finally{await page.unroute(endpoint,fixture);}
+  }
   if(includeInventoryDetails){await mkdir('artifacts/terra-v2-pilot/settings',{recursive:true});await page.screenshot({path:'artifacts/terra-v2-pilot/settings/'+label+'-'+geometry.section+'.png',animations:'disabled'});}
   if(label.startsWith('mobile')){
    action='check mobile subsection heading';await expectVisible(first(dialog.getByRole('heading',{name,exact:true})));

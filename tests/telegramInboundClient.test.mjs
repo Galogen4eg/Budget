@@ -5,8 +5,8 @@ const code='a'.repeat(32), expiresAt=Date.now()+600000;
 const ok=data=>new Response(JSON.stringify(data),{status:200});
 const request=(method,reply,options={})=>requestTelegramPairing({method,familyId:'f1',getToken:async()=> 'id-token',isCurrent:()=>true,fetcher:async()=>reply,...options});
 test('authenticated status, issuance and revocation send only necessary fields',async()=>{
- const calls=[];const fetcher=async(url,init)=>{calls.push([url,init]);return ok(init.method==='GET'?{state:'unlinked'}:init.method==='POST'?{code,expiresAt,botUsername:'Budget_test_bot'}:{ok:true});};
- assert.deepEqual(await request('GET',null,{fetcher}),{state:'unlinked'});
+ const calls=[];const fetcher=async(url,init)=>{calls.push([url,init]);return ok(init.method==='GET'?{state:'unlinked',commandsEnabled:false}:init.method==='POST'?{code,expiresAt,botUsername:'Budget_test_bot'}:{ok:true});};
+ assert.deepEqual(await request('GET',null,{fetcher}),{state:'unlinked',commandsEnabled:false});
  assert.deepEqual(await request('POST',null,{fetcher}),{code,expiresAt,botUsername:'Budget_test_bot'});
  assert.deepEqual(await request('DELETE',null,{fetcher}),{ok:true});
  for(const [url,init] of calls){assert.equal(url,'/api/telegram-inbound');assert.equal(init.headers.Authorization,'Bearer id-token');assert.equal(init.cache,'no-store');}
@@ -26,3 +26,5 @@ test('HTTP failures do not expose server text or imply successful pairing',async
  await assert.rejects(request('POST',new Response('private secret',{status:403})),/Не удалось/);
  await assert.rejects(request('GET',new Response('private secret',{status:401})),/Войдите/);
 });
+
+test('status distinguishes enabled, disabled and unknown command availability',async()=>{for(const commandsEnabled of [true,false])assert.deepEqual(await request('GET',ok({state:'linked',commandsEnabled})),{state:'linked',commandsEnabled});for(const data of [{state:'linked'},{state:'linked',commandsEnabled:'true'}])await assert.rejects(request('GET',ok(data)),/ответ сервера/);});

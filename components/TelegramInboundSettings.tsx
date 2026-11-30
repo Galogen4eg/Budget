@@ -5,6 +5,7 @@ import {TOOLBAR_ACTION,TOOLBAR_ACTION_IDLE,TOOLBAR_ACTION_PRIMARY} from './filte
 
 export default function TelegramInboundSettings({uid,familyId}:{uid:string;familyId:string}){
  const [state,setState]=useState<PairingState|null>(null);
+ const [commandsEnabled,setCommandsEnabled]=useState<boolean|null>(null);
  const [pairing,setPairing]=useState<PairingCode|null>(null);
  const [busy,setBusy]=useState(false),[error,setError]=useState('');
  const [copied,setCopied]=useState(false);
@@ -15,11 +16,12 @@ export default function TelegramInboundSettings({uid,familyId}:{uid:string;famil
  const run=async(method:'GET'|'POST'|'DELETE')=>{
   const user=auth.currentUser;if(!user||user.uid!==uid||active.current)return;
   const controller=new AbortController();active.current=controller;setBusy(true);setError('');setCopied(false);
+  setCommandsEnabled(null);
   if(method!=='GET')setPairing(null);
   try{
    const result=await requestTelegramPairing({method,familyId,getToken:()=>user.getIdToken(),isCurrent,signal:controller.signal});
    if(!isCurrent()||controller.signal.aborted)return;
-   if('state'in result){setState(result.state);if(result.state!=='pending')setPairing(null);}
+   if('state'in result){setState(result.state);setCommandsEnabled(result.commandsEnabled);if(result.state!=='pending')setPairing(null);}
    else if('code'in result){setPairing(result);setState('pending');}
    else{setState('unlinked');setPairing(null);}
   }catch(err){if(!isCurrent()||controller.signal.aborted)return;setState(null);setPairing(null);setError(err instanceof Error?err.message:'Не удалось проверить привязку.');}
@@ -30,6 +32,9 @@ export default function TelegramInboundSettings({uid,familyId}:{uid:string;famil
  const primary=TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY;
  return <div className="space-y-3" data-testid="telegram-inbound-settings" aria-busy={busy}>
   <p role="status" className="text-sm text-[var(--terra-ink)]">{busy?'Запрос к серверу…':state==='linked'?'Привязка сохранена':state==='pending'?'Ожидает подтверждения':state==='unlinked'?'Не привязан':'Статус не проверен'}</p>
+  <p data-testid="telegram-command-availability" className="text-sm text-[var(--terra-muted)]">{commandsEnabled===null?'Доступность команд не проверена.':commandsEnabled?'Приём команд включён на сервере.':'Входящие команды временно отключены.'}</p>
+  {commandsEnabled===true&&state==='linked'&&<p className="text-sm break-words text-[var(--terra-muted)]">Команды в личном чате с привязанным ботом: /add, /income, /shopping. Сохранение подтверждает бот.</p>}
+  {state==='pending'&&!pairing&&<p className="text-sm text-[var(--terra-muted)]">Если код не сохранился или истёк, получите новый. Старый код использовать нельзя после перевыпуска.</p>}
   {pairing&&<div className="space-y-2 min-w-0 rounded-xl bg-[var(--terra-soft)] p-3">
    <p className="text-sm text-[var(--terra-ink)]">Отправьте команду в личном чате с ботом <a href={'https://t.me/'+pairing.botUsername} target="_blank" rel="noopener noreferrer" className="underline text-[var(--terra-primary-text)] break-all">@{pairing.botUsername}</a>. Не отправляйте её в семейный чат.</p>
    <p className="select-all break-all font-mono text-sm text-[var(--terra-ink)]">/link {pairing.code}</p>

@@ -1220,7 +1220,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
               <div className="pt-4 border-t border-[var(--terra-border)] space-y-1">
                 <h4 className="text-sm font-semibold text-[var(--terra-ink)]">Входящие команды Telegram</h4>
-                <p role="status" className="text-sm text-[var(--terra-muted)]">Входящие команды временно отключены для защиты семейных данных. Исходящие уведомления и фоновые напоминания не отключаются.</p>
+                <p role="status" className="text-sm text-[var(--terra-muted)]">Привязка входящих команд выполняется отдельно. Исходящие уведомления и фоновые напоминания не отключаются.</p>
                 {!isOfflineMode&&currentUser?.uid&&currentFamilyId?<TelegramInboundSettings key={JSON.stringify([currentUser.uid,currentFamilyId])} uid={currentUser.uid} familyId={currentFamilyId}/>:<p className="text-sm text-[var(--terra-muted)]">Войдите в семейное пространство для привязки Telegram.</p>}
               </div>
             </section>

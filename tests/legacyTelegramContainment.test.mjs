@@ -25,6 +25,8 @@ test('application does not mount legacy incoming Telegram paths and explains the
  const app=read('App.tsx'),settings=read('components/SettingsModal.tsx');
  assert.doesNotMatch(app,/useTelegramSync|telegramBotListener/);
  assert.doesNotMatch(settings,/startTelegramBotListener|handleToggleBot|Запустить слушатель/);
- assert.match(settings,/Входящие команды временно отключены/);
+ const inbound=read('components/TelegramInboundSettings.tsx');
+ assert.match(inbound,/Входящие команды временно отключены/);
+ assert.match(inbound,/Доступность команд не проверена/);
  assert.match(settings,/Исходящие уведомления и фоновые напоминания не отключаются/);
 });

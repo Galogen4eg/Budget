@@ -96,7 +96,7 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
         exit={{opacity:0}}
         transition={terraTransition(reduced)}
         data-testid="terra-goal-dialog" data-terra-settle-panel
-        className="terra-compact-editor relative bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-lg h-full md:h-auto max-h-full md:max-h-[90dvh] md:rounded-2xl md:border border-[var(--terra-border)] shadow-lg overflow-hidden flex flex-col min-h-0 pt-[env(safe-area-inset-top,0px)]"
+        className="relative bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-lg h-full md:h-auto max-h-full md:max-h-[90dvh] md:rounded-2xl md:border border-[var(--terra-border)] shadow-lg overflow-hidden flex flex-col min-h-0 pt-[env(safe-area-inset-top,0px)]"
       >
         <header className="shrink-0 px-4 py-2 flex justify-between items-center gap-2 border-b border-[var(--terra-border)]">
           <h2 className="text-lg font-semibold">{goal?'Редактировать цель':'Новая цель'}</h2>

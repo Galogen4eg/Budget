@@ -1185,13 +1185,33 @@ await scenario('SET-goals create, edit without overwriting concurrent balance, d
  assert.equal(await add.evaluate(el=>document.activeElement===el),true,'goal opener focus not restored');await add.click();
  for(const control of await create.locator('button,input').all())assert.ok(meetsTouchTarget(await control.boundingBox()),'goal control below 44px');
  await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+ const assertGoalFooter=async(dialog,label,expected)=>{
+  await dialog.waitFor({state:'visible'});
+  await b.waitForFunction(()=>{
+   const el=document.querySelector('[data-testid="terra-goal-dialog"]');
+   if(!el)return false;
+   const style=getComputedStyle(el);
+   return Number(style.opacity)===1&&(style.transform==='none'||new DOMMatrix(style.transform).isIdentity);
+  });
+  const geometry=await dialog.evaluate(el=>{
+   const d=el.getBoundingClientRect(),footer=el.querySelector('footer'),f=footer.getBoundingClientRect(),body=el.querySelector('form > div');
+   const inside=r=>r.left>=Math.max(0,d.left)-1&&r.top>=Math.max(0,d.top)-1&&r.right<=Math.min(innerWidth,d.right)+1&&r.bottom<=Math.min(innerHeight,d.bottom)+1;
+   return {horizontalOverflow:el.scrollWidth-el.clientWidth,dialogOverflow:el.scrollHeight-el.clientHeight,bodyOverflow:body.scrollHeight-body.clientHeight,footerVisible:inside(f),buttons:[...footer.querySelectorAll('button')].map(button=>{
+    const r=button.getBoundingClientRect();
+    return {text:button.textContent,visible:inside(r),width:r.width,height:r.height,hit:button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
+   })};
+  });
+  assert.ok(geometry.horizontalOverflow<=2&&geometry.dialogOverflow<=2&&geometry.bodyOverflow>0&&geometry.footerVisible&&geometry.buttons.length===expected&&geometry.buttons.every(button=>button.visible&&button.hit&&button.width>=44&&button.height>=44),'Goal footer clipped before scrolling '+label+' '+JSON.stringify(geometry));
+ };
  for(const [width,height] of [[320,568],[568,320]]){
   await b.setViewportSize({width,height});
-  const geometry=await create.evaluate(el=>({width:el.clientWidth,scrollWidth:el.scrollWidth}));
-  assert.ok(geometry.scrollWidth<=geometry.width+2,'Goal editor overflow '+JSON.stringify(geometry));
-  await btn(create,'Создать цель').scrollIntoViewIfNeeded();
+  await assertGoalFooter(create,width+'x'+height,2);
   await b.screenshot({path:'artifacts/terra-v2-pilot/goal-editor-'+width+'.png',animations:'disabled'});
  }
+ await btn(create,'Создать цель').click();
+ await create.getByRole('alert').getByText('Заполните название и целевую сумму').waitFor();
+ await assertGoalFooter(create,'568x320 invalid',2);
+ await b.screenshot({path:'artifacts/terra-v2-pilot/goal-editor-568-invalid.png',animations:'disabled'});
  await b.setViewportSize({width:1440,height:900});
  await create.getByRole('textbox',{name:'Название цели'}).fill('QA цель');
  await create.getByLabel('Целевая сумма').fill('1000.25');
@@ -1201,6 +1221,10 @@ await scenario('SET-goals create, edit without overwriting concurrent balance, d
  assert.equal(saved.data().memberId,'b');assert.equal(saved.data().currentAmount,100.5);
  phase='edit goal with concurrent balance update';const edit=btn(section,'Редактировать цель: QA цель');await edit.click();
  const dialog=b.getByRole('dialog',{name:'Редактировать цель',exact:true});
+ await b.setViewportSize({width:568,height:320});
+ await assertGoalFooter(dialog,'568x320 edit',3);
+ await b.screenshot({path:'artifacts/terra-v2-pilot/goal-editor-568-edit.png',animations:'disabled'});
+ await b.setViewportSize({width:1440,height:900});
  await dialog.getByRole('textbox',{name:'Название цели'}).fill('QA цель новая');
  await saved.ref.update({currentAmount:125.75});
  await btn(dialog,'Обновить цель').click();await dialog.waitFor({state:'hidden'});

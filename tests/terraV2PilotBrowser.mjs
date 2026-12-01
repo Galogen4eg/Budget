@@ -355,7 +355,7 @@ async function checkBarHighlight(page,plot,label,{weekly=false}={}){
   return box;
 }
 
-export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
+export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shortEventTemplateTitle}){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')throw new Error('Pilot requires isolated emulator');
  await mkdir(out,{recursive:true});
  const ledger=async()=>JSON.stringify((await transactionsRef.get()).docs.map(doc=>[doc.id,doc.data()]));
@@ -587,6 +587,40 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     await targetSize(overviewEventDialog.locator('#event-title-input'),label+' event title');
     await overviewEventDialog.locator('#event-title-input').fill('QA черновик события');
     await capture(page,'overview-event-draft-'+label);
+    if(mobile&&shortEventTemplateTitle){
+     const titleInput=overviewEventDialog.locator('#event-title-input');
+     const scroll=overviewEventDialog.getByTestId('terra-event-scroll');
+     const templates=button(overviewEventDialog,/^Шаблоны \(\d+\)$/,false);
+     await templates.waitFor({state:'visible'});
+     await templates.click();
+     const list=overviewEventDialog.getByTestId('terra-event-templates');
+     await list.waitFor({state:'visible'});
+     assert.equal(await list.evaluate(el=>Boolean(el.closest('[data-testid="terra-event-scroll"]'))),true,label+' template list is outside scroll body');
+     try{
+      for(const shortHeight of [320,190]){
+       await page.setViewportSize({width:568,height:shortHeight});
+       await noOverflow(overviewEventDialog,label+' short editor '+shortHeight);
+       assert.equal(await titleInput.inputValue(),'QA черновик события');
+       const scrollBox=await scroll.boundingBox();
+       assert.ok(scrollBox&&scrollBox.height>0,label+' event scroll body collapsed '+shortHeight);
+       for(const action of ['Создать','Отмена']){
+        const control=button(overviewEventDialog,action);
+        await targetSize(control,label+' short event '+action);
+        const box=await control.boundingBox();
+        assert.ok(box&&box.y>=0&&box.y+box.height<=shortHeight+1,label+' event footer clipped '+action+' '+shortHeight+' '+JSON.stringify(box));
+        assert.ok(await control.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),label+' event footer covered '+action);
+       }
+       await capture(page,'overview-event-templates-short-'+theme+'-'+shortHeight);
+      }
+      const template=button(list,new RegExp('^'+shortEventTemplateTitle),false);
+      await template.click();
+      await list.waitFor({state:'hidden'});
+      assert.equal(await titleInput.inputValue(),shortEventTemplateTitle,label+' template application');
+     }finally{
+      await page.setViewportSize({width,height});
+     }
+     console.log('PASS TERRA EVENT SHORT '+label+' draft, templates, footer and viewport restoration');
+    }
     await page.keyboard.press('Escape');await overviewEventDialog.waitFor({state:'hidden'});
     assert.equal(await overviewEventTrigger.evaluate(el=>document.activeElement===el),true,label+' event focus return');
     const reserveTrigger=button(overview,/Открыть подробности .* резерва/,false);

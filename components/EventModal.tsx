@@ -106,6 +106,7 @@ export const EventModal: React.FC<EventModalProps> = ({
   const [sent, setSent] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [showTemplatesDropdown, setShowTemplatesDropdown] = useState(false);
+  const eventScrollRef=useRef<HTMLDivElement>(null);
   const [conflictToConfirm, setConflictToConfirm] = useState<{ eventData: FamilyEvent; conflictingEvent: FamilyEvent } | null>(null);
   useBodyScrollLock();
   const viewport=useMobileViewport();
@@ -277,6 +278,7 @@ export const EventModal: React.FC<EventModalProps> = ({
     if (t.checklist) setChecklist(t.checklist);
     if (t.memberIds) setMIds(t.memberIds);
     setShowTemplatesDropdown(false);
+    if(eventScrollRef.current)eventScrollRef.current.scrollTop=0;
     toast.success(`Шаблон «${t.title}» применён`);
   };
 
@@ -398,10 +400,12 @@ export const EventModal: React.FC<EventModalProps> = ({
                   if (!templates || templates.length === 0) {
                     toast.info('Шаблонов пока нет. Отметьте «Шаблон» при сохранении события, чтобы сохранить его в заготовки.');
                   } else {
+                    if(!showTemplatesDropdown&&eventScrollRef.current)eventScrollRef.current.scrollTop=0;
                     setShowTemplatesDropdown(!showTemplatesDropdown);
                   }
                 }}
                 aria-expanded={showTemplatesDropdown}
+                aria-controls={showTemplatesDropdown?"terra-event-templates":undefined}
                 className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4A7C59] transition-colors cursor-pointer ${
                   showTemplatesDropdown
                     ? 'bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] shadow-2xs'
@@ -438,8 +442,12 @@ export const EventModal: React.FC<EventModalProps> = ({
             </div>
           </div>
 
+        </header>
+
+        {/* Scrollable Form Body: 2 Columns on Desktop, 1 Column on Mobile */}
+        <div ref={eventScrollRef} data-testid="terra-event-scroll" className="flex-1 min-h-0 overflow-y-auto px-3 md:px-4 py-3 space-y-3 custom-scrollbar overscroll-y-contain touch-pan-y">
           {showTemplatesDropdown && templates && templates.length > 0 && (
-            <div className="mt-2 p-1.5 bg-[var(--terra-soft)] rounded-xl border border-[#EAE5DB] dark:border-white/10 space-y-1 max-h-32 overflow-y-auto no-scrollbar animate-in fade-in">
+            <div id="terra-event-templates" data-testid="terra-event-templates" className="p-1.5 bg-[var(--terra-soft)] rounded-xl border border-[#EAE5DB] dark:border-white/10 space-y-1 max-h-32 overflow-y-auto no-scrollbar animate-in fade-in">
               <div className="text-[10px] font-extrabold uppercase text-stone-400 px-2 py-0.5">Выберите шаблон:</div>
               {templates.map(t => (
                 <button
@@ -454,10 +462,7 @@ export const EventModal: React.FC<EventModalProps> = ({
               ))}
             </div>
           )}
-        </header>
 
-        {/* Scrollable Form Body: 2 Columns on Desktop, 1 Column on Mobile */}
-        <div data-testid="terra-event-scroll" className="flex-1 min-h-0 overflow-y-auto px-3 md:px-4 py-3 space-y-3 custom-scrollbar overscroll-y-contain touch-pan-y">
           
           <section className="space-y-2 rounded-xl border border-[#EAE5DB] dark:border-white/10 p-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

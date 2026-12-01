@@ -1,4 +1,4 @@
-name: Browser Lab engine DEV-01
+name: Browser Lab engine DEV-02
 on:
   pull_request:
     types: [opened, synchronize]
@@ -8,18 +8,24 @@ on:
       - .github/workflows/browser-lab-engine-dev01.yml
 permissions:
   contents: read
+  issues: write
 jobs:
   synthetic-engine:
     if: github.repository == 'Galogen4eg/Budget' && github.head_ref == 'dev/browser-lab-engine-01' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - run: python -m pip install --disable-pip-version-check playwright==1.65.2
       - name: Syntax check
-        run: python -m py_compile browser-lab/engine.py browser-lab/test_engine.py
+        run: python -m py_compile browser-lab/engine.py browser-lab/test_engine.py browser-lab/mailbox.py browser-lab/test_mailbox.py
       - name: Real Chrome synthetic tests
         working-directory: browser-lab
-        run: python -m unittest -v test_engine
+        run: python -m unittest -v test_engine test_mailbox
+      - name: Live synthetic command channel
+        working-directory: browser-lab
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python mailbox.py

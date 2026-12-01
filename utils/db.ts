@@ -4,6 +4,7 @@ import {
   onSnapshot, query, orderBy, where, limit, getDocs, getDocsFromServer, writeBatch, runTransaction, arrayUnion, arrayRemove 
 } from 'firebase/firestore';
 import { db, auth } from '../firebase';
+import { assertAlfaSavedOwner, verifyAlfaSavedRows } from './alfaSavedOwner';
 import { nextShoppingAmount } from './shoppingAmount';
 import { mergeOrRestoreShoppingItems, sameShoppingProduct } from './shoppingManager';
 import { planDebtExpenseLink } from './debtEdit';
@@ -726,7 +727,10 @@ export const addAlfaItemsIdempotent = async (familyId: string, items: Transactio
     const ref = doc(db, 'families', familyId, 'transactions', item.id);
     const wasCreated = await runTransaction(db, async tx => {
       const existing = await tx.get(ref);
-      if (existing.exists()) return false;
+      if (existing.exists()) {
+        assertAlfaSavedOwner(existing.data(),item.memberId);
+        return false;
+      }
       tx.set(ref, cleanForFirestore(item));
       return true;
     });
@@ -750,7 +754,10 @@ export const addImportedSavingsItemIdempotent = async (
   const goalRef=doc(db,'families',familyId,'goals',goal.id);
   return runTransaction(db,async transaction=>{
     const [existing,savedGoal]=await Promise.all([transaction.get(txRef),transaction.get(goalRef)]);
-    if(existing.exists())return false;
+    if(existing.exists()){
+      assertAlfaSavedOwner(existing.data(),item.memberId);
+      return false;
+    }
     const completeItem={...item,linkedGoalId:goal.id};
     const contribution=savingsContributionKopecks(completeItem);
     if(!contribution)throw new Error('Операция не является переводом в накопления');
@@ -766,19 +773,14 @@ export const addImportedSavingsItemIdempotent = async (
 };
 
 /** Verify an all-duplicate statement against the server before acknowledging cleanup. */
-export const areAlfaItemsSavedOnServer = async (familyId: string, ids: string[]): Promise<boolean> => {
-  if (!familyId || ids.length === 0) return false;
-  for (const id of ids) {
-    if (!/^alfa_[a-f0-9]{40}$/.test(id)) return false;
-  }
-  for (let i = 0; i < ids.length; i += 12) {
-    const chunk = ids.slice(i, i + 12);
-    const snapshots = await Promise.all(chunk.map(id =>
-      getDocFromServer(doc(db, 'families', familyId, 'transactions', id))
+export const areAlfaItemsSavedOnServer = async (familyId: string, ids: string[], memberId: string): Promise<boolean> => {
+  if (!familyId) return false;
+  return verifyAlfaSavedRows(ids,memberId,async chunk=>{
+    const snapshots=await Promise.all(chunk.map(id=>
+      getDocFromServer(doc(db,'families',familyId,'transactions',id))
     ));
-    if (snapshots.some(snapshot => !snapshot.exists())) return false;
-  }
-  return true;
+    return snapshots.map(snapshot=>snapshot.exists()?snapshot.data():undefined);
+  });
 };
 
 export const updateItem = async (familyId: string, collectionName: string, id: string, updates: any) => {

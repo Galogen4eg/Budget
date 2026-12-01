@@ -63,3 +63,17 @@ test('mixed statement checks every savings row without mutating money or categor
  assert.deepEqual(rows,before);
  assert.throws(()=>assertImportSavingsReady([rows[0],savingsRow],importGoals,'a'));
 });
+
+const inheritedCatalog=[{id:'salary'},{id:'income',transactionType:'income'},{id:'custom_payout',parentId:'income'},{id:'food'},{id:'shop',parentId:'food'},{id:'transfer'},{id:'transfer_self',parentId:'transfer'},{id:'other'}];
+const scopeRow=(category,type)=>({id:category+type,category,type,amount:12.34,date:'2026-11-30',memberId:'a'});
+for(const [id,direction] of [['salary','income'],['custom_payout','income'],['food','expense'],['shop','expense']])test('category scope: '+id,()=>{
+ const wrong=direction==='income'?'expense':'income';
+ assert.equal(isEligibleForImport(scopeRow(id,direction),inheritedCatalog),true);
+ assert.equal(isEligibleForImport(scopeRow(id,wrong),inheritedCatalog),false);
+ assert.throws(()=>assertImportBatchReady([scopeRow(id,wrong)],inheritedCatalog,'a'),/категория/);
+});
+test('transfer child supports both directions; unknown stays in review',()=>{
+ const rows=[scopeRow('transfer_self','income'),scopeRow('transfer_self','expense'),scopeRow('other','expense'),scopeRow('missing','expense')];
+ assert.deepEqual(splitImportReview(rows,inheritedCatalog).ready,rows.slice(0,2));
+ assert.deepEqual(splitImportReview(rows,inheritedCatalog).needsReview,rows.slice(2));
+});

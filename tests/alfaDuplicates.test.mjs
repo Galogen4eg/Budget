@@ -49,3 +49,32 @@ test('indexed matching preserves the original predicate at time boundaries and f
  }
  assert.equal(lookup({...operation,id:'alfa_new',date:'invalid'}),false);
 });
+
+test('approximate duplicate detection respects known distinct family owners',()=>{
+ const incoming={...operation,memberId:'member-a'};
+ const saved={...incoming,id:'legacy',memberId:'member-b'};
+ assert.equal(isAlfaOperationDuplicate([saved],incoming),false);
+ assert.equal(createAlfaDuplicateLookup([saved])(incoming),false);
+ assert.equal(createAlfaDuplicateLookup([{...saved,memberId:'member-a'}])(incoming),true);
+});
+test('one kopeck difference is never treated as equal money',()=>{
+ const incoming={...operation,amount:10.01};
+ const saved={...incoming,id:'legacy',amount:10};
+ assert.equal(isAlfaOperationDuplicate([saved],incoming),false);
+ assert.equal(createAlfaDuplicateLookup([saved])(incoming),false);
+ assert.equal(createAlfaDuplicateLookup([{...saved,amount:10.01}])(incoming),true);
+});
+test('missing or blank raw notes do not prove merchant equality',()=>{
+ for(const rawNote of [undefined,'','   ']){
+  const incoming={...operation,rawNote,note:'Магазин А'};
+  const saved={...incoming,id:'legacy',note:'Магазин Б'};
+  assert.equal(isAlfaOperationDuplicate([saved],incoming),false);
+  assert.equal(createAlfaDuplicateLookup([saved])(incoming),false);
+  assert.equal(createAlfaDuplicateLookup([{...saved,note:incoming.note}])(incoming),true);
+ }
+});
+test('unknown legacy owner retains conservative matching; exact bank identity is unchanged',()=>{
+ const incoming={...operation,memberId:'a'};
+ assert.equal(createAlfaDuplicateLookup([{...operation,id:'legacy'}])(incoming),true);
+ assert.equal(createAlfaDuplicateLookup([{...incoming,memberId:'b'}])(incoming),true);
+});

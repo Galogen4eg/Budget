@@ -34,3 +34,18 @@ test('recorded payment from a previous month does not mark the new month paid',(
  const status=computeDebtMonthPaymentStatus({...debt,paidThisMonth:true,manualPaymentAdjustment:{month:key,amount:0.8,balanceAfter:99.2}},undefined,[],{},now);
  assert.equal(status.status,'unpaid');
 });
+
+test('explicit link to another debt cannot be overridden by matching text',()=>{
+ const status=computeDebtMonthPaymentStatus(debt,undefined,[{...tx(0.8,1),linkedDebtId:'other',category:'debts'}],{},month);
+ assert.equal(status.status,'unpaid');
+});
+test('explicit link to another bill cannot be overridden by matching keywords',()=>{
+ const bill={id:'bill',linkedDebtId:'d',name:'Кредит',amount:0.8,keywords:['кредит']};
+ const status=computeDebtMonthPaymentStatus(debt,bill,[{...tx(0.8,1),linkedDebtId:undefined,linkedExpenseId:'other',category:'debts'}],{},month);
+ assert.equal(status.status,'unpaid');
+});
+test('conflicting explicit debt and expense links never credit the second debt',()=>{
+ const bill={id:'bill',linkedDebtId:'d',name:'Кредит',amount:0.8};
+ const status=computeDebtMonthPaymentStatus(debt,bill,[{...tx(0.8,1),linkedDebtId:'other',linkedExpenseId:'bill'}],{},month);
+ assert.equal(status.status,'unpaid');
+});

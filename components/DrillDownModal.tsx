@@ -24,6 +24,7 @@ import useModalBackHandler from '../hooks/useModalBackHandler';
 import DrillDownTransactionList from './drilldown/DrillDownTransactionList';
 import DrillDownFilters from './drilldown/DrillDownFilters';
 import DrillDownAnalyticsChart from './drilldown/DrillDownAnalyticsChart';
+import DrillDownAnalyticsSummary from './drilldown/DrillDownAnalyticsSummary';
 
 interface DrillDownModalProps {
   categoryId?: string;
@@ -769,61 +770,11 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
             /* ========================================================= */
             <div className="p-3 sm:p-6 space-y-4 h-full min-w-0 overflow-y-auto overscroll-y-contain">
               
-              {/* 1. Top KPI Cards Row (3 Cards) */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                
-                {/* Card 1: Total Spent */}
-                <div className={DASHBOARD_CARD+" flex flex-col justify-between"}>
-                  <div className="flex items-center justify-between gap-2 text-sm font-medium text-[var(--terra-muted)]">
-                    <span>Расходы</span>
-                    <span className="w-7 h-7 rounded-lg bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center">
-                      <ArrowUpRight className="w-4 h-4" />
-                    </span>
-                  </div>
-                  <div className="mt-2.5">
-                    <div data-testid="drilldown-expense-total" className="text-2xl font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">
-                      {settings.privacyMode ? '••••••' : `${formatAmount(totalExpense)} ₽`}
-                    </div>
-                    {!settings.privacyMode&&comparisonLabel&&<p data-testid="drilldown-period-comparison" className="mt-1 text-xs text-[var(--terra-muted)]">{comparisonLabel}</p>}
-                  </div>
-                </div>
-
-                {/* Card 2: Average Daily */}
-                <div className={DASHBOARD_CARD+" flex flex-col justify-between"}>
-                  <div className="flex items-center justify-between gap-2 text-sm font-medium text-[var(--terra-muted)]">
-                    <span>Среднее в день</span>
-                    <span className="w-7 h-7 rounded-lg bg-[#EAE6DE] dark:bg-stone-800 text-[#2E3230] dark:text-stone-300 flex items-center justify-center">
-                      <CalendarIcon className="w-4 h-4" />
-                    </span>
-                  </div>
-                  <div className="mt-2.5">
-                    <div className="text-2xl font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">
-                      {settings.privacyMode ? '••••••' : aggregatedChartData.days>0?`${formatAmount(aggregatedChartData.avgDaily)} ₽`:'—'}
-                    </div>
-                    <div className="mt-1 text-xs text-[var(--terra-muted)]">{aggregatedChartData.days>0?`За ${aggregatedChartData.days} календ. дн. по сегодня`:'Нет прошедших дней'}</div>
-                  </div>
-                </div>
-
-                {/* Card 3: Inflow / Income */}
-                <div className={DASHBOARD_CARD+" flex flex-col justify-between"}>
-                  <div className="flex items-center justify-between gap-2 text-sm font-medium text-[var(--terra-muted)]">
-                    <span>Доходы</span>
-                    <span className="w-7 h-7 rounded-lg bg-[#EAF2EC] dark:bg-green-950/40 text-[#4A7C59] dark:text-green-400 flex items-center justify-center">
-                      <ArrowDownRight className="w-4 h-4" />
-                    </span>
-                  </div>
-                  <div className="mt-2.5">
-                    <div className="text-2xl font-headline font-extrabold text-[#4A7C59] dark:text-green-400 tracking-tight">
-                      +{settings.privacyMode ? '••••••' : `${formatAmount(totalIncome)} ₽`}
-                    </div>
-                    <div className="mt-1 flex items-center gap-1.5 text-xs text-[#68726B] dark:text-stone-400">
-                      <Scale className="w-4 h-4 text-[#4A7C59]" />
-                      <span>Чистый баланс: <strong className="text-[var(--terra-ink)] font-semibold">{formatAmount(netBalance)} ₽</strong></span>
-                    </div>
-                  </div>
-                </div>
-
-              </div>
+              <DrillDownAnalyticsSummary
+                privacyMode={settings.privacyMode===true} totalExpense={totalExpense} totalIncome={totalIncome}
+                netBalance={netBalance} avgDaily={aggregatedChartData.avgDaily} averageDays={aggregatedChartData.days}
+                comparisonLabel={comparisonLabel} categoryLimit={categoryLimit??null} payeeFilter={payeeFilter}
+              />
 
               {/* 2. Interactive SVG Chart Section (CLIPPED TO PREVENT LINES LEAKING OUTSIDE) */}
               {settings.privacyMode?<p role="status" className="rounded-xl bg-[var(--terra-surface)] p-4 text-sm text-[var(--terra-muted)]">График скрыт в режиме приватности</p>:<DrillDownAnalyticsChart

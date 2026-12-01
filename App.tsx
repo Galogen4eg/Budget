@@ -6,7 +6,7 @@ import { Capacitor } from '@capacitor/core';
 import { isInstalledApp } from './utils/launchMode';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, Suspense } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Upload, Settings as SettingsIcon, Bell, LayoutGrid, ShoppingBag, PieChart, Calendar, AppWindow, Users, User, Settings2, Bot, Plus, Users2, BrainCircuit, WifiOff, Wifi, LayoutDashboard, Leaf, Wallet, Sparkles, MessageSquare } from 'lucide-react';
+import { Upload, Settings as SettingsIcon, Bell, LayoutGrid, ShoppingBag, PieChart, Calendar, AppWindow, Users, User, Settings2, Bot, Plus, Users2, BrainCircuit, WifiOff, Wifi, LayoutDashboard, Leaf, Wallet, Sparkles, MessageSquare, ChevronLeft, ChevronRight } from 'lucide-react';
 import { triggerHaptic } from './utils/haptics';
 import { 
   Transaction, SavingsGoal, ShoppingItem, FamilyMember, PantryItem, MandatoryExpense, Debt, Category, LearnedRule, WidgetConfig, AppNotification, FamilyEvent
@@ -71,6 +71,7 @@ import { useAuth } from './contexts/AuthContext';
 import { useData, DEFAULT_SETTINGS } from './contexts/DataContext';
 
 import { MENU_TABS, visibleMenuTabs } from './utils/menuNavigation';
+import { ICON_ACTION, TOOLBAR_ACTION_QUIET } from './components/filterUiTokens';
 
 const TAB_ICONS = {overview:LayoutDashboard,budget:Wallet,plans:Calendar,shopping:ShoppingBag,chat:MessageSquare,services:AppWindow};
 const TAB_CONFIG=MENU_TABS.map(tab=>({...tab,icon:TAB_ICONS[tab.id]}));
@@ -910,112 +911,53 @@ export default function App() {
     <div data-terra-shell data-keyboard-open={mobileViewport.keyboardOpen?'true':'false'} style={mobileViewport.height===null?undefined:{height:mobileViewport.height}} className="terra-shell h-[100dvh] w-full bg-[var(--terra-canvas)] text-[var(--terra-ink)] flex flex-col md:flex-row overflow-hidden font-sans relative selection:bg-primary/20 selection:text-primary-dark">
       <TerraToaster scope={JSON.stringify([tabScope,activeTab])} theme={resolvedTheme === 'dark' ? 'dark' : 'light'} />
 
-      {/* BEGIN: LeftSidebar (Desktop Terra - Collapsed by default) */}
-      <aside className={`hidden md:flex ${isSidebarExpanded ? 'w-56' : 'w-[72px]'} bg-[#FAF8F5] dark:bg-[#1C1C1E] border-r border-surface-border dark:border-white/5 flex-col justify-between shrink-0 min-h-0 z-30 transition-[width] duration-200 motion-reduce:transition-none`}>
-        <div className="flex flex-col h-full min-h-0 justify-between items-center w-full py-3">
-          <div className="flex flex-col w-full items-center min-h-0 flex-1 overflow-y-auto overscroll-contain">
-            {/* Logo & Expand/Collapse Toggle */}
-            <div className={`flex items-center ${isSidebarExpanded ? 'px-4 justify-between w-full pb-4' : 'justify-center pb-4'} border-b border-surface-border dark:border-white/5`}>
-              <button 
-                onClick={() => setIsSidebarExpanded(prev => !prev)}
-                className="flex items-center gap-3 cursor-pointer group text-left"
-                title={isSidebarExpanded ? "Свернуть меню" : "Развернуть меню"}
-                aria-label={isSidebarExpanded ? "Свернуть боковое меню" : "Развернуть боковое меню"}
-                aria-expanded={isSidebarExpanded}
-              >
-                <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center font-headline font-bold text-white shadow-[0_2px_8px_rgba(74,124,89,0.25)] shrink-0 transition-colors">
-                  <Leaf className="w-5 h-5 text-white stroke-[2.2]" />
-                </div>
-                {isSidebarExpanded && (
-                  <div className="flex flex-col">
-                    <span className="text-base font-headline font-black tracking-tight text-graphite dark:text-white">
-                      Terra
-                    </span>
-                    <span className="text-[11px] text-graphite-muted dark:text-gray-400 font-medium">Семейный бюджет</span>
-                  </div>
-                )}
+      {/* Shared desktop navigation. Retain the same menu preferences and callbacks. */}
+      <aside data-terra-sidebar className={`terra-nav-sidebar hidden md:flex ${isSidebarExpanded ? 'w-[216px]' : 'w-[72px]'} bg-[var(--terra-surface)] border-r border-[var(--terra-border)] flex-col shrink-0 min-h-0 z-30`}>
+        <div className="flex flex-col h-full min-h-0 w-full py-3">
+          <div className="flex flex-col w-full min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            <div className={`flex items-center px-3 gap-1 min-h-[44px] shrink-0 ${isSidebarExpanded?'justify-between':'justify-center'}`}>
+              {isSidebarExpanded && <div className="flex items-center gap-2 min-w-0">
+                <span className="w-8 h-8 rounded-lg bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] flex items-center justify-center shrink-0"><Leaf size={19} aria-hidden="true"/></span>
+                <span className="font-headline text-lg font-bold text-[var(--terra-ink)]">Terra</span>
+              </div>}
+              <button type="button" onClick={()=>setIsSidebarExpanded(prev=>!prev)}
+                title={isSidebarExpanded?"Свернуть меню":"Развернуть меню"}
+                aria-label={isSidebarExpanded?"Свернуть боковое меню":"Развернуть боковое меню"}
+                aria-expanded={isSidebarExpanded} className={ICON_ACTION+' '+TOOLBAR_ACTION_QUIET}>
+                {isSidebarExpanded?<ChevronLeft size={20} aria-hidden="true"/>:<ChevronRight size={20} aria-hidden="true"/>}
               </button>
             </div>
-
-            {/* Navigation Links */}
-            <nav aria-label="Основное меню" className={`w-full ${isSidebarExpanded ? 'px-3' : 'px-2'} space-y-1 mt-3` }>
+            <nav aria-label="Основное меню" className={`w-full ${isSidebarExpanded?'px-3':'px-2'} space-y-1 mt-2`}>
               {TAB_GROUPS.map(group=>{
                 const tabs=visibleTabs.filter(tab=>tab.group===group.id);
                 if(!tabs.length)return null;
                 return <div key={group.id} className="space-y-1 pb-2">
-                  {isSidebarExpanded&&<div className="px-3 pt-2 pb-1 text-xs font-medium text-graphite-muted">{group.label}</div>}
-                  {tabs.map(tab => {
-                const isActive = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={()=>navigateMenu(tab.id)}
-                    title={tab.label}
-                    aria-current={isActive ? 'page' : undefined}
-                    aria-label={tab.label}
-                    className={`w-full min-h-[44px] flex items-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${isSidebarExpanded ? 'gap-3 px-3.5 py-2.5 rounded-xl justify-start' : 'justify-center w-11 h-11 mx-auto rounded-xl'} transition-all cursor-pointer group ${
-                      isActive 
-                        ? 'bg-primary text-white font-semibold' 
-                        : 'text-graphite-muted dark:text-gray-400 hover:text-graphite dark:hover:text-white hover:bg-surface-subtle dark:hover:bg-[#2C2C2E] font-medium'
-                    }`}
-                  >
-                    <span className="shrink-0 relative">
-                      {React.createElement(tab.icon, { 
-                        size: 21, 
-                        className: isActive ? 'text-white' : 'group-hover:text-primary transition-colors' 
-                      })}
-                      {!isSidebarExpanded && tab.id === 'shopping' && activeShoppingCount > 0 && (
-                        <span className="absolute -top-1 -right-1.5 w-2.5 h-2.5 rounded-full bg-primary ring-2 ring-[#FAF8F5] dark:ring-[#1C1C1E]" />
-                      )}
-                    </span>
-                    {isSidebarExpanded && (
-                      <span className="text-sm tracking-wide flex-1 text-left">{tab.label}</span>
-                    )}
-                    {isSidebarExpanded && tab.id === 'shopping' && activeShoppingCount > 0 && (
-                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${isActive ? 'bg-white/20 text-white' : 'bg-[#EAF2EC] dark:bg-primary/30 text-primary dark:text-green-400'}`}>
-                        {activeShoppingCount}
+                  {isSidebarExpanded&&<div className="px-3 pt-2 pb-1 text-xs font-medium text-[var(--terra-muted)]">{group.label}</div>}
+                  {tabs.map(tab=>{
+                    const isActive=activeTab===tab.id;
+                    return <button key={tab.id} type="button" onClick={()=>navigateMenu(tab.id)}
+                      title={tab.label} aria-current={isActive?'page':undefined} aria-label={tab.label}
+                      className={`terra-nav-item flex min-h-[44px] items-center rounded-lg cursor-pointer ${isSidebarExpanded?'w-full gap-3 px-3 py-2 justify-start':'w-11 h-11 mx-auto justify-center'} ${isActive?'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] font-semibold':'text-[var(--terra-muted)] hover:bg-[var(--terra-soft)] hover:text-[var(--terra-ink)] font-medium'}`}>
+                      <span className="shrink-0 relative">
+                        {React.createElement(tab.icon,{size:20,strokeWidth:isActive?2.2:1.8,'aria-hidden':true})}
+                        {!isSidebarExpanded&&tab.id==='shopping'&&activeShoppingCount>0&&<span aria-hidden="true" className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[var(--terra-primary-text)]"/>}
                       </span>
-                    )}
-                  </button>
-                );
+                      {isSidebarExpanded&&<span className="text-sm flex-1 min-w-0 text-left [overflow-wrap:anywhere]">{tab.label}</span>}
+                      {isSidebarExpanded&&tab.id==='shopping'&&activeShoppingCount>0&&<span className="text-xs tabular-nums text-[var(--terra-primary-text)]">{activeShoppingCount}</span>}
+                    </button>;
                   })}
                 </div>;
               })}
             </nav>
           </div>
-
-          {/* Sidebar Footer: Quick Actions */}
-          <div className={`w-full ${isSidebarExpanded ? 'px-3' : 'px-2'} pt-3 border-t border-surface-border dark:border-white/5`}>
-            {/* Quick Actions */}
-            <div className={`flex items-center ${isSidebarExpanded ? 'justify-around w-full' : 'flex-col gap-1 w-full'}`}>
-              <button 
-                type="button"
-                onClick={() => setIsAIChatOpen(true)} 
-                title="AI Ассистент (Gemini)" aria-label="AI Ассистент" 
-                className="min-h-[44px] min-w-[44px] p-2 rounded-xl text-[#4A7C59] dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition cursor-pointer"
-              >
-                <Sparkles size={18} />
+          <div className={`w-full shrink-0 ${isSidebarExpanded?'px-3':'px-2'} pt-2 border-t border-[var(--terra-border)]`}>
+            <div className={`flex items-center ${isSidebarExpanded?'justify-between':'flex-col gap-1'} w-full`}>
+              <button type="button" onClick={()=>setIsAIChatOpen(true)} title="AI Ассистент (Gemini)" aria-label="AI Ассистент" className={ICON_ACTION+' '+TOOLBAR_ACTION_QUIET}><Sparkles size={18} aria-hidden="true"/></button>
+              <button type="button" onClick={()=>setShowNotifications(true)} title="Уведомления" aria-label="Уведомления" className={'relative '+ICON_ACTION+' '+TOOLBAR_ACTION_QUIET}>
+                <Bell size={18} aria-hidden="true"/>
+                {unreadNotificationsCount>0&&<span aria-hidden="true" className="absolute top-2 right-2 w-2 h-2 bg-[var(--terra-danger-text)] rounded-full"/>}
               </button>
-              <button 
-                type="button"
-                onClick={() => setShowNotifications(true)} 
-                title="Уведомления" aria-label="Уведомления" 
-                className="relative min-h-[44px] min-w-[44px] p-2 rounded-xl text-graphite-muted dark:text-gray-400 hover:text-primary hover:bg-surface-subtle dark:hover:bg-[#2C2C2E] transition cursor-pointer"
-              >
-                <Bell size={18} />
-                {unreadNotificationsCount > 0 && (
-                  <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-red-500 rounded-full ring-2 ring-white dark:ring-[#1C1C1E]" />
-                )}
-              </button>
-              <button 
-                type="button"
-                onClick={() => setIsSettingsOpen(true)} 
-                title="Настройки" aria-label="Настройки"
-                className="min-h-[44px] min-w-[44px] p-2 rounded-xl text-graphite-muted dark:text-gray-400 hover:text-primary hover:bg-surface-subtle dark:hover:bg-[#2C2C2E] transition cursor-pointer"
-              >
-                <SettingsIcon size={18} />
-              </button>
+              <button type="button" onClick={()=>setIsSettingsOpen(true)} title="Настройки" aria-label="Настройки" className={ICON_ACTION+' '+TOOLBAR_ACTION_QUIET}><SettingsIcon size={18} aria-hidden="true"/></button>
             </div>
           </div>
         </div>
@@ -1194,12 +1136,10 @@ export default function App() {
                     triggerHaptic('light');
                     navigateMenu(tab.id);
                   }} 
-                  className={`relative flex flex-col items-center justify-center flex-1 min-w-[44px] min-h-[48px] px-0.5 py-1 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors terra-press ${
-                    isActive ? 'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] font-bold' : 'text-[var(--terra-muted)] hover:text-[var(--terra-ink)]'
-                  }`}
+                  className={`terra-nav-item relative flex flex-col items-center justify-center flex-1 min-w-[44px] min-h-[48px] px-0.5 py-1 rounded-lg ${isActive?'text-[var(--terra-primary-text)] font-semibold':'text-[var(--terra-muted)] hover:text-[var(--terra-ink)]'}`}
                 >
-                    <span className="relative z-10 flex items-center justify-center">
-                      {React.createElement(tab.icon, { size: 21, strokeWidth: isActive ? 2.3 : 1.8 })}
+                    <span className={`terra-tab-icon relative w-9 h-7 rounded-lg flex items-center justify-center ${isActive?'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)]':''}`}>
+                      {React.createElement(tab.icon, { size: 20, strokeWidth: isActive ? 2.2 : 1.8, 'aria-hidden':true })}
                     </span>
                     <span className="w-full min-w-0 truncate text-center text-[10px] sm:text-[11px] mt-1 font-medium">{tab.label}</span>
                     {tab.id === 'shopping' && activeShoppingCount > 0 && (

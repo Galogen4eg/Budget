@@ -1,9 +1,9 @@
 import React from 'react';
 import { 
-  Users, User, Eye, EyeOff, Sparkles, Plus, ChevronDown, Calendar 
+  Eye, EyeOff, Plus, ChevronDown, Calendar, ChevronLeft, ChevronRight 
 } from 'lucide-react';
 import { AppSettings, FamilyMember } from '../../types';
-import { TOOLBAR_ACTION, TOOLBAR_ACTION_IDLE, TOOLBAR_ACTION_PRIMARY, FILTER_CHIP_ACTIVE } from '../filterUiTokens';
+import { TOOLBAR_ACTION, TOOLBAR_ACTION_IDLE, TOOLBAR_ACTION_PRIMARY, TOOLBAR_ACTION_QUIET, ICON_ACTION, PAGE_HEADING } from '../filterUiTokens';
 
 interface OverviewHeaderBarProps {
   budgetMode: 'family' | 'personal';
@@ -21,7 +21,6 @@ interface OverviewHeaderBarProps {
   onMonthChange: (date: Date) => void;
   onStepMonth: (step: number) => void;
   onOpenAddModal: () => void;
-  onOpenAIChat: () => void;
 }
 
 export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
@@ -39,12 +38,11 @@ export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
   activeMonth,
   onMonthChange,
   onStepMonth,
-  onOpenAddModal,
-  onOpenAIChat
+  onOpenAddModal
 }) => {
   return (
     <header data-overview-toolbar className="terra-overview-toolbar w-full min-w-0">
-      <h1 className="font-headline text-2xl font-bold text-[var(--terra-ink)]">Обзор</h1>
+      <h1 className={PAGE_HEADING}>Обзор</h1>
       {/* Mode Selector (Family / Personal) */}
       {!householdPersonal&&<div data-testid="overview-scope-desktop" role="group" aria-label="Область бюджета" className="terra-overview-scope grid grid-cols-2 items-center gap-0.5 bg-[var(--terra-soft)] rounded-xl min-w-0">
         <button
@@ -57,7 +55,6 @@ export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
               : 'text-[var(--terra-ink)] hover:bg-[var(--terra-surface)]'
           }`}
         >
-          <Users size={15} />
           <span>Семейный</span>
         </button>
         <button
@@ -70,7 +67,6 @@ export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
               : 'text-[var(--terra-ink)] hover:bg-[var(--terra-surface)]'
           }`}
         >
-          <User size={15} />
           <span>Личный</span>
 
         </button>
@@ -79,7 +75,9 @@ export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
       {/* Toolbar Controls Subgrid: Auto-flowing columns pinned to the right edge */}
       <div data-overview-toolbar-actions className="terra-overview-toolbar-actions flex flex-wrap items-center justify-end gap-2 min-w-0">
         {/* Month Picker Dropdown */}
-        <div className="relative" onKeyDown={e=>{if(e.key==="Escape"&&isMonthPickerOpen){e.stopPropagation();setIsMonthPickerOpen(false);e.currentTarget.querySelector("button")?.focus();}}}>
+        <div className="terra-overview-month-step flex items-center gap-1 min-w-0">
+          <button type="button" aria-label="Предыдущий месяц" onClick={()=>onStepMonth(-1)} className={ICON_ACTION+" "+TOOLBAR_ACTION_QUIET}><ChevronLeft size={18} aria-hidden="true"/></button>
+          <div className="relative min-w-0" onKeyDown={e=>{if(e.key==="Escape"&&isMonthPickerOpen){e.stopPropagation();setIsMonthPickerOpen(false);e.currentTarget.querySelector("button")?.focus();}}}>
           <button
             type="button"
             onClick={() => setIsMonthPickerOpen(prev => !prev)}
@@ -98,7 +96,7 @@ export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
                 className="fixed inset-0 z-20" 
                 onClick={() => setIsMonthPickerOpen(false)} 
               />
-              <div id="overview-month-options" role="group" aria-label="Доступные месяцы" className="absolute left-0 xl:left-auto xl:right-0 top-full mt-2 w-48 max-h-[min(50dvh,22rem)] bg-[var(--terra-surface)] dark:bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-2xl shadow-lg z-30 py-1.5 overflow-y-auto overscroll-y-contain font-sans terra-menu">
+              <div id="overview-month-options" role="group" aria-label="Доступные месяцы" className="absolute right-0 top-full mt-2 w-48 max-h-[min(50dvh,22rem)] bg-[var(--terra-surface)] dark:bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-2xl shadow-lg z-30 py-1.5 overflow-y-auto overscroll-y-contain font-sans terra-menu">
                 {monthOptions.map(m => {
                   const isSelected = 
                     m.date.getMonth() === activeMonth.getMonth() && 
@@ -126,6 +124,9 @@ export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
           )}
         </div>
 
+          <button type="button" aria-label="Следующий месяц" onClick={()=>onStepMonth(1)} className={ICON_ACTION+" "+TOOLBAR_ACTION_QUIET}><ChevronRight size={18} aria-hidden="true"/></button>
+        </div>
+
         {/* Privacy Toggle */}
         <button
           type="button"
@@ -138,22 +139,11 @@ export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
           {settings.privacyMode ? <EyeOff size={16} /> : <Eye size={16} />}
         </button>
 
-        {/* AI Assistant Quick Trigger */}
-        <button
-          type="button"
-          onClick={onOpenAIChat}
-          className={`${TOOLBAR_ACTION} ${TOOLBAR_ACTION_IDLE} !w-11 !px-0 cursor-pointer`}
-          title="Спросить ИИ-помощника"
-          aria-label="Спросить ИИ-помощника"
-        >
-          <Sparkles size={16} className="text-[var(--terra-primary-text)]" />
-        </button>
-
         {/* New Record Button */}
         <button
           type="button"
           onClick={onOpenAddModal}
-          className={`${TOOLBAR_ACTION} ${TOOLBAR_ACTION_PRIMARY} cursor-pointer terra-press`}
+          aria-label="Добавить операцию" className={`${TOOLBAR_ACTION} ${TOOLBAR_ACTION_PRIMARY} cursor-pointer terra-press`}
         >
           <Plus size={16} />
           <span>Операция</span>

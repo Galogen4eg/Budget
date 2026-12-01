@@ -1177,7 +1177,6 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             onMonthChange={handleMonthChange}
             onStepMonth={handleStepMonth}
             onOpenAddModal={onOpenAddModal}
-            onOpenAIChat={onOpenAIChat}
           />
         {isCurrentCalendarMonth&&!settings.privacyMode&&isOverDailyLimit&&dailyLimit>0&&<div role="status" aria-label="Предупреждение о бюджете" className="terra-overview-warning flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--terra-border)] bg-[var(--terra-danger-soft)] px-3 py-1 text-sm">
           <span className="font-medium text-[var(--terra-danger-text)]">Сегодня сверх ориентира: {formatAmount(overLimitDelta)} ₽</span>

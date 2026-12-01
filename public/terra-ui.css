@@ -97,7 +97,10 @@ html.dark {
 
 /* UX composition: compact controls and aligned working columns. */
 .terra-mobile-title {flex:1 1 min-content;min-width:0;word-break:normal;overflow-wrap:normal;line-height:1.2;}
-.terra-mobile-actions {flex:0 0 auto;}
+.terra-mobile-actions {flex:0 1 auto;min-width:0;}
+.terra-nav-item {transition:background-color 140ms ease-out,color 140ms ease-out;}
+.terra-nav-sidebar .terra-nav-item[aria-current="page"]{box-shadow:inset 3px 0 0 var(--terra-primary-text);}
+.terra-shell :is(.terra-nav-sidebar,[data-terra-tabbar],[data-terra-mobile-header],.terra-overview-toolbar,.terra-overview-mobile-controls) button:focus-visible {outline:2px solid var(--terra-focus);outline-offset:-2px;box-shadow:none;}
 .terra-shopping-tools {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
 .terra-shopping-tools>button {min-width:0;min-height:44px;height:auto;padding:6px;gap:4px;font-size:12px;line-height:1.2;white-space:normal;}
 .terra-shopping-library {border:1px solid var(--terra-border);border-radius:12px;padding:8px;background:var(--terra-surface);}
@@ -201,11 +204,12 @@ details.terra-settings-group>summary{min-height:44px;}
 @media(max-width:359px){.terra-overview-category-header>div:first-child{flex-basis:100%;}.terra-overview-category-header>div:last-child{margin-left:auto;}}
 
 /* Overview V3: one toolbar, one financial summary, consistent card rhythm. */
-.terra-overview-toolbar{display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:8px;}
-.terra-overview-toolbar-actions{justify-content:start;}
-.terra-overview-toolbar .terra-overview-scope{width:max-content;max-width:100%;}
-@container(min-width:600px){.terra-overview-toolbar{grid-template-columns:minmax(0,1fr) auto;}.terra-overview-toolbar>h1{grid-column:1;grid-row:1;}.terra-overview-toolbar-actions{grid-column:2;grid-row:1;justify-content:end;}.terra-overview-toolbar .terra-overview-scope{grid-column:1/-1;}}
-@container(min-width:800px){.terra-overview-toolbar{grid-template-columns:auto auto minmax(0,1fr);column-gap:16px;}.terra-overview-toolbar .terra-overview-scope{grid-column:2;grid-row:1;justify-self:start;}.terra-overview-toolbar-actions{grid-column:3;grid-row:1;}}
+.terra-overview-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;min-width:0;}
+.terra-overview-toolbar>h1{flex:none;}
+.terra-overview-toolbar-actions{flex:1 1 340px;justify-content:flex-end;min-width:0;}
+.terra-overview-toolbar .terra-overview-scope{width:max-content;max-width:100%;flex:none;}
+.terra-overview-month-step{flex:none;}
+@container(max-width:599px){.terra-overview-toolbar-actions{flex-basis:100%;justify-content:flex-start;}}
 .terra-overview-mobile-controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;align-items:start;}
 .terra-overview-mobile-controls>div{grid-column:1/-1;min-width:0;}
 @container(min-width:375px){.terra-overview-mobile-controls>div{grid-column:span 2;}.terra-overview-mobile-controls>.terra-overview-month-open,.terra-overview-mobile-controls>.terra-overview-month-open+div,.terra-overview-mobile-controls>div:only-child{grid-column:1/-1;}}

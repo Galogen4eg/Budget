@@ -88,8 +88,9 @@ async function waitServer(){
 }
 async function openUser(user,viewport){
  const page=await browser.newPage({viewport,serviceWorkers:'block',hasTouch:viewport.width<768,...(populated?{timezoneId:'UTC'}:{})});
- // Freeze Date only, not timers or animations. This affects disposable browser pages only.
- if(populated)await page.clock.setFixedTime(new Date(date));
+ // Shift the calendar without freezing Date.now(): timers and animations must advance.
+ // This affects disposable browser pages only.
+ if(populated)await page.clock.setSystemTime(new Date(date));
  // These are disposable emulator users only; report errors, never tokens or request bodies.
  page.on('pageerror',error=>console.error('CRUD page error:',error.message));
  page.on('console',message=>{
@@ -109,8 +110,14 @@ async function openUser(user,viewport){
  });
  await page.goto(origin,{waitUntil:'domcontentloaded'});
  if(populated){
-  assert.equal(await page.evaluate(()=>new Date().toISOString()),date,'Populated fixture/browser clock mismatch');
-  console.log('PASS populated browser clock '+date+' UTC');
+  const elapsed=await page.evaluate(async()=>{
+   const before=Date.now();
+   await new Promise(resolve=>setTimeout(resolve,100));
+   return {before,after:Date.now()};
+  });
+  assert.ok(elapsed.before>=Date.parse(date)&&elapsed.before<Date.parse(date)+120000,'Populated fixture/browser clock mismatch');
+  assert.ok(elapsed.after>elapsed.before,'Populated browser clock must advance');
+  console.log('PASS populated advancing browser clock '+date+' UTC');
  }
  await page.getByPlaceholder('например: alexander или family1').fill(user.email);
  await page.locator('input[type=password]').fill(password);

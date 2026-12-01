@@ -26,6 +26,7 @@ import { overviewCategoryShare } from '../utils/overviewPresentation';
 import { formatBudgetMoney } from '../utils/budgetFinancialMath';
 import { monthlyMoneyTotals, sumMoney, budgetDailyLimit, daysUntilNextSalary, parseBudgetTransactionDate, budgetTransactionMonth } from '../utils/budgetFinancialMath';
 import { calculateFamilyBudgetProjection } from '../utils/familyBudgetProjection';
+import { projectResolvedDebtLinks } from '../utils/debtPaymentSync';
 import { filterBudgetHistory, budgetHistoryWindow, BUDGET_HISTORY_PAGE_SIZE } from '../utils/budgetHistory';
 import { OverviewCategoriesModal } from './overview/OverviewCategoriesModal';
 import { buildBudgetDayMoney } from '../utils/budgetDayMoney';
@@ -82,7 +83,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   onOpenSettings,
   onOpenNotifications
 }) => {
-  const { displayGoals:goals, householdPersonal, personalDisplayOnly, personalOpeningKnown, financialSettings, transactions:allTransactions } = useData();
+  const { displayGoals:goals, debts, householdPersonal, personalDisplayOnly, personalOpeningKnown, financialSettings, transactions:allTransactions } = useData();
   const personalOnly=householdPersonal||personalDisplayOnly;
   const { user } = useAuth();
   // Member filter: 'all' or memberId
@@ -165,7 +166,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   const familyProjection = useMemo(() => calculateFamilyBudgetProjection({
     transactions: transactions,
     monthTransactions: familyMonthTransactions,
-    bills: mandatoryExpenses,
+    bills: projectResolvedDebtLinks(mandatoryExpenses,debts,financialSettings.mandatoryExpenses),
     categories,
     manuallyPaidIds: settings.manualPaidExpenses?.[`${currentMonth.getFullYear()}-${String(currentMonth.getMonth()+1).padStart(2,'0')}`] || [],
     initialBalance: settings.initialBalance,
@@ -174,8 +175,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
     savingsRate: settings.savingsRate || 0,
     manualReservedAmount: settings.manualReservedAmount,
     goalSavedAmounts: goals.map(goal=>goal.currentAmount||0),
-    paymentContext:personalDisplayOnly?{bills:financialSettings.mandatoryExpenses,transactions:allTransactions.filter(tx=>budgetTransactionMonth(tx.date)===`${currentMonth.getFullYear()}-${String(currentMonth.getMonth()+1).padStart(2,'0')}`),manuallyPaidIds:financialSettings.manualPaidExpenses?.[`${currentMonth.getFullYear()}-${String(currentMonth.getMonth()+1).padStart(2,'0')}`]||[]}:undefined,
-  }), [personalDisplayOnly,financialSettings,allTransactions,transactions, familyMonthTransactions, mandatoryExpenses, categories,
+    paymentContext:personalDisplayOnly?{bills:projectResolvedDebtLinks(financialSettings.mandatoryExpenses,debts),transactions:allTransactions.filter(tx=>budgetTransactionMonth(tx.date)===`${currentMonth.getFullYear()}-${String(currentMonth.getMonth()+1).padStart(2,'0')}`),manuallyPaidIds:financialSettings.manualPaidExpenses?.[`${currentMonth.getFullYear()}-${String(currentMonth.getMonth()+1).padStart(2,'0')}`]||[]}:undefined,
+  }), [personalDisplayOnly,financialSettings,allTransactions,transactions, debts, familyMonthTransactions, mandatoryExpenses, categories,
        settings.manualPaidExpenses, currentMonth, settings.initialBalance,
        settings.initialBalanceDate, settings.enableSmartReserve,
        settings.savingsRate, settings.manualReservedAmount, goals]);

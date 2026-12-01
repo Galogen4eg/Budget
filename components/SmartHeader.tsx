@@ -6,6 +6,8 @@ import { motion, useSpring, useTransform, AnimatePresence } from 'framer-motion'
 import ReserveDetailsModal from './ReserveDetailsModal';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
+import { planMandatoryDebtChanges } from '../utils/debtPaymentSync';
+import { toast } from 'sonner';
 
 interface SmartHeaderProps {
   balance: number;
@@ -38,7 +40,7 @@ const SmartHeader: React.FC<SmartHeaderProps> = ({
     budgetMode = 'personal', onToggleBudgetMode, onInvite, className = '', transactions = [] 
 }) => {
   const [isReserveModalOpen, setIsReserveModalOpen] = useState(false);
-  const { updateSettings, updateMandatoryPaymentBundle, members, categories } = useData();
+  const { updateSettings, updateMandatoryPaymentBundle, members, categories, debts, financialSettings, transactions:allTransactions } = useData();
   const { user: firebaseUser } = useAuth();
 
   const now = new Date();
@@ -149,11 +151,17 @@ const SmartHeader: React.FC<SmartHeaderProps> = ({
   const markPayments=async(ids:string[],isPaid:boolean):Promise<boolean>=>{
     if(!ids.length||ids.some(id=>!relevantMandatoryExpenses.some(e=>e.id===id)))return false;
     if(!isPaid&&currentMonthTransactions.some(tx=>tx.type==='expense'&&ids.includes(tx.linkedExpenseId??'')))return false;
-    const existing=settings.manualPaidExpenses?.[currentMonthKey]??[];
+    const existing=financialSettings.manualPaidExpenses?.[currentMonthKey]??[];
     const next=isPaid?[...new Set([...existing,...ids])]:existing.filter(id=>!ids.includes(id));
-    const debtIds=[...new Set(relevantMandatoryExpenses.filter(e=>ids.includes(e.id)&&e.linkedDebtId).map(e=>e.linkedDebtId!))];
-    await updateMandatoryPaymentBundle({mandatoryExpenses:settings.mandatoryExpenses,manualPaidExpenses:{[currentMonthKey]:next}},debtIds.map(id=>({id,changes:{paidThisMonth:isPaid}})));
-    return true;
+    try{
+      const {debtChanges,balanceRestored}=planMandatoryDebtChanges(ids,debts,allTransactions,financialSettings,now,isPaid);
+      await updateMandatoryPaymentBundle({mandatoryExpenses:financialSettings.mandatoryExpenses,manualPaidExpenses:{[currentMonthKey]:next}},debtChanges);
+      if(balanceRestored===false)toast.info('Отметка снята без изменения остатка. При необходимости уточните остаток в редакторе долга.');
+      return true;
+    }catch(error){
+      toast.error(error instanceof Error?error.message:'Не удалось сохранить отметку оплаты.');
+      return false;
+    }
   };
   const handleTogglePaid=(expenseId:string,isPaid:boolean)=>markPayments([expenseId],isPaid);
 

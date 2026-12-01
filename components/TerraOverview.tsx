@@ -33,7 +33,10 @@ import {analyticsDateElapsed} from '../utils/analyticsPresentation';
 import {buildCategoryBudgetRows} from '../utils/budgetPlanning';
 import {overviewLimitState} from '../utils/overviewLimitState';
 import { calculateFamilyBudgetProjection } from '../utils/familyBudgetProjection';
+import { planMandatoryDebtChanges, projectResolvedDebtLinks } from '../utils/debtPaymentSync';
 import { toast } from 'sonner';
+
+const RESERVE_PAYMENT_ERROR_TOAST = 'overview-reserve-payment-error';
 
 interface TerraOverviewProps {
   onOpenAddModal: () => void;
@@ -75,7 +78,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     setTransactions,
     filteredTransactions, 
     currentMonthSpent, 
-    displayGoals:goals,
+    displayGoals:goals, debts,
     financialSettings, displaySettings:settings, householdPersonal, personalDisplayOnly, personalOpeningKnown,
     updateSettings, updateMandatoryPaymentBundle, 
     members, 
@@ -221,7 +224,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   const familyProjection = useMemo(() => calculateFamilyBudgetProjection({
     transactions,
     monthTransactions: familyMonthTransactions,
-    bills: relevantMandatoryExpenses,
+    bills: projectResolvedDebtLinks(relevantMandatoryExpenses,debts,financialSettings.mandatoryExpenses),
     categories,
     manuallyPaidIds: settings.manualPaidExpenses?.[currentMonthKey] || [],
     initialBalance: settings.initialBalance,
@@ -230,8 +233,8 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     savingsRate: settings.savingsRate ?? savingsRate,
     manualReservedAmount: settings.manualReservedAmount,
     goalSavedAmounts: goals.map(goal => goal.currentAmount || 0),
-    paymentContext:personalDisplayOnly?{bills:financialSettings.mandatoryExpenses,transactions:allTransactions.filter(tx=>budgetTransactionMonth(tx.date)===currentMonthKey),manuallyPaidIds:financialSettings.manualPaidExpenses?.[currentMonthKey]||[]}:undefined
-  }), [personalDisplayOnly,financialSettings,allTransactions,transactions, familyMonthTransactions, relevantMandatoryExpenses, categories,
+    paymentContext:personalDisplayOnly?{bills:projectResolvedDebtLinks(financialSettings.mandatoryExpenses,debts),transactions:allTransactions.filter(tx=>budgetTransactionMonth(tx.date)===currentMonthKey),manuallyPaidIds:financialSettings.manualPaidExpenses?.[currentMonthKey]||[]}:undefined
+  }), [personalDisplayOnly,financialSettings,allTransactions,transactions, debts, familyMonthTransactions, relevantMandatoryExpenses, categories,
       settings.manualPaidExpenses, currentMonthKey, settings.initialBalance,
       settings.initialBalanceDate, settings.enableSmartReserve,
       settings.savingsRate, savingsRate, settings.manualReservedAmount, goals]);
@@ -264,42 +267,37 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     if(!isPaid&&!existing.includes(expenseId))return false;
     const bill = relevantMandatoryExpenses.find(expense => expense.id === expenseId);
     if(!bill)return false;
-    const debtChanges = isCurrentCalendarMonth && bill?.linkedDebtId
-      ? [{ id:bill.linkedDebtId, changes:{ paidThisMonth:isPaid } }]
-      : [];
     try {
+      const {debtChanges,balanceRestored}=planMandatoryDebtChanges([expenseId],debts,allTransactions,financialSettings,activeMonth,isPaid);
       await updateMandatoryPaymentBundle({
         mandatoryExpenses:financialSettings.mandatoryExpenses,
         manualPaidExpenses:{ [currentMonthKey]:updated }
       }, debtChanges);
-    } catch {
-      toast.error('Не удалось сохранить отметку платежа и связанный долг.');
+      toast.dismiss(RESERVE_PAYMENT_ERROR_TOAST);
+      if(balanceRestored===false)toast.info('Отметка снята без изменения остатка. При необходимости уточните остаток в редакторе долга.');
+    } catch(error) {
+      toast.error(error instanceof Error?error.message:'Не удалось сохранить отметку платежа и связанный долг.',{id:RESERVE_PAYMENT_ERROR_TOAST});
       return false;
     }
     return true;
-  }, [financialSettings.manualPaidExpenses, financialSettings.mandatoryExpenses, currentMonthKey,
-      relevantMandatoryExpenses, isCurrentCalendarMonth, updateMandatoryPaymentBundle]);
+  }, [financialSettings, currentMonthKey, relevantMandatoryExpenses, debts, allTransactions, activeMonth, updateMandatoryPaymentBundle]);
 
   const handlePayMandatoryExpenses = useCallback(async (expenseIds: string[]) => {
     const existing = financialSettings.manualPaidExpenses?.[currentMonthKey] || [];
     const updated = Array.from(new Set([...existing,...expenseIds]));
-    const ids = new Set(expenseIds);
-    const debtIds = new Set(relevantMandatoryExpenses.filter(expense =>
-      ids.has(expense.id) && isCurrentCalendarMonth && Boolean(expense.linkedDebtId)
-    ).map(expense => expense.linkedDebtId!));
-    const debtChanges = Array.from(debtIds).map(id => ({id, changes:{paidThisMonth:true}}));
     try {
+      const {debtChanges}=planMandatoryDebtChanges(expenseIds,debts,allTransactions,financialSettings,activeMonth,true);
       await updateMandatoryPaymentBundle({
         mandatoryExpenses:financialSettings.mandatoryExpenses,
         manualPaidExpenses:{ [currentMonthKey]:updated }
       }, debtChanges);
-    } catch {
-      toast.error('Не удалось записать оплату обязательств и связанных долгов.');
+      toast.dismiss(RESERVE_PAYMENT_ERROR_TOAST);
+    } catch(error) {
+      toast.error(error instanceof Error?error.message:'Не удалось записать оплату обязательств и связанных долгов.',{id:RESERVE_PAYMENT_ERROR_TOAST});
       return false;
     }
     return true;
-  }, [financialSettings.manualPaidExpenses, financialSettings.mandatoryExpenses, currentMonthKey, relevantMandatoryExpenses,
-      isCurrentCalendarMonth, updateMandatoryPaymentBundle]);
+  }, [financialSettings,currentMonthKey,debts,allTransactions,activeMonth,updateMandatoryPaymentBundle]);
 
   const sharedLedger = familyProjection.ledger;
   const savingsAmount = familyProjection.savingsReserve;

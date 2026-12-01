@@ -43,9 +43,15 @@ test('iteration 71: overview manual bill status is shared and atomic with linked
  const toggle=src.split('const handleToggleMandatoryPaid =')[1]?.split('const handlePayMandatoryExpenses =')[0];
  assert.ok(toggle);
  assert.match(toggle,/!isPaid&&!existing.includes\(expenseId\)/);
- assert.match(toggle,/paidThisMonth:isPaid/);
+ assert.match(toggle,/planMandatoryDebtChanges\(\[expenseId\],debts,allTransactions,financialSettings,activeMonth,isPaid\)/);
+ assert.match(toggle,/}, debtChanges\);/);
  assert.doesNotMatch(toggle,/const recorded/);
- assert.ok(src.includes('const debtChanges = Array.from(debtIds)'));
+ const bulk=src.split('const handlePayMandatoryExpenses =')[1].split('const sharedLedger =')[0];
+ assert.match(bulk,/planMandatoryDebtChanges\(expenseIds,debts,allTransactions,financialSettings,activeMonth,true\)/);
+ assert.match(bulk,/}, debtChanges\);/);
+ const planner=readFileSync(new URL('../utils/debtPaymentSync.ts',import.meta.url),'utf8');
+ assert.match(planner,/planLinkedDebtPaymentChange\(link\.debt,bill,transactions,settings,month,paid\)/);
+ assert.match(planner,/expected:link\.debt/);
  assert.ok(!src.includes('const myMemberId = currentMember.id;'));
 });
 

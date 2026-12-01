@@ -157,6 +157,7 @@ export interface Debt {
   finalClosingDate?: string; // For Flexible: Target date
   
   paidThisMonth?: boolean;
+  manualPaymentAdjustment?: {month: string; amount: number; balanceAfter: number} | null;
   notifyBefore?: number;
   notifyIfOverdue?: boolean;
   channels?: string[];

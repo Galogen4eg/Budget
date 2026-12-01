@@ -7,7 +7,7 @@ import { db, auth } from '../firebase';
 import { assertAlfaSavedOwner, verifyAlfaSavedRows } from './alfaSavedOwner';
 import { nextShoppingAmount } from './shoppingAmount';
 import { mergeOrRestoreShoppingItems, sameShoppingProduct } from './shoppingManager';
-import { planDebtExpenseLink } from './debtEdit';
+import { planDebtExpenseLink, assertDebtLinkHistorySafe, assertDebtEditUnchanged, assertMandatoryPaymentUnchanged, projectDebtHistoryLinks, type MandatoryPaymentSnapshot } from './debtEdit';
 import { savingsGoalDetailsPatch } from './savingsGoalDetails';
 import { savingsContributionKopecks, nextSavingsGoalAmount, assertGoalDeletionSafe } from './transactionSavingsConsistency';
 import { isSavingsTransfer as isSavingsTransferForRepair } from './savingsSync';
@@ -190,7 +190,8 @@ export const commitMandatoryPaymentBundle = async (
   familyId: string,
   userId: string,
   changes: Pick<AppSettings, 'mandatoryExpenses' | 'manualPaidExpenses'>,
-  debtChanges: ReadonlyArray<{id: string; changes: Partial<Debt>}>
+  debtChanges: ReadonlyArray<{id: string; changes: Partial<Debt>;expected?:Debt}>,
+  expected?:MandatoryPaymentSnapshot
 ): Promise<void> => {
   if (!familyId || !userId) throw new Error('Family or user ID is missing');
   const uniqueIds = new Set<string>();
@@ -202,19 +203,26 @@ export const commitMandatoryPaymentBundle = async (
   await runTransaction(db, async transaction => {
     const debtRefs = debtChanges.map(item => doc(db,'families',familyId,'debts',item.id));
     // Firestore transactions require every read to occur before any write.
+    const config = await transaction.get(configRef);
     const existingDebts = await Promise.all(debtRefs.map(ref => transaction.get(ref)));
+    const storedExpenses=config.data()?.mandatoryExpenses??[];
+    if(!Array.isArray(storedExpenses))throw new Error('Список обязательных платежей повреждён');
+    if(expected)assertMandatoryPaymentUnchanged(expected,storedExpenses,config.data()?.manualPaidExpenses);
+    assertDebtLinkHistorySafe(storedExpenses,changes.mandatoryExpenses,config.data()?.manualPaidExpenses,[],changes.manualPaidExpenses);
     for (let i=0; i<existingDebts.length; i++) {
       if (!existingDebts[i].exists()) throw new Error('Связанный долг удалён. Обновите данные и повторите.');
+      if(expected||debtChanges[i].expected)assertDebtEditUnchanged(debtChanges[i].expected??null,{...existingDebts[i].data(),id:debtChanges[i].id} as Debt,'Данные долга изменились. Повторите действие.');
     }
-    transaction.set(configRef, cleanForFirestore(changes), {merge: true});
+    const paid=changes.manualPaidExpenses??{};
+    if(!expected||Object.keys(paid).length||JSON.stringify(changes.mandatoryExpenses)!==JSON.stringify(expected.mandatoryExpenses))transaction.set(configRef, cleanForFirestore({mandatoryExpenses:changes.mandatoryExpenses,...(Object.keys(paid).length?{manualPaidExpenses:paid}:{})}), {merge: true});
     for (let i=0; i<debtChanges.length; i++) {
-      transaction.update(debtRefs[i],cleanForFirestore(debtChanges[i].changes));
+      if(Object.keys(debtChanges[i].changes).length)transaction.update(debtRefs[i],cleanForFirestore(debtChanges[i].changes));
     }
   });
 };
 
 /** Atomic create/edit of a debt and its reciprocal mandatory-expense link. */
-export async function commitDebtEdit(familyId:string,uid:string,personalMemberId:string|undefined,debt:Debt,creating:boolean):Promise<void>{
+export async function commitDebtEdit(familyId:string,uid:string,personalMemberId:string|undefined,debt:Debt,creating:boolean,expected:Debt|null):Promise<void>{
   if(!familyId||!uid||auth.currentUser?.uid!==uid||!debt.id)throw new Error('Семейный профиль недоступен');
   const familyRef=doc(db,'families',familyId);
   const configRef=personalMemberId?doc(db,'families',familyId,'members',uid,'config','settings'):doc(db,'families',familyId,'config','settings');
@@ -231,12 +239,15 @@ export async function commitDebtEdit(familyId:string,uid:string,personalMemberId
     const previous=await tx.get(debtRef);
     if(creating?previous.exists():!previous.exists())throw new Error(creating?'Долг уже существует. Обновите список.':'Долг удалён. Обновите список.');
     if(previous.exists()&&(previous.data()?.memberId??null)!==(debt.memberId??null))throw new Error('Владелец долга изменился. Обновите список.');
+    if(!creating)assertDebtEditUnchanged(expected,{...previous.data(),id:debt.id} as Debt);
     const field=personalMemberId?'personalMandatoryExpenses':'mandatoryExpenses';
     const stored=config.data()?.[field];
     if(personalMemberId&&!Array.isArray(stored))throw new Error('Личные платежи ещё не перенесены');
     if(stored!==undefined&&!Array.isArray(stored))throw new Error('Список обязательных платежей повреждён');
     const expenses=(stored??[]) as AppSettings['mandatoryExpenses'];
     const updated=planDebtExpenseLink(expenses,debt);
+    const paidField=personalMemberId?'personalManualPaidExpenses':'manualPaidExpenses';
+    assertDebtLinkHistorySafe(projectDebtHistoryLinks(expenses,creating?null:{...previous.data(),id:debt.id} as Debt),projectDebtHistoryLinks(updated,debt),config.data()?.[paidField]);
     if(personalMemberId&&updated.some(e=>e.memberId!==personalMemberId))throw new Error('Обязательный платёж принадлежит другому участнику');
     // Only change the link list; never overwrite concurrently updated payment history.
     if(updated.some((e,i)=>e!==expenses[i]))tx.set(configRef,cleanForFirestore({[field]:updated}),{merge:true});
@@ -1072,7 +1083,8 @@ export function subscribeToFamilySyncStatus(familyId:string,onValue:(status:{fro
 export async function commitPersonalMandatoryPaymentBundle(
   familyId:string,userId:string,memberId:string,
   changes:Pick<AppSettings,'mandatoryExpenses'|'manualPaidExpenses'>,
-  debtChanges:ReadonlyArray<{id:string;changes:Partial<Debt>}>
+  debtChanges:ReadonlyArray<{id:string;changes:Partial<Debt>;expected?:Debt}>,
+  expected?:MandatoryPaymentSnapshot
 ):Promise<void>{
   if(!familyId||!memberId||!userId||auth.currentUser?.uid!==userId)throw new Error('Личный профиль недоступен');
   const ids=new Set<string>();
@@ -1096,15 +1108,19 @@ export async function commitPersonalMandatoryPaymentBundle(
     const debts=await Promise.all(debtRefs.map(ref=>tx.get(ref)));
     if(family.data()?.budgetPolicy!=='personal'||!family.data()?.members?.includes(userId)||profile.data()?.userId!==userId)throw new Error('Личный режим или профиль не подтверждён');
     if(!Array.isArray(config.data()?.personalMandatoryExpenses))throw new Error('Личные платежи ещё не перенесены');
-    for(const debt of debts){
-      if(!debt.exists()||debt.data().memberId!==memberId)throw new Error('Связанный долг недоступен');
+    if(expected)assertMandatoryPaymentUnchanged(expected,config.data()!.personalMandatoryExpenses,config.data()?.personalManualPaidExpenses);
+    assertDebtLinkHistorySafe(config.data()!.personalMandatoryExpenses,changes.mandatoryExpenses,config.data()?.personalManualPaidExpenses,[],paid);
+    for(let i=0;i<debts.length;i++){
+      const debt=debts[i];
+      if(!debt.exists()||debt.data()?.memberId!==memberId)throw new Error('Связанный долг недоступен');
+      if(expected||debtChanges[i].expected)assertDebtEditUnchanged(debtChanges[i].expected??null,{...debt.data(),id:debtChanges[i].id} as Debt,'Данные долга изменились. Повторите действие.');
     }
     const mergedPaid={...(config.data()?.personalManualPaidExpenses??{}),...paid} as Record<string,string[]>;
     for(const entries of Object.values(mergedPaid)){
       if(!Array.isArray(entries)||entries.some(id=>!ids.has(id)))throw new Error('Сначала устраните связанные отметки оплаты');
     }
-    tx.set(configRef,cleanForFirestore({personalMandatoryExpenses:changes.mandatoryExpenses,personalManualPaidExpenses:mergedPaid}),{merge:true});
-    for(let i=0;i<debtChanges.length;i++)tx.update(debtRefs[i],cleanForFirestore(debtChanges[i].changes));
+    if(!expected||Object.keys(paid).length||JSON.stringify(changes.mandatoryExpenses)!==JSON.stringify(expected.mandatoryExpenses))tx.set(configRef,cleanForFirestore({personalMandatoryExpenses:changes.mandatoryExpenses,personalManualPaidExpenses:mergedPaid}),{merge:true});
+    for(let i=0;i<debtChanges.length;i++)if(Object.keys(debtChanges[i].changes).length)tx.update(debtRefs[i],cleanForFirestore(debtChanges[i].changes));
   });
 }
 

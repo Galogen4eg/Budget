@@ -5,7 +5,7 @@ import { connectFirestoreEmulator, terminate, doc, getDoc, getDocs, collection, 
 import { db } from '../firebase';
 import { saveTransactionWithGoal, deleteTransactionWithGoal, saveAppSettingsPatch, updateItem, commitMandatoryPaymentBundle, saveShoppingMerge } from '../utils/db';
 import { monthlyMoneyTotals } from '../utils/budgetFinancialMath';
-import type { Transaction, SavingsGoal, ShoppingItem } from '../types';
+import type { Transaction, SavingsGoal, ShoppingItem, Debt } from '../types';
 
 // These tests MUST NEVER contact a real Firebase project.
 if (process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8080') {
@@ -143,6 +143,24 @@ test('Firestore emulator: mandatory payment and debt update commit together', as
   assert.equal(savedDebt.paidThisMonth,true);
   assert.equal(savedDebt.currentBalance,20000);
 
+  // A recorded paid obligation cannot be detached or erased in the same
+  // operation. Reject the entire bundle before either document is written.
+  await assert.rejects(commitMandatoryPaymentBundle(family,'member-b',{
+    mandatoryExpenses:[],
+    manualPaidExpenses:{'2026-11':[]}
+  },[{id:'loan-atomic',changes:{linkedExpenseId:null,paidThisMonth:false}}]),/истори/i);
+  assert.deepEqual((await getDoc(config)).data(),shared);
+  assert.deepEqual((await getDoc(debt)).data(),savedDebt);
+
+  // Explicitly remove the erroneous manual mark first, keeping the link
+  // and debt balance. The now-unpaid obligation can then be removed.
+  await commitMandatoryPaymentBundle(family,'member-b',{
+    mandatoryExpenses:[bill],
+    manualPaidExpenses:{'2026-11':[]}
+  },[{id:'loan-atomic',changes:{paidThisMonth:false}}]);
+  assert.equal((await getDoc(debt)).data()?.currentBalance,20000);
+  assert.equal((await getDoc(debt)).data()?.linkedExpenseId,'bill-atomic');
+  assert.deepEqual((await getDoc(config)).data()?.manualPaidExpenses['2026-11'],[]);
   await commitMandatoryPaymentBundle(family,'member-b',{
     mandatoryExpenses:[],
     manualPaidExpenses:{'2026-11':[]}
@@ -209,4 +227,22 @@ test('DEF-167: missing target aborts entire shopping addition',async()=>{
   const {id,...incoming}=stale;
   await assert.rejects(saveShoppingMerge(family,[stale],[incoming,{...incoming,title:'Чай'}],'member-a'),/изменился/);
   assert.equal((await getDocs(collection(db,'families',family,'shopping'))).size,0);
+});
+
+test('Firestore emulator: stale obligation marks and debt balance abort the complete guarded bundle',async()=>{
+ const family=createFamily(), config=doc(db,'families',family,'config','settings'), debtRef=doc(db,'families',family,'debts','guarded');
+ const bill={id:'guarded-bill',name:'Кредит',amount:125.5,day:15,remind:false,linkedDebtId:'guarded'};
+ const other={id:'other-bill',name:'Аренда',amount:200,day:10,remind:false};
+ const debt:Debt={id:'guarded',name:'Кредит',totalAmount:1000.5,currentBalance:1000.5,monthlyPayment:125.5,color:'#4a7c59',linkedExpenseId:bill.id,paidThisMonth:false};
+ const initial={mandatoryExpenses:[bill,other],manualPaidExpenses:{'2026-12':[]}};
+ await setDoc(config,initial);await setDoc(debtRef,debt);
+ const paid={...debt,currentBalance:875,paidThisMonth:true,manualPaymentAdjustment:{month:'2026-12',amount:125.5,balanceAfter:875}};
+ await commitMandatoryPaymentBundle(family,'member-a',{mandatoryExpenses:[bill,other],manualPaidExpenses:{'2026-12':[bill.id]}},[{id:debt.id,changes:paid,expected:debt}],initial);
+ const fresh=(await getDoc(config)).data()!;
+ const saved=(await getDoc(debtRef)).data()!;
+ await assert.rejects(commitMandatoryPaymentBundle(family,'member-b',{mandatoryExpenses:[bill,other],manualPaidExpenses:{'2026-12':[other.id]}},[],initial),/платежи изменились/i);
+ await assert.rejects(commitMandatoryPaymentBundle(family,'member-b',{mandatoryExpenses:[bill,other],manualPaidExpenses:{'2026-12':[]}},[{id:debt.id,changes:{currentBalance:1000.5,paidThisMonth:false},expected:debt}],{mandatoryExpenses:fresh.mandatoryExpenses,manualPaidExpenses:fresh.manualPaidExpenses}),/данные долга изменились/i);
+ assert.deepEqual((await getDoc(config)).data(),fresh);assert.deepEqual((await getDoc(debtRef)).data(),saved);
+ await commitMandatoryPaymentBundle(family,'member-b',{mandatoryExpenses:[bill,other],manualPaidExpenses:{}},[{id:debt.id,changes:{notifyBefore:5},expected:paid}],{mandatoryExpenses:fresh.mandatoryExpenses,manualPaidExpenses:fresh.manualPaidExpenses});
+ assert.deepEqual((await getDoc(config)).data(),fresh);assert.equal((await getDoc(debtRef)).data()?.notifyBefore,5);
 });

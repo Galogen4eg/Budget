@@ -14,13 +14,14 @@ import { toast } from 'sonner';
 import { assertDebtDeletionSafe } from '../utils/familyWorkspace';
 import { resolveDebtOwnerForSave } from '../utils/debtOwner';
 import { generateUniqueId, updateItem, deleteItem } from '../utils/db';
-import { parseDebtAmount, parseDebtAmounts } from '../utils/debtEdit';
+import { parseDebtAmount, parseDebtAmounts, planDebtExpenseLink, assertDebtLinkHistorySafe, projectDebtHistoryLinks } from '../utils/debtEdit';
+import { planDebtPaymentToggle } from '../utils/debtPaymentToggle';
 import { estimateDebtPayoff } from '../utils/debtPayoffEstimate';
 import { forecastDebtDates } from '../utils/debtForecastDates';
 import {privateAmount,privatePercentage} from '../utils/financialPrivacy';
-import { SURFACE_CARD, PAGE_HEADING, TOOLBAR_ACTION, TOOLBAR_ACTION_PRIMARY, ICON_ACTION } from './filterUiTokens';
+import { SURFACE_CARD, PAGE_HEADING, TOOLBAR_ACTION, TOOLBAR_ACTION_PRIMARY, TOOLBAR_ACTION_IDLE, ICON_ACTION } from './filterUiTokens';
 import { 
-  findLinkedExpenseForDebt, 
+  resolveDebtExpenseLink, 
   computeDebtMonthPaymentStatus, 
   getMonthKey 
 } from '../utils/debtPaymentSync';
@@ -67,16 +68,20 @@ const DebtSnowball: React.FC<Props> = ({
   const { familyId, user } = useAuth();
   const { updateSettings, updateMandatoryPaymentBundle, saveDebtEdit, householdPersonal, members } = useData();
   const savingDebt=useRef(false);
+  const pendingDebtPayment=useRef(new Set<string>());
+  const [pendingPaymentIds,setPendingPaymentIds]=useState<ReadonlySet<string>>(()=>new Set());
   const newDebtId=useRef<string|null>(null);
+  const debtAtEditorOpen=useRef<Debt|null>(null);
   const [isSavingDebt,setIsSavingDebt]=useState(false);
   const [debtError,setDebtError]=useState('');
   const [totalDraft,setTotalDraft]=useState<string|null>(null);
   const [monthlyDraft,setMonthlyDraft]=useState<string|null>(null);
   const [paidDraft,setPaidDraft]=useState('0');
   const openDebtEditor=(debt:Partial<ExtendedDebt>)=>{
+    debtAtEditorOpen.current=debts.find(item=>item.id===debt.id)??null;
     setDebtError('');setTotalDraft(null);setMonthlyDraft(null);newDebtId.current=null;
     setPaidDraft(String(Math.max(0,Math.round((debt.totalAmount??0)*100)-Math.round((debt.currentBalance??debt.totalAmount??0)*100))/100));
-    setEditingDebt({...debt,linkedExpenseId:debt.linkedExpenseId??findLinkedExpenseForDebt(debt.id??'',settings.mandatoryExpenses)?.id??null});
+    setEditingDebt({...debt,linkedExpenseId:debt.linkedExpenseId??(debtAtEditorOpen.current?resolveDebtExpenseLink(debtAtEditorOpen.current,settings.mandatoryExpenses??[],debts).expense?.id:null)??null});
   };
   const changeDebtAmount=(field:'total'|'paid'|'monthly',raw:string)=>{
     if(field==='total')setTotalDraft(raw);else if(field==='paid')setPaidDraft(raw);else setMonthlyDraft(raw);
@@ -212,12 +217,13 @@ const DebtSnowball: React.FC<Props> = ({
       const salary=getNextSalaryDate(now);
       dueDate=getMonthKey(salary)+'-'+String(salary.getDate()).padStart(2,'0');
     }
-    const status=computeDebtMonthPaymentStatus(debt,findLinkedExpenseForDebt(debt.id,settings.mandatoryExpenses),transactions,settings,now);
+    const link=resolveDebtExpenseLink(debt,settings.mandatoryExpenses??[],debts);
+    const status=computeDebtMonthPaymentStatus(debt,link.expense,transactions,settings,now);
     return forecastDebtDates(dueDate,now,count).map(row=>({
       ...row,
       amount:monthly,
       isPaid:row.isCurrentMonth&&status.isPaid,
-      canToggle:row.isCurrentMonth&&status.source!=='transaction'&&((debt.currentBalance??debt.totalAmount)>0||status.isPaid)
+      canToggle:!link.conflict&&row.isCurrentMonth&&status.source!=='transaction'&&status.paidAmount===0&&!pendingPaymentIds.has(debt.id)&&((debt.currentBalance??debt.totalAmount)>0||status.isPaid)
     }));
   };
 
@@ -278,44 +284,38 @@ const DebtSnowball: React.FC<Props> = ({
         notifyIfOverdue:editingDebt.notifyIfOverdue??true,color:'#4a7c59',strategy:mode,
         paidThisMonth:editingDebt.paidThisMonth??false,linkedExpenseId
       } as unknown as Debt;
+      const expenses=settings.mandatoryExpenses??[];
+      if(debtAtEditorOpen.current&&resolveDebtExpenseLink(debtAtEditorOpen.current,expenses,debts).conflict)throw new Error('Связь долга неоднозначна. Проверьте связи.');
+      assertDebtLinkHistorySafe(projectDebtHistoryLinks(expenses,debtAtEditorOpen.current),projectDebtHistoryLinks(planDebtExpenseLink(expenses,newDebt),newDebt),settings.manualPaidExpenses,transactions);
       savingDebt.current=true;setIsSavingDebt(true);
-      await saveDebtEdit(newDebt,creating);
+      await saveDebtEdit(newDebt,creating,debtAtEditorOpen.current);
       setEditingDebt(null);
     }catch(error){
       const message=error instanceof Error?error.message:'Не удалось сохранить долг.';
-      setDebtError(message);toast.error(message);
+      // Keep errors in the open form; a stale toast can cover the next successful action.
+      setDebtError(message);
     }finally{savingDebt.current=false;setIsSavingDebt(false);}
   };
 
   const togglePaidStatus = async (id: string) => {
     const debt = debts.find(d => d.id === id);
-    if (!debt) return;
-
+    if (!debt || pendingDebtPayment.current.has(id)) return;
+    pendingDebtPayment.current.add(id);
+    setPendingPaymentIds(new Set(pendingDebtPayment.current));
+    try {
     const currentMonth = new Date();
-    const linkedExpense = findLinkedExpenseForDebt(debt.id, settings.mandatoryExpenses);
+    const link=resolveDebtExpenseLink(debt,settings.mandatoryExpenses??[],debts);
+    if(link.conflict)throw new Error('Связь долга неоднозначна. Проверьте связи.');
+    const linkedExpense=link.expense;
     const paymentStatus = computeDebtMonthPaymentStatus(debt, linkedExpense, transactions, settings, currentMonth);
 
-    if(paymentStatus.source==='transaction'){toast.info('Платёж связан с операциями. Измените запись в бюджете, чтобы не учесть платёж дважды.');return;}
+    if(paymentStatus.source==='transaction'||paymentStatus.paidAmount>0){toast.info('Платёж связан с операциями. Измените запись в бюджете, чтобы не учесть платёж дважды.');return;}
     const isCurrentlyPaid = paymentStatus.isPaid;
-    const payment = debt.monthlyPayment || 0;
-    
-    let newBalance = debt.currentBalance;
-    if (!isCurrentlyPaid) {
-      newBalance = Math.max(0,Math.round(debt.currentBalance*100)-Math.round(payment*100))/100;
-    } else {
-      newBalance = Math.min(Math.round(debt.totalAmount*100),Math.round(debt.currentBalance*100)+Math.round(payment*100))/100;
-    }
-
-    const updates = { 
-      currentBalance: newBalance,
-      paidThisMonth: !isCurrentlyPaid 
-    };
-
-
+    const monthKey = getMonthKey(currentMonth);
+    const {changes:updates,balanceRestored}=planDebtPaymentToggle(debt,isCurrentlyPaid,paymentStatus.expectedAmount,monthKey);
 
     // Синхронизация статуса с обязательным платежом
     if (linkedExpense) {
-      const monthKey = getMonthKey(currentMonth);
       const currentManuals = settings.manualPaidExpenses || {};
       const monthIds = currentManuals[monthKey] || [];
       let newMonthIds: string[];
@@ -326,12 +326,14 @@ const DebtSnowball: React.FC<Props> = ({
         newMonthIds = monthIds.filter(mid => mid !== linkedExpense.id);
       }
 
-      await updateMandatoryPaymentBundle({mandatoryExpenses:settings.mandatoryExpenses??[],manualPaidExpenses:{[monthKey]:newMonthIds}},[{id,changes:updates}]);
+      await updateMandatoryPaymentBundle({mandatoryExpenses:settings.mandatoryExpenses??[],manualPaidExpenses:{[monthKey]:newMonthIds}},[{id,changes:updates,expected:debt}]);
     } else {
       if(!familyId)throw new Error('Семейный аккаунт недоступен');
-      await updateItem(familyId,'debts',id,updates);
-      setDebts(debts.map(d=>d.id===id?{...d,...updates}:d));
+      await updateMandatoryPaymentBundle({mandatoryExpenses:settings.mandatoryExpenses??[],manualPaidExpenses:{}},[{id,changes:updates,expected:debt}]);
     }
+    if(isCurrentlyPaid&&!balanceRestored)toast.info('Отметка снята без изменения остатка. При необходимости уточните остаток в редакторе долга.');
+    }catch(error){toast.error(error instanceof Error?error.message:'Не удалось изменить оплату долга.');}
+    finally{pendingDebtPayment.current.delete(id);setPendingPaymentIds(new Set(pendingDebtPayment.current));}
   };
 
   const confirmDeleteDebt = async (id: string) => {
@@ -376,7 +378,7 @@ const DebtSnowball: React.FC<Props> = ({
     const monthlyDebtLoad = debts.reduce((acc, d) => acc + (d.monthlyPayment || 0), 0);
 
     const unpaidDebtsWithDates = debts
-      .filter(d => (d.currentBalance??d.totalAmount)>0 && d.dueDate && Number.isFinite(new Date(d.dueDate).getTime()) && !computeDebtMonthPaymentStatus(d,findLinkedExpenseForDebt(d.id,settings.mandatoryExpenses),transactions,settings,new Date()).isPaid)
+      .filter(d => (d.currentBalance??d.totalAmount)>0 && d.dueDate && Number.isFinite(new Date(d.dueDate).getTime()) && !computeDebtMonthPaymentStatus(d,resolveDebtExpenseLink(d,settings.mandatoryExpenses??[],debts).expense,transactions,settings,new Date()).isPaid)
       .sort((a, b) => new Date(a.dueDate!).getTime() - new Date(b.dueDate!).getTime());
 
     const nextUpcomingDebt = unpaidDebtsWithDates[0];
@@ -516,12 +518,12 @@ const DebtSnowball: React.FC<Props> = ({
           <div className="mt-3.5 md:mt-5 space-y-2">
             <div className="w-full bg-stone-100 dark:bg-stone-800 rounded-full h-2.5 overflow-hidden">
               <div 
-                className="bg-[#4a7c59] dark:bg-emerald-500 h-2.5 rounded-full transition-all duration-700" 
+                className="bg-[#4a7c59] dark:bg-emerald-500 h-2.5 rounded-full terra-progress motion-reduce:transition-none" 
                 style={{ width: `${ratio(overallProgress)}%`, transition:settings.privacyMode?"none":undefined }}
               />
             </div>
             <div className="flex justify-between items-center text-xs text-stone-500 dark:text-stone-400">
-              <span className="text-[11px] truncate mr-1">
+              <span className="min-w-0 text-xs [overflow-wrap:anywhere] mr-2">
                 Выплачено {money(totalPaid)} из {money(totalOriginal)}
               </span>
               <span className="font-bold text-[#4a7c59] dark:text-emerald-400 shrink-0">
@@ -581,8 +583,8 @@ const DebtSnowball: React.FC<Props> = ({
 
       {/* 5. Секция «Активные обязательства» (Двухколоночная на десктопе, вертикальный стек на смартфонах) */}
       <section aria-label="Список кредитных обязательств" className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h2 className="text-base sm:text-lg font-display font-bold text-stone-900 dark:text-white">
               Активные обязательства
             </h2>
@@ -629,10 +631,14 @@ const DebtSnowball: React.FC<Props> = ({
           <>
             <div className="terra-debt-grid grid gap-3">
               {sortedDebts.map((debt) => {
-                const linkedExpense = findLinkedExpenseForDebt(debt.id, settings.mandatoryExpenses);
+                const link=resolveDebtExpenseLink(debt,settings.mandatoryExpenses??[],debts);
+                const linkedExpense=link.expense;
                 const paymentStatus = computeDebtMonthPaymentStatus(debt, linkedExpense, transactions, settings, new Date());
                 const isPaidThisMonth = paymentStatus.isPaid;
-                const overdue = isOverdue(debt.dueDate, isPaidThisMonth);
+                const completed=(debt.currentBalance??debt.totalAmount)<=0;
+                const overdue = !completed&&isOverdue(debt.dueDate, isPaidThisMonth);
+                const paymentPending=pendingPaymentIds.has(debt.id);
+                const paymentLocked=link.conflict||paymentStatus.source==='transaction'||paymentStatus.paidAmount>0||(completed&&!isPaidThisMonth)||(!isPaidThisMonth&&paymentStatus.expectedAmount<=0);
                 const paidAmt = getPaidAmount(debt);
                 const progress = debt.totalAmount > 0 ? Math.min(100, Math.round((paidAmt / debt.totalAmount) * 100)) : 0;
                 const extendedDebt = debt as unknown as ExtendedDebt; 
@@ -640,11 +646,11 @@ const DebtSnowball: React.FC<Props> = ({
                 return (
                   <article 
                     key={debt.id} 
-                    className="bg-white dark:bg-[var(--terra-surface)] rounded-3xl border border-stone-200/90 dark:border-white/10 p-4 sm:p-5 shadow-card flex flex-col space-y-3.5 relative transition-all duration-300"
+                    className={SURFACE_CARD+' min-w-0 flex flex-col gap-3.5'}
                   >
                     {/* Header row: Icon, Name & Status, Utility buttons */}
                     <header className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="flex items-start space-x-3 min-w-0 flex-1">
+                      <div className="flex items-start gap-3 min-w-0 flex-1 basis-full sm:basis-0">
                         {/* Sage Badge House / Credit Icon */}
                         <div aria-hidden="true" className="w-12 h-12 rounded-2xl bg-[var(--terra-primary-soft)] dark:bg-[var(--terra-primary-soft)] text-[#4a7c59] dark:text-emerald-400 flex items-center justify-center shrink-0 border border-[#4a7c59]/15 dark:border-emerald-800/40 shadow-xs">
                           {getDebtIcon(debt.name)}
@@ -715,7 +721,7 @@ const DebtSnowball: React.FC<Props> = ({
                         <div className="p-1 rounded-md bg-amber-200/50 dark:bg-amber-900/50 text-[#8f6004] dark:text-amber-300 shrink-0">
                           <Link2 className="w-4 h-4" />
                         </div>
-                        <div className="text-xs leading-snug">
+                        <div className="min-w-0 text-xs leading-snug [overflow-wrap:anywhere]">
                           <span className="font-medium text-stone-600 dark:text-stone-300 block">Обязательный платёж:</span>
                           <span className="font-bold text-stone-900 dark:text-white tracking-tight">«{linkedExpense.name}» (до {linkedExpense.day}-го)</span>
                         </div>
@@ -730,7 +736,7 @@ const DebtSnowball: React.FC<Props> = ({
                         </div>
                         <div className="flex flex-col min-w-0">
                           <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">ПЛАТЁЖ ДО</span>
-                          <span className="text-sm font-bold text-stone-800 dark:text-stone-100 tracking-tight leading-tight truncate">
+                          <span className="text-sm font-bold text-stone-800 dark:text-stone-100 tracking-tight leading-tight [overflow-wrap:anywhere]">
                             {debt.dueDate ? formatDateLong(debt.dueDate) : 'Не указана'}
                           </span>
                         </div>
@@ -743,7 +749,7 @@ const DebtSnowball: React.FC<Props> = ({
                         <button 
                           type="button"
                           onClick={() => setShowDebtStatsId(debt.id)}
-                          className="text-xs font-semibold text-[#4a7c59] hover:text-[#3d6749] dark:text-emerald-400 transition-colors inline-flex items-center gap-1 hover:underline cursor-pointer"
+                          className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)] motion-reduce:transition-none inline-flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
                         >
                           <PieChart className="w-3.5 h-3.5" />
                           <span>Статистика</span>
@@ -753,13 +759,13 @@ const DebtSnowball: React.FC<Props> = ({
 
                     {/* Installment & Balance block: ВЗНОС & ОСТАТОК */}
                     <section className="bg-white dark:bg-stone-900/50 rounded-2xl border border-stone-200/90 dark:border-white/10 p-3.5 shadow-xs">
-                      <div className="flex justify-between items-baseline mb-1">
+                      <div className="flex flex-wrap justify-between items-baseline gap-1 mb-1">
                         <span className="text-[11px] font-bold text-stone-500 dark:text-stone-400 uppercase tracking-wider">ВЗНОС</span>
-                        <div className="text-xs font-medium text-stone-600 dark:text-stone-300">
+                        <div className="min-w-0 text-xs font-medium text-stone-600 dark:text-stone-300 [overflow-wrap:anywhere]">
                           Остаток: <span className="font-bold text-stone-900 dark:text-white ml-0.5 tracking-tight">{money(debt.currentBalance ?? debt.totalAmount)}</span>
                         </div>
                       </div>
-                      <div className="text-2xl font-black text-stone-900 dark:text-white tracking-tight">
+                      <div className="min-w-0 text-2xl font-bold tabular-nums text-stone-900 dark:text-white tracking-tight [overflow-wrap:anywhere]">
                         {money(debt.monthlyPayment || 0)}
                       </div>
                     </section>
@@ -770,16 +776,16 @@ const DebtSnowball: React.FC<Props> = ({
                         ? 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300'
                         : overdue
                           ? 'bg-[#fdf2f2] dark:bg-rose-950/40 border border-[#f8d7da] dark:border-rose-900/50 text-[#b02a37] dark:text-rose-300'
-                          : 'bg-[#fdf2f2] dark:bg-amber-950/30 border border-[#f8d7da] dark:border-amber-900/40 text-[#b02a37] dark:text-amber-300'
+                          : 'bg-[var(--terra-soft)] border border-[var(--terra-border)] text-[var(--terra-muted)]'
                     }`}>
                       <div className="flex items-center space-x-2.5 min-w-0">
                         {isPaidThisMonth ? (
                           <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                         ) : (
-                          <AlertTriangle className="w-4 h-4 shrink-0 text-[#d9534f]" />
+                          overdue?<AlertTriangle className="w-4 h-4 shrink-0 text-[#d9534f]" />:<Clock className="w-4 h-4 shrink-0" aria-hidden="true"/>
                         )}
-                        <span className="truncate">
-                          {settings.privacyMode?(paymentStatus.isPaid?'Оплачено':paymentStatus.status==='partially_paid'?'Частичная оплата':'Ожидает оплаты'):paymentStatus.displayStatusText}
+                        <span className="min-w-0 [overflow-wrap:anywhere]">
+                          {completed?'Долг погашен':settings.privacyMode?(paymentStatus.isPaid?'Оплачено':paymentStatus.status==='partially_paid'?'Частичная оплата':'Ожидает оплаты'):paymentStatus.displayStatusText}
                         </span>
                       </div>
                       {isPaidThisMonth && paymentStatus.paidAmount > 0 && (
@@ -797,7 +803,7 @@ const DebtSnowball: React.FC<Props> = ({
                       </div>
                       <div className="w-full bg-stone-200/80 dark:bg-stone-800 h-2.5 rounded-full overflow-hidden p-0.5 flex items-center">
                         <div 
-                          className={`h-full rounded-full transition-all duration-500 ${
+                          className={`h-full rounded-full terra-progress motion-reduce:transition-none ${
                             isPaidThisMonth 
                               ? 'bg-emerald-500' 
                               : overdue 
@@ -807,33 +813,35 @@ const DebtSnowball: React.FC<Props> = ({
                           style={{ width: `${ratio(progress)}%`, minWidth: !settings.privacyMode&&progress>0 ? 8 : 0, transition:settings.privacyMode?"none":undefined }} 
                         />
                       </div>
-                      <div className="flex justify-between items-center text-[10px] text-stone-500 dark:text-stone-400 font-medium mt-1.5 px-0.5">
+                      <div className="flex flex-wrap justify-between items-center gap-1 text-xs text-stone-500 dark:text-stone-400 font-medium mt-1.5 px-0.5 [overflow-wrap:anywhere]">
                         <span>Выплачено: {money(paidAmt)}</span>
                         <span>Всего: {money(debt.totalAmount)}</span>
                       </div>
                     </section>
 
                     {/* Primary & Secondary Action Buttons */}
-                    <footer className="grid grid-cols-2 gap-2.5 pt-1">
+                    <footer className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2 pt-1">
                       <button 
                         type="button"
                         onClick={() => togglePaidStatus(debt.id)}
                         aria-label={isPaidThisMonth ? 'Отменить платёж' : 'Внести платёж'}
-                        className={`w-full py-3 px-3 font-bold rounded-2xl shadow-sm hover:shadow active:scale-[0.98] transition-all flex items-center justify-center space-x-1.5 cursor-pointer ${
+                        disabled={paymentPending||paymentLocked}
+                        aria-busy={paymentPending}
+                        className={`${TOOLBAR_ACTION} terra-press w-full min-w-0 h-auto min-h-[44px] py-2 whitespace-normal ${
                           isPaidThisMonth 
                             ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40 hover:bg-emerald-100'
                             : 'bg-[#4a7c59] hover:bg-[#3d6749] dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white'
                         }`}
                       >
-                        {isPaidThisMonth ? (
+                        {paymentPending?'Сохранение…':paymentLocked?(link.conflict?'Проверьте связь':paymentStatus.paidAmount>0?'Связано с операцией':completed?'Погашен':'Укажите взнос'):isPaidThisMonth ? (
                           <>
                             <RotateCcw className="w-4 h-4" />
-                            <span className="tracking-wide text-xs sm:text-sm leading-none uppercase">ОТМЕНИТЬ</span>
+                            <span className="text-sm leading-tight">Отменить</span>
                           </>
                         ) : (
                           <>
                             <Check className="w-4 h-4 stroke-[2.6]" />
-                            <span className="tracking-wide text-xs sm:text-sm leading-none uppercase">ВНЕСТИ</span>
+                            <span className="text-sm leading-tight">Внести</span>
                           </>
                         )}
                       </button>
@@ -842,10 +850,10 @@ const DebtSnowball: React.FC<Props> = ({
                         type="button"
                         onClick={() => openDebtEditor(extendedDebt)}
                         aria-label="Редактировать параметры долга"
-                        className="w-full py-3 px-3 bg-[var(--terra-soft)] hover:bg-stone-200/80 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 font-bold rounded-2xl border border-stone-300/80 dark:border-white/10 active:scale-[0.98] transition-all flex items-center justify-center space-x-1.5 cursor-pointer"
+                        className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' terra-press w-full min-w-0 h-auto min-h-[44px] py-2 whitespace-normal'}
                       >
                         <Pencil className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400 stroke-[2.2]" />
-                        <span className="tracking-wide text-xs sm:text-sm leading-none uppercase text-stone-700 dark:text-stone-200">РЕДАКТИРОВАТЬ</span>
+                        <span className="text-sm leading-tight">Изменить</span>
                       </button>
                     </footer>
                   </article>
@@ -876,18 +884,18 @@ const DebtSnowball: React.FC<Props> = ({
 
       {/* 9. Модальное окно подтверждения удаления долга */}
       {debtToDelete && (
-        <div className="fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="relative w-full max-w-sm bg-white dark:bg-[var(--terra-surface)] border border-stone-200 dark:border-white/10 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5 text-center">
+        <div className="fixed inset-0 z-[60] bg-stone-900/40 flex items-center justify-center p-4 overflow-y-auto">
+          <div role="alertdialog" aria-modal="true" aria-labelledby="debt-delete-title" className="relative w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white dark:bg-[var(--terra-surface)] border border-stone-200 dark:border-white/10 rounded-2xl p-4 sm:p-7 shadow-2xl space-y-5 text-center">
             <div className="w-14 h-14 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto border border-rose-200 dark:border-rose-900/30">
               <Trash2 className="w-7 h-7" />
             </div>
 
             <div>
-              <h3 className="text-xl font-display font-bold text-stone-900 dark:text-white">
+              <h3 id="debt-delete-title" className="text-xl font-display font-bold text-stone-900 dark:text-white">
                 Удалить долг?
               </h3>
               <p className="text-xs text-stone-600 dark:text-stone-400 mt-1.5 leading-relaxed">
-                Вы действительно хотите удалить обязательство <b>«{debtToDelete.name}»</b>? Все графики и история по нему будут аннулированы.
+                Вы действительно хотите удалить обязательство <b>«{debtToDelete.name}»</b>? Связанные платежи и операции необходимо проверить перед удалением.
               </p>
             </div>
 
@@ -914,10 +922,10 @@ const DebtSnowball: React.FC<Props> = ({
       {/* 10. Модальное окно редактирования / создания долга (Terra) */}
       {editingDebt && (
         <div className="fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
-          <div className="w-full max-w-[520px] h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[95vh] bg-white dark:bg-[var(--terra-surface)] rounded-t-3xl sm:rounded-3xl border-0 sm:border border-stone-200 dark:border-white/10 shadow-2xl p-6 sm:p-8 flex flex-col gap-5 relative z-50 overflow-y-auto no-scrollbar text-stone-800 dark:text-stone-100 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
+          <div role="dialog" aria-modal="true" aria-labelledby="debt-editor-title" className="w-full max-w-[520px] h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[calc(100dvh-2rem)] bg-white dark:bg-[var(--terra-surface)] rounded-t-3xl sm:rounded-3xl border-0 sm:border border-stone-200 dark:border-white/10 shadow-2xl p-6 sm:p-8 flex flex-col gap-5 relative z-50 overflow-y-auto no-scrollbar text-stone-800 dark:text-stone-100 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
             
             <header className="flex items-center justify-between">
-              <h2 className="text-2xl font-display font-extrabold text-stone-900 dark:text-white tracking-tight">
+              <h2 id="debt-editor-title" className="text-xl font-display font-bold text-stone-900 dark:text-white tracking-tight">
                 {editingDebt.id ? 'Редактировать' : 'Новый долг'}
               </h2>
               <div className="flex items-center gap-2">
@@ -930,7 +938,7 @@ const DebtSnowball: React.FC<Props> = ({
                     }}
                     disabled={isSavingDebt} title="Удалить этот долг"
                     aria-label="Удалить запись" 
-                    className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 transition-colors cursor-pointer"
+                    className={ICON_ACTION+' text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40'}
                   >
                     <Trash2 className="w-5 h-5" />
                   </button>
@@ -939,7 +947,7 @@ const DebtSnowball: React.FC<Props> = ({
                   type="button"
                   onClick={() => setEditingDebt(null)}
                   disabled={isSavingDebt} aria-label="Закрыть окно" 
-                  className="p-2 rounded-xl text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors cursor-pointer"
+                  className={ICON_ACTION+' text-[var(--terra-muted)] hover:bg-[var(--terra-soft)]'}
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -951,7 +959,7 @@ const DebtSnowball: React.FC<Props> = ({
               <button 
                 type="button"
                 onClick={() => setMode('manual')}
-                className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs font-bold tracking-wider uppercase transition-all cursor-pointer ${
+                className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs font-bold tracking-wider uppercase transition-colors motion-reduce:transition-none cursor-pointer ${
                   mode === 'manual' 
                     ? 'bg-white dark:bg-[var(--terra-soft)] text-stone-900 dark:text-white shadow-xs font-extrabold' 
                     : 'text-stone-500 dark:text-stone-400 hover:text-stone-800'
@@ -964,7 +972,7 @@ const DebtSnowball: React.FC<Props> = ({
               <button 
                 type="button"
                 onClick={() => {setMonthlyDraft(null);setMode('auto');}}
-                className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs font-bold tracking-wider uppercase transition-all cursor-pointer ${
+                className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs font-bold tracking-wider uppercase transition-colors motion-reduce:transition-none cursor-pointer ${
                   mode === 'auto' 
                     ? 'bg-white dark:bg-[var(--terra-soft)] text-[#4a7c59] dark:text-emerald-400 shadow-xs font-extrabold' 
                     : 'text-stone-500 dark:text-stone-400 hover:text-stone-800'
@@ -1204,7 +1212,7 @@ const DebtSnowball: React.FC<Props> = ({
                 </button>
                 <button 
                   type="submit"
-                  className="w-2/3 py-3.5 px-6 bg-[#4a7c59] hover:bg-[#3d6749] text-white font-bold rounded-2xl text-sm transition-all shadow-md hover:shadow-lg shadow-[#4a7c59]/20 text-center cursor-pointer"
+                  className="w-2/3 py-3.5 px-6 bg-[#4a7c59] hover:bg-[#3d6749] text-white font-bold rounded-2xl text-sm transition-colors motion-reduce:transition-none shadow-md hover:shadow-lg shadow-[#4a7c59]/20 text-center cursor-pointer"
                 >
                   {isSavingDebt?'Сохранение…':'Сохранить'}
                 </button>
@@ -1244,7 +1252,7 @@ const DebtSnowball: React.FC<Props> = ({
               aria-labelledby="debt-schedule-title"
               aria-modal="true" 
               role="dialog"
-              className="relative w-full max-w-[940px] max-h-[94vh] bg-white dark:bg-[var(--terra-surface)] rounded-2xl sm:rounded-3xl shadow-2xl border border-stone-200/90 dark:border-white/10 overflow-hidden flex flex-col transition-all duration-200 text-stone-800 dark:text-stone-100"
+              className="relative w-full max-w-[940px] max-h-[94vh] bg-white dark:bg-[var(--terra-surface)] rounded-2xl sm:rounded-3xl shadow-2xl border border-stone-200/90 dark:border-white/10 overflow-hidden flex flex-col transition-colors motion-reduce:transition-none duration-200 text-stone-800 dark:text-stone-100"
             >
               {/* Top Decorative Accent Gradient Bar */}
               <div className="h-2 w-full bg-gradient-to-r from-[#4a7c59] via-[#78a886] to-[#a86b46] shrink-0" />
@@ -1337,7 +1345,7 @@ const DebtSnowball: React.FC<Props> = ({
                       </div>
                       <div className="w-full bg-stone-200/80 dark:bg-stone-700 h-1.5 rounded-full mt-2.5 overflow-hidden">
                         <div 
-                          className="bg-[#4a7c59] dark:bg-emerald-500 h-full rounded-full transition-all duration-500" 
+                          className="bg-[#4a7c59] dark:bg-emerald-500 h-full rounded-full terra-progress motion-reduce:transition-none" 
                           style={{ width: `${ratio(Math.min(100, (currentBal / total) * 100))}%`, transition:settings.privacyMode?"none":undefined }} 
                         />
                       </div>
@@ -1447,7 +1455,7 @@ const DebtSnowball: React.FC<Props> = ({
                           role={canToggle ? 'button' : undefined}
                           tabIndex={canToggle ? 0 : undefined}
                           onKeyDown={e=>{if(canToggle&&(e.key==='Enter'||e.key===' ')){e.preventDefault();void togglePaidStatus(showDebtStats.id);}}}
-                          className={`group flex items-center justify-between p-3 sm:p-3.5 rounded-xl sm:rounded-2xl transition-all border ${
+                          className={`group flex items-center justify-between p-3 sm:p-3.5 rounded-xl sm:rounded-2xl transition-colors motion-reduce:transition-none border ${
                             item.isPaid
                               ? 'bg-[#edf4ef]/70 dark:bg-emerald-950/20 border-[#4a7c59]/40'
                               : canToggle
@@ -1573,7 +1581,7 @@ const DebtSnowball: React.FC<Props> = ({
                   <span className="text-xs font-bold">О просрочке</span>
                 </div>
                 <div className={`w-9 h-5 rounded-full relative transition-colors ${showNotifySettings.notifyIfOverdue ? 'bg-rose-500' : 'bg-stone-300 dark:bg-stone-600'}`}>
-                  <div className={`absolute top-0.5 w-4 h-4 bg-white rounded-full transition-all ${showNotifySettings.notifyIfOverdue ? 'left-4.5' : 'left-0.5'}`} />
+                  <div className={`absolute top-0.5 w-4 h-4 bg-white rounded-full transition-colors motion-reduce:transition-none ${showNotifySettings.notifyIfOverdue ? 'left-4.5' : 'left-0.5'}`} />
                 </div>
               </div>
             </div>

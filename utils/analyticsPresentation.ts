@@ -35,8 +35,16 @@ export function scopeAnalyticsPayee<T extends {payee?:string;note?:string}>(rows
  return rows.filter(row=>payee===null||analyticsPayeeName(row)===payee);
 }
 
-/** Seven-day blocks within the selected month, or the selected single day.
- * Average uses elapsed calendar days in the current month, full days otherwise. */
+/** Include the whole local calendar day, regardless of time or DST. */
+export function analyticsDateElapsed(date:Date,today:Date):boolean {
+ return Number.isFinite(date.getTime())&&date.getTime()<new Date(today.getFullYear(),today.getMonth(),today.getDate()+1).getTime();
+}
+export function analyticsElapsedDays(period:Date,today:Date):number {
+ const first=new Date(period.getFullYear(),period.getMonth(),1),current=new Date(today.getFullYear(),today.getMonth(),1);
+ return first>current?0:first.getTime()===current.getTime()?today.getDate():new Date(period.getFullYear(),period.getMonth()+1,0).getDate();
+}
+
+/** Chart totals include all recorded transactions; the average uses only elapsed days. */
 export function buildAnalyticsSeries(rows:readonly AnalyticsRow[],month:Date,grouping:AnalyticsGranularity,selectedDate?:Date|null,today=new Date()){
  const period=selectedDate||month;
  const year=period.getFullYear(),m=period.getMonth();
@@ -49,7 +57,7 @@ export function buildAnalyticsSeries(rows:readonly AnalyticsRow[],month:Date,gro
   const end=Math.min(last,day+step-1);
   list.push({id:String(day),label:day===end?`${day} ${monthShort}`:`${day}–${end} ${monthShort}`,...(day===end?{dayNum:day}:{}),expense:0,income:0});
  }
- let expense=0,income=0;
+ let expense=0,income=0,elapsedExpense=0,hasFutureAmounts=false;
  for(const row of rows){
   if(row.type!=='expense'&&row.type!=='income')continue;
   const date=parseBudgetTransactionDate(row.date),day=date.getDate();
@@ -57,9 +65,11 @@ export function buildAnalyticsSeries(rows:readonly AnalyticsRow[],month:Date,gro
   const point=list[Math.floor((day-first)/step)];if(!point)continue;
   const amount=cents(row.amount);point[row.type]+=amount;
   if(row.type==='expense')expense+=amount;else income+=amount;
+  if(analyticsDateElapsed(date,today)){if(row.type==='expense')elapsedExpense+=amount;}
+  else if(amount!==0)hasFutureAmounts=true;
  }
- const days=selectedDate?1:today.getFullYear()===year&&today.getMonth()===m?today.getDate():daysInMonth;
- return {list:list.map(p=>({...p,expense:money(p.expense),income:money(p.income)})),expense:money(expense),income:money(income),avgDaily:money(expense/Math.max(1,days)),days};
+ const days=selectedDate?(analyticsDateElapsed(selectedDate,today)?1:0):analyticsElapsedDays(period,today);
+ return {list:list.map(p=>({...p,expense:money(p.expense),income:money(p.income)})),expense:money(expense),income:money(income),avgDaily:days>0?money(elapsedExpense/days):0,days,hasFutureAmounts};
 }
 
 /** Search filters rows, not financial denominators. */

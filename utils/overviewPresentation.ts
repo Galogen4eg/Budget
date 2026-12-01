@@ -1,4 +1,4 @@
-import { cents, money } from './budgetFinancialMath.ts';
+import { cents, money, parseBudgetTransactionDate } from './budgetFinancialMath.ts';
 
 /** Presentation only: keep the original proportion in the bar; never imply a nonzero expense is zero. */
 export function overviewCategoryShare(amount:number,total:number):{percent:number;label:string}{
@@ -26,10 +26,17 @@ export function overviewPeriodComparison(rows:readonly ExpenseRow[],month:Date,n
  const prev=new Date(first.getFullYear(),first.getMonth()-1,1);
  const length=(date:Date)=>new Date(date.getFullYear(),date.getMonth()+1,0).getDate();
  const days=Math.min(first.getTime()===currentMonth.getTime()?now.getDate():length(first),length(first),length(prev));
- const sum=(start:Date)=>{const a=calendarKey(start),b=calendarKey(new Date(start.getFullYear(),start.getMonth(),days));return rows.reduce((total,row)=>{const d=new Date(row.date);if(row.type!=='expense'||!Number.isFinite(d.getTime()))return total;const key=calendarKey(d);return key>=a&&key<=b?total+cents(row.amount):total;},0);};
+ const sum=(start:Date)=>{const a=calendarKey(start),b=calendarKey(new Date(start.getFullYear(),start.getMonth(),days));return rows.reduce((total,row)=>{const d=parseBudgetTransactionDate(row.date);if(row.type!=='expense'||!Number.isFinite(d.getTime()))return total;const key=calendarKey(d);return key>=a&&key<=b?total+cents(row.amount):total;},0);};
  const current=sum(first),previous=sum(prev);
  if(previous<=0)return null;
  return {current:money(current),previous:money(previous),percent:(current-previous)/previous*100,days};
+}
+export function formatPeriodComparisonLabel(comparison:NonNullable<ReturnType<typeof overviewPeriodComparison>>):string {
+ const percent=comparison.percent;
+ const change=percent!==0&&Math.abs(percent)<0.05
+  ? `${percent>0?'рост':'снижение'} <0,1%`
+  : `${percent>0?'+':''}${percent.toLocaleString('ru-RU',{maximumFractionDigits:1})}%`;
+ return `Расходы: ${change} · первые ${comparison.days} дн. каждого месяца`;
 }
 type AttentionBill={id:string;name:string;day:number;amountNeeded:number;isPaid:boolean};
 type AttentionRow=ExpenseRow&{id:string;category:string};

@@ -428,7 +428,7 @@ async function checkButtons(){
  });
  await buttonScenario('BUD-04-select-calendar-day',async()=>{
   await nav('budget','Бюджет');const p=panel('budget');const calendar=first(p.getByTestId(mobile()?'budget-calendar-mobile':'budget-calendar-desktop'));
-  await expectVisible(calendar);action='choose a different date';const choice=first(calendar.locator('[role="button"][aria-pressed="false"][aria-label^="Выбрать"]'));
+  await expectVisible(calendar);action='choose a different date';const choice=first(calendar.getByRole('button',{name:/^Выбрать /}).and(calendar.locator('button[data-budget-date-button][aria-pressed="false"]:enabled')));
   const selected=await choice.getAttribute('aria-label');check(Boolean(selected),'No alternate calendar date');
   await clickPressed(button(calendar,selected));
   check(await button(calendar,selected).getAttribute('aria-pressed')==='true','Selected date lost');

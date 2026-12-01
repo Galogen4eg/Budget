@@ -3,11 +3,12 @@ import DrillDownRow from './drilldown/DrillDownRow';
 import DrillDownEmpty from './drilldown/DrillDownEmpty';
 import DrillDownFilters from './drilldown/DrillDownFilters';
 import DrillDownAnalyticsChart from './drilldown/DrillDownAnalyticsChart';
+import DrillDownAnalyticsSummary from './drilldown/DrillDownAnalyticsSummary';
 import type {AnalyticsPoint,AnalyticsSeriesFilter} from '../utils/analyticsPresentation';
 import { chartBarPercent, formatAnalyticsShare } from '../utils/analyticsPresentation';
 import { formatBudgetMoney, sumMoney, formatSignedBudgetMoney } from '../utils/budgetFinancialMath';
 import { useModalSurface } from '../hooks/useDialogFocus';
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { 
   ArrowLeft, Search, SlidersHorizontal, ArrowUpRight, ArrowDownLeft,
@@ -25,15 +26,17 @@ interface DrillDownMobileProps {
   setPayeeFilter:(value:string|null)=>void;
   categoryTitle: string;
   currentMonthFormatted: string;
-  prevMonthShort: string;
   totalExpense: number;
   totalIncome: number;
   netBalance: number;
   expenseCount: number;
   incomeCount: number;
-  trendPercent: number;
+  comparisonLabel: string | null;
   categoryLimit: number | null;
+  categoryLimitApplicable:boolean;
   avgDaily: number;
+  averageDays?:number;
+  hasFutureAmounts?:boolean;
   memberBreakdown: {
     member: FamilyMember | null;
     expense: number;
@@ -79,15 +82,17 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
   setPayeeFilter,
   categoryTitle,
   currentMonthFormatted,
-  prevMonthShort,
   totalExpense,
   totalIncome,
   netBalance,
   expenseCount,
   incomeCount,
-  trendPercent,
+  comparisonLabel,
   categoryLimit,
+  categoryLimitApplicable,
   avgDaily,
+  averageDays=1,
+  hasFutureAmounts=false,
   memberBreakdown,
   groupedTransactionsByDay,
   familyTransactionsCount,
@@ -117,11 +122,6 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
   const [showFilterOptions, setShowFilterOptions] = useState(false);
   const surface=useModalSurface(()=>{if(viewMode==='analytics')setViewMode('inspector');else onClose();},{initialSelector:'[aria-label="Закрыть или вернуться назад"]'});
 
-  // Progress towards monthly limit
-  const limitProgress = useMemo(() => {
-    if (!categoryLimit || categoryLimit <= 0) return 0;
-    return Math.min(100, Math.round((totalExpense / categoryLimit) * 100));
-  }, [totalExpense, categoryLimit]);
 
   const memberInitial = (currentMember?.name || 'П').charAt(0).toUpperCase();
   const payeePicker=(payeeOptions.length>0||payeeFilter!==null)&&(
@@ -205,7 +205,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
               </div>
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="text-xl font-headline font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{formatSignedBudgetMoney(netBalance,privacyMode,true)}</span>
-                {!privacyMode&&trendPercent!==0&&<span className="text-xs text-[var(--terra-muted)]">{trendPercent>0?'+':''}{trendPercent}% расходов к {prevMonthShort}</span>}
+                {!privacyMode&&comparisonLabel&&<p data-testid="drilldown-period-comparison" className="basis-full text-xs text-[var(--terra-muted)]">{comparisonLabel}</p>}
               </div>
               <dl className="grid grid-cols-2 gap-3 border-t border-[var(--terra-border)] pt-2">
                 <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Доходы · {incomeCount}</dt><dd className="text-sm font-semibold tabular-nums text-[var(--terra-primary-text)] [overflow-wrap:anywhere]">{formatSignedBudgetMoney(totalIncome,privacyMode,true)}</dd></div>
@@ -262,79 +262,15 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
             
             {payeePicker}
             {/* Key KPI Metrics Grid */}
-            <div data-testid="analytics-kpi-grid" className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
-              {/* Expenses always occupy the full grid width. */}
-              <div className={DASHBOARD_CARD+" col-span-full flex flex-col justify-between"}>
-                <div className="flex items-center justify-between mb-1">
-                  <span className="text-sm font-medium text-[var(--terra-muted)]">
-                    Расходы
-                  </span>
-                  {!privacyMode&&trendPercent !== 0 && (
-                    <span className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-xs font-bold ${
-                      trendPercent <= 0
-                        ? 'bg-[#C8E8D0] dark:bg-emerald-950/40 text-[#2A6038] dark:text-emerald-300'
-                        : 'bg-[#FFDAD8] dark:bg-rose-950/40 text-[#690005] dark:text-rose-300'
-                    }`}>
-                      {trendPercent > 0 ? '+' : ''}{trendPercent}% к {prevMonthShort}
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-baseline justify-between gap-2 mt-1">
-                  <div data-testid="drilldown-expense-total" className="text-2xl font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">
-                    {formatAmount(totalExpense)} <span className="text-lg font-normal text-[#4A4E4A] dark:text-stone-400">₽</span>
-                  </div>
-                  <div className="flex items-center text-xs text-[#4A4E4A] dark:text-stone-400 font-medium">
-                    {privacyMode?'Лимит скрыт':payeeFilter!==null?'По получателю':categoryLimit ? `Лимит: ${formatAmount(categoryLimit)} ₽` : 'Без лимита'}
-                  </div>
-                </div>
-
-                {!privacyMode&&categoryLimit && categoryLimit > 0 && (
-                  <div className="w-full bg-[#E4E0D8] dark:bg-white/10 rounded-full h-1.5 mt-3 overflow-hidden">
-                    <div 
-                      className={`h-full rounded-full terra-progress ${
-                        limitProgress > 90 ? 'bg-[#B83230]' : 'bg-[#4A7C59]'
-                      }`}
-                      style={{ width: `${limitProgress}%` }}
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* Card 2: Среднее в день */}
-              <div className={DASHBOARD_CARD+" flex flex-col justify-between"}>
-                <div className="flex items-center gap-1.5 text-[#4A4E4A] dark:text-stone-400 mb-2">
-                  <Calendar size={16} className="text-[#6B6358] dark:text-stone-300" />
-                  <span className="text-xs font-medium">Среднее в день</span>
-                </div>
-                <div>
-                  <div data-testid="analytics-daily-amount" className="text-xl font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">
-                    {formatAmount(avgDaily)} <span className="text-xs font-normal text-[#4A4E4A]">₽</span>
-                  </div>
-
-                </div>
-              </div>
-
-              {/* Card 3: Доходы & Баланс */}
-              <div className={DASHBOARD_CARD+" flex flex-col justify-between"}>
-                <div className="flex items-center gap-1.5 text-[#4A4E4A] dark:text-stone-400 mb-2">
-                  <PlusCircle size={16} className="text-[#4A7C59] dark:text-green-400" />
-                  <span className="text-xs font-medium">Доходы</span>
-                </div>
-                <div>
-                  <div data-testid="analytics-income-amount" className="text-xl font-semibold tabular-nums text-[var(--terra-primary-text)] [overflow-wrap:anywhere]">
-                    +{formatAmount(totalIncome)} <span className="text-xs font-normal">₽</span>
-                  </div>
-                  <p className="text-[11px] text-[#4A4E4A] dark:text-stone-400 font-medium mt-0.5">
-                    Баланс: {!privacyMode && netBalance > 0 ? '+' : ''}{formatAmount(netBalance)} ₽
-                  </p>
-                </div>
-              </div>
-            </div>
+            <DrillDownAnalyticsSummary
+              mobile privacyMode={privacyMode} totalExpense={totalExpense} totalIncome={totalIncome}
+              netBalance={netBalance} avgDaily={avgDaily} averageDays={averageDays}
+              comparisonLabel={comparisonLabel} categoryLimit={categoryLimit} categoryLimitApplicable={categoryLimitApplicable} payeeFilter={payeeFilter}
+            />
 
             {/* Shared chart and merchant details */}
             {privacyMode?<p role="status" className="p-4 rounded-xl bg-[var(--terra-surface)] text-sm text-[var(--terra-muted)]">График скрыт в режиме приватности</p>:<DrillDownAnalyticsChart
-              familyTransactions={familyTransactions} chartData={chartData}
+              familyTransactions={familyTransactions} chartData={chartData} hasFutureAmounts={hasFutureAmounts}
               chartGranularity={chartGranularity} setChartGranularity={setChartGranularity}
               chartSeriesFilter={chartSeriesFilter} setChartSeriesFilter={setChartSeriesFilter}
               monthLabel={monthLabel} categories={categories} mobile

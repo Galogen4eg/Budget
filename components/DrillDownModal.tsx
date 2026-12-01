@@ -2,6 +2,8 @@ import { buildAnalyticsSeries, chartBarPercent, analyticsPayeeName, scopeAnalyti
 import {budgetCategoryDescendantIds,isUncategorizedBudgetExpense} from '../utils/budgetCategoryBreakdown';
 import { formatBudgetMoney, monthlyMoneyTotals, sumMoney, parseBudgetTransactionDate } from '../utils/budgetFinancialMath';
 import { groupBudgetTransactions } from '../utils/budgetUi';
+import {resolveAnalyticsCategoryLimit} from '../utils/analyticsCategoryLimit';
+import {overviewPeriodComparison,formatPeriodComparisonLabel} from '../utils/overviewPresentation';
 import { DASHBOARD_CARD, SECTION_HEADING, FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE } from './filterUiTokens';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
@@ -24,6 +26,7 @@ import useModalBackHandler from '../hooks/useModalBackHandler';
 import DrillDownTransactionList from './drilldown/DrillDownTransactionList';
 import DrillDownFilters from './drilldown/DrillDownFilters';
 import DrillDownAnalyticsChart from './drilldown/DrillDownAnalyticsChart';
+import DrillDownAnalyticsSummary from './drilldown/DrillDownAnalyticsSummary';
 
 interface DrillDownModalProps {
   categoryId?: string;
@@ -39,13 +42,14 @@ interface DrillDownModalProps {
   onEditTransaction: (tx: Transaction) => void;
   currentMonth?: Date;
   selectedDate?: Date | null;
+  categoryBudgetScopeMatches:boolean;
 }
 
 const DrillDownModal: React.FC<DrillDownModalProps> = ({ 
   categoryId, merchantName, onClose, 
   transactions, setTransactions, settings, members, categories, 
   onLearnRule, onApplyRuleToExisting, onEditTransaction,
-  currentMonth, selectedDate
+  currentMonth, selectedDate, categoryBudgetScopeMatches
 }) => {
   const reduced=Boolean(useReducedMotion());
   const formatAmount=(value:number)=>settings.privacyMode?'•••':formatBudgetMoney(value);
@@ -146,31 +150,23 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
     return budgetCategoryDescendantIds(parentCategory.id,categories);
   }, [parentCategory, categories, categoryId, isAllTransactions]);
 
-  // All transactions matching current month/date context for the category family
-  const allFamilyTransactions = useMemo(() => {
-    return transactions.filter(t => {
-      // Respect the same local calendar as the ledger and charts.
-      const d = parseBudgetTransactionDate(t.date);
-      if (!Number.isFinite(d.getTime())) return false;
-      if (selectedDate) {
-        if (d.toDateString() !== selectedDate.toDateString()) return false;
-      } else if (currentMonth) {
-        if (d.getMonth() !== currentMonth.getMonth() || d.getFullYear() !== currentMonth.getFullYear()) return false;
-      }
-
-      if (isAllTransactions) {
-        return true;
-      }
-
-      if (merchantName) {
-        const query = merchantName.toLowerCase();
-        return (t.note || '').toLowerCase().includes(query) || (t.rawNote || '').toLowerCase().includes(query);
-      }
-
-      if(isUncategorized)return isUncategorizedBudgetExpense(t,categoryById);
-      return familyCategoryIds.includes(t.category);
-    });
-  }, [transactions, selectedDate, currentMonth, merchantName, familyCategoryIds, isAllTransactions,isUncategorized,categoryById]);
+  // Keep the initial category/merchant scope across both compared months.
+  const allScopeTransactions=useMemo(()=>transactions.filter(t=>{
+    if(isAllTransactions)return true;
+    if(merchantName){
+      const query=merchantName.toLowerCase();
+      return (t.note||'').toLowerCase().includes(query)||(t.rawNote||'').toLowerCase().includes(query);
+    }
+    if(isUncategorized)return isUncategorizedBudgetExpense(t,categoryById);
+    return familyCategoryIds.includes(t.category);
+  }),[transactions,isAllTransactions,merchantName,isUncategorized,categoryById,familyCategoryIds]);
+  const withinPeriod=useCallback((t:Transaction)=>{
+    const date=parseBudgetTransactionDate(t.date);
+    if(!Number.isFinite(date.getTime()))return false;
+    if(selectedDate)return date.toDateString()===selectedDate.toDateString();
+    return !currentMonth||(date.getMonth()===currentMonth.getMonth()&&date.getFullYear()===currentMonth.getFullYear());
+  },[selectedDate,currentMonth]);
+  const allFamilyTransactions=useMemo(()=>allScopeTransactions.filter(withinPeriod),[allScopeTransactions,withinPeriod]);
 
   // Top level categories for ribbon when viewing "All"
   const topParentCategoriesStats = useMemo(() => {
@@ -195,18 +191,18 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
       .sort((a, b) => b.spent - a.spent);
   }, [subcategories, allFamilyTransactions, categories]);
 
-  // Filtered transactions for the current view (respecting activeAllCatId or activeSubcategoryId if chosen)
-  const categoryTransactions = useMemo(() => {
-    if (isAllTransactions) {
-      if (!activeAllCatId) return allFamilyTransactions;
-      const found = topParentCategoriesStats.find(p => p.cat.id === activeAllCatId);
-      const catIds = found ? found.familyIds : [activeAllCatId];
-      return allFamilyTransactions.filter(t => catIds.includes(t.category));
+  // Resolve the active category once, before applying the date filter.
+  const categoryScopeTransactions=useMemo(()=>{
+    if(isAllTransactions){
+      if(!activeAllCatId)return allScopeTransactions;
+      const ids=budgetCategoryDescendantIds(activeAllCatId,categories);
+      return allScopeTransactions.filter(t=>ids.includes(t.category));
     }
-    if (!activeSubcategoryId) return allFamilyTransactions;
+    if(!activeSubcategoryId)return allScopeTransactions;
     const ids=budgetCategoryDescendantIds(activeSubcategoryId,categories);
-    return allFamilyTransactions.filter(t=>ids.includes(t.category));
-  }, [allFamilyTransactions, isAllTransactions, activeAllCatId, topParentCategoriesStats, activeSubcategoryId,categories]);
+    return allScopeTransactions.filter(t=>ids.includes(t.category));
+  },[allScopeTransactions,isAllTransactions,activeAllCatId,activeSubcategoryId,categories]);
+  const categoryTransactions=useMemo(()=>categoryScopeTransactions.filter(withinPeriod),[categoryScopeTransactions,withinPeriod]);
 
   // Recipient scope is shared by the registry, KPIs, chart, merchant breakdown and comparison.
   const familyTransactions=useMemo(()=>scopeAnalyticsPayee(categoryTransactions,payeeFilter),[categoryTransactions,payeeFilter]);
@@ -277,29 +273,13 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
   const expenseCount = familyTransactions.filter(t => t.type === 'expense').length;
   const incomeCount = familyTransactions.filter(t => t.type === 'income').length;
 
-  // Previous Month Expense for Trend Comparison
-  const prevMonthExpense=useMemo(()=>{
-    if(selectedDate)return 0;
-    const target=currentMonth||new Date(),previous=new Date(target.getFullYear(),target.getMonth()-1,1),now=new Date();
-    const currentPeriod=target.getFullYear()===now.getFullYear()&&target.getMonth()===now.getMonth();
-    const previousDays=new Date(previous.getFullYear(),previous.getMonth()+1,0).getDate();
-    if(currentPeriod&&now.getDate()>previousDays)return 0;
-    const through=currentPeriod?now.getDate():previousDays;
-    const ids=isAllTransactions?(activeAllCatId?topParentCategoriesStats.find(p=>p.cat.id===activeAllCatId)?.familyIds||[activeAllCatId]:null):activeSubcategoryId?budgetCategoryDescendantIds(activeSubcategoryId,categories):familyCategoryIds;
-    return sumMoney(scopeAnalyticsPayee(transactions,payeeFilter).filter(t=>{
-      if(t.type!=='expense')return false;
-      const d=parseBudgetTransactionDate(t.date);
-      if(d.getFullYear()!==previous.getFullYear()||d.getMonth()!==previous.getMonth()||d.getDate()>through)return false;
-      if(merchantName){const q=merchantName.toLowerCase();return (t.note||'').toLowerCase().includes(q)||(t.rawNote||'').toLowerCase().includes(q);}
-      if(isUncategorized)return isUncategorizedBudgetExpense(t,categoryById);
-      return !ids||ids.includes(t.category);
-    }).map(t=>t.amount));
-  },[transactions,currentMonth,selectedDate,isAllTransactions,activeAllCatId,activeSubcategoryId,topParentCategoriesStats,familyCategoryIds,merchantName,categories,isUncategorized,categoryById,payeeFilter]);
-
-  const trendPercent = useMemo(() => {
-    if (prevMonthExpense === 0) return 0;
-    return Math.round(((totalExpense - prevMonthExpense) / prevMonthExpense) * 100);
-  }, [totalExpense, prevMonthExpense]);
+  // Compare identical calendar days, with the same category and recipient scope as the registry.
+  // Keep full-month registry totals independent from this comparable-day trend.
+  const comparisonDay=new Date().toDateString();
+  const periodComparison=useMemo(()=>selectedDate?null:overviewPeriodComparison(
+    scopeAnalyticsPayee(categoryScopeTransactions,payeeFilter),currentMonth||new Date(),new Date()
+  ),[categoryScopeTransactions,payeeFilter,currentMonth,selectedDate,comparisonDay]);
+  const comparisonLabel=periodComparison?formatPeriodComparisonLabel(periodComparison):null;
 
   // Family members breakdown & percentage volume share
   const memberBreakdown = useMemo(() => {
@@ -333,7 +313,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
   }, [familyTransactions, members, totalExpense, totalIncome]);
 
   // Dynamic Aggregated Chart Data (Daily / Weekly & Peak Day)
-  const aggregatedChartData=useMemo(()=>buildAnalyticsSeries(familyTransactions,currentMonth||new Date(),chartGranularity,selectedDate),[familyTransactions,currentMonth,chartGranularity,selectedDate]);
+  const aggregatedChartData=useMemo(()=>buildAnalyticsSeries(familyTransactions,currentMonth||new Date(),chartGranularity,selectedDate),[familyTransactions,currentMonth,chartGranularity,selectedDate,comparisonDay]);
 
   // Current Category Display info
   const currentActiveCategory = useMemo(() => {
@@ -372,22 +352,10 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
     return raw.charAt(0).toUpperCase() + raw.slice(1);
   }, [currentMonth,selectedDate]);
 
-  const prevMonthShort = useMemo(() => {
-    const month=currentMonth||new Date();
-    const d=new Date(month.getFullYear(),month.getMonth()-1,1);
-    return d.toLocaleString('ru-RU', { month: 'short' }).replace('.', '');
-  }, [currentMonth]);
-
-  const categoryLimit = useMemo(() => {
-    if (payeeFilter!==null)return null;
-    if (categoryId && settings.categoryBudgets?.[categoryId]) {
-      return settings.categoryBudgets[categoryId];
-    }
-    if (parentCategory?.id && settings.categoryBudgets?.[parentCategory.id]) {
-      return settings.categoryBudgets[parentCategory.id];
-    }
-    return null;
-  }, [categoryId, parentCategory, settings.categoryBudgets,payeeFilter]);
+  const selectedLimitCategoryId=isUncategorized?null:isAllTransactions?activeAllCatId:(activeSubcategoryId??parentCategory?.id??null);
+  const {limit:categoryLimit,applicable:categoryLimitApplicable}=useMemo(()=>resolveAnalyticsCategoryLimit({
+    categoryId:selectedLimitCategoryId,categories,budgets:settings.categoryBudgets,month:currentMonth,selectedDate,merchantName,payeeFilter,matchesBudgetScope:categoryBudgetScopeMatches
+  }),[selectedLimitCategoryId,categories,settings.categoryBudgets,currentMonth,selectedDate,merchantName,payeeFilter,categoryBudgetScopeMatches]);
 
   const groupedTransactionsByDay = useMemo(() => groupBudgetTransactions(filteredTransactions,sortOrder).map(group=>{
     const d=parseBudgetTransactionDate(group.date);
@@ -418,15 +386,17 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
         setPayeeFilter={setPayeeFilter}
         categoryTitle={categoryTitle}
         currentMonthFormatted={currentMonthFormatted}
-        prevMonthShort={prevMonthShort}
         totalExpense={totalExpense}
         totalIncome={totalIncome}
         netBalance={netBalance}
         expenseCount={expenseCount}
         incomeCount={incomeCount}
-        trendPercent={trendPercent}
+        comparisonLabel={comparisonLabel}
         categoryLimit={categoryLimit}
+        categoryLimitApplicable={categoryLimitApplicable}
         avgDaily={aggregatedChartData.avgDaily}
+        averageDays={aggregatedChartData.days}
+        hasFutureAmounts={aggregatedChartData.hasFutureAmounts}
         memberBreakdown={memberBreakdown}
         groupedTransactionsByDay={groupedTransactionsByDay}
         familyTransactionsCount={familyTransactions.length}
@@ -698,11 +668,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                           {settings.privacyMode ? '••••••' : `${formatAmount(netBalance)} ₽`}
                         </div>
                       </div>
-                      {!settings.privacyMode&&prevMonthExpense > 0 && (
-                        <span className="px-2.5 py-1 rounded-lg bg-[#F5F1EA] dark:bg-stone-800 text-xs font-semibold text-[#68726B] dark:text-stone-300">
-                          {trendPercent > 0 ? `+${trendPercent}%` : `${trendPercent}%`} к прошл. мес
-                        </span>
-                      )}
+                      {!settings.privacyMode&&comparisonLabel&&<p data-testid="drilldown-period-comparison" className="min-w-0 max-w-[60%] text-right text-xs text-[var(--terra-muted)]">{comparisonLabel}</p>}
                     </div>
 
                     {/* Compact Income & Expense Dual Grid */}
@@ -802,66 +768,17 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
             /* ========================================================= */
             <div className="p-3 sm:p-6 space-y-4 h-full min-w-0 overflow-y-auto overscroll-y-contain">
               
-              {/* 1. Top KPI Cards Row (3 Cards) */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                
-                {/* Card 1: Total Spent */}
-                <div className={DASHBOARD_CARD+" flex flex-col justify-between"}>
-                  <div className="flex items-center justify-between gap-2 text-sm font-medium text-[var(--terra-muted)]">
-                    <span>Расходы</span>
-                    <span className="w-7 h-7 rounded-lg bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center">
-                      <ArrowUpRight className="w-4 h-4" />
-                    </span>
-                  </div>
-                  <div className="mt-2.5">
-                    <div data-testid="drilldown-expense-total" className="text-2xl font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">
-                      {settings.privacyMode ? '••••••' : `${formatAmount(totalExpense)} ₽`}
-                    </div>
-
-                  </div>
-                </div>
-
-                {/* Card 2: Average Daily */}
-                <div className={DASHBOARD_CARD+" flex flex-col justify-between"}>
-                  <div className="flex items-center justify-between gap-2 text-sm font-medium text-[var(--terra-muted)]">
-                    <span>Среднее в день</span>
-                    <span className="w-7 h-7 rounded-lg bg-[#EAE6DE] dark:bg-stone-800 text-[#2E3230] dark:text-stone-300 flex items-center justify-center">
-                      <CalendarIcon className="w-4 h-4" />
-                    </span>
-                  </div>
-                  <div className="mt-2.5">
-                    <div className="text-2xl font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">
-                      {settings.privacyMode ? '••••••' : `${formatAmount(aggregatedChartData.avgDaily)} ₽`}
-                    </div>
-                    <div className="mt-1 text-xs text-[var(--terra-muted)]">За календарные дни периода</div>
-                  </div>
-                </div>
-
-                {/* Card 3: Inflow / Income */}
-                <div className={DASHBOARD_CARD+" flex flex-col justify-between"}>
-                  <div className="flex items-center justify-between gap-2 text-sm font-medium text-[var(--terra-muted)]">
-                    <span>Доходы</span>
-                    <span className="w-7 h-7 rounded-lg bg-[#EAF2EC] dark:bg-green-950/40 text-[#4A7C59] dark:text-green-400 flex items-center justify-center">
-                      <ArrowDownRight className="w-4 h-4" />
-                    </span>
-                  </div>
-                  <div className="mt-2.5">
-                    <div className="text-2xl font-headline font-extrabold text-[#4A7C59] dark:text-green-400 tracking-tight">
-                      +{settings.privacyMode ? '••••••' : `${formatAmount(totalIncome)} ₽`}
-                    </div>
-                    <div className="mt-1 flex items-center gap-1.5 text-xs text-[#68726B] dark:text-stone-400">
-                      <Scale className="w-4 h-4 text-[#4A7C59]" />
-                      <span>Чистый баланс: <strong className="text-[var(--terra-ink)] font-semibold">{formatAmount(netBalance)} ₽</strong></span>
-                    </div>
-                  </div>
-                </div>
-
-              </div>
+              <DrillDownAnalyticsSummary
+                privacyMode={settings.privacyMode===true} totalExpense={totalExpense} totalIncome={totalIncome}
+                netBalance={netBalance} avgDaily={aggregatedChartData.avgDaily} averageDays={aggregatedChartData.days}
+                comparisonLabel={comparisonLabel} categoryLimit={categoryLimit} categoryLimitApplicable={categoryLimitApplicable} payeeFilter={payeeFilter}
+              />
 
               {/* 2. Interactive SVG Chart Section (CLIPPED TO PREVENT LINES LEAKING OUTSIDE) */}
               {settings.privacyMode?<p role="status" className="rounded-xl bg-[var(--terra-surface)] p-4 text-sm text-[var(--terra-muted)]">График скрыт в режиме приватности</p>:<DrillDownAnalyticsChart
                 familyTransactions={familyTransactions}
                 chartData={aggregatedChartData.list}
+                hasFutureAmounts={aggregatedChartData.hasFutureAmounts}
                 chartGranularity={chartGranularity}
                 setChartGranularity={setChartGranularity}
                 chartSeriesFilter={chartSeriesFilter}

@@ -273,7 +273,7 @@ if(process.argv.includes('--navigation')){
   console.log('PASS TERRA category limit invalid input, exact decimal save, other account update and restored ledger');
   // Create from the Budget entry itself, using the existing authenticated save handler.
   const categoryLabel='QA Budget category '+id.slice(0,8);
-  const categoryTrigger=visible(b.getByRole('button',{name:'Категория',exact:true}));
+  const categoryTrigger=visible(b.locator('[data-tab-panel="budget"]').getByRole('button',{name:'Категории',exact:true}));
   await categoryTrigger.click();
   const picker=b.getByRole('dialog',{name:'Выбор категории',exact:true});
   await picker.waitFor({state:'visible'});
@@ -319,7 +319,7 @@ if(process.argv.includes('--navigation')){
   try{
    await b.setViewportSize({width:390,height:844});
    await refreshLimitSuccess();
-   await visible(b.getByRole('button',{name:'Категория',exact:true})).click();
+   await visible(b.locator('[data-tab-panel="budget"]').getByRole('button',{name:'Категории',exact:true})).click();
    await picker.waitFor({state:'visible'});
    await picker.locator('[data-terra-picker-panel="mobile"]').waitFor({state:'visible'});
    await limitSuccess.first().waitFor({state:'hidden',timeout:1500}).catch(()=>{throw Error('Previous limit success remains over mobile category picker');});

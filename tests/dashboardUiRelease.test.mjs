@@ -2,14 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-test('dashboard charts share card and tooltip tokens, stable plot geometry and no replayed bar animations',()=>{
+test('dashboard charts share card and readout tokens, stable plot geometry and no replayed bar animations',()=>{
  const overview=read('components/TerraOverview.tsx'),chart=read('components/overview/OverviewExpenseChart.tsx');
  const tokens=read('components/filterUiTokens.ts'),css=read('public/terra-ui.css');
  assert.match(tokens,/DASHBOARD_CARD = SURFACE_CARD/);
  assert.match(overview,/data-testid="overview-chart-mobile" className=\{.*DASHBOARD_CARD/);
  assert.match(overview,/data-testid="overview-chart-desktop" className=\{.*DASHBOARD_CARD/);
  assert.equal((overview.match(/<OverviewExpenseChart\b/g)||[]).length,2);
- assert.match(chart,/className=\{CHART_TOOLTIP\}/);
+ assert.match(tokens,/CHART_READOUT = '[^']*min-h-\[44px\][^']*text-\[var\(--terra-muted\)\]/);
+ const analytics=read('components/drilldown/DrillDownAnalyticsChart.tsx');
+ for(const [source,id] of [[chart,'overview-chart-readout'],[analytics,'analytics-chart-readout']]){
+  assert.match(source,new RegExp('data-testid="'+id+'"[^\\n]*className=\\{CHART_READOUT'));
+  assert.doesNotMatch(source,/<Tooltip\b|activeBar=\{\{/);
+  assert.match(source,/activeBar=\{false\}/);
+ }
  assert.match(chart,/<Bar dataKey="amount"[^>]*isAnimationActive=\{false\}/);
  assert.match(chart,/terra-overview-chart-plot/);
  assert.match(css,/\.terra-overview-chart-plot\s*\{height:184px;\}/);
@@ -162,7 +168,7 @@ test('mobile quick shopping uses shared surfaces and stable touch controls',()=>
 
 test('budget metric cards simplify labels and hide derived money in privacy mode',()=>{
  const budget=read('components/TerraBudget.tsx');
- const mobile=budget.split('{/* KPI & Family Overview Card */}')[1]?.split('{/* Family Member Filter Chips')[0];
+ const mobile=budget.split('{/* KPI & Family Overview Card */}')[1]?.split('</section>')[0];
  const desktop=budget.split('{/* 2. TOP KPI CARDS:')[1]?.split('{/* 3. MAIN WORKSPACE:')[0];
  const shared=budget.split('const renderTodayMetrics=')[1]?.split('  return (')[0];
  assert.ok(mobile && desktop && shared);
@@ -216,7 +222,9 @@ test('budget calendar, operations and category cards retain stable actions and p
  assert.match(rows,/data-history-row/);
  assert.match(rows,/formatBudgetMoney\(tx.amount\)/);
  assert.match(mobile,/formatBudgetCalendarNetBadge\(stat.net, stat.count\)/);
- assert.match(desktop,/formatBudgetCalendarNetBadge\(dayNet,dayTxs.length\)/);
+ assert.match(budget,/const financialDays=buildBudgetDayMoney\(monthTransactions,currentMonth\)/);
+ assert.match(desktop,/const \{income:dayIncome,expense:dayExpense,net:dayNet,count:dayCount\}=dayStatsMap\[dayNum\]/);
+ assert.match(desktop,/formatBudgetCalendarNetBadge\(dayNet,dayCount\)/);
  assert.doesNotMatch(desktop,/formatBudgetCalendarMagnitude\(paidMandatory.amount\)/);
 });
 

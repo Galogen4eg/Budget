@@ -30,10 +30,17 @@ test('tap selection is resolved from the clicked rectangle, not tooltip state',(
  assert.doesNotMatch(chart,/const label = .*activeLabel|onClick=\{selectFromChart\}/);
 });
 
-test('overview active bar changes only fill and future values are not represented as facts',()=>{
+test('overview active bar changes only fill and registered future values remain distinct from elapsed metrics',()=>{
  const s=read('components/overview/OverviewExpenseChart.tsx');
- assert.match(s,/activeBar=\{\{fill:"var\(--terra-expense-chart-active\)",stroke:"none"\}\}/);
- assert.match(s,/point\.isFuture\?"Будущий период":amount\(point\.amount\)/);
+ assert.match(s,/activeBar=\{false\}/);
+ assert.match(s,/<Cell key=.*fill=\{activeIndex===index\?'var\(--terra-expense-chart-active\)':'var\(--terra-expense-chart\)'\} stroke="none"/);
+ assert.doesNotMatch(s,/<Tooltip\b/);
+ assert.match(s,/point\.isFuture&&!point\.futureAmount\?"Будущий период":amount\(point\.amount\)/);
+ assert.match(s,/activePoint\.isFuture&&!activePoint\.futureAmount\?"Будущий период":amount\(activePoint\.amount\)/);
+ assert.match(s,/На будущие даты: \{amount\(point\.futureAmount!\)\}/);
+ assert.match(s,/На будущие даты: \{amount\(activePoint\.futureAmount!\)\}/);
+ assert.match(s,/elapsedCount>0\?amount\(average\):'—'/);
+ assert.match(s,/elapsedCount>0\?amount\(maximum\):'—'/);
  assert.match(s,/sumMoney\(points\.map\(point => point\.amount\)\)/);
  const overview=read('components/TerraOverview.tsx');
  for(const field of ['isFuture: d > currentDay','isFuture: !w.isPassedOrToday','isFuture: !isPassedOrCurrent'])assert.ok(overview.includes(field),field);

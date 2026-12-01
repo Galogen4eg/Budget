@@ -38,7 +38,9 @@ test('overview chart uses restrained focus handling with a text alternative',()=
  assert.equal((overview.match(/complianceText=\{dynamicsData\.complianceText\}/g)||[]).length,2);
  assert.match(chart,/!privacyMode && hasExpenses && <details/);
  const disclosure=chart.slice(chart.indexOf('<details'),chart.indexOf('</details>'));
- assert.match(disclosure,/<p[^>]*>\{complianceText\}<\/p>/);
+ assert.match(disclosure,/<p[^>]*>\{elapsedCount>0\?complianceText:'В этом периоде пока нет прошедших дней'\}<\/p>/);
+ assert.match(disclosure,/elapsedCount>0\?amount\(average\):'—'/);
+ assert.match(disclosure,/elapsedCount>0\?amount\(maximum\):'—'/);
  assert.match(disclosure,/data-overview-chart-metrics/);
 });
 test('overview and budget share mobile surface and minimum 44px actions',()=>{

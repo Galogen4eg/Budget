@@ -29,6 +29,7 @@ import { getIconById } from '../constants';
 import { fixPrepositions } from '../utils/typography';
 import { budgetDailyLimit, sumMoney, daysUntilNextSalary, formatBudgetMoney, cents, money, parseBudgetTransactionDate, budgetTransactionMonth } from '../utils/budgetFinancialMath';
 import { buildBudgetCategoryBreakdown } from '../utils/budgetCategoryBreakdown';
+import {analyticsDateElapsed} from '../utils/analyticsPresentation';
 import {buildCategoryBudgetRows} from '../utils/budgetPlanning';
 import {overviewLimitState} from '../utils/overviewLimitState';
 import { calculateFamilyBudgetProjection } from '../utils/familyBudgetProjection';
@@ -344,7 +345,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         }
       });
 
-      const points: { label: string; fullLabel: string; dateObj: Date; amount: number; limit: number; isHigh: boolean; isCurrent: boolean }[] = [];
+      const points: { label: string; fullLabel: string; dateObj: Date; amount: number; futureAmount:number; limit: number; isHigh: boolean; isCurrent: boolean }[] = [];
       let sum = 0;
       let max = 0;
       let compliantDays = 0;
@@ -352,7 +353,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       for (let d = 1; d <= daysInMonth; d++) {
         const amt = dailyExpensesMap[d] || 0;
         if (d <= currentDay) {
-          sum += amt;
+          sum = sumMoney([sum,amt]);
           if (amt > max) max = amt;
           if (chartDailyLimit <= 0 || amt <= chartDailyLimit) compliantDays++;
         }
@@ -361,7 +362,8 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           label: `${d}`,
           fullLabel: fullDateStr,
           dateObj: new Date(year, month, d),
-          amount: d <= currentDay ? amt : 0,
+          amount: amt,
+          futureAmount: d <= currentDay ? 0 : amt,
           limit: chartDailyLimit,
           isHigh: chartDailyLimit > 0 && d <= currentDay ? amt > chartDailyLimit : false,
           isCurrent: isCurrentCalendarMonth && d === currentDay
@@ -375,6 +377,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         points,
         avg,
         max,
+        elapsedCount:currentDay,
         limit: chartDailyLimit,
         limitLabel: chartDailyLimit > 0 ? `Лимит ${chartDailyLimit.toLocaleString('ru-RU')} ₽` : '',
         subtitle: budgetMode === 'family' ? 'Семейные расходы и дневной ориентир' : personalOnly?'Личные расходы и дневной ориентир':'Личные расходы без семейного лимита',
@@ -400,7 +403,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           dayNumber: d.getDate(),
           monthShort: d.toLocaleString('ru-RU', { month: 'short' }),
           isCurrent: d.toDateString() === realToday.toDateString(),
-          isPassedOrToday: d.getTime() <= new Date(realToday.getFullYear(), realToday.getMonth(), realToday.getDate(), 23, 59, 59).getTime()
+          isPassedOrToday: analyticsDateElapsed(d,realToday)
         };
       });
 
@@ -421,7 +424,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       const points = weekDays.map((w) => {
         const amt = dailyExpensesMap[w.dateString] || 0;
         if (w.isPassedOrToday) {
-          sum += amt;
+          sum = sumMoney([sum,amt]);
           if (amt > max) max = amt;
           passedDaysCount++;
           if (chartDailyLimit <= 0 || amt <= chartDailyLimit) compliantDays++;
@@ -432,7 +435,8 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           label: `${w.dayName} ${w.dayNumber}`,
           fullLabel: `${w.dayName}, ${fullDateStr}`,
           dateObj: w.date,
-          amount: w.isPassedOrToday ? amt : 0,
+          amount: amt,
+          futureAmount: w.isPassedOrToday ? 0 : amt,
           limit: chartDailyLimit,
           isHigh: chartDailyLimit > 0 && w.isPassedOrToday ? amt > chartDailyLimit : false,
           isCurrent: w.isCurrent
@@ -448,6 +452,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         points,
         avg,
         max,
+        elapsedCount:passedDaysCount,
         limit: chartDailyLimit,
         limitLabel: chartDailyLimit > 0 ? `Лимит ${chartDailyLimit.toLocaleString('ru-RU')} ₽` : '',
         subtitle: `Расходы по дням недели (${weekStartLabel} – ${weekEndLabel})`,
@@ -459,6 +464,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     // chartScale === 'month'
     const monthNames = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'];
     const monthlyExpensesMap: Record<number, number> = {};
+    const elapsedMonthlyExpensesMap: Record<number, number> = {};
 
     filteredTransactions.forEach(t => {
       if (t.type === 'expense') {
@@ -466,6 +472,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         if (d.getFullYear() === year) {
           const m = d.getMonth();
           monthlyExpensesMap[m] = sumMoney([monthlyExpensesMap[m] || 0, t.amount]);
+          if(analyticsDateElapsed(d,realToday))elapsedMonthlyExpensesMap[m]=sumMoney([elapsedMonthlyExpensesMap[m]||0,t.amount]);
         }
       }
     });
@@ -478,19 +485,21 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
     const points = monthNames.map((mName, idx) => {
       const amt = monthlyExpensesMap[idx] || 0;
+      const elapsedAmount=elapsedMonthlyExpensesMap[idx]||0;
       const isPassedOrCurrent = idx <= currentM;
       if (isPassedOrCurrent) {
-        sum += amt;
-        if (amt > max) max = amt;
-        if (monthlyLimit <= 0 || amt <= monthlyLimit) compliantMonths++;
+        sum = sumMoney([sum,elapsedAmount]);
+        if (elapsedAmount > max) max = elapsedAmount;
+        if (monthlyLimit <= 0 || elapsedAmount <= monthlyLimit) compliantMonths++;
       }
       return {
         label: mName,
         fullLabel: `${mName} ${year}`,
         dateObj: new Date(year, idx, 1),
-        amount: isPassedOrCurrent ? amt : 0,
+        amount: amt,
+        futureAmount: sumMoney([amt,-elapsedAmount]),
         limit: monthlyLimit,
-        isHigh: monthlyLimit > 0 && isPassedOrCurrent ? amt > monthlyLimit : false,
+        isHigh: monthlyLimit > 0 && isPassedOrCurrent ? elapsedAmount > monthlyLimit : false,
         isCurrent: activeMonth.getFullYear() === realToday.getFullYear() && idx === realToday.getMonth()
       };
     });
@@ -503,6 +512,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       points,
       avg,
       max,
+      elapsedCount:passedMonthsCount,
       limit: monthlyLimit,
       limitLabel: monthlyLimit > 0 ? `План ${monthlyLimit.toLocaleString('ru-RU')} ₽` : '',
       subtitle: `Расходы по месяцам ${year} года`,
@@ -734,7 +744,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     month_chart: (<section data-testid="overview-chart-mobile" className={`${DASHBOARD_CARD} terra-layout-surface terra-overview-chart-card space-y-2`}>
               <OverviewExpenseChart
                 mobile scale={chartScale} setScale={setChartScale} points={dynamicsData.points}
-                subtitle={dynamicsData.subtitle} average={dynamicsData.avg} maximum={dynamicsData.max}
+                subtitle={dynamicsData.subtitle} average={dynamicsData.avg} maximum={dynamicsData.max} elapsedCount={dynamicsData.elapsedCount}
                 limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} complianceText={dynamicsData.complianceText} comparison={periodComparison}
                 privacyMode={settings.privacyMode===true} formatAmount={formatAmount}
                 onPointSelect={point=>{if(chartScale==='month')handleMonthChange(new Date(point.dateObj));else setSelectedDayDetailDate(new Date(point.dateObj));}}
@@ -882,7 +892,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     month_chart: (<div data-testid="overview-chart-desktop" className={DASHBOARD_CARD+' terra-layout-surface terra-overview-chart-card space-y-2'}>
               <OverviewExpenseChart
                 scale={chartScale} setScale={setChartScale} points={dynamicsData.points}
-                subtitle={dynamicsData.subtitle} average={dynamicsData.avg} maximum={dynamicsData.max}
+                subtitle={dynamicsData.subtitle} average={dynamicsData.avg} maximum={dynamicsData.max} elapsedCount={dynamicsData.elapsedCount}
                 limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} complianceText={dynamicsData.complianceText} comparison={periodComparison}
                 privacyMode={settings.privacyMode===true} formatAmount={formatAmount}
                 onPointSelect={point=>{if(chartScale==='month')handleMonthChange(new Date(point.dateObj));else setSelectedDayDetailDate(new Date(point.dateObj));}}

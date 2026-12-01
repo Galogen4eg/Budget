@@ -2,14 +2,20 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-test('dashboard charts share card and tooltip tokens, stable plot geometry and no replayed bar animations',()=>{
+test('dashboard charts share card and readout tokens, stable plot geometry and no replayed bar animations',()=>{
  const overview=read('components/TerraOverview.tsx'),chart=read('components/overview/OverviewExpenseChart.tsx');
  const tokens=read('components/filterUiTokens.ts'),css=read('public/terra-ui.css');
  assert.match(tokens,/DASHBOARD_CARD = SURFACE_CARD/);
  assert.match(overview,/data-testid="overview-chart-mobile" className=\{.*DASHBOARD_CARD/);
  assert.match(overview,/data-testid="overview-chart-desktop" className=\{.*DASHBOARD_CARD/);
  assert.equal((overview.match(/<OverviewExpenseChart\b/g)||[]).length,2);
- assert.match(chart,/className=\{CHART_TOOLTIP\}/);
+ assert.match(tokens,/CHART_READOUT = '[^']*min-h-\[44px\][^']*text-\[var\(--terra-muted\)\]/);
+ const analytics=read('components/drilldown/DrillDownAnalyticsChart.tsx');
+ for(const [source,id] of [[chart,'overview-chart-readout'],[analytics,'analytics-chart-readout']]){
+  assert.match(source,new RegExp('data-testid="'+id+'"[^\\n]*className=\\{CHART_READOUT'));
+  assert.doesNotMatch(source,/<Tooltip\b|activeBar=\{\{/);
+  assert.match(source,/activeBar=\{false\}/);
+ }
  assert.match(chart,/<Bar dataKey="amount"[^>]*isAnimationActive=\{false\}/);
  assert.match(chart,/terra-overview-chart-plot/);
  assert.match(css,/\.terra-overview-chart-plot\s*\{height:184px;\}/);

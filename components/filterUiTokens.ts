@@ -18,5 +18,7 @@ export const TOOLBAR_ACTION_PRIMARY = 'bg-[var(--terra-primary-solid)] text-[var
 export const DASHBOARD_CARD = SURFACE_CARD + ' min-w-0';
 export const CHART_TOOLTIP = 'bg-[var(--terra-surface)] text-[var(--terra-ink)] border border-[var(--terra-border)] px-3 py-2 rounded-xl text-xs pointer-events-none shadow-sm';
 
+export const CHART_READOUT = 'min-h-[44px] flex flex-wrap content-center items-baseline gap-x-3 gap-y-1 py-1 text-xs text-[var(--terra-muted)]';
+
 /** Native controls share geometry and semantic focus/feedback. */
 export const ICON_ACTION = 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] disabled:opacity-50 disabled:cursor-not-allowed';

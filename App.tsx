@@ -1303,7 +1303,8 @@ export default function App() {
                 onClose={() => setDrillDownState(null)} 
                 transactions={drillDownState.budgetMonthScope?displayTransactions.filter(tx=>!drillDownState.budgetMemberId||tx.memberId===drillDownState.budgetMemberId):filteredTransactions} 
                 setTransactions={setTransactions} 
-                settings={financialSettings} 
+                settings={personalDisplayOnly?displaySettings:financialSettings}
+                categoryBudgetScopeMatches={!drillDownState.budgetMemberId&&(householdPersonal||personalDisplayOnly||drillDownState.budgetMonthScope===true||budgetMode==='family')} 
                 members={members} 
                 categories={categories} 
                 onLearnRule={handleLearnRule} 

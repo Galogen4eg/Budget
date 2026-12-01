@@ -32,6 +32,97 @@ async function inspect(page,root,label){
  await page.evaluate(async()=>{await document.fonts.ready;});
  await page.screenshot({path:out+'/profile-'+label+'.png',animations:'disabled'});
 }
+// Exercise the real drilldown for each synthetic data class, not only its overview card.
+async function inspectAnalytics(page,trigger,{label,width,expected,elapsedDays,future=false}){
+ const mobile=width<768;
+ await trigger.click();
+ const dialog=page.getByTestId('transaction-drilldown');
+ await dialog.waitFor({state:'visible'});
+ await visible(dialog.getByRole('button',{name:mobile?'Аналитика и график трат':'Аналитика и графики трат',exact:true})).click();
+ await page.waitForFunction(()=>document.querySelector('[data-testid="transaction-drilldown"]')?.getAttribute('data-view')==='analytics');
+ const chart=dialog.getByTestId(mobile?'terra-analytics-mobile':'terra-analytics-desktop');
+ await chart.waitFor({state:'visible'});
+ const expense=dialog.getByTestId('drilldown-expense-total'),income=dialog.getByTestId('analytics-income-amount'),average=dialog.getByTestId('analytics-daily-amount');
+ const readCents=text=>Math.round(Number(norm(text).replace(/[^0-9,.-]/g,'').replace(',','.'))*100);
+ assert.equal(readCents(await expense.innerText()),expected.expenseCents,label+' expense');
+ assert.equal(readCents(await income.innerText()),expected.incomeCents,label+' income');
+ if(elapsedDays===0)assert.equal(norm(await average.innerText()),'—',label+' no elapsed average');
+ else assert.equal(readCents(await average.innerText()),Math.round(expected.expenseCents/elapsedDays),label+' exact daily average');
+ assert.equal(await chart.getByTestId('analytics-future-amounts').count(),future?1:0,label+' future label');
+ const summary=dialog.getByRole('region',{name:'Сводка аналитики'});
+ await summary.scrollIntoViewIfNeeded();
+ await inspect(page,summary,label+'-analytics-summary');
+ for(const el of [expense,income,average]){
+  const g=await el.evaluate(n=>({client:n.clientWidth,scroll:n.scrollWidth,text:n.textContent}));
+  assert.ok(g.scroll<=g.client+2,label+' KPI amount clipped '+JSON.stringify(g));
+ }
+ const series=chart.getByRole('group',{name:'Состав графика'});
+ const plot=chart.getByTestId('drilldown-chart');
+ // Both single-series views must distinguish zero from real data.
+ for(const [name,total] of [['Расходы',expected.expenseCents],['Доходы',expected.incomeCents],['Все',expected.expenseCents+expected.incomeCents]]){
+  await series.getByRole('button',{name,exact:true}).click();
+  await plot.scrollIntoViewIfNeeded();
+  if(total===0){
+   await plot.getByText('Нет операций этого типа',{exact:true}).waitFor({state:'visible'});
+   assert.equal(await plot.locator('.recharts-wrapper').count(),0,label+' zero series drew bars '+name);
+   const emptyGeometry=await plot.evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,textHeight:el.querySelector('[role="status"]')?.getBoundingClientRect().height,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth}));
+   assert.ok(emptyGeometry.height<=44&&emptyGeometry.scrollWidth<=emptyGeometry.clientWidth+1,label+' empty plot wasted height '+name+' '+JSON.stringify(emptyGeometry));
+   assert.equal(await chart.getByTestId('analytics-chart-readout').count(),0,label+' empty readout '+name);
+  }else{
+   await plot.locator('.recharts-bar-rectangle path').first().waitFor({state:'attached'});
+   if(total===1){
+    const ticks=plot.locator('[data-terra-money-tick]');
+    await ticks.first().waitFor({state:'visible'});
+    assert.deepEqual((await ticks.allTextContents()).map(norm).sort(),['0','0,01'],label+' one-kopeck axis labels '+name);
+   }
+   const disclosure=chart.locator('summary').filter({hasText:'Значения графика'});
+   await disclosure.click();
+   const values=chart.getByTestId('analytics-values');
+   await values.waitFor({state:'visible'});
+   const rows=await values.getByRole('button').evaluateAll(nodes=>nodes.map(n=>[...n.querySelectorAll(':scope > span')].map(s=>s.textContent||'')));
+   if(name!=='Доходы')assert.equal(rows.reduce((sum,row)=>sum+readCents(row[1]),0),expected.expenseCents,label+' chart expense '+name);
+   if(name!=='Расходы')assert.equal(rows.reduce((sum,row)=>sum+readCents(row[name==='Все'?2:1]),0),expected.incomeCents,label+' chart income '+name);
+   await disclosure.click();
+  }
+  if(name==='Все'||(name==='Расходы'&&total===0))await inspect(page,chart,label+'-analytics-'+(name==='Все'?'all':'empty-expense'));
+ }
+ const categories=chart.getByRole('region',{name:'Категории и получатели'});
+ if(expected.expenseCents===0){
+  await categories.getByText('За выбранный период расходов нет',{exact:true}).waitFor({state:'visible'});
+ }else{
+  const toggles=categories.getByTestId('analytics-category-toggle');
+  const toggle=toggles.first();
+  const panelId=await toggle.getAttribute('aria-controls');
+  assert.ok(panelId,label+' category panel id');
+  await toggle.click();
+  const panel=categories.locator('[id="'+panelId+'"]');
+  const payees=panel.getByTestId('analytics-payee-row');
+  await payees.first().waitFor({state:'visible'});
+  // Playwright visibility does not imply Framer Motion has finished expanding.
+  // Wait for the actual painted height, opacity and every recipient row.
+  await page.waitForFunction(id=>{
+   const panel=document.getElementById(id),body=panel?.firstElementChild;
+   if(!body||panel.getAttribute('aria-hidden')!=='false'||Number(getComputedStyle(body).opacity)<0.99)return false;
+   const box=body.getBoundingClientRect();
+   const rows=[...body.querySelectorAll('[data-testid="analytics-payee-row"]')];
+   return rows.length>0&&body.scrollHeight<=body.clientHeight+1&&rows.every(row=>{
+    const r=row.getBoundingClientRect();
+    return r.top>=box.top-1&&r.bottom<=box.bottom+1&&row.scrollHeight<=row.clientHeight+1&&row.scrollWidth<=row.clientWidth+1;
+   });
+  },panelId);
+  if(width===320&&label.startsWith('large-and-long')){
+   const row=await payees.first().evaluate(el=>({name:el.firstElementChild.getBoundingClientRect().toJSON(),amount:el.lastElementChild.getBoundingClientRect().toJSON()}));
+   assert.ok(row.amount.top>=row.name.bottom-1,label+' narrow recipient amount must follow full-width name '+JSON.stringify(row));
+  }
+  await payees.first().scrollIntoViewIfNeeded();
+  await inspect(page,categories,label+'-analytics-recipients');
+ }
+ if(mobile)await dialog.getByRole('button',{name:'Назад к операциям',exact:true}).click();
+ await dialog.getByRole('button',{name:mobile?'Закрыть или вернуться назад':'Закрыть',exact:true}).click();
+ await dialog.waitFor({state:'hidden'});
+ console.log('PASS ANALYTICS PROFILE '+label+' exact sums, elapsed average, empty series and responsive geometry');
+}
+
 export async function runVisualDataProfiles(page,{db,family,settingsRef,members,now,sections=['overview']}){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')throw new Error('Visual profile test requires both isolated emulators');
  if(!family.id.startsWith('crud-'))throw new Error('Expected disposable test family');
@@ -181,6 +272,11 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
       await editor.waitFor({state:'hidden'});
       assert.equal(await edit.evaluate(el=>document.activeElement===el),true,label+' editor focus return');
      }
+     // The existing fixtures contain no future records, so current-month expenses
+     // are all elapsed. The browser uses the same advancing UTC clock as the fixture.
+     await inspectAnalytics(page,visible(overview.getByRole('button',{name:'Аналитика всех категорий',exact:true})),{
+       label,width,expected:profile.expected,elapsedDays:now.getUTCDate()
+     });
      if(sections.includes('budget')){
      await visible(nav.getByRole('button',{name:'Бюджет',exact:true})).click();
      const budget=page.locator('[data-tab-panel="budget"]');
@@ -193,6 +289,36 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
     }
    }
   }
+  // One future-only month, separate from the six established visual profiles.
+  const nextMonth=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,5,12));
+  const futureRow={...profiles.find(p=>p.id==='kopeck').transactions[0],id:'qa-visual-future-only',date:nextMonth.toISOString(),amount:123.45,note:'Будущая учебная операция',payee:'Будущая учебная операция'};
+  await replace(db,rows,[{id:futureRow.id,data:futureRow}]);
+  await page.setViewportSize({width:1440,height:900});
+  // Keep the authenticated, initialized session. Reloading here can let the
+  // asynchronous startup-tab effect override navigation before settings arrive.
+  // Wait for the real transaction subscription to reflect the new fixture.
+  const nav=page.locator('nav');
+  await visible(nav.getByRole('button',{name:'Бюджет',exact:true})).click();
+  const budget=page.locator('[data-tab-panel="budget"]');
+  const toolbar=budget.getByTestId('budget-desktop-toolbar');
+  await toolbar.waitFor({state:'visible',timeout:60000});
+  const totals='[data-tab-panel="budget"] [data-testid="budget-month-totals"]';
+  await assertMoney(page,totals,[0,0,0],'future fixture current month',true);
+  await toolbar.getByRole('button',{name:'Следующий месяц',exact:true}).click();
+  await assertMoney(page,totals,[0,12345,-12345],'future month',true);
+  for(const theme of ['light','dark']){
+   await settingsRef.set({theme,privacyMode:false,defaultBudgetMode:'family'},{merge:true});
+   await page.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),theme);
+   for(const [width,height] of [[320,568],[1440,900]]){
+    await page.setViewportSize({width,height});
+    await inspectAnalytics(page,visible(budget.getByRole('button',{name:'Аналитика трат',exact:true})),{
+      label:'future-only-'+theme+'-'+width,width,expected:{incomeCents:0,expenseCents:12345},elapsedDays:0,future:true
+    });
+   }
+  }
+  // Restore the original month after testing both responsive layouts.
+  await toolbar.getByRole('button',{name:'Предыдущий месяц',exact:true}).click();
+  await assertMoney(page,totals,[0,0,0],'return from future month',true);
  }finally{
   await replace(db,rows,originalRows);
   await replace(db,shopping,originalShopping);

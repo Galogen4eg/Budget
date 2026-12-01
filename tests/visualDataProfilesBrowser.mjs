@@ -70,6 +70,11 @@ async function inspectAnalytics(page,trigger,{label,width,expected,elapsedDays,f
    assert.equal(await chart.getByTestId('analytics-chart-readout').count(),0,label+' empty readout '+name);
   }else{
    await plot.locator('.recharts-bar-rectangle path').first().waitFor({state:'attached'});
+   if(total===1){
+    const ticks=plot.locator('[data-terra-money-tick]');
+    await ticks.first().waitFor({state:'visible'});
+    assert.deepEqual((await ticks.allTextContents()).map(norm).sort(),['0','0,01'],label+' one-kopeck axis labels '+name);
+   }
    const disclosure=chart.locator('summary').filter({hasText:'Значения графика'});
    await disclosure.click();
    const values=chart.getByTestId('analytics-values');
@@ -86,9 +91,29 @@ async function inspectAnalytics(page,trigger,{label,width,expected,elapsedDays,f
   await categories.getByText('За выбранный период расходов нет',{exact:true}).waitFor({state:'visible'});
  }else{
   const toggles=categories.getByTestId('analytics-category-toggle');
-  await toggles.first().click();
-  const payees=categories.getByTestId('analytics-payee-row');
+  const toggle=toggles.first();
+  const panelId=await toggle.getAttribute('aria-controls');
+  assert.ok(panelId,label+' category panel id');
+  await toggle.click();
+  const panel=categories.locator('[id="'+panelId+'"]');
+  const payees=panel.getByTestId('analytics-payee-row');
   await payees.first().waitFor({state:'visible'});
+  // Playwright visibility does not imply Framer Motion has finished expanding.
+  // Wait for the actual painted height, opacity and every recipient row.
+  await page.waitForFunction(id=>{
+   const panel=document.getElementById(id),body=panel?.firstElementChild;
+   if(!body||panel.getAttribute('aria-hidden')!=='false'||Number(getComputedStyle(body).opacity)<0.99)return false;
+   const box=body.getBoundingClientRect();
+   const rows=[...body.querySelectorAll('[data-testid="analytics-payee-row"]')];
+   return rows.length>0&&body.scrollHeight<=body.clientHeight+1&&rows.every(row=>{
+    const r=row.getBoundingClientRect();
+    return r.top>=box.top-1&&r.bottom<=box.bottom+1&&row.scrollHeight<=row.clientHeight+1&&row.scrollWidth<=row.clientWidth+1;
+   });
+  },panelId);
+  if(width===320&&label.startsWith('large-and-long')){
+   const row=await payees.first().evaluate(el=>({name:el.firstElementChild.getBoundingClientRect().toJSON(),amount:el.lastElementChild.getBoundingClientRect().toJSON()}));
+   assert.ok(row.amount.top>=row.name.bottom-1,label+' narrow recipient amount must follow full-width name '+JSON.stringify(row));
+  }
   await payees.first().scrollIntoViewIfNeeded();
   await inspect(page,categories,label+'-analytics-recipients');
  }

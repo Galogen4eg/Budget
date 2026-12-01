@@ -5,6 +5,7 @@ import { formatBudgetMoney, sumMoney } from '../../utils/budgetFinancialMath';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ChevronDown, Search, X } from 'lucide-react';
 import { Transaction, Category } from '../../types';
+import {analyticsMoneyAxis,formatAnalyticsAxisAmount} from '../../utils/analyticsMoneyAxis';
 import {buildPayeeAnalytics,formatAnalyticsShare,analyticsDailyPlotMinWidth,type AnalyticsPoint,type AnalyticsGranularity,type AnalyticsSeriesFilter} from '../../utils/analyticsPresentation';
 
 interface DrillDownAnalyticsChartProps {
@@ -50,7 +51,7 @@ export const DrillDownAnalyticsChart:React.FC<DrillDownAnalyticsChartProps>=({
   const chartMax=Math.max(0,...chartData.map(item=>Math.max(showExpense?item.expense:0,showIncome?item.income:0)));
   const volume=(item:AnalyticsPoint)=>sumMoney([showExpense?item.expense:0,showIncome?item.income:0]);
   const peak=chartData.reduce<AnalyticsPoint|null>((best,item)=>volume(item)>0&&(!best||volume(item)>volume(best))?item:best,null);
-  const axisAmount=(value:number)=>new Intl.NumberFormat('ru-RU',{notation:'compact',maximumFractionDigits:1}).format(value);
+  const axis=analyticsMoneyAxis(chartMax);
   
   return (
     <div data-testid={mobile?"terra-analytics-mobile":"terra-analytics-desktop"} className="min-w-0 space-y-3">
@@ -87,7 +88,7 @@ export const DrillDownAnalyticsChart:React.FC<DrillDownAnalyticsChartProps>=({
           <BarChart data={chartData} margin={{top:8,right:8,left:4,bottom:4}} barCategoryGap={dailyPlotMinWidth>0?'12%':'18%'} barGap={dailyPlotMinWidth>0?2:4} accessibilityLayer={false}>
             <CartesianGrid vertical={false} stroke="var(--terra-border)" strokeDasharray="3 3"/>
             <XAxis dataKey="label" axisLine={false} tickLine={false} interval={mobile&&chartGranularity==='weekly'?0:undefined} minTickGap={mobile?16:12} tickFormatter={value=>String(value).split(" ")[0]} tick={({x,y,payload})=><text x={x} y={y} dy="0.71em" textAnchor="middle" fontSize={mobile&&chartGranularity==='weekly'?11:12} fill="var(--terra-muted)" data-terra-period-tick="true">{String(payload.value).split(" ")[0]}</text>}/>
-            <YAxis domain={[0,chartMax]} width={mobile?62:80} axisLine={false} tickLine={false} tick={({x,y,payload})=><text x={x} y={y} textAnchor="end" dominantBaseline="central" fontSize={12} fill="var(--terra-muted)" data-terra-money-tick="true">{axisAmount(Number(payload.value))}</text>} />
+            <YAxis domain={[0,axis.domainMax]} ticks={axis.ticks} width={mobile?62:80} axisLine={false} tickLine={false} tick={({x,y,payload})=><text x={x} y={y} textAnchor="end" dominantBaseline="central" fontSize={12} fill="var(--terra-muted)" data-terra-money-tick="true">{formatAnalyticsAxisAmount(Number(payload.value))}</text>} />
             {showExpense&&<Bar dataKey="expense" fill="var(--terra-expense-chart)" radius={[3,3,0,0]} activeBar={false} maxBarSize={34} isAnimationActive={false} cursor="pointer" onMouseEnter={hoverPoint} onClick={(_entry,index)=>selectPoint(index)}>
               {chartData.map((item,index)=><Cell key={item.id} stroke={activeIndex===index?'var(--terra-ink)':'none'} strokeWidth={1}/>)}
             </Bar>}
@@ -153,9 +154,9 @@ export const DrillDownAnalyticsChart:React.FC<DrillDownAnalyticsChartProps>=({
                 <AnimatePresence initial={false}>
                   {open&&<motion.div initial={reduced?false:{height:0,opacity:0}} animate={{height:'auto',opacity:1}} exit={{height:0,opacity:0}} transition={{duration:reduced?0:.18}} className="overflow-hidden">
                     <div className="divide-y divide-[var(--terra-border)] border-t border-[var(--terra-border)] pl-4">
-                      {group.payeesList.map(payee=><div key={payee.name} data-testid="analytics-payee-row" className="py-3 flex gap-3 items-center">
+                      {group.payeesList.map(payee=><div key={payee.name} data-testid="analytics-payee-row" className="py-3 flex gap-3 items-center max-[359px]:flex-col max-[359px]:items-stretch max-[359px]:gap-1">
                         <div className="flex-1 min-w-0"><p className="text-sm font-medium [overflow-wrap:anywhere]">{payee.name}</p><p className="text-xs text-[var(--terra-muted)]">Операций: {payee.txCount}</p></div>
-                        <div className="min-w-0 max-w-[48%] text-right"><p className="text-sm font-semibold tabular-nums [overflow-wrap:anywhere]">{formatBudgetMoney(payee.spent)} ₽</p><p className="text-xs text-[var(--terra-muted)]">{formatAnalyticsShare(payee.percentage)} категории</p></div>
+                        <div className="min-w-0 max-w-[48%] text-right max-[359px]:max-w-full max-[359px]:text-left"><p className="text-sm font-semibold tabular-nums [overflow-wrap:anywhere]">{formatBudgetMoney(payee.spent)} ₽</p><p className="text-xs text-[var(--terra-muted)]">{formatAnalyticsShare(payee.percentage)} категории</p></div>
                       </div>)}
                     </div>
                   </motion.div>}

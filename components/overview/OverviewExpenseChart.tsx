@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from 'recharts';
 import { ChevronRight, ChevronDown } from 'lucide-react';
+import {analyticsMoneyAxis,formatAnalyticsAxisAmount} from '../../utils/analyticsMoneyAxis';
 import { CHART_READOUT, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, FILTER_RAIL, SECTION_HEADING } from '../filterUiTokens';
 
 type Scale = 'day' | 'week' | 'month';
@@ -25,7 +26,6 @@ interface OverviewExpenseChartProps {
 }
 const scales: Scale[] = ['day', 'week', 'month'];
 const scaleLabels = { day: 'День', week: 'Неделя', month: 'Месяц' };
-const axisAmount = (value: number) => new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 
 export function OverviewExpenseChart({
   scale, setScale, points, subtitle, average, maximum, elapsedCount=1, limit, limitLabel,
@@ -37,6 +37,7 @@ export function OverviewExpenseChart({
   const hasExpenses = points.some(point => point.amount > 0);
   const hasFutureAmounts=points.some(point=>Boolean(point.futureAmount));
   const ceiling = Math.max(0, limit, ...points.map(point => point.amount));
+  const axis=analyticsMoneyAxis(ceiling);
   const amount = (value: number) => privacyMode ? '••••••' : formatAmount(value) + ' ₽';
   // Recharts' Bar click provides the index of the actual rectangle. Do not rely
   // on the chart-level tooltip's activeLabel, which can be unset on a first tap.
@@ -68,8 +69,8 @@ export function OverviewExpenseChart({
             <CartesianGrid vertical={false} stroke="var(--terra-border)" strokeDasharray="3 3" />
             <XAxis dataKey="label" axisLine={false} tickLine={false} minTickGap={mobile ? 20 : 12}
               tick={{ fontSize: 12, fill: 'var(--terra-muted)' }} />
-            <YAxis domain={[0, ceiling]} axisLine={false} tickLine={false} width={mobile ? 62 : 80}
-              tick={({x,y,payload})=><text x={x} y={y} textAnchor="end" dominantBaseline="central" fontSize={12} fill="var(--terra-muted)" data-terra-money-tick="true">{axisAmount(Number(payload.value))}</text>} />
+            <YAxis domain={[0, axis.domainMax]} ticks={axis.ticks} axisLine={false} tickLine={false} width={mobile ? 62 : 80}
+              tick={({x,y,payload})=><text x={x} y={y} textAnchor="end" dominantBaseline="central" fontSize={12} fill="var(--terra-muted)" data-terra-money-tick="true">{formatAnalyticsAxisAmount(Number(payload.value))}</text>} />
             {limit > 0 && <ReferenceLine y={limit} stroke="var(--terra-offline-text)" strokeDasharray="4 4" />}
             <Bar dataKey="amount" name="Расходы" fill="var(--terra-expense-chart)" radius={[3,3,0,0]} activeBar={false} maxBarSize={38} isAnimationActive={false} cursor="pointer" onClick={selectBar} onMouseEnter={(_entry,index)=>setHover({data:points,index})}>
               {points.map((point,index)=><Cell key={point.dateObj.getTime()} stroke={activeIndex===index?'var(--terra-ink)':'none'} strokeWidth={1}/>)}

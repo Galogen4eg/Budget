@@ -1,6 +1,15 @@
 import type { Transaction } from '../types';
 
-type AlfaCandidate = Pick<Transaction, 'id' | 'date' | 'amount' | 'type' | 'note' | 'rawNote'>;
+type AlfaCandidate = Pick<Transaction, 'id' | 'date' | 'amount' | 'type' | 'note' | 'rawNote'> & Partial<Pick<Transaction, 'memberId'>>;
+
+function equalKopecks(a: number, b: number): boolean {
+  const left = Math.round(a * 100), right = Math.round(b * 100);
+  return Number.isSafeInteger(left) && Number.isSafeInteger(right) && left === right
+    && Math.abs(a * 100 - left) <= 0.000001 && Math.abs(b * 100 - right) <= 0.000001;
+}
+function equalNonemptyText(a: string | undefined, b: string | undefined): boolean {
+  return Boolean(a?.trim()) && a === b;
+}
 
 /**
  * Bank-issued stable IDs are authoritative. Approximate matching is retained
@@ -16,13 +25,15 @@ export function isAlfaOperationDuplicate(
     if (saved.id.startsWith('alfa_') && incoming.id.startsWith('alfa_')) {
       return false;
     }
+    // Known different owners cannot be matched by an approximate fingerprint.
+    if (saved.memberId && incoming.memberId && saved.memberId !== incoming.memberId) return false;
     const existingTime = new Date(saved.date).getTime();
     const incomingTime = new Date(incoming.date).getTime();
     return Number.isFinite(existingTime) && Number.isFinite(incomingTime)
       && Math.abs(existingTime - incomingTime) < 2000
-      && Math.abs(saved.amount - incoming.amount) < 0.01
+      && equalKopecks(saved.amount, incoming.amount)
       && saved.type === incoming.type
-      && (saved.rawNote === incoming.rawNote || saved.note === incoming.note);
+      && (equalNonemptyText(saved.rawNote, incoming.rawNote) || equalNonemptyText(saved.note, incoming.note));
   });
 }
 

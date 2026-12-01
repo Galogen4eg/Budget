@@ -1098,6 +1098,15 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     await metrics.scrollIntoViewIfNeeded();await capture(page,'budget-summary-'+label);
     const budgetHistory=budget.getByTestId(mobile?'budget-history-mobile':'budget-history-desktop');
     const controls=budgetHistory.getByTestId('budget-history-controls');
+    const filterGeometry=await controls.evaluate(el=>{
+     const search=el.querySelector('input[type="search"]');
+     const filters=el.querySelector('.terra-history-filters');
+     const select=filters.querySelector('select');
+     const s=search.getBoundingClientRect(),f=filters.getBoundingClientRect(),v=select.getBoundingClientRect();
+     const sameRow=Math.min(s.bottom,f.bottom)-Math.max(s.top,f.top)>1;
+     return {sameRow,delta:Math.abs(s.bottom-v.bottom)};
+    });
+    if(filterGeometry.sameRow)assert.ok(filterGeometry.delta<=1,label+' history filter bottom alignment '+JSON.stringify(filterGeometry));
     const historyPeriod=controls.getByRole('group',{name:'Период истории операций'});
     await button(historyPeriod,'Весь месяц').click();
     const budgetRows=budgetHistory.locator('[data-history-row]');

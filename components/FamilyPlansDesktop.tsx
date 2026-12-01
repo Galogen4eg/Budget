@@ -36,7 +36,6 @@ interface FamilyPlansDesktopProps {
   
   onOpenEvent: (event?: FamilyEvent | null, prefill?: any) => void;
   onSendToTelegram: (e: FamilyEvent) => Promise<boolean>;
-  onUpdateEvent?: (e: FamilyEvent) => void;
   
   isListening: boolean;
   isProcessingVoice: boolean;
@@ -54,7 +53,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
   viewMode, setViewMode,
   listTab, setListTab,
   calendarData, selectedDayEvents,
-  onOpenEvent, onSendToTelegram, onUpdateEvent,
+  onOpenEvent, onSendToTelegram,
   isListening, isProcessingVoice, startListening
 }) => {
   const [isConflictResolverOpen, setIsConflictResolverOpen] = useState(false);
@@ -633,7 +632,6 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
         onClose={() => setIsConflictResolverOpen(false)}
         conflictPair={selectedConflictPair}
         members={members}
-        onUpdateEvent={onUpdateEvent}
         onOpenEvent={onOpenEvent}
       />
 

@@ -1475,6 +1475,13 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const startTimeInput=editor.getByLabel('Время начала',{exact:true});
     const durationInput=editor.getByLabel('Длительность события',{exact:true});
     const endTimePreview=editor.getByTestId('event-end-time');
+    const untimed=editor.getByRole('checkbox',{name:'Без времени'});
+    await untimed.check();
+    assert.equal(await startTimeInput.inputValue(),'',label+' untimed event remains blank');
+    assert.equal(await startTimeInput.isDisabled(),true,label+' untimed input disabled');
+    await untimed.uncheck();
+    assert.equal(await startTimeInput.inputValue(),'12:00',label+' explicit timed default');
+
     for(const [start,duration,expected] of [['12:15','0.5','12:45'],['23:45','0.5','00:15 (+1 дн.)'],['09:30','24','09:30 (+1 дн.)']]){
      await startTimeInput.fill(start);await durationInput.selectOption(duration);
      await endTimePreview.scrollIntoViewIfNeeded();

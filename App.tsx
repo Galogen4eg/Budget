@@ -512,17 +512,17 @@ export default function App() {
     toast.success(householdPersonal?'Оформление и навигация сброшены':'Настройки сброшены к значениям по умолчанию');
   };
 
-  const handleDeleteEvent = async (id: string, scope: 'single'|'series' = 'series') => {
+  const handleDeleteEvent = async (id: string, scope: 'single'|'series' = 'series', expected?:FamilyEvent|null) => {
       if (!familyId) throw new Error('Family is not ready: event was not deleted');
       const source = selectedEvent || events.find(ev=>ev.id===id);
       const baseId = source?.seriesId || source?.id || id;
       if(scope==='single' && source && (source.seriesId || source.recurrence && source.recurrence!=='none')){
-          const parent=events.find(ev=>ev.id===baseId);
-          if(!parent) throw new Error('Серия уже удалена');
+          const parent=expected===undefined?events.find(ev=>ev.id===baseId):expected;
+          if(!parent||parent.id!==baseId) throw new Error('Серия уже удалена');
           await saveFamilyPlanOccurrence(familyId,parent,source.occurrenceDate||source.date,null);
       } else {
-          const old=events.find(ev=>ev.id===baseId);
-          if(!old) throw new Error('Событие уже удалено');
+          const old=expected===undefined?events.find(ev=>ev.id===baseId):expected;
+          if(!old||old.id!==baseId) throw new Error('Событие уже удалено');
           await deleteFamilyPlanEvent(familyId,old.id,old);
       }
   };
@@ -809,14 +809,14 @@ export default function App() {
       }
   };
 
-  const handleSaveEvent = async (e: FamilyEvent) => {
+  const handleSaveEvent = async (e: FamilyEvent,expected?:FamilyEvent|null) => {
       if (!familyId) throw new Error('Family is not ready: event was not saved');
       if(e.seriesId){
-          const parent=events.find(ev=>ev.id===e.seriesId);
-          if(!parent)throw new Error('Серия удалена');
+          const parent=expected===undefined?events.find(ev=>ev.id===e.seriesId):expected;
+          if(!parent||parent.id!==e.seriesId)throw new Error('Серия удалена');
           await saveFamilyPlanOccurrence(familyId,parent,e.occurrenceDate||e.date,e);
       }else{
-          await saveFamilyPlanEvent(familyId,e,events.find(ev=>ev.id===e.id)||null);
+          await saveFamilyPlanEvent(familyId,e,expected===undefined?(events.find(ev=>ev.id===e.id)||null):expected);
       }
       // Firestore subscription updates the list only after server acknowledgement.
       setIsAddEventModalOpen(false);
@@ -1467,12 +1467,12 @@ export default function App() {
                         setIsAddEventModalOpen(false);
                         setSelectedEvent(null);
                     }}
-                    onSave={async (e) => {
-                        await handleSaveEvent(e);
+                    onSave={async (e,expected) => {
+                        await handleSaveEvent(e,expected);
                         setSelectedEvent(null);
                     }}
-                    onDelete={async (id, scope) => {
-                        await handleDeleteEvent(id,scope);
+                    onDelete={async (id, scope, expected) => {
+                        await handleDeleteEvent(id,scope,expected);
                         setIsAddEventModalOpen(false);
                         setSelectedEvent(null);
                     }}

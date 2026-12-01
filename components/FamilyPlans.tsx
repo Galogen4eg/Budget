@@ -376,14 +376,14 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
   }, [filteredListEvents]);
 
   // --- Actions ---
-  const handleSaveEvent=async (next:FamilyEvent)=>{
+  const handleSaveEvent=async (next:FamilyEvent,expected?:FamilyEvent|null)=>{
     if(!familyId)throw new Error('Семейный аккаунт недоступен');
     if(next.seriesId){
-      const parent=events.find(e=>e.id===next.seriesId);
-      if(!parent)throw new Error('Повторяющаяся серия удалена');
+      const parent=expected===undefined?events.find(e=>e.id===next.seriesId):expected;
+      if(!parent||parent.id!==next.seriesId)throw new Error('Повторяющаяся серия удалена');
       await saveFamilyPlanOccurrence(familyId,parent,next.occurrenceDate||next.date,next);
     }else{
-      const old=events.find(e=>e.id===next.id)||null;
+      const old=expected===undefined?(events.find(e=>e.id===next.id)||null):expected;
       await saveFamilyPlanEvent(familyId,next,old);
     }
     setActiveEvent(null);
@@ -391,33 +391,22 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
     if(settings.autoSendEventsToTelegram)void onSendToTelegram(next);
   };
 
-  const handleDeleteEvent=async (id:string,scope:'single'|'series'='series')=>{
+  const handleDeleteEvent=async (id:string,scope:'single'|'series'='series',expected?:FamilyEvent|null)=>{
     if(!familyId)throw new Error('Семейный аккаунт недоступен');
     const source=activeEvent?.event;
     const parentId=source?.seriesId||source?.id;
     if(source&&(source.seriesId||source.recurrence&&source.recurrence!=='none')&&scope==='single'&&parentId){
-      const parent=events.find(e=>e.id===parentId);
-      if(!parent)throw new Error('Серия уже удалена');
+      const parent=expected===undefined?events.find(e=>e.id===parentId):expected;
+      if(!parent||parent.id!==parentId)throw new Error('Серия уже удалена');
       await saveFamilyPlanOccurrence(familyId,parent,source.occurrenceDate||source.date,null);
     }else{
-      const target=events.find(e=>e.id===(scope==='series'&&parentId?parentId:id));
-      if(!target)throw new Error('Событие уже удалено');
+      const targetId=scope==='series'&&parentId?parentId:id;
+      const target=expected===undefined?events.find(e=>e.id===targetId):expected;
+      if(!target||target.id!==targetId)throw new Error('Событие уже удалено');
       await deleteFamilyPlanEvent(familyId,target.id,target);
     }
     setActiveEvent(null);
     toast.success('Событие удалено');
-  };
-
-  const handleUpdateEvent=async (next:FamilyEvent)=>{
-    if(!familyId)throw new Error('Семейный аккаунт недоступен');
-    if(next.seriesId){
-      const parent=events.find(e=>e.id===next.seriesId);
-      if(!parent)throw new Error('Серия удалена');
-      await saveFamilyPlanOccurrence(familyId,parent,next.occurrenceDate||next.date,next);
-      return;
-    }
-    const old=events.find(e=>e.id===next.id)||null;
-    await saveFamilyPlanEvent(familyId,next,old);
   };
 
   const handleToggleTask=async (task:FamilyEvent)=>{
@@ -454,7 +443,6 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
       isProcessingVoice,
       startListening,
       onSendToTelegram,
-      onUpdateEvent: handleUpdateEvent,
       onOpenSettings,
       onOpenNotifications
   };

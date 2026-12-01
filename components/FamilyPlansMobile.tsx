@@ -50,7 +50,6 @@ interface FamilyPlansMobileProps {
   
   onOpenEvent: (event?: FamilyEvent | null, prefill?: any) => void;
   onSendToTelegram: (e: FamilyEvent) => Promise<boolean>;
-  onUpdateEvent?: (e: FamilyEvent) => void;
   
   isListening: boolean;
   isProcessingVoice: boolean;
@@ -77,7 +76,6 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
   setListTab,
   onOpenEvent,
   onSendToTelegram,
-  onUpdateEvent,
   isListening,
   isProcessingVoice,
   startListening,
@@ -792,7 +790,6 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
         onClose={() => setIsConflictResolverOpen(false)}
         conflictPair={selectedConflictPair}
         members={members}
-        onUpdateEvent={onUpdateEvent}
         onOpenEvent={onOpenEvent}
       />
     </div>

@@ -12,18 +12,18 @@ import {
 import { FamilyEvent, AppSettings, FamilyMember, ChecklistItem } from '../types';
 import { auth } from '../firebase';
 import { toast } from 'sonner';
-import { formatLocalCalendarDate, parseLocalCalendarDate, eventDateTime, calendarEndTime } from '../utils/calendarDates';
-import { findEventConflicts } from '../utils/eventConflicts';
+import { formatLocalCalendarDate, parseLocalCalendarDate, calendarEndTime } from '../utils/calendarDates';
+import { calendarConflictAdvice } from '../utils/eventConflicts';
 import { parseCustomCalendarReminder } from '../utils/calendarReminders';
-import { buildCalendarOccurrences } from '../utils/familyPlanEngine';
+
 
 interface EventModalProps {
   event: FamilyEvent | null;
   prefill?: any;
   members: FamilyMember[];
   onClose: () => void;
-  onSave: (e: FamilyEvent) => Promise<void>;
-  onDelete?: (id: string, scope?: 'single'|'series') => Promise<void>;
+  onSave: (e: FamilyEvent, expected?:FamilyEvent|null) => Promise<void>;
+  onDelete?: (id: string, scope?: 'single'|'series', expected?:FamilyEvent|null) => Promise<void>;
   onSendToTelegram: (e: FamilyEvent) => Promise<boolean>;
   templates: FamilyEvent[];
   settings: AppSettings;
@@ -83,8 +83,8 @@ export const EventModal: React.FC<EventModalProps> = ({
   const [title, setTitle] = useState(event?.title || prefill?.title || '');
   const [desc, setDesc] = useState(event?.description || '');
   const [date, setDate] = useState(event?.date || prefill?.date || formatLocalCalendarDate(new Date()));
-  const [time, setTime] = useState(event?.time || prefill?.time || '12:00');
-  const [dur, setDur] = useState<string | number>(event?.duration || 1);
+  const [time, setTime] = useState<string>(event?.time ?? prefill?.time ?? '12:00');
+  const [dur, setDur] = useState<string | number>(event?.duration ?? 1);
   
   const [mIds, setMIds] = useState<string[]>(
     event?.memberIds || 
@@ -95,12 +95,22 @@ export const EventModal: React.FC<EventModalProps> = ({
   const [isT, setIsT] = useState(event?.isTemplate || false);
   const [checklist, setChecklist] = useState<ChecklistItem[]>(event?.checklist || []);
   const [newChecklistItem, setNewChecklistItem] = useState('');
-  const [reminders, setReminders] = useState<number[]>(event?.reminders || [60]);
+  const [reminders, setReminders] = useState<number[]>(event ? (event.reminders||[]) : [60]);
   const [kind,setKind]=useState<'event'|'task'>(event?.kind||prefill?.kind||'event');
   const [recurrence,setRecurrence]=useState<NonNullable<FamilyEvent['recurrence']>>(event?.recurrence||'none');
   const [recurrenceUntil,setRecurrenceUntil]=useState(event?.recurrenceUntil||'');
   const [completed,setCompleted]=useState(Boolean(event?.completed));
   const [editScope,setEditScope]=useState<'single'|'series'>(event?.seriesId?'single':'series');
+  const baseSeries=useRef<FamilyEvent|null>(event?(event.seriesId?allEvents.find(e=>e.id===event.seriesId)||null:event):null).current;
+  const isSingle=Boolean(event&&(event.seriesId||event.recurrence&&event.recurrence!=='none')&&editScope==='single');
+  const changeEditScope=(next:'single'|'series')=>{
+    if(next===editScope)return;
+    setEditScope(next);
+    if(event?.seriesId){
+      setDate(next==='series'?(baseSeries?.date||event.date):event.date);
+    }
+    setIsConfirmingDelete(false);
+  };
   
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
@@ -135,6 +145,7 @@ export const EventModal: React.FC<EventModalProps> = ({
   };
 
   const handleOpenTime = () => {
+    if(time==='')return;
     try {
       timeInputRef.current?.showPicker();
     } catch {
@@ -156,47 +167,10 @@ export const EventModal: React.FC<EventModalProps> = ({
     return calculateEndTime(time, parseFloat(String(dur)) || 1);
   }, [time, dur]);
 
-  // Expand recurring events around the date being edited before checking conflicts.
-  const conflict = useMemo(() => {
-    let around:FamilyEvent[];
-    try{
-      const startDate=parseLocalCalendarDate(date);
-      startDate.setDate(startDate.getDate()-1);
-      const endDate=parseLocalCalendarDate(date);
-      endDate.setDate(endDate.getDate()+2);
-      around=buildCalendarOccurrences(allEvents,formatLocalCalendarDate(startDate),formatLocalCalendarDate(endDate));
-    }catch{return null;}
-    const seriesId=event?.seriesId||event?.id;
-    const rest=around.filter(existing=>
-      existing.id!==event?.id && (!seriesId || (existing.seriesId||existing.id)!==seriesId)
-    );
-    const candidate:FamilyEvent={
-      id:event?.id||'__calendar_pending__',title,description:desc,date,time,
-      duration:parseFloat(String(dur))||1,memberIds:mIds
-    };
-    const pair=findEventConflicts([...rest,candidate]).conflictPairs.find(
-      entry=>entry.eventA.id===candidate.id||entry.eventB.id===candidate.id
-    );
-    return pair?(pair.eventA.id===candidate.id?pair.eventB:pair.eventA):null;
-  },[date,time,dur,mIds,allEvents,event?.id,event?.seriesId]);
-
-
-  // Suggested conflict-free slot
-  const suggestedSlot = useMemo(() => {
-    if (!conflict) return null;
-    try {
-      const conflictEnd = eventDateTime(conflict.date, conflict.time || '00:00');
-      conflictEnd.setMinutes(conflictEnd.getMinutes() + Math.round((conflict.duration || 1) * 60));
-      const slotDate = formatLocalCalendarDate(conflictEnd);
-      const suggestedTime = `${String(conflictEnd.getHours()).padStart(2, '0')}:${String(conflictEnd.getMinutes()).padStart(2, '0')}`;
-      const end = new Date(conflictEnd);
-      end.setMinutes(end.getMinutes() + Math.round((parseFloat(String(dur)) || 1) * 60));
-      const endTime = `${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`;
-      return { date: slotDate, startTime: suggestedTime, endTime, label: `${suggestedTime} – ${endTime}` };
-    } catch {
-      return null;
-    }
-  }, [conflict, dur]);
+  // Check all overlapping participants and recurrent occurrences around the edited date.
+  const {conflict,slot:suggestedSlot}=useMemo(()=>calendarConflictAdvice(allEvents,{
+    date,time,duration:Number(dur),memberIds:mIds
+  },event,isSingle?'single':'series'),[date,time,dur,mIds,allEvents,event,isSingle]);
 
   const applySuggestedSlot = () => {
     if (suggestedSlot) {
@@ -221,16 +195,17 @@ export const EventModal: React.FC<EventModalProps> = ({
     };
     
     setLoading(true);
-    const success = await onSendToTelegram(tempEvent);
-    setLoading(false); 
-    if (success) { 
-      setSent(true); 
-      setTimeout(() => setSent(false), 2000); 
-    }
+    try{
+      if(await onSendToTelegram(tempEvent)){
+        setSent(true);
+        setTimeout(()=>setSent(false),2000);
+      }
+    }catch{toast.error('Не удалось отправить событие в Telegram');}
+    finally{setLoading(false);}
   };
 
   const addChecklistItem = (text?: string) => {
-    const itemText = text || newChecklistItem.trim();
+    const itemText = (text || newChecklistItem).trim();
     if (!itemText) return;
     setChecklist([...checklist, { id: Date.now().toString(), text: itemText, completed: false }]);
     setNewChecklistItem('');
@@ -274,10 +249,10 @@ export const EventModal: React.FC<EventModalProps> = ({
 
   const applyTemplate = (t: FamilyEvent) => {
     setTitle(t.title);
-    if (t.description) setDesc(t.description);
-    if (t.duration) setDur(t.duration);
-    if (t.checklist) setChecklist(t.checklist);
-    if (t.memberIds) setMIds(t.memberIds);
+    setDesc(t.description||'');
+    setDur(t.duration??1);
+    setChecklist((t.checklist||[]).map(item=>({...item,completed:false})));
+    setMIds(t.memberIds||[]);
     // Move focus before removing the focused template button from the dialog.
     templatesTriggerRef.current?.focus({preventScroll:true});
     setShowTemplatesDropdown(false);
@@ -291,11 +266,11 @@ export const EventModal: React.FC<EventModalProps> = ({
     setIsSaving(true);
     setSaveError(null);
     try {
-      await onSave(data);
+      await onSave(data,baseSeries);
       onClose();
     } catch (error) {
       console.error('Event save failed:', error);
-      setSaveError('Не удалось сохранить событие. Проверьте подключение и повторите попытку.');
+      setSaveError(error instanceof Error&&/другом устройстве|Серия.*удалена/.test(error.message)?error.message:'Не удалось сохранить событие. Проверьте подключение и повторите попытку.');
     } finally {
       savePending.current=false;
       setIsSaving(false);
@@ -309,15 +284,16 @@ export const EventModal: React.FC<EventModalProps> = ({
     }
     try {
       parseLocalCalendarDate(date);
-      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error('Некорректное время');
+      if (time!==''&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error('Некорректное время');
     } catch {
       toast.error('Проверьте дату и время события');
       return;
     }
 
 
-    const finalDuration = parseFloat(String(dur)) || 1;
-    if (recurrence !== 'none' && recurrenceUntil) {
+    const finalDuration=Number(dur);
+    if(!Number.isFinite(finalDuration)||finalDuration<=0){toast.error('Укажите положительную длительность');return;}
+    if (recurrence !== 'none' && !isSingle && recurrenceUntil) {
       try {
         parseLocalCalendarDate(recurrenceUntil);
       } catch {
@@ -330,26 +306,27 @@ export const EventModal: React.FC<EventModalProps> = ({
       }
     }
     const seriesId=event?.seriesId||event?.id;
-    const isSingle=Boolean(event && seriesId && (event?.seriesId||event.recurrence&&event.recurrence!=='none') && editScope==='single');
-    const baseSeries=allEvents.find(e=>e.id===seriesId);
+    if(event?.seriesId&&!baseSeries){setSaveError('Серия уже удалена');return;}
     const newEventData: FamilyEvent = {
       id: isSingle ? `${seriesId}::${event?.occurrenceDate||event?.date}` : (seriesId||Date.now().toString()),
       title: title.trim(),
       description: desc,
-      date:!isSingle&&event?.seriesId&&baseSeries?baseSeries.date:date,
+      date,
       time,
-      duration: finalDuration,
+      duration: event&&event.duration===undefined&&finalDuration===1?undefined:finalDuration,
       memberIds: mIds,
       isTemplate: isT,
       checklist,
       reminders,
       kind,
       completed:kind==='task'?completed:false,
+      completedAt:kind==='task'&&completed?(event?.completedAt||new Date().toISOString()):undefined,
       recurrence:isSingle?'none':recurrence,
       ...(!isSingle&&recurrence!=='none'?{recurrenceExceptions:baseSeries?.recurrenceExceptions}:{}),
       ...(recurrence!=='none'&&!isSingle&&recurrenceUntil?{recurrenceUntil}:{}),
       ...(isSingle?{seriesId,occurrenceDate:event?.occurrenceDate||event?.date}:{ }),
-      userId: auth.currentUser?.uid,
+      userId: event?.userId ?? auth.currentUser?.uid,
+      ...(event?.linkedExpenseId&&!isSingle?{linkedExpenseId:event.linkedExpenseId}:{}),
     };
 
     if (conflict) {
@@ -429,7 +406,7 @@ export const EventModal: React.FC<EventModalProps> = ({
                 className={`w-11 h-11 rounded-full border flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4A7C59] transition-colors cursor-pointer ${
                   sent 
                     ? 'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] border-[var(--terra-primary-text)]' 
-                    : 'bg-[#F5F2EB] dark:bg-white/10 border-[#EAE5DB] dark:border-white/10 text-stone-500 hover:text-[#4A7C59]'
+                    : 'bg-[#F5F2EB] dark:bg-white/10 border-[var(--terra-border)] text-stone-500 hover:text-[var(--terra-primary-text)]'
                 }`}
                 title="Отправить в Telegram"
               >
@@ -439,7 +416,7 @@ export const EventModal: React.FC<EventModalProps> = ({
                 type="button"
                 onClick={()=>{if(!savePending.current)onClose();}} disabled={isSaving}
                 aria-label="Закрыть редактор события"
-                className="w-11 h-11 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4A7C59] bg-[#F5F2EB] dark:bg-white/10 border border-[#EAE5DB] dark:border-white/10 text-stone-500 hover:text-[#2C2723] dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                className="w-11 h-11 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4A7C59] bg-[#F5F2EB] dark:bg-white/10 border border-[var(--terra-border)] text-stone-500 hover:text-[#2C2723] dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
               >
                 <X size={15} strokeWidth={2.5} />
               </button>
@@ -451,7 +428,7 @@ export const EventModal: React.FC<EventModalProps> = ({
         {/* Scrollable Form Body: 2 Columns on Desktop, 1 Column on Mobile */}
         <div ref={eventScrollRef} data-testid="terra-event-scroll" className="flex-1 min-h-0 overflow-y-auto px-3 md:px-4 py-3 space-y-3 custom-scrollbar overscroll-y-contain touch-pan-y">
           {showTemplatesDropdown && templates && templates.length > 0 && (
-            <div id="terra-event-templates" data-testid="terra-event-templates" className="p-1.5 bg-[var(--terra-soft)] rounded-xl border border-[#EAE5DB] dark:border-white/10 space-y-1 max-h-32 overflow-y-auto no-scrollbar animate-in fade-in">
+            <div id="terra-event-templates" data-testid="terra-event-templates" className="p-1.5 bg-[var(--terra-soft)] rounded-xl border border-[var(--terra-border)] space-y-1 max-h-32 overflow-y-auto no-scrollbar animate-in fade-in">
               <div className="text-[10px] font-extrabold uppercase text-stone-400 px-2 py-0.5">Выберите шаблон:</div>
               {templates.map(t => (
                 <button
@@ -461,14 +438,164 @@ export const EventModal: React.FC<EventModalProps> = ({
                   className="w-full min-h-[44px] text-left text-xs font-semibold py-1.5 px-2 rounded-lg hover:bg-[#F5F2EB] dark:hover:bg-white/5 flex items-center justify-between text-[#2C2723] dark:text-white cursor-pointer"
                 >
                   <span className="truncate">{t.title}</span>
-                  <span className="text-[10px] text-[#4A7C59]">{t.duration || 1} ч</span>
+                  <span className="text-[10px] text-[var(--terra-primary-text)]">{t.duration || 1} ч</span>
                 </button>
               ))}
             </div>
           )}
 
           
-          <section className="space-y-2 rounded-xl border border-[#EAE5DB] dark:border-white/10 p-3">
+          {/* Conflict Warning Banner (if any) */}
+          {conflict && (
+            <div className="rounded-xl p-2.5 bg-[var(--terra-soft)] border border-[var(--terra-border)] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <AlertTriangle size={15} className="text-[#C58D33] shrink-0" />
+                <span className="text-xs text-[var(--terra-ink)] break-words">
+                  Конфликт: «{conflict.title}» ({conflict.time})
+                </span>
+              </div>
+              {suggestedSlot && (
+                <button
+                  type="button"
+                  onClick={applySuggestedSlot}
+                  className="min-h-[44px] px-2 py-1 rounded-lg text-xs font-semibold text-[var(--terra-primary-text)] flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
+                >
+                  <span>Свободное время: {parseLocalCalendarDate(suggestedSlot.date).toLocaleDateString('ru-RU',{day:'numeric',month:'short'})}, {suggestedSlot.startTime}</span>
+                  <ArrowRight size={11} />
+                </button>
+              )}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 md:gap-4">
+            
+            {/* Left Column (md: 7 cols): Main Event Info, Timing, Participants */}
+            <div className="md:col-span-7 space-y-3.5">
+              
+              {/* Event Name & Notes */}
+              <section className="space-y-2 min-w-0 border-b border-[var(--terra-border)] pb-3">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="event-title-input" className="text-xs font-semibold text-[var(--terra-muted)]">
+                    Название события
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-stone-500 hover:text-stone-800 dark:text-gray-400">
+                    <input 
+                      type="checkbox"
+                      checked={isT}
+                      onChange={e => setIsT(e.target.checked)}
+                      className="w-3.5 h-3.5 rounded text-[var(--terra-primary-text)] focus:ring-[#4A7C59] border-[#EAE5DB] bg-[#FAF8F5] dark:bg-[#2C2C2E] cursor-pointer"
+                    />
+                    <span>Шаблон</span>
+                  </label>
+                </div>
+                <input 
+                  id="event-title-input"
+                  type="text"
+                  value={title}
+                  onChange={e => setTitle(e.target.value)}
+                  placeholder="Например: Семейная поездка и пикник"
+                  className="w-full min-w-0 min-h-[44px] px-3 py-2 bg-[var(--terra-surface)] text-sm text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] rounded-lg border border-[var(--terra-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] font-semibold"
+                />
+                <input 
+                  type="text"
+                  value={desc}
+                  onChange={e => setDesc(e.target.value)}
+                  placeholder="Заметка или место встречи (необязательно)..."
+                  aria-label="Заметка или место встречи"
+                  className="w-full min-w-0 min-h-[44px] px-3 py-2 bg-[var(--terra-surface)] text-sm text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] rounded-lg border border-[var(--terra-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
+                />
+              </section>
+
+              {/* Timing Grid: All 3 components completely unified in icon, layout, click handling */}
+              <section className="space-y-2 min-w-0 border-b border-[var(--terra-border)] pb-3">
+                <span className="text-xs font-semibold text-[var(--terra-muted)] block">
+                  Дата и время
+                </span>
+
+                <label className="min-h-[44px] flex items-center gap-2 text-xs text-[var(--terra-ink)]"><input type="checkbox" checked={time===''} onChange={e=>setTime(e.target.checked?'':'12:00')}/>Без времени</label>
+                <div className="terra-event-timing grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {/* Unified Date Field - 100% surface click target */}
+                  <div 
+                    onClick={handleOpenDate}
+                    className="col-span-2 sm:col-span-1 min-w-0 relative bg-[var(--terra-surface)] p-2.5 rounded-xl border border-[var(--terra-border)] flex flex-col justify-between cursor-pointer transition min-h-[58px] group"
+                  >
+                    <div className="flex items-center justify-between text-[var(--terra-muted)] pointer-events-none">
+                      <div className="flex items-center gap-1">
+                        <CalendarIcon size={12} className="text-[var(--terra-primary-text)]" />
+                        <span className="text-[10px] font-bold uppercase tracking-wider">Дата</span>
+                      </div>
+                      <span className="text-[10px] font-bold text-[var(--terra-primary-text)] uppercase">{shortWeekday}</span>
+                    </div>
+                    <div className="relative mt-1">
+                      <input 
+                        ref={dateInputRef}
+                        aria-label="Дата события"
+                        type="date"
+                        value={date}
+                        onChange={e => setDate(e.target.value)}
+                        className="w-full bg-transparent font-bold text-xs sm:text-sm text-[#2C2723] dark:text-white outline-none cursor-pointer py-0.5 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Unified Start Time Field - 100% surface click target without 'Старт' text */}
+                  <div 
+                    onClick={handleOpenTime}
+                    className="relative bg-[var(--terra-surface)] p-2.5 rounded-xl border border-[var(--terra-border)] flex flex-col justify-between cursor-pointer transition min-h-[58px] group"
+                  >
+                    <div className="flex items-center justify-between text-[var(--terra-muted)] pointer-events-none">
+                      <div className="flex items-center gap-1">
+                        <Clock size={12} className="text-[var(--terra-primary-text)]" />
+                        <span className="text-[10px] font-bold uppercase tracking-wider">Начало</span>
+                      </div>
+                    </div>
+                    <div className="relative mt-1">
+                      <input 
+                        ref={timeInputRef}
+                        aria-label="Время начала"
+                        disabled={time===''}
+                        type="time"
+                        value={time}
+                        onChange={e => setTime(e.target.value)}
+                        className="w-full bg-transparent font-bold text-xs sm:text-sm text-[#2C2723] dark:text-white outline-none cursor-pointer py-0.5 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Unified Duration / End Time Field (clean options without duplicate end time in brackets) */}
+                  <label className="relative bg-[var(--terra-surface)] p-2.5 rounded-xl border border-[var(--terra-border)] flex flex-col justify-between cursor-pointer transition min-h-[58px] group">
+                    <div className="flex items-center justify-between text-[var(--terra-muted)] pointer-events-none">
+                      <div className="flex items-center gap-1">
+                        <span className="text-[10px] font-semibold">Длительность</span>
+                      </div>
+                      <span data-testid="event-end-time" className="text-[10px] font-semibold text-[var(--terra-primary-text)] text-right">{endTimeStr}</span>
+                    </div>
+                    <select
+                      aria-label="Длительность события"
+                      value={dur}
+                      onChange={e => setDur(e.target.value)}
+                      className="w-full bg-transparent font-bold text-xs sm:text-sm text-[#2C2723] dark:text-white outline-none cursor-pointer mt-1 py-0.5"
+                    >
+                      {![0.25,0.5,0.75,1,1.5,2,2.5,3,4,5,6,8,24].includes(Number(dur))&&Number(dur)>0&&<option value={dur}>{dur} ч</option>}
+                      <option value="0.25">15 мин</option>
+                      <option value="0.5">30 мин</option>
+                      <option value="0.75">45 мин</option>
+                      <option value="1">1 час</option>
+                      <option value="1.5">1.5 часа</option>
+                      <option value="2">2 часа</option>
+                      <option value="2.5">2.5 часа</option>
+                      <option value="3">3 часа</option>
+                      <option value="4">4 часа</option>
+                      <option value="5">5 часов</option>
+                      <option value="6">6 часов</option>
+                      <option value="8">8 часов</option>
+                      <option value="24">24 часа</option>
+                    </select>
+                  </label>
+                </div>
+              </section>
+
+          <section className="space-y-2 rounded-xl border border-[var(--terra-border)] p-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <label className="text-xs font-semibold dark:text-white">Тип
                 <select value={kind} onChange={e=>setKind(e.target.value as 'event'|'task')}
@@ -494,170 +621,23 @@ export const EventModal: React.FC<EventModalProps> = ({
             {event&&(Boolean(event.seriesId)||Boolean(event.recurrence&&event.recurrence!=='none'))&&
               <fieldset className="flex flex-wrap gap-3 text-xs dark:text-white">
                 <legend className="font-semibold mb-1">Что изменить?</legend>
-                <label className="min-h-[44px] flex items-center gap-2 px-3 rounded-lg border border-[#EAE5DB] dark:border-white/10 cursor-pointer focus-within:ring-2 focus-within:ring-primary"><input type="radio" name="calendar-edit-scope" checked={editScope==='single'} onChange={()=>setEditScope('single')}/>Только этот раз</label>
-                <label className="min-h-[44px] flex items-center gap-2 px-3 rounded-lg border border-[#EAE5DB] dark:border-white/10 cursor-pointer focus-within:ring-2 focus-within:ring-primary"><input type="radio" name="calendar-edit-scope" checked={editScope==='series'} onChange={()=>setEditScope('series')}/>Всю серию</label>
+                <label className="min-h-[44px] flex items-center gap-2 px-3 rounded-lg border border-[var(--terra-border)] cursor-pointer focus-within:ring-2 focus-within:ring-primary"><input type="radio" name="calendar-edit-scope" checked={editScope==='single'} onChange={()=>changeEditScope('single')}/>Только этот раз</label>
+                <label className="min-h-[44px] flex items-center gap-2 px-3 rounded-lg border border-[var(--terra-border)] cursor-pointer focus-within:ring-2 focus-within:ring-primary"><input type="radio" name="calendar-edit-scope" checked={editScope==='series'} onChange={()=>changeEditScope('series')}/>Всю серию</label>
               </fieldset>}
+            {event?.seriesId&&editScope==='series'&&<p className="text-xs text-[var(--terra-muted)]">Дата относится к началу серии. Пересечения проверяются для этой даты, а не для всех будущих повторений.</p>}
             {kind==='task'&&
               <label className="flex items-center gap-2 text-xs font-medium dark:text-white">
                 <input type="checkbox" checked={completed} onChange={e=>setCompleted(e.target.checked)}/>
                 Задача выполнена
               </label>}
           </section>
-          {/* Conflict Warning Banner (if any) */}
-          {conflict && (
-            <div className="rounded-xl p-2.5 bg-[#FEF7EC] dark:bg-amber-950/40 border border-[#F3D5A5] dark:border-amber-800/40 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <AlertTriangle size={15} className="text-[#C58D33] shrink-0" />
-                <span className="text-xs text-stone-800 dark:text-stone-200 truncate">
-                  Конфликт: «{conflict.title}» ({conflict.time})
-                </span>
-              </div>
-              {suggestedSlot && (
-                <button
-                  type="button"
-                  onClick={applySuggestedSlot}
-                  className="px-2 py-1 rounded-lg bg-[var(--terra-soft)] border border-[var(--terra-border)] text-[11px] font-bold text-[#4A7C59] flex items-center gap-1 shrink-0 cursor-pointer"
-                >
-                  <span>Сдвинуть: {suggestedSlot.startTime}</span>
-                  <ArrowRight size={11} />
-                </button>
-              )}
-            </div>
-          )}
-
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 md:gap-4">
-            
-            {/* Left Column (md: 7 cols): Main Event Info, Timing, Participants */}
-            <div className="md:col-span-7 space-y-3.5">
-              
-              {/* Event Name & Notes */}
-              <section className="bg-[var(--terra-soft)] rounded-xl p-3 border border-[#EAE5DB] dark:border-white/10 space-y-2">
-                <div className="flex items-center justify-between">
-                  <label htmlFor="event-title-input" className="text-xs font-semibold text-[var(--terra-muted)]">
-                    Название события
-                  </label>
-                  <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-stone-500 hover:text-stone-800 dark:text-gray-400">
-                    <input 
-                      type="checkbox"
-                      checked={isT}
-                      onChange={e => setIsT(e.target.checked)}
-                      className="w-3.5 h-3.5 rounded text-[#4A7C59] focus:ring-[#4A7C59] border-[#EAE5DB] bg-[#FAF8F5] dark:bg-[#2C2C2E] cursor-pointer"
-                    />
-                    <span>Шаблон</span>
-                  </label>
-                </div>
-                <input 
-                  id="event-title-input"
-                  type="text"
-                  value={title}
-                  onChange={e => setTitle(e.target.value)}
-                  placeholder="Например: Семейная поездка и пикник"
-                  className="w-full min-w-0 min-h-[44px] px-3 py-2 bg-[var(--terra-surface)] text-sm text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] rounded-lg border border-[var(--terra-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] font-semibold"
-                />
-                <input 
-                  type="text"
-                  value={desc}
-                  onChange={e => setDesc(e.target.value)}
-                  placeholder="Заметка или место встречи (необязательно)..."
-                  aria-label="Заметка или место встречи"
-                  className="w-full min-w-0 min-h-[44px] px-3 py-2 bg-[var(--terra-surface)] text-sm text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] rounded-lg border border-[var(--terra-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
-                />
-              </section>
-
-              {/* Timing Grid: All 3 components completely unified in icon, layout, click handling */}
-              <section className="bg-[var(--terra-soft)] rounded-xl p-3 border border-[#EAE5DB] dark:border-white/10 space-y-2">
-                <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-400 dark:text-gray-400 block">
-                  Дата и время
-                </span>
-
-                <div className="terra-event-timing grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {/* Unified Date Field - 100% surface click target */}
-                  <div 
-                    onClick={handleOpenDate}
-                    className="col-span-2 sm:col-span-1 min-w-0 relative bg-[#F5F2EB]/80 dark:bg-[#252528] hover:bg-[#EAE4D6]/70 dark:hover:bg-[#2E2E32] p-2.5 rounded-xl border border-[#EAE5DB] dark:border-white/10 flex flex-col justify-between cursor-pointer transition min-h-[58px] group"
-                  >
-                    <div className="flex items-center justify-between text-stone-400 dark:text-gray-400 pointer-events-none">
-                      <div className="flex items-center gap-1">
-                        <CalendarIcon size={12} className="text-[#4A7C59]" />
-                        <span className="text-[10px] font-bold uppercase tracking-wider">Дата</span>
-                      </div>
-                      <span className="text-[10px] font-bold text-[#4A7C59] uppercase">{shortWeekday}</span>
-                    </div>
-                    <div className="relative mt-1">
-                      <input 
-                        ref={dateInputRef}
-                        aria-label="Дата события"
-                        type="date"
-                        value={date}
-                        onChange={e => setDate(e.target.value)}
-                        className="w-full bg-transparent font-bold text-xs sm:text-sm text-[#2C2723] dark:text-white outline-none cursor-pointer py-0.5 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Unified Start Time Field - 100% surface click target without 'Старт' text */}
-                  <div 
-                    onClick={handleOpenTime}
-                    className="relative bg-[#F5F2EB]/80 dark:bg-[#252528] hover:bg-[#EAE4D6]/70 dark:hover:bg-[#2E2E32] p-2.5 rounded-xl border border-[#EAE5DB] dark:border-white/10 flex flex-col justify-between cursor-pointer transition min-h-[58px] group"
-                  >
-                    <div className="flex items-center justify-between text-stone-400 dark:text-gray-400 pointer-events-none">
-                      <div className="flex items-center gap-1">
-                        <Clock size={12} className="text-[#4A7C59]" />
-                        <span className="text-[10px] font-bold uppercase tracking-wider">Начало</span>
-                      </div>
-                    </div>
-                    <div className="relative mt-1">
-                      <input 
-                        ref={timeInputRef}
-                        aria-label="Время начала"
-                        type="time"
-                        value={time}
-                        onChange={e => setTime(e.target.value)}
-                        className="w-full bg-transparent font-bold text-xs sm:text-sm text-[#2C2723] dark:text-white outline-none cursor-pointer py-0.5 [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Unified Duration / End Time Field (clean options without duplicate end time in brackets) */}
-                  <label className="relative bg-[#F5F2EB]/80 dark:bg-[#252528] hover:bg-[#EAE4D6]/70 dark:hover:bg-[#2E2E32] p-2.5 rounded-xl border border-[#EAE5DB] dark:border-white/10 flex flex-col justify-between cursor-pointer transition min-h-[58px] group">
-                    <div className="flex items-center justify-between text-stone-400 dark:text-gray-400 pointer-events-none">
-                      <div className="flex items-center gap-1">
-                        <Clock size={12} className="text-[#4A7C59]" />
-                        <span className="text-[10px] font-bold uppercase tracking-wider">Конец</span>
-                      </div>
-                      <span data-testid="event-end-time" className="text-[10px] font-semibold text-[var(--terra-primary-text)] text-right">{endTimeStr}</span>
-                    </div>
-                    <select
-                      aria-label="Длительность события"
-                      value={dur}
-                      onChange={e => setDur(e.target.value)}
-                      className="w-full bg-transparent font-bold text-xs sm:text-sm text-[#2C2723] dark:text-white outline-none cursor-pointer mt-1 py-0.5"
-                    >
-                      <option value="0.25">15 мин</option>
-                      <option value="0.5">30 мин</option>
-                      <option value="0.75">45 мин</option>
-                      <option value="1">1 час</option>
-                      <option value="1.5">1.5 часа</option>
-                      <option value="2">2 часа</option>
-                      <option value="2.5">2.5 часа</option>
-                      <option value="3">3 часа</option>
-                      <option value="4">4 часа</option>
-                      <option value="5">5 часов</option>
-                      <option value="6">6 часов</option>
-                      <option value="8">8 часов</option>
-                      <option value="24">24 часа</option>
-                    </select>
-                  </label>
-                </div>
-              </section>
-
               {/* Participants */}
-              <section className="bg-[var(--terra-soft)] rounded-xl p-3 border border-[#EAE5DB] dark:border-white/10 space-y-2">
+              <section className="space-y-2 min-w-0 border-b border-[var(--terra-border)] pb-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-400 dark:text-gray-400">
+                  <span className="text-xs font-semibold text-[var(--terra-muted)]">
                     Участники события
                   </span>
-                  <span className="text-[10px] font-bold text-[#4A7C59]">
+                  <span className="text-[10px] font-bold text-[var(--terra-primary-text)]">
                     {mIds.length} выбрано
                   </span>
                 </div>
@@ -676,7 +656,7 @@ export const EventModal: React.FC<EventModalProps> = ({
                         className={`inline-flex min-h-[44px] items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-bold transition cursor-pointer active:scale-95 ${
                           isSelected
                             ? 'border-[var(--terra-primary-text)] bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)]'
-                            : 'border-[#EAE5DB] bg-[#F5F2EB]/50 dark:bg-white/5 text-stone-500 dark:text-stone-400 opacity-60'
+                            : 'border-[#EAE5DB] bg-[#F5F2EB]/50 dark:bg-white/5 text-[var(--terra-muted)]'
                         }`}
                       >
                         <span 
@@ -686,7 +666,7 @@ export const EventModal: React.FC<EventModalProps> = ({
                           {initial}
                         </span>
                         <span>{m.name}</span>
-                        {isSelected && <Check size={11} strokeWidth={3} className="text-[#4A7C59]" />}
+                        {isSelected && <Check size={11} strokeWidth={3} className="text-[var(--terra-primary-text)]" />}
                       </button>
                     );
                   })}
@@ -698,19 +678,19 @@ export const EventModal: React.FC<EventModalProps> = ({
             <div className="md:col-span-5 space-y-3.5">
               
               {/* Telegram Reminders */}
-              <section className="bg-[var(--terra-soft)] rounded-xl p-3 border border-[#EAE5DB] dark:border-white/10 space-y-2">
+              <section className="space-y-2 min-w-0 border-b border-[var(--terra-border)] pb-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1">
-                    <Bell size={12} className="text-[#4A7C59]" />
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-400 dark:text-gray-400">
-                      Напоминания в Telegram
+                    <Bell size={12} className="text-[var(--terra-primary-text)]" />
+                    <span className="text-xs font-semibold text-[var(--terra-muted)]">
+                      Напоминания
                     </span>
                   </div>
                   {reminders.length > 0 && (
                     <button
                       type="button"
                       onClick={() => setReminders([])}
-                      className="text-[10px] font-bold text-stone-400 hover:text-[var(--terra-danger-text)] cursor-pointer"
+                      className="min-h-[44px] px-2 text-xs text-[var(--terra-muted)] hover:text-[var(--terra-danger-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
                     >
                       Сбросить
                     </button>
@@ -741,14 +721,14 @@ export const EventModal: React.FC<EventModalProps> = ({
                     type="button"
                     onClick={() => setIsCustomReminderOpen(!isCustomReminderOpen)}
                     aria-expanded={isCustomReminderOpen}
-                    className="min-h-[44px] py-1 px-2 text-xs font-bold rounded-lg bg-[#F5F2EB] dark:bg-[#252528] text-[#4A7C59] border border-[#CBD7CB]/60 dark:border-white/10 cursor-pointer"
+                    className="min-h-[44px] py-1 px-2 text-xs font-bold rounded-lg bg-[#F5F2EB] dark:bg-[#252528] text-[var(--terra-primary-text)] border border-[#CBD7CB]/60 dark:border-white/10 cursor-pointer"
                   >
                     + Своё
                   </button>
                 </div>
 
                 {isCustomReminderOpen && (
-                  <form onSubmit={handleAddCustomReminder} className="flex items-center gap-1.5 pt-1">
+                  <form onSubmit={handleAddCustomReminder} className="flex flex-wrap items-center gap-1.5 pt-1">
                     <input 
                       type="number"
                       min="1"
@@ -769,7 +749,7 @@ export const EventModal: React.FC<EventModalProps> = ({
                     <button type="submit" className="min-h-[44px] px-2.5 py-1 bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] rounded-md text-xs font-bold cursor-pointer">
                       OK
                     </button>
-                    <button type="button" onClick={() => setIsCustomReminderOpen(false)} className="text-stone-400 p-1 cursor-pointer">
+                    <button type="button" onClick={() => setIsCustomReminderOpen(false)} aria-label="Закрыть настройку напоминания" className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[var(--terra-muted)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
                       <X size={13} />
                     </button>
                   </form>
@@ -781,7 +761,7 @@ export const EventModal: React.FC<EventModalProps> = ({
                     {reminders.filter(r => !REMINDER_PRESETS.some(p => p.value === r)).map(m => (
                       <span key={m} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#EAF2EC] text-[#2D5A46] text-[10px] font-bold">
                         <span>за {formatReminderLabel(m)}</span>
-                        <button type="button" onClick={() => removeReminder(m)} className="cursor-pointer">
+                        <button type="button" onClick={() => removeReminder(m)} aria-label={`Удалить напоминание: ${formatReminderLabel(m)}`} className="min-w-[44px] min-h-[44px] flex items-center justify-center focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
                           <X size={10} />
                         </button>
                       </span>
@@ -791,9 +771,9 @@ export const EventModal: React.FC<EventModalProps> = ({
               </section>
 
               {/* Checklist */}
-              <section className="bg-[var(--terra-soft)] rounded-xl p-3 border border-[#EAE5DB] dark:border-white/10 space-y-2">
+              <section className="space-y-2 min-w-0 border-b border-[var(--terra-border)] pb-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-400 dark:text-gray-400">
+                  <span className="text-xs font-semibold text-[var(--terra-muted)]">
                     Чек-лист
                   </span>
                   {checklist.length > 0 && (
@@ -808,9 +788,9 @@ export const EventModal: React.FC<EventModalProps> = ({
                     type="text"
                     value={newChecklistItem}
                     onChange={e => setNewChecklistItem(e.target.value)}
-                    onKeyDown={e => e.key === 'Enter' && addChecklistItem()}
-                    placeholder="Добавить пункт (билеты, термос)..."
-                    className="flex-1 min-w-0 min-h-[44px] px-3 py-1 text-sm bg-[#F5F2EB]/60 dark:bg-[#252528] rounded-lg border border-[#EAE5DB] dark:border-white/10 focus:border-[#4A7C59] outline-none"
+                    onKeyDown={e => {if(e.key==='Enter'){e.preventDefault();addChecklistItem();}}}
+                    placeholder="Добавить пункт" aria-label="Новый пункт чек-листа"
+                    className="flex-1 min-w-0 min-h-[44px] px-3 py-1 text-sm bg-[#F5F2EB]/60 dark:bg-[#252528] rounded-lg border border-[var(--terra-border)] focus:border-[#4A7C59] outline-none"
                   />
                   <button
                     type="button"
@@ -823,7 +803,7 @@ export const EventModal: React.FC<EventModalProps> = ({
                 </div>
 
                 {checklist.length > 0 ? (
-                  <div className="space-y-1 pt-1 max-h-36 overflow-y-auto no-scrollbar">
+                  <div className="space-y-1 pt-1">
                     {checklist.map(item => (
                       <div key={item.id} className="flex items-center justify-between py-1 px-2 rounded-lg bg-[#F5F2EB]/40 dark:bg-white/5">
                         <label className="flex min-h-[44px] items-center gap-2 cursor-pointer flex-1 min-w-0">
@@ -831,9 +811,9 @@ export const EventModal: React.FC<EventModalProps> = ({
                             type="checkbox"
                             checked={item.completed}
                             onChange={() => setChecklist(checklist.map(i => i.id === item.id ? { ...i, completed: !i.completed } : i))}
-                            className="w-3.5 h-3.5 rounded text-[#4A7C59] focus:ring-[#4A7C59] cursor-pointer"
+                            className="w-3.5 h-3.5 rounded text-[var(--terra-primary-text)] focus:ring-[#4A7C59] cursor-pointer"
                           />
-                          <span className={`text-xs truncate ${item.completed ? 'line-through text-stone-400' : 'text-[#2C2723] dark:text-white'}`}>
+                          <span className={`text-xs min-w-0 [overflow-wrap:anywhere] ${item.completed ? 'line-through text-[var(--terra-muted)]' : 'text-[var(--terra-ink)]'}`}>
                             {item.text}
                           </span>
                         </label>
@@ -849,7 +829,7 @@ export const EventModal: React.FC<EventModalProps> = ({
                     ))}
                   </div>
                 ) : (
-                  <p className="text-[11px] text-stone-400 dark:text-stone-500 italic py-1">
+                  <p className="text-[11px] text-[var(--terra-muted)] italic py-1">
                     Пункты подготовки отсутствуют
                   </p>
                 )}
@@ -886,11 +866,11 @@ export const EventModal: React.FC<EventModalProps> = ({
                       setIsSaving(true);
                       setSaveError(null);
                       try {
-                        await onDelete(event.id,editScope);
+                        await onDelete(event.id,editScope,baseSeries);
                         onClose();
                       } catch (error) {
                         console.error('Event delete failed:', error);
-                        setSaveError('Не удалось удалить событие. Повторите попытку.');
+                        setSaveError(error instanceof Error&&/другом устройстве|Серия.*удалена/.test(error.message)?error.message:'Не удалось удалить событие. Повторите попытку.');
                       } finally {
                         savePending.current=false;
       setIsSaving(false);
@@ -937,7 +917,7 @@ export const EventModal: React.FC<EventModalProps> = ({
         {/* Conflict Confirmation Modal */}
         {conflictToConfirm && (
           <div className="absolute inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div {...conflictSurface} role="alertdialog" aria-modal="true" aria-label="Пересечение по времени" className="w-full max-w-xs bg-[var(--terra-surface)] rounded-xl p-4 shadow-xl border border-[var(--terra-border)] space-y-3">
+            <div {...conflictSurface} role="alertdialog" aria-modal="true" aria-label="Пересечение по времени" className="w-full max-w-xs max-h-full overflow-y-auto bg-[var(--terra-surface)] rounded-xl p-4 shadow-xl border border-[var(--terra-border)] space-y-3">
               <div className="flex items-start gap-2.5">
                 <AlertTriangle size={18} className="text-amber-600 shrink-0 mt-0.5" />
                 <div>

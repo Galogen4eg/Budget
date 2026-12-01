@@ -36,6 +36,8 @@ import { calculateFamilyBudgetProjection } from '../utils/familyBudgetProjection
 import { planMandatoryDebtChanges, projectResolvedDebtLinks } from '../utils/debtPaymentSync';
 import { toast } from 'sonner';
 
+const RESERVE_PAYMENT_ERROR_TOAST = 'overview-reserve-payment-error';
+
 interface TerraOverviewProps {
   onOpenAddModal: () => void;
   onOpenAddModalForDate?:(date:Date)=>void;
@@ -271,9 +273,10 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         mandatoryExpenses:financialSettings.mandatoryExpenses,
         manualPaidExpenses:{ [currentMonthKey]:updated }
       }, debtChanges);
+      toast.dismiss(RESERVE_PAYMENT_ERROR_TOAST);
       if(balanceRestored===false)toast.info('Отметка снята без изменения остатка. При необходимости уточните остаток в редакторе долга.');
     } catch(error) {
-      toast.error(error instanceof Error?error.message:'Не удалось сохранить отметку платежа и связанный долг.');
+      toast.error(error instanceof Error?error.message:'Не удалось сохранить отметку платежа и связанный долг.',{id:RESERVE_PAYMENT_ERROR_TOAST});
       return false;
     }
     return true;
@@ -288,8 +291,9 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         mandatoryExpenses:financialSettings.mandatoryExpenses,
         manualPaidExpenses:{ [currentMonthKey]:updated }
       }, debtChanges);
+      toast.dismiss(RESERVE_PAYMENT_ERROR_TOAST);
     } catch(error) {
-      toast.error(error instanceof Error?error.message:'Не удалось записать оплату обязательств и связанных долгов.');
+      toast.error(error instanceof Error?error.message:'Не удалось записать оплату обязательств и связанных долгов.',{id:RESERVE_PAYMENT_ERROR_TOAST});
       return false;
     }
     return true;

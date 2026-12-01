@@ -1316,6 +1316,8 @@ await scenario('SVC-debt linked obligation create, edit, unlink and conflict rej
  phase='reject bulk selection containing a dangling debt link';
  await btn(reserve,'Отметить выбранные как оплаченные').click();
  await reserve.getByRole('alert').filter({hasText:'Отметка не изменена'}).waitFor({state:'visible'});
+  const rejectedToast=b.locator('[data-sonner-toast]').filter({hasText:'Связь платежа с долгом неоднозначна.'});
+  await rejectedToast.waitFor({state:'visible'});
  assert.deepEqual((await saved.ref.get()).data(),debtBeforeRejectedBulk,'rejected bulk mark changed debt');
  assert.deepEqual((await ref.get()).data(),settingsBeforeRejectedBulk,'rejected bulk mark changed payment settings');
  await reserve.screenshot({path:'artifacts/terra-v2-pilot/debt-legacy-overview-conflict.png',animations:'disabled'});
@@ -1327,6 +1329,8 @@ await scenario('SVC-debt linked obligation create, edit, unlink and conflict rej
  assert.equal(linked(await ref.get()).linkedDebtId,null,'legacy link must not be silently rewritten');
  const reserveRow=reserve.locator('[data-reserve-bill]').filter({hasText:'QA связанный долг'});
  await reserveRow.getByText('Отмечено вручную',{exact:true}).waitFor({state:'visible'});
+  await rejectedToast.waitFor({state:'hidden',timeout:1200});
+  assert.equal(await reserve.getByRole('alert').count(),0,'previous payment error must clear after successful retry');
  await reserveRow.scrollIntoViewIfNeeded();
  await reserve.screenshot({path:'artifacts/terra-v2-pilot/debt-legacy-overview-mark.png',animations:'disabled'});
  await btn(reserve,'Закрыть').click();await reserve.waitFor({state:'hidden'});

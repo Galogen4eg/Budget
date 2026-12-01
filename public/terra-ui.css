@@ -541,7 +541,9 @@ details.terra-settings-group>summary{min-height:44px;}
 .terra-budget-calendar-cell[data-budget-date-button]{width:100%;min-width:44px;text-align:left;}
 .terra-budget-calendar-cell[data-budget-date-button]:disabled{cursor:default;}
 .terra-budget-calendar-cell[data-budget-date-button]:focus-visible{outline:2px solid var(--terra-focus);outline-offset:1px;}
-@media (prefers-reduced-motion:reduce){.terra-budget-calendar-cell[data-budget-date-button]{transition:none!important;}}
+@media (prefers-reduced-motion:reduce){
+ .terra-budget-calendar-cell[data-budget-date-button]{transition:none!important;}
+}
 [data-testid="budget-history-controls"]{container-type:inline-size;}
 @container(max-width:290px){.terra-history-filters{grid-template-columns:minmax(0,1fr);gap:6px;}}
 @media(max-height:480px){

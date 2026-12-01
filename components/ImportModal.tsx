@@ -104,6 +104,19 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const viewport=useMobileViewport();
   const surface=useModalSurface(requestClose,{initialSelector:'[aria-label="Закрыть модальное окно"]'});
   const pendingRulesRef = useRef<LearnedRule[]>([]);
+  // The picker awaits persistence, but its selection callback may still close
+  // over the catalog from before the parent React update.
+  const confirmedCategories = useRef(new Map<string, Category>());
+  const addPreviewCategory = async (category: Category) => {
+    await onAddCategory(category);
+    confirmedCategories.current.set(category.id, category);
+  };
+  const catalogForSelection = (id: string) => {
+    const confirmed = confirmedCategories.current.get(id);
+    confirmedCategories.current.delete(id);
+    return confirmed && !categories.some(category => category.id === id)
+      ? [...categories, confirmed] : categories;
+  };
   // Snapshot of saved family history, not the changing preview, keeps ranking stable.
   const categoryUsage = useMemo(() => countCategoryUsage(transactions, categories), [transactions, categories]);
   // Локальный список операций с уникальными стабильными ключами
@@ -396,7 +409,8 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   // Выбор категории для карточки
   const handleSelectCategory = (tempId: string, catId: string) => {
     const item = items.find(i => i.tempId === tempId);
-    if (item && !isCategoryForType(catId, categories, item.type)) return;
+    const selectionCatalog = catalogForSelection(catId);
+    if (!item || !isCategoryForType(catId, selectionCatalog, item.type)) return;
     let updated = items.map(i => i.tempId === tempId ? { ...i, category: catId, isVerified: true } : i);
 
     if (item?.rememberRule && item.rawNote) {
@@ -502,8 +516,9 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
   // Массовое назначение категории нераспознанным
   const handleBatchAssignCategory = (catId: string) => {
+    const selectionCatalog = catalogForSelection(catId);
     const updated = items.map(i => {
-      if (isCategoryForType(catId, categories, i.type) && needsCategory(i)) {
+      if (isCategoryForType(catId, selectionCatalog, i.type) && needsCategory(i)) {
         return { ...i, category: catId, isVerified: true };
       }
       return i;
@@ -727,7 +742,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                     </p>
                     <CategoryPickerAccordion
                       categories={categories}
-                      onAddCategory={onAddCategory}
+                      onAddCategory={addPreviewCategory}
                       maxHeightClass="max-h-[240px]"
                       onSelectCategory={handleBatchAssignCategory}
                     />
@@ -866,7 +881,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2 min-w-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-[var(--terra-border)]">
                     
                     {/* Выпадающее меню категорий */}
-                    <div ref={isDropdownOpen?dropdownRef:undefined} className={isDropdownOpen?'relative w-full min-w-0 max-w-full lg:w-auto':'relative min-w-0 max-w-full'}>
+                    <div ref={isDropdownOpen?dropdownRef:undefined} className={isDropdownOpen?'relative w-full min-w-0 max-w-full':'relative min-w-0 max-w-full'}>
                       <button 
                         type="button"
                         onClick={(e) => {
@@ -877,26 +892,26 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                           setCategoryDropdownSearch('');
                         }}
                         disabled={isConfirmingImport} aria-expanded={isDropdownOpen}
-                        className={`inline-flex min-h-[44px] items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-semibold transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] ${
+                        className={`inline-flex min-h-[44px] min-w-0 max-w-full items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm font-semibold text-left transition-colors motion-reduce:transition-none cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] ${
                           isUnrecognized 
                             ? 'bg-[var(--terra-offline-soft)] text-[var(--terra-offline-text)]' 
                             : 'bg-[var(--terra-soft)] text-[var(--terra-ink)] hover:bg-[var(--terra-primary-soft)]'
                         }`}
                       >
-                        <Tag size={14} />
-                        <span>{isUnrecognized ? 'Выбрать категорию' : category!.label}</span>
-                        <ChevronDown size={14} strokeWidth={2.5} />
+                        <Tag size={14} className="shrink-0" aria-hidden="true" />
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{isUnrecognized ? 'Выбрать категорию' : category!.label}</span>
+                        <ChevronDown size={14} strokeWidth={2.5} className="shrink-0" aria-hidden="true" />
                       </button>
 
                       {isDropdownOpen && (
                         <div onClick={event => event.stopPropagation()}
-                          className="mt-2 w-full min-w-0 max-w-[390px] lg:absolute lg:right-0 lg:top-full lg:w-[390px] z-50 rounded-2xl border border-[var(--terra-border)] bg-[var(--terra-surface)]">
+                          className="mt-2 w-full min-w-0 max-w-[390px] lg:w-[390px] z-50 rounded-2xl border border-[var(--terra-border)] bg-[var(--terra-surface)]">
                           <CategoryPickerAccordion
                             key={item.tempId}
                             categories={categories}
                             transactionType={item.type}
                             selectedCategoryId={item.category}
-                            onAddCategory={onAddCategory}
+                            onAddCategory={addPreviewCategory}
                             maxHeightClass="max-h-[320px]"
                             onSelectCategory={categoryId => handleSelectCategory(item.tempId, categoryId)}
                           />
@@ -1074,7 +1089,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         categories={categories}
         categoryUsage={categoryUsage}
         learnedRules={learnedRules}
-        onAddCategory={onAddCategory}
+        onAddCategory={addPreviewCategory}
         onEditItem={(analyzerItem) => {
           const matched = items.find(i => i.tempId === analyzerItem.id);
           if (matched) {

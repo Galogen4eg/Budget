@@ -100,11 +100,11 @@ export function getDebtMatchingTransactions(
       return false;
     }
 
-    // Прямая привязка к долгу
-    if (tx.linkedDebtId === debt.id) return true;
-
-    // Прямая привязка к обязательному платежу
-    if (linkedExpense && tx.linkedExpenseId === linkedExpense.id) return true;
+    // Explicit links are authoritative. Conflicting links never fall back to text.
+    if(tx.linkedDebtId || tx.linkedExpenseId){
+      return (!tx.linkedDebtId || tx.linkedDebtId===debt.id)
+        && (!tx.linkedExpenseId || tx.linkedExpenseId===linkedExpense?.id);
+    }
 
     const note = (tx.note || '').toLowerCase();
     const rawNote = (tx.rawNote || '').toLowerCase();

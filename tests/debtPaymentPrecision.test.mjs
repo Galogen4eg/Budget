@@ -26,3 +26,11 @@ test('no transactions leave the exact scheduled payment outstanding',()=>{
  assert.equal(status.status,'unpaid');
  assert.equal(status.remainingAmount,0.8);
 });
+
+test('recorded payment from a previous month does not mark the new month paid',()=>{
+ const now=new Date();
+ const prev=new Date(now.getFullYear(),now.getMonth()-1,1);
+ const key=prev.getFullYear()+'-'+String(prev.getMonth()+1).padStart(2,'0');
+ const status=computeDebtMonthPaymentStatus({...debt,paidThisMonth:true,manualPaymentAdjustment:{month:key,amount:0.8,balanceAfter:99.2}},undefined,[],{},now);
+ assert.equal(status.status,'unpaid');
+});

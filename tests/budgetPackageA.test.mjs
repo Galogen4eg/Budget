@@ -14,6 +14,7 @@ const check=(source,stylesheet)=>{
  ['family calculations remain separate',source.includes('monthlyMoneyTotals(monthTransactions)')&&source.includes('monthTransactions: familyMonthTransactions')],
  ['summary monetary layout wraps rows rather than splitting digits',stylesheet.includes('.terra-budget-month-scope')&&stylesheet.includes('overflow-wrap:normal')&&source.includes('terra-budget-money')],
  ['privacy unchanged in summary',source.includes("settings.privacyMode ? '•••' : `${formatBudgetMoney(monthIncome)} ₽`")],
+ ['compact mobile controls preserve visible monthly scope and touch targets',source.includes('terra-budget-member-caption sr-only md:not-sr-only')&&source.includes('terra-budget-month-heading')&&stylesheet.includes('[data-terra-layout="mobile"] .terra-budget-member-filter [role="group"]{padding-block:0;}')],
  ['reduced motion on shared selection',source.includes('FILTER_CHIP_IDLE} terra-press')||source.includes('FILTER_CHIP_IDLE} terra-press'.replace('}', ')'))||source.includes('terra-budget-member-chip')]
  ];
 };

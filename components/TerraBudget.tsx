@@ -498,7 +498,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
     : (selectedMemberName||'Выбранный участник');
   const renderMemberFilter=()=>(
     <div className="terra-budget-member-filter min-w-0">
-      <span className="text-xs font-medium text-[var(--terra-muted)]">Операции участника</span>
+      <span className="terra-budget-member-caption sr-only md:not-sr-only text-xs font-medium text-[var(--terra-muted)]">Операции участника</span>
       <div role="group" aria-label="Участник бюджета" className={FILTER_RAIL}>
         <button type="button" onClick={()=>setSelectedMember('all')}
           aria-pressed={selectedMember === "all"}
@@ -557,16 +557,15 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         </div>
         )}</>;
   const renderMonthTotals=(embedded:boolean)=>(<div data-testid="budget-month-totals" className={embedded?'flex min-w-0 flex-col gap-1 pt-1.5 border-t border-[var(--terra-border)]':SURFACE_CARD+' terra-layout-surface flex min-w-0 flex-col justify-start gap-2'}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="terra-budget-month-heading flex flex-wrap items-baseline gap-x-2 gap-y-1">
             <span className="text-sm font-semibold text-graphite-muted dark:text-gray-400">
               {isCurrentMonthView?'Итоги месяца':'Итоги выбранного месяца'}
             </span>
-            <span className="text-xs font-bold px-1.5 py-0.5 rounded-md bg-[var(--terra-soft)] dark:bg-white/5 text-graphite dark:text-white">
+            <span data-testid="budget-month-scope" className="terra-budget-month-scope min-w-0 text-xs text-[var(--terra-muted)]">{monthScopeLabel}</span>
+            <span className="ml-auto shrink-0 text-xs font-bold px-1.5 py-0.5 rounded-md bg-[var(--terra-soft)] dark:bg-white/5 text-graphite dark:text-white">
               {isCurrentMonthView?`${currentDayNum} из ${totalDaysInMonth} дней`:'Архив'}
             </span>
           </div>
-
-          <p data-testid="budget-month-scope" className="terra-budget-month-scope text-xs text-[var(--terra-muted)]">{monthScopeLabel}</p>
           <dl className="terra-month-totals divide-y divide-[var(--terra-border)]">
             <div><dt>Доходы</dt><dd className="text-[var(--terra-primary-text)]">{settings.privacyMode ? '•••' : `${formatBudgetMoney(monthIncome)} ₽`}</dd></div>
             <div><dt>Расходы</dt><dd className="text-[var(--terra-ink)]">{settings.privacyMode ? '•••' : `${formatBudgetMoney(monthExpense)} ₽`}</dd></div>
@@ -676,7 +675,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         {/* Mobile Page Content */}
         <div data-terra-grid="mobile" className="terra-layout-grid terra-layout-inset w-full pb-4 pt-2 max-w-3xl mx-auto">
           {/* KPI & Family Overview Card */}
-          <section data-testid="budget-metrics-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-budget-summary-compact flex flex-col gap-1.5`}>
+          <section data-testid="budget-metrics-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-budget-summary-compact flex flex-col gap-1`}>
             {/* Top Row: Daily Safe Limit & Pace Badge */}
             {isCurrentMonthView&&<div className="flex flex-wrap items-start justify-between gap-2">
               <div className="terra-budget-daily-compact flex flex-col min-w-0 w-full">

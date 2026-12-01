@@ -566,3 +566,8 @@ details.terra-settings-group>summary{min-height:44px;}
 /* Calendar remains usable when placed in any desktop column. Keep focus inside the scroll surface. */
 [data-testid="budget-calendar-grid-scroll-desktop"] .terra-budget-calendar-cell{padding-inline:2px;}
 .terra-budget-calendar-cell[data-budget-date-button]:focus-visible{outline-offset:-2px;}
+
+/* Compact phone header: visible month scope stays adjacent to totals, not another row. */
+[data-terra-layout="mobile"] .terra-budget-member-filter [role="group"]{padding-block:0;}
+[data-terra-layout="mobile"] .terra-budget-summary-compact{gap:4px;}
+.terra-budget-month-heading .terra-budget-month-scope{flex:0 1 auto;}

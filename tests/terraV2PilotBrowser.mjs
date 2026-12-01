@@ -133,7 +133,16 @@ async function budgetGeometryPilot(page,settingsRef){
     assert.ok(summary.height<=380,label+' mobile summary too tall '+summary.height);
     const actions=await layout.locator('.terra-mobile-actions>button').evaluateAll(nodes=>nodes.map(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,clip:getComputedStyle(el).backgroundClip})));
     for(const action of actions){assert.ok(meetsTouchTarget(action),label+' mobile action too small');assert.equal(action.clip,'padding-box');}
-    if(width===390){const first=await history.locator('[data-history-row]').first().boundingBox();const tab=await page.locator('[data-terra-tabbar]').boundingBox();assert.ok(first&&tab&&first.y<tab.y,label+' first operation starts below fold '+JSON.stringify(first));}
+    if(width===390){
+     const first=await history.locator('[data-history-row]').first().boundingBox();
+     const tab=await page.locator('[data-terra-tabbar]').boundingBox();
+     if(!first||!tab||first.y>=tab.y){
+      const geometry=await layout.evaluate(el=>Object.fromEntries(['[data-testid="budget-month-selector"]','.terra-budget-member-filter','[data-testid="budget-metrics-mobile"]','[data-testid="budget-history-mobile"]','[data-testid="budget-history-controls"]'].map(selector=>{const r=el.querySelector(selector)?.getBoundingClientRect();return [selector,r?{top:r.top,height:r.height,bottom:r.bottom}:null];})));
+      console.error(label+' first operation geometry '+JSON.stringify({first,tab,geometry}));
+      await capture(page,'budget-fold-failure-'+theme+'-'+width);
+     }
+     assert.ok(first&&tab&&first.y<tab.y,label+' first operation starts below fold '+JSON.stringify(first));
+    }
    }else{
     const toolbar=layout.getByTestId('budget-desktop-toolbar');
     const allOps=toolbar.getByRole('button',{name:/^Все операции/});

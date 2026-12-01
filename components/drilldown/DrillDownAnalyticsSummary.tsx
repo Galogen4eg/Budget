@@ -11,16 +11,17 @@ interface AnalyticsSummaryProps {
   privacyMode:boolean;
   comparisonLabel:string|null;
   categoryLimit:number|null;
+  categoryLimitApplicable:boolean;
   payeeFilter:string|null;
   mobile?:boolean;
 }
 
 /** One financial summary for both layouts. The amounts are supplied by the existing ledger. */
 export default function DrillDownAnalyticsSummary({
- totalExpense,totalIncome,netBalance,avgDaily,averageDays,privacyMode,comparisonLabel,categoryLimit,payeeFilter,mobile=false
+ totalExpense,totalIncome,netBalance,avgDaily,averageDays,privacyMode,comparisonLabel,categoryLimit,categoryLimitApplicable,payeeFilter,mobile=false
 }:AnalyticsSummaryProps){
  const amount=(value:number,sign=false)=>formatSignedBudgetMoney(value,privacyMode,sign);
- const hasLimit=categoryLimit!==null&&Number.isFinite(categoryLimit)&&cents(categoryLimit)>0;
+ const hasLimit=categoryLimitApplicable&&categoryLimit!==null&&Number.isFinite(categoryLimit)&&cents(categoryLimit)>0;
  const limitCents=hasLimit?cents(categoryLimit!):0;
  const expenseCents=cents(totalExpense);
  const showLimit=!privacyMode&&hasLimit&&payeeFilter===null;
@@ -40,7 +41,7 @@ export default function DrillDownAnalyticsSummary({
     <dd data-testid="drilldown-expense-total" className="mt-0.5 text-2xl font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{amount(totalExpense)}</dd>
     {!privacyMode&&comparisonLabel&&<dd data-testid="drilldown-period-comparison" className="mt-1 text-xs text-[var(--terra-muted)]">{comparisonLabel}</dd>}
     <dd className="mt-1 text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">
-      {privacyMode?'Лимит скрыт':payeeFilter!==null?'По получателю':hasLimit?`Лимит на месяц: ${amount(categoryLimit!)}`:'Без лимита'}
+      {privacyMode?'Лимит скрыт':!categoryLimitApplicable?'Лимит не применяется к выбранному срезу':hasLimit?`Лимит на месяц: ${amount(categoryLimit!)}`:'Без лимита'}
     </dd>
     {showLimit&&<dd className="mt-1.5">
      <div aria-hidden="true" className="h-1.5 rounded-full bg-[var(--terra-soft)] overflow-hidden"><div className={'h-full rounded-full terra-progress '+progressColor} style={{width:progress+'%'}}/></div>

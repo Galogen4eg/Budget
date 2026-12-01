@@ -2,6 +2,7 @@ import { buildAnalyticsSeries, chartBarPercent, analyticsPayeeName, scopeAnalyti
 import {budgetCategoryDescendantIds,isUncategorizedBudgetExpense} from '../utils/budgetCategoryBreakdown';
 import { formatBudgetMoney, monthlyMoneyTotals, sumMoney, parseBudgetTransactionDate } from '../utils/budgetFinancialMath';
 import { groupBudgetTransactions } from '../utils/budgetUi';
+import {resolveAnalyticsCategoryLimit} from '../utils/analyticsCategoryLimit';
 import {overviewPeriodComparison,formatPeriodComparisonLabel} from '../utils/overviewPresentation';
 import { DASHBOARD_CARD, SECTION_HEADING, FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE } from './filterUiTokens';
 import { useModalSurface } from '../hooks/useDialogFocus';
@@ -40,13 +41,14 @@ interface DrillDownModalProps {
   onEditTransaction: (tx: Transaction) => void;
   currentMonth?: Date;
   selectedDate?: Date | null;
+  categoryBudgetScopeMatches:boolean;
 }
 
 const DrillDownModal: React.FC<DrillDownModalProps> = ({ 
   categoryId, merchantName, onClose, 
   transactions, setTransactions, settings, members, categories, 
   onLearnRule, onApplyRuleToExisting, onEditTransaction,
-  currentMonth, selectedDate
+  currentMonth, selectedDate, categoryBudgetScopeMatches
 }) => {
   const formatAmount=(value:number)=>settings.privacyMode?'•••':formatBudgetMoney(value);
   useModalBackHandler(true, onClose);
@@ -191,14 +193,13 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
   const categoryScopeTransactions=useMemo(()=>{
     if(isAllTransactions){
       if(!activeAllCatId)return allScopeTransactions;
-      const found=topParentCategoriesStats.find(p=>p.cat.id===activeAllCatId);
-      const ids=found?found.familyIds:[activeAllCatId];
+      const ids=budgetCategoryDescendantIds(activeAllCatId,categories);
       return allScopeTransactions.filter(t=>ids.includes(t.category));
     }
     if(!activeSubcategoryId)return allScopeTransactions;
     const ids=budgetCategoryDescendantIds(activeSubcategoryId,categories);
     return allScopeTransactions.filter(t=>ids.includes(t.category));
-  },[allScopeTransactions,isAllTransactions,activeAllCatId,topParentCategoriesStats,activeSubcategoryId,categories]);
+  },[allScopeTransactions,isAllTransactions,activeAllCatId,activeSubcategoryId,categories]);
   const categoryTransactions=useMemo(()=>categoryScopeTransactions.filter(withinPeriod),[categoryScopeTransactions,withinPeriod]);
 
   // Recipient scope is shared by the registry, KPIs, chart, merchant breakdown and comparison.
@@ -349,16 +350,10 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
     return raw.charAt(0).toUpperCase() + raw.slice(1);
   }, [currentMonth,selectedDate]);
 
-  const categoryLimit = useMemo(() => {
-    if (payeeFilter!==null)return null;
-    if (categoryId && settings.categoryBudgets?.[categoryId]) {
-      return settings.categoryBudgets[categoryId];
-    }
-    if (parentCategory?.id && settings.categoryBudgets?.[parentCategory.id]) {
-      return settings.categoryBudgets[parentCategory.id];
-    }
-    return null;
-  }, [categoryId, parentCategory, settings.categoryBudgets,payeeFilter]);
+  const selectedLimitCategoryId=isUncategorized?null:isAllTransactions?activeAllCatId:(activeSubcategoryId??parentCategory?.id??null);
+  const {limit:categoryLimit,applicable:categoryLimitApplicable}=useMemo(()=>resolveAnalyticsCategoryLimit({
+    categoryId:selectedLimitCategoryId,categories,budgets:settings.categoryBudgets,month:currentMonth,selectedDate,merchantName,payeeFilter,matchesBudgetScope:categoryBudgetScopeMatches
+  }),[selectedLimitCategoryId,categories,settings.categoryBudgets,currentMonth,selectedDate,merchantName,payeeFilter,categoryBudgetScopeMatches]);
 
   const groupedTransactionsByDay = useMemo(() => groupBudgetTransactions(filteredTransactions,sortOrder).map(group=>{
     const d=parseBudgetTransactionDate(group.date);
@@ -396,6 +391,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
         incomeCount={incomeCount}
         comparisonLabel={comparisonLabel}
         categoryLimit={categoryLimit}
+        categoryLimitApplicable={categoryLimitApplicable}
         avgDaily={aggregatedChartData.avgDaily}
         averageDays={aggregatedChartData.days}
         hasFutureAmounts={aggregatedChartData.hasFutureAmounts}
@@ -773,7 +769,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
               <DrillDownAnalyticsSummary
                 privacyMode={settings.privacyMode===true} totalExpense={totalExpense} totalIncome={totalIncome}
                 netBalance={netBalance} avgDaily={aggregatedChartData.avgDaily} averageDays={aggregatedChartData.days}
-                comparisonLabel={comparisonLabel} categoryLimit={categoryLimit??null} payeeFilter={payeeFilter}
+                comparisonLabel={comparisonLabel} categoryLimit={categoryLimit} categoryLimitApplicable={categoryLimitApplicable} payeeFilter={payeeFilter}
               />
 
               {/* 2. Interactive SVG Chart Section (CLIPPED TO PREVENT LINES LEAKING OUTSIDE) */}

@@ -33,6 +33,7 @@ interface DrillDownMobileProps {
   incomeCount: number;
   comparisonLabel: string | null;
   categoryLimit: number | null;
+  categoryLimitApplicable:boolean;
   avgDaily: number;
   averageDays?:number;
   hasFutureAmounts?:boolean;
@@ -88,6 +89,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
   incomeCount,
   comparisonLabel,
   categoryLimit,
+  categoryLimitApplicable,
   avgDaily,
   averageDays=1,
   hasFutureAmounts=false,
@@ -263,7 +265,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
             <DrillDownAnalyticsSummary
               mobile privacyMode={privacyMode} totalExpense={totalExpense} totalIncome={totalIncome}
               netBalance={netBalance} avgDaily={avgDaily} averageDays={averageDays}
-              comparisonLabel={comparisonLabel} categoryLimit={categoryLimit} payeeFilter={payeeFilter}
+              comparisonLabel={comparisonLabel} categoryLimit={categoryLimit} categoryLimitApplicable={categoryLimitApplicable} payeeFilter={payeeFilter}
             />
 
             {/* Shared chart and merchant details */}

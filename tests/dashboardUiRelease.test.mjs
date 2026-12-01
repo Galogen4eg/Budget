@@ -30,7 +30,8 @@ test('motion respects OS preferences without changing scroll or data',()=>{
 test('toolbar and navigation use stable touch targets and shared colors',()=>{
  const tokens=read('components/filterUiTokens.ts');
  assert.match(tokens,/TOOLBAR_ACTION = .*h-11 min-w-\[44px\]/);
- assert.match(read('components/TerraMobileHeader.tsx'),/TOOLBAR_ACTION_IDLE/);
+ assert.match(read('components/TerraMobileHeader.tsx'),/TOOLBAR_ACTION_QUIET/);
+ assert.match(tokens,/TOOLBAR_ACTION_QUIET = '[^']*text-\[var\(--terra-muted\)\][^']*hover:bg-\[var\(--terra-soft\)\]/);
  assert.match(read('components/overview/OverviewHeaderBar.tsx'),/TOOLBAR_ACTION_PRIMARY/);
  const app=read('App.tsx');
  assert.match(app,/min-w-\[44px\] min-h-\[48px\]/);

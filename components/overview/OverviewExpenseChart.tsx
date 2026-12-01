@@ -1,10 +1,11 @@
 import React from 'react';
+import {sumMoney} from '../../utils/budgetFinancialMath';
 import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ChevronRight, ChevronDown } from 'lucide-react';
 import { CHART_TOOLTIP, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, FILTER_RAIL, SECTION_HEADING } from '../filterUiTokens';
 
 type Scale = 'day' | 'week' | 'month';
-type Point = { label: string; fullLabel?: string; dateObj: Date; amount: number };
+type Point = { label: string; fullLabel?: string; dateObj: Date; amount: number; isFuture?: boolean };
 interface OverviewExpenseChartProps {
   scale: Scale;
   setScale: (value: Scale) => void;
@@ -31,6 +32,7 @@ export function OverviewExpenseChart({
   complianceText, comparison, privacyMode, formatAmount, onPointSelect, onOpenBudget, mobile = false
 }: OverviewExpenseChartProps) {
   const hasExpenses = points.some(point => point.amount > 0);
+  const periodTotal = sumMoney(points.map(point => point.amount));
   const ceiling = Math.max(0, limit, ...points.map(point => point.amount));
   const amount = (value: number) => privacyMode ? '••••••' : formatAmount(value) + ' ₽';
   // Recharts' Bar click provides the index of the actual rectangle. Do not rely
@@ -51,6 +53,7 @@ export function OverviewExpenseChart({
           onClick={() => setScale(value)}>{scaleLabels[value]}</button>)}
       </div>
     </div>
+    {!privacyMode&&hasExpenses&&<p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"><span className="text-xs text-[var(--terra-muted)]">За показанный период</span><strong data-testid="overview-chart-total" className="text-xl font-headline font-semibold tabular-nums [overflow-wrap:anywhere]">{amount(periodTotal)}</strong></p>}
     {!privacyMode&&!hasExpenses&&limit>0&&<p className="flex flex-wrap justify-between gap-2 text-xs text-[var(--terra-muted)]"><span>{scale==="month"?"Лимит на месяц":"Ориентир на день"}</span><strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></p>}
     <div data-testid="overview-chart-plot" data-terra-chart-visual={!privacyMode&&hasExpenses?"true":undefined} aria-hidden={!privacyMode&&hasExpenses?true:undefined} className={privacyMode||!hasExpenses?'terra-overview-chart-empty min-h-[32px] flex items-center w-full min-w-0':'terra-overview-chart-plot w-full min-w-0'}>
       {privacyMode ? <p role="status" className="py-1 text-sm text-[var(--terra-muted)]">График скрыт в режиме приватности</p> :
@@ -68,9 +71,9 @@ export function OverviewExpenseChart({
               content={({active,payload}) => {
                 if (!active || !payload?.length) return null;
                 const point = payload[0].payload as Point;
-                return <div className={CHART_TOOLTIP}><div>{point.fullLabel || point.label}</div><strong className="tabular-nums">{amount(point.amount)}</strong></div>;
+                return <div className={CHART_TOOLTIP}><div>{point.fullLabel || point.label}</div><strong className="tabular-nums">{point.isFuture?"Будущий период":amount(point.amount)}</strong></div>;
               }} />
-            <Bar dataKey="amount" name="Расходы" fill="var(--terra-expense-chart)" radius={[3,3,0,0]} activeBar={{stroke:"var(--terra-ink)",strokeWidth:1}} maxBarSize={38} isAnimationActive={false} cursor="pointer" onClick={selectBar} />
+            <Bar dataKey="amount" name="Расходы" fill="var(--terra-expense-chart)" radius={[3,3,0,0]} activeBar={{fill:"var(--terra-expense-chart-active)",stroke:"none"}} maxBarSize={38} isAnimationActive={false} cursor="pointer" onClick={selectBar} />
           </BarChart>
         </ResponsiveContainer>}
     </div>
@@ -90,7 +93,7 @@ export function OverviewExpenseChart({
       <div data-testid="overview-chart-values" className="max-h-64 overflow-y-auto overscroll-y-contain divide-y divide-[var(--terra-border)]">
         {points.map((point,index) => <button key={index} type="button" onClick={() => onPointSelect(point)}
           className="min-h-[44px] w-full flex flex-wrap items-center justify-between gap-2 text-left px-2 py-2 text-sm rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
-          <span>{point.fullLabel || point.label}</span><span className="font-semibold tabular-nums break-words">{amount(point.amount)}</span>
+          <span>{point.fullLabel || point.label}</span><span className="font-semibold tabular-nums break-words">{point.isFuture?"Будущий период":amount(point.amount)}</span>
         </button>)}
       </div>
     </details>}

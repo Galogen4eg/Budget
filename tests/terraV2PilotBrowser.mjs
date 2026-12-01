@@ -180,11 +180,12 @@ async function overviewGeometryPilot(page,settingsRef){
     const axes=await headings.evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
     if(width>=1440){
      assert.equal(axes.length,3,label+' missing summary zones');
-     assert.ok(Math.max(...axes)-Math.min(...axes)<=1,label+' summary headings not aligned');
+     assert.ok(Math.abs(axes[0]-axes[1])<=1,label+' balance and month headings not aligned');
      const bounds=await summary.boundingBox();
-     assert.ok(bounds.height<=212,label+' financial summary unnecessarily tall '+bounds.height);
+     assert.ok(bounds.height<=260,label+' financial summary unnecessarily tall '+bounds.height);
      const zones=await summary.locator('[data-overview-summary-zone]').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
-     assert.ok(zones[0].right<=zones[1].left+1&&zones[1].right<=zones[2].left+1,label+' zones overlap');
+     assert.ok(zones[0].right<=zones[1].left+1&&zones[2].top>=Math.max(zones[0].bottom,zones[1].bottom)-1,label+' zones overlap');
+     assert.ok(Math.abs(zones[2].left-zones[0].left)<=1&&Math.abs(zones[2].right-zones[1].right)<=1,label+' daily row not on summary rails');
     }
     await noOverflow(summary,label+' financial summary');
     const chartCard=overview.getByTestId('overview-chart-desktop');
@@ -331,13 +332,15 @@ async function checkBarHighlight(page,plot,label,{weekly=false}={}){
   await bar.hover();
   await capture(page,'chart-hover-probe-'+label);
   // Recharts may move the active shape into a separate SVG layer.
-  const active=plot.locator('path[stroke="var(--terra-ink)"]');
+  const isOverview=await plot.getAttribute('data-testid')==='overview-chart-plot';
+  const active=plot.locator(isOverview?'path[fill="var(--terra-expense-chart-active)"]':'path[stroke="var(--terra-ink)"]');
   try{await active.first().waitFor({state:'visible',timeout:5000});}
   catch(error){
     console.error('CHART HIGHLIGHT '+label+' '+JSON.stringify(await plot.evaluate(el=>({hovered:[...el.querySelectorAll(':hover')].map(n=>n.getAttribute('class')),paths:[...el.querySelectorAll('path')].slice(0,40).map(n=>({class:n.getAttribute('class'),stroke:n.getAttribute('stroke'),fill:n.getAttribute('fill')}))}))));
     throw error;
   }
   assert.equal(await plot.locator('.recharts-tooltip-cursor').count(),0,label+' full-height hover band');
+  if(isOverview)assert.ok(await active.evaluateAll(nodes=>nodes.every(el=>getComputedStyle(el).stroke==='none'||parseFloat(getComputedStyle(el).strokeWidth)===0)),label+' active bar adds a painted stroke');
   const activeBoxes=await active.evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
   assert.ok(activeBoxes.some(b=>Math.abs(b.x-box.x)<=1&&Math.abs(b.y-box.y)<=1&&Math.abs(b.width-box.width)<=1&&Math.abs(b.height-box.height)<=1),label+' highlight changes bar geometry');
   await assertChartVisualFocus(plot,label);

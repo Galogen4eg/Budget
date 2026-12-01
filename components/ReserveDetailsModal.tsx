@@ -166,16 +166,16 @@ export const ReserveDetailsModal: React.FC<ReserveDetailsModalProps> = ({
           <button type="button" onClick={requestClose} disabled={busy} aria-label="Закрыть" className={ICON_ACTION+' '+TOOLBAR_ACTION_IDLE}><X size={18}/></button>
         </header>
         <div data-testid="terra-reserve-scroll" className="terra-reserve-content flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y p-3 sm:p-4 space-y-3">
-          <section aria-label="Состав резерва" className="rounded-xl border border-[var(--terra-border)] p-3 space-y-3">
-            <div>
+          <section aria-label="Состав резерва" className="terra-reserve-composition space-y-3">
+            <div className="rounded-xl bg-[var(--terra-primary-soft)] p-3">
               <h3 className="text-sm text-[var(--terra-muted)]">Всего в резерве</h3>
               <p data-testid="reserve-total" className="text-2xl font-headline font-semibold tabular-nums [overflow-wrap:anywhere]">{formatMoney(reservedAmount)} {!privacyMode&&currency}</p>
               <p className="text-xs text-[var(--terra-muted)]">Исключено из доступных средств при расчёте бюджета.</p>
             </div>
-            <dl className="grid grid-cols-2 gap-3 border-t border-[var(--terra-border)] pt-3">
-              <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Автокопилка · {savingsRate.toLocaleString('ru-RU')}%</dt><dd className="text-base font-semibold tabular-nums [overflow-wrap:anywhere]">{formatMoney(savingsAmount)} {!privacyMode&&currency}</dd><dd className="text-xs text-[var(--terra-muted)]">Осталось отложить</dd></div>
-              <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Обязательные платежи</dt><dd className="text-base font-semibold tabular-nums [overflow-wrap:anywhere]">{formatMoney(unpaidMandatoryTotal)} {!privacyMode&&currency}</dd></div>
-              <div className="min-w-0 col-span-2 sm:col-span-1"><dt className="text-xs text-[var(--terra-muted)]">Ручной резерв</dt><dd className="min-w-0">{privacyMode?<span>••••</span>:<div className="flex items-center gap-2 mt-1">
+            <dl className="terra-reserve-composition-list grid gap-2 border-b border-[var(--terra-border)] pb-3">
+              <div className="terra-reserve-composition-row"><dt className="text-sm text-[var(--terra-muted)]">Автокопилка{!privacyMode&&(" · "+savingsRate.toLocaleString("ru-RU")+"%")}<span className="block text-xs">Осталось отложить</span></dt><dd className="text-base font-semibold tabular-nums text-right [overflow-wrap:anywhere]">{formatMoney(savingsAmount)} {!privacyMode&&currency}</dd></div>
+              <div className="terra-reserve-composition-row"><dt className="text-sm text-[var(--terra-muted)]">Обязательные платежи</dt><dd className="text-base font-semibold tabular-nums text-right [overflow-wrap:anywhere]">{formatMoney(unpaidMandatoryTotal)} {!privacyMode&&currency}</dd></div>
+              <div className="min-w-0 border-t border-[var(--terra-border)] pt-2"><dt className="text-sm text-[var(--terra-muted)]">Ручной резерв</dt><dd className="min-w-0">{privacyMode?<span>••••</span>:<div className="flex items-center gap-2 mt-1">
                 <input type="text" inputMode="decimal" disabled={busy||!onUpdateManualSavings} value={manualInput} onChange={e=>setManualInput(e.target.value)}
                   onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();saveManualDraft();}}} aria-label="Сумма вручную"
                   className="w-full min-w-0 min-h-[44px] bg-[var(--terra-surface)] rounded-lg border border-[var(--terra-control-border)] px-2 text-base tabular-nums focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"/>
@@ -183,7 +183,7 @@ export const ReserveDetailsModal: React.FC<ReserveDetailsModalProps> = ({
                 <button type="button" aria-label="Сохранить ручной резерв" disabled={busy||!manualChanged||!onUpdateManualSavings} onClick={saveManualDraft}
                   className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' shrink-0'}>Сохранить</button>
               </div>}</dd></div>
-              <div className="min-w-0 col-span-2 sm:col-span-1"><dt className="text-xs text-[var(--terra-muted)]">Свободно после резервов</dt><dd className="text-base font-semibold tabular-nums [overflow-wrap:anywhere]">{formatMoney(availableBalance)} {!privacyMode&&currency}</dd></div>
+              <div className="terra-reserve-composition-row border-t border-[var(--terra-border)] pt-2"><dt className="text-sm text-[var(--terra-muted)]">Свободно после резервов</dt><dd className="text-lg font-semibold tabular-nums text-right text-[var(--terra-primary-text)] [overflow-wrap:anywhere]">{formatMoney(availableBalance)} {!privacyMode&&currency}</dd></div>
             </dl>
             <button type="button" disabled={busy||manualChanged||privacyMode||!onUpdateManualSavings||availableBalance<=0} onClick={()=>void saveManual(String(Math.round((manualReserved+availableBalance)*100)/100))}
               className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' max-w-full h-auto min-h-[44px] whitespace-normal py-2 text-left'}>Добавить свободную сумму в резерв</button>

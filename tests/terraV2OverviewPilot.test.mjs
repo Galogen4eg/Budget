@@ -29,3 +29,12 @@ test('tap selection is resolved from the clicked rectangle, not tooltip state',(
  assert.match(chart,/const selectBar = \(_entry: unknown, index: number\) => \{[\s\S]*?const point = points\[index\]/);
  assert.doesNotMatch(chart,/const label = .*activeLabel|onClick=\{selectFromChart\}/);
 });
+
+test('overview active bar changes only fill and future values are not represented as facts',()=>{
+ const s=read('components/overview/OverviewExpenseChart.tsx');
+ assert.match(s,/activeBar=\{\{fill:"var\(--terra-expense-chart-active\)",stroke:"none"\}\}/);
+ assert.match(s,/point\.isFuture\?"Будущий период":amount\(point\.amount\)/);
+ assert.match(s,/sumMoney\(points\.map\(point => point\.amount\)\)/);
+ const overview=read('components/TerraOverview.tsx');
+ for(const field of ['isFuture: d > currentDay','isFuture: !w.isPassedOrToday','isFuture: !isPassedOrCurrent'])assert.ok(overview.includes(field),field);
+});

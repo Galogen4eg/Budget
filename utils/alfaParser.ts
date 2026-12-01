@@ -181,7 +181,7 @@ export const parseAlfaStatement = (
             const id = await alfaOperationId(sourceFields, occurrence);
 
             const isDuplicate = isDuplicateOperation({
-              id, date: dateStr, amount: absAmount, type, rawNote, note
+              id, date: dateStr, amount: absAmount, type, rawNote, note, memberId: defaultMemberId
             });
 
             if (isDuplicate) {report.duplicates++;} else {

@@ -14,7 +14,7 @@ import { toast } from 'sonner';
 import { assertDebtDeletionSafe } from '../utils/familyWorkspace';
 import { resolveDebtOwnerForSave } from '../utils/debtOwner';
 import { generateUniqueId, updateItem, deleteItem } from '../utils/db';
-import { parseDebtAmount, parseDebtAmounts } from '../utils/debtEdit';
+import { parseDebtAmount, parseDebtAmounts, planDebtExpenseLink, assertDebtLinkHistorySafe } from '../utils/debtEdit';
 import { planDebtPaymentToggle } from '../utils/debtPaymentToggle';
 import { estimateDebtPayoff } from '../utils/debtPayoffEstimate';
 import { forecastDebtDates } from '../utils/debtForecastDates';
@@ -280,6 +280,8 @@ const DebtSnowball: React.FC<Props> = ({
         notifyIfOverdue:editingDebt.notifyIfOverdue??true,color:'#4a7c59',strategy:mode,
         paidThisMonth:editingDebt.paidThisMonth??false,linkedExpenseId
       } as unknown as Debt;
+      const expenses=settings.mandatoryExpenses??[];
+      assertDebtLinkHistorySafe(expenses,planDebtExpenseLink(expenses,newDebt),settings.manualPaidExpenses,transactions);
       savingDebt.current=true;setIsSavingDebt(true);
       await saveDebtEdit(newDebt,creating);
       setEditingDebt(null);

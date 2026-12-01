@@ -1017,7 +1017,9 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     assert.equal(await chart.locator('.recharts-wrapper').count(),0);
     if(await daily.isVisible()){
      assert.equal(await daily.getByRole('progressbar').count(),0,label+' private daily progress visible');
-     for(const value of await daily.locator('dl dd').allTextContents())assert.match(value,/^(?:—|•+\s*₽)$/u,label+' daily amount visible in privacy mode');
+     const privateDailyValues=await daily.locator('dl dd').allTextContents();
+     assert.equal(privateDailyValues.length,2,label+' private daily metrics missing');
+     for(const value of privateDailyValues)assert.equal(value,'••••••',label+' daily amount visible in privacy mode');
     }
     await button(overview,'Аналитика всех категорий').click();
     await dialog.waitFor({state:'visible'});

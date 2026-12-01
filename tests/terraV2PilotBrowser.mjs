@@ -616,10 +616,12 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shortEve
       await template.click();
       await list.waitFor({state:'hidden'});
       assert.equal(await titleInput.inputValue(),shortEventTemplateTitle,label+' template application');
+      assert.equal(await templates.evaluate(el=>document.activeElement===el),true,label+' template selection focus return');
      }finally{
       await page.setViewportSize({width,height});
      }
-     console.log('PASS TERRA EVENT SHORT '+label+' draft, templates, footer and viewport restoration');
+     assert.equal(await templates.evaluate(el=>document.activeElement===el),true,label+' template focus after viewport restoration');
+     console.log('PASS TERRA EVENT SHORT '+label+' draft, templates, footer, focus and viewport restoration');
     }
     await page.keyboard.press('Escape');await overviewEventDialog.waitFor({state:'hidden'});
     assert.equal(await overviewEventTrigger.evaluate(el=>document.activeElement===el),true,label+' event focus return');

@@ -107,6 +107,7 @@ export const EventModal: React.FC<EventModalProps> = ({
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [showTemplatesDropdown, setShowTemplatesDropdown] = useState(false);
   const eventScrollRef=useRef<HTMLDivElement>(null);
+  const templatesTriggerRef=useRef<HTMLButtonElement>(null);
   const [conflictToConfirm, setConflictToConfirm] = useState<{ eventData: FamilyEvent; conflictingEvent: FamilyEvent } | null>(null);
   useBodyScrollLock();
   const viewport=useMobileViewport();
@@ -277,6 +278,8 @@ export const EventModal: React.FC<EventModalProps> = ({
     if (t.duration) setDur(t.duration);
     if (t.checklist) setChecklist(t.checklist);
     if (t.memberIds) setMIds(t.memberIds);
+    // Move focus before removing the focused template button from the dialog.
+    templatesTriggerRef.current?.focus({preventScroll:true});
     setShowTemplatesDropdown(false);
     if(eventScrollRef.current)eventScrollRef.current.scrollTop=0;
     toast.success(`Шаблон «${t.title}» применён`);
@@ -395,6 +398,7 @@ export const EventModal: React.FC<EventModalProps> = ({
             <div className="flex items-center gap-2 shrink-0">
               {/* Visible Templates Selector Button */}
               <button
+                ref={templatesTriggerRef}
                 type="button"
                 onClick={() => {
                   if (!templates || templates.length === 0) {

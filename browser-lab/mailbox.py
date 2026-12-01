@@ -147,9 +147,10 @@ def main():
     pr=positive_id(os.environ["BROWSER_LAB_PR"])
     boot=uuid.uuid4().hex
     issue=open_channel(api,run,boot)
-    gh=GitHub(api,issue)
-    journal=Journal(os.path.join(os.environ["RUNNER_TEMP"],"browser-lab-journal.sqlite"),run,boot)
+    journal=None
     try:
+        gh=GitHub(api,issue)
+        journal=Journal(os.path.join(os.environ["RUNNER_TEMP"],"browser-lab-journal.sqlite"),run,boot)
         with TestSite() as site, sync_playwright() as pw:
             engine=AppEngine(pw,site)
             def publish(response):
@@ -190,7 +191,10 @@ def main():
             if status!="CLOSED":
                 raise RuntimeError(status)
     finally:
-        journal.close()
-        close_channel(api,issue)
+        try:
+            if journal is not None:
+                journal.close()
+        finally:
+            close_channel(api,issue)
 if __name__=="__main__":
     main()

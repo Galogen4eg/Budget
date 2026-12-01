@@ -153,6 +153,27 @@ try{
  const profiles=[[1280,800],[1920,1080]];
  const cdp=await browser.newCDPSession(page);
  const {windowId}=await cdp.send('Browser.getWindowForTarget');
+ // A Playwright screenshot at real tab zoom can crop the device-pixel viewport
+ // to its CSS dimensions. Capture the complete native viewport instead.
+ const nativeCapture=async(label)=>{
+  const v=await page.evaluate(()=>({width:innerWidth,height:innerHeight,dpr:devicePixelRatio}));
+  const attempts=[];
+  for(const fromSurface of [true,false]){
+   try{
+    const shot=await cdp.send('Page.captureScreenshot',{format:'png',fromSurface,captureBeyondViewport:false});
+    const bytes=Buffer.from(shot.data,'base64');
+    const width=bytes.readUInt32BE(16),height=bytes.readUInt32BE(20);
+    attempts.push({fromSurface,width,height});
+    if(Math.abs(width-v.width*v.dpr)<=2&&Math.abs(height-v.height*v.dpr)<=2){
+     await writeFile(out+'/'+label+'.png',bytes);
+     console.log('F61 NATIVE SCREENSHOT '+label+' '+JSON.stringify({viewport:v,width,height,fromSurface}));
+     return;
+    }
+   }catch(error){attempts.push({fromSurface,error:String(error)});}
+  }
+  throw Error('Native screenshot does not cover the full device viewport '+JSON.stringify({v,attempts}));
+ };
+
  const setZoom=async(value)=>{
   await page.bringToFront();
   const actual=await worker.evaluate(async({origin,value})=>{
@@ -197,7 +218,7 @@ try{
   const box=await dialog.boundingBox();
   const geometry=await dialog.evaluate(e=>({width:e.clientWidth,scrollWidth:e.scrollWidth,height:e.clientHeight,scrollHeight:e.scrollHeight}));
   console.log('F61 GEOMETRY',label,JSON.stringify({box,geometry}));
-  await page.screenshot({path:out+'/'+label+'.png',animations:'disabled'});
+  await nativeCapture(label);
   assert.ok(geometry.scrollWidth<=geometry.width+2,'Dialog horizontal overflow '+label);
   const viewport=await page.evaluate(()=>({width:innerWidth,height:innerHeight}));
   assert.ok(box&&box.x>=-1&&box.y>=-1&&box.x+box.width<=viewport.width+1&&box.y+box.height<=viewport.height+1,'Dialog outside viewport '+label);

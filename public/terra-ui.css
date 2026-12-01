@@ -548,3 +548,15 @@ details.terra-settings-group>summary{min-height:44px;}
  [data-testid="terra-day-detail"]{overflow-y:auto;overscroll-behavior:contain;}
  [data-testid="terra-day-detail"] > [data-testid="terra-day-detail-scroll"]{flex:0 0 auto;overflow:visible;}
 }
+
+/* Budget package C: keep cards readable in both columns and compact settings. */
+.terra-budget-category-actions>button{flex:1 1 9rem;height:auto;min-height:44px;white-space:normal;}
+.terra-budget-category-line>span:first-child{flex:1 1 8rem;}
+.terra-budget-category-value{flex:0 1 auto;margin-left:auto;max-width:100%;overflow-wrap:normal;}
+.terra-budget-limit-heading>button{flex:1 1 8rem;}
+.terra-budget-limit-money{flex:0 1 auto;margin-left:auto;max-width:100%;overflow-wrap:normal;}
+.terra-budget-payment-row{grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr));}
+.terra-budget-payment-row>[data-budget-payment-status],.terra-budget-payment-row>button:last-child:not(:first-child){grid-column:1/-1;}
+[data-testid="terra-mandatory-dialog"]{container-type:inline-size;}
+@container(max-width:280px){.terra-payment-fields{grid-template-columns:minmax(0,1fr);}}
+@media(max-height:480px){[data-testid="terra-mandatory-dialog"] > form{flex:0 0 auto;overflow:visible;}}

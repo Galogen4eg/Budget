@@ -65,7 +65,10 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
   await overview.getByTestId('overview-chart-mobile').waitFor({state:'visible'});
   assert.ok((await actualOrder()).indexOf('overview-chart-mobile')<(await actualOrder()).indexOf('overview-history-mobile'),'order lost after reload');
   await open();await setVisible('month_chart',false);await setVisible('category_analysis',false);
-  await section.getByRole('button',{name:'Восстановить порядок',exact:true}).click();
+  // Reset belongs to the enclosing settings section, not the widget list.
+  const resetOrder=section.locator('..').getByRole('button',{name:'Восстановить порядок',exact:true});
+  assert.equal(await resetOrder.count(),1,'unique Overview reset action');
+  await resetOrder.click();
   await waitSaved(w=>w.every(x=>x.overviewOrder===undefined)&&['month_chart','category_analysis'].every(id=>w.some(x=>x.id===id&&x.isVisible===false)),'reset order retains hidden widgets');
   await page.waitForFunction(()=>document.querySelector('[data-testid="overview-widget-settings"]')?.getAttribute('aria-busy')==='false');
   assert.deepEqual(await readOrder(),ids);

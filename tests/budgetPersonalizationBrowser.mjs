@@ -135,6 +135,45 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   assert.deepEqual((await otherSettingsRef.get()).data(),otherData,'other account settings changed');
   assert.deepEqual((await sharedRef.get()).data(),sharedData,'shared settings changed');
   await open();
+  await section.getByRole('button',{name:'ПК',exact:true}).click();
+  await row('budget_calendar').getByRole('combobox').selectOption('aside');
+  await waitSaved(w=>w.some(x=>x.id==='budget_calendar'&&x.budgetColumn==='aside'),'calendar aside');await idle();
+  await close();await nav(page,'Бюджет').click();
+  const asideCalendar=layout('desktop').locator('[data-terra-stack="aside"]').getByTestId('budget-calendar-desktop');
+  await asideCalendar.waitFor({state:'visible'});
+  for(const width of [1440,1280,1024,768]){
+   await page.setViewportSize({width,height:900});
+   await asideCalendar.scrollIntoViewIfNeeded();
+   const geometry=await asideCalendar.evaluate(el=>{
+    const scroller=el.querySelector('[data-testid="budget-calendar-grid-scroll-desktop"]');
+    const cells=[...el.querySelectorAll('[data-budget-date-button]')];
+    const rects=cells.map(cell=>cell.getBoundingClientRect());
+    const overlap=rects.some((a,i)=>rects.slice(i+1).some(b=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1));
+    return {overflow:el.scrollWidth-el.clientWidth,scrollWidth:scroller.scrollWidth,clientWidth:scroller.clientWidth,minWidth:Math.min(...rects.map(r=>r.width)),minHeight:Math.min(...rects.map(r=>r.height)),overlap};
+   });
+   assert.ok(geometry.overflow<=1&&geometry.minWidth>=43.95&&geometry.minHeight>=43.95&&!geometry.overlap,'calendar geometry '+width+' '+JSON.stringify(geometry));
+  }
+  // An isolated 280px card stress test exercises actual scrolling even when the app
+  // stacks its columns at narrow workspace widths. Restore inline styling afterwards.
+  const priorStyle=await asideCalendar.getAttribute('style');
+  try{
+   await asideCalendar.evaluate(el=>{el.style.maxWidth='280px';});
+   const scroller=asideCalendar.getByTestId('budget-calendar-grid-scroll-desktop');
+   await scroller.scrollIntoViewIfNeeded();
+   const dates=asideCalendar.locator('[data-budget-date-button]');
+   const rightmostIndex=await dates.evaluateAll(nodes=>nodes.reduce((best,node,index)=>node.getBoundingClientRect().right>nodes[best].getBoundingClientRect().right+1?index:best,0));
+   const target=dates.nth(rightmostIndex);
+   await target.scrollIntoViewIfNeeded();
+   const reachable=await target.evaluate(el=>{
+    const r=el.getBoundingClientRect(),scroll=el.closest('[data-testid="budget-calendar-grid-scroll-desktop"]');
+    return {scrollLeft:scroll.scrollLeft,overflow:scroll.scrollWidth-scroll.clientWidth,hit:document.elementsFromPoint(r.left+r.width/2,r.top+r.height/2).some(node=>node===el||el.contains(node))};
+   });
+   assert.ok(reachable.overflow>0&&reachable.scrollLeft>0&&reachable.hit,'calendar horizontal scroll '+JSON.stringify(reachable));
+   await target.focus();await page.keyboard.press('Enter');
+   assert.equal(await target.getAttribute('aria-pressed'),'true','calendar keyboard selection');
+  }finally{await asideCalendar.evaluate((el,style)=>style===null?el.removeAttribute('style'):el.setAttribute('style',style),priorStyle);}
+  await page.setViewportSize({width:1440,height:900});
+  await open();
   for(const id of ['budget_calendar','budget_day','budget_categories'])await setVisible(id,false);
   await close();await nav(page,'Бюджет').click();
   await expectOrder('desktop',[]);

@@ -88,7 +88,7 @@ export default function BudgetPlanningPanel({
        aria-expanded={editing}
        disabled={saving}
        aria-controls={formId}
-       className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_IDLE}>
+       className={TOOLBAR_ACTION+" "+(editing?TOOLBAR_ACTION_IDLE:TOOLBAR_ACTION_PRIMARY)+" terra-press"}>
        {editing?'Закрыть':'+ Лимит'}
      </button>
    </div>
@@ -122,10 +122,10 @@ export default function BudgetPlanningPanel({
       const percent=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2}).format(state.percentage);
       const warning=state.status==='near'||state.status==='exhausted';
       const statusText=state.status==='over'?'Лимит превышен на '+currency(state.difference):state.status==='exhausted'?'Лимит исчерпан':'Осталось '+currency(state.difference);
-      return <div key={row.categoryId} className="space-y-1.5 min-w-0">
-       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-center gap-2 text-sm">
+      return <div key={row.categoryId} className="terra-budget-limit-row space-y-1.5 min-w-0">
+       <div className="terra-budget-limit-heading flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-sm">
         <button type="button" disabled={saving} onClick={()=>openLimit(row.categoryId)} data-limit-category={row.categoryId} aria-label={"Изменить лимит: "+row.label} className="min-h-[44px] min-w-0 text-left font-semibold text-[var(--terra-ink)] rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] [overflow-wrap:anywhere]">{row.label}</button>
-        <span className={"min-w-0 text-right tabular-nums [overflow-wrap:anywhere] "+(!settings.privacyMode&&state.status==='over'?'font-semibold text-[var(--terra-danger-text)]':'text-[var(--terra-muted)]')}>
+        <span className={"terra-budget-limit-money min-w-0 text-right tabular-nums "+(!settings.privacyMode&&state.status==='over'?'font-semibold text-[var(--terra-danger-text)]':'text-[var(--terra-muted)]')}>
          {currency(row.spent)} / {currency(row.limit)}
         </span>
        </div>
@@ -151,11 +151,11 @@ export default function BudgetPlanningPanel({
        <div><dt>Итог месяца</dt><dd>{currency(monthlyReport.net)}</dd></div>
      </dl>
      {monthlyReport.planned > 0 ? (<>
-       <div className="flex justify-between gap-2 text-sm">
+       <div className="flex flex-wrap justify-between gap-2 text-sm">
          <span>План по категориям</span>
          <b className="tabular-nums">{currency(monthlyReport.planned)}</b>
        </div>
-       <div className="flex justify-between gap-2 text-sm">
+       <div className="flex flex-wrap justify-between gap-2 text-sm">
          <span>Факт по категориям с лимитом</span>
          <b className="tabular-nums">{currency(monthlyReport.plannedSpent)}</b>
        </div>
@@ -198,9 +198,9 @@ export default function BudgetPlanningPanel({
      <p className="text-xs text-graphite-muted dark:text-gray-400">Через {daysToSalary} дн. · средний расход за последние 14 дней</p>
      {!forecast.hasHistory?<p className="text-sm text-graphite-muted dark:text-gray-400">Недостаточно расходов для прогноза.</p>:(
       <>
-       <div className="flex justify-between text-sm"><span>Средний расход за день</span><b>{currency(forecast.averageDaily)}</b></div>
-       <div className="flex justify-between text-sm"><span>Ожидаемые расходы</span><b>{currency(forecast.projectedSpending!)}</b></div>
-       <div className="flex justify-between text-sm"><span>Прогноз свободного остатка</span><b>{currency(forecast.projectedFreeBalance!)}</b></div>
+       <div className="flex flex-wrap justify-between gap-2 text-sm"><span>Средний расход за день</span><b>{currency(forecast.averageDaily)}</b></div>
+       <div className="flex flex-wrap justify-between gap-2 text-sm"><span>Ожидаемые расходы</span><b>{currency(forecast.projectedSpending!)}</b></div>
+       <div className="flex flex-wrap justify-between gap-2 text-sm"><span>Прогноз свободного остатка</span><b>{currency(forecast.projectedFreeBalance!)}</b></div>
        <p className="text-xs text-[var(--terra-muted)]">
          Оценка по прошлым тратам без будущих доходов. Уже учтённые резервы не вычитаются повторно.
        </p>

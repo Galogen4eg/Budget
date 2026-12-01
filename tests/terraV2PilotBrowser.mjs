@@ -133,7 +133,16 @@ async function budgetGeometryPilot(page,settingsRef){
     assert.ok(summary.height<=380,label+' mobile summary too tall '+summary.height);
     const actions=await layout.locator('.terra-mobile-actions>button').evaluateAll(nodes=>nodes.map(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,clip:getComputedStyle(el).backgroundClip})));
     for(const action of actions){assert.ok(meetsTouchTarget(action),label+' mobile action too small');assert.equal(action.clip,'padding-box');}
-    if(width===390){const first=await history.locator('[data-history-row]').first().boundingBox();const tab=await page.locator('[data-terra-tabbar]').boundingBox();assert.ok(first&&tab&&first.y<tab.y,label+' first operation starts below fold '+JSON.stringify(first));}
+    if(width===390){
+     const first=await history.locator('[data-history-row]').first().boundingBox();
+     const tab=await page.locator('[data-terra-tabbar]').boundingBox();
+     if(!first||!tab||first.y>=tab.y){
+      const geometry=await layout.evaluate(el=>Object.fromEntries(['[data-testid="budget-month-selector"]','.terra-budget-member-filter','[data-testid="budget-metrics-mobile"]','[data-testid="budget-history-mobile"]','[data-testid="budget-history-controls"]'].map(selector=>{const r=el.querySelector(selector)?.getBoundingClientRect();return [selector,r?{top:r.top,height:r.height,bottom:r.bottom}:null];})));
+      console.error(label+' first operation geometry '+JSON.stringify({first,tab,geometry}));
+      await capture(page,'budget-fold-failure-'+theme+'-'+width);
+     }
+     assert.ok(first&&tab&&first.y<tab.y,label+' first operation starts below fold '+JSON.stringify(first));
+    }
    }else{
     const toolbar=layout.getByTestId('budget-desktop-toolbar');
     const allOps=toolbar.getByRole('button',{name:/^Все операции/});
@@ -1098,6 +1107,15 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     await metrics.scrollIntoViewIfNeeded();await capture(page,'budget-summary-'+label);
     const budgetHistory=budget.getByTestId(mobile?'budget-history-mobile':'budget-history-desktop');
     const controls=budgetHistory.getByTestId('budget-history-controls');
+    const filterGeometry=await controls.evaluate(el=>{
+     const search=el.querySelector('input[type="search"]');
+     const filters=el.querySelector('.terra-history-filters');
+     const select=filters.querySelector('select');
+     const s=search.getBoundingClientRect(),f=filters.getBoundingClientRect(),v=select.getBoundingClientRect();
+     const sameRow=Math.min(s.bottom,f.bottom)-Math.max(s.top,f.top)>1;
+     return {sameRow,delta:Math.abs(s.bottom-v.bottom)};
+    });
+    if(filterGeometry.sameRow)assert.ok(filterGeometry.delta<=1,label+' history filter bottom alignment '+JSON.stringify(filterGeometry));
     const historyPeriod=controls.getByRole('group',{name:'Период истории операций'});
     await button(historyPeriod,'Весь месяц').click();
     const budgetRows=budgetHistory.locator('[data-history-row]');
@@ -1159,8 +1177,15 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
       await targetSize(row,label+' category preview target');
       const name=await row.locator('[data-budget-category-name]').innerText();
       assert.equal(await row.getAttribute('aria-label'),'Аналитика категории: '+name);
-      const geometry=await row.evaluate(el=>({name:el.querySelector('[data-budget-category-name]').getBoundingClientRect().right,money:el.querySelector('[data-budget-category-money]').getBoundingClientRect().left}));
-      assert.ok(geometry.name<=geometry.money+1,label+' category name overlaps money');
+      const geometry=await row.evaluate(el=>{
+       const a=el.querySelector('[data-budget-category-name]').getBoundingClientRect();
+       const b=el.querySelector('[data-budget-category-money]').getBoundingClientRect();
+       const verticalOverlap=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
+       const horizontalOverlap=Math.min(a.right,b.right)-Math.max(a.left,b.left)>1;
+       return {verticalOverlap,horizontalOverlap};
+      });
+      const {verticalOverlap,horizontalOverlap}=geometry;
+      assert.ok(!(verticalOverlap&&horizontalOverlap),label+' category name overlaps money');
     }
     await capture(page,'budget-category-preview-'+label);
     await budgetAll.click();

@@ -9,6 +9,7 @@ import { MandatoryExpense, MandatoryExpenseType, AppSettings, FamilyMember } fro
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { formatBudgetMoney } from '../utils/budgetFinancialMath';
+import { ICON_ACTION, TOOLBAR_ACTION_IDLE } from './filterUiTokens';
 
 interface MandatoryExpenseModalProps {
   expense: MandatoryExpense | null;
@@ -180,8 +181,8 @@ export const MandatoryExpenseModal: React.FC<MandatoryExpenseModalProps> = ({
         onClick={e => e.stopPropagation()}
       >
         {/* Заголовок модального окна */}
-        <div className="flex items-center justify-between pb-1">
-          <h2 className="text-xl font-headline font-bold tracking-tight text-stone-900 dark:text-white">
+        <div className="flex items-start justify-between gap-2 pb-1 shrink-0">
+          <h2 className="min-w-0 text-xl font-headline font-bold tracking-tight text-[var(--terra-ink)] [overflow-wrap:anywhere]">
             {expense ? 'Редактирование платежа' : 'Новый обязательный платёж'}
           </h2>
           <button 
@@ -189,7 +190,7 @@ export const MandatoryExpenseModal: React.FC<MandatoryExpenseModalProps> = ({
             onClick={onClose}
             disabled={isSaving}
             aria-label="Закрыть" 
-            className="w-11 h-11 shrink-0 rounded-full bg-stone-200/70 dark:bg-white/10 hover:bg-stone-200 dark:hover:bg-white/20 flex items-center justify-center text-stone-600 dark:text-gray-300 hover:text-stone-900 dark:hover:text-white transition-colors cursor-pointer"
+            className={ICON_ACTION+" "+TOOLBAR_ACTION_IDLE+" terra-press"}
           >
             <X size={18} />
           </button>
@@ -289,7 +290,7 @@ export const MandatoryExpenseModal: React.FC<MandatoryExpenseModalProps> = ({
                 value={name} 
                 onChange={e => setName(e.target.value)}
                 placeholder={expenseType === 'debt' ? 'Ипотека, автокредит, кредитка...' : 'ЖКХ, интернет, аренда, связь...'} 
-                className="w-full min-w-0 min-h-[44px] bg-[var(--terra-surface)] text-[var(--terra-ink)] font-medium text-sm px-3 py-2 rounded-xl border border-[var(--terra-border)]  focus:outline-none focus:ring-2 focus:ring-[var(--terra-focus)] transition-colors pr-10"
+                className="w-full min-w-0 min-h-[44px] bg-[var(--terra-surface)] text-[var(--terra-ink)] font-medium text-sm px-3 py-2 rounded-xl border border-[var(--terra-control-border)]  focus:outline-none focus:ring-2 focus:ring-[var(--terra-focus)] transition-colors pr-10"
               />
               <span className="absolute right-3.5 text-stone-400">
                 <Edit3 size={18} />
@@ -298,7 +299,7 @@ export const MandatoryExpenseModal: React.FC<MandatoryExpenseModalProps> = ({
           </div>
 
           {/* Две колонки: СУММА & ДЕНЬ МЕСЯЦА */}
-          <div className="grid grid-cols-2 gap-2">
+          <div className="terra-payment-fields grid grid-cols-2 gap-2 min-w-0">
             {/* Колонка 1: СУММА */}
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-semibold text-[var(--terra-muted)]" htmlFor="paymentAmount">
@@ -312,7 +313,7 @@ export const MandatoryExpenseModal: React.FC<MandatoryExpenseModalProps> = ({
                   value={amount} 
                   onChange={e => setAmount(e.target.value)}
                   placeholder="0"
-                  className="w-full min-w-0 min-h-[44px] bg-[var(--terra-surface)] text-[var(--terra-ink)] tabular-nums font-semibold text-base px-3 py-2 rounded-xl border border-[var(--terra-border)]  focus:outline-none focus:ring-2 focus:ring-[var(--terra-focus)] transition-colors pr-8"
+                  className="w-full min-w-0 min-h-[44px] bg-[var(--terra-surface)] text-[var(--terra-ink)] tabular-nums font-semibold text-base px-3 py-2 rounded-xl border border-[var(--terra-control-border)]  focus:outline-none focus:ring-2 focus:ring-[var(--terra-focus)] transition-colors pr-8"
                 />
                 <span className="absolute right-3.5 font-headline font-bold text-sm text-stone-400">₽</span>
               </div>

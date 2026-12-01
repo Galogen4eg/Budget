@@ -63,9 +63,10 @@ async function inspectAnalytics(page,trigger,{label,width,expected,elapsedDays,f
   await series.getByRole('button',{name,exact:true}).click();
   await plot.scrollIntoViewIfNeeded();
   if(total===0){
-   await plot.getByText('За выбранный период операций этого типа нет',{exact:true}).waitFor({state:'visible'});
+   await plot.getByText('Нет операций этого типа',{exact:true}).waitFor({state:'visible'});
    assert.equal(await plot.locator('.recharts-wrapper').count(),0,label+' zero series drew bars '+name);
-   assert.ok((await plot.boundingBox()).height<=44,label+' empty plot wasted height '+name);
+   const emptyGeometry=await plot.evaluate(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,textHeight:el.querySelector('[role="status"]')?.getBoundingClientRect().height,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth}));
+   assert.ok(emptyGeometry.height<=44&&emptyGeometry.scrollWidth<=emptyGeometry.clientWidth+1,label+' empty plot wasted height '+name+' '+JSON.stringify(emptyGeometry));
    assert.equal(await chart.getByTestId('analytics-chart-readout').count(),0,label+' empty readout '+name);
   }else{
    await plot.locator('.recharts-bar-rectangle path').first().waitFor({state:'attached'});

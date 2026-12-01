@@ -27,6 +27,7 @@ test('empty analytics chart uses a compact text state instead of the full popula
  const s=read('components/drilldown/DrillDownAnalyticsChart.tsx');
  assert.match(s,/className=\{chartHasValues\?"terra-overview-chart-plot[^"]*":"terra-overview-chart-empty min-h-\[32px\]/);
  assert.match(s,/aria-label="Категории и получатели"/);
+ assert.match(s,/>Нет операций этого типа<\/p>/);
  const profiles=read('tests/visualDataProfilesBrowser.mjs');
  assert.match(profiles,/await inspectAnalytics\(page,visible\(overview/);
  assert.match(profiles,/future-only-.*theme/);

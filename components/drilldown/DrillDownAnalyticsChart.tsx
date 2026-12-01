@@ -95,7 +95,7 @@ export const DrillDownAnalyticsChart:React.FC<DrillDownAnalyticsChartProps>=({
               {chartData.map((item,index)=><Cell key={item.id} stroke={activeIndex===index?'var(--terra-ink)':'none'} strokeWidth={1}/>)}
             </Bar>}
           </BarChart>
-        </ResponsiveContainer>:<p role="status" className="py-1 text-sm text-[var(--terra-muted)]">За выбранный период операций этого типа нет</p>}
+        </ResponsiveContainer>:<p role="status" className="py-1 text-sm text-[var(--terra-muted)]">Нет операций этого типа</p>}
       </div>
       </div>
       {chartHasValues&&<div data-testid="analytics-chart-readout" data-active={activePoint?'true':'false'} data-selected={selectedIndex>=0?'true':'false'} className={CHART_READOUT}>

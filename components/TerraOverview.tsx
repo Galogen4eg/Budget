@@ -894,7 +894,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           ))
   };
   const desktopWidgets:Record<OverviewWidgetId,React.ReactNode>={
-    month_chart: (<div data-testid="overview-chart-desktop" className={DASHBOARD_CARD+' terra-layout-surface terra-overview-chart-card space-y-2'}>
+    month_chart: (<div data-testid="overview-chart-desktop" className={DASHBOARD_CARD+' terra-layout-surface terra-overview-chart-card space-y-2 min-[1440px]:space-y-1'}>
               <OverviewExpenseChart
                 scale={chartScale} setScale={setChartScale} points={dynamicsData.points}
                 subtitle={dynamicsData.subtitle} average={dynamicsData.avg} maximum={dynamicsData.max} elapsedCount={dynamicsData.elapsedCount}

@@ -84,7 +84,6 @@ html.dark {
 .terra-overview-chart-plot {height:184px;}
 @media(min-width:768px){.terra-overview-chart-plot{height:208px;}}
 @media(min-width:1024px){.terra-overview-chart-plot{height:224px;}}
-@media(min-width:1440px){[data-testid="overview-chart-desktop"] .terra-overview-chart-plot{height:208px;}}
 
 /* Chart toolbars fit available content, not the outer window; narrow cards keep full-width scrollable rails. */
 .terra-chart-toolbar{container-type:inline-size;}

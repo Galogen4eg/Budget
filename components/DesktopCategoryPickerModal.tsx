@@ -324,12 +324,12 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 6 }}
         transition={terraTransition(reduced,.20)}
-        className="relative max-w-4xl lg:max-w-5xl w-full bg-[var(--terra-surface)] rounded-2xl border border-[var(--terra-border)] shadow-lg overflow-hidden font-sans text-[#2D332D] dark:text-stone-100 flex flex-col max-h-[92vh] my-auto"
+        className="terra-editor-shell relative max-w-4xl lg:max-w-5xl w-full bg-[var(--terra-surface)] rounded-2xl border border-[var(--terra-border)] shadow-lg overflow-hidden font-sans text-[#2D332D] dark:text-stone-100 flex flex-col max-h-[min(100%,92dvh)] my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         
         {/* Top Header */}
-        <div className="px-6 py-5 bg-[var(--terra-surface)] border-b border-[var(--terra-border)] flex items-center justify-between gap-4 select-none shrink-0 relative z-30">
+        <div className="terra-editor-header px-4 py-2 bg-[var(--terra-surface)] border-b border-[var(--terra-border)] flex items-center justify-between gap-4 select-none shrink-0 relative z-30">
           <div className="flex items-center gap-3">
             <h2 className="text-xl font-bold tracking-tight text-[#1E261E] dark:text-white font-headline">
               Выбор категории

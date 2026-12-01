@@ -351,7 +351,13 @@ if(process.argv.includes('--navigation')){
   console.log('PASS passive success retired on desktop/mobile dialog entry and tab change');
   await runOverviewPersonalization(b,a,{family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),otherSettingsRef:family.collection('members').doc(users[0].uid).collection('config').doc('settings')});
   await runBudgetPersonalization(b,a,{family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),otherSettingsRef:family.collection('members').doc(users[0].uid).collection('config').doc('settings')});
-  await runTerraV2Pilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows});
+  // A past, emulator-only template exercises the real editor without adding a current-week event.
+  const shortEventTemplateTitle='QA шаблон короткого окна';
+  const shortEventTemplate=family.collection('events').doc();
+  await shortEventTemplate.set({id:shortEventTemplate.id,title:shortEventTemplateTitle,description:'',date:'2020-01-01',time:'12:00',duration:1,memberIds:['b'],userId:users[1].uid,kind:'event',completed:false,isTemplate:true,recurrence:'none',checklist:[],reminders:[]});
+  try{
+   await runTerraV2Pilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows,shoppingRef:family.collection('shopping'),shortEventTemplateTitle});
+  }finally{await shortEventTemplate.delete();}
  }
  const result=await runNavigationAudit(b,{captureScreens:true,includeInventoryDetails:true,extraViewports:[[320,568],[360,800],[375,812],[768,1024],[1024,768],[1280,800],[1920,1080]]});
  if(result.failures.length)process.exitCode=1;

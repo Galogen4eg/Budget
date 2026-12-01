@@ -29,3 +29,50 @@ test('tap selection is resolved from the clicked rectangle, not tooltip state',(
  assert.match(chart,/const selectBar = \(_entry: unknown, index: number\) => \{[\s\S]*?const point = points\[index\]/);
  assert.doesNotMatch(chart,/const label = .*activeLabel|onClick=\{selectFromChart\}/);
 });
+
+test('overview active bar changes only fill and registered future values remain distinct from elapsed metrics',()=>{
+ const s=read('components/overview/OverviewExpenseChart.tsx');
+ assert.match(s,/activeBar=\{false\}/);
+ assert.match(s,/<Cell key=.*fill=\{activeIndex===index\?'var\(--terra-expense-chart-active\)':'var\(--terra-expense-chart\)'\} stroke="none"/);
+ assert.doesNotMatch(s,/<Tooltip\b/);
+ assert.match(s,/point\.isFuture&&!point\.futureAmount\?"Будущий период":amount\(point\.amount\)/);
+ assert.match(s,/activePoint\.isFuture&&!activePoint\.futureAmount\?"Будущий период":amount\(activePoint\.amount\)/);
+ assert.match(s,/На будущие даты: \{amount\(point\.futureAmount!\)\}/);
+ assert.match(s,/На будущие даты: \{amount\(activePoint\.futureAmount!\)\}/);
+ assert.match(s,/elapsedCount>0\?amount\(average\):'—'/);
+ assert.match(s,/elapsedCount>0\?amount\(maximum\):'—'/);
+ assert.match(s,/sumMoney\(points\.map\(point => point\.amount\)\)/);
+ const overview=read('components/TerraOverview.tsx');
+ for(const field of ['isFuture: d > currentDay','isFuture: !w.isPassedOrToday','isFuture: !isPassedOrCurrent'])assert.ok(overview.includes(field),field);
+});
+
+test('reachable editor surfaces share a scoped geometry and retain existing focus hooks',()=>{
+ for(const name of ['DayDetailModal','ReserveDetailsModal','overview/OverviewCategoriesModal','AddTransactionModal','EventModal','DesktopCategoryPickerModal','MobileCategoryPickerModal','DrillDownModal']){
+  const s=read('components/'+name+'.tsx');assert.match(s,/terra-editor-shell/,name);assert.match(s,/useModalSurface\(/,name);
+ }
+ assert.match(read('components/ConfirmationModal.tsx'),/terra-confirm-shell/);
+ const css=read('public/terra-ui.css');assert.match(css,/\.terra-editor-shell[^\n]*:focus-visible[^\n]*outline-offset:-2px/);assert.match(css,/@media\(max-height:480px\)\{\s*\.terra-editor-shell\{max-height:100%;\}/);
+});
+
+test('empty month and week scope share presentation logic on mobile and desktop',()=>{
+ const overview=read('components/TerraOverview.tsx');
+ assert.equal((overview.match(/onClick=\{openEmptyMonthOperation\}/g)||[]).length,2);
+ assert.match(overview,/if\(date&&onOpenAddModalForDate\)onOpenAddModalForDate\(date\)/);
+ assert.match(overview,/overviewUpcomingWeek\(realToday\)/);
+ assert.match(overview,/e\.date >= weekStart && e\.date <= weekEnd/);
+ assert.equal((overview.match(/data-testid="overview-events-period"/g)||[]).length,2);
+ assert.match(overview,/role="status" aria-atomic="true" data-testid="overview-daily-live-status"/);
+ assert.match(overview,/overviewDailyStatusText\(Boolean\(settings\.privacyMode\)/);
+});
+test('navigation preserves accessible names and exposes nonzero counts with resolvable descriptions',()=>{
+ const app=read('App.tsx'),header=read('components/TerraMobileHeader.tsx');
+ for(const id of ['terra-desktop-shopping-count','terra-mobile-shopping-count','terra-desktop-unread-count']){
+  assert.ok(app.includes("'"+id+"'"),id);
+  assert.ok(app.includes('id="'+id+'"'),id);
+ }
+ assert.equal((app.match(/activeShoppingCount>0\?'terra-(?:desktop|mobile)-shopping-count':undefined/g)||[]).length,2);
+ assert.match(app,/unreadNotificationsCount>0\?'terra-desktop-unread-count':undefined/);
+ assert.match(header,/const unreadDescriptionId=React\.useId\(\)/);
+ assert.match(header,/aria-describedby=\{unread>0\?unreadDescriptionId:undefined\}/);
+ assert.match(header,/id=\{unreadDescriptionId\}/);
+});

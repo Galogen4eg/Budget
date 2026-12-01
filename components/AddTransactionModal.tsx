@@ -355,7 +355,7 @@ export default function AddTransactionModal({
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 8 }}
         transition={{ duration: reducedMotion?0:0.18, ease: 'easeOut' }}
-        className={`relative w-full h-full max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-none sm:rounded-2xl shadow-xl overflow-hidden flex flex-col border-0 sm:border border-[var(--terra-border)] z-10 pt-[env(safe-area-inset-top,0px)] sm:pt-0 pb-[env(safe-area-inset-bottom,0px)] ${currentView==='main'?'max-w-4xl lg:max-w-5xl sm:h-[min(620px,88dvh)]':'sm:max-w-lg sm:h-auto'}`}
+        className={`terra-editor-shell relative w-full h-full max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-none sm:rounded-2xl shadow-xl overflow-hidden flex flex-col border-0 sm:border border-[var(--terra-border)] z-10 pt-[env(safe-area-inset-top,0px)] sm:pt-0 pb-[env(safe-area-inset-bottom,0px)] ${currentView==='main'?'max-w-4xl lg:max-w-5xl sm:h-[min(620px,88dvh)]':'sm:max-w-lg sm:h-auto'}`}
         onClick={e => e.stopPropagation()}
       >
 
@@ -367,7 +367,7 @@ export default function AddTransactionModal({
               className="flex flex-col h-full min-h-0 overflow-hidden"
             >
               {/* Header */}
-              <div className="flex items-center justify-between gap-2 px-3 sm:px-5 py-2 border-b border-[var(--terra-border)] bg-[var(--terra-surface)] shrink-0">
+              <div className="terra-editor-header flex items-center justify-between gap-2 px-3 sm:px-5 py-2 border-b border-[var(--terra-border)] bg-[var(--terra-surface)] shrink-0">
                 <h2 className="text-lg sm:text-xl font-headline font-semibold min-w-0 text-[var(--terra-ink)]">
                   {initialTransaction ? 'Редактирование операции' : 'Новая операция'}
                 </h2>
@@ -375,7 +375,7 @@ export default function AddTransactionModal({
                 <button 
                   type="button"
                   onClick={requestClose} disabled={isSubmitting} 
-                  className="w-11 h-11 shrink-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary bg-[#F5F1EA] hover:bg-[#EAE6DE] dark:bg-[#2C2C2E] dark:hover:bg-[#3A3A3C] text-graphite-muted hover:text-graphite dark:text-gray-400 dark:hover:text-white flex items-center justify-center transition border border-surface-border/60 dark:border-white/5 active:scale-95 cursor-pointer"
+                  className="w-11 h-11 shrink-0 rounded-lg bg-[var(--terra-soft)] text-[var(--terra-muted)] hover:text-[var(--terra-ink)] hover:bg-[var(--terra-primary-soft)] flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer"
                   aria-label="Закрыть модальное окно"
                 >
                   <X size={16} strokeWidth={2.2} />

@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
+import {sumMoney} from '../../utils/budgetFinancialMath';
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from 'recharts';
 import { ChevronRight, ChevronDown } from 'lucide-react';
 import {analyticsMoneyAxis,formatAnalyticsAxisAmount} from '../../utils/analyticsMoneyAxis';
 import { CHART_READOUT, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, FILTER_RAIL, SECTION_HEADING } from '../filterUiTokens';
 
 type Scale = 'day' | 'week' | 'month';
-type Point = { label: string; fullLabel?: string; dateObj: Date; amount: number; futureAmount?:number };
+type Point = { label: string; fullLabel?: string; dateObj: Date; amount: number; futureAmount?:number; isFuture?:boolean };
 interface OverviewExpenseChartProps {
   scale: Scale;
   setScale: (value: Scale) => void;
@@ -36,6 +37,7 @@ export function OverviewExpenseChart({
   const activePoint=points[activeIndex];
   const hasExpenses = points.some(point => point.amount > 0);
   const hasFutureAmounts=points.some(point=>Boolean(point.futureAmount));
+  const periodTotal = sumMoney(points.map(point => point.amount));
   const ceiling = Math.max(0, limit, ...points.map(point => point.amount));
   const axis=analyticsMoneyAxis(ceiling);
   const amount = (value: number) => privacyMode ? '••••••' : formatAmount(value) + ' ₽';
@@ -58,6 +60,7 @@ export function OverviewExpenseChart({
           onClick={() => {setHover(null);setScale(value);}}>{scaleLabels[value]}</button>)}
       </div>
     </div>
+    {!privacyMode&&hasExpenses&&<p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"><span className="text-xs text-[var(--terra-muted)]">За показанный период</span><strong data-testid="overview-chart-total" className="text-xl font-headline font-semibold tabular-nums [overflow-wrap:anywhere]">{amount(periodTotal)}</strong></p>}
     {!privacyMode&&!hasExpenses&&limit>0&&<p className="flex flex-wrap justify-between gap-2 text-xs text-[var(--terra-muted)]"><span>{scale==="month"?"Лимит на месяц":"Ориентир на день"}</span><strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></p>}
     {!privacyMode&&hasFutureAmounts&&<p data-testid="overview-future-amounts" className="text-xs text-[var(--terra-muted)]">График включает внесённые операции на будущие даты. Среднее, максимум и соблюдение ориентира — без будущих операций.</p>}
     <div onMouseLeave={()=>setHover(null)} data-testid="overview-chart-plot" data-terra-chart-visual={!privacyMode&&hasExpenses?"true":undefined} aria-hidden={!privacyMode&&hasExpenses?true:undefined} className={privacyMode||!hasExpenses?'terra-overview-chart-empty min-h-[32px] flex items-center w-full min-w-0':'terra-overview-chart-plot w-full min-w-0'}>
@@ -73,13 +76,13 @@ export function OverviewExpenseChart({
               tick={({x,y,payload})=><text x={x} y={y} textAnchor="end" dominantBaseline="central" fontSize={12} fill="var(--terra-muted)" data-terra-money-tick="true">{formatAnalyticsAxisAmount(Number(payload.value))}</text>} />
             {limit > 0 && <ReferenceLine y={limit} stroke="var(--terra-offline-text)" strokeDasharray="4 4" />}
             <Bar dataKey="amount" name="Расходы" fill="var(--terra-expense-chart)" radius={[3,3,0,0]} activeBar={false} maxBarSize={38} isAnimationActive={false} cursor="pointer" onClick={selectBar} onMouseEnter={(_entry,index)=>setHover({data:points,index})}>
-              {points.map((point,index)=><Cell key={point.dateObj.getTime()} stroke={activeIndex===index?'var(--terra-ink)':'none'} strokeWidth={1}/>)}
+              {points.map((point,index)=><Cell key={point.dateObj.getTime()} fill={activeIndex===index?'var(--terra-expense-chart-active)':'var(--terra-expense-chart)'} stroke="none"/>)}
             </Bar>
           </BarChart>
         </ResponsiveContainer>}
     </div>
     {!privacyMode&&hasExpenses&&<div data-testid="overview-chart-readout" className={CHART_READOUT+" justify-between"} data-active={activePoint?'true':'false'}>
-      {activePoint?<><span>{activePoint.fullLabel||activePoint.label}</span><strong className="tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{amount(activePoint.amount)}</strong>{Boolean(activePoint.futureAmount)&&<span className="basis-full">На будущие даты: {amount(activePoint.futureAmount!)}</span>}</>:<span>Нажмите столбец, чтобы открыть период</span>}
+      {activePoint?<><span>{activePoint.fullLabel||activePoint.label}</span><strong className="tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{activePoint.isFuture&&!activePoint.futureAmount?"Будущий период":amount(activePoint.amount)}</strong>{Boolean(activePoint.futureAmount)&&<span className="basis-full">На будущие даты: {amount(activePoint.futureAmount!)}</span>}</>:<span>Нажмите столбец, чтобы открыть период</span>}
     </div>}
     {!privacyMode&&hasExpenses&&limit>0&&<div data-testid="overview-chart-guide" className="flex items-baseline flex-wrap gap-x-2 gap-y-1 text-xs text-[var(--terra-muted)]"><span className="inline-block w-4 border-t border-dashed border-[var(--terra-offline-text)] self-center" aria-hidden="true"/><span>{scale==="month"?"Лимит на месяц":"Ориентир на день"}: <strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></span></div>}
     <div className="terra-overview-chart-footer border-t border-[var(--terra-border)]">
@@ -97,7 +100,7 @@ export function OverviewExpenseChart({
       <div data-testid="overview-chart-values" className="max-h-64 overflow-y-auto overscroll-y-contain divide-y divide-[var(--terra-border)]">
         {points.map((point,index) => <button key={index} type="button" onClick={() => onPointSelect(point)}
           className="min-h-[44px] w-full flex flex-wrap items-center justify-between gap-2 text-left px-2 py-2 text-sm rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
-          <span>{point.fullLabel || point.label}{Boolean(point.futureAmount)&&<span className="block text-xs text-[var(--terra-muted)]">На будущие даты: {amount(point.futureAmount!)}</span>}</span><span className="font-semibold tabular-nums break-words">{amount(point.amount)}</span>
+          <span>{point.fullLabel || point.label}{Boolean(point.futureAmount)&&<span className="block text-xs text-[var(--terra-muted)]">На будущие даты: {amount(point.futureAmount!)}</span>}</span><span className="font-semibold tabular-nums break-words">{point.isFuture&&!point.futureAmount?"Будущий период":amount(point.amount)}</span>
         </button>)}
       </div>
     </details>}

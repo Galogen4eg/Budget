@@ -129,6 +129,17 @@ async function verifyTelegramSettings(content){
 }
 async function checkSections(){
  for(const [id,name] of sections)await run('NAV-'+id,async()=>{await nav(id,name);await inventory(id);});
+ await run('OVR-UI14-month-step',async()=>{
+  await nav('overview','Обзор');
+  const p=panel('overview'),picker=button(p,/^Выбрать месяц/,false);
+  if(mobile())await picker.click();
+  const before=await picker.getAttribute('aria-label');
+  await button(p,'Предыдущий месяц').click();
+  check(await picker.getAttribute('aria-label')!==before,'Overview month did not change');
+  await button(p,'Следующий месяц').click();
+  check(await picker.getAttribute('aria-label')===before,'Overview month did not return');
+  if(mobile())await picker.click();
+ });
  await run('OVR-periods',async()=>{
   await nav('overview','Обзор');
   const periods=first(panel('overview').getByRole('group',{name:/Период динамики расходов/}));

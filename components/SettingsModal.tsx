@@ -663,9 +663,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               </label>
             </section>
             <section className="terra-settings-group">
-              <h3 className="text-base font-semibold">Карточки обзора</h3>
+              <h3 className="text-base font-semibold">Настроить Обзор</h3>
               <p className="text-sm text-gray-500 dark:text-gray-400">Скрытие карточек не удаляет данные и не меняет основной раздел.</p>
-              <p className="text-xs text-[var(--terra-muted)]">Финансовая сводка остаётся первой. На телефоне меняется общий порядок, на ПК — внутри колонок. Настройки сохраняются только для вашего аккаунта.</p>
+              <p className="text-xs text-[var(--terra-muted)]">Финансовая сводка остаётся первой. На телефоне порядок общий; на ПК перестановки действуют внутри указанных колонок. Настройки сохраняются только для вашего аккаунта.</p>
               <div className="divide-y divide-[var(--terra-border)]" data-testid="overview-widget-settings" aria-busy={widgetsSaving}>
                 <div className="min-h-[44px] flex items-center justify-between gap-2 text-sm"><span>Финансовая сводка</span><Lock size={16} aria-label="Обязательная карточка"/></div>
                 {overviewWidgetOrder(settings.widgets).map((id,index,order)=>{
@@ -673,11 +673,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   const label=OVERVIEW_WIDGET_LABELS[id];
                   return <div key={id} className="grid grid-cols-[minmax(0,1fr)_44px_44px] items-center gap-1 py-1" data-widget-id={id}>
                     <label className="flex items-center gap-2 min-h-[44px] min-w-0 text-sm cursor-pointer">
-                      <input type="checkbox" checked={widget?.isVisible!==false} disabled={!settingsReady||widgetsSaving} onChange={e=>{
+                      <input type="checkbox" aria-labelledby={`overview-widget-name-${id}`} aria-describedby={`overview-widget-description-${id}`} checked={widget?.isVisible!==false} disabled={!settingsReady||widgetsSaving} onChange={e=>{
                         const next={id,mobile:{colSpan:2,rowSpan:1},desktop:{colSpan:1,rowSpan:1},...widget,isVisible:e.target.checked};
                         void saveOverviewWidgets([...(settings.widgets??[]).filter(w=>w.id!==id),next]);
                       }} className="h-5 w-5 shrink-0 accent-[var(--terra-primary-solid)]"/>
-                      <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]"><span id={`overview-widget-name-${id}`}>{label}</span><span id={`overview-widget-description-${id}`} className="block text-xs font-normal text-[var(--terra-muted)]">{id==='month_chart'||id==='category_analysis'?'ПК · аналитика':'ПК · операции и события'}</span></span>
                     </label>
                     <button type="button" disabled={!settingsReady||widgetsSaving||index===0} aria-label={'Выше: '+label} onClick={()=>void saveOverviewWidgets(moveOverviewWidget(settings.widgets??[],id,-1))} className="h-11 w-11 rounded-lg flex items-center justify-center hover:bg-[var(--terra-soft)] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><ArrowUp size={18}/></button>
                     <button type="button" disabled={!settingsReady||widgetsSaving||index===order.length-1} aria-label={'Ниже: '+label} onClick={()=>void saveOverviewWidgets(moveOverviewWidget(settings.widgets??[],id,1))} className="h-11 w-11 rounded-lg flex items-center justify-center hover:bg-[var(--terra-soft)] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><ArrowDown size={18}/></button>
@@ -685,6 +685,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 })}
               </div>
               <button type="button" disabled={!settingsReady||widgetsSaving} className="min-h-[44px] text-sm font-medium text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" onClick={()=>void saveOverviewWidgets((settings.widgets??[]).map(({overviewOrder,...widget})=>widget))}>Восстановить порядок</button>
+              <p className="text-xs text-[var(--terra-muted)]">Скрытые карточки останутся скрытыми.</p>
             </section>
             <BudgetWidgetSettings widgets={settings.widgets} disabled={!settingsReady||widgetsSaving} saving={widgetsSaving} onSave={saveOverviewWidgets}/>
           </div>

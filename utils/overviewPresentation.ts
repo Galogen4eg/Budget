@@ -1,4 +1,4 @@
-import { cents, money, parseBudgetTransactionDate } from './budgetFinancialMath.ts';
+import { cents, money, parseBudgetTransactionDate, formatBudgetMoney } from './budgetFinancialMath.ts';
 
 /** Presentation only: keep the original proportion in the bar; never imply a nonzero expense is zero. */
 export function overviewCategoryShare(amount:number,total:number):{percent:number;label:string}{
@@ -20,6 +20,25 @@ export function overviewRemainingToday(guide:number,spent:number,known:boolean){
 type DateRow={date:string};
 type ExpenseRow=DateRow&{type:string;amount:number};
 function calendarKey(date:Date){return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');}
+/** Default to today only when the selected month is the current month; otherwise use its first local day. */
+export function overviewNewOperationDate(month:Date,now:Date):Date|null{
+ if(month.getFullYear()===now.getFullYear()&&month.getMonth()===now.getMonth())return null;
+ return new Date(month.getFullYear(),month.getMonth(),1,12);
+}
+/** The events widget follows the real week, independent of the budget month. */
+export function overviewUpcomingWeek(now:Date){
+ const sunday=new Date(now.getFullYear(),now.getMonth(),now.getDate()+(7-now.getDay())%7,12);
+ const start=calendarKey(now),end=calendarKey(sunday);
+ const full=(date:Date)=>date.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}).replace(/\s+г\.?$/u,'');
+ const label=start===end?full(now):now.getFullYear()===sunday.getFullYear()&&now.getMonth()===sunday.getMonth()
+  ?now.getDate()+'–'+full(sunday):full(now)+' — '+full(sunday);
+ return {start,end,label};
+}
+/** Presentation only: use the already calculated amounts, and never announce private values. */
+export function overviewDailyStatusText(privacy:boolean,known:boolean,limit:number,over:boolean,delta:number,remaining:number|null):string{
+ if(privacy||!known||!(limit>0))return '';
+ return (over?'Превышение: '+formatBudgetMoney(delta):'Осталось '+formatBudgetMoney(remaining??0))+' ₽';
+}
 export function overviewPeriodComparison(rows:readonly ExpenseRow[],month:Date,now:Date){
  const first=new Date(month.getFullYear(),month.getMonth(),1),currentMonth=new Date(now.getFullYear(),now.getMonth(),1);
  if(first>currentMonth)return null;
@@ -66,6 +85,12 @@ export function moveOverviewWidget<T extends WidgetRank>(widgets:readonly T[],id
   id:key,isVisible:true,mobile:{colSpan:2,rowSpan:1},desktop:{colSpan:1,rowSpan:1},
   ...widgets.find(w=>w.id===key),overviewOrder
  }))];
+}
+/** Display every assigned member, including unresolved identities. */
+export function overviewEventMembers(memberIds:readonly string[]|undefined,members:readonly {id:string;name:string}[]):string{
+ if(!memberIds?.length)return 'Вся семья';
+ const byId=new Map(members.map(member=>[member.id,member.name.trim()]));
+ return [...new Set(memberIds)].map(id=>byId.get(id)||'Неизвестный участник').join(', ');
 }
 export function overviewHistoryGroups<T extends DateRow>(rows:readonly T[]){
  const groups:{key:string;rows:T[]}[]=[];

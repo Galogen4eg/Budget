@@ -36,7 +36,8 @@ test('motion respects OS preferences without changing scroll or data',()=>{
 test('toolbar and navigation use stable touch targets and shared colors',()=>{
  const tokens=read('components/filterUiTokens.ts');
  assert.match(tokens,/TOOLBAR_ACTION = .*h-11 min-w-\[44px\]/);
- assert.match(read('components/TerraMobileHeader.tsx'),/TOOLBAR_ACTION_IDLE/);
+ assert.match(read('components/TerraMobileHeader.tsx'),/TOOLBAR_ACTION_QUIET/);
+ assert.match(tokens,/TOOLBAR_ACTION_QUIET = '[^']*text-\[var\(--terra-muted\)\][^']*hover:bg-\[var\(--terra-soft\)\]/);
  assert.match(read('components/overview/OverviewHeaderBar.tsx'),/TOOLBAR_ACTION_PRIMARY/);
  const app=read('App.tsx');
  assert.match(app,/min-w-\[44px\] min-h-\[48px\]/);
@@ -85,7 +86,20 @@ test('desktop metric cards use shared surfaces and readable wrapping labels',()=
  assert.match(section,/data-overview-summary-zone="balance"/);
  assert.match(section,/data-overview-summary-zone="period"/);
  assert.match(section,/data-overview-summary-zone="today"/);
- assert.match(section,/\{monthMoneyPair\}/);
+ assert.match(section,/\{monthMoneyGroup\}/);
+ const mobileSummary=overview.split('data-testid="overview-balance-mobile"')[1]?.split('</section>')[0];
+ assert.ok(mobileSummary);
+ assert.match(mobileSummary,/\{monthMoneyGroup\}/);
+ const group=overview.split('const monthMoneyGroup=')[1]?.split(';')[0];
+ assert.ok(group);
+ assert.match(group,/\{monthMoneyPair\}/);
+ assert.match(group,/\{monthResultRow\}/);
+ const pair=overview.split('const monthMoneyPair =')[1]?.split('</dl>')[0];
+ assert.ok(pair);
+ for(const name of ['displayMonthIncome','displayMonthSpent'])assert.match(pair,new RegExp('formatAmount\\('+name+'\\)'));
+ const result=overview.split('const monthResultRow=')[1]?.split('</p>')[0];
+ assert.ok(result);
+ assert.match(result,/formatAmount\(monthResult\)/);
  assert.match(section,/data-testid="overview-daily-reserve-desktop"/);
  assert.match(section,/\{monthlySummary\}/);
  assert.match(section,/Открыть подробности семейного резерва/);
@@ -217,3 +231,12 @@ test('budget calendar, operations and category cards retain stable actions and p
  test('monthly metrics use aligned rows and negative results have a distinct semantic color',()=>{
  const s=read('components/TerraBudget.tsx');assert.match(s,/terra-month-totals/);assert.match(s,/monthBalance<0\?'text-\[var\(--terra-danger-text\)\]'/);assert.match(s,/id=\{\x27budget-payments-\x27\+layout\}/);assert.match(s,/renderMandatoryPayments\(\x27mobile\x27\)/);
  });
+
+test('overview shopping guards duplicate submissions and toggles at the shared hook boundary',()=>{
+ const h=read('hooks/useQuickShopping.ts'),w=read('components/QuickShoppingWidget.tsx');
+ assert.match(h,/if \(!raw \|\| addingRef\.current\) return;/);
+ assert.match(h,/if\(togglingRef\.current\.has\(item\.id\)\)return;/);
+ assert.match(h,/finally \{\s*togglingRef\.current\.delete\(item\.id\)/);
+ assert.match(w,/disabled=\{pendingShoppingIds\.includes\(item\.id\)\}/);
+ assert.match(w,/disabled=\{isAddingShopping\}/);
+});

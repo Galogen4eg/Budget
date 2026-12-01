@@ -322,12 +322,12 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
         animate={{ y: 0, opacity: 1 }}
         exit={{ y: 8, opacity: 0 }}
         transition={terraTransition(reduced,.20)}
-        className="relative w-full h-[100dvh] sm:h-auto max-h-[100dvh] min-h-0 sm:max-w-2xl bg-[var(--terra-canvas)] sm:rounded-2xl border border-[var(--terra-border)] shadow-2xl overflow-hidden font-body text-[#2E3230] dark:text-stone-100 flex flex-col my-auto"
+        className="terra-editor-shell relative w-full h-full sm:h-auto max-h-full min-h-0 sm:max-w-2xl bg-[var(--terra-canvas)] sm:rounded-2xl border border-[var(--terra-border)] shadow-2xl overflow-hidden font-body text-[#2E3230] dark:text-stone-100 flex flex-col my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         
         {/* Top Header */}
-        <header className="px-4 py-3 bg-[var(--terra-surface)] border-b border-[#E8E4DA]/80 dark:border-white/10 flex items-center justify-between gap-2 shrink-0 select-none relative z-30">
+        <header className="terra-editor-header px-3 py-2 bg-[var(--terra-surface)] border-b border-[var(--terra-border)] flex items-center justify-between gap-2 shrink-0 select-none relative z-30">
           <div className="flex items-center gap-2">
             <button 
               type="button"

@@ -76,11 +76,11 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 6, opacity: 0 }}
           transition={terraTransition(reduced,.2)}
-          className="terra-overview-dialog bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-3xl rounded-none sm:rounded-2xl border border-[var(--terra-border)] shadow-lg flex flex-col min-h-0 h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[90dvh] overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
+          className="terra-overview-dialog terra-editor-shell bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-3xl rounded-none sm:rounded-2xl border border-[var(--terra-border)] shadow-lg flex flex-col min-h-0 h-full sm:h-auto max-h-full sm:max-h-[90dvh] overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
           onClick={(e) => e.stopPropagation()}
         >
 
-          <header className="flex items-center justify-between gap-2 p-3 sm:p-4 border-b border-[var(--terra-border)] shrink-0">
+          <header className="terra-editor-header flex items-center justify-between gap-2 px-3 py-2 sm:px-4 border-b border-[var(--terra-border)] shrink-0">
             <div className="min-w-0">
               <h3 id="terra-day-detail-heading" className="text-lg font-semibold font-headline text-[var(--terra-ink)] capitalize [overflow-wrap:anywhere]">{dayName}</h3>
               {isToday&&<p className="text-xs text-[var(--terra-muted)]">Сегодня</p>}

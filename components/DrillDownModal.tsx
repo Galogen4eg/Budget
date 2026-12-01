@@ -8,7 +8,8 @@ import { DASHBOARD_CARD, SECTION_HEADING, FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
+import { terraTransition } from '../utils/uiMotion';
 import { 
   X, Search, Calendar as CalendarIcon, BarChart3, List, ArrowUpRight, ArrowDownRight, 
   Users, TrendingDown, Zap, Scale, CheckCircle2, ChevronLeft, ChevronRight,
@@ -50,6 +51,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
   onLearnRule, onApplyRuleToExisting, onEditTransaction,
   currentMonth, selectedDate, categoryBudgetScopeMatches
 }) => {
+  const reduced=Boolean(useReducedMotion());
   const formatAmount=(value:number)=>settings.privacyMode?'•••':formatBudgetMoney(value);
   useModalBackHandler(true, onClose);
   const isUncategorized=categoryId==='uncategorized';
@@ -438,14 +440,14 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
       
       {/* Main Modal Inspector Card with LOCKED CONSTANT HEIGHT to prevent size jumping */}
       <motion.div {...surface} role="dialog" aria-modal="true" aria-label="Аналитика операций" data-testid="transaction-drilldown" data-view={viewMode}
-        initial={{ opacity: 0, scale: 0.98, y: 6 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        exit={{ opacity: 0, scale: 0.98, y: 6 }}
-        transition={{ duration: 0.15, ease: 'easeOut' }}
-        className="relative bg-[#FAF6F0] dark:bg-[#1C1C1E] text-[#2E3230] dark:text-white w-full max-w-[95vw] lg:max-w-[92vw] xl:max-w-6xl 2xl:max-w-7xl rounded-3xl shadow-[0_20px_60px_rgba(46,50,48,0.22)] overflow-hidden flex flex-col h-[90dvh] max-h-[880px] min-h-0 border border-[#E4E0D8]/60 dark:border-white/10"
+        initial={reduced?false:{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, y: 6 }}
+        transition={terraTransition(reduced,.18)}
+        className="terra-editor-shell relative bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-[1200px] rounded-2xl shadow-lg overflow-hidden flex flex-col h-[90dvh] max-h-[880px] min-h-0 border border-[var(--terra-border)]"
       >
         {/* 1. Unified Top Modal Header */}
-        <div className="bg-[#FAF6F0] dark:bg-[#1C1C1E] border-b border-[#E4E0D8] dark:border-white/10 flex flex-wrap items-center justify-between px-5 sm:px-8 py-3.5 gap-3 shrink-0">
+        <div className="terra-editor-header bg-[var(--terra-surface)] border-b border-[var(--terra-border)] flex flex-wrap items-center justify-between px-3 sm:px-4 py-2 gap-3 shrink-0">
           
           {/* Category Branding & Title */}
           <div className="flex items-center gap-3.5 min-w-0">

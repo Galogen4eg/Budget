@@ -106,6 +106,8 @@ export const EventModal: React.FC<EventModalProps> = ({
   const [sent, setSent] = useState(false);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [showTemplatesDropdown, setShowTemplatesDropdown] = useState(false);
+  const eventScrollRef=useRef<HTMLDivElement>(null);
+  const templatesTriggerRef=useRef<HTMLButtonElement>(null);
   const [conflictToConfirm, setConflictToConfirm] = useState<{ eventData: FamilyEvent; conflictingEvent: FamilyEvent } | null>(null);
   useBodyScrollLock();
   const viewport=useMobileViewport();
@@ -276,7 +278,10 @@ export const EventModal: React.FC<EventModalProps> = ({
     if (t.duration) setDur(t.duration);
     if (t.checklist) setChecklist(t.checklist);
     if (t.memberIds) setMIds(t.memberIds);
+    // Move focus before removing the focused template button from the dialog.
+    templatesTriggerRef.current?.focus({preventScroll:true});
     setShowTemplatesDropdown(false);
+    if(eventScrollRef.current)eventScrollRef.current.scrollTop=0;
     toast.success(`Шаблон «${t.title}» применён`);
   };
 
@@ -376,10 +381,10 @@ export const EventModal: React.FC<EventModalProps> = ({
         role="dialog"
         aria-modal="true" aria-label={event?'Редактировать план':'Новый план'}
         onClick={e => e.stopPropagation()}
-        className="w-full max-w-[520px] md:max-w-3xl h-full sm:h-auto max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] rounded-none sm:rounded-2xl pt-[env(safe-area-inset-top,0px)] sm:pt-0 shadow-2xl flex flex-col border-0 md:border border-[#EAE5DB] dark:border-white/10 relative animate-in slide-in-from-bottom-6 duration-200 motion-reduce:animate-none text-[#2C2723] dark:text-gray-100 overflow-hidden"
+        className="terra-editor-shell w-full max-w-[520px] md:max-w-3xl h-full sm:h-auto max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] rounded-none sm:rounded-2xl pt-[env(safe-area-inset-top,0px)] sm:pt-0 shadow-2xl flex flex-col border-0 md:border border-[var(--terra-border)] relative animate-in fade-in duration-200 motion-reduce:animate-none text-[var(--terra-ink)] overflow-hidden"
       >
         {/* Header Section: Compact with Always Visible Templates Button */}
-        <header className="px-3 md:px-4 py-2 border-b border-[var(--terra-border)] bg-[var(--terra-surface)] shrink-0">
+        <header className="terra-editor-header px-3 md:px-4 py-2 border-b border-[var(--terra-border)] bg-[var(--terra-surface)] shrink-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center min-w-0 gap-2">
               <div className="hidden sm:flex w-9 h-9 rounded-xl bg-[var(--terra-primary-soft)] items-center justify-center text-[var(--terra-primary-text)] shrink-0">
@@ -393,15 +398,18 @@ export const EventModal: React.FC<EventModalProps> = ({
             <div className="flex items-center gap-2 shrink-0">
               {/* Visible Templates Selector Button */}
               <button
+                ref={templatesTriggerRef}
                 type="button"
                 onClick={() => {
                   if (!templates || templates.length === 0) {
                     toast.info('Шаблонов пока нет. Отметьте «Шаблон» при сохранении события, чтобы сохранить его в заготовки.');
                   } else {
+                    if(!showTemplatesDropdown&&eventScrollRef.current)eventScrollRef.current.scrollTop=0;
                     setShowTemplatesDropdown(!showTemplatesDropdown);
                   }
                 }}
                 aria-expanded={showTemplatesDropdown}
+                aria-controls={showTemplatesDropdown?"terra-event-templates":undefined}
                 className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4A7C59] transition-colors cursor-pointer ${
                   showTemplatesDropdown
                     ? 'bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] shadow-2xs'
@@ -438,8 +446,12 @@ export const EventModal: React.FC<EventModalProps> = ({
             </div>
           </div>
 
+        </header>
+
+        {/* Scrollable Form Body: 2 Columns on Desktop, 1 Column on Mobile */}
+        <div ref={eventScrollRef} data-testid="terra-event-scroll" className="flex-1 min-h-0 overflow-y-auto px-3 md:px-4 py-3 space-y-3 custom-scrollbar overscroll-y-contain touch-pan-y">
           {showTemplatesDropdown && templates && templates.length > 0 && (
-            <div className="mt-2 p-1.5 bg-[var(--terra-soft)] rounded-xl border border-[#EAE5DB] dark:border-white/10 space-y-1 max-h-32 overflow-y-auto no-scrollbar animate-in fade-in">
+            <div id="terra-event-templates" data-testid="terra-event-templates" className="p-1.5 bg-[var(--terra-soft)] rounded-xl border border-[#EAE5DB] dark:border-white/10 space-y-1 max-h-32 overflow-y-auto no-scrollbar animate-in fade-in">
               <div className="text-[10px] font-extrabold uppercase text-stone-400 px-2 py-0.5">Выберите шаблон:</div>
               {templates.map(t => (
                 <button
@@ -454,10 +466,7 @@ export const EventModal: React.FC<EventModalProps> = ({
               ))}
             </div>
           )}
-        </header>
 
-        {/* Scrollable Form Body: 2 Columns on Desktop, 1 Column on Mobile */}
-        <div data-testid="terra-event-scroll" className="flex-1 min-h-0 overflow-y-auto px-3 md:px-4 py-3 space-y-3 custom-scrollbar overscroll-y-contain touch-pan-y">
           
           <section className="space-y-2 rounded-xl border border-[#EAE5DB] dark:border-white/10 p-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">

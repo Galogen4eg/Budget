@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 const visible=locator=>locator.filter({visible:true}).first();
 const ids=['recent_transactions','month_chart','category_analysis','shopping','week_events'];
+const labels={recent_transactions:'Последние операции',month_chart:'Динамика расходов',category_analysis:'Категории расходов',shopping:'Список покупок',week_events:'События недели'};
 export async function runOverviewPersonalization(page,otherPage,{family,settingsRef,otherSettingsRef}){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099'||!family.id.startsWith('crud-'))throw new Error('Overview personalization requires isolated emulator');
  const sharedRef=family.collection('config').doc('settings');
@@ -44,6 +45,14 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
   await settingsRef.set({widgets:defaults,privacyMode:false},{merge:true});
   await page.setViewportSize({width:390,height:844});await nav(page).click();
   await open();assert.deepEqual(await readOrder(),ids);
+  for(const id of ids){
+   const row=section.locator('[data-widget-id="'+id+'"]');
+   const control=row.getByRole('checkbox',{name:labels[id],exact:true});
+   assert.equal(await control.count(),1,'widget accessible name: '+id);
+   const description=id==='month_chart'||id==='category_analysis'?'ПК · аналитика':'ПК · операции и события';
+   assert.equal(await control.getAttribute('aria-describedby'),'overview-widget-description-'+id);
+   assert.equal(await row.locator('#overview-widget-description-'+id).innerText(),description);
+  }
   await section.getByRole('button',{name:'Выше: Динамика расходов',exact:true}).click();
   await waitSaved(w=>w.some(x=>x.id==='month_chart'&&x.overviewOrder===0),'move chart up');
   await page.waitForFunction(()=>document.querySelector('[data-testid="overview-widget-settings"]')?.getAttribute('aria-busy')==='false');
@@ -55,7 +64,19 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
   await page.reload({waitUntil:'domcontentloaded'});await nav(page).waitFor({state:'visible',timeout:60000});await nav(page).click();
   await overview.getByTestId('overview-chart-mobile').waitFor({state:'visible'});
   assert.ok((await actualOrder()).indexOf('overview-chart-mobile')<(await actualOrder()).indexOf('overview-history-mobile'),'order lost after reload');
-  await open();await setVisible('month_chart',false);await setVisible('category_analysis',false);await close();
+  await open();await setVisible('month_chart',false);await setVisible('category_analysis',false);
+  // Reset belongs to the enclosing settings section, not the widget list.
+  const resetOrder=section.locator('..').getByRole('button',{name:'Восстановить порядок',exact:true});
+  assert.equal(await resetOrder.count(),1,'unique Overview reset action');
+  await resetOrder.click();
+  await waitSaved(w=>w.every(x=>x.overviewOrder===undefined)&&['month_chart','category_analysis'].every(id=>w.some(x=>x.id===id&&x.isVisible===false)),'reset order retains hidden widgets');
+  await page.waitForFunction(()=>document.querySelector('[data-testid="overview-widget-settings"]')?.getAttribute('aria-busy')==='false');
+  assert.deepEqual(await readOrder(),ids);
+  for(const id of ['recent_transactions','shopping','week_events'])await setVisible(id,false);
+  await close();
+  assert.equal(await overview.locator('[data-terra-grid="workspace"]').count(),0,'all hidden retains desktop workspace');
+  assert.equal(await overview.locator('[data-terra-grid="mobile"]>section[data-testid^="overview-history-"],[data-terra-grid="mobile"]>section[data-testid^="overview-chart-"],[data-terra-grid="mobile"]>section[data-testid^="overview-categories-"],[data-terra-grid="mobile"]>section[data-testid="overview-shopping-card"],[data-terra-grid="mobile"]>section[data-testid^="overview-events-"]').count(),0,'all hidden retains mobile widgets');
+  await open();for(const id of ['recent_transactions','shopping','week_events'])await setVisible(id,true);await close();
   await page.setViewportSize({width:1440,height:900});
   const workspace=overview.locator('[data-terra-grid="workspace"]').filter({visible:true});
   await workspace.waitFor({state:'visible'});

@@ -74,7 +74,41 @@ if(populated){
  console.log('PASS populated family fixture '+JSON.stringify(Object.fromEntries(Object.entries(fixtures).map(([k,v])=>[k,v.length]))));
 }
 
-let server,browser;
+let server,browser,calendarOffset;
+async function installCalendar(page){
+ // Shift Date only. Playwright Clock also replaces performance/RAF, whose
+ // cumulative time can diverge from the native document timeline on reload.
+ await page.addInitScript(offset=>{
+  const NativeDate=globalThis.Date;
+  const shiftedNow=()=>NativeDate.now()+offset;
+  globalThis.Date=new Proxy(NativeDate,{
+   apply(){return new NativeDate(shiftedNow()).toString();},
+   construct(target,args,newTarget){return Reflect.construct(target,args.length?args:[shiftedNow()],newTarget);},
+   get(target,key,receiver){return key==='now'?shiftedNow:Reflect.get(target,key,receiver);}
+  });
+ },calendarOffset);
+}
+async function verifyCalendarAnimation(){
+ const probe=await browser.newPage({timezoneId:'UTC'});
+ try{
+  await installCalendar(probe);
+  await probe.goto('about:blank');
+  const before=await probe.evaluate(()=>Date.now());
+  await probe.waitForTimeout(600);
+  await probe.reload();
+  const result=await probe.evaluate(async()=>{
+   const element=document.createElement('div');document.body.append(element);
+   const animation=element.animate([{opacity:0},{opacity:1}],{duration:180,fill:'both'});
+   animation.startTime=performance.now();
+   await new Promise(resolve=>setTimeout(resolve,350));
+   const result={now:Date.now(),opacity:getComputedStyle(element).opacity,state:animation.playState,perf:performance.now(),timeline:document.timeline.currentTime,
+    dateAPI:new Date('2020-01-01').toISOString()==='2020-01-01T00:00:00.000Z'&&new Date() instanceof Date&&Date.parse('2020-01-01')===1577836800000&&typeof Date()==='string'};
+   animation.cancel();element.remove();return result;
+  });
+  assert.ok(result.now>before&&result.dateAPI&&result.opacity==='1'&&result.state==='finished','Native animation clock after reload '+JSON.stringify(result));
+  console.log('PASS calendar shift preserves native animation after reload '+JSON.stringify(result));
+ }finally{await probe.close();}
+}
 const visible=(locator)=>locator.filter({visible:true}).first();
 const heading=(page,name)=>page.getByRole('heading',{name,exact:true});
 const edit=(page,title)=>visible(page.getByRole('button',{name:'Редактировать операцию: '+title,exact:true}));
@@ -88,9 +122,7 @@ async function waitServer(){
 }
 async function openUser(user,viewport){
  const page=await browser.newPage({viewport,serviceWorkers:'block',hasTouch:viewport.width<768,...(populated?{timezoneId:'UTC'}:{})});
- // Shift the calendar without freezing Date.now(): timers and animations must advance.
- // This affects disposable browser pages only.
- if(populated)await page.clock.setSystemTime(new Date(date));
+ if(populated)await installCalendar(page);
  // These are disposable emulator users only; report errors, never tokens or request bodies.
  page.on('pageerror',error=>console.error('CRUD page error:',error.message));
  page.on('console',message=>{
@@ -155,6 +187,7 @@ try{
  server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--config','tests/fixtures/viteCrud.config.ts','--outDir','dist-crud-test','--host','127.0.0.1','--port','4174','--strictPort'],{stdio:'inherit'});
  await waitServer();
  browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ if(populated){calendarOffset=Date.parse(date)-Date.now();await verifyCalendarAnimation();}
  const a=await openUser(users[0],{width:390,height:844});
  const b=await openUser(users[1],{width:1440,height:900});
 

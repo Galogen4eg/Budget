@@ -522,3 +522,17 @@ details.terra-settings-group>summary{min-height:44px;}
  .terra-pin-screen button,.terra-pin-dot,.terra-pin-status { transition:none!important; }
  .terra-pin-screen button:active { transform:none!important; }
 }
+
+/* Budget package A: same member filter in both layouts, separate monthly scope.
+   Natural row wrapping keeps the value intact at ordinary phone/card widths. */
+.terra-budget-member-filter [role="group"]{gap:4px;padding-block:4px;}
+.terra-budget-member-filter .terra-budget-member-chip{min-width:44px;}
+.terra-budget-month-scope{overflow-wrap:anywhere;line-height:1.4;}
+.terra-budget-money{overflow-wrap:normal;word-break:normal;max-width:100%;}
+.terra-month-totals>div{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 8px;}
+.terra-month-totals dt{min-width:0;}
+.terra-month-totals dd{min-width:0;max-width:100%;margin-left:auto;overflow-wrap:normal;word-break:normal;}
+.terra-budget-summary-compact .terra-budget-daily-compact{display:flex;flex-wrap:wrap;flex-direction:row;align-items:baseline;}
+.terra-budget-summary-compact .terra-budget-daily-label{flex:1 1 9rem;}
+.terra-budget-summary-compact .terra-budget-daily-value{flex:0 1 auto;margin-left:auto;}
+.terra-budget-summary-compact .terra-budget-daily-available{flex:1 1 100%;}

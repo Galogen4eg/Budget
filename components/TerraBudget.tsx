@@ -15,7 +15,7 @@ import CategoriesModal from './CategoriesModal';
 import DayDetailModal from './DayDetailModal';
 import TerraMobileHeader from './TerraMobileHeader';
 import BudgetHistoryControls from './BudgetHistoryControls';
-import { FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, SURFACE_CARD } from './filterUiTokens';
+import { FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, SURFACE_CARD, PAGE_HEADING, ICON_ACTION, TOOLBAR_ACTION, TOOLBAR_ACTION_IDLE, TOOLBAR_ACTION_PRIMARY } from './filterUiTokens';
 import BudgetPlanningPanel from './BudgetPlanningPanel';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
@@ -472,6 +472,29 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
     </div>
   </section>;
 
+  const selectedMemberName=members.find(member=>member.id===selectedMember)?.name;
+  const monthScopeLabel=selectedMember==='all'
+    ? (personalOnly?'Личные операции':'Все участники')
+    : (selectedMemberName||'Выбранный участник');
+  const renderMemberFilter=()=>(
+    <div className="terra-budget-member-filter min-w-0">
+      <span className="text-xs font-medium text-[var(--terra-muted)]">Операции участника</span>
+      <div role="group" aria-label="Участник бюджета" className={FILTER_RAIL}>
+        <button type="button" onClick={()=>setSelectedMember('all')}
+          aria-pressed={selectedMember === "all"}
+          className={FILTER_CHIP+' terra-budget-member-chip terra-press '+(selectedMember==='all'?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE)}>
+          <Users size={14} aria-hidden="true"/><span>Все</span>
+        </button>
+        {members.map(m=><button key={m.id} type="button" onClick={()=>setSelectedMember(m.id)}
+          aria-pressed={selectedMember === m.id}
+          className={FILTER_CHIP+' terra-budget-member-chip terra-press '+(selectedMember===m.id?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE)}>
+          <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full shrink-0" style={{backgroundColor:m.color}}/>
+          <span className="max-w-[12rem] truncate" title={m.name}>{m.name}</span>
+        </button>)}
+      </div>
+    </div>
+  );
+
   const renderTodayMetrics=(embedded:boolean)=><>{isCurrentMonthView && (
         <div data-testid="budget-today-metrics" className={embedded?'terra-budget-today-compact flex min-w-0 flex-col gap-1 pt-1.5 border-t border-[var(--terra-border)]':SURFACE_CARD+' terra-layout-surface flex min-w-0 flex-col justify-start gap-2'}>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -489,7 +512,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
           <div className="space-y-1.5">
             <div className="flex flex-wrap justify-between items-baseline gap-2">
-              <div className="text-2xl font-semibold font-headline text-[var(--terra-ink)] tabular-nums [overflow-wrap:anywhere]">
+              <div className="text-2xl font-semibold font-headline text-[var(--terra-ink)] tabular-nums terra-budget-money">
                 {settings.privacyMode ? '•••' : `${formatBudgetMoney(todaySpent)} ₽`}
               </div>
               {!settings.privacyMode&&safeDailyLimit>0&&<div className={`text-xs font-bold ${todayReserve >= 0 ? 'text-[var(--terra-primary-text)]' : 'text-[var(--terra-danger-text)]'}`}>
@@ -523,6 +546,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             </span>
           </div>
 
+          <p data-testid="budget-month-scope" className="terra-budget-month-scope text-xs text-[var(--terra-muted)]">{monthScopeLabel}</p>
           <dl className="terra-month-totals divide-y divide-[var(--terra-border)]">
             <div><dt>Доходы</dt><dd className="text-[var(--terra-primary-text)]">{settings.privacyMode ? '•••' : `${formatBudgetMoney(monthIncome)} ₽`}</dd></div>
             <div><dt>Расходы</dt><dd className="text-[var(--terra-ink)]">{settings.privacyMode ? '•••' : `${formatBudgetMoney(monthExpense)} ₽`}</dd></div>
@@ -582,7 +606,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                 onClick={() => setIsMonthPickerOpen(!isMonthPickerOpen)}
                 aria-expanded={isMonthPickerOpen} aria-controls="budget-month-controls"
                 aria-label={`Выбрать месяц: ${mobileMonthName}`}
-                className="min-h-[44px] px-3 py-2 rounded-full bg-[var(--terra-soft)] dark:bg-[var(--terra-soft)] text-xs font-bold text-[var(--terra-ink)] dark:text-white hover:text-primary transition-colors flex items-center gap-1 cursor-pointer active:scale-95 shadow-2xs"
+                className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' terra-press'}
               >
                 <span className="capitalize">{mobileMonthName}</span>
                 <ChevronDown size={14} className="text-[var(--terra-muted)] dark:text-gray-400 shrink-0" />
@@ -592,7 +616,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                 <>
                   
                   <div id="budget-month-controls" className="w-full max-w-sm bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-xl p-2 space-y-1">
-                    <div className="text-xs font-medium text-[var(--terra-muted)] px-2 py-1">Выбор месяца</div>
+                    <span className="sr-only">Выбор месяца</span>
                     <div className="flex items-center justify-between px-2 pb-1 border-b border-[#EAE6DE]/60 dark:border-white/5">
                       <button
                         type="button"
@@ -627,6 +651,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               )}
             </div>
 
+        <div className="terra-layout-inset pt-1">{renderMemberFilter()}</div>
+
         {/* Mobile Page Content */}
         <div data-terra-grid="mobile" className="terra-layout-grid terra-layout-inset w-full pb-4 pt-2 max-w-3xl mx-auto">
           {/* KPI & Family Overview Card */}
@@ -636,7 +662,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               <div className="terra-budget-daily-compact flex flex-col min-w-0 w-full">
                 <span className="text-xs font-semibold text-[var(--terra-muted)] dark:text-gray-400 terra-budget-daily-label">{isCurrentMonthView ? (personalOnly?'Личный ориентир в день':'Семейный ориентир в день') : 'История бюджета'}</span>
                 <div className="terra-budget-daily-value flex flex-wrap items-baseline gap-1.5">
-                  <span data-testid="family-daily-limit-mobile" className="text-xl font-headline font-semibold text-[var(--terra-ink)] dark:text-white tabular-nums [overflow-wrap:anywhere] min-w-0">
+                  <span data-testid="family-daily-limit-mobile" className="text-xl font-headline font-semibold text-[var(--terra-ink)] dark:text-white tabular-nums terra-budget-money min-w-0">
                     {!isCurrentMonthView||!personalOpeningKnown?'—':settings.privacyMode ? '•••' : `${formatBudgetMoney(safeDailyLimit)} ₽`}
                   </span>
                   
@@ -655,43 +681,6 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             {renderTodayMetrics(true)}
             {renderMonthTotals(true)}
 
-            {/* Family Member Filter Chips with safe horizontal scrolling */}
-            <div role="group" aria-label="Участник бюджета" className={FILTER_RAIL}>
-              <button 
-                type="button"
-                onClick={() => setSelectedMember('all')}
-                aria-pressed={selectedMember === "all"}
-                className={`${FILTER_CHIP} cursor-pointer ${
-                  selectedMember === 'all'
-                    ? FILTER_CHIP_ACTIVE
-                    : FILTER_CHIP_IDLE
-                }`}
-              >
-                <Users size={14} className="shrink-0" />
-                <span className="whitespace-nowrap">Все</span>
-              </button>
-              {members.map(m => (
-                <button 
-                  key={m.id}
-                  type="button"
-                  onClick={() => setSelectedMember(m.id)}
-                  aria-pressed={selectedMember === m.id}
-                  className={`${FILTER_CHIP} cursor-pointer ${
-                    selectedMember === m.id
-                      ? FILTER_CHIP_ACTIVE
-                      : 'bg-[var(--terra-soft)] dark:bg-[var(--terra-soft)] text-[var(--terra-muted)] dark:text-gray-300 hover:text-[var(--terra-ink)]'
-                  }`}
-                >
-                  <span 
-                    className="w-4 h-4 rounded-full text-white text-[9px] font-bold flex items-center justify-center shrink-0"
-                    style={{ backgroundColor: m.color }}
-                  >
-                    {m.name.charAt(0).toUpperCase()}
-                  </span>
-                  <span className="max-w-[12rem] truncate" title={m.name}>{m.name}</span>
-                </button>
-              ))}
-            </div>
           </section>
 
           {mobileShortcuts.length>0&&<div role="group" aria-label="Разделы бюджета" className="grid w-full min-w-0 gap-1" style={{gridTemplateColumns:'repeat('+mobileShortcuts.length+', minmax(0, 1fr))'}}>
@@ -984,7 +973,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         {/* 1. TOP HEADER: Title, Month, Family Filters, Actions */}
         <header data-testid="budget-desktop-toolbar" className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-surface-border/70 dark:border-white/10">
         <div className="flex flex-wrap items-center gap-3 md:gap-4 min-w-0 flex-1">
-          <h1 className="text-2xl lg:text-3xl font-headline font-bold text-graphite dark:text-white tracking-tight">
+          <h1 className={PAGE_HEADING}>
             Бюджет
           </h1>
 
@@ -999,7 +988,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               <ChevronLeft size={16} />
             </button>
             <div className="flex items-center text-xs font-bold text-graphite dark:text-white font-headline px-1 select-none">
-              <span>{monthTitle}</span>
+              <span>{mobileMonthName}</span>
             </div>
             <button 
               onClick={handleNextMonth}
@@ -1013,59 +1002,13 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
           {!isCurrentMonthView&&<button type="button" onClick={()=>onMonthChange(new Date())} className={FILTER_CHIP+' '+FILTER_CHIP_IDLE}>Текущий месяц</button>}
 
-          {/* Family Member Filter Pills */}
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="text-xs font-medium text-graphite-muted dark:text-gray-400 hidden sm:inline">
-              Участники:
-            </span>
-            <div role="group" aria-label="Участник бюджета" className={FILTER_RAIL}>
-              <button 
-                onClick={() => setSelectedMember('all')}
-                aria-pressed={selectedMember === "all"}
-                className={`${FILTER_CHIP} cursor-pointer ${
-                  selectedMember === 'all' 
-                    ? FILTER_CHIP_ACTIVE 
-                    : FILTER_CHIP_IDLE
-                }`}
-                type="button"
-              >
-                <Users size={13} />
-                <span>Все</span>
-              </button>
-
-              {members.map(m => {
-                const isSelected = selectedMember === m.id;
-                return (
-                  <button 
-                    key={m.id}
-                    onClick={() => setSelectedMember(m.id)}
-                    aria-pressed={isSelected}
-                    className={`${FILTER_CHIP} cursor-pointer ${
-                      isSelected 
-                        ? FILTER_CHIP_ACTIVE
-                        : FILTER_CHIP_IDLE
-                    }`}
-                    type="button"
-                  >
-                    <span 
-                      className="w-4 h-4 rounded-full text-white text-[10px] font-bold flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: m.color }}
-                    >
-                      {m.name.charAt(0).toUpperCase()}
-                    </span>
-                    <span className="max-w-[12rem] truncate" title={m.name}>{m.name}</span>
-                  </button>
-                );
-              })}
-            </div>
           </div>
-        </div>
 
-        {/* Action Buttons */}
+                {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
           <button 
             onClick={()=>openCategory('all')}
-            className="inline-flex min-h-[44px] items-center gap-1.5 px-3 py-2 text-sm font-semibold text-graphite dark:text-white bg-white dark:bg-[var(--terra-surface)] hover:bg-[#F3EFE7] dark:hover:bg-[var(--terra-soft)] border border-surface-border dark:border-white/10 rounded-xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' terra-press'}
             type="button"
             title="Открыть список всех операций за выбранный месяц"
           >
@@ -1076,7 +1019,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           {onImportClick && (
             <button 
               onClick={onImportClick}
-              className="inline-flex min-h-[44px] items-center gap-1.5 px-3 py-2 text-sm font-semibold text-graphite dark:text-white bg-white dark:bg-[var(--terra-surface)] hover:bg-[#F3EFE7] dark:hover:bg-[var(--terra-soft)] border border-surface-border dark:border-white/10 rounded-xl transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' terra-press'}
               type="button"
             >
               <Upload size={15} className="text-graphite-muted dark:text-gray-400" />
@@ -1087,7 +1030,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           <button 
             onClick={onOpenAddModal}
             aria-label="Добавить операцию" 
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl bg-primary hover:bg-primary-dark text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" 
+            className={ICON_ACTION+' '+TOOLBAR_ACTION_PRIMARY+' min-h-[44px] terra-press'} 
             title="Добавить операцию" 
             type="button"
           >
@@ -1095,6 +1038,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           </button>
         </div>
       </header>
+      {renderMemberFilter()}
 
       {/* 2. TOP KPI CARDS: «Темп расходов и дневной лимит» */}
       <section data-testid="budget-metrics-desktop" className="terra-layout-grid terra-budget-metrics" data-terra-grid="summary" data-current-period={isCurrentMonthView}>
@@ -1113,7 +1057,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
           <div className="py-1">
             <div className="flex flex-wrap items-baseline gap-1.5">
-              <span data-testid="family-daily-limit-desktop" className="text-2xl lg:text-3xl font-semibold font-headline text-[var(--terra-ink)] tracking-tight tabular-nums [overflow-wrap:anywhere] min-w-0">
+              <span data-testid="family-daily-limit-desktop" className="text-2xl lg:text-3xl font-semibold font-headline text-[var(--terra-ink)] tracking-tight tabular-nums terra-budget-money min-w-0">
                 {!isCurrentMonthView||!personalOpeningKnown?'—':settings.privacyMode ? '•••' : `${formatBudgetMoney(safeDailyLimit)} ₽`}
               </span>
               <span className="text-xs font-semibold text-graphite-muted dark:text-gray-400">/ день</span>

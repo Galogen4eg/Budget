@@ -34,3 +34,21 @@ export function planDebtExpenseLink(expenses:readonly MandatoryExpense[],debt:Pi
     return expense.linkedDebtId===debt.id?{...expense,linkedDebtId:null}:expense;
   });
 }
+
+
+/** Keep payment evidence attached to its original obligation. Changing a
+ * financial link is allowed only when it cannot transfer recorded history. */
+export function assertDebtLinkHistorySafe(
+ previous:readonly MandatoryExpense[],next:readonly MandatoryExpense[],
+ history:Record<string,string[]>|undefined,
+ transactions:readonly {linkedExpenseId?:string|null}[]=[]
+):void{
+ const ids=new Set([...previous.map(e=>e.id),...next.map(e=>e.id)]);
+ for(const id of ids){
+   const old=previous.find(e=>e.id===id)?.linkedDebtId||null;
+   const target=next.find(e=>e.id===id)?.linkedDebtId||null;
+   if(old===target)continue;
+   if(Object.values(history??{}).some(entries=>entries.includes(id)))throw new Error('Платёж содержит историю оплаты. Сначала проверьте историю, прежде чем менять связь с долгом.');
+   if(transactions.some(t=>t.linkedExpenseId===id))throw new Error('Платёж связан с операциями. Сначала проверьте связи операций.');
+ }
+}

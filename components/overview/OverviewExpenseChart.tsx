@@ -71,7 +71,7 @@ export function OverviewExpenseChart({
             <YAxis domain={[0, ceiling]} axisLine={false} tickLine={false} width={mobile ? 62 : 80}
               tick={({x,y,payload})=><text x={x} y={y} textAnchor="end" dominantBaseline="central" fontSize={12} fill="var(--terra-muted)" data-terra-money-tick="true">{axisAmount(Number(payload.value))}</text>} />
             {limit > 0 && <ReferenceLine y={limit} stroke="var(--terra-offline-text)" strokeDasharray="4 4" />}
-            <Bar dataKey="amount" name="Расходы" fill="var(--terra-expense-chart)" radius={[3,3,0,0]} activeBar={false} maxBarSize={38} isAnimationActive={false} cursor="pointer" onMouseEnter={(_entry,index)=>setHover({data:points,index})} onClick={selectBar}>
+            <Bar dataKey="amount" name="Расходы" fill="var(--terra-expense-chart)" radius={[3,3,0,0]} activeBar={false} maxBarSize={38} isAnimationActive={false} cursor="pointer" onClick={selectBar} onMouseEnter={(_entry,index)=>setHover({data:points,index})}>
               {points.map((point,index)=><Cell key={point.dateObj.getTime()} stroke={activeIndex===index?'var(--terra-ink)':'none'} strokeWidth={1}/>)}
             </Bar>
           </BarChart>

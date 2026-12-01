@@ -1310,7 +1310,17 @@ await scenario('SVC-debt linked obligation create, edit, unlink and conflict rej
  await btn(panel(b,'overview'),/^Открыть подробности (семейного|личного) резерва$/,false).click();
  const reserve=b.getByRole('dialog',{name:'Структура резерва'});
  const reserveCheck=reserve.getByRole('checkbox',{name:'Выбрать платёж: QA связанный долг',exact:true});
- await reserveCheck.check();
+ const invalidCheck=reserve.getByRole('checkbox',{name:'Выбрать платёж: QA занятый платёж',exact:true});
+ await reserveCheck.check();await invalidCheck.check();
+ const debtBeforeRejectedBulk=(await saved.ref.get()).data(),settingsBeforeRejectedBulk=(await ref.get()).data();
+ phase='reject bulk selection containing a dangling debt link';
+ await btn(reserve,'Отметить выбранные как оплаченные').click();
+ await reserve.getByRole('alert').filter({hasText:'Отметка не изменена'}).waitFor({state:'visible'});
+ assert.deepEqual((await saved.ref.get()).data(),debtBeforeRejectedBulk,'rejected bulk mark changed debt');
+ assert.deepEqual((await ref.get()).data(),settingsBeforeRejectedBulk,'rejected bulk mark changed payment settings');
+ await reserve.screenshot({path:'artifacts/terra-v2-pilot/debt-legacy-overview-conflict.png',animations:'disabled'});
+ await invalidCheck.uncheck();await reserveCheck.check();
+ phase='overview bulk mark with valid reverse-only link selected';
  await btn(reserve,'Отметить выбранные как оплаченные').click();
  await currentDoc(saved.ref,x=>x.exists&&x.data().currentBalance===875&&x.data().manualPaymentAdjustment?.amount===125.5,'overview bulk mark reduces reverse-only debt');
  await currentDoc(ref,x=>Object.values(x.data()?.manualPaidExpenses??{}).some(ids=>Array.isArray(ids)&&ids.includes('qa-link')),'overview paid legacy bill');

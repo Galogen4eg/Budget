@@ -6,7 +6,8 @@ import { mandatoryPaymentStates, sumMoney, formatBudgetMoney } from '../utils/bu
 import { MemberMarker } from '../constants';
 import { toast } from 'sonner';
 import { 
-  findLinkedDebtForExpense, 
+  findLinkedDebtForExpense,
+  planMandatoryDebtChanges,
   isDebtExpense, 
 } from '../utils/debtPaymentSync';
 
@@ -37,7 +38,7 @@ export const MandatoryExpensesList: React.FC<MandatoryExpensesListProps> = ({
 }) => {
   const [filterType, setFilterType] = useState<ExpenseFilterType>('all');
   const [updatingPaidId, setUpdatingPaidId] = useState<string | null>(null);
-  const { updateMandatoryPaymentBundle, debts } = useData();
+  const { updateMandatoryPaymentBundle, debts, financialSettings, transactions:allTransactions } = useData();
 
   const currentMonthKey = `${currentMonth.getFullYear()}-${String(currentMonth.getMonth() + 1).padStart(2, '0')}`;
   const isCurrentMonthNow = useMemo(() => {
@@ -49,24 +50,20 @@ export const MandatoryExpensesList: React.FC<MandatoryExpensesListProps> = ({
   const toggleManualPaid = async (e: React.MouseEvent, expenseId: string) => {
     e.stopPropagation();
     if (updatingPaidId) return;
-    const monthIds = settings.manualPaidExpenses?.[currentMonthKey] || [];
+    const monthIds = financialSettings.manualPaidExpenses?.[currentMonthKey] || [];
     const paid = !monthIds.includes(expenseId);
     const nextMonthIds = paid ? [...monthIds, expenseId] : monthIds.filter(id => id !== expenseId);
     setUpdatingPaidId(expenseId);
-    const bill = expenses.find(item => item.id === expenseId);
-    const linkedDebt = bill ? findLinkedDebtForExpense(bill, debts) : null;
-    const debtChanges = linkedDebt && isCurrentMonthNow
-      ? [{id:linkedDebt.id,changes:{paidThisMonth:paid}}]
-      : [];
     try {
+      const {debtChanges,balanceRestored}=planMandatoryDebtChanges([expenseId],debts,allTransactions,financialSettings,currentMonth,paid);
       await updateMandatoryPaymentBundle({
-        mandatoryExpenses:settings.mandatoryExpenses || [],
+        mandatoryExpenses:financialSettings.mandatoryExpenses || [],
         manualPaidExpenses:{[currentMonthKey]:nextMonthIds}
       },debtChanges);
+      if(balanceRestored===false)toast.info('Отметка снята без изменения остатка. При необходимости уточните остаток в редакторе долга.');
     } catch (error) {
-      toast.error('Не удалось сохранить отметку оплаты. Изменения отменены.');
-    }
-    setUpdatingPaidId(null);
+      toast.error(error instanceof Error?error.message:'Не удалось сохранить отметку оплаты. Изменения отменены.');
+    } finally {setUpdatingPaidId(null);}
   };
 
   // Process and compute stats

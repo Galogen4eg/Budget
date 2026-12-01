@@ -7,7 +7,7 @@ import { db, auth } from '../firebase';
 import { assertAlfaSavedOwner, verifyAlfaSavedRows } from './alfaSavedOwner';
 import { nextShoppingAmount } from './shoppingAmount';
 import { mergeOrRestoreShoppingItems, sameShoppingProduct } from './shoppingManager';
-import { planDebtExpenseLink } from './debtEdit';
+import { planDebtExpenseLink, assertDebtLinkHistorySafe } from './debtEdit';
 import { savingsGoalDetailsPatch } from './savingsGoalDetails';
 import { savingsContributionKopecks, nextSavingsGoalAmount, assertGoalDeletionSafe } from './transactionSavingsConsistency';
 import { isSavingsTransfer as isSavingsTransferForRepair } from './savingsSync';
@@ -202,7 +202,12 @@ export const commitMandatoryPaymentBundle = async (
   await runTransaction(db, async transaction => {
     const debtRefs = debtChanges.map(item => doc(db,'families',familyId,'debts',item.id));
     // Firestore transactions require every read to occur before any write.
+    const config = await transaction.get(configRef);
     const existingDebts = await Promise.all(debtRefs.map(ref => transaction.get(ref)));
+    const storedExpenses=config.data()?.mandatoryExpenses??[];
+    if(!Array.isArray(storedExpenses))throw new Error('Список обязательных платежей повреждён');
+    assertDebtLinkHistorySafe(storedExpenses,changes.mandatoryExpenses,config.data()?.manualPaidExpenses);
+    assertDebtLinkHistorySafe(storedExpenses,changes.mandatoryExpenses,changes.manualPaidExpenses);
     for (let i=0; i<existingDebts.length; i++) {
       if (!existingDebts[i].exists()) throw new Error('Связанный долг удалён. Обновите данные и повторите.');
     }
@@ -237,6 +242,8 @@ export async function commitDebtEdit(familyId:string,uid:string,personalMemberId
     if(stored!==undefined&&!Array.isArray(stored))throw new Error('Список обязательных платежей повреждён');
     const expenses=(stored??[]) as AppSettings['mandatoryExpenses'];
     const updated=planDebtExpenseLink(expenses,debt);
+    const paidField=personalMemberId?'personalManualPaidExpenses':'manualPaidExpenses';
+    assertDebtLinkHistorySafe(expenses,updated,config.data()?.[paidField]);
     if(personalMemberId&&updated.some(e=>e.memberId!==personalMemberId))throw new Error('Обязательный платёж принадлежит другому участнику');
     // Only change the link list; never overwrite concurrently updated payment history.
     if(updated.some((e,i)=>e!==expenses[i]))tx.set(configRef,cleanForFirestore({[field]:updated}),{merge:true});
@@ -1096,6 +1103,8 @@ export async function commitPersonalMandatoryPaymentBundle(
     const debts=await Promise.all(debtRefs.map(ref=>tx.get(ref)));
     if(family.data()?.budgetPolicy!=='personal'||!family.data()?.members?.includes(userId)||profile.data()?.userId!==userId)throw new Error('Личный режим или профиль не подтверждён');
     if(!Array.isArray(config.data()?.personalMandatoryExpenses))throw new Error('Личные платежи ещё не перенесены');
+    assertDebtLinkHistorySafe(config.data()!.personalMandatoryExpenses,changes.mandatoryExpenses,config.data()?.personalManualPaidExpenses);
+    assertDebtLinkHistorySafe(config.data()!.personalMandatoryExpenses,changes.mandatoryExpenses,paid);
     for(const debt of debts){
       if(!debt.exists()||debt.data().memberId!==memberId)throw new Error('Связанный долг недоступен');
     }

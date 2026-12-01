@@ -1,4 +1,4 @@
-name: Browser Lab engine DEV-03
+name: Browser Lab engine DEV-04
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -8,6 +8,7 @@ on:
       - .github/workflows/browser-lab-engine-dev01.yml
 permissions:
   contents: read
+  issues: write
 jobs:
   synthetic-engine:
     if: github.repository == 'Galogen4eg/Budget' && github.head_ref == 'dev/browser-lab-engine-01' && github.event.pull_request.head.repo.full_name == github.repository
@@ -19,7 +20,21 @@ jobs:
           persist-credentials: false
       - run: python -m pip install --disable-pip-version-check playwright==1.65.2
       - name: Syntax check
-        run: python -m py_compile browser-lab/engine.py browser-lab/test_engine.py browser-lab/mailbox.py browser-lab/test_mailbox.py browser-lab/app_engine.py browser-lab/test_app_engine.py
+        run: python -m py_compile browser-lab/engine.py browser-lab/test_engine.py browser-lab/mailbox.py browser-lab/test_mailbox.py browser-lab/app_engine.py browser-lab/test_app_engine.py browser-lab/recovery.py browser-lab/test_recovery.py
       - name: Real Chrome synthetic tests
         working-directory: browser-lab
-        run: python -m unittest -v test_engine test_mailbox test_app_engine
+        run: python -m unittest -v test_engine test_mailbox test_app_engine test_recovery
+      - name: Live synthetic DOM and recovery channel
+        working-directory: browser-lab
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BROWSER_LAB_TEST_LOST_ACK: save-a
+        run: python mailbox.py
+      - name: Preserve synthetic command journal
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: browser-lab-journal
+          path: ${{ runner.temp }}/browser-lab-journal.sqlite
+          retention-days: 7
+          if-no-files-found: warn

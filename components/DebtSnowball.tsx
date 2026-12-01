@@ -288,7 +288,8 @@ const DebtSnowball: React.FC<Props> = ({
       setEditingDebt(null);
     }catch(error){
       const message=error instanceof Error?error.message:'Не удалось сохранить долг.';
-      setDebtError(message);toast.error(message);
+      // Keep errors in the open form; a stale toast can cover the next successful action.
+      setDebtError(message);
     }finally{savingDebt.current=false;setIsSavingDebt(false);}
   };
 

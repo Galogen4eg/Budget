@@ -578,6 +578,30 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  await all.click();
  assert.equal(await dialog.locator('[data-import-row][data-needs-category="false"]').count(),1);
  console.log('PASS ALFA keyboard category disclosures and filtered-row focus restoration');
+
+ phase='create and immediately assign long category in import preview';
+ const longCategory='QA категория '+ 'ОченьДлинноеНазвание'.repeat(5);
+ const beforeCategoryViewport=a.viewportSize();
+ await a.setViewportSize({width:320,height:568});
+ const rowCategory=dialog.locator('[data-import-row]').getByRole('button',{name:'Продукты',exact:true});
+ await rowCategory.click();
+ await categorySearch.fill(longCategory);
+ await dialog.getByTitle('Создать новую категорию',{exact:true}).click();
+ await btn(dialog,'Создать и назначить').click();
+ const newCategoryButton=dialog.locator('[data-import-row]').getByRole('button',{name:longCategory,exact:true});
+ await newCategoryButton.waitFor({state:'visible'});
+ const geometry=await newCategoryButton.evaluate(el=>({width:el.clientWidth,scrollWidth:el.scrollWidth,parentWidth:el.parentElement.clientWidth,rect:el.getBoundingClientRect().width}));
+ assert.ok(geometry.scrollWidth<=geometry.width+2&&geometry.rect<=geometry.parentWidth+2,'Long import category must wrap inside its row '+JSON.stringify(geometry));
+ await dialog.screenshot({path:'artifacts/terra-v2-pilot/budget-import-long-category-320.png',animations:'disabled'});
+ await newCategoryButton.click();
+ await categorySearch.fill('Продукты');
+ await btn(dialog,'Продукты').click();
+ await rowCategory.waitFor({state:'visible'});
+ const createdCategories=await family.collection('categories').where('label','==',longCategory).get();
+ assert.equal(createdCategories.size,1,'category persisted exactly once before assignment');
+ await createdCategories.docs[0].ref.delete();
+ if(beforeCategoryViewport)await a.setViewportSize(beforeCategoryViewport);
+
  assert.equal(await filters.getByRole('button',{name:'Без категории 0',exact:true}).count(),1);
  assert.equal(await btn(dialog,'Импортировать все (1)').isEnabled(),true);
  await btn(dialog,'Импортировать все (1)').evaluate(button=>{button.click();button.click();});

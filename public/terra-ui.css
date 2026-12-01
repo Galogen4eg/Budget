@@ -540,3 +540,15 @@ details.terra-settings-group>summary{min-height:44px;}
  .terra-pin-screen button,.terra-pin-dot,.terra-pin-status { transition:none!important; }
  .terra-pin-screen button:active { transform:none!important; }
 }
+
+/* UI14-D: shared geometry for existing editor surfaces, no changes to dialog ownership. */
+.terra-editor-shell,.terra-confirm-shell{min-width:0;color:var(--terra-ink);}
+.terra-editor-shell .terra-editor-header{flex-shrink:0;min-width:0;}
+.terra-editor-shell :is(button,input,select,textarea,summary):focus-visible,.terra-confirm-shell button:focus-visible{outline:2px solid var(--terra-focus);outline-offset:-2px;box-shadow:none;}
+@media(min-width:640px){.terra-editor-shell,.terra-confirm-shell{border-radius:16px;}}
+@media(max-height:480px){
+ .terra-editor-shell{max-height:100%;}
+ .terra-editor-shell .terra-editor-header{padding-block:4px;}
+ .terra-editor-shell .terra-overview-dialog-footer{padding-block:6px;}
+}
+.terra-overview-month-step .terra-menu button:focus-visible{outline-offset:-2px;}

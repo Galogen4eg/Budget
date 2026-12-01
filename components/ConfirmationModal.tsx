@@ -62,7 +62,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
             animate={{opacity:1,y:0}}
             exit={{opacity:0,y:6}}
             transition={terraTransition(reduced,.18)}
-            className="bg-[var(--terra-surface)] border border-surface-border dark:border-white/10 rounded-2xl shadow-lg max-w-sm w-full max-h-[90dvh] overflow-y-auto relative z-10 flex flex-col p-4 space-y-3"
+            className="terra-confirm-shell bg-[var(--terra-surface)] text-[var(--terra-ink)] border border-[var(--terra-border)] rounded-2xl shadow-lg max-w-sm w-full max-h-[90dvh] overflow-y-auto relative z-10 flex flex-col p-4 space-y-3"
           >
             {/* Header Icon & Title */}
             <div className="flex items-start gap-3.5">
@@ -74,10 +74,10 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
                 <AlertTriangle size={22} />
               </div>
               <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-headline font-bold text-graphite dark:text-white leading-snug">
+                <h3 className="text-base font-headline font-semibold text-[var(--terra-ink)] leading-snug">
                   {title}
                 </h3>
-                <p className="text-xs text-graphite-muted dark:text-gray-400 mt-1 leading-relaxed">
+                <p className="text-sm text-[var(--terra-muted)] mt-1 leading-relaxed">
                   {message}
                 </p>
               </div>

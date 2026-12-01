@@ -55,7 +55,16 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
   await page.reload({waitUntil:'domcontentloaded'});await nav(page).waitFor({state:'visible',timeout:60000});await nav(page).click();
   await overview.getByTestId('overview-chart-mobile').waitFor({state:'visible'});
   assert.ok((await actualOrder()).indexOf('overview-chart-mobile')<(await actualOrder()).indexOf('overview-history-mobile'),'order lost after reload');
-  await open();await setVisible('month_chart',false);await setVisible('category_analysis',false);await close();
+  await open();await setVisible('month_chart',false);await setVisible('category_analysis',false);
+  await section.getByRole('button',{name:'Восстановить порядок',exact:true}).click();
+  await waitSaved(w=>w.every(x=>x.overviewOrder===undefined)&&['month_chart','category_analysis'].every(id=>w.some(x=>x.id===id&&x.isVisible===false)),'reset order retains hidden widgets');
+  await page.waitForFunction(()=>document.querySelector('[data-testid="overview-widget-settings"]')?.getAttribute('aria-busy')==='false');
+  assert.deepEqual(await readOrder(),ids);
+  for(const id of ['recent_transactions','shopping','week_events'])await setVisible(id,false);
+  await close();
+  assert.equal(await overview.locator('[data-terra-grid="workspace"]').count(),0,'all hidden retains desktop workspace');
+  assert.equal(await overview.locator('[data-terra-grid="mobile"]>section[data-testid^="overview-history-"],[data-terra-grid="mobile"]>section[data-testid^="overview-chart-"],[data-terra-grid="mobile"]>section[data-testid^="overview-categories-"],[data-terra-grid="mobile"]>section[data-testid="overview-shopping-card"],[data-terra-grid="mobile"]>section[data-testid^="overview-events-"]').count(),0,'all hidden retains mobile widgets');
+  await open();for(const id of ['recent_transactions','shopping','week_events'])await setVisible(id,true);await close();
   await page.setViewportSize({width:1440,height:900});
   const workspace=overview.locator('[data-terra-grid="workspace"]').filter({visible:true});
   await workspace.waitFor({state:'visible'});

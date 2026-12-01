@@ -38,3 +38,11 @@ test('overview active bar changes only fill and future values are not represente
  const overview=read('components/TerraOverview.tsx');
  for(const field of ['isFuture: d > currentDay','isFuture: !w.isPassedOrToday','isFuture: !isPassedOrCurrent'])assert.ok(overview.includes(field),field);
 });
+
+test('reachable editor surfaces share a scoped geometry and retain existing focus hooks',()=>{
+ for(const name of ['DayDetailModal','ReserveDetailsModal','overview/OverviewCategoriesModal','AddTransactionModal','EventModal','DesktopCategoryPickerModal','MobileCategoryPickerModal','DrillDownModal']){
+  const s=read('components/'+name+'.tsx');assert.match(s,/terra-editor-shell/,name);assert.match(s,/useModalSurface\(/,name);
+ }
+ assert.match(read('components/ConfirmationModal.tsx'),/terra-confirm-shell/);
+ const css=read('public/terra-ui.css');assert.match(css,/\.terra-editor-shell[^\n]*:focus-visible[^\n]*outline-offset:-2px/);assert.match(css,/@media\(max-height:480px\)\{\s*\.terra-editor-shell\{max-height:100%;\}/);
+});

@@ -376,10 +376,10 @@ export const EventModal: React.FC<EventModalProps> = ({
         role="dialog"
         aria-modal="true" aria-label={event?'Редактировать план':'Новый план'}
         onClick={e => e.stopPropagation()}
-        className="w-full max-w-[520px] md:max-w-3xl h-full sm:h-auto max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] rounded-none sm:rounded-2xl pt-[env(safe-area-inset-top,0px)] sm:pt-0 shadow-2xl flex flex-col border-0 md:border border-[#EAE5DB] dark:border-white/10 relative animate-in slide-in-from-bottom-6 duration-200 motion-reduce:animate-none text-[#2C2723] dark:text-gray-100 overflow-hidden"
+        className="terra-editor-shell w-full max-w-[520px] md:max-w-3xl h-full sm:h-auto max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] rounded-none sm:rounded-2xl pt-[env(safe-area-inset-top,0px)] sm:pt-0 shadow-2xl flex flex-col border-0 md:border border-[var(--terra-border)] relative animate-in fade-in duration-200 motion-reduce:animate-none text-[var(--terra-ink)] overflow-hidden"
       >
         {/* Header Section: Compact with Always Visible Templates Button */}
-        <header className="px-3 md:px-4 py-2 border-b border-[var(--terra-border)] bg-[var(--terra-surface)] shrink-0">
+        <header className="terra-editor-header px-3 md:px-4 py-2 border-b border-[var(--terra-border)] bg-[var(--terra-surface)] shrink-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center min-w-0 gap-2">
               <div className="hidden sm:flex w-9 h-9 rounded-xl bg-[var(--terra-primary-soft)] items-center justify-center text-[var(--terra-primary-text)] shrink-0">

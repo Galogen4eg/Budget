@@ -55,6 +55,7 @@ import { planAlfaReview, assertAlfaReviewResult, type AlfaReviewEntry } from './
 import { subscribeAlfaReview, stageAlfaReview, verifyAlfaReview, removeSavedAlfaReview, readAlfaReviewCount } from './utils/alfaReviewStore';
 import { AlfaStatementRowsError, type AlfaParseReport } from './utils/alfaRowValidation';
 import { isCategoryForType } from './utils/categoryCatalog';
+import { planLinkedDebtPaymentChange } from './utils/debtPaymentSync';
 import { auth } from './firebase';
 import { isSavingsTransfer, applySavingsTransferToGoals } from './utils/savingsSync';
 import { assertBulkDeleteSafe, isGoalSavingsTransfer, savingsContributionKopecks, assertGoalDeletionSafe } from './utils/transactionSavingsConsistency';
@@ -122,7 +123,7 @@ export default function App() {
     loyaltyCards,
     setPantry,
     events, setEvents,
-    goals,
+    goals, debts,
     members, setMembers,
     categories, setCategories,
     importSourcesReady, settingsReady, financialDataStatus,retryFinancialData,workspaceStatuses,retryWorkspace,
@@ -483,26 +484,34 @@ export default function App() {
 
   const handleEditTransaction = (tx: Transaction) => { setNewTransactionDate(null);setSelectedTx(tx); setIsAddModalOpen(true); };
 
+  const pendingMandatoryPaid=useRef(new Set<string>());
   const handleToggleMandatoryPaid = async (expenseId: string) => {
+    if(pendingMandatoryPaid.current.has(expenseId))return;
     const monthKey = `${currentMonth.getFullYear()}-${String(currentMonth.getMonth() + 1).padStart(2, '0')}`;
     const monthIds = financialSettings.manualPaidExpenses?.[monthKey] || [];
     const paid = !monthIds.includes(expenseId);
     const nextMonthIds = paid ? [...monthIds, expenseId] : monthIds.filter(id => id !== expenseId);
     const bill = (financialSettings.mandatoryExpenses || []).find(item => item.id === expenseId);
     if(!bill){toast.error('Платёж недоступен');return;}
-    const isThisMonth = currentMonth.getMonth() === new Date().getMonth() &&
-      currentMonth.getFullYear() === new Date().getFullYear();
-    const debtChanges = bill?.linkedDebtId && isThisMonth
-      ? [{id: bill.linkedDebtId, changes: {paidThisMonth: paid}}]
-      : [];
+    pendingMandatoryPaid.current.add(expenseId);
     try {
+      const debtChanges: Array<{id:string;changes:Partial<Debt>}> = [];
+      let balanceRestored:boolean|null=null;
+      if(bill.linkedDebtId){
+        const debt=debts.find(item=>item.id===bill.linkedDebtId);
+        if(!debt)throw new Error('Связанный долг недоступен.');
+        const result=planLinkedDebtPaymentChange(debt,bill,transactions,financialSettings,currentMonth,paid);
+        if(Object.keys(result.changes).length)debtChanges.push({id:debt.id,changes:result.changes});
+        balanceRestored=result.balanceRestored;
+      }
       await updateMandatoryPaymentBundle({
         mandatoryExpenses: financialSettings.mandatoryExpenses || [],
         manualPaidExpenses: {[monthKey]: nextMonthIds}
       },debtChanges);
+      if(balanceRestored===false)toast.info('Отметка снята без изменения остатка. При необходимости уточните остаток в редакторе долга.');
     } catch (error) {
-      toast.error('Не удалось изменить отметку оплаты. Данные не сохранены.');
-    }
+      toast.error(error instanceof Error?error.message:'Не удалось изменить отметку оплаты. Данные не сохранены.');
+    } finally {pendingMandatoryPaid.current.delete(expenseId);}
   };
 
   const handleResetSettings = async () => {
@@ -1418,18 +1427,25 @@ export default function App() {
                   if (oldDebtId && oldDebtId !== e.linkedDebtId) {
                     debtChanges.push({id:oldDebtId,changes:{linkedExpenseId:null,paidThisMonth:false}});
                   }
+                  let balanceRestored:boolean|null=null;
                   if (e.linkedDebtId) {
-                    const isThisMonth = currentMonth.getMonth() === new Date().getMonth() &&
-                      currentMonth.getFullYear() === new Date().getFullYear();
-                    debtChanges.push({id:e.linkedDebtId,changes:{
-                      linkedExpenseId:e.id,
-                      ...(isThisMonth ? {paidThisMonth:manuallyPaid} : {})
-                    }});
+                    if(oldDebtId===e.linkedDebtId){
+                      const debt=debts.find(item=>item.id===e.linkedDebtId);
+                      if(!debt)throw new Error('Связанный долг недоступен.');
+                      const result=planLinkedDebtPaymentChange(debt,e,transactions,financialSettings,currentMonth,manuallyPaid);
+                      debtChanges.push({id:e.linkedDebtId,changes:{linkedExpenseId:e.id,...result.changes}});
+                      balanceRestored=result.balanceRestored;
+                    }else{
+                      const isThisMonth = currentMonth.getMonth() === new Date().getMonth() &&
+                        currentMonth.getFullYear() === new Date().getFullYear();
+                      debtChanges.push({id:e.linkedDebtId,changes:{linkedExpenseId:e.id,...(isThisMonth ? {paidThisMonth:manuallyPaid} : {})}});
+                    }
                   }
                   await updateMandatoryPaymentBundle({
                     mandatoryExpenses:updated,
                     manualPaidExpenses:{[monthKey]:nextMonthIds}
                   },debtChanges);
+                  if(balanceRestored===false)toast.info('Отметка снята без изменения остатка. При необходимости уточните остаток в редакторе долга.');
                   setIsMandatoryModalOpen(false);
                   setSelectedMandatoryExpense(null);
                 }}

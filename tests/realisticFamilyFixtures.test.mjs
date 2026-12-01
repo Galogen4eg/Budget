@@ -91,3 +91,17 @@ test('dense current-month profile has exactly 500 synthetic operations, varied c
  }
  assert.throws(()=>makeFamilyFixtures({now,members,currentMonthTarget:501}));
 });
+
+for(const instant of ['2026-12-01T07:00:00Z','2027-01-01T00:05:00Z','2027-01-05T12:00:00Z','2027-02-20T12:00:00Z','2027-02-28T22:30:00Z']){
+ test('populated current month includes both operation types for every member: '+instant,()=>{
+  const now=new Date(instant),month=instant.slice(0,7);
+  for(const scope of [members,members.slice(0,1)]){
+   const f=makeFamilyFixtures({now,members:scope,currentMonthTarget:500});
+   const rows=f.transactions.filter(r=>r.date.startsWith(month));
+   assert.equal(rows.length,500);
+   assert.ok(f.transactions.every(r=>r.date<=now.toISOString()));
+   assert.equal(new Set(f.transactions.map(r=>r.id)).size,f.transactions.length);
+   for(const m of scope)for(const type of ['income','expense'])assert.ok(rows.some(r=>r.memberId===m.id&&r.type===type),m.id+' missing '+type);
+  }
+ });
+}

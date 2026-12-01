@@ -459,7 +459,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await eventPeriod.waitFor({state:'visible'});
     const expectedWeek='Текущий период: 26–29 ноября 2026';
     assert.equal(await eventPeriod.innerText(),expectedWeek,label+' current week scope');
-    const history=overview.getByTestId(mobile?'overview-history-mobile':'overview-history-desktop');
+    const emptyMonthHistory=overview.getByTestId(mobile?'overview-history-mobile':'overview-history-desktop');
     const monthPicker=button(overview,/^Выбрать месяц/,false);
     const moveMonth=async(step,count)=>{
      if(mobile&&await monthPicker.getAttribute('aria-expanded')!=='true')await monthPicker.click();
@@ -474,9 +474,9 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     for(const [offset,expectedDate] of [[1,'2026-12-01'],[-7,'2026-04-01']]){
      const step=Math.sign(offset);
      await moveMonth(step,Math.abs(offset));
-     await history.getByText('Операций за выбранный период нет.',{exact:true}).waitFor({state:'visible'});
+     await emptyMonthHistory.getByText('Операций за выбранный период нет.',{exact:true}).waitFor({state:'visible'});
      assert.equal(await eventPeriod.innerText(),expectedWeek,label+' historical/future month changed the calendar widget');
-     await button(history,'Добавить первую операцию').click();
+     await button(emptyMonthHistory,'Добавить первую операцию').click();
      const emptyEditor=page.getByRole('dialog',{name:'Новая операция',exact:true});
      await emptyEditor.waitFor({state:'visible'});
      assert.equal(await emptyEditor.locator('[aria-label="Дата операции"]').inputValue(),expectedDate,label+' wrong empty-month editor date');

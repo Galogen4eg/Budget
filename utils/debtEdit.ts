@@ -1,4 +1,4 @@
-import type { Debt, MandatoryExpense } from '../types';
+import type { AppSettings, Debt, MandatoryExpense } from '../types';
 
 /** Parse the whole value, never accept a valid numeric prefix or silently round fractions. */
 export function parseDebtAmount(raw: string): number {
@@ -58,7 +58,7 @@ export function assertDebtLinkHistorySafe(
 
 /** Compare the saved state captured when the editor opened, not derived form fields.
  * A Firestore retry must not turn a stale form into an overwrite of newer data. */
-export function assertDebtEditUnchanged(expected:Debt|null,actual:Debt):void{
+export function assertDebtEditUnchanged(expected:Debt|null,actual:Debt,message='Долг изменился после открытия редактора. Закройте форму и откройте её заново.'):void{
  const snapshot=(debt:Debt)=>JSON.stringify([
   debt.id,debt.memberId,debt.name,debt.totalAmount,debt.currentBalance,
   debt.interestRate,debt.minPayment,debt.color,debt.strategy,debt.paymentDay,
@@ -67,5 +67,27 @@ export function assertDebtEditUnchanged(expected:Debt|null,actual:Debt):void{
   debt.manualPaymentAdjustment?.month,debt.manualPaymentAdjustment?.amount,
   debt.manualPaymentAdjustment?.balanceAfter
  ]);
- if(!expected||snapshot(expected)!==snapshot(actual))throw new Error('Долг изменился после открытия редактора. Закройте форму и откройте её заново.');
+ if(!expected||snapshot(expected)!==snapshot(actual))throw new Error(message);
+}
+
+export type MandatoryPaymentSnapshot=Pick<AppSettings,'mandatoryExpenses'|'manualPaidExpenses'>;
+export type DebtPaymentWrite={id:string;changes:Partial<Debt>;expected:Debt};
+
+/** Ignore object key order and omitted undefined fields, but never changes to amounts,
+ * obligation membership or recorded marks. Empty month entries mean no marks. */
+export function assertMandatoryPaymentUnchanged(expected:MandatoryPaymentSnapshot,expenses:readonly MandatoryExpense[],history:Record<string,string[]>|undefined):void{
+ const canonical=(value:unknown):unknown=>{
+  if(Array.isArray(value))return value.map(canonical);
+  if(value!==null&&typeof value==='object'){
+   const fields=value as Record<string,unknown>;
+   return Object.fromEntries(Object.keys(fields).sort().filter(k=>fields[k]!==undefined).map(k=>[k,canonical(fields[k])]));
+  }
+  return value;
+ };
+ const marks=(value:Record<string,string[]>|undefined)=>Object.fromEntries(Object.entries(value??{}).filter(([,ids])=>ids.length>0).map(([month,ids])=>[month,[...ids].sort()]));
+ const same=(a:unknown,b:unknown)=>JSON.stringify(canonical(a))===JSON.stringify(canonical(b));
+ if(!same(expected.mandatoryExpenses??[],expenses)||!same(marks(expected.manualPaidExpenses),marks(history)))throw new Error('Обязательные платежи изменились. Обновите данные и повторите действие.');
+}
+export function projectDebtHistoryLinks(expenses:readonly MandatoryExpense[],debt:Pick<Debt,'id'|'linkedExpenseId'>|null|undefined):MandatoryExpense[]{
+ return expenses.map(e=>debt?.linkedExpenseId===e.id&&!e.linkedDebtId?{...e,linkedDebtId:debt.id}:e);
 }

@@ -55,8 +55,8 @@ import { planAlfaReview, assertAlfaReviewResult, type AlfaReviewEntry } from './
 import { subscribeAlfaReview, stageAlfaReview, verifyAlfaReview, removeSavedAlfaReview, readAlfaReviewCount } from './utils/alfaReviewStore';
 import { AlfaStatementRowsError, type AlfaParseReport } from './utils/alfaRowValidation';
 import { isCategoryForType } from './utils/categoryCatalog';
-import { planLinkedDebtPaymentChange } from './utils/debtPaymentSync';
-import { assertDebtLinkHistorySafe } from './utils/debtEdit';
+import { planLinkedDebtPaymentChange, planMandatoryDebtChanges, resolveExpenseDebtLink, resolveDebtExpenseLink, projectResolvedDebtLinks } from './utils/debtPaymentSync';
+import { assertDebtLinkHistorySafe, assertMandatoryPaymentUnchanged, type MandatoryPaymentSnapshot, type DebtPaymentWrite } from './utils/debtEdit';
 import { auth } from './firebase';
 import { isSavingsTransfer, applySavingsTransferToGoals } from './utils/savingsSync';
 import { assertBulkDeleteSafe, isGoalSavingsTransfer, savingsContributionKopecks, assertGoalDeletionSafe } from './utils/transactionSavingsConsistency';
@@ -246,6 +246,11 @@ export default function App() {
   const [isAIChatOpen, setIsAIChatOpen] = useState(false);
   const [isMandatoryModalOpen, setIsMandatoryModalOpen] = useState(false);
   const [selectedMandatoryExpense, setSelectedMandatoryExpense] = useState<MandatoryExpense | null>(null);
+  const mandatoryEditSnapshot=useRef<{settings:MandatoryPaymentSnapshot;debts:Debt[]}|null>(null);
+  const mandatoryEditorExpense=useMemo(()=>{
+    const snapshot=mandatoryEditSnapshot.current;
+    return selectedMandatoryExpense&&snapshot?projectResolvedDebtLinks([selectedMandatoryExpense],snapshot.debts,snapshot.settings.mandatoryExpenses)[0]:selectedMandatoryExpense;
+  },[selectedMandatoryExpense]);
   const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState<SavingsGoal|null>(null);
   const [isDuplicatesOpen, setIsDuplicatesOpen] = useState(false);
@@ -496,15 +501,7 @@ export default function App() {
     if(!bill){toast.error('Платёж недоступен');return;}
     pendingMandatoryPaid.current.add(expenseId);
     try {
-      const debtChanges: Array<{id:string;changes:Partial<Debt>}> = [];
-      let balanceRestored:boolean|null=null;
-      if(bill.linkedDebtId){
-        const debt=debts.find(item=>item.id===bill.linkedDebtId);
-        if(!debt)throw new Error('Связанный долг недоступен.');
-        const result=planLinkedDebtPaymentChange(debt,bill,transactions,financialSettings,currentMonth,paid);
-        if(Object.keys(result.changes).length)debtChanges.push({id:debt.id,changes:result.changes});
-        balanceRestored=result.balanceRestored;
-      }
+      const {debtChanges,balanceRestored}=planMandatoryDebtChanges([expenseId],debts,transactions,financialSettings,currentMonth,paid);
       await updateMandatoryPaymentBundle({
         mandatoryExpenses: financialSettings.mandatoryExpenses || [],
         manualPaidExpenses: {[monthKey]: nextMonthIds}
@@ -1009,7 +1006,8 @@ export default function App() {
                     onNavigateTab={(tabId) => setActiveTab(tabId)}
                     onDrillDown={(catId) => setDrillDownState({ categoryId: catId })}
                     onEditMandatoryExpense={(expense) => {
-                        setSelectedMandatoryExpense(expense);
+                        mandatoryEditSnapshot.current={settings:financialSettings,debts};
+                        setSelectedMandatoryExpense(financialSettings.mandatoryExpenses.find(item=>item.id===expense.id)??expense);
                         setIsMandatoryModalOpen(true);
                     }}
                     currentMonth={currentMonth}
@@ -1047,11 +1045,13 @@ export default function App() {
                     onToggleMandatoryPaid={handleToggleMandatoryPaid}
                     onSelectCategory={(catId,memberId) => setDrillDownState({ categoryId: catId, budgetMemberId:memberId,budgetMonthScope:true })}
                     onAddMandatoryExpense={() => {
+                        mandatoryEditSnapshot.current={settings:financialSettings,debts};
                         setSelectedMandatoryExpense(null);
                         setIsMandatoryModalOpen(true);
                     }}
                     onEditMandatoryExpense={(expense) => {
-                        setSelectedMandatoryExpense(expense);
+                        mandatoryEditSnapshot.current={settings:financialSettings,debts};
+                        setSelectedMandatoryExpense(financialSettings.mandatoryExpenses.find(item=>item.id===expense.id)??expense);
                         setIsMandatoryModalOpen(true);
                     }}
                     onQuickAddTransaction={async (title, amount, date, memberId, categoryId) => {
@@ -1407,69 +1407,62 @@ export default function App() {
             
             {isMandatoryModalOpen && <MandatoryExpenseModal
                 key={selectedMandatoryExpense ? `edit-exp-${selectedMandatoryExpense.id}` : 'mandatory-exp-modal'}
-                expense={selectedMandatoryExpense}
+                expense={mandatoryEditorExpense}
                 onClose={() => { setIsMandatoryModalOpen(false); setSelectedMandatoryExpense(null); }}
                 settings={financialSettings}
                 selectedMonth={currentMonth}
                 members={householdPersonal?members.filter(m=>m.userId===user?.uid):members}
                 onSave={async (e, manuallyPaid) => {
-                  const existingId = selectedMandatoryExpense?.id;
-                  if(existingId&&!financialSettings.mandatoryExpenses.some(item=>item.id===existingId))throw new Error('Платёж недоступен');
-                  const updated = existingId
-                    ? (financialSettings.mandatoryExpenses || []).map(item => item.id === existingId ? {...e,id:existingId} : item)
-                    : [...(financialSettings.mandatoryExpenses || []), e];
-                  const monthKey = `${currentMonth.getFullYear()}-${String(currentMonth.getMonth() + 1).padStart(2, '0')}`;
-                  const monthIds = financialSettings.manualPaidExpenses?.[monthKey] || [];
-                  const nextMonthIds = manuallyPaid
-                    ? Array.from(new Set([...monthIds,e.id]))
-                    : monthIds.filter(id => id !== e.id);
-                  const debtChanges: Array<{id:string;changes:Partial<Debt>}> = [];
-                  const oldDebtId = selectedMandatoryExpense?.linkedDebtId;
-                  assertDebtLinkHistorySafe(financialSettings.mandatoryExpenses||[],updated,financialSettings.manualPaidExpenses,transactions,{[monthKey]:nextMonthIds});
-                  if (oldDebtId && oldDebtId !== e.linkedDebtId) {
-                    debtChanges.push({id:oldDebtId,changes:{linkedExpenseId:null}});
-                  }
+                  const snapshot=mandatoryEditSnapshot.current;
+                  if(!snapshot)throw new Error('Откройте редактор заново.');
+                  const bills=financialSettings.mandatoryExpenses??[];
+                  assertMandatoryPaymentUnchanged(snapshot.settings,bills,financialSettings.manualPaidExpenses);
+                  const existingId=selectedMandatoryExpense?.id;
+                  const previous=existingId?bills.find(item=>item.id===existingId):undefined;
+                  if(existingId&&!previous)throw new Error('Платёж недоступен');
+                  const oldLink=previous?resolveExpenseDebtLink(previous,snapshot.debts,bills):{debt:undefined,conflict:false};
+                  if(oldLink.conflict)throw new Error('Связь платежа с долгом неоднозначна. Проверьте связи.');
+                  const oldDebtId=oldLink.debt?.id;
+                  const savedExpense=previous&&oldDebtId&&oldDebtId===e.linkedDebtId&&!previous.linkedDebtId?{...e,linkedDebtId:previous.linkedDebtId??null}:e;
+                  const updated=existingId?bills.map(item=>item.id===existingId?{...savedExpense,id:existingId}:item):[...bills,savedExpense];
+                  const monthKey=`${currentMonth.getFullYear()}-${String(currentMonth.getMonth()+1).padStart(2,'0')}`;
+                  const monthIds=financialSettings.manualPaidExpenses?.[monthKey]||[];
+                  const nextMonthIds=manuallyPaid?Array.from(new Set([...monthIds,e.id])):monthIds.filter(id=>id!==e.id);
+                  const debtChanges:DebtPaymentWrite[]=[];
+                  const historyBefore=projectResolvedDebtLinks(bills,snapshot.debts);
+                  const historyAfter=updated.map(item=>item.id===e.id?{...item,linkedDebtId:e.linkedDebtId??null}:historyBefore.find(old=>old.id===item.id)??item);
+                  assertDebtLinkHistorySafe(historyBefore,historyAfter,financialSettings.manualPaidExpenses,transactions,{[monthKey]:nextMonthIds});
+                  if(oldLink.debt&&oldDebtId!==e.linkedDebtId)debtChanges.push({id:oldLink.debt.id,changes:{linkedExpenseId:null},expected:oldLink.debt});
                   let balanceRestored:boolean|null=null;
-                  if (e.linkedDebtId) {
-                    if(oldDebtId===e.linkedDebtId){
-                      const debt=debts.find(item=>item.id===e.linkedDebtId);
-                      if(!debt)throw new Error('Связанный долг недоступен.');
-                      const result=planLinkedDebtPaymentChange(debt,e,transactions,financialSettings,currentMonth,manuallyPaid);
-                      debtChanges.push({id:e.linkedDebtId,changes:{linkedExpenseId:e.id,...result.changes}});
-                      balanceRestored=result.balanceRestored;
-                    }else{
-                      const target=debts.find(item=>item.id===e.linkedDebtId);
-                      if(!target||target.linkedExpenseId&&target.linkedExpenseId!==e.id||updated.some(item=>item.id!==e.id&&item.linkedDebtId===target.id))throw new Error('Долг недоступен или уже связан с другим платежом.');
-                      const linkedTarget={...target,linkedExpenseId:e.id};
-                      const result=planLinkedDebtPaymentChange(linkedTarget,e,transactions,financialSettings,currentMonth,manuallyPaid);
-                      debtChanges.push({id:e.linkedDebtId,changes:{linkedExpenseId:e.id,...result.changes}});
-                      balanceRestored=result.balanceRestored;
-                    }
+                  if(e.linkedDebtId){
+                    const target=snapshot.debts.find(item=>item.id===e.linkedDebtId);
+                    if(!target)throw new Error('Связанный долг недоступен. Откройте редактор заново.');
+                    const link=resolveDebtExpenseLink(target,bills,snapshot.debts);
+                    if(link.conflict||(link.expense&&link.expense.id!==e.id))throw new Error('Долг уже связан с другим платежом.');
+                    const result=planLinkedDebtPaymentChange({...target,linkedExpenseId:e.id},e,transactions,financialSettings,currentMonth,manuallyPaid);
+                    debtChanges.push({id:target.id,changes:{linkedExpenseId:e.id,...result.changes},expected:target});
+                    balanceRestored=result.balanceRestored;
                   }
-                  await updateMandatoryPaymentBundle({
-                    mandatoryExpenses:updated,
-                    manualPaidExpenses:{[monthKey]:nextMonthIds}
-                  },debtChanges);
+                  await updateMandatoryPaymentBundle({mandatoryExpenses:updated,manualPaidExpenses:{[monthKey]:nextMonthIds}},debtChanges,snapshot.settings);
                   if(balanceRestored===false)toast.info('Отметка снята без изменения остатка. При необходимости уточните остаток в редакторе долга.');
                   setIsMandatoryModalOpen(false);
                   setSelectedMandatoryExpense(null);
                 }}
                 onDelete={async (id) => {
-                  if(!financialSettings.mandatoryExpenses.some(item=>item.id===id))throw new Error('Платёж недоступен');
-                  const updated = (financialSettings.mandatoryExpenses || []).filter(item => item.id !== id);
-                  assertDebtLinkHistorySafe(financialSettings.mandatoryExpenses||[],updated,financialSettings.manualPaidExpenses,transactions);
-                  const manualPaid = Object.fromEntries(
-                    Object.entries(financialSettings.manualPaidExpenses || {}).map(([month,ids])=>
-                      [month,ids.filter(paidId => paidId !== id)]
-                    )
-                  );
-                  const oldDebtId = selectedMandatoryExpense?.linkedDebtId;
-                  const debtChanges = oldDebtId
-                    ? [{id:oldDebtId,changes:{linkedExpenseId:null}}]
-                    : [];
-                  await updateMandatoryPaymentBundle({
-                    mandatoryExpenses:updated,manualPaidExpenses:manualPaid
-                  },debtChanges);
+                  const snapshot=mandatoryEditSnapshot.current;
+                  if(!snapshot)throw new Error('Откройте редактор заново.');
+                  const bills=financialSettings.mandatoryExpenses??[];
+                  assertMandatoryPaymentUnchanged(snapshot.settings,bills,financialSettings.manualPaidExpenses);
+                  const bill=bills.find(item=>item.id===id);
+                  if(!bill)throw new Error('Платёж недоступен');
+                  const link=resolveExpenseDebtLink(bill,snapshot.debts,bills);
+                  if(link.conflict)throw new Error('Связь платежа с долгом неоднозначна. Проверьте связи.');
+                  const updated=bills.filter(item=>item.id!==id);
+                  const historyBefore=projectResolvedDebtLinks(bills,snapshot.debts);
+                  assertDebtLinkHistorySafe(historyBefore,historyBefore.filter(item=>item.id!==id),financialSettings.manualPaidExpenses,transactions);
+                  const manualPaid=Object.fromEntries(Object.entries(financialSettings.manualPaidExpenses||{}).map(([month,ids])=>[month,ids.filter(paidId=>paidId!==id)]));
+                  const debtChanges:DebtPaymentWrite[]=link.debt?[{id:link.debt.id,changes:{linkedExpenseId:null},expected:link.debt}]:[];
+                  await updateMandatoryPaymentBundle({mandatoryExpenses:updated,manualPaidExpenses:manualPaid},debtChanges,snapshot.settings);
                   setIsMandatoryModalOpen(false);
                   setSelectedMandatoryExpense(null);
                 }}

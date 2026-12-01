@@ -1,5 +1,5 @@
 import type { Debt, MandatoryExpense, Transaction, AppSettings } from '../types';
-import { cents, money, formatBudgetMoney } from './budgetFinancialMath.ts';
+import { cents, money, formatBudgetMoney, parseBudgetTransactionDate } from './budgetFinancialMath.ts';
 import { planDebtPaymentToggle } from './debtPaymentToggle.ts';
 
 /** Обязательство считается закрытым только при 100% суммы. */
@@ -78,6 +78,30 @@ export function findLinkedDebtForExpense(
   return debts.find(d => d.linkedExpenseId === expense.id);
 }
 
+
+/** Accept a unique forward or reverse link; contradictory or dangling links
+ * cannot be used to change a principal balance. No persisted links are inferred. */
+export function resolveDebtExpenseLink(debt:Pick<Debt,'id'|'linkedExpenseId'>,expenses:readonly MandatoryExpense[],debts:readonly Debt[]=[]):{expense?:MandatoryExpense;conflict:boolean}{
+ const candidates=expenses.filter(e=>e.linkedDebtId===debt.id||Boolean(debt.linkedExpenseId&&e.id===debt.linkedExpenseId));
+ if(candidates.length>1||(debt.linkedExpenseId&&candidates[0]?.id!==debt.linkedExpenseId))return {conflict:true};
+ const expense=candidates[0];
+ if(!expense)return {conflict:false};
+ if((expense.linkedDebtId&&expense.linkedDebtId!==debt.id)||debts.some(d=>d.id!==debt.id&&d.linkedExpenseId===expense.id))return {conflict:true};
+ return {expense,conflict:false};
+}
+export function resolveExpenseDebtLink(bill:MandatoryExpense,debts:readonly Debt[],expenses:readonly MandatoryExpense[]):{debt?:Debt;conflict:boolean}{
+ const candidates=debts.filter(d=>d.id===bill.linkedDebtId||d.linkedExpenseId===bill.id);
+ if(candidates.length!==1)return {conflict:Boolean(bill.linkedDebtId)||candidates.length>1};
+ const debt=candidates[0],link=resolveDebtExpenseLink(debt,expenses,debts);
+ return !link.conflict&&link.expense?.id===bill.id?{debt,conflict:false}:{conflict:true};
+}
+export function projectResolvedDebtLinks(bills:readonly MandatoryExpense[],debts:readonly Debt[],allBills:readonly MandatoryExpense[]=bills):MandatoryExpense[]{
+ return bills.map(bill=>{
+  const link=resolveExpenseDebtLink(bill,debts,allBills);
+  return link.debt&&!bill.linkedDebtId?{...bill,linkedDebtId:link.debt.id,expenseType:'debt'}:bill;
+ });
+}
+
 /**
  * Находит все транзакции расходов за указанный месяц, относящиеся к долгу или связанному платежу
  */
@@ -95,7 +119,7 @@ export function getDebtMatchingTransactions(
   return transactions.filter(tx => {
     if (tx.type !== 'expense') return false;
 
-    const txDate = new Date(tx.date);
+    const txDate = parseBudgetTransactionDate(tx.date);
     if (txDate.getFullYear() !== targetYear || txDate.getMonth() !== targetMonth) {
       return false;
     }
@@ -246,7 +270,7 @@ export function planLinkedDebtPaymentChange(
   debt: Debt, bill: MandatoryExpense, transactions: Transaction[],
   settings: AppSettings, month: Date, paid: boolean
 ): {changes: Partial<Debt>; balanceRestored: boolean | null} {
-  if(bill.linkedDebtId!==debt.id || (debt.linkedExpenseId && debt.linkedExpenseId!==bill.id))throw new Error('Связь платежа с долгом изменилась.');
+  if((bill.linkedDebtId&&bill.linkedDebtId!==debt.id)||(debt.linkedExpenseId&&debt.linkedExpenseId!==bill.id)||(!bill.linkedDebtId&&debt.linkedExpenseId!==bill.id))throw new Error('Связь платежа с долгом изменилась.');
   const key=getMonthKey(month);
   const unchanged={changes:{},balanceRestored:null};
   if(key!==getMonthKey(new Date()))return unchanged;
@@ -257,4 +281,23 @@ export function planLinkedDebtPaymentChange(
   if(status.isPaid===paid)return unchanged;
   const result=planDebtPaymentToggle(debt,status.isPaid,status.expectedAmount,key);
   return {...result,balanceRestored:paid?null:result.balanceRestored};
+}
+
+/** A single plan for both overview and budget marks, including bulk selections.
+ * Capture the source debt even when only the mark (not the principal) changes. */
+export function planMandatoryDebtChanges(billIds:readonly string[],debts:readonly Debt[],transactions:Transaction[],settings:AppSettings,month:Date,paid:boolean){
+ const changes:Array<{id:string;changes:Partial<Debt>;expected:Debt}>=[];
+ let balanceRestored:boolean|null=null;
+ const bills=settings.mandatoryExpenses??[];
+ for(const id of new Set(billIds)){
+  const bill=bills.find(e=>e.id===id);
+  if(!bill)throw new Error('Платёж недоступен.');
+  const link=resolveExpenseDebtLink(bill,debts,bills);
+  if(link.conflict)throw new Error('Связь платежа с долгом неоднозначна. Проверьте связи.');
+  if(!link.debt)continue;
+  const result=planLinkedDebtPaymentChange(link.debt,bill,transactions,settings,month,paid);
+  changes.push({id:link.debt.id,changes:result.changes,expected:link.debt});
+  if(result.balanceRestored===false)balanceRestored=false;
+ }
+ return {debtChanges:changes,balanceRestored};
 }

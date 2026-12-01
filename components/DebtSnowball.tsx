@@ -14,14 +14,14 @@ import { toast } from 'sonner';
 import { assertDebtDeletionSafe } from '../utils/familyWorkspace';
 import { resolveDebtOwnerForSave } from '../utils/debtOwner';
 import { generateUniqueId, updateItem, deleteItem } from '../utils/db';
-import { parseDebtAmount, parseDebtAmounts, planDebtExpenseLink, assertDebtLinkHistorySafe } from '../utils/debtEdit';
+import { parseDebtAmount, parseDebtAmounts, planDebtExpenseLink, assertDebtLinkHistorySafe, projectDebtHistoryLinks } from '../utils/debtEdit';
 import { planDebtPaymentToggle } from '../utils/debtPaymentToggle';
 import { estimateDebtPayoff } from '../utils/debtPayoffEstimate';
 import { forecastDebtDates } from '../utils/debtForecastDates';
 import {privateAmount,privatePercentage} from '../utils/financialPrivacy';
 import { SURFACE_CARD, PAGE_HEADING, TOOLBAR_ACTION, TOOLBAR_ACTION_PRIMARY, TOOLBAR_ACTION_IDLE, ICON_ACTION } from './filterUiTokens';
 import { 
-  findLinkedExpenseForDebt, 
+  resolveDebtExpenseLink, 
   computeDebtMonthPaymentStatus, 
   getMonthKey 
 } from '../utils/debtPaymentSync';
@@ -81,7 +81,7 @@ const DebtSnowball: React.FC<Props> = ({
     debtAtEditorOpen.current=debts.find(item=>item.id===debt.id)??null;
     setDebtError('');setTotalDraft(null);setMonthlyDraft(null);newDebtId.current=null;
     setPaidDraft(String(Math.max(0,Math.round((debt.totalAmount??0)*100)-Math.round((debt.currentBalance??debt.totalAmount??0)*100))/100));
-    setEditingDebt({...debt,linkedExpenseId:debt.linkedExpenseId??findLinkedExpenseForDebt(debt.id??'',settings.mandatoryExpenses)?.id??null});
+    setEditingDebt({...debt,linkedExpenseId:debt.linkedExpenseId??(debtAtEditorOpen.current?resolveDebtExpenseLink(debtAtEditorOpen.current,settings.mandatoryExpenses??[],debts).expense?.id:null)??null});
   };
   const changeDebtAmount=(field:'total'|'paid'|'monthly',raw:string)=>{
     if(field==='total')setTotalDraft(raw);else if(field==='paid')setPaidDraft(raw);else setMonthlyDraft(raw);
@@ -217,12 +217,13 @@ const DebtSnowball: React.FC<Props> = ({
       const salary=getNextSalaryDate(now);
       dueDate=getMonthKey(salary)+'-'+String(salary.getDate()).padStart(2,'0');
     }
-    const status=computeDebtMonthPaymentStatus(debt,findLinkedExpenseForDebt(debt.id,settings.mandatoryExpenses),transactions,settings,now);
+    const link=resolveDebtExpenseLink(debt,settings.mandatoryExpenses??[],debts);
+    const status=computeDebtMonthPaymentStatus(debt,link.expense,transactions,settings,now);
     return forecastDebtDates(dueDate,now,count).map(row=>({
       ...row,
       amount:monthly,
       isPaid:row.isCurrentMonth&&status.isPaid,
-      canToggle:row.isCurrentMonth&&status.source!=='transaction'&&status.paidAmount===0&&!pendingPaymentIds.has(debt.id)&&((debt.currentBalance??debt.totalAmount)>0||status.isPaid)
+      canToggle:!link.conflict&&row.isCurrentMonth&&status.source!=='transaction'&&status.paidAmount===0&&!pendingPaymentIds.has(debt.id)&&((debt.currentBalance??debt.totalAmount)>0||status.isPaid)
     }));
   };
 
@@ -284,7 +285,8 @@ const DebtSnowball: React.FC<Props> = ({
         paidThisMonth:editingDebt.paidThisMonth??false,linkedExpenseId
       } as unknown as Debt;
       const expenses=settings.mandatoryExpenses??[];
-      assertDebtLinkHistorySafe(expenses,planDebtExpenseLink(expenses,newDebt),settings.manualPaidExpenses,transactions);
+      if(debtAtEditorOpen.current&&resolveDebtExpenseLink(debtAtEditorOpen.current,expenses,debts).conflict)throw new Error('Связь долга неоднозначна. Проверьте связи.');
+      assertDebtLinkHistorySafe(projectDebtHistoryLinks(expenses,debtAtEditorOpen.current),projectDebtHistoryLinks(planDebtExpenseLink(expenses,newDebt),newDebt),settings.manualPaidExpenses,transactions);
       savingDebt.current=true;setIsSavingDebt(true);
       await saveDebtEdit(newDebt,creating,debtAtEditorOpen.current);
       setEditingDebt(null);
@@ -302,7 +304,9 @@ const DebtSnowball: React.FC<Props> = ({
     setPendingPaymentIds(new Set(pendingDebtPayment.current));
     try {
     const currentMonth = new Date();
-    const linkedExpense = findLinkedExpenseForDebt(debt.id, settings.mandatoryExpenses);
+    const link=resolveDebtExpenseLink(debt,settings.mandatoryExpenses??[],debts);
+    if(link.conflict)throw new Error('Связь долга неоднозначна. Проверьте связи.');
+    const linkedExpense=link.expense;
     const paymentStatus = computeDebtMonthPaymentStatus(debt, linkedExpense, transactions, settings, currentMonth);
 
     if(paymentStatus.source==='transaction'||paymentStatus.paidAmount>0){toast.info('Платёж связан с операциями. Измените запись в бюджете, чтобы не учесть платёж дважды.');return;}
@@ -322,11 +326,10 @@ const DebtSnowball: React.FC<Props> = ({
         newMonthIds = monthIds.filter(mid => mid !== linkedExpense.id);
       }
 
-      await updateMandatoryPaymentBundle({mandatoryExpenses:settings.mandatoryExpenses??[],manualPaidExpenses:{[monthKey]:newMonthIds}},[{id,changes:updates}]);
+      await updateMandatoryPaymentBundle({mandatoryExpenses:settings.mandatoryExpenses??[],manualPaidExpenses:{[monthKey]:newMonthIds}},[{id,changes:updates,expected:debt}]);
     } else {
       if(!familyId)throw new Error('Семейный аккаунт недоступен');
-      await updateItem(familyId,'debts',id,updates);
-      setDebts(debts.map(d=>d.id===id?{...d,...updates}:d));
+      await updateMandatoryPaymentBundle({mandatoryExpenses:settings.mandatoryExpenses??[],manualPaidExpenses:{}},[{id,changes:updates,expected:debt}]);
     }
     if(isCurrentlyPaid&&!balanceRestored)toast.info('Отметка снята без изменения остатка. При необходимости уточните остаток в редакторе долга.');
     }catch(error){toast.error(error instanceof Error?error.message:'Не удалось изменить оплату долга.');}
@@ -375,7 +378,7 @@ const DebtSnowball: React.FC<Props> = ({
     const monthlyDebtLoad = debts.reduce((acc, d) => acc + (d.monthlyPayment || 0), 0);
 
     const unpaidDebtsWithDates = debts
-      .filter(d => (d.currentBalance??d.totalAmount)>0 && d.dueDate && Number.isFinite(new Date(d.dueDate).getTime()) && !computeDebtMonthPaymentStatus(d,findLinkedExpenseForDebt(d.id,settings.mandatoryExpenses),transactions,settings,new Date()).isPaid)
+      .filter(d => (d.currentBalance??d.totalAmount)>0 && d.dueDate && Number.isFinite(new Date(d.dueDate).getTime()) && !computeDebtMonthPaymentStatus(d,resolveDebtExpenseLink(d,settings.mandatoryExpenses??[],debts).expense,transactions,settings,new Date()).isPaid)
       .sort((a, b) => new Date(a.dueDate!).getTime() - new Date(b.dueDate!).getTime());
 
     const nextUpcomingDebt = unpaidDebtsWithDates[0];
@@ -628,13 +631,14 @@ const DebtSnowball: React.FC<Props> = ({
           <>
             <div className="terra-debt-grid grid gap-3">
               {sortedDebts.map((debt) => {
-                const linkedExpense = findLinkedExpenseForDebt(debt.id, settings.mandatoryExpenses);
+                const link=resolveDebtExpenseLink(debt,settings.mandatoryExpenses??[],debts);
+                const linkedExpense=link.expense;
                 const paymentStatus = computeDebtMonthPaymentStatus(debt, linkedExpense, transactions, settings, new Date());
                 const isPaidThisMonth = paymentStatus.isPaid;
                 const completed=(debt.currentBalance??debt.totalAmount)<=0;
                 const overdue = !completed&&isOverdue(debt.dueDate, isPaidThisMonth);
                 const paymentPending=pendingPaymentIds.has(debt.id);
-                const paymentLocked=paymentStatus.source==='transaction'||paymentStatus.paidAmount>0||(completed&&!isPaidThisMonth)||(!isPaidThisMonth&&paymentStatus.expectedAmount<=0);
+                const paymentLocked=link.conflict||paymentStatus.source==='transaction'||paymentStatus.paidAmount>0||(completed&&!isPaidThisMonth)||(!isPaidThisMonth&&paymentStatus.expectedAmount<=0);
                 const paidAmt = getPaidAmount(debt);
                 const progress = debt.totalAmount > 0 ? Math.min(100, Math.round((paidAmt / debt.totalAmount) * 100)) : 0;
                 const extendedDebt = debt as unknown as ExtendedDebt; 
@@ -829,7 +833,7 @@ const DebtSnowball: React.FC<Props> = ({
                             : 'bg-[#4a7c59] hover:bg-[#3d6749] dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white'
                         }`}
                       >
-                        {paymentPending?'Сохранение…':paymentLocked?(paymentStatus.paidAmount>0?'Связано с операцией':completed?'Погашен':'Укажите взнос'):isPaidThisMonth ? (
+                        {paymentPending?'Сохранение…':paymentLocked?(link.conflict?'Проверьте связь':paymentStatus.paidAmount>0?'Связано с операцией':completed?'Погашен':'Укажите взнос'):isPaidThisMonth ? (
                           <>
                             <RotateCcw className="w-4 h-4" />
                             <span className="text-sm leading-tight">Отменить</span>

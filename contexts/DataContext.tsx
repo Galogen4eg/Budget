@@ -21,7 +21,7 @@ import { missingIncomeCategories } from '../utils/categoryCatalog';
 import { displayBudgetMode, budgetDisplayPreferenceKey, projectPersonalDisplayFinance, projectPersonalFinance, visibleBudgetRecords, toPersonalSettingsPatch } from '../utils/familyBudgetPolicy';
 import { diffSettings, personalTransactions, projectPendingSettings } from '../utils/budgetConsistency';
 import { ledgerBalance, sumMoney } from '../utils/budgetFinancialMath';
-import { planDebtExpenseLink, assertDebtEditUnchanged } from '../utils/debtEdit';
+import { planDebtExpenseLink, assertDebtEditUnchanged, assertMandatoryPaymentUnchanged, type MandatoryPaymentSnapshot, type DebtPaymentWrite } from '../utils/debtEdit';
 import { initialWorkspaceRead, updateWorkspaceRead, workspaceStatus, type WorkspaceCollection, type WorkspaceStatus } from '../utils/workspaceReadState';
 import { initialFinancialRead, updateFinancialRead, financialReadStatus, financialSnapshotStatus, type FinancialCollection, type FinancialReadStatus } from '../utils/financialReadState';
 import { reconnectReadPlan } from '../utils/reconnectReadPlan';
@@ -100,7 +100,8 @@ interface DataContextType {
   updateSettings: (newSettings: Partial<AppSettings>) => Promise<void>; // Patch only modified fields
   updateMandatoryPaymentBundle: (
     changes: Pick<AppSettings, 'mandatoryExpenses' | 'manualPaidExpenses'>,
-    debtChanges: ReadonlyArray<{id: string; changes: Partial<Debt>}>
+    debtChanges: ReadonlyArray<DebtPaymentWrite>,
+    expected?:MandatoryPaymentSnapshot
   ) => Promise<void>;
   saveDebtEdit: (debt:Debt,creating:boolean,expected:Debt|null)=>Promise<void>;
   debts: Debt[];
@@ -421,19 +422,24 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Optimistic state is intentionally avoided: errors leave the UI editable.
   const updateMandatoryPaymentBundle = async (
     changes: Pick<AppSettings, 'mandatoryExpenses' | 'manualPaidExpenses'>,
-    debtChanges: ReadonlyArray<{id: string; changes: Partial<Debt>}>
+    debtChanges: ReadonlyArray<DebtPaymentWrite>,
+    expected:MandatoryPaymentSnapshot=financialSettings
   ) => {
+    if(familyId&&financialDataStatus!=='ready')throw new Error('Дождитесь подтверждения финансовых данных.');
     if(familyId&&householdPersonal){
       if(!policyReady||!settingsReady||!user?.uid||!linkedMemberId)throw new Error('Личный профиль не подтверждён');
       const personalChanges={...changes,mandatoryExpenses:changes.mandatoryExpenses.map(e=>({...e,memberId:e.memberId??linkedMemberId}))};
-      await commitPersonalMandatoryPaymentBundle(familyId,user.uid,linkedMemberId,personalChanges,debtChanges);
+      await commitPersonalMandatoryPaymentBundle(familyId,user.uid,linkedMemberId,personalChanges,debtChanges,expected);
       // Authoritative snapshots update private settings and debts after commit.
       return;
     }
     if (familyId && user) {
-      await commitMandatoryPaymentBundle(familyId, user.uid, changes, debtChanges);
+      await commitMandatoryPaymentBundle(familyId, user.uid, changes, debtChanges,expected);
+      return; // Authoritative listeners publish saved settings and debts.
     }
     const current = settingsRef.current;
+    assertMandatoryPaymentUnchanged(expected,current.mandatoryExpenses??[],current.manualPaidExpenses);
+    for(const item of debtChanges){const saved=debts.find(d=>d.id===item.id);if(!saved)throw new Error('Связанный долг удалён.');assertDebtEditUnchanged(item.expected,saved);}
     const merged = {...current, ...changes,
       manualPaidExpenses: {...(current.manualPaidExpenses || {}), ...(changes.manualPaidExpenses || {})}
     };

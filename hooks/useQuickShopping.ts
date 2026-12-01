@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useRef } from 'react';
 import { ShoppingItem } from '../types';
 import { parseQuickShoppingInput, createShoppingItemsFromQuickText } from '../utils/quickShoppingParser';
 import { recordCommittedShoppingEvents, applyCommittedShoppingChanges } from '../utils/shoppingManager';
@@ -17,6 +17,7 @@ export interface UseQuickShoppingOutput {
   newShoppingTitle: string;
   setNewShoppingTitle: (val: string) => void;
   isAddingShopping: boolean;
+  pendingShoppingIds: readonly string[];
   liveParsedShopping: ReturnType<typeof parseQuickShoppingInput>;
   handleToggleShopping: (item: ShoppingItem) => Promise<void>;
   handleAddShoppingInline: (e: React.FormEvent) => Promise<void>;
@@ -33,12 +34,18 @@ export function useQuickShopping({
 }: UseQuickShoppingInput): UseQuickShoppingOutput {
   const [newShoppingTitle, setNewShoppingTitle] = useState('');
   const [isAddingShopping, setIsAddingShopping] = useState(false);
+  const addingRef=useRef(false);
+  const togglingRef=useRef(new Set<string>());
+  const [pendingShoppingIds,setPendingShoppingIds]=useState<string[]>([]);
 
   const liveParsedShopping = useMemo(() => {
     return parseQuickShoppingInput(newShoppingTitle);
   }, [newShoppingTitle]);
 
   const handleToggleShopping = useCallback(async (item: ShoppingItem) => {
+    if(togglingRef.current.has(item.id))return;
+    togglingRef.current.add(item.id);
+    setPendingShoppingIds(prev=>[...prev,item.id]);
     const nextCompleted = !item.completed;
     const completedAt = nextCompleted ? Date.now() : null;
 
@@ -54,13 +61,17 @@ export function useQuickShopping({
     } catch (err) {
       console.error('Failed to toggle shopping item status', err);
       toast.error('Не удалось обновить статус покупки');
+    } finally {
+      togglingRef.current.delete(item.id);
+      setPendingShoppingIds(prev=>prev.filter(id=>id!==item.id));
     }
   }, [familyId, setShoppingItems]);
 
   const handleAddShoppingInline = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
     const raw = newShoppingTitle.trim();
-    if (!raw || isAddingShopping) return;
+    if (!raw || addingRef.current) return;
+    addingRef.current=true;
 
     try {
       setIsAddingShopping(true);
@@ -85,6 +96,7 @@ export function useQuickShopping({
       console.error('Failed to add shopping item inline:', err);
       toast.error(err instanceof Error ? err.message : 'Ошибка добавления покупок');
     } finally {
+      addingRef.current=false;
       setIsAddingShopping(false);
     }
   }, [newShoppingTitle, isAddingShopping, shoppingItems, currentMemberId, familyId, setShoppingItems]);
@@ -93,6 +105,7 @@ export function useQuickShopping({
     newShoppingTitle,
     setNewShoppingTitle,
     isAddingShopping,
+    pendingShoppingIds,
     liveParsedShopping,
     handleToggleShopping,
     handleAddShoppingInline,

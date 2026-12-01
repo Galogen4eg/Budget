@@ -60,6 +60,12 @@ export function moveOverviewWidget<T extends WidgetRank>(widgets:readonly T[],id
   ...widgets.find(w=>w.id===key),overviewOrder
  }))];
 }
+/** Display every assigned member, including unresolved identities. */
+export function overviewEventMembers(memberIds:readonly string[]|undefined,members:readonly {id:string;name:string}[]):string{
+ if(!memberIds?.length)return 'Вся семья';
+ const byId=new Map(members.map(member=>[member.id,member.name.trim()]));
+ return [...new Set(memberIds)].map(id=>byId.get(id)||'Неизвестный участник').join(', ');
+}
 export function overviewHistoryGroups<T extends DateRow>(rows:readonly T[]){
  const groups:{key:string;rows:T[]}[]=[];
  for(const row of rows){const date=new Date(row.date);const key=Number.isFinite(date.getTime())?calendarKey(date):'unknown';const last=groups[groups.length-1];if(last?.key===key)last.rows.push(row);else groups.push({key,rows:[row]});}

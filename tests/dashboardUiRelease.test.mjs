@@ -210,3 +210,12 @@ test('budget calendar, operations and category cards retain stable actions and p
  test('monthly metrics use aligned rows and negative results have a distinct semantic color',()=>{
  const s=read('components/TerraBudget.tsx');assert.match(s,/terra-month-totals/);assert.match(s,/monthBalance<0\?'text-\[var\(--terra-danger-text\)\]'/);assert.match(s,/id=\{\x27budget-payments-\x27\+layout\}/);assert.match(s,/renderMandatoryPayments\(\x27mobile\x27\)/);
  });
+
+test('overview shopping guards duplicate submissions and toggles at the shared hook boundary',()=>{
+ const h=read('hooks/useQuickShopping.ts'),w=read('components/QuickShoppingWidget.tsx');
+ assert.match(h,/if \(!raw \|\| addingRef\.current\) return;/);
+ assert.match(h,/if\(togglingRef\.current\.has\(item\.id\)\)return;/);
+ assert.match(h,/finally \{\s*togglingRef\.current\.delete\(item\.id\)/);
+ assert.match(w,/disabled=\{pendingShoppingIds\.includes\(item\.id\)\}/);
+ assert.match(w,/disabled=\{isAddingShopping\}/);
+});

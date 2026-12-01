@@ -20,7 +20,7 @@ test('a configured zero monthly budget is not replaced by an invented monthly pl
  assert.equal(overviewChartGuide('week',100000,2594.48,false).value,0);
 });
 
-import { overviewMonthResult, overviewRemainingToday, overviewPeriodComparison, overviewAttention, overviewWidgetOrder, moveOverviewWidget, overviewHistoryGroups } from '../utils/overviewPresentation.ts';
+import { overviewMonthResult, overviewRemainingToday, overviewPeriodComparison, overviewAttention, overviewWidgetOrder, moveOverviewWidget, overviewHistoryGroups, overviewEventMembers } from '../utils/overviewPresentation.ts';
 test('exact overview result and remaining guide preserve kopecks, negative and unknown values',()=>{
  assert.equal(overviewMonthResult(100.01,100.02),-.01);
  assert.equal(overviewRemainingToday(100.01,99.99,true),.02);
@@ -53,4 +53,13 @@ test('widget preferences normalize malformed ranks, retain all defaults and supp
 test('history groups real dates without changing operation order or dropping a record',()=>{
  const rows=[{id:'a',date:'2026-01-01T18:00:00'},{id:'b',date:'2026-01-01T12:00:00'},{id:'c',date:'2025-12-31T12:00:00'}];
  assert.deepEqual(overviewHistoryGroups(rows).map(g=>g.rows.map(r=>r.id)),[['a','b'],['c']]);
+});
+
+test('event participants represent every assigned member and never turn unresolved IDs into the whole family',()=>{
+ const members=[{id:'a',name:'Анна'},{id:'b',name:'Борис'}];
+ assert.equal(overviewEventMembers(undefined,members),'Вся семья');
+ assert.equal(overviewEventMembers([],members),'Вся семья');
+ assert.equal(overviewEventMembers(['a','b','a'],members),'Анна, Борис');
+ assert.equal(overviewEventMembers(['a','missing'],members),'Анна, Неизвестный участник');
+ assert.equal(overviewEventMembers(['missing'],members),'Неизвестный участник');
 });

@@ -1,4 +1,4 @@
-import { overviewCategoryShare, overviewChartGuide, overviewMonthResult, overviewRemainingToday, overviewPeriodComparison, overviewAttention, overviewWidgetOrder, overviewHistoryGroups, type OverviewWidgetId } from '../utils/overviewPresentation';
+import { overviewCategoryShare, overviewChartGuide, overviewMonthResult, overviewRemainingToday, overviewPeriodComparison, overviewAttention, overviewWidgetOrder, overviewHistoryGroups, overviewEventMembers, type OverviewWidgetId } from '../utils/overviewPresentation';
 import React, { useState, useMemo, useCallback } from 'react';
 import { 
   AlertTriangle, TrendingUp, TrendingDown, ArrowDownRight, Lock, 
@@ -167,6 +167,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     newShoppingTitle,
     setNewShoppingTitle,
     isAddingShopping,
+    pendingShoppingIds,
     liveParsedShopping,
     handleToggleShopping,
     handleAddShoppingInline,
@@ -642,7 +643,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   const monthResultRow=<p data-testid="overview-month-result" className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-xs"><span className="text-[var(--terra-muted)]">Результат месяца</span><strong className={'tabular-nums text-sm '+(!settings.privacyMode&&monthResult<0?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]')}>{settings.privacyMode?'••••••':(monthResult>0?'+':'')+formatAmount(monthResult)+' ₽'}</strong></p>;
   const attention=overviewAttention(detailedMandatoryExpenses.map(x=>({id:x.expense.id,name:x.expense.name,day:x.expense.day,amountNeeded:x.amountNeeded,isPaid:x.isPaid})),currentMonthTransactions,categories.map(c=>c.id),realToday,0);
   const categoryOverages=guideApplicable?buildCategoryBudgetRows(currentMonthTransactions,categories,settings.categoryBudgets??{}).filter(x=>x.overLimit):[];
-  const attentionCard=isCurrentCalendarMonth&&!settings.privacyMode&&(attention.payments.length>0||attention.missingIds.length>0||categoryOverages.length>0)?<section data-testid="overview-attention" className={DASHBOARD_CARD+' terra-layout-surface space-y-1'}>
+  const attentionCard=isCurrentCalendarMonth&&!settings.privacyMode&&(attention.payments.length>0||attention.missingIds.length>0||categoryOverages.length>0)?<section data-testid="overview-attention" className={DASHBOARD_CARD+' terra-layout-surface terra-overview-attention space-y-1'}>
     <h3 className="text-sm font-semibold text-[var(--terra-ink)]">Требует внимания</h3>
     <div className="divide-y divide-[var(--terra-border)]">
       {attention.payments.length>0&&<button type="button" onClick={()=>setIsReserveModalOpen(true)} className="min-h-[44px] w-full flex items-center gap-2 text-left py-1 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><AlertTriangle size={16} className="shrink-0 text-[var(--terra-offline-text)]" aria-hidden="true"/><span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">{attention.payments[0].name} · {attention.payments[0].days<0?'Просрочен':attention.payments[0].days===0?'Сегодня':attention.payments[0].days===1?'Завтра':'Через '+attention.payments[0].days+' дн.'}<span className="block text-xs text-[var(--terra-muted)]">К оплате {formatAmount(attention.payments[0].amountNeeded)} ₽{attention.payments.length>1?' · ещё '+(attention.payments.length-1):''}</span></span><ChevronRight size={14} className="shrink-0" aria-hidden="true"/></button>}
@@ -666,6 +667,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         </div>
       </div>}
       {!personalOpeningKnown&&<p className="text-xs text-[var(--terra-muted)]">Укажите начальный остаток для расчёта ориентира.</p>}
+      {!settings.privacyMode&&personalOpeningKnown&&isOverDailyLimit&&dailyLimit>0&&<button type="button" onClick={onOpenSettings} className="terra-overview-daily-settings min-h-[44px] justify-self-start text-sm font-semibold text-[var(--terra-primary-text)] rounded-lg hover:underline">Настройки бюджета</button>}
     </div>
   );
 
@@ -676,7 +678,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     const member=members.find(m=>m.id===tx.memberId)?.name||'Участник';
     const isExpense=tx.type==='expense';
     return <button type="button" key={tx.id||idx} onClick={()=>onEditTransaction(tx)} aria-label={`Редактировать операцию: ${title}`}
-      data-overview-history-row className="terra-overview-history-row min-h-[48px] w-full text-left px-1 py-1.5 hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
+      data-overview-history-row className="terra-overview-history-row min-h-[48px] w-full text-left px-2 py-2 rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)]">
       <BrandIcon name={title} brandKey={getMerchantBrandKey(title)} category={cat} quiet size="sm" className="w-9 h-9 rounded-xl"/>
       <span className="min-w-0 flex flex-col gap-1">
         <span data-overview-history-title className="text-sm font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere] leading-snug">{title}</span>
@@ -690,16 +692,16 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   const inlineCategoryMoney = !settings.privacyMode && mobileCategories.slice(0,OVERVIEW_CATEGORY_PREVIEW_LIMIT).every(cat=>formatAmount(cat.amount).length<=12);
   const renderCategoryRows=()=>mobileCategories.slice(0,OVERVIEW_CATEGORY_PREVIEW_LIMIT).map((cat,idx)=><button type="button" key={cat.id||idx} onClick={()=>onDrillDown(cat.id||'all')}
     aria-label={`Аналитика категории: ${cat.name}`} data-overview-category-row data-inline-money={inlineCategoryMoney}
-    className="min-h-[56px] w-full text-left px-1 py-2 hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] space-y-1.5">
+    className="min-h-[56px] w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)] space-y-1">
     <span className="terra-overview-category-row">
       <span className="terra-category-color w-6 h-6 rounded-lg flex items-center justify-center shrink-0" style={{'--terra-category-tint':/^#[\da-f]{3}([\da-f]{3})?$/i.test(cat.color)?cat.color:'#858078'} as React.CSSProperties} aria-hidden="true">{cat.icon}</span>
       <span data-overview-category-title className="text-sm font-medium text-[var(--terra-ink)] min-w-0 [overflow-wrap:anywhere]">{cat.name}</span>
       <span className="terra-overview-category-values min-w-0 text-right flex flex-col gap-0.5">
-        <span data-overview-category-amount className="text-sm font-semibold text-[var(--terra-ink)] tabular-nums [overflow-wrap:anywhere]">{formatAmount(cat.amount)} ₽</span>
+        <span data-overview-category-amount className="text-sm font-semibold text-[var(--terra-ink)] tabular-nums [overflow-wrap:anywhere]">{formatAmount(cat.amount)}{!settings.privacyMode&&" ₽"}</span>
         <span data-overview-category-percent className="text-xs text-[var(--terra-muted)] tabular-nums">{settings.privacyMode?'•••':cat.label}</span>
       </span>
     </span>
-    {!settings.privacyMode&&<span className="block h-1.5 rounded-full bg-[var(--terra-soft)] overflow-hidden"><span data-overview-category-fill className="terra-category-fill block h-full rounded-full terra-progress" style={{width:cat.percent+'%','--terra-category-tint':/^#[\da-f]{3}([\da-f]{3})?$/i.test(cat.barColor)?cat.barColor:'#858078'} as React.CSSProperties}/></span>}
+    {!settings.privacyMode&&<span className="block h-1 rounded-full bg-[var(--terra-soft)] overflow-hidden"><span data-overview-category-fill className="terra-category-fill block h-full rounded-full terra-progress" style={{width:cat.percent+'%','--terra-category-tint':/^#[\da-f]{3}([\da-f]{3})?$/i.test(cat.barColor)?cat.barColor:'#858078'} as React.CSSProperties}/></span>}
   </button>);
 
   const widgetOrder=overviewWidgetOrder(settings.widgets);
@@ -725,7 +727,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             <div className="divide-y divide-[var(--terra-border)]">
               {recentMobileTransactions.length === 0 && (
                 <div className="py-1 space-y-1">
-                  <p className="text-sm text-graphite-muted dark:text-gray-400">Операций пока нет.</p>
+                  <p className="text-sm text-[var(--terra-muted)]">Операций за выбранный период нет.</p>
                   <button type="button" onClick={onOpenAddModal} className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)] hover:underline">
                     Добавить первую операцию
                   </button>
@@ -751,7 +753,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                   Категории
                 </h3>
                 <p className="text-xs text-graphite-muted dark:text-gray-400 mt-0.5">
-                  Всего: {formatAmount(categoryBreakdown.total)} ₽
+                  Всего: {formatAmount(categoryBreakdown.total)}{!settings.privacyMode&&" ₽"}
                 </p>
               </div>
               <div className="flex items-center gap-1 shrink-0">
@@ -797,6 +799,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             newShoppingTitle={newShoppingTitle}
             setNewShoppingTitle={setNewShoppingTitle}
             isAddingShopping={isAddingShopping}
+              pendingShoppingIds={pendingShoppingIds}
             handleToggleShopping={handleToggleShopping}
             handleAddShoppingInline={handleAddShoppingInline}
             onNavigateTab={onNavigateTab}
@@ -835,27 +838,27 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
               <div className="divide-y divide-[var(--terra-border)]">
                 {upcomingWeekEvents.slice(0,3).map((ev, idx) => {
-                  const evDate = new Date(ev.date);
-                  const dayOfWeekNames = ['ВС', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ'];
+                  const evDate = new Date(/^\d{4}-\d{2}-\d{2}$/.test(ev.date)?ev.date+'T12:00:00':ev.date);
+                  const dayOfWeekNames = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
                   const dayLabel = dayOfWeekNames[evDate.getDay()];
                   const dayNum = evDate.getDate();
 
-                  const primaryMemberId = ev.memberIds && ev.memberIds[0];
-                  const memberMeta = primaryMemberId ? members.find(m => m.id === primaryMemberId) : null;
+                  const memberLabel = overviewEventMembers(ev.memberIds,members);
+                  
 
                   return (
                     <button type="button"
                       key={ev.id ? `mob-ev-${ev.id}` : `mob-ev-idx-${idx}`}
                       onClick={() => onEditEvent ? onEditEvent(ev) : onNavigateTab('plans')}
                       aria-label={`Открыть событие: ${ev.title}`}
-                      className="min-h-[48px] w-full text-left px-1 py-2.5 flex items-center justify-between gap-3 hover:bg-[var(--terra-soft)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      className="min-h-[48px] w-full text-left px-1 py-2 rounded-lg terra-overview-event-row flex items-center justify-between gap-3 hover:bg-[var(--terra-soft)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)]"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-9 h-9 rounded-xl bg-[#EAE6DE] dark:bg-white/10 flex flex-col items-center justify-center shrink-0">
-                          <span className="text-xs font-medium text-graphite-muted dark:text-gray-400 uppercase leading-none">
+                        <div className="w-10 h-10 rounded-lg bg-[var(--terra-soft)] flex flex-col items-center justify-center shrink-0">
+                          <span className="text-xs font-medium text-[var(--terra-muted)] leading-none">
                             {dayLabel}
                           </span>
-                          <span className="text-xs font-bold text-[#2E3230] dark:text-white leading-none mt-0.5">
+                          <span className="text-base font-semibold tabular-nums text-[var(--terra-ink)] leading-none mt-0.5">
                             {dayNum}
                           </span>
                         </div>
@@ -865,9 +868,9 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                             {ev.title}
                           </p>
                           <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-[var(--terra-muted)] mt-0.5">
-                            <span className="font-semibold text-[#2E3230] dark:text-gray-200">{ev.time}</span>
+                            <span className="font-medium text-[var(--terra-ink)]">{ev.time}</span>
                             <span className="font-medium text-[var(--terra-muted)]">
-                              {memberMeta?.name || 'Вся семья'}
+                              {memberLabel}
                             </span>
                           </div>
                         </div>
@@ -896,7 +899,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               <div data-overview-section-head className="terra-overview-section-head terra-overview-category-header flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <h3 className={SECTION_HEADING}>Категории расходов</h3>
-                  <p className="text-xs text-[var(--terra-muted)] mt-0.5">Всего: {formatAmount(categoryBreakdown.total)} ₽</p>
+                  <p className="text-xs text-[var(--terra-muted)] mt-0.5">Всего: {formatAmount(categoryBreakdown.total)}{!settings.privacyMode&&" ₽"}</p>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
                   <button type="button" onClick={()=>onDrillDown('all')} aria-label="Аналитика всех категорий" className="terra-overview-link min-h-[44px] px-2 text-sm font-semibold text-[var(--terra-primary-text)] flex items-center gap-1 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">Аналитика <ChevronRight size={14} aria-hidden="true"/></button>
@@ -932,8 +935,9 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
               <div className="divide-y divide-[var(--terra-border)] flex flex-col justify-start">
                 {recentTransactions.length === 0 ? (
-                  <div className="py-1 text-sm text-[var(--terra-muted)]">
-                    Нет операций за выбранный период
+                  <div className="py-1 space-y-1 text-sm text-[var(--terra-muted)]">
+                    <p>Операций за выбранный период нет.</p>
+                    <button type="button" onClick={onOpenAddModal} className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)] hover:underline">Добавить первую операцию</button>
                   </div>
                 ) : (
                   renderHistoryRows(recentTransactions)
@@ -946,6 +950,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               newShoppingTitle={newShoppingTitle}
               setNewShoppingTitle={setNewShoppingTitle}
               isAddingShopping={isAddingShopping}
+              pendingShoppingIds={pendingShoppingIds}
               handleToggleShopping={handleToggleShopping}
               handleAddShoppingInline={handleAddShoppingInline}
               onNavigateTab={onNavigateTab}
@@ -989,27 +994,27 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
                 <div className="divide-y divide-[var(--terra-border)] mt-1">
                   {upcomingWeekEvents.slice(0, 3).map((ev, idx) => {
-                    const evDate = new Date(ev.date);
-                    const dayOfWeekNames = ['ВС', 'ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ'];
+                    const evDate = new Date(/^\d{4}-\d{2}-\d{2}$/.test(ev.date)?ev.date+'T12:00:00':ev.date);
+                    const dayOfWeekNames = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
                     const dayLabel = dayOfWeekNames[evDate.getDay()];
                     const dayNum = evDate.getDate();
 
-                    const primaryMemberId = ev.memberIds && ev.memberIds[0];
-                    const memberMeta = primaryMemberId ? members.find(m => m.id === primaryMemberId) : null;
+                    const memberLabel = overviewEventMembers(ev.memberIds,members);
+                    
 
                     return (
                       <button type="button"
                         key={ev.id ? `desk-ev-${ev.id}` : `desk-ev-idx-${idx}`}
                         onClick={() => onEditEvent ? onEditEvent(ev) : onNavigateTab('plans')}
                         aria-label={`Открыть событие: ${ev.title}`}
-                        className="min-h-[48px] w-full text-left px-1 py-2.5 flex items-center justify-between gap-3 hover:bg-[var(--terra-soft)] transition-colors cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                        className="min-h-[48px] w-full text-left px-1 py-2 rounded-lg terra-overview-event-row flex items-center justify-between gap-3 hover:bg-[var(--terra-soft)] transition-colors cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)]"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-9 h-9 rounded-xl bg-[#EAE5DC] dark:bg-white/10 flex flex-col items-center justify-center shrink-0">
-                            <span className="text-xs font-medium text-graphite-muted dark:text-gray-400 uppercase leading-none">
+                          <div className="w-10 h-10 rounded-lg bg-[var(--terra-soft)] flex flex-col items-center justify-center shrink-0">
+                            <span className="text-xs font-medium text-[var(--terra-muted)] leading-none">
                               {dayLabel}
                             </span>
-                            <span className="text-xs font-bold text-[#2E3230] dark:text-white leading-none mt-0.5">
+                            <span className="text-base font-semibold tabular-nums text-[var(--terra-ink)] leading-none mt-0.5">
                               {dayNum}
                             </span>
                           </div>
@@ -1019,9 +1024,9 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                               {ev.title}
                             </p>
                             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs text-[var(--terra-muted)] mt-0.5">
-                              <span className="font-semibold text-[#2E3230] dark:text-gray-200">{ev.time}</span>
+                              <span className="font-medium text-[var(--terra-ink)]">{ev.time}</span>
                               <span className="font-medium text-[var(--terra-muted)]">
-                                {memberMeta?.name || 'Вся семья'}
+                                {memberLabel}
                               </span>
                             </div>
                           </div>
@@ -1181,10 +1186,6 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             onStepMonth={handleStepMonth}
             onOpenAddModal={onOpenAddModal}
           />
-        {isCurrentCalendarMonth&&!settings.privacyMode&&isOverDailyLimit&&dailyLimit>0&&<div role="status" aria-label="Предупреждение о бюджете" className="terra-overview-warning flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--terra-border)] bg-[var(--terra-danger-soft)] px-3 py-1 text-sm">
-          <span className="font-medium text-[var(--terra-danger-text)]">Сегодня сверх ориентира: {formatAmount(overLimitDelta)} ₽</span>
-          <button type="button" onClick={onOpenSettings} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}>Настройки бюджета</button>
-        </div>}
         {/* 1. Верхний ряд метрик (4 сбалансированные карточки) */}
         <section data-testid="overview-metrics-desktop" className={DASHBOARD_CARD+' terra-layout-grid terra-overview-metrics terra-overview-summary terra-layout-surface'} data-terra-grid="summary" data-current-period={isCurrentCalendarMonth}>
           <div className="terra-overview-summary-main terra-overview-summary-zone terra-overview-balance-accent min-w-0 flex flex-col gap-2" data-overview-summary-zone="balance">

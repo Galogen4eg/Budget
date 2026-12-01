@@ -269,13 +269,18 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
   const futureRow={...profiles.find(p=>p.id==='kopeck').transactions[0],id:'qa-visual-future-only',date:nextMonth.toISOString(),amount:123.45,note:'Будущая учебная операция',payee:'Будущая учебная операция'};
   await replace(db,rows,[{id:futureRow.id,data:futureRow}]);
   await page.setViewportSize({width:1440,height:900});
-  await page.reload({waitUntil:'domcontentloaded'});
+  // Keep the authenticated, initialized session. Reloading here can let the
+  // asynchronous startup-tab effect override navigation before settings arrive.
+  // Wait for the real transaction subscription to reflect the new fixture.
   const nav=page.locator('nav');
-  await visible(nav.getByRole('button',{name:'Бюджет',exact:true})).waitFor({state:'visible',timeout:60000});
   await visible(nav.getByRole('button',{name:'Бюджет',exact:true})).click();
   const budget=page.locator('[data-tab-panel="budget"]');
-  await visible(budget.getByRole('button',{name:'Следующий месяц',exact:true})).click();
-  await assertMoney(page,'[data-tab-panel="budget"] [data-testid="budget-month-totals"]',[0,12345,-12345],'future month',true);
+  const toolbar=budget.getByTestId('budget-desktop-toolbar');
+  await toolbar.waitFor({state:'visible',timeout:60000});
+  const totals='[data-tab-panel="budget"] [data-testid="budget-month-totals"]';
+  await assertMoney(page,totals,[0,0,0],'future fixture current month',true);
+  await toolbar.getByRole('button',{name:'Следующий месяц',exact:true}).click();
+  await assertMoney(page,totals,[0,12345,-12345],'future month',true);
   for(const theme of ['light','dark']){
    await settingsRef.set({theme,privacyMode:false,defaultBudgetMode:'family'},{merge:true});
    await page.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),theme);
@@ -286,6 +291,9 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
     });
    }
   }
+  // Restore the original month after testing both responsive layouts.
+  await toolbar.getByRole('button',{name:'Предыдущий месяц',exact:true}).click();
+  await assertMoney(page,totals,[0,0,0],'return from future month',true);
  }finally{
   await replace(db,rows,originalRows);
   await replace(db,shopping,originalShopping);

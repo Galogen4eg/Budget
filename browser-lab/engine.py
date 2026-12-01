@@ -76,6 +76,21 @@ class Engine:
         for s in self.sessions.values():
             if s.status in {"READY","UNCERTAIN"} and (now-s.created >= 1200 or now-s.touched >= 180):
                 self._close(s, "EXPIRED")
+    def _initial_url(self):
+        return ORIGIN+"/home"
+    def _route_request(self,s,r):
+        req = r.request
+        if req.method == "GET" and req.url in {ORIGIN+"/"+x for x in FIXTURES}:
+            r.fulfill(status=200, content_type="text/html; charset=utf-8",
+                      body=FIXTURES[req.url.rsplit("/",1)[1]],
+                      headers={"Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-src 'none'"})
+        else:
+            s.blocked_requests += 1
+            r.abort()
+    def _navigate(self,s,args):
+        s.page.goto(ORIGIN+"/"+args["fixture"],wait_until="domcontentloaded")
+    def _element(self,s,name):
+        return s.page.locator("#"+name)
     def start(self, task, mode="TEST"):
         self.reap()
         if mode != "TEST" or type(task) is not str or not (1 <= len(task) <= 64) or not task.isascii():
@@ -92,20 +107,10 @@ class Engine:
             page.set_default_navigation_timeout(10000)
             now = self.clock()
             s = Session(task, uuid.uuid4().hex, ctx, page, now, now)
-            def route(r):
-                # No live external application, redirect, or network request is permitted.
-                req = r.request
-                if req.method == "GET" and req.url in {ORIGIN+"/"+x for x in FIXTURES}:
-                    r.fulfill(status=200, content_type="text/html; charset=utf-8",
-                              body=FIXTURES[req.url.rsplit("/",1)[1]],
-                              headers={"Content-Security-Policy":"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; frame-src 'none'"})
-                else:
-                    s.blocked_requests += 1
-                    r.abort()
-            ctx.route("**/*", route)
+            ctx.route("**/*", lambda r: self._route_request(s,r))
             ctx.route_web_socket("**/*", lambda ws: ws.close())
             ctx.on("page", lambda p: p.close() if p != page else None)
-            page.goto(ORIGIN+"/home", wait_until="domcontentloaded")
+            page.goto(self._initial_url(), wait_until="domcontentloaded")
             self.sessions[s.sid] = s
             return {"task":task,"session":s.sid,"status":"READY","next_seq":1,"url":page.url}
         except Exception:
@@ -219,13 +224,13 @@ class Engine:
             if op=="browser_state":
                 data=self._state(s)
             elif op=="browser_navigate":
-                page.goto(ORIGIN+"/"+args["fixture"],wait_until="domcontentloaded")
+                self._navigate(s,args)
             elif op=="browser_click":
-                page.locator("#"+args["element"]).click()
+                self._element(s,args["element"]).click()
             elif op=="browser_input":
-                page.locator("#"+args["element"]).fill(args["text"])
+                self._element(s,args["element"]).fill(args["text"])
             elif op=="browser_select":
-                page.locator("#"+args["element"]).select_option(args["value"])
+                self._element(s,args["element"]).select_option(args["value"])
             elif op=="browser_scroll":
                 page.mouse.wheel(0,args["dy"])
             elif op=="browser_viewport":

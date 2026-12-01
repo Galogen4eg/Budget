@@ -75,3 +75,26 @@ test('does not recreate a shop subcategory when user already named it', () => {
   ];
   assert.equal(missingMerchantCategories(defaults, saved).some(c => c.id === 'grocery_magnit'), false);
 });
+
+test('a same-name income subcategory must not hijack merchant recognition', () => {
+  const saved = [{id:'food',label:'Продукты'},{id:'income',label:'Доходы',transactionType:'income'},{id:'bonus',label:'Магнит',parentId:'income'}];
+  assert.equal(matchMerchantBrand('MAGNIT MM', saved)?.categoryId, 'food');
+});
+test('a same-name unrelated expense subcategory must not hijack merchant recognition', () => {
+  const saved = [{id:'food',label:'Продукты'},{id:'auto',label:'Авто'},{id:'car',label:'Магнит',parentId:'auto'}];
+  assert.equal(matchMerchantBrand('MAGNIT MM', saved)?.categoryId, 'food');
+});
+test('an orphaned canonical shop cannot be selected automatically', () => {
+  assert.equal(matchMerchantBrand('MAGNIT MM', [{id:'grocery_magnit',label:'Магнит',parentId:'food'}]), undefined);
+});
+test('a compatible custom parent and its shop subcategory remain supported', () => {
+  const saved = [{id:'my_food',label:'Продукты для семьи'},{id:'my_magnit',label:'Магнит',parentId:'my_food'}];
+  assert.equal(matchMerchantBrand('MAGNIT MM', saved)?.categoryId, 'my_magnit');
+});
+test('income category with a grocery-like label cannot serve as a merchant parent', () => {
+  assert.equal(matchMerchantBrand('MAGNIT MM', [{id:'custom_income',label:'Доходы от продуктов',transactionType:'income'}]), undefined);
+});
+test('canonical merchant with incompatible direction falls back to expense parent', () => {
+  const saved = [{id:'food',label:'Продукты'},{id:'grocery_magnit',label:'Магнит',parentId:'food',transactionType:'income'}];
+  assert.equal(matchMerchantBrand('MAGNIT MM', saved)?.categoryId, 'food');
+});

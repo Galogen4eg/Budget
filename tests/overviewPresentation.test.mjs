@@ -20,7 +20,7 @@ test('a configured zero monthly budget is not replaced by an invented monthly pl
  assert.equal(overviewChartGuide('week',100000,2594.48,false).value,0);
 });
 
-import { overviewMonthResult, overviewRemainingToday, overviewPeriodComparison, overviewAttention, overviewWidgetOrder, moveOverviewWidget, overviewHistoryGroups, overviewEventMembers } from '../utils/overviewPresentation.ts';
+import { overviewMonthResult, overviewRemainingToday, overviewPeriodComparison, overviewAttention, overviewWidgetOrder, moveOverviewWidget, overviewHistoryGroups, overviewEventMembers, overviewNewOperationDate, overviewUpcomingWeek, overviewDailyStatusText } from '../utils/overviewPresentation.ts';
 test('exact overview result and remaining guide preserve kopecks, negative and unknown values',()=>{
  assert.equal(overviewMonthResult(100.01,100.02),-.01);
  assert.equal(overviewRemainingToday(100.01,99.99,true),.02);
@@ -62,4 +62,26 @@ test('event participants represent every assigned member and never turn unresolv
  assert.equal(overviewEventMembers(['a','b','a'],members),'Анна, Борис');
  assert.equal(overviewEventMembers(['a','missing'],members),'Анна, Неизвестный участник');
  assert.equal(overviewEventMembers(['missing'],members),'Неизвестный участник');
+});
+
+test('empty-month operation uses local first day in another month and retains today in the current month',()=>{
+ const now=new Date(2026,11,26,17);
+ assert.equal(overviewNewOperationDate(new Date(2026,11,1),now),null);
+ for(const [year,month] of [[2026,1],[2026,10],[2027,0]]){
+  const date=overviewNewOperationDate(new Date(year,month,17),now);
+  assert.deepEqual([date.getFullYear(),date.getMonth(),date.getDate()],[year,month,1]);
+ }
+});
+test('upcoming week has independent local dates, correct Sunday and year rollover',()=>{
+ assert.deepEqual(overviewUpcomingWeek(new Date(2026,11,1,16)),{start:'2026-12-01',end:'2026-12-06',label:'1–6 декабря 2026'});
+ assert.deepEqual(overviewUpcomingWeek(new Date(2026,11,6,16)),{start:'2026-12-06',end:'2026-12-06',label:'6 декабря 2026'});
+ assert.deepEqual(overviewUpcomingWeek(new Date(2026,11,28,16)),{start:'2026-12-28',end:'2027-01-03',label:'28 декабря 2026 — 3 января 2027'});
+});
+test('daily live status distinguishes remaining and excess amounts without announcing private or unavailable values',()=>{
+ assert.equal(overviewDailyStatusText(false,true,100,false,0,10.01),'Осталось 10,01 ₽');
+ assert.equal(overviewDailyStatusText(false,true,100,false,0,0),'Осталось 0 ₽');
+ assert.equal(overviewDailyStatusText(false,true,100,true,.01,0),'Превышение: 0,01 ₽');
+ assert.equal(overviewDailyStatusText(true,true,100,true,500,0),'');
+ assert.equal(overviewDailyStatusText(false,false,100,true,500,0),'');
+ assert.equal(overviewDailyStatusText(false,true,0,false,0,0),'');
 });

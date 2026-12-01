@@ -53,3 +53,26 @@ test('reachable editor surfaces share a scoped geometry and retain existing focu
  assert.match(read('components/ConfirmationModal.tsx'),/terra-confirm-shell/);
  const css=read('public/terra-ui.css');assert.match(css,/\.terra-editor-shell[^\n]*:focus-visible[^\n]*outline-offset:-2px/);assert.match(css,/@media\(max-height:480px\)\{\s*\.terra-editor-shell\{max-height:100%;\}/);
 });
+
+test('empty month and week scope share presentation logic on mobile and desktop',()=>{
+ const overview=read('components/TerraOverview.tsx');
+ assert.equal((overview.match(/onClick=\{openEmptyMonthOperation\}/g)||[]).length,2);
+ assert.match(overview,/if\(date&&onOpenAddModalForDate\)onOpenAddModalForDate\(date\)/);
+ assert.match(overview,/overviewUpcomingWeek\(realToday\)/);
+ assert.match(overview,/e\.date >= weekStart && e\.date <= weekEnd/);
+ assert.equal((overview.match(/data-testid="overview-events-period"/g)||[]).length,2);
+ assert.match(overview,/role="status" aria-atomic="true" data-testid="overview-daily-live-status"/);
+ assert.match(overview,/overviewDailyStatusText\(Boolean\(settings\.privacyMode\)/);
+});
+test('navigation preserves accessible names and exposes nonzero counts with resolvable descriptions',()=>{
+ const app=read('App.tsx'),header=read('components/TerraMobileHeader.tsx');
+ for(const id of ['terra-desktop-shopping-count','terra-mobile-shopping-count','terra-desktop-unread-count']){
+  assert.ok(app.includes("'"+id+"'"),id);
+  assert.ok(app.includes('id="'+id+'"'),id);
+ }
+ assert.equal((app.match(/activeShoppingCount>0\?'terra-(?:desktop|mobile)-shopping-count':undefined/g)||[]).length,2);
+ assert.match(app,/unreadNotificationsCount>0\?'terra-desktop-unread-count':undefined/);
+ assert.match(header,/const unreadDescriptionId=React\.useId\(\)/);
+ assert.match(header,/aria-describedby=\{unread>0\?unreadDescriptionId:undefined\}/);
+ assert.match(header,/id=\{unreadDescriptionId\}/);
+});

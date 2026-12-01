@@ -937,13 +937,15 @@ export default function App() {
                     const isActive=activeTab===tab.id;
                     return <button key={tab.id} type="button" onClick={()=>navigateMenu(tab.id)}
                       title={tab.label} aria-current={isActive?'page':undefined} aria-label={tab.label}
+                      aria-describedby={tab.id==='shopping'&&activeShoppingCount>0?'terra-desktop-shopping-count':undefined}
                       className={`terra-nav-item flex min-h-[44px] items-center rounded-lg cursor-pointer ${isSidebarExpanded?'w-full gap-3 px-3 py-2 justify-start':'w-11 h-11 mx-auto justify-center'} ${isActive?'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] font-semibold':'text-[var(--terra-muted)] hover:bg-[var(--terra-soft)] hover:text-[var(--terra-ink)] font-medium'}`}>
                       <span className="shrink-0 relative">
                         {React.createElement(tab.icon,{size:20,strokeWidth:isActive?2.2:1.8,'aria-hidden':true})}
                         {!isSidebarExpanded&&tab.id==='shopping'&&activeShoppingCount>0&&<span aria-hidden="true" className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[var(--terra-primary-text)]"/>}
                       </span>
                       {isSidebarExpanded&&<span className="text-sm flex-1 min-w-0 text-left [overflow-wrap:anywhere]">{tab.label}</span>}
-                      {isSidebarExpanded&&tab.id==='shopping'&&activeShoppingCount>0&&<span className="text-xs tabular-nums text-[var(--terra-primary-text)]">{activeShoppingCount}</span>}
+                      {isSidebarExpanded&&tab.id==='shopping'&&activeShoppingCount>0&&<span aria-hidden="true" className="text-xs tabular-nums text-[var(--terra-primary-text)]">{activeShoppingCount}</span>}
+                      {tab.id==='shopping'&&activeShoppingCount>0&&<span id="terra-desktop-shopping-count" className="sr-only">Покупок в списке: {activeShoppingCount}</span>}
                     </button>;
                   })}
                 </div>;
@@ -953,9 +955,9 @@ export default function App() {
           <div className={`w-full shrink-0 ${isSidebarExpanded?'px-3':'px-2'} pt-2 border-t border-[var(--terra-border)]`}>
             <div className={`flex items-center ${isSidebarExpanded?'justify-between':'flex-col gap-1'} w-full`}>
               <button type="button" onClick={()=>setIsAIChatOpen(true)} title="AI Ассистент (Gemini)" aria-label="AI Ассистент" className={ICON_ACTION+' '+TOOLBAR_ACTION_QUIET}><Sparkles size={18} aria-hidden="true"/></button>
-              <button type="button" onClick={()=>setShowNotifications(true)} title="Уведомления" aria-label="Уведомления" className={'relative '+ICON_ACTION+' '+TOOLBAR_ACTION_QUIET}>
+              <button type="button" onClick={()=>setShowNotifications(true)} title="Уведомления" aria-label="Уведомления" aria-describedby={unreadNotificationsCount>0?'terra-desktop-unread-count':undefined} className={'relative '+ICON_ACTION+' '+TOOLBAR_ACTION_QUIET}>
                 <Bell size={18} aria-hidden="true"/>
-                {unreadNotificationsCount>0&&<span aria-hidden="true" className="absolute top-2 right-2 w-2 h-2 bg-[var(--terra-danger-text)] rounded-full"/>}
+                {unreadNotificationsCount>0&&<><span aria-hidden="true" className="absolute top-2 right-2 w-2 h-2 bg-[var(--terra-danger-text)] rounded-full"/><span id="terra-desktop-unread-count" className="sr-only">Непрочитанных уведомлений: {unreadNotificationsCount}</span></>}
               </button>
               <button type="button" onClick={()=>setIsSettingsOpen(true)} title="Настройки" aria-label="Настройки" className={ICON_ACTION+' '+TOOLBAR_ACTION_QUIET}><SettingsIcon size={18} aria-hidden="true"/></button>
             </div>
@@ -1132,6 +1134,7 @@ export default function App() {
                   type="button"
                   aria-current={isActive ? 'page' : undefined}
                   aria-label={tab.label}
+                  aria-describedby={tab.id==='shopping'&&activeShoppingCount>0?'terra-mobile-shopping-count':undefined}
                   onClick={() => {
                     triggerHaptic('light');
                     navigateMenu(tab.id);
@@ -1143,7 +1146,7 @@ export default function App() {
                     </span>
                     <span className="w-full min-w-0 truncate text-center text-[10px] sm:text-[11px] mt-1 font-medium">{tab.label}</span>
                     {tab.id === 'shopping' && activeShoppingCount > 0 && (
-                      <span className="absolute top-1 right-[26%] w-2 h-2 rounded-full bg-[var(--terra-primary-text)]" />
+                      <><span aria-hidden="true" className="absolute top-1 right-[26%] w-2 h-2 rounded-full bg-[var(--terra-primary-text)]"/><span id="terra-mobile-shopping-count" className="sr-only">Покупок в списке: {activeShoppingCount}</span></>
                     )}
                 </button>
              );

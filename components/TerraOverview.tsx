@@ -1,4 +1,4 @@
-import { overviewCategoryShare, overviewChartGuide, overviewMonthResult, overviewRemainingToday, overviewPeriodComparison, overviewAttention, overviewWidgetOrder, overviewHistoryGroups, overviewEventMembers, type OverviewWidgetId } from '../utils/overviewPresentation';
+import { overviewCategoryShare, overviewChartGuide, overviewMonthResult, overviewRemainingToday, overviewPeriodComparison, overviewAttention, overviewWidgetOrder, overviewHistoryGroups, overviewEventMembers, overviewNewOperationDate, overviewUpcomingWeek, overviewDailyStatusText, type OverviewWidgetId } from '../utils/overviewPresentation';
 import React, { useState, useMemo, useCallback } from 'react';
 import { 
   AlertTriangle, TrendingUp, TrendingDown, ArrowDownRight, Lock, 
@@ -118,6 +118,11 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
   const realToday = new Date();
   const now = realToday;
+  const openEmptyMonthOperation = () => {
+    const date=overviewNewOperationDate(activeMonth,realToday);
+    if(date&&onOpenAddModalForDate)onOpenAddModalForDate(date);
+    else onOpenAddModal();
+  };
   const isCurrentCalendarMonth = 
     activeMonth.getMonth() === realToday.getMonth() && 
     activeMonth.getFullYear() === realToday.getFullYear();
@@ -606,26 +611,18 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   // Display only actual chart points: artificial fallback dates mislead the user.
 
   // Future / upcoming events for the rest of current week
+  const {start:weekStart,end:weekEnd,label:weekLabel}=overviewUpcomingWeek(realToday);
   const upcomingWeekEvents = useMemo(() => {
-    const today = new Date();
-    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    
-    const dayOfWeek = today.getDay(); // 0 is Sunday, 1 is Monday...
-    const daysUntilSunday = dayOfWeek === 0 ? 0 : 7 - dayOfWeek;
-    const sunday = new Date(today);
-    sunday.setDate(today.getDate() + daysUntilSunday);
-    const sundayStr = `${sunday.getFullYear()}-${String(sunday.getMonth() + 1).padStart(2, '0')}-${String(sunday.getDate()).padStart(2, '0')}`;
-
     return (events || [])
       .filter(e => {
         if (!e.date) return false;
-        return e.date >= todayStr && e.date <= sundayStr;
+        return e.date >= weekStart && e.date <= weekEnd;
       })
       .sort((a, b) => {
         if (a.date !== b.date) return a.date.localeCompare(b.date);
         return (a.time || '').localeCompare(b.time || '');
       });
-  }, [events]);
+  }, [events,weekStart,weekEnd]);
 
   const balanceExplanation = personalOnly
     ? (personalOpeningKnown ? null : 'Начальный остаток не задан. Это итог операций, а не остаток на счетах.')
@@ -662,11 +659,12 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       {attention.missingIds.length>0&&<button type="button" aria-label="Проверить первую операцию без категории" onClick={()=>{const tx=currentMonthTransactions.find(t=>t.id===attention.missingIds[0]);if(tx)onEditTransaction(tx);}} className="min-h-[44px] w-full flex items-center gap-2 text-left py-1 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><Tag size={16} className="shrink-0 text-[var(--terra-muted)]" aria-hidden="true"/><span className="min-w-0 flex-1 text-sm">Без категории: {attention.missingIds.length}<span className="block text-xs text-[var(--terra-muted)]">Проверить операцию</span></span><ChevronRight size={14} className="shrink-0" aria-hidden="true"/></button>}
     </div>
   </section>:null;
+  const dailyStatusText=overviewDailyStatusText(Boolean(settings.privacyMode),personalOpeningKnown,dailyLimit,isOverDailyLimit,overLimitDelta,remainingToday);
   const dailySummary = (
     <div className="terra-overview-daily-summary grid gap-1.5 min-w-0" data-testid="overview-daily-summary">
       <div className="terra-overview-daily-status flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
         <h3 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">{!personalOnly&&budgetMode==='personal'?'Сегодня · семья':'Сегодня'}</h3>
-        {!settings.privacyMode&&personalOpeningKnown&&dailyLimit>0&&<span className={"text-sm tabular-nums font-semibold "+(isOverDailyLimit?"text-[var(--terra-danger-text)]":"text-[var(--terra-primary-text)]")}>{isOverDailyLimit?"Превышение: "+formatAmount(overLimitDelta)+" ₽":"Осталось "+formatAmount(remainingToday??0)+" ₽"}</span>}
+        <span role="status" aria-atomic="true" data-testid="overview-daily-live-status" className={dailyStatusText?"text-sm tabular-nums font-semibold "+(isOverDailyLimit?"text-[var(--terra-danger-text)]":"text-[var(--terra-primary-text)]"):"sr-only"}>{dailyStatusText&&<><span className="sr-only">Дневной ориентир: </span>{dailyStatusText}</>}</span>
       </div>
       <dl className="terra-daily-pair">
         <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Ориентир на день</dt><dd className="terra-overview-summary-value text-base leading-snug font-semibold tabular-nums [overflow-wrap:anywhere]">{settings.privacyMode?'••••••':personalOpeningKnown?formatAmount(dailyLimit)+' ₽':'—'}</dd></div>
@@ -740,7 +738,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               {recentMobileTransactions.length === 0 && (
                 <div className="py-1 space-y-1">
                   <p className="text-sm text-[var(--terra-muted)]">Операций за выбранный период нет.</p>
-                  <button type="button" onClick={onOpenAddModal} className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)] hover:underline">
+                  <button type="button" onClick={openEmptyMonthOperation} className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)] hover:underline">
                     Добавить первую операцию
                   </button>
                 </div>
@@ -820,10 +818,9 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     week_events: (showWeekEvents && upcomingWeekEvents.length > 0 && (
             <section data-testid="overview-events-mobile" className={`${SURFACE_CARD} terra-layout-surface space-y-2`}>
               <div data-overview-section-head className="terra-overview-section-head terra-overview-event-head flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <h3 className={SECTION_HEADING}>
-                    События недели
-                  </h3>
+                <div className="min-w-0">
+                  <h3 className={SECTION_HEADING}>События недели</h3>
+                  <p data-testid="overview-events-period" className="text-xs text-[var(--terra-muted)]">Текущий период: {weekLabel}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   {onOpenAddEventModal && (
@@ -949,7 +946,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                 {recentTransactions.length === 0 ? (
                   <div className="py-1 space-y-1 text-sm text-[var(--terra-muted)]">
                     <p>Операций за выбранный период нет.</p>
-                    <button type="button" onClick={onOpenAddModal} className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)] hover:underline">Добавить первую операцию</button>
+                    <button type="button" onClick={openEmptyMonthOperation} className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)] hover:underline">Добавить первую операцию</button>
                   </div>
                 ) : (
                   renderHistoryRows(recentTransactions)
@@ -972,14 +969,9 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     week_events: (showWeekEvents && upcomingWeekEvents.length > 0 && (
               <div data-testid="overview-events-desktop" className={DASHBOARD_CARD+" terra-layout-surface space-y-2"}>
                 <div data-overview-section-head className="terra-overview-section-head terra-overview-event-head flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    
-                    <div className="flex items-center gap-2">
-                      <h3 className={SECTION_HEADING}>
-                        События недели
-                      </h3>
-
-                    </div>
+                  <div className="min-w-0">
+                    <h3 className={SECTION_HEADING}>События недели</h3>
+                    <p data-testid="overview-events-period" className="text-xs text-[var(--terra-muted)]">Текущий период: {weekLabel}</p>
                   </div>
                   <div className="flex items-center gap-2">
                     {onOpenAddEventModal && (

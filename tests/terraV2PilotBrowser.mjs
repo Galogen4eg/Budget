@@ -369,7 +369,7 @@ async function checkBarHighlight(page,plot,label,{weekly=false}={}){
   return box;
 }
 
-export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shortEventTemplateTitle}){
+export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shoppingRef,shortEventTemplateTitle}){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')throw new Error('Pilot requires isolated emulator');
  await mkdir(out,{recursive:true});
  const ledger=async()=>JSON.stringify((await transactionsRef.get()).docs.map(doc=>[doc.id,doc.data()]));
@@ -454,11 +454,51 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shortEve
      await button(monthGroup,'Текущий месяц').click();await monthGroup.waitFor({state:'hidden'});
      await targetSize(button(overview.getByTestId('overview-balance-mobile'),/Открыть подробности .* резерва/,false),label+' reserve shortcut');
     }
+    // The calendar widget is intentionally tied to today, not the selected ledger month.
+    const eventPeriod=overview.getByTestId(mobile?'overview-events-mobile':'overview-events-desktop').getByTestId('overview-events-period');
+    await eventPeriod.waitFor({state:'visible'});
+    const expectedWeek='Текущий период: 26–29 ноября 2026';
+    assert.equal(await eventPeriod.innerText(),expectedWeek,label+' current week scope');
+    const history=overview.getByTestId(mobile?'overview-history-mobile':'overview-history-desktop');
+    const monthPicker=button(overview,/^Выбрать месяц/,false);
+    const moveMonth=async(step,count)=>{
+     if(mobile&&await monthPicker.getAttribute('aria-expanded')!=='true')await monthPicker.click();
+     const controls=mobile?overview.locator('#overview-month-controls-mobile'):overview;
+     for(let i=0;i<count;i++){
+      const beforeMonth=await monthPicker.getAttribute('aria-label');
+      await button(controls,step>0?'Следующий месяц':'Предыдущий месяц').click();
+      assert.notEqual(await monthPicker.getAttribute('aria-label'),beforeMonth,label+' month step did not change selection');
+     }
+     if(mobile&&await monthPicker.getAttribute('aria-expanded')==='true')await monthPicker.click();
+    };
+    for(const [offset,expectedDate] of [[1,'2026-12-01'],[-7,'2026-04-01']]){
+     const step=Math.sign(offset);
+     await moveMonth(step,Math.abs(offset));
+     await history.getByText('Операций за выбранный период нет.',{exact:true}).waitFor({state:'visible'});
+     assert.equal(await eventPeriod.innerText(),expectedWeek,label+' historical/future month changed the calendar widget');
+     await button(history,'Добавить первую операцию').click();
+     const emptyEditor=page.getByRole('dialog',{name:'Новая операция',exact:true});
+     await emptyEditor.waitFor({state:'visible'});
+     assert.equal(await emptyEditor.locator('[aria-label="Дата операции"]').inputValue(),expectedDate,label+' wrong empty-month editor date');
+     await capture(page,'overview-empty-month-operation-'+label+'-'+(offset>0?'future':'past'));
+     await page.keyboard.press('Escape');await emptyEditor.waitFor({state:'hidden'});
+     await moveMonth(-step,Math.abs(offset));
+    }
+    const shoppingTrigger=button(page.locator(mobile?'[data-terra-tabbar]':'[data-terra-sidebar]'),'Покупки');
+    const describedText=async(locator)=>locator.evaluate(el=>{const id=el.getAttribute('aria-describedby');return id?document.getElementById(id)?.textContent?.trim()??'MISSING':null;});
+    const shoppingCount=(await shoppingRef.get()).docs.filter(doc=>!doc.data().completed).length;
+    assert.equal(await describedText(shoppingTrigger),shoppingCount?'Покупок в списке: '+shoppingCount:null,label+' shopping accessible count');
     const daily=overview.getByTestId(mobile?'overview-daily-mobile':'overview-daily-desktop');
     if(await daily.isVisible()){
      await noOverflow(daily,label+' daily comparison');
      assert.equal(await daily.locator('dl dd').count(),2);
      assert.ok(await daily.getByRole('progressbar').count()<=1,label+' duplicate daily progress');
+     const liveStatus=daily.getByTestId('overview-daily-live-status');
+     assert.equal(await liveStatus.getAttribute('role'),'status',label+' daily live region missing');
+     assert.equal(await liveStatus.getAttribute('aria-atomic'),'true',label+' daily status must be read as a whole');
+     const [guide,spent]=(await daily.locator('dl dd').allTextContents()).map(text=>Number(text.replace(/[^\d,.-]/g,'').replace(',','.')));
+     if(guide>0)assert.match(await liveStatus.textContent(),spent>guide?/Превышение:/:/Осталось /,label+' daily threshold status');
+     else assert.equal(await liveStatus.textContent(),'',label+' invalid or zero guide announced');
      const pair=await daily.locator('dl').evaluate(el=>[...el.children].map(x=>x.getBoundingClientRect().toJSON()));
      assert.ok(pair[0].right<=pair[1].left+1,label+' daily values overlap');
     }
@@ -470,6 +510,9 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shortEve
     await noOverflow(notificationDialog,label+' notifications');
     const notificationFilters=notificationDialog.getByRole('group',{name:'Фильтр уведомлений'});
     const unreadFilter=button(notificationFilters,/^Новые/,false);
+    const unreadCount=Number((await unreadFilter.innerText()).match(/\d+/)?.[0]);
+    assert.ok(Number.isInteger(unreadCount)&&unreadCount>=0,label+' unread count absent');
+    assert.equal(await describedText(notificationTrigger),unreadCount?'Непрочитанных уведомлений: '+unreadCount:null,label+' notification accessible count');
     await targetSize(unreadFilter,label+' unread filter');await unreadFilter.click();
     assert.equal(await unreadFilter.getAttribute('aria-pressed'),'true');
     await capture(page,'overview-notifications-'+label);
@@ -1091,6 +1134,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shortEve
     assert.equal(await chart.locator('.recharts-wrapper').count(),0);
     if(await daily.isVisible()){
      assert.equal(await daily.getByRole('progressbar').count(),0,label+' private daily progress visible');
+     assert.equal(await daily.getByTestId('overview-daily-live-status').textContent(),'',label+' private amounts announced');
      const privateDailyValues=await daily.locator('dl dd').allTextContents();
      assert.equal(privateDailyValues.length,2,label+' private daily metrics missing');
      for(const value of privateDailyValues)assert.equal(value,'••••••',label+' daily amount visible in privacy mode');

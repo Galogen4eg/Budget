@@ -28,6 +28,7 @@ export const TerraMobileHeader: React.FC<TerraMobileHeaderProps> = ({
 }) => {
   const {notifications=[]}=useData();
   const unread=notifications.filter(n=>!n.isRead).length;
+  const unreadDescriptionId=React.useId();
   return (
     <header data-terra-mobile-header className="sticky top-0 z-30 bg-[var(--terra-canvas)] px-3 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--terra-border)] shrink-0 transition-colors">
       {/* Section Title without app name with safe wrapping and truncation */}
@@ -63,7 +64,7 @@ export const TerraMobileHeader: React.FC<TerraMobileHeaderProps> = ({
           </button>
         )}
 
-        {onOpenNotifications&&<button type="button" onClick={onOpenNotifications} aria-label="Уведомления" className={`relative ${ICON_ACTION} ${TOOLBAR_ACTION_QUIET} terra-press`}><Bell size={18} aria-hidden="true"/>{unread>0&&<span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[var(--terra-danger-text)]" aria-hidden="true"/>}</button>}
+        {onOpenNotifications&&<button type="button" onClick={onOpenNotifications} aria-label="Уведомления" aria-describedby={unread>0?unreadDescriptionId:undefined} className={`relative ${ICON_ACTION} ${TOOLBAR_ACTION_QUIET} terra-press`}><Bell size={18} aria-hidden="true"/>{unread>0&&<><span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[var(--terra-danger-text)]" aria-hidden="true"/><span id={unreadDescriptionId} className="sr-only">Непрочитанных уведомлений: {unread}</span></>}</button>}
         {onOpenSettings && (
           <button
             type="button"

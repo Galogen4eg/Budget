@@ -25,7 +25,6 @@ jobs:
         working-directory: browser-lab
         run: python -m unittest -v test_engine test_mailbox test_app_engine test_recovery test_launcher
       - name: Launch independent synthetic browser tasks
-        if: github.event.action == 'reopened' || github.event.action == 'opened'
         working-directory: browser-lab
         env:
           GH_TOKEN: ${{ github.token }}

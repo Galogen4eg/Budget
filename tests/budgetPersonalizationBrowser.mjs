@@ -160,7 +160,9 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
    await asideCalendar.evaluate(el=>{el.style.maxWidth='280px';});
    const scroller=asideCalendar.getByTestId('budget-calendar-grid-scroll-desktop');
    await scroller.scrollIntoViewIfNeeded();
-   const target=asideCalendar.locator('[data-budget-date-button]').nth(6);
+   const dates=asideCalendar.locator('[data-budget-date-button]');
+   const rightmostIndex=await dates.evaluateAll(nodes=>nodes.reduce((best,node,index)=>node.getBoundingClientRect().right>nodes[best].getBoundingClientRect().right+1?index:best,0));
+   const target=dates.nth(rightmostIndex);
    await target.scrollIntoViewIfNeeded();
    const reachable=await target.evaluate(el=>{
     const r=el.getBoundingClientRect(),scroll=el.closest('[data-testid="budget-calendar-grid-scroll-desktop"]');

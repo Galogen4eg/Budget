@@ -1,5 +1,6 @@
 import type { Debt, MandatoryExpense, Transaction, AppSettings } from '../types';
 import { cents, money, formatBudgetMoney } from './budgetFinancialMath.ts';
+import { planDebtPaymentToggle } from './debtPaymentToggle.ts';
 
 /** Обязательство считается закрытым только при 100% суммы. */
 export const PAYMENT_MATCH_THRESHOLD = 1;
@@ -237,4 +238,23 @@ export function computeDebtMonthPaymentStatus(
       ? `Ожидает оплаты (до ${linkedExpense.day}-го числа)` 
       : 'Ожидает платежа в этом месяце'
   };
+}
+
+/** A budget checkbox is an absolute desired mark, not a second payment.
+ * Historical marks never change today's principal. */
+export function planLinkedDebtPaymentChange(
+  debt: Debt, bill: MandatoryExpense, transactions: Transaction[],
+  settings: AppSettings, month: Date, paid: boolean
+): {changes: Partial<Debt>; balanceRestored: boolean | null} {
+  if(bill.linkedDebtId!==debt.id || (debt.linkedExpenseId && debt.linkedExpenseId!==bill.id))throw new Error('Связь платежа с долгом изменилась.');
+  const key=getMonthKey(month);
+  const unchanged={changes:{},balanceRestored:null};
+  if(key!==getMonthKey(new Date()))return unchanged;
+  const wasMarked=(settings.manualPaidExpenses?.[key]||[]).includes(bill.id);
+  if(wasMarked===paid)return unchanged;
+  const status=computeDebtMonthPaymentStatus(debt,bill,transactions,settings,month);
+  if(status.source==='transaction'||status.paidAmount>0)throw new Error('Платёж связан с операциями. Проверьте записи в бюджете перед изменением остатка.');
+  if(status.isPaid===paid)return unchanged;
+  const result=planDebtPaymentToggle(debt,status.isPaid,status.expectedAmount,key);
+  return {...result,balanceRestored:paid?null:result.balanceRestored};
 }

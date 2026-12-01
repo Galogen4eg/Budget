@@ -70,7 +70,8 @@ INSPECT=r"""el=>{
   copy.querySelectorAll('input,textarea,select,button,[hidden],[aria-hidden="true"]').forEach(x=>x.remove());
   return copy.textContent||'';
  };
- const label=el.getAttribute('aria-label')||Array.from(el.labels||[]).map(labelText).join(' ')||el.innerText||el.getAttribute('placeholder')||el.getAttribute('title')||'';
+ const labelled=(el.getAttribute('aria-labelledby')||'').split(/\s+/).filter(Boolean).map(id=>document.getElementById(id)?.textContent||'').join(' ');
+ const label=el.getAttribute('aria-label')||labelled||Array.from(el.labels||[]).map(labelText).join(' ')||el.innerText||el.getAttribute('placeholder')||el.getAttribute('title')||'';
  let kind=null;
  if(tag==='button'||role==='button')kind='button';
  else if(tag==='a'||role==='link')kind='link';
@@ -79,7 +80,7 @@ INSPECT=r"""el=>{
  else if(tag==='textarea'||tag==='input'&&['text','number','search','email','tel','url'].includes(type))kind='input';
  if(!kind)return null;
  if(tag==='input'&&['hidden','password','file'].includes(type))return null;
- const modal=document.querySelector('dialog:modal');
+ const modal=Array.from(document.querySelectorAll('dialog:modal,[role=dialog][aria-modal=true]')).filter(x=>x.getClientRects().length&&!x.closest('[hidden],[aria-hidden=true]')).at(-1);
  return {kind,name:String(label).trim().replace(/\s+/g,' ').slice(0,120),tag,type,
   value:kind==='input'?String(el.value||'').slice(0,128):kind==='select'?String(el.value):null,
   checked:kind==='toggle'?Boolean(el.checked||el.getAttribute('aria-checked')==='true'):null,

@@ -1374,6 +1374,27 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const participants=plans.getByRole('group',{name:mobile?'Фильтр участников планов':'Участник планов'});
     await noOverflow(participants,label+' participants');
     for(const choice of await participants.getByRole('button').all())await targetSize(choice,label+' participant');
+    // The parent owns selection and participant scope across the responsive remount.
+    const toolbar=plans.getByTestId('plans-toolbar');
+    const chosen=participants.getByRole('button').nth(1);
+    const chosenLabel=await chosen.innerText();
+    await chosen.click();
+    await button(views,'Расписание').click();
+    const titleBefore=await toolbar.getByTestId('plans-period-title').innerText();
+    const originalViewport=page.viewportSize();
+    try{
+     await page.setViewportSize({width:mobile?1440:390,height:originalViewport.height});
+     const switched=plans.getByRole('group',{name:mobile?'Участник планов':'Фильтр участников планов'});
+     await switched.waitFor({state:'visible'});
+     assert.equal(await switched.getByRole('button').nth(1).getAttribute('aria-pressed'),'true',label+' filter across resize');
+     assert.equal(await switched.getByRole('button').nth(1).innerText(),chosenLabel,label+' count across resize');
+     assert.equal(await button(views,'Расписание').getAttribute('aria-pressed'),'true',label+' view across resize');
+     assert.equal(await toolbar.getByTestId('plans-period-title').innerText(),titleBefore,label+' period across resize');
+    }finally{await page.setViewportSize(originalViewport);}
+    await participants.waitFor({state:'visible'});
+    await participants.getByRole('button').first().click();
+    await button(views,'Месяц').click();
+    await button(toolbar,'Сегодня').click();
     await scroll.evaluate(el=>{el.scrollTop=0;});
     const weekdayHeading=plans.getByTestId('plans-weekday-heading');
     const weekdayLabels=weekdayHeading.locator(':scope > *');

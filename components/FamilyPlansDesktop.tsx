@@ -9,10 +9,10 @@ import {
 } from 'lucide-react';
 import { FamilyEvent, AppSettings, FamilyMember, ChecklistItem } from '../types';
 import { findEventConflicts } from '../utils/eventConflicts';
-import { parseLocalCalendarDate, calendarEndTime, filterEventsForCalendarMonth, matchesCalendarMember, calendarViewPeriod, formatCalendarWeekRange, formatCalendarMonthTitle, upcomingCalendarEvents } from '../utils/calendarDates';
-import { shiftCalendarMonth, selectedDayInMonth } from '../utils/calendarMonthNavigation';
+import { parseLocalCalendarDate, calendarEndTime, filterEventsForCalendarMonth, matchesCalendarMember, calendarViewPeriod, formatCalendarMonthTitle, upcomingCalendarEvents } from '../utils/calendarDates';
+import PlansCalendarToolbar from './PlansCalendarToolbar';
 import { ConflictResolverModal } from './ConflictResolverModal';
-import { FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, SURFACE_CARD } from './filterUiTokens';
+import { FILTER_CHIP_IDLE, SURFACE_CARD } from './filterUiTokens';
 
 interface FamilyPlansDesktopProps {
   events: FamilyEvent[];
@@ -20,7 +20,9 @@ interface FamilyPlansDesktopProps {
   settings: AppSettings;
   
   currentDate: Date;
-  setCurrentDate: (d: Date) => void;
+  navigatePeriod: (delta: number) => void;
+  filterMemberId: string;
+  setFilterMemberId: (id: string) => void;
   selectedDate: Date;
   setSelectedDate: (d: Date) => void;
   
@@ -47,7 +49,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
   events,
   members,
   settings,
-  currentDate, setCurrentDate,
+  currentDate, navigatePeriod, filterMemberId, setFilterMemberId,
   selectedDate, setSelectedDate,
   viewMode, setViewMode,
   listTab, setListTab,
@@ -55,7 +57,6 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
   onOpenEvent, onSendToTelegram, onUpdateEvent,
   isListening, isProcessingVoice, startListening
 }) => {
-  const [filterMemberId, setFilterMemberId] = useState<string | 'all'>('all');
   const [isConflictResolverOpen, setIsConflictResolverOpen] = useState(false);
   const [selectedConflictPair, setSelectedConflictPair] = useState<{ eventA: FamilyEvent; eventB: FamilyEvent } | null>(null);
 
@@ -68,19 +69,12 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
   const hasPeriodConflicts=conflictPairs.length>0;
 
   const monthName = formatCalendarMonthTitle(currentDate);
-  const daysInCurrentMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getDate();
 
   const getLocalDateString = (date: Date) => {
     const year = date.getFullYear();
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
     return `${year}-${month}-${day}`;
-  };
-
-  const changeDate = (dir: number) => {
-    const newDate = shiftCalendarMonth(currentDate, dir);
-    setCurrentDate(newDate);
-    setSelectedDate(selectedDayInMonth(selectedDate,newDate));
   };
 
   // Week calculation helpers
@@ -100,35 +94,6 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
       dayDate.setDate(monday.getDate() + i);
       return dayDate;
     });
-  }, [selectedDate]);
-
-  const weekPeriodTitle=useMemo(()=>currentWeekDays.length?formatCalendarWeekRange(currentWeekDays[0],currentWeekDays[6],true):'', [currentWeekDays]);
-
-  const changeDay = (increment: number) => {
-    const nextDate=new Date(selectedDate);
-    nextDate.setDate(nextDate.getDate()+increment);
-    setSelectedDate(nextDate);
-    setCurrentDate(new Date(nextDate.getFullYear(),nextDate.getMonth(),1));
-  };
-  const changeWeek = (increment: number) => {
-    const newDate = new Date(selectedDate);
-    newDate.setDate(newDate.getDate() + increment * 7);
-    setSelectedDate(newDate);
-    if (newDate.getMonth() !== currentDate.getMonth() || newDate.getFullYear() !== currentDate.getFullYear()) {
-      setCurrentDate(new Date(newDate.getFullYear(), newDate.getMonth(), 1));
-    }
-  };
-
-  const resetToCurrentWeek = () => {
-    const now = new Date();
-    setSelectedDate(now);
-    setCurrentDate(new Date(now.getFullYear(), now.getMonth(), 1));
-  };
-
-  const isSelectedWeekCurrent = useMemo(() => {
-    const todayMonday = getMondayDate(new Date());
-    const selMonday = getMondayDate(selectedDate);
-    return getLocalDateString(todayMonday) === getLocalDateString(selMonday);
   }, [selectedDate]);
 
   const memberIds = useMemo(()=>members.map(member=>member.id),[members]);
@@ -254,153 +219,12 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
       <main className="flex-1 flex flex-col min-w-0 p-4 xl:p-6">
         
         {/* Верхняя панель: Месяц, бейдж дней, фильтры и контролы */}
-        <header className="flex flex-col gap-2 mb-3 shrink-0">
-          
-          {/* Название месяца / недели + счетчик */}
-          <div className="flex flex-wrap items-center gap-3 min-w-0">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <h1 className="text-2xl lg:text-3xl font-semibold font-headline capitalize tracking-tight text-stone-900 dark:text-white">
-                {viewMode === 'day' ? selectedDate.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}) : viewMode === 'week' ? weekPeriodTitle : monthName}
-              </h1>
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[var(--terra-soft)] dark:bg-white/10 text-stone-600 dark:text-stone-300">
-                {viewMode === 'week' 
-                  ? (isSelectedWeekCurrent ? 'Текущая неделя' : 'Неделя')
-                  : viewMode === 'day' ? 'День' : `${daysInCurrentMonth} дней`}
-              </span>
-              {viewMode === 'week' && !isSelectedWeekCurrent && (
-                <button
-                  type="button"
-                  onClick={resetToCurrentWeek}
-                  className="min-h-[44px] text-sm font-medium text-[var(--terra-primary)] dark:text-emerald-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  К текущей неделе
-                </button>
-              )}
-            </div>
-
-            {/* Быстрое переключение месяцев / недель */}
-            <div className="flex items-center gap-0.5 ml-1">
-              <button 
-                onClick={() => viewMode === 'day' ? changeDay(-1) : viewMode === 'week' ? changeWeek(-1) : changeDate(-1)}
-                aria-label={viewMode === 'day' ? "Предыдущий день" : viewMode === 'week' ? "Предыдущая неделя" : "Предыдущий месяц"}
-                className="w-11 h-11 flex items-center justify-center rounded-xl hover:bg-stone-200/70 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-stone-500 hover:text-stone-800 dark:text-stone-400 transition cursor-pointer"
-                title={viewMode === 'day' ? "Предыдущий день" : viewMode === 'week' ? "Предыдущая неделя" : "Предыдущий месяц"}
-              >
-                <ChevronLeft size={18} />
-              </button>
-              <button 
-                onClick={() => viewMode === 'day' ? changeDay(1) : viewMode === 'week' ? changeWeek(1) : changeDate(1)}
-                aria-label={viewMode === 'day' ? "Следующий день" : viewMode === 'week' ? "Следующая неделя" : "Следующий месяц"}
-                className="w-11 h-11 flex items-center justify-center rounded-xl hover:bg-stone-200/70 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-stone-500 hover:text-stone-800 dark:text-stone-400 transition cursor-pointer"
-                title={viewMode === 'day' ? "Следующий день" : viewMode === 'week' ? "Следующая неделя" : "Следующий месяц"}
-              >
-                <ChevronRight size={18} />
-              </button>
-            </div>
-          </div>
-
-          {/* Common non-shrinking participant rail; avoid duplicate 'Общие' button that simply reset to all. */}
-          <div role="group" aria-label="Участник планов" className={FILTER_RAIL}>
-            <button type="button" aria-pressed={filterMemberId === 'all'}
-              onClick={() => setFilterMemberId('all')}
-              className={`${FILTER_CHIP} ${filterMemberId === 'all' ? FILTER_CHIP_ACTIVE : FILTER_CHIP_IDLE}`}>
-              Все ({periodEvents.length})
-            </button>
-            {members.map(m => {
-              const count = periodEvents.filter(e => matchesCalendarMember(e,m.id,memberIds)).length;
-              const isSelected = filterMemberId === m.id;
-              return (
-                <button key={m.id} type="button" aria-pressed={isSelected}
-                  onClick={() => setFilterMemberId(m.id)}
-                  className={`${FILTER_CHIP} ${isSelected ? FILTER_CHIP_ACTIVE : FILTER_CHIP_IDLE}`}>
-                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: m.color || '#4A7C59' }} />
-                  <span className="max-w-[12rem] truncate" title={m.name}>{m.name}</span>
-                  <span className="text-xs opacity-70">({count})</span>
-                </button>
-              );
-            })}
-
-            {members.length>1 && <button type="button" aria-pressed={filterMemberId==='common'}
-              onClick={()=>setFilterMemberId('common')}
-              className={`${FILTER_CHIP} ${filterMemberId==='common'?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE}`}>
-              Общие ({periodEvents.filter(event=>matchesCalendarMember(event,'common',memberIds)).length})
-            </button>}
-
-          </div>
-          <div className="flex flex-wrap items-center gap-2 justify-between min-w-0">
-            {/* Переключатель вида (Месяц / Неделя / Расписание) */}
-            <div role="group" aria-label="Вид календаря" className={FILTER_RAIL+" flex-1"}>
-              <button 
-                onClick={() => setViewMode('month')}
-                aria-pressed={viewMode === 'month'}
-                className={`${FILTER_CHIP} cursor-pointer ${
-                  viewMode === 'month' 
-                    ? FILTER_CHIP_ACTIVE 
-                    : FILTER_CHIP_IDLE
-                }`}
-              >
-                Месяц
-              </button>
-              <button 
-                onClick={() => {
-                  setViewMode('week');
-                  setCurrentDate(new Date(selectedDate.getFullYear(),selectedDate.getMonth(),1));
-                }}
-                aria-pressed={viewMode === 'week'}
-                className={`${FILTER_CHIP} cursor-pointer ${
-                  viewMode === 'week' 
-                    ? FILTER_CHIP_ACTIVE 
-                    : FILTER_CHIP_IDLE
-                }`}
-              >
-                Неделя
-              </button>
-              <button type="button" onClick={() => {
-                setViewMode('day');
-                setCurrentDate(new Date(selectedDate.getFullYear(),selectedDate.getMonth(),1));
-              }} aria-pressed={viewMode === 'day'}
-                className={`${FILTER_CHIP} cursor-pointer ${viewMode === 'day' ? FILTER_CHIP_ACTIVE : FILTER_CHIP_IDLE}`}>День</button>
-              <button 
-                aria-pressed={viewMode === 'list'}
-                onClick={() => {
-                  setViewMode('list');
-                  setListTab('upcoming');
-                }}
-                className={`${FILTER_CHIP} cursor-pointer ${
-                  viewMode === 'list' 
-                    ? FILTER_CHIP_ACTIVE 
-                    : FILTER_CHIP_IDLE
-                }`}
-              >
-                Расписание
-              </button>
-            </div>
-
-            {/* Голосовой ввод */}
-            <button 
-              onClick={startListening} 
-              aria-label="Голосовой ввод события"
-              className={`w-11 h-11 flex flex-none items-center justify-center rounded-xl transition-colors cursor-pointer ${
-                isListening 
-                  ? 'bg-red-500 text-white ' 
-                  : 'bg-[var(--terra-soft)] dark:bg-white/10 hover:bg-stone-300 text-stone-700 dark:text-stone-300'
-              }`}
-              title="Добавить голосом"
-            >
-              {isProcessingVoice ? <Loader2 size={16} className="animate-spin" /> : <Mic size={16} />}
-            </button>
-
-            {/* Круглая темно-зеленая кнопка Создания */}
-            <button 
-              onClick={() => onOpenEvent(null, { date: getLocalDateString(selectedDate) })}
-              aria-label="Добавить событие"
-              className="w-11 h-11 shrink-0 rounded-xl bg-[#2D5A46] hover:bg-[#234636]  text-white flex items-center justify-center transition shadow-xs cursor-pointer ml-1"
-              title="Добавить событие"
-            >
-              <Plus size={18} strokeWidth={2.5} />
-            </button>
-          </div>
-        </header>
+        <PlansCalendarToolbar layout="desktop" currentDate={currentDate} selectedDate={selectedDate}
+          viewMode={viewMode} setViewMode={setViewMode} navigatePeriod={navigatePeriod}
+          onToday={()=>setSelectedDate(new Date())}
+          members={members} periodEvents={periodEvents} filterMemberId={filterMemberId} setFilterMemberId={setFilterMemberId}
+          onAdd={()=>onOpenEvent(null,{date:getLocalDateString(selectedDate)})}
+          onVoice={startListening} isListening={isListening} isProcessingVoice={isProcessingVoice}/>
 
         {/* Сетка календаря */}
         <div className={`${SURFACE_CARD} flex-1 flex flex-col min-h-0`}>
@@ -745,7 +569,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                     {listTab === 'upcoming' && (
                       <button
                         type="button"
-                        onClick={() => onOpenEvent(null, { date: getLocalDateString(new Date()) })}
+                        onClick={() => onOpenEvent(null, { date: getLocalDateString(selectedDate) })}
                         className="mt-4 px-4 py-2 rounded-xl bg-[#2D5A46] hover:bg-[#234636] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer transition"
                       >
                         <Plus size={15} />

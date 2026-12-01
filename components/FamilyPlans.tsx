@@ -19,6 +19,8 @@ import { enableCalendarPush, disableCalendarPush, isCalendarPushRegisteredLocall
 import FamilyPlansMobile from './FamilyPlansMobile';
 import FamilyPlansDesktop from './FamilyPlansDesktop';
 import { filterEventsForCalendarMonth, parseLocalCalendarDate } from '../utils/calendarDates';
+import { shiftCalendarSelection, normalizeCalendarMemberFilter } from '../utils/calendarMonthNavigation';
+import type { CalendarView } from '../utils/calendarMonthNavigation';
 
 interface FamilyPlansProps {
   events: FamilyEvent[];
@@ -43,9 +45,13 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
   onOpenNotifications,
   onOpenBudget
 }) => {
-  const [currentDate, setCurrentDate] = useState(new Date()); 
-  const [selectedDate, setSelectedDate] = useState(new Date());
-  const [viewMode, setViewMode] = useState<'month' | 'week' | 'day' | 'list'>('month');
+  const [selectedDate, setSelectedDate] = useState(()=>new Date());
+  const year=selectedDate.getFullYear(), month=selectedDate.getMonth();
+  const currentDate=useMemo(()=>new Date(year,month,1),[year,month]);
+  const [viewMode, setViewMode] = useState<CalendarView>('month');
+  const [memberFilter,setFilterMemberId]=useState('all');
+  const filterMemberId=normalizeCalendarMemberFilter(memberFilter,members.map(member=>member.id));
+  const navigatePeriod=(delta:number)=>setSelectedDate(previous=>shiftCalendarSelection(previous,viewMode,delta));
   const [listTab, setListTab] = useState<'upcoming' | 'past'>('upcoming');
   const [isDesktop, setIsDesktop] = useState(() => 
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
@@ -432,14 +438,11 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
       members,
       settings,
       currentDate,
-      setCurrentDate,
       selectedDate,
-      setSelectedDate: (date: Date) => {
-        setSelectedDate(date);
-        if(date.getFullYear()!==currentDate.getFullYear() || date.getMonth()!==currentDate.getMonth()){
-          setCurrentDate(new Date(date.getFullYear(),date.getMonth(),1));
-        }
-      },
+      setSelectedDate,
+      navigatePeriod,
+      filterMemberId,
+      setFilterMemberId,
       viewMode,
       setViewMode,
       listTab,

@@ -12,6 +12,7 @@ const chat=read('FamilyChat.tsx');
 const mobileHeader=read('TerraMobileHeader.tsx');
 const agenda=read('FamilyAgendaPanel.tsx');
 const plansDesktop=read('FamilyPlansDesktop.tsx');
+const plansToolbar=read('PlansCalendarToolbar.tsx');
 
 test('shared Terra tokens define stable spacing, nonshrinking controls and calm surfaces',()=>{
  assert.match(token,/overflow-x-auto/);
@@ -23,11 +24,11 @@ test('shared Terra tokens define stable spacing, nonshrinking controls and calm 
  assert.match(token,/PAGE_HEADING/);
 });
 test('plans and both budget modes use same filter rail and chips',()=>{
- assert.match(plan,/FILTER_RAIL/);
- assert.match(plan,/FILTER_CHIP/);
+ assert.match(plan,/<PlansCalendarToolbar/);
+ assert.match(plansToolbar,/FILTER_CHIP/);
  assert.match(budget,/FILTER_RAIL/);
  assert.match(budget,/FILTER_CHIP/);
- assert.match(plan,/aria-pressed=\{isSelected\}/);
+ assert.match(plansToolbar,/aria-pressed=\{isSelected\}/);
  assert.match(budget,/aria-pressed=\{selectedMember ===/);
 });
 test('overview chart periods do not shrink individual labels',()=>{
@@ -62,6 +63,7 @@ test('chat and shared mobile header use consistent page hierarchy and controls',
 test('calendar agenda and desktop view controls use nonshrinking tokens',()=>{
  assert.match(agenda,/FILTER_RAIL/);
  assert.match(agenda,/FILTER_CHIP/);
- assert.match(plansDesktop,/aria-label="Вид календаря"/);
- assert.match(plansDesktop,/FILTER_CHIP/);
+ assert.match(plansDesktop,/<PlansCalendarToolbar/);
+ assert.match(plansToolbar,/aria-label="Вид календаря"/);
+ assert.match(plansToolbar,/FILTER_CHIP/);
 });

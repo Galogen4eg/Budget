@@ -18,3 +18,17 @@ export function selectedDayInMonth(selected: Date, target: Date): Date {
   const lastDay=new Date(target.getFullYear(),target.getMonth()+1,0).getDate();
   return new Date(target.getFullYear(),target.getMonth(),Math.min(selected.getDate(),lastDay));
 }
+
+
+export type CalendarView = 'month' | 'week' | 'day' | 'list';
+/** The selected date owns the displayed month. */
+export function shiftCalendarSelection(selected:Date,view:CalendarView,delta:number):Date {
+  if(!Number.isInteger(delta))throw new Error('Calendar offset must be an integer');
+  if(view==='month'||view==='list')return shiftCalendarMonth(selected,delta);
+  const next=new Date(selected);
+  next.setDate(next.getDate()+delta*(view==='week'?7:1));
+  return next;
+}
+export function normalizeCalendarMemberFilter(filter:string,memberIds:readonly string[]):string{
+  return filter==='all'||(filter==='common'?memberIds.length>1:memberIds.includes(filter))?filter:'all';
+}

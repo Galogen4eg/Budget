@@ -14,7 +14,7 @@ test('plans retain event actions and distinguish selected day from today',()=>{
  const desktop=read('FamilyPlansDesktop');
  const mobile=read('FamilyPlansMobile');
  for(const source of [desktop,mobile]){
-  assert.match(source,/aria-pressed=\{viewMode === 'day'\}/);
+  assert.match(source,/<PlansCalendarToolbar/);
   assert.match(source,/aria-label=\{\x60Открыть событие:/);
   assert.match(source,/onOpenEvent/);
   assert.match(source,/onSendToTelegram/);

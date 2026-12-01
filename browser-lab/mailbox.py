@@ -1,4 +1,4 @@
-"""DEV-04 authenticated GitHub mailbox, trusted loopback synthetic app ONLY."""
+"""DEV-05 authenticated GitHub mailbox, trusted loopback synthetic app ONLY."""
 import hashlib
 import json
 import os
@@ -9,11 +9,11 @@ import uuid
 from engine import Rejected, digest
 from recovery import Journal, retry_read, publish_confirmed
 from app_engine import AppEngine, TestSite
+from launcher import Api, open_channel, announce, close_channel, positive_id
 
 PROTOCOL = "browser-lab-v1"
 OWNER = 248172791
 REPO = "Galogen4eg/Budget"
-ISSUE = 185
 MAX_BODY = 8192
 MAX_RESP = 60000
 
@@ -37,6 +37,7 @@ class Mailbox:
         self.journal = journal if journal is not None else Journal(":memory:",self.run,boot)
         self.stopped = False
         self.fatal = False
+        self.tasks = {}
 
     def handle(self, comment):
         # Trust immutable numeric GitHub author identity, not body-supplied identity.
@@ -80,7 +81,18 @@ class Mailbox:
             if op=="browser_health" and set(command)=={"op"}:
                 result={"status":"OK","data":self.engine.health()}
             elif op=="browser_start" and set(command)=={"op","task","mode"}:
-                result=self.engine.start(command["task"],command["mode"])
+                task=command["task"]
+                if type(task) is not str:
+                    raise Rejected("INVALID_TASK")
+                if task in self.tasks:
+                    raise Rejected("TASK_ALREADY_STARTED")
+                result=self.engine.start(task,command["mode"])
+                self.tasks[task]=result["session"]
+            elif op=="browser_sessions" and set(command)=={"op"}:
+                result={"status":"OK","data":{"sessions":[{"task":task,"session":sid,
+                    "status":self.engine.sessions[sid].status,
+                    "next_seq":self.engine.sessions[sid].next_seq}
+                    for task,sid in self.tasks.items()]}}
             elif op=="browser_shutdown" and set(command)=={"op"}:
                 if self.engine.active_count():
                     raise Rejected("SESSIONS_ACTIVE")
@@ -107,21 +119,12 @@ class Mailbox:
         return response
 
 class GitHub:
-    def __init__(self, token):
-        self.token=token
+    def __init__(self, api, issue):
+        self.api=api
+        self.issue=positive_id(issue)
         self.test_lost_ack=os.environ.pop("BROWSER_LAB_TEST_LOST_ACK","")
-        self.url=f"https://api.github.com/repos/{REPO}/issues/{ISSUE}"
     def request(self, method="GET",suffix="",payload=None):
-        req=urllib.request.Request(self.url+suffix,
-            data=json.dumps(payload).encode() if payload is not None else None,
-            headers={"Authorization":"Bearer "+self.token,"Accept":"application/vnd.github+json",
-                     "Content-Type":"application/json","User-Agent":"browser-lab-dev02"},method=method)
-        # Disallow redirect forwarding of credentials.
-        class NoRedirect(urllib.request.HTTPRedirectHandler):
-            def redirect_request(self,*args,**kwargs):
-                return None
-        with urllib.request.build_opener(NoRedirect()).open(req,timeout=10) as response:
-            return json.loads(response.read(4_000_001))
+        return self.api.request(method,f"/issues/{self.issue}"+suffix,payload)
     def publish(self, response):
         body=json.dumps(response,separators=(",",":"),ensure_ascii=True)
         if len(body)>MAX_RESP:
@@ -139,9 +142,12 @@ class GitHub:
 
 def main():
     from playwright.sync_api import sync_playwright
-    gh=GitHub(os.environ.pop("GH_TOKEN"))
-    run=os.environ["GITHUB_RUN_ID"]
+    api=Api(os.environ.pop("GH_TOKEN"))
+    run=str(positive_id(os.environ["GITHUB_RUN_ID"]))
+    pr=positive_id(os.environ["BROWSER_LAB_PR"])
     boot=uuid.uuid4().hex
+    issue=open_channel(api,run,boot)
+    gh=GitHub(api,issue)
     journal=Journal(os.path.join(os.environ["RUNNER_TEMP"],"browser-lab-journal.sqlite"),run,boot)
     try:
         with TestSite() as site, sync_playwright() as pw:
@@ -155,6 +161,8 @@ def main():
                 if retry_read(gh.request).get("state")!="open":
                     raise RuntimeError("MAILBOX_CLOSED")
                 publish(dict(protocol=PROTOCOL,run=run,boot=boot,status="READY",mode="LOCAL_SYNTHETIC_APP"))
+                announce(api,pr,issue,run,boot)
+                print("CHANNEL_READY",issue,flush=True)
                 deadline=time.monotonic()+360
                 idle=time.monotonic()+180
                 while not box.stopped and time.monotonic()<min(deadline,idle):
@@ -183,5 +191,6 @@ def main():
                 raise RuntimeError(status)
     finally:
         journal.close()
+        close_channel(api,issue)
 if __name__=="__main__":
     main()

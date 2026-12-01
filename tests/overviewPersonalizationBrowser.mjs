@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 const visible=locator=>locator.filter({visible:true}).first();
 const ids=['recent_transactions','month_chart','category_analysis','shopping','week_events'];
+const labels={recent_transactions:'Последние операции',month_chart:'Динамика расходов',category_analysis:'Категории расходов',shopping:'Список покупок',week_events:'События недели'};
 export async function runOverviewPersonalization(page,otherPage,{family,settingsRef,otherSettingsRef}){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099'||!family.id.startsWith('crud-'))throw new Error('Overview personalization requires isolated emulator');
  const sharedRef=family.collection('config').doc('settings');
@@ -44,6 +45,14 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
   await settingsRef.set({widgets:defaults,privacyMode:false},{merge:true});
   await page.setViewportSize({width:390,height:844});await nav(page).click();
   await open();assert.deepEqual(await readOrder(),ids);
+  for(const id of ids){
+   const row=section.locator('[data-widget-id="'+id+'"]');
+   const control=row.getByRole('checkbox',{name:labels[id],exact:true});
+   assert.equal(await control.count(),1,'widget accessible name: '+id);
+   const description=id==='month_chart'||id==='category_analysis'?'ПК · аналитика':'ПК · операции и события';
+   assert.equal(await control.getAttribute('aria-describedby'),'overview-widget-description-'+id);
+   assert.equal(await row.locator('#overview-widget-description-'+id).innerText(),description);
+  }
   await section.getByRole('button',{name:'Выше: Динамика расходов',exact:true}).click();
   await waitSaved(w=>w.some(x=>x.id==='month_chart'&&x.overviewOrder===0),'move chart up');
   await page.waitForFunction(()=>document.querySelector('[data-testid="overview-widget-settings"]')?.getAttribute('aria-busy')==='false');

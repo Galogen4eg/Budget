@@ -138,7 +138,12 @@ test('iteration 66: Firestore updates settings and debts in one transaction',()=
   assert.match(db,/await runTransaction\(db, async transaction =>/);
   assert.match(db,/transaction\.set\(configRef/);
   assert.match(db,/transaction\.update\(debtRefs\[i\]/);
-  assert.match(data,/await commitMandatoryPaymentBundle\(familyId, user\.uid, changes, debtChanges\)/);
+  assert.match(data,/await commitMandatoryPaymentBundle\(familyId, user\.uid, changes, debtChanges,expected\)/);
+  const bundle=db.split('export const commitMandatoryPaymentBundle = async')[1].split('export async function commitDebtEdit')[0];
+  assert.ok(bundle.indexOf('assertMandatoryPaymentUnchanged(expected,storedExpenses')>=0);
+  assert.ok(bundle.indexOf('assertDebtEditUnchanged(debtChanges[i].expected')>=0);
+  assert.ok(bundle.indexOf('assertMandatoryPaymentUnchanged(expected,storedExpenses')<bundle.indexOf('transaction.set(configRef'));
+  assert.ok(bundle.indexOf('assertDebtEditUnchanged(debtChanges[i].expected')<bundle.indexOf('transaction.update(debtRefs[i]'));
 });
 
 test('manual acknowledgment is reversible with a partial payment and cannot erase a fully recorded payment',()=>{

@@ -206,8 +206,7 @@ export const commitMandatoryPaymentBundle = async (
     const existingDebts = await Promise.all(debtRefs.map(ref => transaction.get(ref)));
     const storedExpenses=config.data()?.mandatoryExpenses??[];
     if(!Array.isArray(storedExpenses))throw new Error('Список обязательных платежей повреждён');
-    assertDebtLinkHistorySafe(storedExpenses,changes.mandatoryExpenses,config.data()?.manualPaidExpenses);
-    assertDebtLinkHistorySafe(storedExpenses,changes.mandatoryExpenses,changes.manualPaidExpenses);
+    assertDebtLinkHistorySafe(storedExpenses,changes.mandatoryExpenses,config.data()?.manualPaidExpenses,[],changes.manualPaidExpenses);
     for (let i=0; i<existingDebts.length; i++) {
       if (!existingDebts[i].exists()) throw new Error('Связанный долг удалён. Обновите данные и повторите.');
     }
@@ -1103,8 +1102,7 @@ export async function commitPersonalMandatoryPaymentBundle(
     const debts=await Promise.all(debtRefs.map(ref=>tx.get(ref)));
     if(family.data()?.budgetPolicy!=='personal'||!family.data()?.members?.includes(userId)||profile.data()?.userId!==userId)throw new Error('Личный режим или профиль не подтверждён');
     if(!Array.isArray(config.data()?.personalMandatoryExpenses))throw new Error('Личные платежи ещё не перенесены');
-    assertDebtLinkHistorySafe(config.data()!.personalMandatoryExpenses,changes.mandatoryExpenses,config.data()?.personalManualPaidExpenses);
-    assertDebtLinkHistorySafe(config.data()!.personalMandatoryExpenses,changes.mandatoryExpenses,paid);
+    assertDebtLinkHistorySafe(config.data()!.personalMandatoryExpenses,changes.mandatoryExpenses,config.data()?.personalManualPaidExpenses,[],paid);
     for(const debt of debts){
       if(!debt.exists()||debt.data().memberId!==memberId)throw new Error('Связанный долг недоступен');
     }

@@ -1,4 +1,5 @@
 import type { Category } from '../types';
+import { categoryScope } from './categoryCatalog.ts';
 
 /** Restore only the named shop subcategories and their required parents.
  * Never overwrite existing family categories or create an orphaned child.
@@ -73,16 +74,23 @@ export function matchMerchantBrand(text: string, categories: Category[]): Mercha
 
   for (const brand of BRAND_SUBCATEGORIES) {
     if (!brand.keywords.some(keyword => normalizedText.includes(normalizeMerchant(keyword)))) continue;
-    const exactSubcategory = categories.find(category => category.id === brand.subCategoryId);
-    const customSubcategory = categories.find(category =>
-      Boolean(category.parentId) && normalizeMerchant(category.label) === normalizeMerchant(brand.brandName)
-    );
-    const subcategory = exactSubcategory || customSubcategory;
-    const parent = categories.find(category => category.id === brand.parentCategoryId)
-      || categories.find(category => !category.parentId &&
+    // Resolve the expense parent first. A same-name category in another
+    // branch (including income) is not evidence of this merchant.
+    const expenseRoot = (category: Category) =>
+      !category.parentId && category.id !== 'other' && categoryScope(category, categories) === 'expense';
+    const parent = categories.find(category => category.id === brand.parentCategoryId && expenseRoot(category))
+      || categories.find(category => expenseRoot(category) &&
         (brand.parentCategoryId === 'food'
           ? /продукт|супермаркет|питани/i.test(category.label)
           : /ресторан|кафе|фастфуд|общепит/i.test(category.label)));
+    if (!parent) return undefined;
+    const compatibleChild = (category: Category) =>
+      category.parentId === parent.id && categoryScope(category, categories) === 'expense';
+    const exactSubcategory = categories.find(category => category.id === brand.subCategoryId && compatibleChild(category));
+    const customSubcategory = categories.find(category =>
+      compatibleChild(category) && normalizeMerchant(category.label) === normalizeMerchant(brand.brandName)
+    );
+    const subcategory = exactSubcategory || customSubcategory;
     const target = subcategory || parent;
     if (!target || target.id === 'other') return undefined;
     return {

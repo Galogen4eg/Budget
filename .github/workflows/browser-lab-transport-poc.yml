@@ -1,15 +1,15 @@
 name: Browser Lab transport PoC
 on:
-  push:
-    branches:
-      - poc/browser-lab-transport-20261202
+  pull_request:
+    types: [opened]
+    branches: [main]
     paths:
       - .github/workflows/browser-lab-transport-poc.yml
 permissions:
   issues: write
 jobs:
   synthetic-browser:
-    if: github.repository == 'Galogen4eg/Budget'
+    if: github.repository == 'Galogen4eg/Budget' && github.head_ref == 'poc/browser-lab-transport-20261202' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -35,7 +35,7 @@ jobs:
               with urllib.request.urlopen(req, timeout=10) as res:
                   return json.load(res)
           def report(status, **extra):
-              payload = dict(poc='browser-lab-transport-20261202', status=status,
+              payload = dict(poc='browser-lab-transport-pr-20261202', status=status,
                   session=session, run_id=os.environ['GITHUB_RUN_ID'], **extra)
               request('POST', '/comments', {'body': json.dumps(payload)})
               print(json.dumps(payload), flush=True)
@@ -65,7 +65,7 @@ jobs:
                           counter=int(page.locator('#count').inner_text()), url=page.url,
                           screenshot_sha256=hashlib.sha256(page.screenshot()).hexdigest())
                   previous = request()['body'].strip()
-                  if not previous.startswith('BROWSER_LAB_POC_INIT'):
+                  if not previous == 'BROWSER_LAB_PR_INIT':
                       raise RuntimeError('INVALID_INITIAL_MAILBOX')
                   report('READY', **state())
                   for step in (1, 2):

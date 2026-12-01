@@ -1,7 +1,7 @@
-import React from 'react';
-import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import React, { useState } from 'react';
+import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from 'recharts';
 import { ChevronRight, ChevronDown } from 'lucide-react';
-import { CHART_TOOLTIP, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, FILTER_RAIL, SECTION_HEADING } from '../filterUiTokens';
+import { FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, FILTER_RAIL, SECTION_HEADING } from '../filterUiTokens';
 
 type Scale = 'day' | 'week' | 'month';
 type Point = { label: string; fullLabel?: string; dateObj: Date; amount: number; futureAmount?:number };
@@ -31,6 +31,9 @@ export function OverviewExpenseChart({
   scale, setScale, points, subtitle, average, maximum, elapsedCount=1, limit, limitLabel,
   complianceText, comparison, privacyMode, formatAmount, onPointSelect, onOpenBudget, mobile = false
 }: OverviewExpenseChartProps) {
+  const [hover,setHover]=useState<{data:Point[];index:number}|null>(null);
+  const activeIndex=!privacyMode&&hover?.data===points?hover.index:-1;
+  const activePoint=points[activeIndex];
   const hasExpenses = points.some(point => point.amount > 0);
   const hasFutureAmounts=points.some(point=>Boolean(point.futureAmount));
   const ceiling = Math.max(0, limit, ...points.map(point => point.amount));
@@ -39,6 +42,7 @@ export function OverviewExpenseChart({
   // on the chart-level tooltip's activeLabel, which can be unset on a first tap.
   const selectBar = (_entry: unknown, index: number) => {
     const point = points[index];
+    setHover(null);
     if (point) onPointSelect(point);
   };
   return <>
@@ -50,12 +54,12 @@ export function OverviewExpenseChart({
       <div role="group" aria-label="Период динамики расходов" className={FILTER_RAIL+" terra-chart-rail"}>
         {scales.map(value => <button key={value} type="button" aria-pressed={scale === value}
           className={FILTER_CHIP + ' terra-press ' + (scale === value ? FILTER_CHIP_ACTIVE : FILTER_CHIP_IDLE)}
-          onClick={() => setScale(value)}>{scaleLabels[value]}</button>)}
+          onClick={() => {setHover(null);setScale(value);}}>{scaleLabels[value]}</button>)}
       </div>
     </div>
     {!privacyMode&&!hasExpenses&&limit>0&&<p className="flex flex-wrap justify-between gap-2 text-xs text-[var(--terra-muted)]"><span>{scale==="month"?"Лимит на месяц":"Ориентир на день"}</span><strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></p>}
     {!privacyMode&&hasFutureAmounts&&<p data-testid="overview-future-amounts" className="text-xs text-[var(--terra-muted)]">График включает внесённые операции на будущие даты. Среднее, максимум и соблюдение ориентира — без будущих операций.</p>}
-    <div data-testid="overview-chart-plot" data-terra-chart-visual={!privacyMode&&hasExpenses?"true":undefined} aria-hidden={!privacyMode&&hasExpenses?true:undefined} className={privacyMode||!hasExpenses?'terra-overview-chart-empty min-h-[32px] flex items-center w-full min-w-0':'terra-overview-chart-plot w-full min-w-0'}>
+    <div onMouseLeave={()=>setHover(null)} data-testid="overview-chart-plot" data-terra-chart-visual={!privacyMode&&hasExpenses?"true":undefined} aria-hidden={!privacyMode&&hasExpenses?true:undefined} className={privacyMode||!hasExpenses?'terra-overview-chart-empty min-h-[32px] flex items-center w-full min-w-0':'terra-overview-chart-plot w-full min-w-0'}>
       {privacyMode ? <p role="status" className="py-1 text-sm text-[var(--terra-muted)]">График скрыт в режиме приватности</p> :
         !hasExpenses ? <p role="status" className="py-1 text-sm text-[var(--terra-muted)]">За выбранный период расходов нет</p> :
         <ResponsiveContainer width="100%" height="100%">
@@ -67,16 +71,15 @@ export function OverviewExpenseChart({
             <YAxis domain={[0, ceiling]} axisLine={false} tickLine={false} width={mobile ? 62 : 80}
               tick={({x,y,payload})=><text x={x} y={y} textAnchor="end" dominantBaseline="central" fontSize={12} fill="var(--terra-muted)" data-terra-money-tick="true">{axisAmount(Number(payload.value))}</text>} />
             {limit > 0 && <ReferenceLine y={limit} stroke="var(--terra-offline-text)" strokeDasharray="4 4" />}
-            <Tooltip isAnimationActive={false} cursor={false}
-              content={({active,payload}) => {
-                if (!active || !payload?.length) return null;
-                const point = payload[0].payload as Point;
-                return <div className={CHART_TOOLTIP}><div>{point.fullLabel || point.label}</div><strong className="tabular-nums">{amount(point.amount)}</strong>{Boolean(point.futureAmount)&&<div>На будущие даты: {amount(point.futureAmount!)}</div>}</div>;
-              }} />
-            <Bar dataKey="amount" name="Расходы" fill="var(--terra-expense-chart)" radius={[3,3,0,0]} activeBar={{stroke:"var(--terra-ink)",strokeWidth:1}} maxBarSize={38} isAnimationActive={false} cursor="pointer" onClick={selectBar} />
+            <Bar dataKey="amount" name="Расходы" fill="var(--terra-expense-chart)" radius={[3,3,0,0]} activeBar={false} maxBarSize={38} isAnimationActive={false} cursor="pointer" onMouseEnter={(_entry,index)=>setHover({data:points,index})} onClick={selectBar}>
+              {points.map((point,index)=><Cell key={point.dateObj.getTime()} stroke={activeIndex===index?'var(--terra-ink)':'none'} strokeWidth={1}/>)}
+            </Bar>
           </BarChart>
         </ResponsiveContainer>}
     </div>
+    {!privacyMode&&hasExpenses&&<div data-testid="overview-chart-readout" className="min-h-[44px] flex flex-wrap items-baseline content-center justify-between gap-x-2 gap-y-1 py-1 text-xs text-[var(--terra-muted)]" data-active={activePoint?'true':'false'}>
+      {activePoint?<><span>{activePoint.fullLabel||activePoint.label}</span><strong className="tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{amount(activePoint.amount)}</strong>{Boolean(activePoint.futureAmount)&&<span className="basis-full">На будущие даты: {amount(activePoint.futureAmount!)}</span>}</>:<span>Нажмите столбец, чтобы открыть период</span>}
+    </div>}
     {!privacyMode&&hasExpenses&&limit>0&&<div data-testid="overview-chart-guide" className="flex items-baseline flex-wrap gap-x-2 gap-y-1 text-xs text-[var(--terra-muted)]"><span className="inline-block w-4 border-t border-dashed border-[var(--terra-offline-text)] self-center" aria-hidden="true"/><span>{scale==="month"?"Лимит на месяц":"Ориентир на день"}: <strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></span></div>}
     <div className="terra-overview-chart-footer border-t border-[var(--terra-border)]">
     {!privacyMode && hasExpenses && <details className="terra-overview-chart-disclosure space-y-2">

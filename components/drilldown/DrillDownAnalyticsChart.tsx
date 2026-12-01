@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { CHART_TOOLTIP, DASHBOARD_CARD, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, FILTER_RAIL, SECTION_HEADING } from '../filterUiTokens';
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, XAxis, YAxis } from 'recharts';
+import { DASHBOARD_CARD, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, FILTER_RAIL, SECTION_HEADING } from '../filterUiTokens';
 import { formatBudgetMoney, sumMoney } from '../../utils/budgetFinancialMath';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ChevronDown, Search } from 'lucide-react';
@@ -25,6 +25,16 @@ export const DrillDownAnalyticsChart:React.FC<DrillDownAnalyticsChartProps>=({
 })=>{
   const [expandedCatIds,setExpandedCatIds]=useState<Record<string,boolean>>({});
   const [payeeSearchQuery,setPayeeSearchQuery]=useState('');
+  const [hover,setHover]=useState<{data:AnalyticsPoint[];index:number;series:AnalyticsSeriesFilter}|null>(null);
+  const [selected,setSelected]=useState<{data:AnalyticsPoint[];index:number;series:AnalyticsSeriesFilter}|null>(null);
+  const scopedIndex=(point:typeof selected)=>point?.data===chartData&&point.series===chartSeriesFilter?point.index:-1;
+  const selectedIndex=scopedIndex(selected);
+  const hoverIndex=scopedIndex(hover);
+  const activeIndex=hoverIndex>=0?hoverIndex:selectedIndex;
+  const activePoint=chartData[activeIndex];
+  const clearSelection=()=>{setHover(null);setSelected(null);};
+  const selectPoint=(index:number)=>{setHover(null);setSelected(old=>scopedIndex(old)===index?null:{data:chartData,index,series:chartSeriesFilter});};
+  const hoverPoint=(_entry:unknown,index:number)=>setHover({data:chartData,index,series:chartSeriesFilter});
   const reduced=useReducedMotion();
   const categoryPayeeGroupedData=useMemo(()=>buildPayeeAnalytics(familyTransactions,categories,payeeSearchQuery),[familyTransactions,categories,payeeSearchQuery]);
   const showExpense=chartSeriesFilter!=='income';
@@ -47,14 +57,14 @@ export const DrillDownAnalyticsChart:React.FC<DrillDownAnalyticsChartProps>=({
       <div className="terra-chart-toolbar flex flex-wrap items-center justify-between gap-2">
       <div role="group" aria-label="Состав графика" className={FILTER_RAIL+" terra-chart-rail"}>
         {(['all','expense','income'] as const).map(value=><button type="button" key={value}
-          onClick={()=>setChartSeriesFilter(value)} aria-pressed={chartSeriesFilter===value}
+          onClick={()=>{clearSelection();setChartSeriesFilter(value);}} aria-pressed={chartSeriesFilter===value}
           className={FILTER_CHIP+' terra-press '+(chartSeriesFilter===value?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE)}>
           {value==='all'?'Все':value==='expense'?'Расходы':'Доходы'}
         </button>)}
       </div>
       <div role="group" aria-label="Группировка аналитики" className={FILTER_RAIL+" terra-chart-rail"}>
         {(['daily','weekly'] as const).map(value=><button type="button" key={value}
-          onClick={()=>setChartGranularity(value)} aria-pressed={chartGranularity===value}
+          onClick={()=>{clearSelection();setChartGranularity(value);}} aria-pressed={chartGranularity===value}
           className={FILTER_CHIP+' terra-press '+(chartGranularity===value?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE)}>
           {value==='daily'?'По дням':'По неделям'}
         </button>)}
@@ -65,29 +75,31 @@ export const DrillDownAnalyticsChart:React.FC<DrillDownAnalyticsChartProps>=({
         {showIncome&&<span className="flex items-center gap-2"><span className="w-3 h-3 rounded-sm bg-[var(--terra-income-chart)]" aria-hidden="true"/>Доходы</span>}
       </div>
       {dailyPlotMinWidth>0&&<p id="drilldown-daily-scroll-hint" className="text-xs text-[var(--terra-muted)]">Листайте график по горизонтали, чтобы увидеть все дни.</p>}
-      <div data-testid="drilldown-chart-scroll" className="w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain rounded-md focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" role={dailyPlotMinWidth>0?'region':undefined} tabIndex={dailyPlotMinWidth>0?0:undefined} aria-label={dailyPlotMinWidth>0?'Дневной график':undefined} aria-describedby={dailyPlotMinWidth>0?'drilldown-daily-scroll-hint':undefined}>
+      <div onScroll={()=>setHover(null)} onMouseLeave={()=>setHover(null)} data-testid="drilldown-chart-scroll" className="w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain rounded-md focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" role={dailyPlotMinWidth>0?'region':undefined} tabIndex={dailyPlotMinWidth>0?0:undefined} aria-label={dailyPlotMinWidth>0?'Дневной график':undefined} aria-describedby={dailyPlotMinWidth>0?'drilldown-daily-scroll-hint':undefined}>
       <div style={dailyPlotMinWidth>0?{minWidth:dailyPlotMinWidth}:undefined} className="terra-overview-chart-plot w-full min-w-0" data-testid="drilldown-chart" data-terra-chart-visual={chartHasValues?"true":undefined} aria-hidden={chartHasValues?true:undefined}>
         {chartHasValues?<ResponsiveContainer width="100%" height="100%">
           <BarChart data={chartData} margin={{top:8,right:8,left:4,bottom:4}} barCategoryGap={dailyPlotMinWidth>0?'12%':'18%'} barGap={dailyPlotMinWidth>0?2:4} accessibilityLayer={false}>
             <CartesianGrid vertical={false} stroke="var(--terra-border)" strokeDasharray="3 3"/>
             <XAxis dataKey="label" axisLine={false} tickLine={false} interval={mobile&&chartGranularity==='weekly'?0:undefined} minTickGap={mobile?16:12} tickFormatter={value=>String(value).split(" ")[0]} tick={({x,y,payload})=><text x={x} y={y} dy="0.71em" textAnchor="middle" fontSize={mobile&&chartGranularity==='weekly'?11:12} fill="var(--terra-muted)" data-terra-period-tick="true">{String(payload.value).split(" ")[0]}</text>}/>
             <YAxis domain={[0,chartMax]} width={mobile?62:80} axisLine={false} tickLine={false} tick={({x,y,payload})=><text x={x} y={y} textAnchor="end" dominantBaseline="central" fontSize={12} fill="var(--terra-muted)" data-terra-money-tick="true">{axisAmount(Number(payload.value))}</text>} />
-            <Tooltip isAnimationActive={false} cursor={false} content={({active,payload})=>{
-              if(!active||!payload?.length)return null;
-              const item=payload[0].payload as {label:string;expense:number;income:number};
-              return <div className={CHART_TOOLTIP}><div>{item.label}</div>{showExpense&&<div>Расходы: −{formatBudgetMoney(item.expense)} ₽</div>}{showIncome&&<div>Доходы: +{formatBudgetMoney(item.income)} ₽</div>}</div>;
-            }}/>
-            {showExpense&&<Bar dataKey="expense" fill="var(--terra-expense-chart)" radius={[3,3,0,0]} activeBar={{stroke:"var(--terra-ink)",strokeWidth:1}} maxBarSize={34} isAnimationActive={false}/>}
-            {showIncome&&<Bar dataKey="income" fill="var(--terra-income-chart)" radius={[3,3,0,0]} activeBar={{stroke:"var(--terra-ink)",strokeWidth:1}} maxBarSize={34} isAnimationActive={false}/>}
+            {showExpense&&<Bar dataKey="expense" fill="var(--terra-expense-chart)" radius={[3,3,0,0]} activeBar={false} maxBarSize={34} isAnimationActive={false} cursor="pointer" onMouseEnter={hoverPoint} onClick={(_entry,index)=>selectPoint(index)}>
+              {chartData.map((item,index)=><Cell key={item.id} stroke={activeIndex===index?'var(--terra-ink)':'none'} strokeWidth={1}/>)}
+            </Bar>}
+            {showIncome&&<Bar dataKey="income" fill="var(--terra-income-chart)" radius={[3,3,0,0]} activeBar={false} maxBarSize={34} isAnimationActive={false} cursor="pointer" onMouseEnter={hoverPoint} onClick={(_entry,index)=>selectPoint(index)}>
+              {chartData.map((item,index)=><Cell key={item.id} stroke={activeIndex===index?'var(--terra-ink)':'none'} strokeWidth={1}/>)}
+            </Bar>}
           </BarChart>
         </ResponsiveContainer>:<p role="status" className="h-full flex items-center justify-center text-sm text-[var(--terra-muted)]">За выбранный период операций этого типа нет</p>}
       </div>
       </div>
+      {chartHasValues&&<div data-testid="analytics-chart-readout" data-active={activePoint?'true':'false'} data-selected={selectedIndex>=0?'true':'false'} className="min-h-[44px] flex flex-wrap content-center items-baseline gap-x-3 gap-y-1 text-xs text-[var(--terra-muted)]">
+        {activePoint?<><span className="font-semibold text-[var(--terra-ink)]">{activePoint.label}</span>{showExpense&&<span className="tabular-nums">Расходы: −{formatBudgetMoney(activePoint.expense)} ₽</span>}{showIncome&&<span className="tabular-nums">Доходы: +{formatBudgetMoney(activePoint.income)} ₽</span>}</>:<span>Выберите столбец или значение графика</span>}
+      </div>}
       {peak&&<p data-testid="analytics-peak" className="flex flex-wrap justify-between gap-2 text-sm text-[var(--terra-muted)]"><span>Пик · {peak.label} · {chartSeriesFilter==='all'?'оборот':chartSeriesFilter==='expense'?'расходы':'доходы'}</span><strong className="text-[var(--terra-ink)] tabular-nums">{formatBudgetMoney(volume(peak))} ₽</strong></p>}
       {chartHasValues&&<details className="border-t border-[var(--terra-border)]">
         <summary className="min-h-[44px] flex items-center text-sm font-semibold text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer">Значения графика</summary>
         <div data-testid="analytics-values" className="max-h-64 overflow-y-auto overscroll-y-contain divide-y divide-[var(--terra-border)]">
-          {chartData.map(item=><div key={item.id} className="flex flex-wrap justify-between gap-2 py-2 text-sm tabular-nums"><span>{item.label}</span>{showExpense&&<span>−{formatBudgetMoney(item.expense)} ₽</span>}{showIncome&&<span>+{formatBudgetMoney(item.income)} ₽</span>}</div>)}
+          {chartData.map((item,index)=><button type="button" key={item.id} aria-pressed={selectedIndex===index} onClick={()=>selectPoint(index)} className={'min-h-[44px] w-full flex flex-wrap items-center justify-between gap-2 px-2 py-2 text-left text-sm tabular-nums rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] '+(selectedIndex===index?'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)]':'hover:bg-[var(--terra-soft)]')}><span>{item.label}</span>{showExpense&&<span>−{formatBudgetMoney(item.expense)} ₽</span>}{showIncome&&<span>+{formatBudgetMoney(item.income)} ₽</span>}</button>)}
         </div>
       </details>}
 

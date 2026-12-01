@@ -22,3 +22,13 @@ test('overview keeps direct navigation; analytics has scope-aware pointer and ke
  assert.match(analytics,/aria-pressed=\{selectedIndex===index\}/);
  assert.match(analytics,/min-h-\[44px\]/);
 });
+
+test('empty analytics chart uses a compact text state instead of the full populated plot',()=>{
+ const s=read('components/drilldown/DrillDownAnalyticsChart.tsx');
+ assert.match(s,/className=\{chartHasValues\?"terra-overview-chart-plot[^"]*":"terra-overview-chart-empty min-h-\[32px\]/);
+ assert.match(s,/aria-label="Категории и получатели"/);
+ const profiles=read('tests/visualDataProfilesBrowser.mjs');
+ assert.match(profiles,/await inspectAnalytics\(page,visible\(overview/);
+ assert.match(profiles,/future-only-.*theme/);
+ assert.match(profiles,/empty plot wasted height/);
+});

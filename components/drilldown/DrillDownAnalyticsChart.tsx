@@ -82,7 +82,7 @@ export const DrillDownAnalyticsChart:React.FC<DrillDownAnalyticsChartProps>=({
       </div>
       {dailyPlotMinWidth>0&&<p id="drilldown-daily-scroll-hint" className="text-xs text-[var(--terra-muted)]">Листайте график по горизонтали, чтобы увидеть все дни.</p>}
       <div onScroll={()=>setHover(null)} onMouseLeave={()=>setHover(null)} data-testid="drilldown-chart-scroll" className="w-full min-w-0 max-w-full overflow-x-auto overscroll-x-contain rounded-md focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" role={dailyPlotMinWidth>0?'region':undefined} tabIndex={dailyPlotMinWidth>0?0:undefined} aria-label={dailyPlotMinWidth>0?'Дневной график':undefined} aria-describedby={dailyPlotMinWidth>0?'drilldown-daily-scroll-hint':undefined}>
-      <div style={dailyPlotMinWidth>0?{minWidth:dailyPlotMinWidth}:undefined} className="terra-overview-chart-plot w-full min-w-0" data-testid="drilldown-chart" data-terra-chart-visual={chartHasValues?"true":undefined} aria-hidden={chartHasValues?true:undefined}>
+      <div style={dailyPlotMinWidth>0?{minWidth:dailyPlotMinWidth}:undefined} className={chartHasValues?"terra-overview-chart-plot w-full min-w-0":"terra-overview-chart-empty min-h-[32px] flex items-center w-full min-w-0"} data-testid="drilldown-chart" data-terra-chart-visual={chartHasValues?"true":undefined} aria-hidden={chartHasValues?true:undefined}>
         {chartHasValues?<ResponsiveContainer width="100%" height="100%">
           <BarChart data={chartData} margin={{top:8,right:8,left:4,bottom:4}} barCategoryGap={dailyPlotMinWidth>0?'12%':'18%'} barGap={dailyPlotMinWidth>0?2:4} accessibilityLayer={false}>
             <CartesianGrid vertical={false} stroke="var(--terra-border)" strokeDasharray="3 3"/>
@@ -95,7 +95,7 @@ export const DrillDownAnalyticsChart:React.FC<DrillDownAnalyticsChartProps>=({
               {chartData.map((item,index)=><Cell key={item.id} stroke={activeIndex===index?'var(--terra-ink)':'none'} strokeWidth={1}/>)}
             </Bar>}
           </BarChart>
-        </ResponsiveContainer>:<p role="status" className="h-full flex items-center justify-center text-sm text-[var(--terra-muted)]">За выбранный период операций этого типа нет</p>}
+        </ResponsiveContainer>:<p role="status" className="py-1 text-sm text-[var(--terra-muted)]">За выбранный период операций этого типа нет</p>}
       </div>
       </div>
       {chartHasValues&&<div data-testid="analytics-chart-readout" data-active={activePoint?'true':'false'} data-selected={selectedIndex>=0?'true':'false'} className={CHART_READOUT}>
@@ -110,7 +110,7 @@ export const DrillDownAnalyticsChart:React.FC<DrillDownAnalyticsChartProps>=({
       </details>}
 
       </section>
-      <section className={DASHBOARD_CARD+" space-y-3"} aria-label="Расходы по магазинам">
+      <section className={DASHBOARD_CARD+" space-y-3"} aria-label="Категории и получатели">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className={SECTION_HEADING}>Категории и получатели</h3>
           <div className="relative flex min-w-0 w-full sm:max-w-sm items-center gap-1">

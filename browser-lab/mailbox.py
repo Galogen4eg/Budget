@@ -36,6 +36,7 @@ class Mailbox:
         self.engine, self.run, self.boot = engine, str(run), boot
         self.journal = journal if journal is not None else Journal(":memory:",self.run,boot)
         self.stopped = False
+        self.fatal = False
 
     def handle(self, comment):
         # Trust immutable numeric GitHub author identity, not body-supplied identity.
@@ -99,6 +100,7 @@ class Mailbox:
             result={"status":"REJECTED","error":str(exc)}
         except Exception:
             self.stopped=True
+            self.fatal=True
             result={"status":"UNCERTAIN","error":"TRANSPORT_EXECUTION_UNKNOWN"}
         response={**base,"result":result}
         self.journal.finish(request_id,response)
@@ -173,10 +175,12 @@ def main():
                             break
                     if not box.stopped:
                         time.sleep(2)
-                status="CLOSED" if box.stopped else "EXPIRED_OR_CANCELLED"
+                status="FAILED_UNCERTAIN" if box.fatal else ("CLOSED" if box.stopped else "EXPIRED_OR_CANCELLED")
             finally:
                 engine.close()
             publish(dict(protocol=PROTOCOL,run=run,boot=boot,status=status,journal=journal.summary()))
+            if status!="CLOSED":
+                raise RuntimeError(status)
     finally:
         journal.close()
 if __name__=="__main__":

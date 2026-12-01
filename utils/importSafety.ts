@@ -1,12 +1,13 @@
 import { isSavingsTransfer } from './savingsSync.ts';
 
-type ImportCategory={id:string;transactionType?:'income'|'expense'};
+import { isCategoryForType } from './categoryCatalog.ts';
+
+type ImportCategory={id:string;parentId?:string;transactionType?:'income'|'expense'};
 type ImportRow={id?:string;category:string;type:'income'|'expense';note?:string;rawNote?:string;linkedGoalId?:string};
 
 export function isEligibleForImport(row:ImportRow,categories:readonly ImportCategory[]):boolean{
   if(!row.category||row.category==='other')return false;
-  const category=categories.find(c=>c.id===row.category);
-  return Boolean(category&&(!category.transactionType||category.transactionType===row.type));
+  return isCategoryForType(row.category,categories,row.type);
 }
 
 export function splitImportReview<T extends ImportRow>(rows:readonly T[],categories:readonly ImportCategory[]):{

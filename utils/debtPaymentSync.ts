@@ -156,7 +156,7 @@ export function computeDebtMonthPaymentStatus(
 
   // The legacy flag represents only the real current month. It must not
   // overwrite historical month status when browsing past obligations.
-  const isManualDebtPaid = getMonthKey(month) === getMonthKey(new Date()) && Boolean(debt.paidThisMonth);
+  const isManualDebtPaid = getMonthKey(month) === getMonthKey(new Date()) && Boolean(debt.paidThisMonth) && (!debt.manualPaymentAdjustment || debt.manualPaymentAdjustment.month === monthKey);
 
   // Сортируем транзакции по дате (последняя первая)
   const sortedTxs = [...matchedTransactions].sort(

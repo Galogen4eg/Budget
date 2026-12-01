@@ -45,12 +45,6 @@ def open_channel(api,run,boot):
         raise RuntimeError("CHANNEL_CREATION_UNVERIFIED")
     return positive_id(issue.get("number"))
 
-def announce(api,pr,issue,run,boot):
-    response=dict(protocol=PROTOCOL,status="CHANNEL_READY",run=str(positive_id(run)),
-                  boot=boot,issue=positive_id(issue),mode="LOCAL_SYNTHETIC_APP")
-    api.request("POST",f"/issues/{positive_id(pr)}/comments",{"body":json.dumps(response,separators=(",",":"))})
-    return response
-
 def close_channel(api,issue):
     response=api.request("PATCH",f"/issues/{positive_id(issue)}",{"state":"closed","state_reason":"completed"})
     if response.get("state")!="closed" or response.get("number")!=issue:

@@ -11,21 +11,15 @@ import { triggerHaptic } from './utils/haptics';
 import { 
   Transaction, SavingsGoal, ShoppingItem, FamilyMember, PantryItem, MandatoryExpense, Debt, Category, LearnedRule, WidgetConfig, AppNotification, FamilyEvent
 } from './types';
-import { Toaster, toast } from 'sonner';
+import { toast } from 'sonner';
+import { TerraToaster } from './components/TerraToaster';
 
-import SmartHeader from './components/SmartHeader';
-import MonthlyAnalyticsWidget from './components/MonthlyAnalyticsWidget';
-import RecentTransactionsWidget from './components/RecentTransactionsWidget';
 
-import ShoppingWidget from './components/ShoppingWidget';
-import WalletWidget from './components/WalletWidget';
 import FamilyPlans from './components/FamilyPlans';
 import TransactionHistory from './components/TransactionHistory';
 import SpendingCalendar from './components/SpendingCalendar';
 import MandatoryExpensesList from './components/MandatoryExpensesList';
 import CategoryProgress from './components/CategoryProgress';
-import CategoryAnalysisWidget from './components/CategoryAnalysisWidget';
-import GoalsSection from './components/GoalsSection';
 import LoginScreen from './components/LoginScreen';
 
 import TerraOverview from './components/TerraOverview';
@@ -55,7 +49,8 @@ const NotificationsModal = React.lazy(() => import('./components/NotificationsMo
 
 import { parseAlfaStatement } from './utils/alfaParser';
 import { confirmAlfaFile } from './utils/alfaFileConfirmation';
-import { isAlfaOperationDuplicate } from './utils/alfaDuplicates';
+import { createAlfaDuplicateLookup } from './utils/alfaDuplicates';
+import {assertAlfaFileSize} from './utils/alfaImportLimits';
 import { planAlfaReview, assertAlfaReviewResult, type AlfaReviewEntry } from './utils/alfaReviewPlan';
 import { subscribeAlfaReview, stageAlfaReview, verifyAlfaReview, removeSavedAlfaReview, readAlfaReviewCount } from './utils/alfaReviewStore';
 import { AlfaStatementRowsError, type AlfaParseReport } from './utils/alfaRowValidation';
@@ -68,7 +63,7 @@ import { resolveImportMemberId, assertImportRowsBelongToMember } from './utils/i
 import { assertImportBatchReady, assertImportSavingsReady } from './utils/importSafety';
 import { 
   addItem, updateItem, deleteItem, saveTransactionWithGoal, deleteTransactionWithGoal, 
-  addItemsBatch, addAlfaItemsIdempotent, addImportedSavingsItemIdempotent, deleteUnlinkedSavingsGoal, areAlfaItemsSavedOnServer, updateItemsBatch, deleteItemsBatch, joinFamily, moveShoppingToPantry, generateUniqueId,
+  addItemsBatch, addAlfaItemsIdempotent, addImportedSavingsItemIdempotent, deleteUnlinkedSavingsGoal, updateSavingsGoalDetails, areAlfaItemsSavedOnServer, updateItemsBatch, deleteItemsBatch, joinFamily, moveShoppingToPantry, generateUniqueId,
   saveFamilyPlanEvent, deleteFamilyPlanEvent, saveFamilyPlanOccurrence 
 } from './utils/db';
 
@@ -126,7 +121,7 @@ export default function App() {
     loyaltyCards,
     setPantry,
     events, setEvents,
-    goals, setGoals,
+    goals,
     members, setMembers,
     categories, setCategories,
     importSourcesReady, settingsReady, financialDataStatus,retryFinancialData,workspaceStatuses,retryWorkspace,
@@ -249,7 +244,7 @@ export default function App() {
   const [isMandatoryModalOpen, setIsMandatoryModalOpen] = useState(false);
   const [selectedMandatoryExpense, setSelectedMandatoryExpense] = useState<MandatoryExpense | null>(null);
   const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
-  const [editingGoal, setEditingGoal] = useState<any>(null);
+  const [editingGoal, setEditingGoal] = useState<SavingsGoal|null>(null);
   const [isDuplicatesOpen, setIsDuplicatesOpen] = useState(false);
   const [importPreview, setImportPreview] = useState<Omit<Transaction, 'id'>[] | null>(null);
   const [alfaReviewOpen,setAlfaReviewOpen]=useState(false);
@@ -538,11 +533,15 @@ export default function App() {
     const reviewRequest=(window as any).__budgetAlfaReviewRequest;
     delete (window as any).__budgetAlfaReviewRequest;
     let reviewWriteStarted=false;
+    const importScope=tabScope;
+    const scopeStillCurrent=()=>alfaScopeRef.current===importScope&&auth.currentUser?.uid===user?.uid;
+    const reportIfCurrent=(report:AlfaParseReport)=>{if(scopeStillCurrent())setImportReport(report);};
     importingRef.current=true;
     setIsImporting(true);
     importFileDigestRef.current = null;
     importFileRef.current = file;
     try {
+        assertAlfaFileSize(file.size);
         const memberId = resolveImportMemberId(members, user?.uid);
         if(reviewRequest!==undefined){
           if(!alfaReviewReady||!importSourcesReady||!familyId||!user?.uid)throw new Error('ALFA_REVIEW_NOT_READY');
@@ -551,7 +550,7 @@ export default function App() {
           const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
           const fileSha256=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
           if((window as any).__budgetAlfaReviewRun!==true||reviewRequest?.fileSha256!==fileSha256||reviewRequest?.scope!==scope)throw new Error('ALFA_REVIEW_FILE_MISMATCH');
-          const allRows=await parseAlfaStatement(file,settings.alfaMapping,memberId,learnedRules,categories,[],setImportReport,reviewRequest.acceptEmpty===true);
+          const allRows=await parseAlfaStatement(file,settings.alfaMapping,memberId,learnedRules,categories,[],reportIfCurrent,reviewRequest.acceptEmpty===true);
           if(allRows.length===0){
             assertScope();
             const result={fileSha256,requested:0,created:0,existing:0,queued:0,unverified:0,emptyVerified:true as const};
@@ -563,7 +562,8 @@ export default function App() {
           assertScope();
           // Preserve legacy duplicate detection. Do not turn approximate matches into
           // confirmed server IDs or create replacements merely to acknowledge a file.
-          const candidates=plan.filter(({row})=>!isAlfaOperationDuplicate(transactions,row));
+          const duplicate=createAlfaDuplicateLookup(transactions);
+          const candidates=plan.filter(({row})=>!duplicate(row));
           reviewWriteStarted=true;
           const created=await stageAlfaReview(familyId,uid,memberId,candidates,assertScope);
           assertScope();
@@ -575,11 +575,13 @@ export default function App() {
           if(!result.queued&&!result.unverified)window.dispatchEvent(new CustomEvent('budget:import-committed',{detail:{count:result.created,requested:result.requested,fileSha256}}));
           return;
         }
-        const data = await parseAlfaStatement(file, settings.alfaMapping, memberId, learnedRules, categories, transactions,setImportReport);
+        const data = await parseAlfaStatement(file, settings.alfaMapping, memberId, learnedRules, categories, transactions,reportIfCurrent);
         const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+        if(!scopeStillCurrent())return;
         importFileDigestRef.current = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
         setImportPreview(data);
     } catch (err: any) {
+        if(!scopeStillCurrent())return;
         if(reviewRequest!==undefined){
           const message=err instanceof Error?err.message:'';
           const code=reviewWriteStarted?'WRITE_UNVERIFIED':err instanceof AlfaStatementRowsError?'PARSE_ROWS':message==='Новых уникальных операций не найдено.'?'EMPTY_STATEMENT':message.startsWith('Неизвестное или неоднозначное значение столбца')||message.startsWith('Не удалось определить направление операции')?'DIRECTION':message==='Не удалось прочитать файл'?'READ_ERROR':'IMPORT_BLOCKED';
@@ -596,6 +598,7 @@ export default function App() {
             if (await areAlfaItemsSavedOnServer(familyId, allRows.map(row => row.id))) {
               const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
               const fileSha256 = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+              if(!scopeStillCurrent())return;
               window.dispatchEvent(new CustomEvent('budget:import-committed', {
                 detail: { count: 0, requested: allRows.length, fileSha256 }
               }));
@@ -866,100 +869,34 @@ export default function App() {
       }
   };
 
-  const handleGoalSave = async (goal: any) => {
+  const handleGoalSave = async (goal: SavingsGoal) => {
+      if(!familyId||!user?.uid||!navigator.onLine||financialDataStatus!=='ready')throw new Error('Дождитесь подключения и синхронизации бюджета');
       const owner = members.find(m => m.userId && m.userId === user?.uid)?.id;
-      if (householdPersonal && (!owner || (editingGoal && editingGoal.memberId !== owner)))
+      if (!owner || (householdPersonal && editingGoal && editingGoal.memberId !== owner))
           throw new Error('В личном режиме доступны только собственные цели');
-      goal = {...goal, ...(editingGoal?.memberId || (!editingGoal && owner) ? {memberId: editingGoal?.memberId || owner} : {})};
       if (editingGoal) {
-          if (!familyId) throw new Error('Family is not ready: goal was not saved');
-          await updateItem(familyId, 'goals', goal.id, goal);
-          setGoals(prev => prev.map(g => g.id === goal.id ? goal : g));
+          await updateSavingsGoalDetails(familyId,user.uid,editingGoal,goal,householdPersonal?owner:undefined);
       } else {
-          if (!familyId) throw new Error('Family is not ready: goal was not saved');
-          await addItem(familyId, 'goals', goal);
-          setGoals(prev => [...prev, goal]);
+          await addItem(familyId, 'goals', {...goal,memberId:owner});
       }
+      // The confirmed subscription, not a local stale draft, owns goal balances.
       setIsGoalModalOpen(false);
       setEditingGoal(null);
   };
 
   const handleGoalDelete = async (id: string) => {
       if (!goals.some(g=>g.id===id)) throw new Error('Цель недоступна');
-      if (!familyId) throw new Error('Family is not ready: goal was not deleted');
+      if(!familyId||!user?.uid||!navigator.onLine||financialDataStatus!=='ready')throw new Error('Дождитесь подключения и синхронизации бюджета');
       assertGoalDeletionSafe(id,transactions);
       const own=members.find(m=>m.userId&&m.userId===user?.uid)?.id;
       if(householdPersonal&&!own)throw new Error('Личный профиль не подтверждён');
       await deleteUnlinkedSavingsGoal(familyId,id,householdPersonal?own:undefined);
-      setGoals(prev => prev.filter(g => g.id !== id));
       setIsGoalModalOpen(false);
       setEditingGoal(null);
       toast.success('Цель удалена');
   };
 
-  // Helper to check widget visibility
-  const isWidgetVisible = (id: string) => {
-      const widget = settings.widgets?.find(w => w.id === id);
-      return widget ? widget.isVisible : true; // Default to true if not found in config
-  };
-
   const unreadNotificationsCount = notifications.filter(n => !n.isRead).length;
-
-  const renderWidget = (id: string) => {
-      switch (id) {
-          case 'balance':
-              return <SmartHeader balance={totalBalance} spent={currentMonthSpent} savingsRate={savingsRate} settings={financialSettings} budgetMode={budgetMode} transactions={filteredTransactions} onToggleBudgetMode={householdPersonal ? undefined : () => setBudgetMode(prev => prev === 'family' ? 'personal' : 'family')} onTogglePrivacy={() => updateSettings({ privacyMode: !settings.privacyMode })} className="shrink-0" />;
-          case 'month_chart':
-              return (
-                  <div className="flex-1 h-[280px] lg:h-auto min-h-[250px]">
-                      <MonthlyAnalyticsWidget transactions={filteredTransactions} currentMonth={currentMonth} settings={settings} />
-                  </div>
-              );
-          case 'shopping':
-              return (
-                  <div className="flex-shrink-0 h-auto">
-                      <ShoppingWidget items={shoppingItems} onClick={() => setActiveTab('shopping')} />
-                  </div>
-              );
-          case 'wallet':
-              return (
-                  <div className="flex-shrink-0 h-72">
-                      <WalletWidget 
-                        cards={loyaltyCards} 
-                        onClick={() => {
-                            setTargetService('wallet');
-                            setActiveTab('services');
-                        }} 
-                      />
-                  </div>
-              );
-          case 'recent_transactions':
-              return (
-                  <div className="flex-shrink-0 h-80">
-                      <RecentTransactionsWidget transactions={filteredTransactions} categories={categories} members={members} settings={settings} onTransactionClick={handleEditTransaction} onViewAllClick={() => setActiveTab('budget')} />
-                  </div>
-              );
-          case 'goals':
-              return (
-                  <div className="flex-shrink-0 h-auto min-h-[120px]">
-                      <GoalsSection goals={goals} settings={settings} onEditGoal={(g) => { setEditingGoal(g); setIsGoalModalOpen(true); }} onAddGoal={() => { setEditingGoal(null); setIsGoalModalOpen(true); }} />
-                  </div>
-              );
-          case 'category_analysis':
-              return (
-                  <div className="lg:flex-1 lg:min-h-0 h-[320px] lg:h-auto">
-                      <CategoryAnalysisWidget 
-                          transactions={filteredTransactions} 
-                          categories={categories} 
-                          settings={settings} 
-                          onClick={() => setDrillDownState({ categoryId: 'all' })} 
-                      />
-                  </div>
-              );
-          default:
-              return null;
-      }
-  };
 
   const activeShoppingCount = useMemo(() => {
     return (shoppingItems || []).filter(i => !i.completed).length;
@@ -971,7 +908,7 @@ export default function App() {
 
   return (
     <div data-terra-shell data-keyboard-open={mobileViewport.keyboardOpen?'true':'false'} style={mobileViewport.height===null?undefined:{height:mobileViewport.height}} className="terra-shell h-[100dvh] w-full bg-[var(--terra-canvas)] text-[var(--terra-ink)] flex flex-col md:flex-row overflow-hidden font-sans relative selection:bg-primary/20 selection:text-primary-dark">
-      <Toaster position="top-center" richColors theme={resolvedTheme === 'dark' ? 'dark' : 'light'} />
+      <TerraToaster scope={JSON.stringify([tabScope,activeTab])} theme={resolvedTheme === 'dark' ? 'dark' : 'light'} />
 
       {/* BEGIN: LeftSidebar (Desktop Terra - Collapsed by default) */}
       <aside className={`hidden md:flex ${isSidebarExpanded ? 'w-56' : 'w-[72px]'} bg-[#FAF8F5] dark:bg-[#1C1C1E] border-r border-surface-border dark:border-white/5 flex-col justify-between shrink-0 min-h-0 z-30 transition-[width] duration-200 motion-reduce:transition-none`}>
@@ -1346,7 +1283,8 @@ export default function App() {
                     if (familyId) await updateItemsBatch(familyId, 'transactions', updatedTxs); 
                 }} 
                 onDeleteTransactionsByPeriod={handleDeleteTransactionsByPeriod} 
-                onOpenDuplicates={() => { setIsSettingsOpen(false); setIsDuplicatesOpen(true); }} 
+                onOpenDuplicates={() => setIsDuplicatesOpen(true)}
+                onEditGoal={goal=>{setEditingGoal(goal);setIsGoalModalOpen(true);}} 
             />}
             {isAIChatOpen && (
               <AIChatModal 

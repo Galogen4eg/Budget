@@ -13,11 +13,15 @@ async function capture(page,name){
  await page.evaluate(async()=>{await document.fonts.ready;});
  // Playwright's animations:disabled completes CSS/Web Animations, not every
  // requestAnimationFrame-driven Motion transition. Capture the settled picker.
- await page.waitForFunction(()=>[...document.querySelectorAll('[data-terra-picker-panel],[data-terra-settle-panel]')].filter(el=>el.getClientRects().length&&!el.closest('[inert]')).every(el=>{
+ try{await page.waitForFunction(()=>[...document.querySelectorAll('[data-terra-picker-panel],[data-terra-settle-panel]')].filter(el=>el.getClientRects().length&&!el.closest('[inert]')).every(el=>{
   const style=getComputedStyle(el),backdrop=getComputedStyle(el.parentElement);
   const m=new DOMMatrixReadOnly(style.transform==='none'?undefined:style.transform);
   return Number(style.opacity)>=.999&&Number(backdrop.opacity)>=.999&&Math.abs(m.m41)<.05&&Math.abs(m.m42)<.05&&Math.abs(m.a-1)<.001&&Math.abs(m.d-1)<.001;
- }),null,{timeout:4000});
+ }),null,{timeout:4000});}catch(error){
+  console.error('TERRA CAPTURE DIAGNOSTIC '+name+' '+JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('[data-terra-picker-panel],[data-terra-settle-panel]')].filter(el=>el.getClientRects().length&&!el.closest('[inert]')).map(el=>({testid:el.getAttribute('data-testid'),picker:el.getAttribute('data-terra-picker-panel'),opacity:getComputedStyle(el).opacity,transform:getComputedStyle(el).transform,parentOpacity:getComputedStyle(el.parentElement).opacity})))));
+  await page.screenshot({path:out+'/'+name+'-unsettled.png',animations:'allow'}).catch(()=>{});
+  throw error;
+ }
  await page.screenshot({path:out+'/'+name+'.png',animations:'disabled'});
 }
 async function noOverflow(locator,label){
@@ -453,6 +457,10 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     await noOverflow(assistant,label+' assistant');
     const assistantComposer=assistant.getByRole('textbox',{name:'Сообщение ассистенту'});
     await targetSize(button(assistant,'Закрыть чат'),label+' assistant close');
+    const composerColors=await assistantComposer.evaluate(el=>({placeholder:getComputedStyle(el,'::placeholder').color,opacity:getComputedStyle(el,'::placeholder').opacity,muted:getComputedStyle(el).getPropertyValue('--terra-muted').trim()}));
+    assert.equal(composerColors.opacity,'1',label+' placeholder opacity');
+    assert.ok(composerColors.muted,label+' semantic muted color absent');
+    assert.equal(await assistantComposer.evaluate(el=>{const probe=document.createElement('span');probe.style.color='var(--terra-muted)';el.parentElement.append(probe);const color=getComputedStyle(probe).color;probe.remove();return getComputedStyle(el,'::placeholder').color===color;}),true,label+' placeholder must use Terra muted token');
     await capture(page,'overview-assistant-'+label);
     const attach=button(assistant,'Дополнительные действия');
     await attach.click();assert.equal(await attach.getAttribute('aria-expanded'),'true');
@@ -476,7 +484,37 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     try{
       await attach.click();await button(assistant,'Голосовой ввод / Запись').click();
       const voice=page.getByRole('dialog',{name:'Голосовой ввод',exact:true});await voice.waitFor({state:'visible'});
+      const assertVoiceBounds=async()=>{
+        const parent=await assistant.boundingBox(), panel=await voice.boundingBox();
+        assert.ok(parent&&panel,label+' voice geometry missing');
+        assert.ok(panel.x>=parent.x-1&&panel.y>=parent.y-1&&panel.x+panel.width<=parent.x+parent.width+1&&panel.y+panel.height<=parent.y+parent.height+1,label+' voice outside assistant '+JSON.stringify({parent,panel}));
+        if(!mobile)assert.ok(Math.abs((panel.y+panel.height/2)-(parent.y+parent.height/2))<=2,label+' desktop voice not centered');
+        for(const name of ['Отменить','Завершить запись'])await targetSize(button(voice,name),label+' voice '+name);
+      };
       await capture(page,'overview-assistant-voice-'+label);
+      await assertVoiceBounds();
+      assert.equal(await voice.locator('[class*="animate-wave-"]').count(),0,label+' voice must not show simulated audio levels');
+      const message=assistant.locator('.msg-in').first();
+      await message.waitFor({state:'visible'});
+      const voiceOverlay=voice.locator('..');
+      await page.emulateMedia({reducedMotion:'reduce'});
+      try{
+        for(const target of [message,voiceOverlay]){
+          const style=await target.evaluate(el=>({animation:getComputedStyle(el).animationName,opacity:getComputedStyle(el).opacity}));
+          assert.equal(style.animation,'none',label+' reduced-motion animation '+JSON.stringify(style));
+          assert.equal(style.opacity,'1',label+' reduced-motion content visible');
+        }
+        await assertVoiceBounds();
+        // Computed CSS utility probe: not a real pending operation.
+        const utilityMotion=await page.evaluate(()=>{
+          const probe=document.createElement('span');probe.className='animate-spin';document.body.append(probe);
+          const spin=getComputedStyle(probe).animationName;probe.className='animate-pulse';
+          const pulse=getComputedStyle(probe).animationName;probe.remove();return {spin,pulse};
+        });
+        assert.deepEqual(utilityMotion,{spin:'none',pulse:'none'},label+' reduced CSS loaders');
+        await capture(page,'overview-assistant-voice-reduced-'+label);
+        console.log('PASS TERRA assistant reduced motion '+label);
+      }finally{await page.emulateMedia({reducedMotion:'no-preference'});}
       await button(voice,'Завершить запись').click();await voice.waitFor({state:'hidden'});
       assert.equal(await assistantComposer.inputValue(),'QA голосовой черновик',label+' real transcript remains a draft');
     }finally{await page.evaluate(()=>{window.__terraQaRestoreSpeech?.();delete window.__terraQaRestoreSpeech;});}
@@ -661,6 +699,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     const allRows=categoryDialog.getByRole('button',{name:/^Операции категории:/});
     assert.equal(await allRows.count(),Number(countMatch[1]),label+' complete category list');
     await noOverflow(categoryDialog,label+' categories dialog');
+    const shares=await categoryDialog.locator('[data-category-share]').allTextContents();
+    assert.ok(shares.length>0&&shares.every(value=>/^(?:<1|>99|\d+(?:,\d)?)%$/.test(value)),label+' category share presentation '+JSON.stringify(shares));
     await capture(page,'overview-all-categories-'+label);
     await allRows.last().scrollIntoViewIfNeeded();
     await targetSize(allRows.last(),label+' last category');
@@ -1129,6 +1169,10 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     const categoryItems=budgetCategories.locator('[data-category-id]');
     assert.ok(await categoryItems.count()>=30,label+' budget active root categories');
     await noOverflow(budgetCategories,label+' budget all categories');
+    {
+    const shares=await budgetCategories.locator('[data-category-share]').allTextContents();
+    assert.ok(shares.length>0&&shares.every(value=>/^(?:<1|>99|\d+(?:,\d)?)%$/.test(value)),label+' category share presentation '+JSON.stringify(shares));
+    }
     await capture(page,'budget-all-categories-'+label);
     await categoryItems.last().scrollIntoViewIfNeeded();
     await targetSize(categoryItems.last(),label+' budget last category');

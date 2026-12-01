@@ -430,3 +430,95 @@ details.terra-settings-group>summary{min-height:44px;}
 .terra-settings-two-up>section.terra-budget-widget-settings{grid-column:1/-1;container-type:inline-size;}
 .terra-budget-widget-columns{grid-template-columns:minmax(0,1fr);}
 @container(min-width:640px){.terra-budget-widget-columns{grid-template-columns:repeat(2,minmax(0,1fr));}}
+
+/* CSS motion outside the authenticated shell must also respect user preferences. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin, .animate-pulse, .animate-bounce, .animate-ripple, .animate-float-bell, .typing-dot { animation: none !important; }
+  :is(button,a[href])[class*="active:scale"]:active, :is(button,a[href])[class*="hover:scale"]:hover {
+    --tw-scale-x: 1 !important;
+    --tw-scale-y: 1 !important;
+    transition: none !important;
+  }
+  .accordion-content, .drawer-transition, .subcat-card { transition: none !important; }
+  .subcat-card:active { transform: none !important; }
+  .subcat-card.is-selected, .modal-animate-enter, .animate-modal-entrance, .animate-main-entrance,
+  .new-msg-enter, .reaction-animate, [class*="stagger-sidebar-"], [class*="stagger-msg-"] { animation: none !important; }
+}
+
+/* Short landscape or keyboard: one scroll container, no header/footer clipping. */
+.terra-import-dialog[data-keyboard-open=true] { overflow-y:auto; overscroll-behavior:contain; }
+.terra-import-dialog[data-keyboard-open=true] > [data-testid=import-scroll] { flex:0 0 auto; overflow:visible; }
+@media (max-height:480px) {
+ .terra-import-dialog { overflow-y:auto; overscroll-behavior:contain; }
+ .terra-import-dialog > [data-testid=import-scroll] { flex:0 0 auto; overflow:visible; }
+ .terra-compact-editor { overflow-y:auto; }
+ .terra-compact-editor > form { flex:0 0 auto; }
+ .terra-compact-editor > form > :is(fieldset,div) { flex:0 0 auto; overflow:visible; }
+}
+
+/* Passive success feedback must not trap the pointer over navigation.
+   Actionable toasts, errors and warnings retain their normal interactions. */
+[data-sonner-toast][data-type="success"]:not(:has(button,a,[role="button"],input,select,textarea)) {
+  pointer-events: none;
+}
+
+/* Toasts are feedback, not a second toolbar. Leave room for the mobile
+   heading and its wrapped actions, including the safe-area inset. */
+[data-terra-shell] [data-sonner-toaster][data-y-position="top"] {
+  top:calc(112px + env(safe-area-inset-top,0px));
+}
+@media(min-width:768px) {
+  [data-terra-shell] [data-sonner-toaster][data-y-position="top"] { top:88px; }
+  body:has([data-terra-settings][aria-modal="true"]) [data-terra-shell] [data-sonner-toaster][data-y-position="top"] {
+    top:max(88px,calc((100dvh - min(88dvh,780px))/2 + 64px));
+  }
+}
+
+/* Import review: give the actual operations more of a short phone viewport.
+   Preserve all financial/status text, 44px controls and the existing scroll owner. */
+@media (max-width:359px) {
+ .terra-import-dialog > [data-testid="import-header"] { padding-top:calc(6px + env(safe-area-inset-top,0px)); padding-bottom:6px; }
+ .terra-import-dialog > [data-testid="import-header"] > * + * { margin-top:4px; }
+ .terra-import-dialog > [data-testid="import-header"] > div:last-child { gap:4px; }
+ .terra-import-dialog > [data-testid="import-scroll"] { padding-block:8px; }
+ .terra-import-dialog > [data-testid="import-footer"] { padding-block:6px; }
+ .terra-import-dialog > [data-testid="import-header"] [aria-label="Фильтр операций выписки"] { padding-block:2px; gap:4px; }
+ .terra-import-dialog .terra-import-review-tools { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:stretch; gap:4px; }
+ .terra-import-dialog .terra-import-review-tools > button { min-width:44px; padding:4px 6px; gap:4px; line-height:1.25; }
+ .terra-import-dialog .terra-import-review-tools > button > span { min-width:0; overflow-wrap:anywhere; }
+ .terra-import-dialog .terra-import-review-tools > button > svg { display:none; }
+}
+
+/* PIN-01: preserve access to all controls on short viewports. */
+@media (max-height: 650px) {
+  .terra-pin-screen .terra-pin-content { padding: 12px 24px; }
+  .terra-pin-screen .terra-pin-header { gap: 8px; }
+  .terra-pin-screen .terra-pin-icon { width: 48px; height: 48px; margin-bottom: 0; flex-shrink: 0; }
+  .terra-pin-screen .terra-pin-icon svg { width: 28px; height: 28px; }
+  .terra-pin-screen .terra-pin-dots { margin-top: 4px; }
+  .terra-pin-screen .terra-pin-keypad { padding-bottom: max(8px, env(safe-area-inset-bottom, 0px)); }
+  .terra-pin-screen .terra-pin-grid { row-gap: 6px; }
+  .terra-pin-screen .terra-pin-grid button { width: 56px; height: 56px; }
+  .terra-pin-screen .terra-pin-recovery { margin-top: 8px; }
+}
+
+
+/* PIN: opaque semantic surfaces keep text and control contrast stable in both themes. */
+.terra-pin-screen { background:var(--terra-canvas); color:var(--terra-ink); }
+.terra-pin-icon { background:var(--terra-surface); border-color:var(--terra-border); color:var(--terra-ink); }
+.terra-pin-create-icon { color:var(--terra-primary-text); }
+.terra-pin-status { color:var(--terra-muted); }
+.terra-pin-status.is-error { color:var(--terra-danger-text); }
+.terra-pin-dot { background:transparent; border-color:var(--terra-control-border); transition:background-color 120ms,border-color 120ms; }
+.terra-pin-dot[data-filled="true"] { background:var(--terra-ink); border-color:var(--terra-ink); }
+.terra-pin-digit { background:var(--terra-surface); border-color:var(--terra-control-border); color:var(--terra-ink); }
+.terra-pin-digit:active { background:var(--terra-soft); }
+.terra-pin-action { color:var(--terra-ink); }
+.terra-pin-action:active { background:var(--terra-soft); }
+.terra-pin-recovery button { color:var(--terra-primary-text); }
+.terra-pin-recovery button:hover { text-decoration:underline; }
+.terra-pin-screen button:focus-visible { outline:2px solid var(--terra-focus); outline-offset:2px; }
+@media(prefers-reduced-motion:reduce) {
+ .terra-pin-screen button,.terra-pin-dot,.terra-pin-status { transition:none!important; }
+ .terra-pin-screen button:active { transform:none!important; }
+}

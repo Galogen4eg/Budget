@@ -4,7 +4,7 @@ import React, { createContext, useContext, useEffect, useState, useMemo, useRef 
 import { 
   Transaction, AppSettings, FamilyMember, ShoppingItem, FamilyEvent, 
   Debt, PantryItem, 
-  LoyaltyCard, SavingsGoal, LearnedRule, Category, AppNotification, Reminder, AIKnowledgeItem
+  LoyaltyCard, SavingsGoal, LearnedRule, Category, AppNotification, AIKnowledgeItem
 } from '../types';
 import { 
   FAMILY_MEMBERS, INITIAL_CATEGORIES, DEFAULT_RULES, DEMO_TRANSACTIONS,
@@ -19,11 +19,13 @@ import { toast } from 'sonner';
 import { missingMerchantCategories } from '../utils/merchantCategoryCatalog';
 import { missingIncomeCategories } from '../utils/categoryCatalog';
 import { displayBudgetMode, budgetDisplayPreferenceKey, projectPersonalDisplayFinance, projectPersonalFinance, visibleBudgetRecords, toPersonalSettingsPatch } from '../utils/familyBudgetPolicy';
-import { diffSettings, personalTransactions } from '../utils/budgetConsistency';
+import { diffSettings, personalTransactions, projectPendingSettings } from '../utils/budgetConsistency';
 import { ledgerBalance, sumMoney } from '../utils/budgetFinancialMath';
 import { planDebtExpenseLink } from '../utils/debtEdit';
 import { initialWorkspaceRead, updateWorkspaceRead, workspaceStatus, type WorkspaceCollection, type WorkspaceStatus } from '../utils/workspaceReadState';
 import { initialFinancialRead, updateFinancialRead, financialReadStatus, financialSnapshotStatus, type FinancialCollection, type FinancialReadStatus } from '../utils/financialReadState';
+import { reconnectReadPlan } from '../utils/reconnectReadPlan';
+import { useLocalNotifications } from '../hooks/useLocalNotifications';
 
 // Default Settings
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -180,6 +182,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [workspaceRead,setWorkspaceRead]=useState(()=>initialWorkspaceRead(null));
   const [workspaceRetry,setWorkspaceRetry]=useState(0);
   const retryWorkspace=()=>{
+    if(!navigator.onLine){toast.info('Нет подключения к сети.');return;}
     if(Date.now()<financialRetryAfter.current){toast.info('Повторная проверка временно недоступна. Попробуйте позже.');return;}
     financialRetryAfter.current=Date.now()+10000;
     setWorkspaceRead(initialWorkspaceRead(null));setWorkspaceRetry(n=>n+1);
@@ -192,6 +195,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       financialRetryAfter.current=Math.max(financialRetryAfter.current,Date.now()+300_000);
   };
   const retryFinancialData=()=>{
+    if(!navigator.onLine){toast.info('Нет подключения к сети.');return;}
     if(Date.now()<financialRetryAfter.current){toast.info('Повторная проверка временно недоступна. Попробуйте позже.');return;}
     financialRetryAfter.current=Date.now()+10_000;
     setTransactionsReady(false);
@@ -202,9 +206,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [catalogReady, setCatalogReady] = useState(false);
   const [localRules, setLocalRules] = useState<LearnedRule[]>([]);
   const [globalRules, setGlobalRules] = useState<LearnedRule[]>([]);
-  const [notifications, setNotifications] = useState<AppNotification[]>([]);
-  const [dismissedNotificationIds, setDismissedNotificationIds] = useState<string[]>([]);
-  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const { notifications,setNotifications,dismissedNotificationIds,dismissNotification,addReminder }=useLocalNotifications({familyId,uid:user?.uid,authLoading,isOfflineMode});
   const [aiKnowledge, setAiKnowledge] = useState<AIKnowledgeItem[]>([]);
   
   const learnedRules = useMemo(() => {
@@ -264,6 +266,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const linkedMemberId=(!familyId||loadedMembersScope===memberScope)?members.find(m=>m.userId&&m.userId===user?.uid)?.id:undefined;
   const settingsScope=memberScope&&policyReady?memberScope+':'+(householdPersonal?'personal':'family'):null;
   const settingsReady=!familyId||Boolean(settingsScope&&loadedSettingsScope===settingsScope);
+  const settingsScopeRef=useRef(settingsScope);settingsScopeRef.current=settingsScope;
+  const pendingSettings=useRef<{scope:string;base:AppSettings;patches:Map<number,Partial<AppSettings>>}|null>(null);
+  const settingsWriteSequence=useRef(0);
+  const publishSettings=(entry:NonNullable<typeof pendingSettings.current>)=>{
+    if(pendingSettings.current!==entry||settingsScopeRef.current!==entry.scope)return;
+    const next=projectPendingSettings(entry.base,entry.patches.values());
+    settingsRef.current=next;setSettings(next);
+  };
   const workspaceScope=familyId?JSON.stringify([memberScope,workspaceRetry]):null;
   const workspaceStatuses={plans:workspaceStatus(workspaceRead,workspaceScope,['events','members']),shopping:workspaceStatus(workspaceRead,workspaceScope,['shopping','pantry','members']),wallet:workspaceStatus(workspaceRead,workspaceScope,['loyalty'])};
   const shoppingReady=!familyId||Boolean(memberScope&&loadedShoppingScope===memberScope&&workspaceStatuses.shopping==='ready');
@@ -283,14 +293,15 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if(!familyId||!user?.uid||!settingsScope)return;
     setLoadedSettingsScope(null);setSettingsReadError(false);
     let active=true;
+    const entry={scope:settingsScope,base:DEFAULT_SETTINGS,patches:new Map<number,Partial<AppSettings>>()};
+    pendingSettings.current=entry;
     const stop=subscribeToAppSettings(familyId,user.uid,data=>{
-      if(!active)return;
-      const next={...DEFAULT_SETTINGS,...data,widgets:mergeWidgets(data.widgets)};
-      settingsRef.current=next;
-      setSettings(next);setSettingsReadError(false);
+      if(!active||settingsScopeRef.current!==settingsScope)return;
+      entry.base={...DEFAULT_SETTINGS,...data,widgets:mergeWidgets(data.widgets)};
+      publishSettings(entry);setSettingsReadError(false);
       setLoadedSettingsScope(settingsScope);
     },error=>{if(active){rememberReadFailure(error);setSettingsReadError(true);setLoadedSettingsScope(null);}});
-    return ()=>{active=false;stop();};
+    return ()=>{active=false;if(pendingSettings.current===entry)pendingSettings.current=null;stop();};
   },[familyId,user?.uid,settingsScope,financialRetry]);
   // A settings snapshot for an unrelated field must not reset the current mode.
   useEffect(()=>{if(settingsReady)setBudgetMode(baseSettings.defaultBudgetMode||'personal');},[settingsScope,settingsReady,baseSettings.defaultBudgetMode]);
@@ -298,6 +309,31 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const financialQueryMemberId=householdPersonal?linkedMemberId:undefined;
   const financialScope=familyId?JSON.stringify([familyId,user?.uid??null,policyReady,householdPersonal,financialQueryMemberId??null,financialRetry]):null;
   const financialScopeMatches=!familyId||financialRead.scope===financialScope;
+  // Cached snapshots recover through Firestore itself. Only restart terminal
+  // subscriptions on a real offline -> online transition, respecting quota backoff.
+  const reconnectState=useRef({familyId,uid:user?.uid,financialError:false,workspaceError:false});
+  reconnectState.current={familyId,uid:user?.uid,
+    financialError:Boolean(policyReadError||settingsReadError||financialRead.scope===financialScope&&Object.values(financialRead.collections).includes('error')),
+    workspaceError:workspaceRead.scope===workspaceScope&&Object.values(workspaceRead.states).includes('error')};
+  useEffect(()=>{
+    let wasOffline=!navigator.onLine;
+    const offline=()=>{wasOffline=true;};
+    const online=()=>{
+      if(!wasOffline)return;
+      wasOffline=false;
+      const state=reconnectState.current;
+      const plan=reconnectReadPlan({authenticated:Boolean(state.familyId&&state.uid),financialError:state.financialError,workspaceError:state.workspaceError,now:Date.now(),retryAfter:financialRetryAfter.current});
+      if(!plan.financial&&!plan.workspace)return;
+      financialRetryAfter.current=Date.now()+10_000;
+      if(plan.financial){
+        setTransactionsReady(false);setFinancialRead(initialFinancialRead(null));
+        setPolicyReadError(false);setSettingsReadError(false);setFinancialRetry(n=>n+1);
+      }
+      if(plan.workspace){setWorkspaceRead(initialWorkspaceRead(null));setWorkspaceRetry(n=>n+1);}
+    };
+    window.addEventListener('offline',offline);window.addEventListener('online',online);
+    return ()=>{window.removeEventListener('offline',offline);window.removeEventListener('online',online);};
+  },[]);
   const financialDataStatus:FinancialReadStatus=familyId&&(policyReadError||settingsReadError)?'error':financialReadStatus(financialRead,financialScope,settingsReady&&policyReady);
   const visibleTransactions=useMemo(()=>!financialScopeMatches?[]:householdPersonal?visibleBudgetRecords(transactions,'personal',policyReady?linkedMemberId:undefined):transactions,[financialScopeMatches,householdPersonal,transactions,linkedMemberId,policyReady]);
   const visibleGoals=useMemo(()=>!financialScopeMatches?[]:householdPersonal?visibleBudgetRecords(goals,'personal',policyReady?linkedMemberId:undefined):goals,[financialScopeMatches,householdPersonal,goals,linkedMemberId,policyReady]);
@@ -352,10 +388,26 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // family fields belonging to another person's settings change.
   const updateSettings = async (newSettings: Partial<AppSettings>) => {
       const current = settingsRef.current;
-      if(familyId&&(!policyReady||!settingsReady))throw new Error('Дождитесь загрузки настроек бюджета');
+      if(familyId&&(!user?.uid||!navigator.onLine||!policyReady||!settingsReady))throw new Error('Дождитесь подключения и загрузки настроек бюджета');
       const changes=diffSettings(householdPersonal?projectPersonalFinance(current,linkedMemberId):current,newSettings);
       const patch=householdPersonal?toPersonalSettingsPatch<AppSettings>(changes):changes;
       if (!Object.keys(patch).length) return;
+      if (familyId && user) {
+          const entry=pendingSettings.current;
+          if(!entry||entry.scope!==settingsScope||settingsScopeRef.current!==entry.scope)throw new Error('Настройки ещё синхронизируются');
+          const writeId=++settingsWriteSequence.current;
+          entry.patches.set(writeId,patch);
+          // React controlled inputs need the new value during the input event.
+          publishSettings(entry);
+          try{await saveAppSettingsPatch(familyId, user.uid, patch);}
+          finally{
+            // The subscription supplies server/local snapshots and SDK rollback.
+            // Remove only this intent, never restore an entire older object.
+            entry.patches.delete(writeId);
+            publishSettings(entry);
+          }
+          return;
+      }
       const merged = { ...current, ...patch,
           ...(patch.manualPaidExpenses ? { manualPaidExpenses: {
               ...(current.manualPaidExpenses || {}), ...patch.manualPaidExpenses
@@ -363,16 +415,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       };
       settingsRef.current = merged;
       setSettings(merged);
-      if (familyId && user) {
-          try {
-              await saveAppSettingsPatch(familyId, user.uid, patch);
-          } catch (error) {
-              // Firestore subscription is authoritative; do not claim success.
-              settingsRef.current = current;
-              setSettings(current);
-              throw error;
-          }
-      }
   };
 
   // One atomic commit across family obligations and linked debts.
@@ -431,7 +473,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
   useEffect(()=>{
     if(!familyId||!user?.uid)return;
-    setLocalRules([]);setAiKnowledge([]);setNotifications([]);
+    setLocalRules([]);setAiKnowledge([]);
     if(!policyReady)return;
     const subscribe=(kind:'rules'|'knowledge',callback:(rows:any[])=>void)=>householdPersonal
       ?subscribeToPersonalCollection(familyId,user.uid,kind,callback)
@@ -499,7 +541,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loadLocal('debts', setDebts, demoDebts);
         loadLocal('pantry', setPantryState, []);
         loadLocal('loyalty', setLoyaltyCards, demoCards);
-        loadLocal('reminders', setReminders, []);
         loadLocal('knowledge', setAiKnowledge, []);
         // RESTORED: Loading local rules for offline mode
         loadLocal('rules', setLocalRules, []);
@@ -515,7 +556,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             };
             setSettings(prev => ({...prev, ...mergedSettings}));
         }, DEFAULT_SETTINGS);
-        loadLocal('dismissed_notifs', setDismissedNotificationIds, []);
         
         const storedMembers = localStorage.getItem('local_members');
         if (storedMembers) {
@@ -586,11 +626,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     ];
     
-    // Always load dismissed notifications from local storage (device specific preference)
-    const storedDismissed = localStorage.getItem('local_dismissed_notifs');
-    if (storedDismissed) {
-        try { setDismissedNotificationIds(JSON.parse(storedDismissed)); } catch {}
-    }
 
     isInitialLoad.current = false;
     return () => {active=false;unsubs.forEach(u => u());};
@@ -598,8 +633,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // --- Local Storage Sync ---
   useEffect(() => {
-      // Sync dismissed notifications to local storage immediately
-      localStorage.setItem('local_dismissed_notifs', JSON.stringify(dismissedNotificationIds));
       // Always keep local rules backed up on device
       if(!familyId)try { localStorage.setItem('local_rules', JSON.stringify(localRules)); } catch {}
 
@@ -614,80 +647,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           localStorage.setItem('local_settings', JSON.stringify(settings));
           localStorage.setItem('local_members', JSON.stringify(members));
           localStorage.setItem('local_knowledge', JSON.stringify(aiKnowledge));
-          localStorage.setItem('local_reminders', JSON.stringify(reminders));
-      } else {
-          localStorage.setItem('local_reminders', JSON.stringify(reminders));
       }
   }, [
       authLoading, familyId, transactions, shoppingItems, events, pantry, 
-      goals, debts, loyaltyCards, settings, members, reminders, 
-      aiKnowledge, dismissedNotificationIds, localRules
+      goals, debts, loyaltyCards, settings, members,
+      aiKnowledge, localRules
   ]);
-
-  const dismissNotification = (id: string) => {
-      setNotifications(prev => prev.filter(n => n.id !== id));
-      setDismissedNotificationIds(prev => [...prev, id]);
-  };
-
-  // --- Reminder Logic ---
-  useEffect(() => {
-      const checkReminders = () => {
-          const now = Date.now();
-          let hasChanges = false;
-          
-          setReminders(prev => {
-              const due = prev.filter(r => r.targetTime <= now);
-              const upcoming = prev.filter(r => r.targetTime > now);
-              
-              if (due.length > 0) {
-                  hasChanges = true;
-                  const newNotifs: AppNotification[] = due.map(r => ({
-                      id: `reminder_${r.id}`,
-                      title: 'Напоминание ⏰',
-                      message: r.text,
-                      type: 'info',
-                      date: new Date().toISOString(),
-                      isRead: false
-                  }));
-                  
-                  // Filter out if they were somehow already dismissed/seen in this session
-                  const filteredNew = newNotifs.filter(n => !dismissedNotificationIds.includes(n.id));
-                  
-                  if (filteredNew.length > 0) {
-                      setNotifications(curr => {
-                          // Prevent duplicates in current list
-                          const unique = filteredNew.filter(n => !curr.some(c => c.id === n.id));
-                          return [...unique, ...curr];
-                      });
-                      
-                      if ("Notification" in window && Notification.permission === "granted") {
-                          due.forEach(r => new Notification("Напоминание", { body: r.text, icon: '/favicon.ico' }));
-                      }
-                      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
-                  }
-              }
-              
-              return hasChanges ? upcoming : prev;
-          });
-      };
-
-      if ("Notification" in window && Notification.permission === "default") {
-          Notification.requestPermission();
-      }
-
-      const interval = setInterval(checkReminders, 5000); 
-      return () => clearInterval(interval);
-  }, [dismissedNotificationIds]);
-
-  const addReminder = (text: string, delayMs: number) => {
-      const newReminder: Reminder = {
-          id: Date.now().toString(),
-          text,
-          targetTime: Date.now() + delayMs,
-          createdAt: Date.now()
-      };
-      setReminders(prev => [...prev, newReminder]);
-  };
 
   const addAIKnowledge = async (text: string) => {
       const newItem: AIKnowledgeItem = {

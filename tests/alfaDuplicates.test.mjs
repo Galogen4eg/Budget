@@ -33,3 +33,19 @@ test('legacy fallback requires matching type, amount, time and merchant', () => 
 test('no existing transaction means not a duplicate', () => {
   assert.equal(isAlfaOperationDuplicate([],operation),false);
 });
+
+import {createAlfaDuplicateLookup} from '../utils/alfaDuplicates.ts';
+test('indexed matching preserves the original predicate at time boundaries and for legacy rows',()=>{
+ const t=Date.parse(operation.date);
+ const history=Array.from({length:3000},(_,i)=>({...operation,id:'alfa_'+i,date:new Date(t+i*3000).toISOString()}));
+ history.push({...operation,id:'legacy',date:new Date(t-1750).toISOString()});
+ history.push({...operation,id:'legacy-invalid',date:'invalid'});
+ const lookup=createAlfaDuplicateLookup(history);
+ for(const offset of [-4000,-3750,-3749,-2000,-1750,-1,0,249,250,251,4000]){
+  for(const id of ['alfa_new','alfa_0','legacy-new']){
+   const row={...operation,id,date:new Date(t+offset).toISOString()};
+   assert.equal(lookup(row),isAlfaOperationDuplicate(history,row));
+  }
+ }
+ assert.equal(lookup({...operation,id:'alfa_new',date:'invalid'}),false);
+});

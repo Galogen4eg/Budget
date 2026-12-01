@@ -53,6 +53,8 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
   // Inline Category Creation Panel
   const [isCreatePanelOpen, setIsCreatePanelOpen] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
+  const [categorySaveStatus,setCategorySaveStatus]=useState('');
+  useEffect(()=>{setCategorySaveStatus('');},[isOpen]);
   const [newSubcategoryInput, setNewSubcategoryInput] = useState('');
   const [subcategoryTags, setSubcategoryTags] = useState<string[]>([]);
   const newCatNameInputRef = useRef<HTMLInputElement>(null);
@@ -171,6 +173,7 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
   // Toggle inline creation panel
   const handleToggleCreatePanel = () => {
     if (isCreatePanelOpen) { closeCreatePanel(); return; }
+    setCategorySaveStatus('');
     createFocus.current = 'category';
     setIsCreatePanelOpen(true);
   };
@@ -270,7 +273,7 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
         createdCount++;
       }
 
-      toast.success(createdCount ? `Создано подкатегорий: ${createdCount}` :
+      setCategorySaveStatus(createdCount ? `Создано подкатегорий: ${createdCount}` :
         existingParent ? 'Категория уже существует' : `Создана категория «${trimmedName}»`);
       setActiveSelectedId(selectedId);
       setExpandedCatIds(prev => ({ ...prev, [parentToUse.id]: true }));
@@ -462,6 +465,7 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
 
         {/* Search Input Area */}
         <div className="p-6 pb-2 shrink-0">
+          <p role="status" data-testid="category-save-status" className={categorySaveStatus?'mb-2 text-sm text-[var(--terra-primary-text)] [overflow-wrap:anywhere]':'sr-only'}>{categorySaveStatus}</p>
           <div className="relative group">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--terra-muted)] group-focus-within:text-[#3E6543] transition-colors" size={17} />
             <input 

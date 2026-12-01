@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { diffSettings, personalTransactions } from '../utils/budgetConsistency.ts';
+import { diffSettings, personalTransactions, projectPendingSettings } from '../utils/budgetConsistency.ts';
 
 test('shared settings: sending one changed property never resubmits stale unrelated ones', () => {
   const old = { privacyMode:false, monthlyTarget:40000, salaryDates:[5] };
@@ -67,4 +67,25 @@ test('payment handlers submit only month patches, not stale full month maps',()=
    const source=readFileSync(new URL('../'+path,import.meta.url),'utf8');
    assert.doesNotMatch(source,/manualPaidExpenses:\s*\{\s*\.\.\.(settings\.manualPaidExpenses|currentManuals)/,path);
  }
+});
+
+test('connected settings use authoritative subscription instead of full-object rollback',()=>{
+ const source=readFileSync(new URL('../contexts/DataContext.tsx',import.meta.url),'utf8');
+ const block=source.split('const updateSettings = async')[1].split('const updateMandatoryPaymentBundle')[0];
+ assert.match(block,/!navigator\.onLine/);
+ assert.match(block,/entry\.patches\.set\(writeId,patch\)/);
+ assert.match(block,/publishSettings\(entry\);\s*try\{await saveAppSettingsPatch/);
+ assert.match(block,/entry\.patches\.delete\(writeId\)/);
+ assert.doesNotMatch(block,/setSettings\(current\)|settingsRef\.current\s*=\s*current/);
+});
+
+test('optimistic settings preserve unrelated server changes and later overlapping intents',()=>{
+ const snapshot={theme:'light',widgets:['confirmed'],manualPaidExpenses:{nov:['a'],dec:['b']},currency:'RUB'};
+ const intents=new Map([[1,{widgets:['first'],manualPaidExpenses:{nov:['c']}}],[2,{widgets:['second'],theme:'dark'}]]);
+ assert.deepEqual(projectPendingSettings(snapshot,intents.values()),{...snapshot,widgets:['second'],theme:'dark',manualPaidExpenses:{nov:['c'],dec:['b']}});
+ const changed={...snapshot,currency:'EUR',manualPaidExpenses:{nov:['a'],dec:['remote']}};
+ intents.delete(1);
+ assert.deepEqual(projectPendingSettings(changed,intents.values()),{...changed,widgets:['second'],theme:'dark'});
+ intents.delete(2);
+ assert.deepEqual(projectPendingSettings(changed,intents.values()),changed);
 });

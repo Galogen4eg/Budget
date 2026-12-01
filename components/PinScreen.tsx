@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { terraTransition } from '../utils/uiMotion';
 import { Delete, Lock, ShieldCheck, ChevronLeft } from 'lucide-react';
 
 interface PinScreenProps {
@@ -12,6 +13,7 @@ interface PinScreenProps {
 }
 
 const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForgot, savedPin }) => {
+  const reduced = Boolean(useReducedMotion());
   const [pin, setPin] = useState('');
   const [step, setStep] = useState<'enter' | 'confirm'>('enter');
   const [firstPin, setFirstPin] = useState('');
@@ -94,62 +96,56 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
   };
 
   return (
-    <div className="fixed inset-0 z-[9999] bg-[#EBEFF5] overflow-hidden flex flex-col items-center justify-center font-sans text-[#1C1C1E]">
-      {/* Dynamic Background */}
-      <div className="absolute top-[-20%] left-[-20%] w-[80%] h-[80%] bg-blue-400/20 rounded-full blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-[-20%] right-[-20%] w-[80%] h-[80%] bg-purple-400/20 rounded-full blur-[120px] pointer-events-none" />
+    <div className="terra-pin-screen fixed inset-0 z-[9999] overflow-hidden flex flex-col items-center justify-center font-sans">
       
       <motion.div 
-        initial={{ opacity: 0, scale: 0.95 }} 
-        animate={{ opacity: 1, scale: 1 }} 
-        exit={{ opacity: 0, scale: 1.05 }}
-        className="relative z-10 w-full max-w-sm flex flex-col h-full max-h-[800px] p-6"
+        initial={reduced ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={terraTransition(reduced)}
+        className="terra-pin-content relative z-10 w-full max-w-sm flex flex-col h-full max-h-[800px] p-6 overflow-y-auto overflow-x-hidden"
       >
         {/* Header Section */}
-        <div className="flex-1 flex flex-col items-center justify-center gap-6">
+        <div className="terra-pin-header flex-1 flex flex-col items-center justify-center gap-6">
             <motion.div 
-                initial={{ y: -20 }} animate={{ y: 0 }}
-                className="w-20 h-20 bg-white/40 backdrop-blur-xl rounded-[2rem] flex items-center justify-center shadow-xl border border-white/60 mb-2"
+                initial={false}
+                className="terra-pin-icon w-20 h-20 rounded-[2rem] flex items-center justify-center border mb-2"
             >
-                {mode === 'create' ? <ShieldCheck size={36} className="text-blue-600" /> : <Lock size={36} className="text-[#1C1C1E]" />}
+                {mode === 'create' ? <ShieldCheck size={36} className="terra-pin-create-icon" /> : <Lock size={36} />}
             </motion.div>
             
             <div className="text-center space-y-2">
-                <h2 className="text-2xl font-black tracking-tight text-[#1C1C1E]">{title}</h2>
-                <p className={`text-sm font-bold transition-colors ${error ? 'text-red-500' : 'text-gray-400'}`}>
+                <h2 className="text-2xl font-black tracking-tight">{title}</h2>
+                <p className={`terra-pin-status text-sm font-bold transition-colors${error ? ' is-error' : ''}`}>
                     {error ? 'Неверный код' : subTitle}
                 </p>
             </div>
 
             {/* Dots */}
             <motion.div 
-                className="flex gap-6 mt-4"
-                animate={error ? { x: [-10, 10, -10, 10, 0] } : {}}
-                transition={{ type: "spring", stiffness: 500, damping: 15 }}
+                className="terra-pin-dots flex gap-6 mt-4"
+                animate={{ x: error && !reduced ? [-4, 4, -4, 4, 0] : 0 }}
+                transition={terraTransition(reduced,.18)}
             >
                 {[1, 2, 3, 4].map(i => (
                     <motion.div 
                         key={i}
                         initial={false}
-                        animate={{
-                            scale: pin.length >= i ? 1.2 : 1,
-                            backgroundColor: pin.length >= i ? '#1C1C1E' : 'transparent',
-                            borderColor: pin.length >= i ? '#1C1C1E' : '#D1D1D6'
-                        }}
-                        className="w-4 h-4 rounded-full border-2 transition-colors duration-200"
+                        data-filled={pin.length >= i}
+                        className="terra-pin-dot w-4 h-4 rounded-full border-2"
                     />
                 ))}
             </motion.div>
         </div>
 
         {/* Keypad Section */}
-        <div className="pb-8 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] w-full">
-            <div className="grid grid-cols-3 gap-x-4 sm:gap-x-6 gap-y-3 sm:gap-y-5 w-full max-w-[280px] sm:max-w-[300px] mx-auto">
+        <div className="terra-pin-keypad shrink-0 pb-8 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] w-full">
+            <div className="terra-pin-grid grid grid-cols-3 gap-x-4 sm:gap-x-6 gap-y-3 sm:gap-y-5 w-full max-w-[280px] sm:max-w-[300px] mx-auto">
                 {[1, 2, 3, 4, 5, 6, 7, 8, 9].map(num => (
                     <button
                         key={num}
                         onClick={() => handleNum(num)}
-                        className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/50 backdrop-blur-md shadow-sm border border-white/60 flex items-center justify-center text-2xl sm:text-3xl font-medium text-[#1C1C1E] active:bg-white/80 active:scale-95 transition-all duration-100 select-none"
+                        className="terra-pin-digit w-16 h-16 sm:w-20 sm:h-20 rounded-full border flex items-center justify-center text-2xl sm:text-3xl font-medium active:scale-95 transition-[color,background-color,border-color,transform] duration-100 select-none"
                     >
                         {num}
                     </button>
@@ -160,7 +156,7 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
                     {onCancel && (
                         <button 
                             onClick={onCancel} 
-                            className="w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center text-xs sm:text-sm font-bold text-[#1C1C1E] active:opacity-50 transition-opacity"
+                            className="terra-pin-action w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center text-xs sm:text-sm font-bold transition-colors"
                         >
                             Отмена
                         </button>
@@ -169,24 +165,24 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
                 
                 <button
                     onClick={() => handleNum(0)}
-                    className="w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-white/50 backdrop-blur-md shadow-sm border border-white/60 flex items-center justify-center text-2xl sm:text-3xl font-medium text-[#1C1C1E] active:bg-white/80 active:scale-95 transition-all duration-100 select-none"
+                    className="terra-pin-digit w-16 h-16 sm:w-20 sm:h-20 rounded-full border flex items-center justify-center text-2xl sm:text-3xl font-medium active:scale-95 transition-[color,background-color,border-color,transform] duration-100 select-none"
                 >
                     0
                 </button>
                 
                 <button
                     onClick={handleDelete}
-                    className="w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center text-[#1C1C1E] active:opacity-50 transition-opacity active:scale-95"
+                    className="terra-pin-action w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center transition-colors active:scale-95"
                 >
                     <Delete size={24} className="sm:w-7 sm:h-7" strokeWidth={1.5} />
                 </button>
             </div>
             
             {mode === 'unlock' && onForgot && (
-                <div className="flex justify-center mt-8">
+                <div className="terra-pin-recovery flex justify-center mt-8">
                     <button 
                         onClick={onForgot} 
-                        className="text-xs font-bold text-blue-500 uppercase tracking-widest hover:text-blue-600 transition-colors"
+                        className="min-h-[44px] px-3 text-xs font-bold uppercase tracking-widest transition-colors"
                     >
                         Забыли код?
                     </button>

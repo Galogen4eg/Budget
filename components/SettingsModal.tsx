@@ -3,7 +3,8 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {accountLoginFromEmail,normalizeAccountLogin} from '../utils/accountIdentity';
 import {TOOLBAR_ACTION,TOOLBAR_ACTION_PRIMARY,TOOLBAR_ACTION_IDLE} from './filterUiTokens';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { terraTransition } from '../utils/uiMotion';
 import { 
   X, User, Trash2, Plus, Check, Wallet, Tag, Sparkles, Globe, 
   Smartphone, LayoutGrid, Lock, Key, Copy, Users, Share, LogOut, 
@@ -14,7 +15,7 @@ import {
   RefreshCcw, MoveUpRight, Search, AtSign, Award, Shield, Laptop, CheckCircle2,
   Database, CheckCheck
 } from 'lucide-react';
-import { AppSettings, FamilyMember, Category, LearnedRule, Transaction } from '../types';
+import { AppSettings, FamilyMember, Category, LearnedRule, Transaction, SavingsGoal } from '../types';
 import { auth } from '../firebase';
 import { updatePassword, updateEmail, sendPasswordResetEmail, sendEmailVerification, reauthenticateWithCredential, EmailAuthProvider } from 'firebase/auth';
 import { GoogleGenAI } from "@google/genai";
@@ -62,6 +63,7 @@ interface SettingsModalProps {
   onDeleteTransactionsByPeriod?: (startDate: string, endDate: string) => void;
   onUpdateTransactions?: (transactions: Transaction[]) => void;
   onOpenDuplicates?: () => void;
+  onEditGoal?: (goal:SavingsGoal|null)=>void;
 }
 
 const OVERVIEW_WIDGET_LABELS:Record<OverviewWidgetId,string>={recent_transactions:'Последние операции',month_chart:'Динамика расходов',category_analysis:'Категории расходов',shopping:'Список покупок',week_events:'События недели'};
@@ -115,7 +117,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   members, onUpdateMembers, categories, onUpdateCategories, 
   onDeleteCategory, learnedRules, onUpdateRules, currentFamilyId, 
   onJoinFamily, onLogout, installPrompt, onInstallPromptConsumed, transactions = [], 
-  onDeleteTransactionsByPeriod, onUpdateTransactions, onOpenDuplicates 
+  onDeleteTransactionsByPeriod, onUpdateTransactions, onOpenDuplicates, onEditGoal 
 }) => {
   const [activeSection, setActiveSection] = useState<SectionType>('account');
   const [showMobileMenu, setShowMobileMenu] = useState(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
@@ -284,7 +286,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const [telegramDeliveryResult, setTelegramDeliveryResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [isTestingDelivery, setIsTestingDelivery] = useState(false);
 
-  const { householdPersonal, settingsReady, hideSharedBudget, setHideSharedBudget } = useData();
+  const { householdPersonal, settingsReady, hideSharedBudget, setHideSharedBudget, displayGoals, financialDataStatus } = useData();
 
   const handleTestTelegramConnection = async () => {
     if (isTestingTelegram || isTestingDelivery) return;
@@ -523,6 +525,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
   useBodyScrollLock();
   const viewport=useMobileViewport();
+  const reduced = Boolean(useReducedMotion());
   const surface=useModalSurface(onClose,{initialSelector:'[aria-label="Закрыть настройки"]'});
   const guideSurface=useModalSurface(()=>setShowInstallGuide(false),{enabled:showInstallGuide});
   const logoutSurface=useModalSurface(()=>{if(!isLoggingOut)setShowLogoutConfirm(false);},{enabled:showLogoutConfirm,initialSelector:'[aria-label="Отмена выхода"]'});
@@ -886,7 +889,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               <button
                 type="button"
                 onClick={() => setShowLogoutConfirm(true)}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-red-50 hover:bg-red-100/90 dark:bg-red-950/40 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 font-semibold text-sm transition-all shadow-xs cursor-pointer border border-red-100 dark:border-red-900/30 active:scale-[0.98]"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-red-50 hover:bg-red-100/90 dark:bg-red-950/40 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 font-semibold text-sm transition-[color,background-color,border-color,box-shadow,transform] shadow-xs cursor-pointer border border-red-100 dark:border-red-900/30 active:scale-[0.98]"
               >
                 <LogOut size={18} />
                 <span>Выйти из профиля</span>
@@ -1087,7 +1090,24 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           />
           </div>
         );
-        return <div className="terra-settings-stack">{householdPersonal?[personalFields,commonFields]:[commonFields,personalFields]}</div>;
+        return <div className="terra-settings-stack">{householdPersonal?[personalFields,commonFields]:[commonFields,personalFields]}
+          {onEditGoal&&<section aria-label="Накопительные цели" className="terra-settings-group space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-semibold">Накопительные цели</h3>
+              <button type="button" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY} disabled={!accountAvailable||!ownMember||financialDataStatus!=='ready'} onClick={()=>onEditGoal(null)}>Добавить цель</button>
+            </div>
+            {financialDataStatus!=='ready'?<p role="status" className="text-sm text-[var(--terra-muted)]">Дождитесь синхронизации бюджета.</p>:displayGoals.length===0?<p className="text-sm text-[var(--terra-muted)]">Нет накопительных целей.</p>:<div className="divide-y divide-[var(--terra-border)]">
+              {displayGoals.map(goal=><div key={goal.id} className="flex items-center justify-between gap-2 py-2">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold break-words [overflow-wrap:anywhere]">{goal.title}</p>
+                  <p className="text-xs text-[var(--terra-muted)] break-words">{goal.memberId?(members.find(m=>m.id===goal.memberId)?.name||'Участник'):'Общая цель без назначенного владельца'}</p>
+                  <p className="text-sm tabular-nums break-words [overflow-wrap:anywhere]">{settings.privacyMode?'•••':goal.currentAmount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' / '+goal.targetAmount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+settings.currency}</p>
+                </div>
+                <button type="button" aria-label={'Редактировать цель: '+goal.title} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE} disabled={!accountAvailable||!ownMember} onClick={()=>onEditGoal(goal)}>Изменить</button>
+              </div>)}
+            </div>}
+          </section>}
+        </div>;
       }
 
       case 'data':
@@ -1442,7 +1462,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowLogoutConfirm(true)}
-                  className="w-full p-4 rounded-2xl bg-white dark:bg-[#202225] border border-red-200 dark:border-red-900/40 text-red-600 dark:text-red-400 font-semibold text-sm flex items-center justify-center gap-2.5 transition-all shadow-xs hover:bg-red-50 dark:hover:bg-red-950/20 active:scale-[0.99] cursor-pointer"
+                  className="w-full p-4 rounded-2xl bg-white dark:bg-[#202225] border border-red-200 dark:border-red-900/40 text-red-600 dark:text-red-400 font-semibold text-sm flex items-center justify-center gap-2.5 transition-[color,background-color,border-color,box-shadow,transform] shadow-xs hover:bg-red-50 dark:hover:bg-red-950/20 active:scale-[0.99] cursor-pointer"
                 >
                   <LogOut size={18} />
                   <span>Выйти из профиля</span>
@@ -1511,8 +1531,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       <AnimatePresence>
         {showInstallGuide && (
           <div className="fixed inset-0 z-[1100] flex items-center justify-center p-6">
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowInstallGuide(false)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-            <motion.div initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }} {...guideSurface} role="dialog" aria-modal="true" aria-label="Установка приложения" className="relative bg-[var(--terra-surface)] p-6 rounded-2xl max-w-sm w-full max-h-[85dvh] overflow-y-auto space-y-4">
+            <motion.div initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={terraTransition(reduced)} onClick={() => setShowInstallGuide(false)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+            <motion.div initial={reduced ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={terraTransition(reduced)} {...guideSurface} role="dialog" aria-modal="true" aria-label="Установка приложения" className="relative bg-[var(--terra-surface)] p-6 rounded-2xl max-w-sm w-full max-h-[85dvh] overflow-y-auto space-y-4">
               <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900/30 text-blue-600 rounded-xl flex items-center justify-center mx-auto">
                 <Smartphone size={24} />
               </div>
@@ -1543,18 +1563,19 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         {showLogoutConfirm && (
           <div className="fixed inset-0 z-[1200] flex items-center justify-center p-4 sm:p-6">
             <motion.div
-              initial={{ opacity: 0 }}
+              initial={reduced ? false : { opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
+              transition={terraTransition(reduced)}
               onClick={() => !isLoggingOut && setShowLogoutConfirm(false)}
               className="absolute inset-0 bg-black/50 backdrop-blur-[6px]"
             />
 
             <motion.div
-              initial={{ scale: 0.95, opacity: 0, y: 10 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.95, opacity: 0, y: 10 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
+              initial={reduced ? false : { opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={terraTransition(reduced)}
               {...logoutSurface} role="alertdialog" aria-modal="true" aria-label="Выйти из профиля?" className="relative w-full max-w-lg bg-[var(--terra-surface)] rounded-2xl shadow-xl p-5 sm:p-6 flex flex-col gap-4 max-h-[90dvh] overflow-y-auto border border-[var(--terra-border)] z-10"
             >
 
@@ -1633,7 +1654,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   type="button"
                   disabled={isLoggingOut}
                   onClick={() => setShowLogoutConfirm(false)}
-                  className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-white/10 dark:hover:bg-white/15 text-gray-700 dark:text-gray-200 font-semibold text-sm transition-all cursor-pointer text-center active:scale-[0.98]"
+                  className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-white/10 dark:hover:bg-white/15 text-gray-700 dark:text-gray-200 font-semibold text-sm transition-[color,background-color,border-color,box-shadow,transform] cursor-pointer text-center active:scale-[0.98]"
                 >
                   Остаться
                 </button>
@@ -1641,7 +1662,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   type="button"
                   disabled={isLoggingOut}
                   onClick={handleConfirmLogout}
-                  className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md active:scale-[0.98]"
+                  className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center gap-2 cursor-pointer shadow-md active:scale-[0.98]"
                 >
                   {isLoggingOut ? <Loader2 size={16} className="animate-spin" /> : <LogOut size={16} />}
                   <span>{isLoggingOut ? 'Выход...' : 'Да, выйти'}</span>

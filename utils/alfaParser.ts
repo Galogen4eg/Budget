@@ -4,7 +4,8 @@ import { Transaction, AppSettings, LearnedRule, Category } from '../types';
 import { getSmartCategory, cleanMerchantName } from './categorizer';
 import { classifyAlfaDirection } from './alfaDirection';
 import { alfaOperationId } from './alfaIdentity';
-import { isAlfaOperationDuplicate } from './alfaDuplicates';
+import { createAlfaDuplicateLookup } from './alfaDuplicates';
+import {assertAlfaFileSize,assertAlfaSheetRange,ALFA_MAX_SHEETS} from './alfaImportLimits';
 import { analyzeTransaction, matchMerchantBrand } from './analyzerHelper';
 import { isCategoryForType } from './categoryCatalog';
 import { isEligibleForImport } from './importSafety';
@@ -21,6 +22,8 @@ export const parseAlfaStatement = (
   allowVerifiedEmpty = false
 ): Promise<Transaction[]> => {
   return new Promise((resolve, reject) => {
+    assertAlfaFileSize(file.size);
+    const isDuplicateOperation=createAlfaDuplicateLookup(existingTransactions);
     const reader = new FileReader();
     
     reader.onload = async (e) => {
@@ -41,8 +44,14 @@ export const parseAlfaStatement = (
         const issue=(sheet:string,row:number,reason:string)=>{report.errors.push({sheet,row,reason});};
         const occurrenceBySignature = new Map<string, number>();
 
+        if(workbook.SheetNames.length>ALFA_MAX_SHEETS)throw new Error('Слишком много листов выписки. Разделите файл.');
+        let usedCells=0;
         for (const sheetName of workbook.SheetNames) {
           const sheet = workbook.Sheets[sheetName];
+          if(sheet['!ref']){
+            const range=XLSX.utils.decode_range(sheet['!ref']);
+            usedCells=assertAlfaSheetRange(range.e.r-range.s.r+1,range.e.c-range.s.c+1,usedCells);
+          }
           const json: any[][] = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '' });
 
           if (!json||json.every(rowIsBlank))continue;
@@ -181,7 +190,7 @@ export const parseAlfaStatement = (
             occurrenceBySignature.set(signature, occurrence);
             const id = await alfaOperationId(sourceFields, occurrence);
 
-            const isDuplicate = isAlfaOperationDuplicate(existingTransactions, {
+            const isDuplicate = isDuplicateOperation({
               id, date: dateStr, amount: absAmount, type, rawNote, note
             });
 

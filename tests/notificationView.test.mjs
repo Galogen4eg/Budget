@@ -19,3 +19,31 @@ test('empty and dismissed lists do not acquire invented records',()=>{
  assert.deepEqual(notificationView([],'all'),{items:[],unread:0});
  assert.deepEqual(notificationView([make('one')].filter(n=>n.id!=='one'),'all'),{items:[],unread:0});
 });
+
+import {localNotificationKey,emptyLocalNotifications,parseLocalNotifications,dismissLocalNotification,deliverDueReminders} from '../utils/localNotificationState.ts';
+test('notification storage isolates user and family, waits for auth and keeps demo separate',()=>{
+ const scope={familyId:'f',uid:'a',authLoading:false,isOfflineMode:false};
+ const key=localNotificationKey(scope);
+ assert.ok(key);
+ assert.notEqual(key,localNotificationKey({...scope,uid:'b'}));
+ assert.notEqual(key,localNotificationKey({...scope,familyId:'g'}));
+ assert.equal(localNotificationKey({...scope,authLoading:true}),null);
+ assert.equal(localNotificationKey({...scope,uid:undefined}),null);
+ assert.notEqual(key,localNotificationKey({familyId:null,authLoading:false,isOfflineMode:true}));
+});
+test('delivery, read and dismissal survive reload without duplicates',()=>{
+ const initial={...emptyLocalNotifications(),reminders:[{id:'one',text:'QA',createdAt:0,targetTime:10},{id:'two',text:'Later',createdAt:0,targetTime:100}]};
+ const result=deliverDueReminders(initial,10);
+ assert.equal(result.delivered.length,1);assert.equal(result.state.reminders.length,1);
+ let reloaded=parseLocalNotifications(JSON.stringify({...result.state,notifications:markNotificationsRead(result.state.notifications)}));
+ assert.equal(reloaded.notifications[0].isRead,true);
+ reloaded=dismissLocalNotification(reloaded,'reminder_one');
+ const replay=deliverDueReminders({...parseLocalNotifications(JSON.stringify(reloaded)),reminders:initial.reminders},10);
+ assert.equal(replay.delivered.length,0);assert.equal(replay.state.notifications.length,0);
+ assert.equal(replay.state.reminders.length,1);
+});
+test('malformed storage fails explicitly rather than silently erasing existing data',()=>{
+ assert.throws(()=>parseLocalNotifications('{'));
+ assert.throws(()=>parseLocalNotifications('{"notifications":[null],"dismissedIds":[],"reminders":[]}'));
+ assert.deepEqual(parseLocalNotifications(null),emptyLocalNotifications());
+});

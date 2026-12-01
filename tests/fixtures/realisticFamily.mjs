@@ -38,9 +38,15 @@ export function makeFamilyFixtures({now=new Date(),members,currentMonthTarget=0}
  // Stress profile: fill only the current month; preserve historical and linked rows.
  if(currentMonthTarget){
   const month=day(today).slice(0,7);
+  const first=new Date(Date.UTC(today.getUTCFullYear(),today.getUTCMonth(),1));
+  // The populated browser pilot exercises income filters even before payday.
+  for(const [i,m] of members.entries()){
+   if(!transactions.some(r=>r.date.startsWith(month)&&r.memberId===m.id&&r.type==='income')){
+    tx(first,i,'stress-income-'+i,'income_cashback','Кэшбэк (QA)',74512,'income');
+   }
+  }
   const existing=transactions.filter(r=>r.date.startsWith(month)).length;
   const expenseCategories=fixtureCategories.filter(c=>c.transactionType!=='income'&&c.id!=='savings');
-  const first=new Date(Date.UTC(today.getUTCFullYear(),today.getUTCMonth(),1));
   for(let i=0;i<Math.max(0,currentMonthTarget-existing);i++){
    const category=expenseCategories[i%expenseCategories.length];
    const offset=i%Math.max(1,today.getUTCDate()-1);

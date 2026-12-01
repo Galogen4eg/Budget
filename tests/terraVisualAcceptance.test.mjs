@@ -46,3 +46,26 @@ test('assistant does not fabricate voice commands, file analysis or initial fami
  assert.match(read('components/AIChatModal.tsx'),/useModalSurface\(/);
  assert.match(read('components/AIChatModal.tsx'),/useMobileViewport\(/);
 });
+
+
+test('assistant respects reduced motion and does not display fake audio levels',()=>{
+ const s=read('components/AIChat.tsx');
+ assert.match(s,/matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches \? 'instant' : 'smooth'/);
+ assert.doesNotMatch(s,/animate-wave-[1-4]/);
+ assert.equal((s.match(/animate-bounce motion-reduce:animate-none/g)||[]).length,3);
+ assert.match(read('index.css'),/@media \(prefers-reduced-motion: reduce\) \{\s*\.msg-in, \.animate-msg-in \{ animation: none !important; \}/);
+});
+
+
+test('shared motion rules cover CSS loading and interaction feedback',()=>{
+ const css=read('public/terra-ui.css');
+ assert.match(css,/\.animate-spin, \.animate-pulse, \.animate-bounce[^{}]*\{ animation: none !important; \}/);
+ assert.match(css,/--tw-scale-x: 1 !important;\s*--tw-scale-y: 1 !important;/);
+ for(const name of ['LoginScreen','PinScreen','SettingsModal']){
+  const s=read('components/'+name+'.tsx');
+  assert.match(s,/Boolean\(useReducedMotion\(\)\)/);
+  assert.match(s,/terraTransition\(reduced/);
+  assert.doesNotMatch(s,/initial=\{\{[^}]*scale:/);
+ }
+ for(const name of ['PinScreen','SettingsModal','AIChat'])assert.doesNotMatch(read('components/'+name+'.tsx'),/\btransition-all\b/);
+});

@@ -48,3 +48,130 @@ test('transaction selector transitions do not shift full-width mobile content si
   assert.doesNotMatch(panel,/\bx:|\bscale:/);
  }
 });
+
+
+test('legacy goal, duplicate and loyalty windows share focus and accessible dialog semantics',()=>{
+ for(const name of ['GoalModal','DuplicatesModal','LoyaltyCardMobileModal']){
+  const s=read('components/'+name+'.tsx');
+  assert.match(s,/useModalSurface\(/,name);
+  assert.match(s,/role="dialog"/,name);
+  assert.match(s,/aria-modal="true"/,name);
+  assert.match(s,/useBodyScrollLock\(true\)/,name);
+ }
+ assert.match(read('components/GoalModal.tsx'),/if\(!busy\)onClose\(\)/);
+ assert.match(read('components/DuplicatesModal.tsx'),/if\(!deleting&&!isIgnoring\)onClose\(\)/);
+});
+test('all category lists use the shared precise percentage label',()=>{
+ const s=read('components/overview/OverviewCategoriesModal.tsx');
+ assert.match(s,/overviewCategoryShare\(item.amount,total\).label/);
+ assert.doesNotMatch(s,/\{item.percent\}%/);
+});
+
+
+test('wallet surface redirects focus to its actual code button and duplicates preserve settings',()=>{
+ const wallet=read('components/Wallet.tsx');
+ assert.equal((wallet.match(/querySelector<HTMLButtonElement>\('\[data-wallet-code-trigger\]'\)\?\.focus/g)||[]).length,2);
+ assert.equal((wallet.match(/data-wallet-code-trigger\s+onClick/g)||[]).length,2);
+ assert.match(read('App.tsx'),/onOpenDuplicates=\{\(\) => setIsDuplicatesOpen\(true\)\}/);
+});
+
+
+test('wallet grid and list expose identical accessible edit and delete actions',()=>{
+ const wallet=read('components/Wallet.tsx');
+ for(const name of ['Редактировать карту','Удалить карту']){
+  assert.equal(wallet.split('aria-label="'+name+'"').length-1,2,name);
+ }
+});
+
+
+test('savings goal editor has a reachable settings entry and a portal',()=>{
+ assert.match(read('components/SettingsModal.tsx'),/aria-label="Накопительные цели"/);
+ assert.match(read('App.tsx'),/onEditGoal=\{goal=>/);
+ assert.match(read('components/GoalModal.tsx'),/return createPortal\(/);
+});
+
+test('goal editor uses visible field labels, keyboard viewport, accessible choices and semantic actions',()=>{
+ const s=read('components/GoalModal.tsx');
+ assert.match(s,/useMobileViewport\(/);
+ assert.match(s,/aria-pressed=\{icon===i\}/);
+ assert.match(s,/aria-pressed=\{color===c\}/);
+ assert.match(s,/TOOLBAR_ACTION_PRIMARY/);
+ assert.match(s,/role="alert"/);
+ assert.doesNotMatch(s,/transition-all|active:scale/);
+});
+test('loyalty card no longer invents numbers or claims a working scanner and awaits copy',()=>{
+ const s=read('components/LoyaltyCardMobileModal.tsx');
+ assert.doesNotMatch(s,/778900012345|0000 0000 0000|Яркость: 100%|оптимизирован для бесконтактных/);
+ assert.match(s,/await navigator.clipboard.writeText/);
+ assert.match(s,/aria-pressed=\{isMaxBrightness\}/);
+});
+
+test('wallet edit and delete surfaces share focus, keyboard viewport and semantic controls',()=>{
+ const s=read('components/Wallet.tsx');
+ assert.match(s,/useModalSurface\(closeEditor/);
+ assert.match(s,/useModalSurface\(closeDelete/);
+ assert.match(s,/useMobileViewport\(/);
+ assert.match(s,/role="alertdialog" aria-modal="true"/);
+ assert.match(s,/aria-label="Закрыть редактор карты"/);
+ assert.match(s,/htmlFor="wallet-number"/);
+ assert.match(s,/aria-pressed=\{isSelected\}/);
+});
+
+test('passive success notifications cannot intercept navigation but actionable notifications remain interactive',()=>{
+ const css=read('public/terra-ui.css');
+ assert.match(css,/\[data-sonner-toast\]\[data-type="success"\]:not\(:has\(button,a,\[role="button"\],input,select,textarea\)\)\s*\{\s*pointer-events:\s*none/);
+ assert.match(read('tests/overviewPersonalizationBrowser.mjs'),/Passive toast intercepts navigation/);
+});
+
+test('Terra toast offset reserves mobile header and settings header space',()=>{
+ const css=read('public/terra-ui.css');
+ assert.match(css,/\[data-terra-shell\] \[data-sonner-toaster\]\[data-y-position="top"\]\s*\{\s*top:calc\(112px \+ env\(safe-area-inset-top,0px\)\)/);
+ assert.match(css,/body:has\(\[data-terra-settings\]\[aria-modal="true"\]\)/);
+ assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/Wallet inline success overlaps controls/);
+});
+test('all wallet editor placeholders use semantic muted color and browser contrast gate',()=>{
+ const s=read('components/Wallet.tsx');
+ assert.doesNotMatch(s,/placeholder:text-stone-400/);
+ assert.equal((s.match(/placeholder:text-\[var\(--terra-muted\)\]/g)||[]).length,6);
+ assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/pair\.ratio>=4\.5&&pair\.opacity===1/);
+});
+
+test('wallet form field foreground, background and placeholder change theme without color interpolation',()=>{
+ const editor=read('components/Wallet.tsx').split('data-testid="terra-wallet-editor"')[1];
+ const fields=[...editor.matchAll(/className="(w-full min-w-0 h-11 [^"]*)"/g)];
+ assert.equal(fields.length,6);
+ for(const [,classes] of fields){
+  assert.match(classes,/bg-\[var\(--terra-soft\)\]/);
+  assert.match(classes,/text-\[var\(--terra-ink\)\]/);
+  assert.match(classes,/\btransition-none\b/);
+  assert.doesNotMatch(classes,/bg-stone-|dark:bg-|text-stone-|\btransition-colors\b/);
+ }
+});
+
+test('wallet and category creation feedback stays in its own screen without global success toast',()=>{
+ const wallet=read('components/Wallet.tsx');
+ assert.match(wallet,/setSaveStatus\('Карта сохранена'\)/);
+ assert.match(wallet,/role="status" data-testid="wallet-save-status"/);
+ assert.doesNotMatch(wallet,/toast\.success\('Карта сохранена'\)/);
+ for(const name of ['DesktopCategoryPickerModal','MobileCategoryPickerModal']){
+  const s=read('components/'+name+'.tsx');
+  assert.match(s,/setCategorySaveStatus\(createdCount/);
+  assert.match(s,/role="status" data-testid="category-save-status"/);
+  assert.match(s,/useEffect\(\(\)=>\{setCategorySaveStatus\(''\);\},\[isOpen\]\)/);
+  assert.doesNotMatch(s,/toast\.success\(createdCount/);
+  assert.match(s,/toast\.error\('Не удалось сохранить категорию в Firebase'\)/);
+ }
+ assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/Category success leaked beyond its dialog/);
+});
+
+test('shared toaster retires passive successes on new modal or tab without dismissing all messages',()=>{
+ const app=read('App.tsx');
+ const toaster=read('components/TerraToaster.tsx');
+ assert.match(app,/<TerraToaster scope=\{JSON.stringify\(\[tabScope,activeTab\]\)\}/);
+ assert.match(toaster,/for\(const id of passiveSuccessIds\(toast\.getToasts\(\)\)\)toast\.dismiss\(id\)/);
+ assert.doesNotMatch(toaster,/\buseSonner\b/);
+ assert.match(toaster,/Array\.from\(next\)\.some\(node=>!previous\.has\(node\)\)/);
+ assert.doesNotMatch(toaster,/toast\.dismiss\(\)/);
+ assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/Previous limit success remains over mobile category picker/);
+ assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/Previous limit success survives tab change/);
+});

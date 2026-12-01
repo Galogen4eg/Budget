@@ -140,7 +140,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
   }, [messages,historyKey]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    bottomRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   }, [messages, loading]);
 
   const showToast = (msg: string) => {
@@ -398,7 +398,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
       
       {/* Toast Alert Notification */}
       {toastMessage && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 flex items-center gap-2 bg-[#2e3230]/95 text-[#f5f0e8] text-xs font-semibold px-4 py-2 rounded-full shadow-lg backdrop-blur-md animate-msg-in">
+        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-[color,background-color,border-color,box-shadow,transform] duration-300 flex items-center gap-2 bg-[#2e3230]/95 text-[#f5f0e8] text-xs font-semibold px-4 py-2 rounded-full shadow-lg backdrop-blur-md animate-msg-in">
           <CheckCircle2 size={16} className="text-[#c8e8d0]" />
           <span>{toastMessage}</span>
         </div>
@@ -515,7 +515,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
                                     toggleShoppingCheck(m.id, title);
                                   }
                                 }}
-                                className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white dark:bg-[#1C1F1E] border border-gray-200/50 dark:border-white/5 text-xs text-[var(--terra-ink)] text-left cursor-pointer transition-all active:scale-[0.98]"
+                                className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white dark:bg-[#1C1F1E] border border-gray-200/50 dark:border-white/5 text-xs text-[var(--terra-ink)] text-left cursor-pointer transition-[color,background-color,border-color,box-shadow,transform] active:scale-[0.98]"
                               >
                                 {isChecked ? (
                                   <CheckSquare size={16} className="text-[var(--terra-primary-text)] shrink-0" />
@@ -555,10 +555,10 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
               </div>
               <div className="bg-[var(--terra-soft)] px-4 py-3 rounded-2xl rounded-tl-xs shadow-xs flex items-center gap-2">
                 <span className="text-xs text-[#4a4e4a] dark:text-stone-300 font-semibold">Terra думает</span>
-                <div className="flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#4a7c59] animate-bounce" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#4a7c59] animate-bounce [animation-delay:150ms]" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#4a7c59] animate-bounce [animation-delay:300ms]" />
+                <div className="flex items-center gap-1" aria-hidden="true">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#4a7c59] animate-bounce motion-reduce:animate-none" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#4a7c59] animate-bounce motion-reduce:animate-none [animation-delay:150ms]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#4a7c59] animate-bounce motion-reduce:animate-none [animation-delay:300ms]" />
                 </div>
               </div>
             </div>
@@ -572,9 +572,9 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
 
       {/* Voice Recording Overlay Modal */}
       {showVoiceOverlay && (
-        <div className="fixed inset-0 z-50 bg-[#2e3230]/40 backdrop-blur-xs flex items-end justify-center animate-msg-in">
-          <div {...voiceSurface} role="dialog" aria-modal="true" aria-label="Голосовой ввод" className="w-full max-w-lg bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-t-2xl p-4 flex flex-col items-center">
-            <div className="w-12 h-1.5 rounded-full bg-[#e4e0d8] dark:bg-white/10 mb-6" />
+        <div className="absolute inset-0 z-50 bg-black/40 flex items-end md:items-center justify-center md:p-4 animate-msg-in">
+          <div {...voiceSurface} role="dialog" aria-modal="true" aria-label="Голосовой ввод" className="w-full max-w-lg max-h-full overflow-y-auto overscroll-contain bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-t-2xl md:rounded-2xl p-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] flex flex-col items-center">
+            
             <div className="w-14 h-14 rounded-full bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] flex items-center justify-center mb-3">
               <Volume2 size={28} />
             </div>
@@ -584,16 +584,6 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
             <p className="text-xs text-[#4a4e4a] dark:text-stone-400 mb-6 text-center">
               Распознанный текст появится в поле сообщения.
             </p>
-
-            {/* Audio Waveform Live Bars */}
-            <div className="flex items-center justify-center gap-1.5 h-14 mb-8 w-full max-w-xs px-4">
-              <span className="w-1.5 bg-[#4a7c59] rounded-full animate-wave-1 h-3" />
-              <span className="w-1.5 bg-[#4a7c59] rounded-full animate-wave-2 h-7" />
-              <span className="w-1.5 bg-[#4a7c59] rounded-full animate-wave-3 h-12" />
-              <span className="w-1.5 bg-[#4a7c59] rounded-full animate-wave-4 h-5" />
-              <span className="w-1.5 bg-[#4a7c59] rounded-full animate-wave-2 h-9" />
-              <span className="w-1.5 bg-[#4a7c59] rounded-full animate-wave-1 h-4" />
-            </div>
 
             <div className="flex items-center gap-3 w-full">
               <button 
@@ -606,7 +596,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
               <button 
                 type="button"
                 onClick={finishVoiceRecording}
-                className="flex-1 py-3.5 px-4 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-sm font-semibold shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-1 min-h-[44px] py-3.5 px-4 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <CheckCircle2 size={18} />
                 <span>Завершить запись</span>
@@ -634,7 +624,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
                 onClick={() => setShowAttachMenu(prev => !prev)}
                 aria-expanded={showAttachMenu} aria-controls={showAttachMenu?'terra-ai-attachments':undefined}
                 aria-label="Дополнительные действия" 
-                className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl text-[#4a4e4a] dark:text-stone-300 hover:text-[var(--terra-primary-text)] active:scale-95 transition-all cursor-pointer"
+                className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl text-[#4a4e4a] dark:text-stone-300 hover:text-[var(--terra-primary-text)] active:scale-95 transition-[color,background-color,border-color,box-shadow,transform] cursor-pointer"
               >
                 <PlusCircle size={22} className={showAttachMenu ? 'rotate-45 text-[var(--terra-primary-text)] transition-transform' : 'transition-transform'} />
               </button>
@@ -686,7 +676,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
                 aria-label="Сообщение ассистенту"
                 placeholder="Сообщение"
                 rows={2}
-                className="w-full bg-transparent resize-none border-0 p-0 text-sm font-body text-[var(--terra-ink)] placeholder:text-[#4a4e4a]/60 focus:outline-none focus:ring-0 leading-snug"
+                className="w-full bg-transparent resize-none border-0 p-0 text-sm font-body text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] placeholder:opacity-100 focus:outline-none focus:ring-0 leading-snug"
               />
             </div>
 
@@ -694,7 +684,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
               type="submit"
               disabled={!input.trim() || loading || provider==='loading' || provider==='unavailable' || Boolean(grokProposal)}
               aria-label="Отправить сообщение" 
-              className={`w-11 h-11 shrink-0 flex items-center justify-center rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] active:scale-95 transition-all shadow-[0_2px_8px_rgba(74,124,89,0.25)] cursor-pointer ${
+              className={`w-11 h-11 shrink-0 flex items-center justify-center rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] active:scale-95 transition-[color,background-color,border-color,box-shadow,transform] shadow-[0_2px_8px_rgba(74,124,89,0.25)] cursor-pointer ${
                 !input.trim() || loading ? 'opacity-50 cursor-not-allowed' : ''
               }`}
             >

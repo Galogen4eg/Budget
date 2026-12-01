@@ -27,7 +27,11 @@ const password='emulator-only-password';
 const users=await Promise.all(['a','b'].map(label=>auth.createUser({email:label+'-'+id+'@example.test',password,emailVerified:true,displayName:'QA '+label})));
 const family=db.collection('families').doc(fid);
 const rows=family.collection('transactions');
-const date=new Date().toISOString();
+// The dense visual pilot needs a populated, nearly complete month, including multiple
+// local days and weekly buckets. Keep fixture and browser clocks identical; ordinary
+// CRUD and calendar-boundary unit tests still use their own dates.
+const populated=process.argv.includes('--populated');
+const date=populated?'2026-11-26T12:00:00.000Z':new Date().toISOString();
 const original={id:'imported',amount:123.45,type:'expense',category:'food',memberId:'a',userId:users[0].uid,date,note:'QA исходная операция',payee:'QA исходная операция',rawNote:'BANK ORIGINAL QA'};
 await family.set({ownerId:users[0].uid,members:users.map(u=>u.uid),name:'CRUD QA',budgetPolicy:'family'});
 for(const [i,u] of users.entries()){
@@ -39,7 +43,6 @@ await family.collection('config').doc('settings').set({currency:'₽',familyName
 await family.collection('categories').doc('food').set({id:'food',label:'Продукты',color:'#4A7C59',icon:'tag',transactionType:'expense'});
 await rows.doc(original.id).set(original);
 // Keep empty-state CRUD isolated. A separate populated run tests realistic history and layout.
-const populated=process.argv.includes('--populated');
 if(populated){
  const fixtureMembers=users.map((u,i)=>({id:i?'b':'a',userId:u.uid}));
  const fixtures=makeFamilyFixtures({now:new Date(date),members:fixtureMembers,currentMonthTarget:500});
@@ -60,7 +63,10 @@ if(populated){
   }
  }
  await flush();
- assert.equal(fixtures.transactions.filter(r=>r.date.startsWith(date.slice(0,7))).length,500,'dense current month');
+ const currentRows=fixtures.transactions.filter(r=>r.date.startsWith(date.slice(0,7)));
+ assert.equal(currentRows.length,500,'dense current month');
+ assert.ok(new Set(currentRows.map(r=>r.date.slice(0,10))).size>=26,'populated fixture needs multiple calendar days');
+ for(const member of fixtureMembers)for(const type of ['income','expense'])assert.ok(currentRows.some(r=>r.memberId===member.id&&r.type===type),'populated fixture missing '+type+' for '+member.id);
  for(const [kind,records] of Object.entries(fixtures)){
   const snapshot=await family.collection(kind).get();
   assert.equal(snapshot.size,records.length+(kind==='transactions'?1:0),'fixture count '+kind);
@@ -68,7 +74,41 @@ if(populated){
  console.log('PASS populated family fixture '+JSON.stringify(Object.fromEntries(Object.entries(fixtures).map(([k,v])=>[k,v.length]))));
 }
 
-let server,browser;
+let server,browser,calendarOffset;
+async function installCalendar(page){
+ // Shift Date only. Playwright Clock also replaces performance/RAF, whose
+ // cumulative time can diverge from the native document timeline on reload.
+ await page.addInitScript(offset=>{
+  const NativeDate=globalThis.Date;
+  const shiftedNow=()=>NativeDate.now()+offset;
+  globalThis.Date=new Proxy(NativeDate,{
+   apply(){return new NativeDate(shiftedNow()).toString();},
+   construct(target,args,newTarget){return Reflect.construct(target,args.length?args:[shiftedNow()],newTarget);},
+   get(target,key,receiver){return key==='now'?shiftedNow:Reflect.get(target,key,receiver);}
+  });
+ },calendarOffset);
+}
+async function verifyCalendarAnimation(){
+ const probe=await browser.newPage({timezoneId:'UTC'});
+ try{
+  await installCalendar(probe);
+  await probe.goto('about:blank');
+  const before=await probe.evaluate(()=>Date.now());
+  await probe.waitForTimeout(600);
+  await probe.reload();
+  const result=await probe.evaluate(async()=>{
+   const element=document.createElement('div');document.body.append(element);
+   const animation=element.animate([{opacity:0},{opacity:1}],{duration:180,fill:'both'});
+   animation.startTime=performance.now();
+   await new Promise(resolve=>setTimeout(resolve,350));
+   const result={now:Date.now(),opacity:getComputedStyle(element).opacity,state:animation.playState,perf:performance.now(),timeline:document.timeline.currentTime,
+    dateAPI:new Date('2020-01-01').toISOString()==='2020-01-01T00:00:00.000Z'&&new Date() instanceof Date&&Date.parse('2020-01-01')===1577836800000&&typeof Date()==='string'};
+   animation.cancel();element.remove();return result;
+  });
+  assert.ok(result.now>before&&result.dateAPI&&result.opacity==='1'&&result.state==='finished','Native animation clock after reload '+JSON.stringify(result));
+  console.log('PASS calendar shift preserves native animation after reload '+JSON.stringify(result));
+ }finally{await probe.close();}
+}
 const visible=(locator)=>locator.filter({visible:true}).first();
 const heading=(page,name)=>page.getByRole('heading',{name,exact:true});
 const edit=(page,title)=>visible(page.getByRole('button',{name:'Редактировать операцию: '+title,exact:true}));
@@ -81,7 +121,8 @@ async function waitServer(){
  throw new Error('CRUD Vite server did not start');
 }
 async function openUser(user,viewport){
- const page=await browser.newPage({viewport,serviceWorkers:'block',hasTouch:viewport.width<768});
+ const page=await browser.newPage({viewport,serviceWorkers:'block',hasTouch:viewport.width<768,...(populated?{timezoneId:'UTC'}:{})});
+ if(populated)await installCalendar(page);
  // These are disposable emulator users only; report errors, never tokens or request bodies.
  page.on('pageerror',error=>console.error('CRUD page error:',error.message));
  page.on('console',message=>{
@@ -100,6 +141,16 @@ async function openUser(user,viewport){
   return allowed?route.continue():route.abort();
  });
  await page.goto(origin,{waitUntil:'domcontentloaded'});
+ if(populated){
+  const elapsed=await page.evaluate(async()=>{
+   const before=Date.now();
+   await new Promise(resolve=>setTimeout(resolve,100));
+   return {before,after:Date.now()};
+  });
+  assert.ok(elapsed.before>=Date.parse(date)&&elapsed.before<Date.parse(date)+120000,'Populated fixture/browser clock mismatch');
+  assert.ok(elapsed.after>elapsed.before,'Populated browser clock must advance');
+  console.log('PASS populated advancing browser clock '+date+' UTC');
+ }
  await page.getByPlaceholder('например: alexander или family1').fill(user.email);
  await page.locator('input[type=password]').fill(password);
  const signed=page.waitForResponse(r=>r.url().startsWith('http://127.0.0.1:9099/')&&r.url().includes('accounts:signInWithPassword')&&r.request().method()==='POST',{timeout:30000});
@@ -136,6 +187,7 @@ try{
  server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--config','tests/fixtures/viteCrud.config.ts','--outDir','dist-crud-test','--host','127.0.0.1','--port','4174','--strictPort'],{stdio:'inherit'});
  await waitServer();
  browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ if(populated){calendarOffset=Date.parse(date)-Date.now();await verifyCalendarAnimation();}
  const a=await openUser(users[0],{width:390,height:844});
  const b=await openUser(users[1],{width:1440,height:900});
 
@@ -209,6 +261,15 @@ if(process.argv.includes('--navigation')){
   await food(b).click();
   await close(b).click();
   assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),beforeLedger,'Limit editor changed financial ledger');
+  // Refresh the real success feedback immediately before a scope transition.
+  // Saving the existing value must not change the ledger or category limits.
+  const limitSuccess=b.locator('[data-sonner-toast][data-type="success"]').filter({hasText:'Лимит сохранён'}).filter({visible:true});
+  const refreshLimitSuccess=async()=>{
+   await food(b).click();
+   await savedLimit(b,String(beforeLimits.food));
+   await limitSuccess.first().waitFor({state:'visible'});
+  };
+  await refreshLimitSuccess();
   console.log('PASS TERRA category limit invalid input, exact decimal save, other account update and restored ledger');
   // Create from the Budget entry itself, using the existing authenticated save handler.
   const categoryLabel='QA Budget category '+id.slice(0,8);
@@ -216,6 +277,7 @@ if(process.argv.includes('--navigation')){
   await categoryTrigger.click();
   const picker=b.getByRole('dialog',{name:'Выбор категории',exact:true});
   await picker.waitFor({state:'visible'});
+  await limitSuccess.first().waitFor({state:'hidden',timeout:1500}).catch(()=>{throw Error('Previous limit success remains over desktop category picker');});
   const createPanel=picker.locator('[data-terra-create-panel]');
   const search=picker.getByRole('textbox',{name:'Поиск по категориям',exact:true});
   const create=picker.getByRole('button',{name:/^(Создать|Создать категорию)$/});
@@ -230,10 +292,16 @@ if(process.argv.includes('--navigation')){
   const saveCategory=createPanel.getByRole('button',{name:'Сохранить категорию',exact:true});
   assert.equal(await saveCategory.isEnabled(),true,'Budget category creation has a working save handler');
   await saveCategory.click();
-  await b.getByText('Создана категория «'+categoryLabel+'»',{exact:true}).waitFor({state:'visible',timeout:20000});
+  const categoryStatus=picker.getByTestId('category-save-status');
+  await categoryStatus.filter({hasText:'Создана категория «'+categoryLabel+'»'}).waitFor({state:'visible',timeout:20000});
+  assert.equal(await categoryStatus.getAttribute('role'),'status');
+  assert.equal(await categoryStatus.evaluate(el=>getComputedStyle(el).position),'static','Category success feedback must be in normal flow');
+  assert.equal(await b.locator('[data-sonner-toast]').filter({hasText:'Создана категория «'+categoryLabel+'»'}).count(),0,'Category success leaked into global toast');
   const createdCategories=await family.collection('categories').where('label','==',categoryLabel).get();
   assert.equal(createdCategories.size,1,'Budget category was persisted exactly once');
   await createPanel.waitFor({state:'hidden'});
+  await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+  await b.screenshot({path:'artifacts/terra-v2-pilot/category-save-inline-desktop.png',animations:'disabled'});
   await b.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Поиск по категориям'&&Boolean(document.activeElement.closest('[aria-label="Выбор категории"]'))).catch(async error=>{
    console.error('Category focus evidence',await b.evaluate(()=>{
     const active=document.activeElement,root=document.querySelector('[aria-label="Выбор категории"]'),search=root?.querySelector('[aria-label="Поиск по категориям"]');
@@ -243,8 +311,44 @@ if(process.argv.includes('--navigation')){
   });
   await b.keyboard.press('Escape');
   await picker.waitFor({state:'hidden'});
+  assert.equal(await categoryStatus.isVisible(),false,'Category success leaked beyond its dialog');
   await createdCategories.docs[0].ref.delete();
   console.log('PASS Budget category creation via actual application handler and Firestore emulator');
+  const previousCategoryViewport=b.viewportSize();
+  const mobileLabel=categoryLabel+' mobile';
+  try{
+   await b.setViewportSize({width:390,height:844});
+   await refreshLimitSuccess();
+   await visible(b.getByRole('button',{name:'Категория',exact:true})).click();
+   await picker.waitFor({state:'visible'});
+   await picker.locator('[data-terra-picker-panel="mobile"]').waitFor({state:'visible'});
+   await limitSuccess.first().waitFor({state:'hidden',timeout:1500}).catch(()=>{throw Error('Previous limit success remains over mobile category picker');});
+   await create.click();
+   await createPanel.getByRole('textbox',{name:'Название категории',exact:true}).fill(mobileLabel);
+   await saveCategory.click();
+   await categoryStatus.filter({hasText:'Создана категория «'+mobileLabel+'»'}).waitFor({state:'visible',timeout:20000});
+   await createPanel.waitFor({state:'hidden'});
+   assert.equal(await categoryStatus.evaluate(el=>getComputedStyle(el).position),'static','Mobile category feedback must be in normal flow');
+   assert.equal(await b.locator('[data-sonner-toast]').filter({hasText:'Создана категория «'+mobileLabel+'»'}).count(),0,'Mobile category success leaked into global toast');
+   const [statusBox,searchBox]=await Promise.all([categoryStatus.boundingBox(),search.boundingBox()]);
+   assert.ok(statusBox&&searchBox&&statusBox.y+statusBox.height<=searchBox.y+1,'Mobile category success overlaps search');
+   await b.screenshot({path:'artifacts/terra-v2-pilot/category-save-inline-mobile.png',animations:'disabled'});
+   await b.keyboard.press('Escape');
+   await picker.waitFor({state:'hidden'});
+   const persisted=await family.collection('categories').where('label','==',mobileLabel).get();
+   assert.equal(persisted.size,1,'Mobile category persisted exactly once');
+   console.log('PASS mobile category confirmation remains inside picker');
+  }finally{
+   const createdMobile=await family.collection('categories').where('label','==',mobileLabel).get();
+   for(const doc of createdMobile.docs)await doc.ref.delete();
+   await b.setViewportSize(previousCategoryViewport);
+  }
+  await refreshLimitSuccess();
+  await visible(b.locator('nav').getByRole('button',{name:'Обзор',exact:true})).click();
+  await limitSuccess.first().waitFor({state:'hidden',timeout:1500}).catch(()=>{throw Error('Previous limit success survives tab change');});
+  assert.deepEqual((await limitSettings.get()).data().categoryBudgets,beforeLimits);
+  assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),beforeLedger,'Feedback scope test changed ledger');
+  console.log('PASS passive success retired on desktop/mobile dialog entry and tab change');
   await runOverviewPersonalization(b,a,{family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),otherSettingsRef:family.collection('members').doc(users[0].uid).collection('config').doc('settings')});
   await runBudgetPersonalization(b,a,{family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),otherSettingsRef:family.collection('members').doc(users[0].uid).collection('config').doc('settings')});
   await runTerraV2Pilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows});
@@ -403,6 +507,11 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
   if(width===320){
    assert.ok(Math.abs(cancel.y-submit.y)<=1,'Import footer primary and cancel waste a row '+JSON.stringify({cancel,submit}));
    assert.ok((await list.boundingBox()).height>=180,'Import first review list has insufficient useful height');
+   const density=await header.evaluate(el=>({top:parseFloat(getComputedStyle(el).paddingTop),bottom:parseFloat(getComputedStyle(el).paddingBottom)}));
+   assert.ok(density.top<=6&&density.bottom<=6,'Compact 320px import header spacing '+JSON.stringify(density));
+   const firstRow=await list.locator('[data-import-row]').first().boundingBox();
+   const listBox=await list.boundingBox();
+   assert.ok(firstRow&&firstRow.y<listBox.y+listBox.height,'First import operation must start inside the initial list viewport');
   }
   const reviewActions=dialog.getByTestId('import-review-actions');
   assert.equal(await reviewActions.getByRole('button',{name:/^Предложить категории/}).count(),1);
@@ -783,23 +892,173 @@ await scenario('OVR-drilldown privacy on desktop and mobile',async()=>{
   }
  }finally{await Promise.all(refs.map(ref=>ref.set({privacyMode:false},{merge:true})));await record.delete();}
 });
+await scenario('ALFA large manual preview pagination, global search and cancel',async()=>{
+ phase='large preview setup';const before=(await rows.get()).size;
+ const wb=XLSX.utils.book_new();
+ const data=Array.from({length:205},(_,i)=>['25.11.2026 10:11:12','12.34','Расход','QA paginated '+String(i+1).padStart(3,'0')+' '+(i===204?'LONG'+('X'.repeat(140)):''),'5411','Продукты']);
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Дата','Сумма','Тип','Описание','MCC код','Категория'],...data]),'QA');
+ await a.locator('#import-input').setInputFiles({name:'alfa_205_qa.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:XLSX.write(wb,{type:'buffer',bookType:'xlsx'})});
+ const dialog=a.getByRole('dialog',{name:'Проверка выписки',exact:true});await dialog.waitFor({state:'visible',timeout:60000});
+ const page=dialog.getByRole('navigation',{name:'Страницы операций'});
+ const list=dialog.locator('[data-import-row]');
+ const counts=[];
+ for(const n of [100,100,5]){
+  phase='large preview page '+counts.length;assert.equal(await list.count(),n);counts.push(await list.count());
+  if(counts.length<3)await btn(page,'Далее').click();
+ }
+ assert.equal(counts.reduce((x,y)=>x+y,0),205);
+ await btn(page,'Назад').click();assert.equal(await list.count(),100);
+ phase='search last operation across all pages';
+ const search=dialog.getByRole('searchbox',{name:'Поиск по выписке'});await search.fill('QA paginated 205');
+ assert.equal(await list.count(),1);
+ await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+ for(const [width,height] of [[320,568],[568,320]]){
+  await a.setViewportSize({width,height});
+  const geometry=await dialog.evaluate(el=>({width:el.clientWidth,scrollWidth:el.scrollWidth}));
+  assert.ok(geometry.scrollWidth<=geometry.width+2,'Large preview overflow '+JSON.stringify(geometry));
+  await dialog.getByRole('button',{name:'Отмена',exact:true}).scrollIntoViewIfNeeded();
+  await a.screenshot({path:'artifacts/terra-v2-pilot/alfa-large-'+width+'.png',animations:'disabled'});
+ }
+ await btn(dialog,'Отмена').click();await dialog.waitFor({state:'hidden'});
+ assert.equal((await rows.get()).size,before,'Preview cancellation must not persist rows');
+});
 await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
  await nav(b,'services','Сервисы');
  await btn(panel(b,'services'),/^Карты лояльности/,false).click();
- phase='new loyalty card';await btn(panel(b,'services'),'Добавить карту').click();
- await b.getByPlaceholder('Магазин (Лента, Перекрёсток, FixPrice...)').fill('QA карта');
- await b.getByPlaceholder('7789 2034 5519...').fill('1234567890');
+ phase='new loyalty card';const addCard=btn(panel(b,'services'),'Добавить карту');await addCard.click();
+ const editor=b.getByRole('dialog',{name:'Новая карта',exact:true});await editor.waitFor({state:'visible'});
+ const editorClose=btn(editor,'Закрыть редактор карты');
+ await editorClose.evaluate(el=>{if(document.activeElement!==el)throw Error('Wallet editor initial focus missing');});
+ await b.keyboard.press('Escape');await editor.waitFor({state:'hidden'});
+ assert.equal(await addCard.evaluate(el=>document.activeElement===el),true,'Wallet editor opener focus not restored');
+ await addCard.click();await editor.waitFor({state:'visible'});
+ for(const control of await editor.locator('button,input,select').all())assert.ok(meetsTouchTarget(await control.boundingBox()),'Wallet editor touch target below 44px');
+ await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+ for(const [width,height] of [[320,568],[568,320]]){
+  await b.setViewportSize({width,height});
+  const geometry=await editor.evaluate(el=>({width:el.clientWidth,scrollWidth:el.scrollWidth}));
+  assert.ok(geometry.scrollWidth<=geometry.width+2,'Wallet editor overflow '+JSON.stringify(geometry));
+  await btn(editor,'Добавить в кошелёк').scrollIntoViewIfNeeded();
+  await b.screenshot({path:'artifacts/terra-v2-pilot/wallet-editor-'+width+'.png',animations:'disabled'});
+ }
+ // Measure the actual rendered placeholder/background pairs in both account themes.
+ const walletThemeRef=family.collection('members').doc(users[1].uid).collection('config').doc('settings');
+ const originalWalletTheme=(await walletThemeRef.get()).data()?.theme??'light';
+ try{
+  for(const theme of ['light','dark']){
+   await walletThemeRef.set({theme},{merge:true});
+   await b.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),theme);
+   await b.setViewportSize({width:390,height:844});
+   const pairs=await editor.locator('input[placeholder]').evaluateAll(inputs=>inputs.map(el=>{
+    const luminance=color=>{
+     const channels=color.match(/[\d.]+/g).slice(0,3).map(v=>Number(v)/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
+     return .2126*channels[0]+.7152*channels[1]+.0722*channels[2];
+    };
+    const placeholder=getComputedStyle(el,'::placeholder'),style=getComputedStyle(el);
+    const fg=placeholder.color,bg=style.backgroundColor,ink=style.color;
+    const a=luminance(fg),b=luminance(bg),c=luminance(ink);
+    return {id:el.id,fg,bg,ink,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),inkRatio:(Math.max(c,b)+.05)/(Math.min(c,b)+.05),opacity:Number(placeholder.opacity),transition:style.transitionProperty};
+   }));
+   assert.equal(pairs.length,5,'Expected all five wallet placeholders');
+   for(const pair of pairs){
+    assert.ok(pair.ratio>=4.5&&pair.opacity===1,theme+' wallet placeholder contrast '+JSON.stringify(pair));
+    assert.ok(pair.inkRatio>=4.5&&pair.transition==='none',theme+' wallet field theme transition '+JSON.stringify(pair));
+   }
+   const selectStyle=await editor.locator('#wallet-category').evaluate(el=>({bg:getComputedStyle(el).backgroundColor,ink:getComputedStyle(el).color,transition:getComputedStyle(el).transitionProperty}));
+   assert.deepEqual(selectStyle,{bg:pairs[0].bg,ink:pairs[0].ink,transition:'none'},theme+' wallet select palette');
+   console.log('PASS wallet field contrast '+theme+' '+JSON.stringify(pairs));
+   await b.screenshot({path:'artifacts/terra-v2-pilot/wallet-editor-contrast-'+theme+'-390.png',animations:'disabled'});
+  }
+ }finally{
+  await walletThemeRef.set({theme:originalWalletTheme},{merge:true});
+  if(originalWalletTheme==='light'||originalWalletTheme==='dark')await b.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),originalWalletTheme);
+ }
+ await b.setViewportSize({width:1440,height:900});
+ await b.locator('#wallet-name').fill('QA карта');
+ const codeInput=b.locator('#wallet-number');
+ const decodePreview=async(format,expected)=>{
+  const image=b.locator('[data-loyalty-code="'+format+'"]');
+  await image.waitFor({state:'visible'});
+  assert.equal((await image.getAttribute('src')).startsWith('data:image/svg+xml'),true);
+  if(!await b.evaluate(()=>typeof window.Html5Qrcode==='function'))await b.addScriptTag({path:'node_modules/html5-qrcode/html5-qrcode.min.js'});
+  const decoded=await image.evaluate(async(el,{format})=>{
+   await el.decode();
+   const svg=decodeURIComponent(el.src.slice(el.src.indexOf(',')+1));
+   const box=svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+   if(!box)throw Error('Missing barcode viewBox');
+   const canvas=document.createElement('canvas');
+   const factor=Math.max(1,Math.ceil(640/Number(box[1])));
+   canvas.width=Math.ceil(Number(box[1])*factor);canvas.height=Math.ceil(Number(box[2])*factor);
+   const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.imageSmoothingEnabled=false;ctx.drawImage(el,0,0,canvas.width,canvas.height);
+   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+   const node=document.createElement('div');node.id='qa-loyalty-decoder';node.style.cssText='position:fixed;left:-10000px;top:0;width:800px';document.body.appendChild(node);
+   const formats=window.Html5QrcodeSupportedFormats;
+   const scanner=new window.Html5Qrcode(node.id,{formatsToSupport:[format==='qr'?formats.QR_CODE:format==='ean13'?formats.EAN_13:formats.CODE_128],experimentalFeatures:{useBarCodeDetectorIfSupported:false}});
+   try{return await scanner.scanFile(new File([blob],'qa-code.png',{type:'image/png'}),false);}
+   finally{try{scanner.clear();}finally{node.remove();}}
+  },{format});
+  assert.equal(decoded,expected,'Independent decode '+format);
+ };
+ phase='decode local EAN-13 and reject bad checksum';await btn(b,'EAN-13').click();await codeInput.fill('5901234123458');
+ await b.locator('[data-loyalty-code-error]').filter({hasText:'контрольная цифра'}).waitFor({state:'visible'});
+ await codeInput.fill('5901234123457');await decodePreview('ean13','5901234123457');
+ phase='decode local QR with exact spaces';await btn(b,'QR').click();await codeInput.fill('QA 0123 / test');await decodePreview('qr','QA 0123 / test');
+ phase='decode local Code 128';await btn(b,'Code 128').click();await codeInput.fill('1234567890');await decodePreview('code128','1234567890');
+ await b.setViewportSize({width:390,height:844});
  await btn(b,'Добавить в кошелёк').click();
+ await editor.waitFor({state:'hidden'});
+ const success=panel(b,'services').getByTestId('wallet-save-status');
+ await success.filter({hasText:'Карта сохранена'}).waitFor({state:'visible'});
+ assert.equal(await success.getAttribute('role'),'status');
+ assert.equal(await success.evaluate(el=>getComputedStyle(el).position),'static','Wallet success feedback must be in normal flow');
+ assert.equal(await b.locator('[data-sonner-toast]').filter({hasText:'Карта сохранена'}).count(),0,'Wallet save leaked into global toast');
+ const serviceHeader=visible(panel(b,'services').locator('[data-terra-mobile-header]'));
+ const addButton=btn(panel(b,'services'),'Добавить карту');
+ await serviceHeader.waitFor({state:'visible'});
+ const [statusBox,headerBox,addBox]=await Promise.all([success.boundingBox(),serviceHeader.boundingBox(),addButton.boundingBox()]);
+ const intersects=(x,y)=>x.x<y.x+y.width&&x.x+x.width>y.x&&x.y<y.y+y.height&&x.y+x.height>y.y;
+ assert.ok(statusBox&&headerBox&&addBox&&!intersects(statusBox,headerBox)&&!intersects(statusBox,addBox),'Wallet inline success overlaps controls');
+ await addButton.click({trial:true});
+ await b.screenshot({path:'artifacts/terra-v2-pilot/wallet-success-header-390.png',animations:'disabled'});
+ await b.setViewportSize({width:1440,height:900});
  const saved=await findOne('loyalty','name','QA карта');assert.equal(saved.data().number,'1234567890');
- phase='loyalty rename';await visible(b.getByTitle('Редактировать',{exact:true})).click();
- await b.getByPlaceholder('Магазин (Лента, Перекрёсток, FixPrice...)').fill('QA карта изменена');
+ phase='loyalty rename';await btn(panel(b,'services').locator('[data-wallet-card]').filter({hasText:'QA карта'}),'Редактировать карту').click();
+ await b.locator('#wallet-name').fill('QA карта изменена');
  await btn(b,'Сохранить карту').click();
  await currentDoc(saved.ref,x=>x.exists&&x.data().name==='QA карта изменена','wallet rename');
  phase='mobile sees saved loyalty card';await nav(a,'services','Сервисы');await btn(panel(a,'services'),/^Карты лояльности/,false).click();
  await visible(panel(a,'services').getByText('QA карта изменена',{exact:true})).waitFor({state:'visible'});
- phase='delete card';await visible(b.getByTitle('Удалить карту',{exact:true})).click();
- await b.getByRole('heading',{name:'Удалить карту?'}).waitFor({state:'visible'});
- await btn(b,'Удалить').click();await currentDoc(saved.ref,x=>!x.exists,'wallet delete');
+ for(const page of [a,b]){
+  const card=panel(page,'services').locator('[data-wallet-card]').filter({hasText:'QA карта изменена'});
+  for(const mode of ['Сетка','Список']){
+   phase='wallet '+page.viewportSize().width+' '+mode+' open, trap and restore focus';
+   await visible(panel(page,'services').getByTitle(mode,{exact:true})).click();
+   const trigger=card.locator('[data-wallet-code-trigger]');
+   assert.equal(await card.getByRole('button',{name:'Редактировать карту',exact:true}).count(),1,'wallet edit action missing');
+   assert.equal(await card.getByRole('button',{name:'Удалить карту',exact:true}).count(),1,'wallet delete action missing');
+   // Opening via the card surface must restore focus to the actual keyboard-accessible control.
+   await card.getByText('QA карта изменена',{exact:true}).click();
+   const dialog=page.getByRole('dialog',{name:'Карта лояльности',exact:true});
+   const close=dialog.getByRole('button',{name:'Закрыть модальное окно',exact:true});
+   await dialog.waitFor({state:'visible'});
+   const renderedCode=dialog.locator('[data-loyalty-code="code128"]');await renderedCode.waitFor({state:'visible'});
+   assert.equal((await renderedCode.getAttribute('src')).startsWith('data:image/svg+xml'),true,'Wallet modal code is not local');
+   await close.evaluate(el=>{if(document.activeElement!==el)throw new Error('Initial wallet dialog focus missing');});
+   await page.keyboard.press('Shift+Tab');
+   assert.equal(await dialog.evaluate(el=>el.contains(document.activeElement)),true,'wallet focus escaped');
+   await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+   assert.equal(await trigger.evaluate(el=>document.activeElement===el),true,'wallet surface opener focus not restored');
+   await trigger.press('Enter');await dialog.waitFor({state:'visible'});
+   await close.click();await dialog.waitFor({state:'hidden'});
+   assert.equal(await trigger.evaluate(el=>document.activeElement===el),true,'wallet keyboard opener focus not restored');
+  }
+ }
+ phase='delete card';const deleteCard=btn(panel(b,'services').locator('[data-wallet-card]').filter({hasText:'QA карта изменена'}),'Удалить карту');await deleteCard.click();
+ const confirm=b.getByRole('alertdialog',{name:'Удалить карту?',exact:true});await confirm.waitFor({state:'visible'});
+ assert.equal(await btn(confirm,'Отмена').evaluate(el=>document.activeElement===el),true,'Wallet delete initial focus missing');
+ await b.keyboard.press('Escape');await confirm.waitFor({state:'hidden'});
+ assert.equal(await deleteCard.evaluate(el=>document.activeElement===el),true,'Wallet delete opener focus not restored');
+ await deleteCard.click();await btn(confirm,'Удалить').click();await currentDoc(saved.ref,x=>!x.exists,'wallet delete');
 });
 await scenario('SVC-debts create, edit, payment toggle, delete',async()=>{
  await nav(b,'services','Сервисы');await btn(panel(b,'services'),/^Долги/,false).click();
@@ -964,6 +1223,89 @@ await scenario('SVC-debt linked obligation create, edit, unlink and conflict rej
  phase='delete unlinked debt';await btn(b,'Удалить карточку').click();
  await b.getByRole('heading',{name:'Удалить долг?'}).waitFor({state:'visible'});
  await btn(b,'Удалить').click();await currentDoc(saved.ref,x=>!x.exists,'linked debt delete after unlink');
+});
+await scenario('SET-goals create, edit without overwriting concurrent balance, delete',async()=>{
+ phase='open savings goals';await nav(b,'overview','Обзор');await btn(b,'Настройки').click();
+ const settings=b.locator('[data-terra-settings]');
+ await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Параметры бюджета/,false).click();
+ const section=settings.getByRole('region',{name:'Накопительные цели'});
+ const add=btn(section,'Добавить цель');await add.click();
+ const create=b.getByRole('dialog',{name:'Новая цель',exact:true});
+ const closeGoal=create.getByRole('button',{name:'Закрыть редактор цели'});
+ assert.equal(await closeGoal.evaluate(el=>document.activeElement===el),true,'goal editor initial focus');
+ await b.keyboard.press('Escape');await create.waitFor({state:'hidden'});
+ assert.equal(await add.evaluate(el=>document.activeElement===el),true,'goal opener focus not restored');await add.click();
+ for(const control of await create.locator('button,input').all())assert.ok(meetsTouchTarget(await control.boundingBox()),'goal control below 44px');
+ await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+ const assertGoalFooter=async(dialog,label,expected)=>{
+  await dialog.waitFor({state:'visible'});
+  await b.waitForFunction(()=>{
+   const el=document.querySelector('[data-testid="terra-goal-dialog"]');
+   if(!el)return false;
+   const style=getComputedStyle(el);
+   return Number(style.opacity)===1&&(style.transform==='none'||new DOMMatrix(style.transform).isIdentity);
+  });
+  const geometry=await dialog.evaluate(el=>{
+   const d=el.getBoundingClientRect(),footer=el.querySelector('footer'),f=footer.getBoundingClientRect(),body=el.querySelector('form > div');
+   const inside=r=>r.left>=Math.max(0,d.left)-1&&r.top>=Math.max(0,d.top)-1&&r.right<=Math.min(innerWidth,d.right)+1&&r.bottom<=Math.min(innerHeight,d.bottom)+1;
+   return {horizontalOverflow:el.scrollWidth-el.clientWidth,dialogOverflow:el.scrollHeight-el.clientHeight,bodyOverflow:body.scrollHeight-body.clientHeight,footerVisible:inside(f),buttons:[...footer.querySelectorAll('button')].map(button=>{
+    const r=button.getBoundingClientRect();
+    return {text:button.textContent,visible:inside(r),width:r.width,height:r.height,hit:button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))};
+   })};
+  });
+  assert.ok(geometry.horizontalOverflow<=2&&geometry.dialogOverflow<=2&&geometry.bodyOverflow>0&&geometry.footerVisible&&geometry.buttons.length===expected&&geometry.buttons.every(button=>button.visible&&button.hit&&button.width>=44&&button.height>=44),'Goal footer clipped before scrolling '+label+' '+JSON.stringify(geometry));
+ };
+ for(const [width,height] of [[320,568],[568,320]]){
+  await b.setViewportSize({width,height});
+  await assertGoalFooter(create,width+'x'+height,2);
+  await b.screenshot({path:'artifacts/terra-v2-pilot/goal-editor-'+width+'.png',animations:'disabled'});
+ }
+ await btn(create,'Создать цель').click();
+ await create.getByRole('alert').getByText('Заполните название и целевую сумму').waitFor();
+ await assertGoalFooter(create,'568x320 invalid',2);
+ await b.screenshot({path:'artifacts/terra-v2-pilot/goal-editor-568-invalid.png',animations:'disabled'});
+ await b.setViewportSize({width:1440,height:900});
+ await create.getByRole('textbox',{name:'Название цели'}).fill('QA цель');
+ await create.getByLabel('Целевая сумма').fill('1000.25');
+ await create.getByLabel('Накоплено').fill('100.50');
+ phase='save new goal';await btn(create,'Создать цель').click();await create.waitFor({state:'hidden'});
+ const saved=await findOne('goals','title','QA цель');
+ assert.equal(saved.data().memberId,'b');assert.equal(saved.data().currentAmount,100.5);
+ phase='edit goal with concurrent balance update';const edit=btn(section,'Редактировать цель: QA цель');await edit.click();
+ const dialog=b.getByRole('dialog',{name:'Редактировать цель',exact:true});
+ await b.setViewportSize({width:568,height:320});
+ await assertGoalFooter(dialog,'568x320 edit',3);
+ await b.screenshot({path:'artifacts/terra-v2-pilot/goal-editor-568-edit.png',animations:'disabled'});
+ await b.setViewportSize({width:1440,height:900});
+ await dialog.getByRole('textbox',{name:'Название цели'}).fill('QA цель новая');
+ await saved.ref.update({currentAmount:125.75});
+ await btn(dialog,'Обновить цель').click();await dialog.waitFor({state:'hidden'});
+ const updated=await currentDoc(saved.ref,s=>s.data()?.title==='QA цель новая','goal rename');
+ assert.equal(updated.data().currentAmount,125.75,'Concurrent balance overwritten');
+ assert.equal(updated.data().memberId,'b');
+ phase='delete unlinked goal';await btn(section,'Редактировать цель: QA цель новая').click();
+ b.once('dialog',d=>d.accept());await btn(dialog,'Удалить цель').click();
+ await currentDoc(saved.ref,s=>!s.exists,'goal deleted');
+ await dialog.waitFor({state:'hidden'});await btn(settings,'Закрыть настройки').click();
+});
+await scenario('SET-duplicates nested review focus, cancel and return',async()=>{
+ for(const page of [a,b]){
+  phase='duplicate review '+page.viewportSize().width;
+  await nav(page,'overview','Обзор');
+  await btn(page,page.viewportSize().width<768?'Настройки и профиль':'Настройки').click();
+  const settings=page.locator('[data-terra-settings]');
+  await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^История операций/,false).click();
+  const trigger=btn(settings,'Найти дубли');
+  await trigger.click();
+  const dialog=page.getByRole('dialog',{name:'Проверка возможных дублей',exact:true});
+  await dialog.waitFor({state:'visible'});
+  assert.equal(await settings.count(),1,'Parent settings must stay mounted');
+  const close=dialog.getByRole('button',{name:'Закрыть проверку дублей'});
+  assert.equal(await close.evaluate(el=>document.activeElement===el),true,'duplicate review initial focus missing');
+  await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});
+  assert.equal(await trigger.evaluate(el=>document.activeElement===el),true,'duplicate review opener focus not restored');
+  await btn(settings,'Закрыть настройки').click();await settings.waitFor({state:'hidden'});
+ }
 });
 await scenario('ACCOUNT actual login and password changes preserve family identity',async()=>{
  phase='capture unchanged records';

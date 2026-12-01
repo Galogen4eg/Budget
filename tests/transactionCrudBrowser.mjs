@@ -122,6 +122,85 @@ try{
   await modal.getByRole('button',{name:'Закрыть',exact:true}).click();
   await modal.waitFor({state:'hidden'});
   console.log('PASS RC-01 authenticated empty notifications, filter and reopen');
+  const nav=b.getByRole('navigation',{name:'Основное меню',exact:true});
+  const tabButton=name=>nav.getByRole('button',{name,exact:true});
+  const tabPanel=id=>b.locator('[data-tab-panel="'+id+'"]');
+  async function requireTab(id,name){
+   await tabPanel(id).waitFor({state:'visible',timeout:15000});
+   await nav.locator('button[aria-current="page"]').filter({visible:true}).and(tabButton(name)).waitFor({state:'visible',timeout:15000});
+   assert.equal(await tabButton(name).getAttribute('aria-current'),'page','Expected selected tab '+name);
+  }
+  async function ensureBudget(){
+   if(await tabButton('Бюджет').getAttribute('aria-current')!=='page')await tabButton('Бюджет').click();
+   await requireTab('budget','Бюджет');
+   await tabPanel('overview').waitFor({state:'hidden',timeout:15000});
+  }
+  // Long-lived test feedback uses the actual Sonner instance from the isolated app bundle.
+  // Check both a real modal entry and an actual tab change, without waiting for natural expiry.
+  for(const kind of ['error','warning','action']){
+   const important='QA feedback '+kind;
+   const passive='QA passive '+kind;
+   const passiveTab='QA tab passive '+kind;
+   const ids=[important,passive,passiveTab];
+   const importantToast=b.locator('[data-sonner-toast]').filter({hasText:important});
+   const passiveToast=b.locator('[data-sonner-toast]').filter({hasText:passive});
+   const passiveTabToast=b.locator('[data-sonner-toast]').filter({hasText:passiveTab});
+   let phase='prepare-budget';
+   const snapshot=()=>b.evaluate(ids=>window.__budgetCrudTest.feedbackState(ids),ids);
+   try{
+    await ensureBudget();
+    phase='modal';
+    await b.evaluate(({kind,important,passive})=>{window.__budgetCrudTest.feedback(kind,important);window.__budgetCrudTest.feedback('success',passive);},{kind,important,passive});
+    await importantToast.waitFor({state:'visible'});
+    await passiveToast.waitFor({state:'visible'});
+    const beforeModal=await snapshot();
+    assert.ok(beforeModal.active.includes(important),'Important feedback missing from Sonner store');
+    assert.deepEqual(beforeModal.passive,[passive],'Unexpected passive feedback classification before modal entry');
+    await open.click();await modal.waitFor({state:'visible'});
+    await passiveToast.waitFor({state:'hidden',timeout:1500});
+    assert.equal(await importantToast.isVisible(),true,'Important feedback lost on modal entry: '+kind);
+    await modal.getByRole('button',{name:'Закрыть',exact:true}).click();await modal.waitFor({state:'hidden'});
+    phase='tab-prepare';
+    await requireTab('budget','Бюджет');
+    await tabPanel('overview').waitFor({state:'hidden',timeout:15000});
+    await b.evaluate(id=>window.__budgetCrudTest.feedback('success',id),passiveTab);
+    await passiveTabToast.waitFor({state:'visible'});
+    const beforeTab=await snapshot();
+    assert.ok(beforeTab.active.includes(important),'Important feedback missing before tab change');
+    assert.deepEqual(beforeTab.passive,[passiveTab],'Unexpected passive feedback classification before tab change');
+    phase='tab-transition';
+    assert.equal(await tabButton('Бюджет').getAttribute('aria-current'),'page','Navigation source must be Budget');
+    assert.notEqual(await tabButton('Обзор').getAttribute('aria-current'),'page','Navigation target must not already be selected');
+    await tabButton('Обзор').click();
+    await requireTab('overview','Обзор');
+    await tabPanel('budget').waitFor({state:'hidden',timeout:15000});
+    console.log('PASS F-04 actual Budget to Overview transition '+kind);
+    phase='tab-feedback';
+    await passiveTabToast.waitFor({state:'hidden',timeout:1500});
+    assert.equal(await importantToast.isVisible(),true,'Important feedback lost on tab change: '+kind);
+    if(kind==='action')assert.equal(await importantToast.getByRole('button',{name:'Проверить'}).isVisible(),true);
+    phase='return-budget';
+    await ensureBudget();
+   }catch(error){
+    const state=await snapshot().catch(()=>null);
+    const dom=await b.locator('[data-sonner-toast]').evaluateAll((nodes,ids)=>nodes.flatMap(node=>{
+     const title=node.querySelector('[data-title]')?.textContent;
+     return ids.includes(title)?[{title,type:node.getAttribute('data-type'),removed:node.getAttribute('data-removed')}]:[];
+    }),ids).catch(()=>null);
+    const navigation=await b.evaluate(()=>{
+     const visible=node=>Boolean(node.getClientRects().length)&&getComputedStyle(node).visibility!=='hidden';
+     return {
+      selected:[...document.querySelectorAll('nav button[aria-current="page"]')].filter(visible).map(node=>node.getAttribute('aria-label')),
+      panels:[...document.querySelectorAll('[data-tab-panel]')].filter(visible).map(node=>node.getAttribute('data-tab-panel'))
+     };
+    }).catch(()=>null);
+    console.error('F-04 feedback diagnostic',JSON.stringify({kind,phase,state,dom,navigation}));
+    throw error;
+   }finally{
+    await b.evaluate(ids=>ids.forEach(id=>window.__budgetCrudTest.clearFeedback(id)),ids);
+   }
+  }
+  console.log('PASS F-04 important error, warning and action feedback survives modal and tab changes');
  }catch(error){
   notificationFailure=true;
   console.error('FAIL RC-01 notifications:',String(error?.message??error).slice(0,500));
@@ -143,6 +222,29 @@ try{
  await edit(a,'QA переименовано').click();
  assert.equal(await nameField(a).inputValue(),'QA переименовано');
  await a.getByRole('button',{name:'Закрыть модальное окно'}).click();
+ // SDK-level permission rejection: a real authenticated client attempts a write
+ // to an unrelated, nonexistent family. No production network or data is involved.
+ const deniedFamily='denied-'+randomUUID();
+ assert.equal(await a.evaluate(id=>window.__budgetCrudTest.deniedWrite(id),deniedFamily),'permission-denied');
+ assert.equal((await db.collection('families').doc(deniedFamily).collection('transactions').doc('qa-denied').get()).exists,false);
+ console.log('PASS RC-13 actual denied Firestore write leaves no server document (SDK-level)');
+ // Read recovery: a real second-account UI mutation while the first SDK is offline.
+ // Restore the original note via the same UI to keep subsequent assertions unchanged.
+ await a.evaluate(()=>window.__budgetCrudTest.network(false));
+ try{
+  await a.context().setOffline(true);
+  await a.waitForFunction(()=>navigator.onLine===false);
+  await edit(b,'QA переименовано').click();
+  await nameField(b).fill('QA восстановление сети');await save(b,true);
+  assert.equal((await rows.doc(original.id).get()).data().note,'QA восстановление сети');
+ }finally{
+  await a.context().setOffline(false);
+  await a.evaluate(()=>window.__budgetCrudTest.network(true));
+ }
+ await edit(a,'QA восстановление сети').waitFor({state:'visible',timeout:30000});
+ await edit(b,'QA восстановление сети').click();await nameField(b).fill('QA переименовано');await save(b,true);
+ await edit(a,'QA переименовано').waitFor({state:'visible',timeout:30000});
+ console.log('PASS RC-02/03 reconnect resubscribes to another account changes without reload');
  // C + R: create a new expense on mobile and confirm it in the other session.
  await visible(a.getByRole('button',{name:'Добавить операцию',exact:true})).click();
  await heading(a,'Новая операция').waitFor({state:'visible'});

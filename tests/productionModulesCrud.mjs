@@ -286,11 +286,11 @@ try{
  },()=>cleanupMarked('chat','text',[original]));
  await run('SVC-wallet-CRUD',async()=>{
   await empty('loyalty');await nav('services','Сервисы');await btn(panel('services'),/^Карты лояльности/,false).click();
-  phase='add card';await btn(panel('services'),'Добавить карту').click();await page.getByPlaceholder('Магазин (Лента, Перекрёсток, FixPrice...)').fill(original);await page.getByPlaceholder('7789 2034 5519...').fill('1234567890');
+  phase='add card';await btn(panel('services'),'Добавить карту').click();await page.locator('#wallet-name').fill(original);await page.locator('#wallet-number').fill('1234567890');
   await mutation(()=>btn(page,'Добавить в кошелёк').click());const doc=await created('loyalty','name',original);check(scalar(doc,'number')==='1234567890','Card number mismatch');
   phase='edit card';await visible(panel('services').getByRole('heading',{name:original,exact:true})).first().waitFor({state:'visible'});
   await (await unique(visible(panel('services').getByTitle('Редактировать',{exact:true})))).click();
-  await page.getByPlaceholder('Магазин (Лента, Перекрёсток, FixPrice...)').fill(renamed);await mutation(()=>btn(page,'Сохранить карту').click());await same('loyalty',doc,x=>scalar(x,'name')===renamed&&scalar(x,'number')==='1234567890','card rename');
+  await page.locator('#wallet-name').fill(renamed);await mutation(()=>btn(page,'Сохранить карту').click());await same('loyalty',doc,x=>scalar(x,'name')===renamed&&scalar(x,'number')==='1234567890','card rename');
   phase='reload mobile';await reset(390);await nav('services','Сервисы');await btn(panel('services'),/^Карты лояльности/,false).click();await visible(panel('services').getByRole('heading',{name:renamed,exact:true})).first().waitFor({state:'visible'});
   phase='delete card';await (await unique(visible(panel('services').getByTitle('Удалить карту',{exact:true})))).click();const h=page.getByRole('heading',{name:'Удалить карту?',exact:true});await h.waitFor({state:'visible'});await mutation(()=>btn(h.locator('xpath=../..'),'Удалить').click());await absent('loyalty',doc);
  },()=>cleanupMarked('loyalty','name',[original,renamed]));

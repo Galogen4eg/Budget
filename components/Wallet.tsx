@@ -1,4 +1,8 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import {createPortal} from 'react-dom';
+import {useModalSurface} from '../hooks/useDialogFocus';
+import useBodyScrollLock from '../hooks/useBodyScrollLock';
+import {useMobileViewport} from '../hooks/useMobileViewport';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Plus, X, Trash2, ShoppingBag, Utensils, Car, Star, QrCode, 
@@ -16,7 +20,9 @@ import { addItem, updateItem, deleteItem } from '../utils/db';
 import { useData } from '../contexts/DataContext';
 import { toast } from 'sonner';
 import { LoyaltyCardMobileModal } from './LoyaltyCardMobileModal';
-import {FILTER_CHIP,FILTER_CHIP_ACTIVE,FILTER_CHIP_IDLE} from './filterUiTokens';
+import { LoyaltyCodeImage } from './LoyaltyCodeImage';
+import { generateLoyaltyCode,normalizeLoyaltyCode } from '../utils/loyaltyCode';
+import {FILTER_CHIP,FILTER_CHIP_ACTIVE,FILTER_CHIP_IDLE,ICON_ACTION,TOOLBAR_ACTION,TOOLBAR_ACTION_PRIMARY,TOOLBAR_ACTION_IDLE} from './filterUiTokens';
 
 interface WalletProps {
   cards: LoyaltyCard[];
@@ -93,91 +99,8 @@ export const getCategoryIcon = (catId: string) => {
   }
 };
 
-// Pure vector realistic SVG barcode generator
-export const BarcodeSvgRenderer: React.FC<{ code: string; format?: string; height?: number }> = ({ 
-  code, 
-  format = 'code128', 
-  height = 80 
-}) => {
-  const cleanCode = (code || '123456789012').replace(/\s+/g, '');
-
-  if (format === 'qr') {
-    return (
-      <div className="flex flex-col items-center justify-center p-2 bg-white rounded-xl">
-        <img 
-          src={`https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=8&data=${encodeURIComponent(cleanCode)}`} 
-          alt={cleanCode}
-          className="w-44 h-44 object-contain"
-          onError={(e) => {
-            (e.target as HTMLElement).style.display = 'none';
-          }}
-        />
-      </div>
-    );
-  }
-
-  // Deterministic bar widths calculated from code digits/hash for realistic scan representation
-  const bars: { width: number; isSpace: boolean }[] = [];
-  let sum = 0;
-  for (let i = 0; i < cleanCode.length; i++) {
-    sum = (sum * 31 + cleanCode.charCodeAt(i)) % 1000;
-  }
-
-  // Generate standard start guard
-  bars.push({ width: 3, isSpace: false });
-  bars.push({ width: 2, isSpace: true });
-  bars.push({ width: 3, isSpace: false });
-  bars.push({ width: 2, isSpace: true });
-
-  const numChars = cleanCode.length || 10;
-  for (let i = 0; i < numChars; i++) {
-    const charCode = cleanCode.charCodeAt(i % cleanCode.length);
-    const w1 = ((charCode * 3 + i) % 4) + 1;
-    const w2 = ((charCode * 7 + i * 2) % 3) + 1;
-    const w3 = ((charCode * 5 + i * 3) % 4) + 1;
-    const w4 = ((charCode * 11 + i * 5) % 3) + 1;
-
-    bars.push({ width: w1, isSpace: false });
-    bars.push({ width: w2, isSpace: true });
-    bars.push({ width: w3, isSpace: false });
-    bars.push({ width: w4, isSpace: true });
-  }
-
-  // Stop guard
-  bars.push({ width: 3, isSpace: false });
-  bars.push({ width: 2, isSpace: true });
-  bars.push({ width: 3, isSpace: false });
-
-  let currentX = 10;
-  const barElements = bars.map((b, idx) => {
-    const x = currentX;
-    currentX += b.width + 1;
-    if (b.isSpace) return null;
-    return (
-      <rect 
-        key={idx} 
-        x={x} 
-        y="0" 
-        width={b.width} 
-        height={height} 
-        fill="currentColor" 
-      />
-    );
-  });
-
-  const totalWidth = currentX + 10;
-
-  return (
-    <svg 
-      className="w-full text-stone-900 overflow-visible" 
-      style={{ height: `${height}px`, maxHeight: '100px' }}
-      viewBox={`0 0 ${totalWidth} ${height}`} 
-      preserveAspectRatio="none"
-    >
-      {barElements}
-    </svg>
-  );
-};
+// Kept as a compatibility export; both views use the same local encoder.
+export const BarcodeSvgRenderer=LoyaltyCodeImage;
 
 export const formatCardNumberSpaced = (num?: string): string => {
   if (!num) return '•••• •••• ••••';
@@ -295,7 +218,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
   const [formNumber, setFormNumber] = useState('');
   const [formColor, setFormColor] = useState(COLOR_PALETTES[0].hex);
   const [formIcon, setFormIcon] = useState('ShoppingBag');
-  const [formFormat, setFormFormat] = useState<'code128' | 'ean13' | 'qr'>('code128');
+  const [formFormat, setFormFormat] = useState<NonNullable<LoyaltyCard['barcodeFormat']>>('code128');
   const [formSubtitle, setFormSubtitle] = useState('');
   const [formDiscount, setFormDiscount] = useState('');
   const [formBalance, setFormBalance] = useState('');
@@ -303,6 +226,13 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
   const { familyId, isOfflineMode } = useAuth();
   const mutationRef=useRef(false);
   const [busy,setBusy]=useState(false);
+  const [saveStatus,setSaveStatus]=useState('');
+  const closeEditor=()=>{if(!mutationRef.current)setEditingCard(null);};
+  const closeDelete=()=>{if(!mutationRef.current)setCardToDelete(null);};
+  const editorSurface=useModalSurface(closeEditor,{enabled:!!editingCard,initialSelector:'[data-wallet-editor-close]'});
+  const deleteSurface=useModalSurface(closeDelete,{enabled:!!cardToDelete,initialSelector:'#cancelDeleteBtn'});
+  useBodyScrollLock(!!editingCard||!!cardToDelete);
+  const viewport=useMobileViewport();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Counts for each category
@@ -345,6 +275,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
 
   // Open Edit/Add Modal
   const handleOpenAddModal = () => {
+    setSaveStatus('');
     setEditingCard({
       id: undefined,
       name: '',
@@ -369,13 +300,14 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
   };
 
   const handleOpenEditModal = (card: LoyaltyCard) => {
+    setSaveStatus('');
     setEditingCard(card);
     setFormName(card.name);
     setFormCategory(card.category || 'groceries');
     setFormNumber(card.number);
     setFormColor(card.color || '#4a7c59');
     setFormIcon(card.icon || 'ShoppingBag');
-    setFormFormat((card.barcodeFormat as any) || 'code128');
+    setFormFormat(card.barcodeFormat || 'code128');
     setFormSubtitle(card.subtitle || '');
     setFormDiscount(card.discount && card.discount.toLowerCase() !== 'активна' ? card.discount : '');
     setFormBalance(card.balance && card.balance.toLowerCase() !== 'активна' ? card.balance : '');
@@ -387,8 +319,11 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
   const handleSaveCard = async (e: React.FormEvent) => {
     e.preventDefault();
     if(mutationRef.current)return;
-    const cleanNumber = formNumber.replace(/\s+/g, '');
-    if(!formName.trim()||!cleanNumber){toast.warning('Введите название и номер карты');return;}
+    const cleanNumber=normalizeLoyaltyCode(formNumber,formFormat);
+    if(!formName.trim()||!cleanNumber.trim()){toast.warning('Введите название и номер карты');return;}
+    const encoded=generateLoyaltyCode(cleanNumber,formFormat);
+    const unchangedLegacy=Boolean(editingCard?.id&&editingCard.number===formNumber&&(editingCard.barcodeFormat||'code128')===formFormat);
+    if(!encoded.ok&&!unchangedLegacy){toast.warning('error' in encoded?encoded.error:'Проверьте код карты');return;}
     if(!familyId&&!isOfflineMode){toast.error('Семейный аккаунт недоступен');return;}
 
     const cardData: LoyaltyCard = {
@@ -410,7 +345,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
         if(editingCard?.id)await updateItem(familyId,'loyalty',editingCard.id,cardData);
         else await addItem(familyId,'loyalty',cardData);
       }else setCards(editingCard?.id?cards.map(c=>c.id===editingCard.id?cardData:c):[cardData,...cards]);
-      setEditingCard(null);toast.success('Карта сохранена');
+      setEditingCard(null);setSaveStatus('Карта сохранена');
     }catch{toast.error('Не удалось сохранить карту. Введённые данные сохранены в форме.');}
     finally{mutationRef.current=false;setBusy(false);}
   };
@@ -422,7 +357,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
     try{
       if(familyId)await deleteItem(familyId,'loyalty',id);
       else setCards(cards.filter(c=>c.id!==id));
-      setCardToDelete(null);
+      setCardToDelete(null);setSaveStatus('');
       if(activeBarcodeCard?.id===id)setActiveBarcodeCard(null);
       if(editingCard?.id===id)setEditingCard(null);
     }catch{toast.error('Не удалось удалить карту');}
@@ -453,6 +388,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
               {cards.length}
             </span>
           </div>
+          <p role="status" data-testid="wallet-save-status" className={saveStatus?'mt-1 text-sm text-[var(--terra-primary-text)] break-words':'sr-only'}>{saveStatus}</p>
         </div>
 
         <button 
@@ -596,7 +532,11 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
             return (
               <div 
                 key={card.id}
-                onClick={() => setActiveBarcodeCard(card)}
+                data-wallet-card={card.id}
+                onClick={(event) => {
+                  event.currentTarget.querySelector<HTMLButtonElement>('[data-wallet-code-trigger]')?.focus({preventScroll:true});
+                  setActiveBarcodeCard(card);
+                }}
                 className={`group relative rounded-2xl sm:rounded-3xl p-4 sm:p-6 bg-gradient-to-br ${gradient} text-white shadow-xs transition-colors duration-150 flex flex-col justify-between min-h-[175px] sm:min-h-[240px] overflow-hidden cursor-pointer motion-safe:active:scale-[0.985]`}
               >
                 {/* Ambient watermark curves */}
@@ -664,8 +604,10 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                 <div className="pt-2.5 sm:pt-3.5 flex items-center justify-between bg-black/20 -mx-4 -mb-4 px-4 py-2.5 sm:-mx-6 sm:-mb-6 sm:px-6 sm:py-3 backdrop-blur-sm">
                   <button 
                     type="button"
+                    data-wallet-code-trigger
                     onClick={(e) => {
                       e.stopPropagation();
+                      e.currentTarget.focus({preventScroll:true});
                       setActiveBarcodeCard(card);
                     }}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-white text-stone-900 font-display font-bold text-xs hover:bg-white/90 transition-all shadow-xs cursor-pointer active:scale-95"
@@ -681,7 +623,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                         e.stopPropagation();
                         handleOpenEditModal(card);
                       }}
-                      title="Редактировать"
+                      title="Редактировать" aria-label="Редактировать карту"
                       className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl hover:bg-white/20 flex items-center justify-center text-white/90 hover:text-white transition-colors cursor-pointer"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
@@ -692,7 +634,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                         e.stopPropagation();
                         setCardToDelete(card);
                       }}
-                      title="Удалить карту"
+                      title="Удалить карту" aria-label="Удалить карту"
                       className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl hover:bg-white/20 flex items-center justify-center text-white/90 hover:text-rose-200 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -711,7 +653,11 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
             return (
               <div 
                 key={card.id}
-                onClick={() => setActiveBarcodeCard(card)}
+                data-wallet-card={card.id}
+                onClick={(event) => {
+                  event.currentTarget.querySelector<HTMLButtonElement>('[data-wallet-code-trigger]')?.focus({preventScroll:true});
+                  setActiveBarcodeCard(card);
+                }}
                 className="bg-white dark:bg-[var(--terra-surface)] p-3 sm:p-4 rounded-2xl border border-stone-200/90 dark:border-white/10 shadow-xs flex items-center justify-between gap-3 hover:border-[#4a7c59]/40 active:scale-[0.99] transition cursor-pointer"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -743,8 +689,10 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                   )}
                   <button 
                     type="button"
+                    data-wallet-code-trigger
                     onClick={(e) => {
                       e.stopPropagation();
+                      e.currentTarget.focus({preventScroll:true});
                       setActiveBarcodeCard(card);
                     }}
                     className="px-3 py-1.5 rounded-xl bg-[var(--terra-primary-soft)] dark:bg-[var(--terra-primary-soft)] hover:bg-[#4a7c59] hover:text-white text-[#4a7c59] dark:text-emerald-400 font-bold text-xs transition cursor-pointer flex items-center gap-1.5 shadow-2xs"
@@ -758,6 +706,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                       e.stopPropagation();
                       handleOpenEditModal(card);
                     }}
+                    title="Редактировать" aria-label="Редактировать карту"
                     className="p-1.5 rounded-xl hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-400 hover:text-stone-600 transition cursor-pointer"
                   >
                     <Edit2 className="w-4 h-4" />
@@ -768,6 +717,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                       e.stopPropagation();
                       setCardToDelete(card);
                     }}
+                    title="Удалить карту" aria-label="Удалить карту"
                     className="p-1.5 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 text-stone-400 hover:text-rose-500 transition cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -800,63 +750,55 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
       )}
 
       {/* 6. Add / Edit Card Modal (Terra Design Prototype 3) */}
-      {editingCard && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-stone-900/60 backdrop-blur-md overflow-y-auto">
-          <div className="relative w-full max-w-[490px] my-auto bg-white dark:bg-[var(--terra-surface)] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col border-0 sm:border border-stone-200 dark:border-white/10 h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[95vh] overflow-y-auto no-scrollbar pb-[calc(1rem+env(safe-area-inset-bottom,0px))]">
+      {editingCard && createPortal(
+        <div className="fixed inset-0 z-[2000] flex items-end md:items-center justify-center p-0 md:p-4 bg-black/40" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
+          <div {...editorSurface} role="dialog" aria-modal="true" aria-label={editingCard.id?'Редактировать карту':'Новая карта'} aria-busy={busy} data-testid="terra-wallet-editor" className="terra-compact-editor relative w-full max-w-[490px] bg-[var(--terra-surface)] text-[var(--terra-ink)] md:rounded-2xl shadow-lg overflow-hidden flex flex-col min-h-0 md:border border-[var(--terra-border)] h-full md:h-auto max-h-full md:max-h-[90dvh] pt-[env(safe-area-inset-top,0px)]">
             
             {/* Modal Header */}
-            <div className="px-6 pt-6 pb-3 flex items-center justify-between border-b border-stone-100 dark:border-white/5">
-              <h2 className="font-display text-xl font-extrabold text-stone-900 dark:text-white tracking-tight">
+            <div className="shrink-0 px-4 py-2 flex items-center justify-between gap-2 border-b border-[var(--terra-border)]">
+              <h2 className="min-w-0 break-words text-lg font-semibold text-[var(--terra-ink)]">
                 {editingCard.id ? 'Редактировать карту' : 'Новая карта'}
               </h2>
 
               <button 
                 type="button"
-                disabled={busy} onClick={() => setEditingCard(null)}
-                className="w-9 h-9 rounded-full bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 text-stone-500 flex items-center justify-center transition cursor-pointer"
-                title="Закрыть"
+                data-wallet-editor-close disabled={busy} onClick={closeEditor}
+                className={ICON_ACTION+' hover:bg-[var(--terra-soft)]'}
+                title="Закрыть" aria-label="Закрыть редактор карты"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             {/* Scrollable Form Body */}
-            <form onSubmit={handleSaveCard} className="p-4 sm:p-5 flex flex-col gap-3 font-sans text-stone-800 dark:text-stone-100">
-              
-              {/* Section Divider */}
-              <div className="flex items-center gap-3 my-0.5">
-                <div className="h-px bg-stone-200 dark:bg-stone-800 flex-1" />
-                <span className="text-xs font-medium text-[var(--terra-muted)]">
-                  или введите вручную
-                </span>
-                <div className="h-px bg-stone-200 dark:bg-stone-800 flex-1" />
-              </div>
+            <form onSubmit={handleSaveCard} className="flex flex-col flex-1 min-h-0">
+              <fieldset disabled={busy} className="p-4 flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-y-contain flex flex-col gap-3">
 
               {/* Store Name Field */}
               <div>
-                <label className="block text-xs font-medium text-[var(--terra-muted)] mb-1.5">
+                <label htmlFor="wallet-name" className="block text-xs font-medium text-[var(--terra-muted)] mb-1.5">
                   Название магазина / сети
                 </label>
                 <input 
                   type="text"
                   required
-                  value={formName}
+                  id="wallet-name" value={formName}
                   onChange={(e) => setFormName(e.target.value)}
-                  placeholder="Магазин (Лента, Перекрёсток, FixPrice...)"
-                  className="w-full h-11 px-4 rounded-xl bg-stone-100 dark:bg-stone-800 text-sm font-bold text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
+                  placeholder="Например, Лента"
+                  className="w-full min-w-0 h-11 px-4 rounded-xl bg-[var(--terra-soft)] text-sm font-bold text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
                 />
               </div>
 
               {/* Category & Subtitle Fields */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[var(--terra-muted)] mb-1.5">
+                  <label htmlFor="wallet-category" className="block text-xs font-medium text-[var(--terra-muted)] mb-1.5">
                     Категория
                   </label>
                   <select 
-                    value={formCategory}
+                    id="wallet-category" value={formCategory}
                     onChange={(e) => setFormCategory(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl bg-stone-100 dark:bg-stone-800 text-xs font-bold text-stone-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
+                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-[var(--terra-soft)] text-xs font-bold text-[var(--terra-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
                   >
                     {CATEGORIES.filter(c => c.id !== 'all').map(c => (
                       <option key={c.id} value={c.id}>{c.name}</option>
@@ -865,32 +807,32 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[var(--terra-muted)] mb-1.5">
+                  <label htmlFor="wallet-subtitle" className="block text-xs font-medium text-[var(--terra-muted)] mb-1.5">
                     Программа / Тип
                   </label>
                   <input 
                     type="text"
-                    value={formSubtitle}
+                    id="wallet-subtitle" value={formSubtitle}
                     onChange={(e) => setFormSubtitle(e.target.value)}
                     placeholder="Клубная карта"
-                    className="w-full h-11 px-3.5 rounded-xl bg-stone-100 dark:bg-stone-800 text-xs font-bold text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
+                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-[var(--terra-soft)] text-xs font-bold text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
                   />
                 </div>
               </div>
 
               {/* Card Number Field */}
               <div>
-                <label className="block text-xs font-medium text-[var(--terra-muted)] mb-1.5">
+                <label htmlFor="wallet-number" className="block text-xs font-medium text-[var(--terra-muted)] mb-1.5">
                   Номер карты / штрихкода
                 </label>
                 <div className="relative">
                   <input 
                     type="text"
                     required
-                    value={formNumber}
+                    id="wallet-number" value={formNumber}
                     onChange={(e) => setFormNumber(e.target.value)}
-                    placeholder="7789 2034 5519..."
-                    className="w-full h-11 px-4 rounded-xl bg-stone-100 dark:bg-stone-800 text-sm font-mono tracking-wider font-bold text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
+                    placeholder="Номер карты"
+                    className="w-full min-w-0 h-11 pl-4 pr-10 rounded-xl bg-[var(--terra-soft)] text-base md:text-sm font-mono tracking-wider font-bold text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
                   />
                   <Barcode className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
                 </div>
@@ -904,24 +846,24 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                 <div className="grid grid-cols-3 gap-2">
                   <button 
                     type="button"
-                    onClick={() => setFormFormat('code128')}
-                    className={`flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    aria-pressed={formFormat==='code128'} onClick={() => setFormFormat('code128')}
+                    className={`flex items-center justify-center gap-1 min-h-[44px] min-w-0 px-1 rounded-xl text-xs font-semibold transition-colors motion-reduce:transition-none cursor-pointer ${
                       formFormat === 'code128' 
-                        ? 'bg-[#4a7c59] text-white shadow-xs' 
-                        : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200'
+                        ? 'bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)]' 
+                        : 'bg-[var(--terra-soft)] text-[var(--terra-ink)] hover:bg-[var(--terra-primary-soft)]'
                     }`}
                   >
                     <Barcode className="w-4 h-4" />
-                    <span>BAR</span>
+                    <span>Code 128</span>
                   </button>
 
                   <button 
                     type="button"
-                    onClick={() => setFormFormat('ean13')}
-                    className={`flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    aria-pressed={formFormat==='ean13'} onClick={() => setFormFormat('ean13')}
+                    className={`flex items-center justify-center gap-1 min-h-[44px] min-w-0 px-1 rounded-xl text-xs font-semibold transition-colors motion-reduce:transition-none cursor-pointer ${
                       formFormat === 'ean13' 
-                        ? 'bg-[#4a7c59] text-white shadow-xs' 
-                        : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200'
+                        ? 'bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)]' 
+                        : 'bg-[var(--terra-soft)] text-[var(--terra-ink)] hover:bg-[var(--terra-primary-soft)]'
                     }`}
                   >
                     <Barcode className="w-4 h-4" />
@@ -930,11 +872,11 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
 
                   <button 
                     type="button"
-                    onClick={() => setFormFormat('qr')}
-                    className={`flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    aria-pressed={formFormat==='qr'} onClick={() => setFormFormat('qr')}
+                    className={`flex items-center justify-center gap-1 min-h-[44px] min-w-0 px-1 rounded-xl text-xs font-semibold transition-colors motion-reduce:transition-none cursor-pointer ${
                       formFormat === 'qr' 
-                        ? 'bg-[#4a7c59] text-white shadow-xs' 
-                        : 'bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 hover:bg-stone-200'
+                        ? 'bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)]' 
+                        : 'bg-[var(--terra-soft)] text-[var(--terra-ink)] hover:bg-[var(--terra-primary-soft)]'
                     }`}
                   >
                     <QrCode className="w-4 h-4" />
@@ -949,9 +891,6 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                   <label className="text-xs font-medium text-[var(--terra-muted)]">
                     Предпросмотр кода
                   </label>
-                  <span className="text-[11px] text-[#4a7c59] dark:text-green-400 font-bold">
-                    Готов к сканированию
-                  </span>
                 </div>
 
                 <div 
@@ -961,13 +900,13 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                   <div className="bg-white px-5 py-3 rounded-xl shadow-xs flex flex-col items-center w-full max-w-[340px]">
                     <div className="w-full flex justify-center py-1">
                       <BarcodeSvgRenderer 
-                        code={formNumber || '778920345519'} 
+                        code={formNumber} 
                         format={formFormat} 
                         height={52} 
                       />
                     </div>
-                    <p className="font-mono text-xs font-extrabold text-stone-900 tracking-[0.25em] mt-1">
-                      {formatCardNumberSpaced(formNumber || '778920345519')}
+                    <p className="max-w-full break-all whitespace-pre-wrap font-mono text-xs font-semibold text-stone-900 mt-1">
+                      {formNumber?normalizeLoyaltyCode(formNumber,formFormat):''}
                     </p>
                   </div>
                 </div>
@@ -978,7 +917,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                 <label className="block text-xs font-medium text-[var(--terra-muted)] mb-2">
                   Цвет карты
                 </label>
-                <div className="grid grid-cols-10 gap-1.5">
+                <div className="flex flex-wrap gap-1">
                   {COLOR_PALETTES.map(palette => {
                     const isSelected = formColor.toLowerCase() === palette.hex.toLowerCase();
                     return (
@@ -986,13 +925,10 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                         key={palette.id}
                         type="button"
                         onClick={() => setFormColor(palette.hex)}
-                        title={palette.name}
-                        style={{ backgroundColor: palette.hex }}
-                        className={`w-8 h-8 rounded-full flex items-center justify-center transition-transform hover:scale-110 cursor-pointer ${
-                          isSelected ? 'ring-2 ring-stone-900 dark:ring-white scale-110 shadow-sm' : ''
-                        }`}
+                        title={palette.name} aria-label={palette.name} aria-pressed={isSelected}
+                        className={ICON_ACTION+(isSelected?' ring-1 ring-[var(--terra-ink)]':'')}
                       >
-                        {isSelected && <Check className="w-4 h-4 text-white stroke-[3]" />}
+                        <span className="w-7 h-7 rounded-full flex items-center justify-center border border-[var(--terra-control-border)]" style={{backgroundColor:palette.hex}}>{isSelected&&<Check className="w-4 h-4 text-black bg-white rounded-full" aria-hidden="true"/>}</span>
                       </button>
                     );
                   })}
@@ -1004,7 +940,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                 <label className="block text-xs font-medium text-[var(--terra-muted)] mb-2">
                   Иконка карты
                 </label>
-                <div className="grid grid-cols-10 gap-1.5">
+                <div className="flex flex-wrap gap-1">
                   {ICON_LIST.map(item => {
                     const IconComp = item.icon;
                     const isSelected = formIcon === item.id;
@@ -1013,12 +949,8 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                         key={item.id}
                         type="button"
                         onClick={() => setFormIcon(item.id)}
-                        title={item.name}
-                        className={`w-8 h-8 rounded-xl flex items-center justify-center transition cursor-pointer ${
-                          isSelected 
-                            ? 'bg-[#4a7c59] text-white shadow-xs' 
-                            : 'bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400 hover:bg-stone-200'
-                        }`}
+                        title={item.name} aria-label={item.name} aria-pressed={isSelected}
+                        className={ICON_ACTION+' '+(isSelected?'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] ring-1 ring-[var(--terra-primary-text)]':'hover:bg-[var(--terra-soft)]')}
                       >
                         <IconComp className="w-4 h-4" />
                       </button>
@@ -1028,58 +960,57 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
               </div>
 
               {/* Optional: Cashback & Balance */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-[var(--terra-muted)] mb-1">
+                  <label htmlFor="wallet-discount" className="block text-xs font-medium text-[var(--terra-muted)] mb-1">
                     Скидка / Статус
                   </label>
                   <input 
                     type="text"
-                    value={formDiscount}
+                    id="wallet-discount" value={formDiscount}
                     onChange={(e) => setFormDiscount(e.target.value)}
                     placeholder="5% кэшбэк"
-                    className="w-full h-10 px-3.5 rounded-xl bg-stone-100 dark:bg-stone-800 text-xs font-bold text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
+                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-[var(--terra-soft)] text-xs font-bold text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[var(--terra-muted)] mb-1">
+                  <label htmlFor="wallet-balance" className="block text-xs font-medium text-[var(--terra-muted)] mb-1">
                     Баланс / Заметка
                   </label>
                   <input 
                     type="text"
-                    value={formBalance}
+                    id="wallet-balance" value={formBalance}
                     onChange={(e) => setFormBalance(e.target.value)}
-                    placeholder="450 ₽ или Скидка 10%"
-                    className="w-full h-10 px-3.5 rounded-xl bg-stone-100 dark:bg-stone-800 text-xs font-bold text-stone-900 dark:text-white placeholder:text-stone-400 focus:outline-none focus:ring-1 focus:ring-[#4a7c59] transition"
+                    placeholder="450 ₽"
+                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-[var(--terra-soft)] text-xs font-bold text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
                   />
                 </div>
               </div>
 
+              </fieldset>
               {/* Submit Primary Action */}
-              <div className="pt-2">
+              <footer className="shrink-0 flex flex-wrap justify-end gap-2 border-t border-[var(--terra-border)] px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom,0px))]">
+                <button type="button" disabled={busy} onClick={closeEditor} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}>Отмена</button>
                 <button 
                   type="submit" disabled={busy}
-                  className="w-full h-12 rounded-2xl bg-[#4a7c59] hover:bg-[#3d6749] text-white font-display font-bold text-sm tracking-wide shadow-md shadow-[#4a7c59]/20 transition flex items-center justify-center gap-2 active:scale-98 cursor-pointer"
+                  className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY}
                 >
                   <span>{busy?'Сохранение…':editingCard.id ? 'Сохранить карту' : 'Добавить в кошелёк'}</span>
                   <Check className="w-5 h-5 stroke-[2.5]" />
                 </button>
-              </div>
+              </footer>
 
             </form>
 
           </div>
-        </div>
+        </div>,document.body
       )}
 
       {/* 7. Delete Confirmation Dialog (Terra Design Spec) */}
-      {cardToDelete && (
-        <div 
-          id="deleteConfirmDialog"
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/60 dark:bg-black/70 backdrop-blur-sm"
-        >
-          <div className="w-full max-w-sm bg-white dark:bg-[var(--terra-surface)] rounded-2xl p-6 shadow-xl flex flex-col items-center text-center border border-[var(--terra-border)] dark:border-white/10">
+      {cardToDelete && createPortal(
+        <div id="deleteConfirmDialog" className="fixed inset-0 z-[2000] flex items-center justify-center p-4 bg-black/40">
+          <div {...deleteSurface} role="alertdialog" aria-modal="true" aria-label="Удалить карту?" aria-busy={busy} className="w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-2xl p-4 shadow-lg flex flex-col items-center text-center border border-[var(--terra-border)]">
             <div className="w-12 h-12 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center mb-3">
               <AlertTriangle className="w-6 h-6" />
             </div>
@@ -1096,8 +1027,8 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
               <button 
                 type="button"
                 id="cancelDeleteBtn"
-                onClick={() => setCardToDelete(null)}
-                className="flex-1 py-2.5 rounded-xl bg-[#E4E0D8] dark:bg-stone-800 text-[var(--terra-ink)] dark:text-stone-200 font-sans text-sm font-semibold hover:bg-[#D5CDC2] dark:hover:bg-stone-700 transition-all cursor-pointer"
+                disabled={busy} onClick={closeDelete}
+                className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' flex-1'}
               >
                 Отмена
               </button>
@@ -1105,13 +1036,13 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                 type="button"
                 id="confirmDeleteBtn" disabled={busy}
                 onClick={() => confirmDelete(cardToDelete.id)}
-                className="flex-1 py-2.5 rounded-xl bg-[#B83230] text-white font-sans text-sm font-semibold hover:bg-[#A32B29] transition-all cursor-pointer shadow-xs"
+                className={TOOLBAR_ACTION+' flex-1 bg-[var(--terra-danger-solid)] text-[var(--terra-on-danger)] hover:bg-[var(--terra-danger-hover)]'}
               >
                 Удалить
               </button>
             </div>
           </div>
-        </div>
+        </div>,document.body
       )}
 
     </div>

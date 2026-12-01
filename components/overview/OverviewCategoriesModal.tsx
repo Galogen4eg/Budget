@@ -7,6 +7,7 @@ import useModalBackHandler from '../../hooks/useModalBackHandler';
 import useBodyScrollLock from '../../hooks/useBodyScrollLock';
 import {terraTransition} from '../../utils/uiMotion';
 import {formatBudgetMoney} from '../../utils/budgetFinancialMath';
+import {overviewCategoryShare} from '../../utils/overviewPresentation';
 import {ICON_ACTION,TOOLBAR_ACTION_IDLE} from '../filterUiTokens';
 
 type Item={id:string;name:string;amount:number;percent:number;color:string};
@@ -37,7 +38,7 @@ export function OverviewCategoriesModal({items,total,period,privacyMode,onClose,
        <span className="flex-1 min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{item.name}</span>
        <span className="text-right min-w-0 max-w-[46%] tabular-nums [overflow-wrap:anywhere]">
         <span className="block text-sm font-semibold">{amount(item.amount)}</span>
-        {!privacyMode&&<span className="block text-xs text-[var(--terra-muted)]">{item.percent}%</span>}
+        {!privacyMode&&<span data-category-share className="block text-xs text-[var(--terra-muted)]">{overviewCategoryShare(item.amount,total).label}</span>}
        </span>
        <ChevronRight size={14} aria-hidden="true" className="shrink-0 text-[var(--terra-muted)]"/>
      </button>)}

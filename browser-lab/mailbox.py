@@ -1,4 +1,4 @@
-"""DEV-02 authenticated GitHub mailbox, synthetic fixtures ONLY."""
+"""DEV-04 authenticated GitHub mailbox, trusted loopback synthetic app ONLY."""
 import hashlib
 import json
 import os
@@ -6,12 +6,14 @@ import re
 import time
 import urllib.request
 import uuid
-from engine import Engine, Rejected, digest
+from engine import Rejected, digest
+from recovery import Journal, retry_read, publish_confirmed
+from app_engine import AppEngine, TestSite
 
 PROTOCOL = "browser-lab-v1"
 OWNER = 248172791
 REPO = "Galogen4eg/Budget"
-ISSUE = 184
+ISSUE = 185
 MAX_BODY = 8192
 MAX_RESP = 60000
 
@@ -30,9 +32,9 @@ def decode(body):
                       parse_constant=lambda _: (_ for _ in ()).throw(ValueError("CONSTANT")))
 
 class Mailbox:
-    def __init__(self, engine, run, boot):
+    def __init__(self, engine, run, boot, journal=None):
         self.engine, self.run, self.boot = engine, str(run), boot
-        self.requests = {}
+        self.journal = journal if journal is not None else Journal(":memory:",self.run,boot)
         self.stopped = False
 
     def handle(self, comment):
@@ -58,15 +60,18 @@ class Mailbox:
             fingerprint = digest(envelope)
         except (ValueError, TypeError, RecursionError):
             return {**base,"result":{"status":"REJECTED","error":"INVALID_COMMAND"}}
-        if request_id in self.requests:
-            old_key, old_result = self.requests[request_id]
+        cached=self.journal.get(request_id)
+        if cached is not None:
+            old_key, old_result = cached
             if old_key != fingerprint:
                 return {**base,"result":{"status":"REJECTED","error":"REQUEST_CONFLICT"}}
             return {**old_result,"transport_replayed":True}
-        if self.stopped or len(self.requests)>=110:
+        if self.journal.recovery_only:
+            return {**base,"result":{"status":"REJECTED","error":"RECOVERY_ONLY"}}
+        if self.stopped or self.journal.count()>=110:
             return {**base,"result":{"status":"REJECTED","error":"MAILBOX_LIMIT"}}
         command = envelope["command"]
-        self.requests[request_id]=(fingerprint,{**base,"result":{"status":"UNCERTAIN","error":"IN_FLIGHT"}})
+        self.journal.begin(request_id,fingerprint,{**base,"result":{"status":"UNCERTAIN","error":"IN_FLIGHT"}})
         try:
             if type(command) is not dict:
                 raise Rejected("INVALID_COMMAND")
@@ -84,7 +89,7 @@ class Mailbox:
                 # The public transport only permits known artificial text, not passwords or arbitrary input.
                 if op=="browser_input":
                     args=command.get("args")
-                    if type(args) is not dict or type(args.get("text")) is not str or args["text"] not in {"synthetic","test-alpha","test-beta"}:
+                    if type(args) is not dict or type(args.get("text")) is not str or args["text"] not in {"synthetic","test-alpha","test-beta",""}:
                         raise Rejected("PUBLIC_INPUT_DENIED")
                 result=self.engine.execute(command)
             # Do not publish arbitrary exceptions or command bodies; images limited to synthetic fixtures.
@@ -96,12 +101,13 @@ class Mailbox:
             self.stopped=True
             result={"status":"UNCERTAIN","error":"TRANSPORT_EXECUTION_UNKNOWN"}
         response={**base,"result":result}
-        self.requests[request_id]=(fingerprint,response)
+        self.journal.finish(request_id,response)
         return response
 
 class GitHub:
     def __init__(self, token):
         self.token=token
+        self.test_lost_ack=os.environ.pop("BROWSER_LAB_TEST_LOST_ACK","")
         self.url=f"https://api.github.com/repos/{REPO}/issues/{ISSUE}"
     def request(self, method="GET",suffix="",payload=None):
         req=urllib.request.Request(self.url+suffix,
@@ -119,6 +125,9 @@ class GitHub:
         if len(body)>MAX_RESP:
             raise RuntimeError("RESPONSE_LIMIT")
         self.request("POST","/comments",{"body":body})
+        if self.test_lost_ack and response.get("id")==self.test_lost_ack:
+            self.test_lost_ack=""
+            raise TimeoutError("INJECTED_LOST_ACK")
     def comments(self):
         # Fixed-size pilot mailbox; fail closed if the limit is reached.
         items=self.request(suffix="/comments?per_page=100")
@@ -127,40 +136,48 @@ class GitHub:
         return items
 
 def main():
-    # Pop token before starting Playwright driver; no browser action accepts external URLs.
     from playwright.sync_api import sync_playwright
     gh=GitHub(os.environ.pop("GH_TOKEN"))
     run=os.environ["GITHUB_RUN_ID"]
     boot=uuid.uuid4().hex
-    with sync_playwright() as pw:
-        engine=Engine(pw)
-        try:
-            box=Mailbox(engine,run,boot)
-            seen={c["id"] for c in gh.comments()}
-            if gh.request().get("state")!="open":
-                raise RuntimeError("MAILBOX_CLOSED")
-            gh.publish(dict(protocol=PROTOCOL,run=run,boot=boot,status="READY",mode="SYNTHETIC_ONLY"))
-            deadline=time.monotonic()+360
-            idle=time.monotonic()+180
-            while not box.stopped and time.monotonic()<min(deadline,idle):
-                engine.reap()
-                if gh.request().get("state")!="open":
-                    break
-                for c in sorted(gh.comments(),key=lambda x:x["id"]):
-                    if c["id"] in seen:
-                        continue
-                    seen.add(c["id"])
-                    out=box.handle(c)
-                    if out is not None:
-                        # If publication is uncertain, abort; do not replay a browser operation.
-                        gh.publish(out)
-                        idle=time.monotonic()+180
-                    if box.stopped:
+    journal=Journal(os.path.join(os.environ["RUNNER_TEMP"],"browser-lab-journal.sqlite"),run,boot)
+    try:
+        with TestSite() as site, sync_playwright() as pw:
+            engine=AppEngine(pw,site)
+            def publish(response):
+                if publish_confirmed(gh.publish,gh.comments,response):
+                    print("PUBLICATION_RECOVERED",response.get("id","lifecycle"),flush=True)
+            try:
+                box=Mailbox(engine,run,boot,journal)
+                seen={c["id"] for c in retry_read(gh.comments)}
+                if retry_read(gh.request).get("state")!="open":
+                    raise RuntimeError("MAILBOX_CLOSED")
+                publish(dict(protocol=PROTOCOL,run=run,boot=boot,status="READY",mode="LOCAL_SYNTHETIC_APP"))
+                deadline=time.monotonic()+360
+                idle=time.monotonic()+180
+                while not box.stopped and time.monotonic()<min(deadline,idle):
+                    engine.reap()
+                    if retry_read(gh.request).get("state")!="open":
                         break
-                if not box.stopped:
-                    time.sleep(2)
-            gh.publish(dict(protocol=PROTOCOL,run=run,boot=boot,status="CLOSED" if box.stopped else "EXPIRED_OR_CANCELLED"))
-        finally:
-            engine.close()
+                    for c in sorted(retry_read(gh.comments),key=lambda x:x["id"]):
+                        if time.monotonic()>=min(deadline,idle):
+                            break
+                        if c["id"] in seen:
+                            continue
+                        seen.add(c["id"])
+                        out=box.handle(c)
+                        if out is not None:
+                            publish(out)
+                            idle=time.monotonic()+180
+                        if box.stopped:
+                            break
+                    if not box.stopped:
+                        time.sleep(2)
+                status="CLOSED" if box.stopped else "EXPIRED_OR_CANCELLED"
+            finally:
+                engine.close()
+            publish(dict(protocol=PROTOCOL,run=run,boot=boot,status=status,journal=journal.summary()))
+    finally:
+        journal.close()
 if __name__=="__main__":
     main()

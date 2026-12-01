@@ -62,9 +62,15 @@ class TestSite:
 
 # Fixed inspection code; the caller cannot supply JavaScript or a selector.
 SELECTOR="button,a[href],input,textarea,select,[role=button],[role=link],[role=checkbox]"
-INSPECT="""el=>{
+INSPECT=r"""el=>{
  const tag=el.tagName.toLowerCase(), type=(el.type||'').toLowerCase(), role=el.getAttribute('role')||'';
- const label=el.getAttribute('aria-label')||Array.from(el.labels||[]).map(x=>x.innerText).join(' ')||el.innerText||el.getAttribute('placeholder')||el.getAttribute('title')||'';
+ if(el.closest('[hidden],[aria-hidden="true"]'))return null;
+ const labelText=node=>{
+  const copy=node.cloneNode(true);
+  copy.querySelectorAll('input,textarea,select,button,[hidden],[aria-hidden="true"]').forEach(x=>x.remove());
+  return copy.textContent||'';
+ };
+ const label=el.getAttribute('aria-label')||Array.from(el.labels||[]).map(labelText).join(' ')||el.innerText||el.getAttribute('placeholder')||el.getAttribute('title')||'';
  let kind=null;
  if(tag==='button'||role==='button')kind='button';
  else if(tag==='a'||role==='link')kind='link';
@@ -123,7 +129,8 @@ class AppEngine(Engine):
                 if meta is None:
                     continue
                 name=f"e{len(rows)+1}"
-                meta["enabled"]=h.is_enabled() and not meta.pop("inert")
+                inert=meta.pop("inert")
+                meta["enabled"]=h.is_enabled() and not inert
                 # Do not export arbitrary password/file input contents; only trusted fixture values.
                 rows[name]=meta
                 handles[name]=h

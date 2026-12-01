@@ -10,6 +10,7 @@ import {buildPayeeAnalytics,formatAnalyticsShare,analyticsDailyPlotMinWidth,type
 interface DrillDownAnalyticsChartProps {
   familyTransactions:Transaction[];
   chartData:AnalyticsPoint[];
+  hasFutureAmounts?:boolean;
   chartGranularity:AnalyticsGranularity;
   setChartGranularity:(value:AnalyticsGranularity)=>void;
   chartSeriesFilter:AnalyticsSeriesFilter;
@@ -20,7 +21,7 @@ interface DrillDownAnalyticsChartProps {
 }
 
 export const DrillDownAnalyticsChart:React.FC<DrillDownAnalyticsChartProps>=({
-  familyTransactions,chartData,chartGranularity,setChartGranularity,chartSeriesFilter,setChartSeriesFilter,monthLabel,categories=[],mobile=false
+  familyTransactions,chartData,chartGranularity,setChartGranularity,chartSeriesFilter,setChartSeriesFilter,monthLabel,hasFutureAmounts=false,categories=[],mobile=false
 })=>{
   const [expandedCatIds,setExpandedCatIds]=useState<Record<string,boolean>>({});
   const [payeeSearchQuery,setPayeeSearchQuery]=useState('');
@@ -41,6 +42,7 @@ export const DrillDownAnalyticsChart:React.FC<DrillDownAnalyticsChartProps>=({
       <div className="min-w-0">
         <h3 className={SECTION_HEADING}>Доходы и расходы</h3>
         <p className="mt-1 text-sm text-[var(--terra-muted)]">{monthLabel}</p>
+        {hasFutureAmounts&&<p data-testid="analytics-future-amounts" className="mt-1 text-xs text-[var(--terra-muted)]">График и итоги периода включают внесённые операции на будущие даты. Среднее в день — без будущих расходов.</p>}
       </div>
       <div className="terra-chart-toolbar flex flex-wrap items-center justify-between gap-2">
       <div role="group" aria-label="Состав графика" className={FILTER_RAIL+" terra-chart-rail"}>

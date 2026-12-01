@@ -4,7 +4,7 @@ import { ChevronRight, ChevronDown } from 'lucide-react';
 import { CHART_TOOLTIP, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, FILTER_RAIL, SECTION_HEADING } from '../filterUiTokens';
 
 type Scale = 'day' | 'week' | 'month';
-type Point = { label: string; fullLabel?: string; dateObj: Date; amount: number };
+type Point = { label: string; fullLabel?: string; dateObj: Date; amount: number; futureAmount?:number };
 interface OverviewExpenseChartProps {
   scale: Scale;
   setScale: (value: Scale) => void;
@@ -12,6 +12,7 @@ interface OverviewExpenseChartProps {
   subtitle: string;
   average: number;
   maximum: number;
+  elapsedCount?:number;
   limit: number;
   limitLabel: string;
   complianceText: string;
@@ -27,10 +28,11 @@ const scaleLabels = { day: 'День', week: 'Неделя', month: 'Месяц'
 const axisAmount = (value: number) => new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 
 export function OverviewExpenseChart({
-  scale, setScale, points, subtitle, average, maximum, limit, limitLabel,
+  scale, setScale, points, subtitle, average, maximum, elapsedCount=1, limit, limitLabel,
   complianceText, comparison, privacyMode, formatAmount, onPointSelect, onOpenBudget, mobile = false
 }: OverviewExpenseChartProps) {
   const hasExpenses = points.some(point => point.amount > 0);
+  const hasFutureAmounts=points.some(point=>Boolean(point.futureAmount));
   const ceiling = Math.max(0, limit, ...points.map(point => point.amount));
   const amount = (value: number) => privacyMode ? '••••••' : formatAmount(value) + ' ₽';
   // Recharts' Bar click provides the index of the actual rectangle. Do not rely
@@ -52,6 +54,7 @@ export function OverviewExpenseChart({
       </div>
     </div>
     {!privacyMode&&!hasExpenses&&limit>0&&<p className="flex flex-wrap justify-between gap-2 text-xs text-[var(--terra-muted)]"><span>{scale==="month"?"Лимит на месяц":"Ориентир на день"}</span><strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></p>}
+    {!privacyMode&&hasFutureAmounts&&<p data-testid="overview-future-amounts" className="text-xs text-[var(--terra-muted)]">График включает внесённые операции на будущие даты. Среднее, максимум и соблюдение ориентира — без будущих операций.</p>}
     <div data-testid="overview-chart-plot" data-terra-chart-visual={!privacyMode&&hasExpenses?"true":undefined} aria-hidden={!privacyMode&&hasExpenses?true:undefined} className={privacyMode||!hasExpenses?'terra-overview-chart-empty min-h-[32px] flex items-center w-full min-w-0':'terra-overview-chart-plot w-full min-w-0'}>
       {privacyMode ? <p role="status" className="py-1 text-sm text-[var(--terra-muted)]">График скрыт в режиме приватности</p> :
         !hasExpenses ? <p role="status" className="py-1 text-sm text-[var(--terra-muted)]">За выбранный период расходов нет</p> :
@@ -68,7 +71,7 @@ export function OverviewExpenseChart({
               content={({active,payload}) => {
                 if (!active || !payload?.length) return null;
                 const point = payload[0].payload as Point;
-                return <div className={CHART_TOOLTIP}><div>{point.fullLabel || point.label}</div><strong className="tabular-nums">{amount(point.amount)}</strong></div>;
+                return <div className={CHART_TOOLTIP}><div>{point.fullLabel || point.label}</div><strong className="tabular-nums">{amount(point.amount)}</strong>{Boolean(point.futureAmount)&&<div>На будущие даты: {amount(point.futureAmount!)}</div>}</div>;
               }} />
             <Bar dataKey="amount" name="Расходы" fill="var(--terra-expense-chart)" radius={[3,3,0,0]} activeBar={{stroke:"var(--terra-ink)",strokeWidth:1}} maxBarSize={38} isAnimationActive={false} cursor="pointer" onClick={selectBar} />
           </BarChart>
@@ -79,10 +82,10 @@ export function OverviewExpenseChart({
     {!privacyMode && hasExpenses && <details className="terra-overview-chart-disclosure space-y-2">
       <summary className="min-h-[44px] flex items-center cursor-pointer rounded-lg text-sm font-semibold text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] gap-1"><span>Значения графика</span><ChevronDown size={16} className="terra-overview-details-chevron shrink-0" aria-hidden="true"/></summary>
       <dl data-overview-chart-metrics className="terra-overview-chart-metrics grid gap-x-3 gap-y-2 text-sm tabular-nums">
-      <div className="min-w-0"><dt className="text-[var(--terra-muted)]">{scale==="month"?"Среднее за месяц":"Среднее за день"}</dt><dd className="text-base font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere]">{amount(average)}</dd></div>
-      <div className="min-w-0"><dt className="text-[var(--terra-muted)]">{scale==="month"?"Макс. за месяц":"Макс. за день"}</dt><dd className="text-base font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere]">{amount(maximum)}</dd></div>
+      <div className="min-w-0"><dt className="text-[var(--terra-muted)]">{scale==="month"?"Среднее за месяц":"Среднее за день"}</dt><dd className="text-base font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere]">{elapsedCount>0?amount(average):'—'}</dd></div>
+      <div className="min-w-0"><dt className="text-[var(--terra-muted)]">{scale==="month"?"Макс. за месяц":"Макс. за день"}</dt><dd className="text-base font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere]">{elapsedCount>0?amount(maximum):'—'}</dd></div>
       </dl>
-      <p className="text-xs text-[var(--terra-muted)]">{complianceText}</p>
+      <p className="text-xs text-[var(--terra-muted)]">{elapsedCount>0?complianceText:'В этом периоде пока нет прошедших дней'}</p>
       {comparison&&<div data-testid="overview-period-comparison" className="border-t border-[var(--terra-border)] pt-2 space-y-1 text-xs">
         <p className="text-[var(--terra-muted)]">Расходы за первые {comparison.days} дн. каждого месяца</p>
         <div className="flex flex-wrap justify-between items-baseline gap-2"><span className="tabular-nums [overflow-wrap:anywhere]">{amount(comparison.current)} / {amount(comparison.previous)}</span><strong className={'tabular-nums '+(comparison.percent>0?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]')}>{comparison.percent>0?'+':''}{comparison.percent.toLocaleString('ru-RU',{maximumFractionDigits:1})}%</strong></div>
@@ -90,7 +93,7 @@ export function OverviewExpenseChart({
       <div data-testid="overview-chart-values" className="max-h-64 overflow-y-auto overscroll-y-contain divide-y divide-[var(--terra-border)]">
         {points.map((point,index) => <button key={index} type="button" onClick={() => onPointSelect(point)}
           className="min-h-[44px] w-full flex flex-wrap items-center justify-between gap-2 text-left px-2 py-2 text-sm rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
-          <span>{point.fullLabel || point.label}</span><span className="font-semibold tabular-nums break-words">{amount(point.amount)}</span>
+          <span>{point.fullLabel || point.label}{Boolean(point.futureAmount)&&<span className="block text-xs text-[var(--terra-muted)]">На будущие даты: {amount(point.futureAmount!)}</span>}</span><span className="font-semibold tabular-nums break-words">{amount(point.amount)}</span>
         </button>)}
       </div>
     </details>}

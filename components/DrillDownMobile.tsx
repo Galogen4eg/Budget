@@ -33,6 +33,8 @@ interface DrillDownMobileProps {
   comparisonLabel: string | null;
   categoryLimit: number | null;
   avgDaily: number;
+  averageDays?:number;
+  hasFutureAmounts?:boolean;
   memberBreakdown: {
     member: FamilyMember | null;
     expense: number;
@@ -86,6 +88,8 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
   comparisonLabel,
   categoryLimit,
   avgDaily,
+  averageDays=1,
+  hasFutureAmounts=false,
   memberBreakdown,
   groupedTransactionsByDay,
   familyTransactionsCount,
@@ -299,9 +303,10 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
                 </div>
                 <div>
                   <div data-testid="analytics-daily-amount" className="text-xl font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">
-                    {formatAmount(avgDaily)} <span className="text-xs font-normal text-[#4A4E4A]">₽</span>
+                    {privacyMode?'•••':averageDays>0?<>{formatAmount(avgDaily)} <span className="text-xs font-normal text-[var(--terra-muted)]">₽</span></>:'—'}
                   </div>
 
+                  <p className="mt-1 text-xs text-[var(--terra-muted)]">{averageDays>0?`За ${averageDays} календ. дн. по сегодня`:'Нет прошедших дней'}</p>
                 </div>
               </div>
 
@@ -324,7 +329,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
 
             {/* Shared chart and merchant details */}
             {privacyMode?<p role="status" className="p-4 rounded-xl bg-[var(--terra-surface)] text-sm text-[var(--terra-muted)]">График скрыт в режиме приватности</p>:<DrillDownAnalyticsChart
-              familyTransactions={familyTransactions} chartData={chartData}
+              familyTransactions={familyTransactions} chartData={chartData} hasFutureAmounts={hasFutureAmounts}
               chartGranularity={chartGranularity} setChartGranularity={setChartGranularity}
               chartSeriesFilter={chartSeriesFilter} setChartSeriesFilter={setChartSeriesFilter}
               monthLabel={monthLabel} categories={categories} mobile

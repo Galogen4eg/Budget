@@ -309,7 +309,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
   }, [familyTransactions, members, totalExpense, totalIncome]);
 
   // Dynamic Aggregated Chart Data (Daily / Weekly & Peak Day)
-  const aggregatedChartData=useMemo(()=>buildAnalyticsSeries(familyTransactions,currentMonth||new Date(),chartGranularity,selectedDate),[familyTransactions,currentMonth,chartGranularity,selectedDate]);
+  const aggregatedChartData=useMemo(()=>buildAnalyticsSeries(familyTransactions,currentMonth||new Date(),chartGranularity,selectedDate),[familyTransactions,currentMonth,chartGranularity,selectedDate,comparisonDay]);
 
   // Current Category Display info
   const currentActiveCategory = useMemo(() => {
@@ -396,6 +396,8 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
         comparisonLabel={comparisonLabel}
         categoryLimit={categoryLimit}
         avgDaily={aggregatedChartData.avgDaily}
+        averageDays={aggregatedChartData.days}
+        hasFutureAmounts={aggregatedChartData.hasFutureAmounts}
         memberBreakdown={memberBreakdown}
         groupedTransactionsByDay={groupedTransactionsByDay}
         familyTransactionsCount={familyTransactions.length}
@@ -796,9 +798,9 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                   </div>
                   <div className="mt-2.5">
                     <div className="text-2xl font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">
-                      {settings.privacyMode ? '••••••' : `${formatAmount(aggregatedChartData.avgDaily)} ₽`}
+                      {settings.privacyMode ? '••••••' : aggregatedChartData.days>0?`${formatAmount(aggregatedChartData.avgDaily)} ₽`:'—'}
                     </div>
-                    <div className="mt-1 text-xs text-[var(--terra-muted)]">За календарные дни периода</div>
+                    <div className="mt-1 text-xs text-[var(--terra-muted)]">{aggregatedChartData.days>0?`За ${aggregatedChartData.days} календ. дн. по сегодня`:'Нет прошедших дней'}</div>
                   </div>
                 </div>
 
@@ -827,6 +829,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
               {settings.privacyMode?<p role="status" className="rounded-xl bg-[var(--terra-surface)] p-4 text-sm text-[var(--terra-muted)]">График скрыт в режиме приватности</p>:<DrillDownAnalyticsChart
                 familyTransactions={familyTransactions}
                 chartData={aggregatedChartData.list}
+                hasFutureAmounts={aggregatedChartData.hasFutureAmounts}
                 chartGranularity={chartGranularity}
                 setChartGranularity={setChartGranularity}
                 chartSeriesFilter={chartSeriesFilter}

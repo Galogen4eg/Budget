@@ -2,15 +2,16 @@ import type { Category, TransactionType } from '../types';
 
 // One classification for every transaction picker (manual, import, analyzer).
 // Existing custom categories remain in the family catalog, without rewriting IDs.
+type CategoryScopeInput = Pick<Category, 'id' | 'parentId' | 'transactionType'>;
 const INCOME_IDS = new Set([
   'income', 'salary', 'benefits', 'income_interest', 'income_cashback',
   'income_refund', 'income_other'
 ]);
 const BOTH_IDS = new Set(['transfer', 'savings']);
 
-export function categoryScope(category: Category, all: Category[]): 'income' | 'expense' | 'both' {
+export function categoryScope(category: CategoryScopeInput, all: readonly CategoryScopeInput[]): 'income' | 'expense' | 'both' {
   const seen = new Set<string>();
-  let current: Category | undefined = category;
+  let current: CategoryScopeInput | undefined = category;
   while (current && !seen.has(current.id)) {
     seen.add(current.id);
     if (current.transactionType === 'income' || INCOME_IDS.has(current.id)) return 'income';
@@ -20,7 +21,7 @@ export function categoryScope(category: Category, all: Category[]): 'income' | '
   return 'expense';
 }
 
-export function isCategoryForType(id: string, all: Category[], type: TransactionType): boolean {
+export function isCategoryForType(id: string, all: readonly CategoryScopeInput[], type: TransactionType): boolean {
   const found = all.find(c => c.id === id);
   if (!found) return false;
   const scope = categoryScope(found, all);

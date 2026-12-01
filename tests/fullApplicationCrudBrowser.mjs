@@ -27,7 +27,11 @@ const password='emulator-only-password';
 const users=await Promise.all(['a','b'].map(label=>auth.createUser({email:label+'-'+id+'@example.test',password,emailVerified:true,displayName:'QA '+label})));
 const family=db.collection('families').doc(fid);
 const rows=family.collection('transactions');
-const date=new Date().toISOString();
+// The dense visual pilot needs a populated, nearly complete month, including multiple
+// local days and weekly buckets. Keep fixture and browser clocks identical; ordinary
+// CRUD and calendar-boundary unit tests still use their own dates.
+const populated=process.argv.includes('--populated');
+const date=populated?'2026-11-26T12:00:00.000Z':new Date().toISOString();
 const original={id:'imported',amount:123.45,type:'expense',category:'food',memberId:'a',userId:users[0].uid,date,note:'QA исходная операция',payee:'QA исходная операция',rawNote:'BANK ORIGINAL QA'};
 await family.set({ownerId:users[0].uid,members:users.map(u=>u.uid),name:'CRUD QA',budgetPolicy:'family'});
 for(const [i,u] of users.entries()){
@@ -39,7 +43,6 @@ await family.collection('config').doc('settings').set({currency:'₽',familyName
 await family.collection('categories').doc('food').set({id:'food',label:'Продукты',color:'#4A7C59',icon:'tag',transactionType:'expense'});
 await rows.doc(original.id).set(original);
 // Keep empty-state CRUD isolated. A separate populated run tests realistic history and layout.
-const populated=process.argv.includes('--populated');
 if(populated){
  const fixtureMembers=users.map((u,i)=>({id:i?'b':'a',userId:u.uid}));
  const fixtures=makeFamilyFixtures({now:new Date(date),members:fixtureMembers,currentMonthTarget:500});
@@ -60,7 +63,10 @@ if(populated){
   }
  }
  await flush();
- assert.equal(fixtures.transactions.filter(r=>r.date.startsWith(date.slice(0,7))).length,500,'dense current month');
+ const currentRows=fixtures.transactions.filter(r=>r.date.startsWith(date.slice(0,7)));
+ assert.equal(currentRows.length,500,'dense current month');
+ assert.ok(new Set(currentRows.map(r=>r.date.slice(0,10))).size>=26,'populated fixture needs multiple calendar days');
+ for(const member of fixtureMembers)for(const type of ['income','expense'])assert.ok(currentRows.some(r=>r.memberId===member.id&&r.type===type),'populated fixture missing '+type+' for '+member.id);
  for(const [kind,records] of Object.entries(fixtures)){
   const snapshot=await family.collection(kind).get();
   assert.equal(snapshot.size,records.length+(kind==='transactions'?1:0),'fixture count '+kind);
@@ -81,7 +87,9 @@ async function waitServer(){
  throw new Error('CRUD Vite server did not start');
 }
 async function openUser(user,viewport){
- const page=await browser.newPage({viewport,serviceWorkers:'block',hasTouch:viewport.width<768});
+ const page=await browser.newPage({viewport,serviceWorkers:'block',hasTouch:viewport.width<768,...(populated?{timezoneId:'UTC'}:{})});
+ // Freeze Date only, not timers or animations. This affects disposable browser pages only.
+ if(populated)await page.clock.setFixedTime(new Date(date));
  // These are disposable emulator users only; report errors, never tokens or request bodies.
  page.on('pageerror',error=>console.error('CRUD page error:',error.message));
  page.on('console',message=>{
@@ -100,6 +108,10 @@ async function openUser(user,viewport){
   return allowed?route.continue():route.abort();
  });
  await page.goto(origin,{waitUntil:'domcontentloaded'});
+ if(populated){
+  assert.equal(await page.evaluate(()=>new Date().toISOString()),date,'Populated fixture/browser clock mismatch');
+  console.log('PASS populated browser clock '+date+' UTC');
+ }
  await page.getByPlaceholder('например: alexander или family1').fill(user.email);
  await page.locator('input[type=password]').fill(password);
  const signed=page.waitForResponse(r=>r.url().startsWith('http://127.0.0.1:9099/')&&r.url().includes('accounts:signInWithPassword')&&r.request().method()==='POST',{timeout:30000});

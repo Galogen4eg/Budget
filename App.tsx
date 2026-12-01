@@ -56,6 +56,7 @@ import { subscribeAlfaReview, stageAlfaReview, verifyAlfaReview, removeSavedAlfa
 import { AlfaStatementRowsError, type AlfaParseReport } from './utils/alfaRowValidation';
 import { isCategoryForType } from './utils/categoryCatalog';
 import { planLinkedDebtPaymentChange } from './utils/debtPaymentSync';
+import { assertDebtLinkHistorySafe } from './utils/debtEdit';
 import { auth } from './firebase';
 import { isSavingsTransfer, applySavingsTransferToGoals } from './utils/savingsSync';
 import { assertBulkDeleteSafe, isGoalSavingsTransfer, savingsContributionKopecks, assertGoalDeletionSafe } from './utils/transactionSavingsConsistency';
@@ -1424,8 +1425,10 @@ export default function App() {
                     : monthIds.filter(id => id !== e.id);
                   const debtChanges: Array<{id:string;changes:Partial<Debt>}> = [];
                   const oldDebtId = selectedMandatoryExpense?.linkedDebtId;
+                  assertDebtLinkHistorySafe(financialSettings.mandatoryExpenses||[],updated,financialSettings.manualPaidExpenses,transactions);
+                  assertDebtLinkHistorySafe(financialSettings.mandatoryExpenses||[],updated,{[monthKey]:nextMonthIds});
                   if (oldDebtId && oldDebtId !== e.linkedDebtId) {
-                    debtChanges.push({id:oldDebtId,changes:{linkedExpenseId:null,paidThisMonth:false}});
+                    debtChanges.push({id:oldDebtId,changes:{linkedExpenseId:null}});
                   }
                   let balanceRestored:boolean|null=null;
                   if (e.linkedDebtId) {
@@ -1436,9 +1439,9 @@ export default function App() {
                       debtChanges.push({id:e.linkedDebtId,changes:{linkedExpenseId:e.id,...result.changes}});
                       balanceRestored=result.balanceRestored;
                     }else{
-                      const isThisMonth = currentMonth.getMonth() === new Date().getMonth() &&
-                        currentMonth.getFullYear() === new Date().getFullYear();
-                      debtChanges.push({id:e.linkedDebtId,changes:{linkedExpenseId:e.id,...(isThisMonth ? {paidThisMonth:manuallyPaid} : {})}});
+                      const target=debts.find(item=>item.id===e.linkedDebtId);
+                      if(!target||target.linkedExpenseId&&target.linkedExpenseId!==e.id||updated.some(item=>item.id!==e.id&&item.linkedDebtId===target.id))throw new Error('Долг недоступен или уже связан с другим платежом.');
+                      debtChanges.push({id:e.linkedDebtId,changes:{linkedExpenseId:e.id}});
                     }
                   }
                   await updateMandatoryPaymentBundle({
@@ -1452,6 +1455,7 @@ export default function App() {
                 onDelete={async (id) => {
                   if(!financialSettings.mandatoryExpenses.some(item=>item.id===id))throw new Error('Платёж недоступен');
                   const updated = (financialSettings.mandatoryExpenses || []).filter(item => item.id !== id);
+                  assertDebtLinkHistorySafe(financialSettings.mandatoryExpenses||[],updated,financialSettings.manualPaidExpenses,transactions);
                   const manualPaid = Object.fromEntries(
                     Object.entries(financialSettings.manualPaidExpenses || {}).map(([month,ids])=>
                       [month,ids.filter(paidId => paidId !== id)]
@@ -1459,7 +1463,7 @@ export default function App() {
                   );
                   const oldDebtId = selectedMandatoryExpense?.linkedDebtId;
                   const debtChanges = oldDebtId
-                    ? [{id:oldDebtId,changes:{linkedExpenseId:null,paidThisMonth:false}}]
+                    ? [{id:oldDebtId,changes:{linkedExpenseId:null}}]
                     : [];
                   await updateMandatoryPaymentBundle({
                     mandatoryExpenses:updated,manualPaidExpenses:manualPaid

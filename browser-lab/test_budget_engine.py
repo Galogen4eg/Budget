@@ -26,7 +26,20 @@ class BudgetEngineTests(unittest.TestCase):
                     self.assertTrue(found,"ELEMENT_NOT_DISCOVERED: "+name)
                     return found[0]
                 def act(state,name,op="browser_click",kind=None,**args):
-                    return command(op,{"element":locate(state,name,kind),"revision":state["revision"],**args})["state"]
+                    # Mirror the chat coordinator: only a known pre-dispatch rejection
+                    # permits a fresh observation and a newly resolved command.
+                    for attempt in range(3):
+                        seq=session.next_seq
+                        r=engine.execute({"task":"budget-pilot","session":sid,"seq":seq,
+                            "op":op,"args":{"element":locate(state,name,kind),"revision":state["revision"],**args}})
+                        if r["status"]=="OK":
+                            return r["data"]["state"]
+                        if (r["status"],r.get("error"))!=("REJECTED","STALE_STATE") or attempt==2:
+                            self.fail(name+": "+str(r.get("error")))
+                        self.assertEqual(session.next_seq,seq,"Pre-dispatch rejection must not consume sequence")
+                        print("REFRESH_AFTER_STALE_STATE "+name,flush=True)
+                        state=observe()
+                    self.fail("STALE_STATE_RETRY_LIMIT")
                 def wait_name(name,kind=None,present=True):
                     deadline=time.monotonic()+15
                     while time.monotonic()<deadline:

@@ -1110,6 +1110,7 @@ await scenario('SVC-debts create, edit, payment toggle, delete',async()=>{
  await b.locator('input[name="paidAmount"]').fill('100,25');
  await btn(b,'Сохранить').click();
  const saved=await findOne('debts','name','QA долг');assert.equal(saved.data().currentBalance,900.25);assert.equal(saved.data().memberId,'b','New debt must have creator member');
+ await b.getByText('Введите корректную сумму (до двух знаков после запятой).',{exact:true}).filter({visible:true}).waitFor({state:'hidden',timeout:1500});
  phase='debt edit';await btn(b,'Редактировать параметры долга').click();
  await b.locator('input[name="title"]').fill('QA долг изменён');
  await btn(b,'Сохранить').click();
@@ -1155,6 +1156,7 @@ await scenario('SVC-debts create, edit, payment toggle, delete',async()=>{
  assert.ok(bounds&&bounds.x>=0&&bounds.x+bounds.width<=320.5&&bounds.height>=44,'320px debt payment must fit and remain touchable');
  assert.ok(await card.evaluate(node=>node.scrollWidth<=node.clientWidth+1),'Long debt title must not create horizontal overflow');
  await b.screenshot({path:'artifacts/terra-v2-pilot/debt-card-long-320.png',animations:'disabled'});
+ await card.screenshot({path:'artifacts/terra-v2-pilot/debt-card-full-long-320.png',animations:'disabled'});
  await pay.click();
  await currentDoc(saved.ref,x=>x.exists&&x.data().currentBalance===0&&x.data().manualPaymentAdjustment?.amount===50.25,'last debt payment');
  await btn(card,'Отменить платёж').click();

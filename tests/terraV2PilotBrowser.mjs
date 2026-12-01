@@ -183,6 +183,13 @@ async function overviewGeometryPilot(page,settingsRef){
      assert.ok(Math.abs(axes[0]-axes[1])<=1,label+' balance and month headings not aligned');
      const bounds=await summary.boundingBox();
      assert.ok(bounds.height<=260,label+' financial summary unnecessarily tall '+bounds.height);
+     const group=summary.locator('.terra-overview-month-group');
+     await noOverflow(group,label+' monthly group');
+     if(await group.getAttribute('data-wide-money')==='false'){
+      const labels=await group.locator('dt,[data-testid="overview-month-result"]>span').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
+      assert.equal(labels.length,3,label+' missing monthly values');
+      assert.ok(Math.max(...labels)-Math.min(...labels)<=1,label+' monthly labels not on one rail');
+     }
      const zones=await summary.locator('[data-overview-summary-zone]').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
      assert.ok(zones[0].right<=zones[1].left+1&&zones[2].top>=Math.max(zones[0].bottom,zones[1].bottom)-1,label+' zones overlap');
      assert.ok(Math.abs(zones[2].left-zones[0].left)<=1&&Math.abs(zones[2].right-zones[1].right)<=1,label+' daily row not on summary rails');
@@ -431,7 +438,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
      await picker.click();await previous.click();
      await overview.getByTestId('overview-daily-mobile').waitFor({state:'hidden'});
      await button(monthGroup,'Текущий месяц').click();await monthGroup.waitFor({state:'hidden'});
-     await targetSize(button(overview.getByTestId('overview-daily-mobile'),/Открыть подробности .* резерва/,false),label+' reserve shortcut');
+     await targetSize(button(overview.getByTestId('overview-balance-mobile'),/Открыть подробности .* резерва/,false),label+' reserve shortcut');
     }
     const daily=overview.getByTestId(mobile?'overview-daily-mobile':'overview-daily-desktop');
     if(await daily.isVisible()){
@@ -454,7 +461,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
     await capture(page,'overview-notifications-'+label);
     await page.keyboard.press('Escape');await notificationDialog.waitFor({state:'hidden'});
     assert.equal(await notificationTrigger.evaluate(el=>document.activeElement===el),true,label+' notifications focus return');
-    const assistantTrigger=button(overview,mobile?'AI Ассистент':'Спросить ИИ-помощника');
+    const assistantTrigger=button(mobile?overview:page.locator('[data-terra-sidebar]'),'AI Ассистент');
     await assistantTrigger.click();
     const assistant=page.getByTestId('terra-ai-dialog');await assistant.waitFor({state:'visible'});
     await noOverflow(assistant,label+' assistant');

@@ -640,12 +640,13 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">{!personalOnly&&budgetMode==='personal'?'Личные доходы':'Доходы за месяц'}</dt><dd className="terra-overview-summary-value text-base leading-snug font-semibold text-[var(--terra-primary-text)] [overflow-wrap:anywhere]">{settings.privacyMode?'••••••':formatAmount(displayMonthIncome)+' ₽'}</dd></div>
     <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">{!personalOnly&&budgetMode==='personal'?'Личные расходы':'Расходы за месяц'}</dt><dd className="terra-overview-summary-value text-base leading-snug font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere]">{settings.privacyMode?'••••••':formatAmount(displayMonthSpent)+' ₽'}</dd></div>
   </dl>;
-  const monthResultRow=<p data-testid="overview-month-result" className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-xs"><span className="text-[var(--terra-muted)]">Результат месяца</span><strong className={'tabular-nums text-sm '+(!settings.privacyMode&&monthResult<0?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]')}>{settings.privacyMode?'••••••':(monthResult>0?'+':'')+formatAmount(monthResult)+' ₽'}</strong></p>;
+  const monthResultRow=<p data-testid="overview-month-result" className="terra-overview-month-result flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs"><span className="text-[var(--terra-muted)]">Результат месяца</span><strong className={'tabular-nums text-sm '+(!settings.privacyMode&&monthResult<0?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]')}>{settings.privacyMode?'••••••':(monthResult>0?'+':'')+formatAmount(monthResult)+' ₽'}</strong></p>;
+  const monthMoneyGroup=<div className="terra-overview-month-group min-w-0" data-wide-money={wideMonthlyMoney||(!settings.privacyMode&&formatAmount(monthResult).length>12)}>{monthMoneyPair}{monthResultRow}</div>;
   const attention=overviewAttention(detailedMandatoryExpenses.map(x=>({id:x.expense.id,name:x.expense.name,day:x.expense.day,amountNeeded:x.amountNeeded,isPaid:x.isPaid})),currentMonthTransactions,categories.map(c=>c.id),realToday,0);
   const categoryOverages=guideApplicable?buildCategoryBudgetRows(currentMonthTransactions,categories,settings.categoryBudgets??{}).filter(x=>x.overLimit):[];
   const attentionCard=isCurrentCalendarMonth&&!settings.privacyMode&&(attention.payments.length>0||attention.missingIds.length>0||categoryOverages.length>0)?<section data-testid="overview-attention" className={DASHBOARD_CARD+' terra-layout-surface terra-overview-attention space-y-1'}>
     <h3 className="text-sm font-semibold text-[var(--terra-ink)]">Требует внимания</h3>
-    <div className="divide-y divide-[var(--terra-border)]">
+    <div className="terra-overview-attention-items divide-y divide-[var(--terra-border)]">
       {attention.payments.length>0&&<button type="button" onClick={()=>setIsReserveModalOpen(true)} className="min-h-[44px] w-full flex items-center gap-2 text-left py-1 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><AlertTriangle size={16} className="shrink-0 text-[var(--terra-offline-text)]" aria-hidden="true"/><span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">{attention.payments[0].name} · {attention.payments[0].days<0?'Просрочен':attention.payments[0].days===0?'Сегодня':attention.payments[0].days===1?'Завтра':'Через '+attention.payments[0].days+' дн.'}<span className="block text-xs text-[var(--terra-muted)]">К оплате {formatAmount(attention.payments[0].amountNeeded)} ₽{attention.payments.length>1?' · ещё '+(attention.payments.length-1):''}</span></span><ChevronRight size={14} className="shrink-0" aria-hidden="true"/></button>}
       {categoryOverages.length>0&&<button type="button" onClick={()=>onNavigateTab('budget')} className="min-h-[44px] w-full flex items-center gap-2 text-left py-1 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><AlertTriangle size={16} className="shrink-0 text-[var(--terra-danger-text)]" aria-hidden="true"/><span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">Превышены лимиты категорий: {categoryOverages.length}</span><ChevronRight size={14} className="shrink-0" aria-hidden="true"/></button>}
       {attention.missingIds.length>0&&<button type="button" aria-label="Проверить первую операцию без категории" onClick={()=>{const tx=currentMonthTransactions.find(t=>t.id===attention.missingIds[0]);if(tx)onEditTransaction(tx);}} className="min-h-[44px] w-full flex items-center gap-2 text-left py-1 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><Tag size={16} className="shrink-0 text-[var(--terra-muted)]" aria-hidden="true"/><span className="min-w-0 flex-1 text-sm">Без категории: {attention.missingIds.length}<span className="block text-xs text-[var(--terra-muted)]">Проверить операцию</span></span><ChevronRight size={14} className="shrink-0" aria-hidden="true"/></button>}
@@ -667,6 +668,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         </div>
       </div>}
       {!personalOpeningKnown&&<p className="text-xs text-[var(--terra-muted)]">Укажите начальный остаток для расчёта ориентира.</p>}
+      {!settings.privacyMode&&personalOpeningKnown&&dailyLimit<=0&&<p className="text-xs text-[var(--terra-muted)]">Дневной ориентир сейчас равен нулю.</p>}
       {!settings.privacyMode&&personalOpeningKnown&&isOverDailyLimit&&dailyLimit>0&&<button type="button" onClick={onOpenSettings} className="terra-overview-daily-settings min-h-[44px] justify-self-start text-sm font-semibold text-[var(--terra-primary-text)] rounded-lg hover:underline">Настройки бюджета</button>}
     </div>
   );
@@ -1149,8 +1151,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               <span className="text-sm text-[var(--terra-muted)]">{personalOnly?'Личный резерв':'Семейный резерв'}</span><span className="flex items-center gap-1 text-sm font-semibold tabular-nums text-[var(--terra-ink)]">{formatAmount(reservedAmount)}{!settings.privacyMode&&" ₽"}<ChevronRight size={16} aria-hidden="true"/></span>
             </button>}
             </div>
-            <div className="pt-1.5">{monthMoneyPair}</div>
-            {monthResultRow}
+            <div className="pt-1.5">{monthMoneyGroup}</div>
             {monthlySummary}
             {isCurrentCalendarMonth&&<div className="pt-1.5 border-t border-[var(--terra-border)]" data-testid="overview-daily-mobile">{dailySummary}</div>}
           </section>
@@ -1200,8 +1201,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           </div>
           <div className="terra-overview-summary-period terra-overview-summary-zone min-w-0 flex flex-col gap-2" data-overview-summary-zone="period">
             <h3 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">{!personalOnly&&budgetMode==='personal'?'Личные операции':'За месяц'}</h3>
-            {monthMoneyPair}
-            {monthResultRow}
+            {monthMoneyGroup}
             {monthlySummary&&<div className="border-t border-[var(--terra-border)] pt-2">{monthlySummary}</div>}
           </div>
           {isCurrentCalendarMonth&&<div className="terra-overview-summary-side terra-overview-summary-zone min-w-0" data-overview-summary-zone="today" data-testid="overview-daily-reserve-desktop">

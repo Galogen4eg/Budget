@@ -220,6 +220,16 @@ details.terra-settings-group>summary{min-height:44px;}
 .terra-overview-main-amount[data-negative="true"]{color:var(--terra-danger-text);}
 /* Summary zones use shared grid tracks. */
 .terra-overview-summary-value{font-size:16px;line-height:1.35;}
+.terra-overview-month-group{display:grid;gap:8px;align-items:start;}
+.terra-overview-month-result strong{font-size:16px;line-height:1.35;overflow-wrap:anywhere;}
+.terra-overview-month-result{margin:0;min-width:0;}
+@container(min-width:1040px){
+ .terra-overview-summary-period .terra-overview-month-group:not([data-wide-money="true"]){grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px;}
+ .terra-overview-summary-period .terra-overview-month-group:not([data-wide-money="true"]) .terra-overview-month-result{display:flex;flex-direction:column;align-items:start;gap:0;}
+ .terra-overview-summary-period .terra-overview-month-group:not([data-wide-money="true"]) .terra-overview-money-pair{gap:12px;}
+ .terra-overview-attention-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:8px;}
+ .terra-overview-attention-items>button+button{border-top-width:0;border-left:1px solid var(--terra-border);padding-left:12px;}
+}
 .terra-overview-balance-accent{background:var(--terra-primary-soft);border-radius:12px;padding:8px 12px;min-width:0;}
 .terra-overview-balance-accent .terra-overview-reserve-link{border-radius:6px;outline-offset:-2px;}
 .terra-overview-balance-accent .terra-overview-reserve-link:focus-visible{outline-offset:-2px;box-shadow:none;}
@@ -353,6 +363,12 @@ details.terra-settings-group>summary{min-height:44px;}
 [data-testid="overview-scroll-container"] [data-testid="overview-shopping-card"] button[aria-label^="Отметить покупку"]{margin:0;}
 [data-testid="overview-scroll-container"] [data-testid="overview-shopping-card"] div:has(>button[aria-label^="Отметить покупку"]){padding-block:4px;}
 [data-testid="overview-scroll-container"] .terra-overview-chart-empty{min-height:32px;}
+@container(min-width:640px){
+ .terra-overview-chart-card:has(>.terra-overview-chart-empty){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:center;}
+ .terra-overview-chart-card:has(>.terra-overview-chart-empty)>*{grid-column:1/-1;margin-block:0;}
+ .terra-overview-chart-card:has(>.terra-overview-chart-empty)>.terra-overview-chart-empty{grid-column:1;}
+ .terra-overview-chart-card:has(>.terra-overview-chart-empty)>.terra-overview-chart-footer{grid-column:2;border-top:0;padding-top:0;}
+}
 
 /* Icon-only secondary actions use a smaller painted surface on both layouts. */
 [data-testid="overview-scroll-container"] :is([aria-label="Управление категориями"],[aria-label="Создать событие"],[aria-label="Показать суммы"],[aria-label="Скрыть суммы"],[aria-label="Спросить ИИ-помощника"]){

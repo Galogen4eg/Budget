@@ -19,3 +19,13 @@ test('unpaid link changes and unrelated regular payments remain available',()=>{
  assert.doesNotThrow(()=>assertDebtLinkHistorySafe([bill],[{...bill,linkedDebtId:null}],{}));
  assert.doesNotThrow(()=>assertDebtLinkHistorySafe([{...bill,linkedDebtId:null}],[],history));
 });
+
+test('a genuinely new linked bill may be created together with its first payment mark',()=>{
+ assert.doesNotThrow(()=>assertDebtLinkHistorySafe([], [bill], {}, [], history));
+});
+test('existing bills may not be reassigned and marked in the same edit',()=>{
+ assert.throws(()=>assertDebtLinkHistorySafe([{...bill,linkedDebtId:null}],[bill],{},[],history),/истори/i);
+});
+test('orphaned historical marks still prevent reusing a deleted bill ID',()=>{
+ assert.throws(()=>assertDebtLinkHistorySafe([], [bill], history),/истори/i);
+});

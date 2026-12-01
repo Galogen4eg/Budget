@@ -9,7 +9,7 @@ import uuid
 from engine import Rejected, digest
 from recovery import Journal, retry_read, publish_confirmed
 from app_engine import AppEngine, TestSite
-from launcher import Api, open_channel, announce, close_channel, positive_id
+from launcher import Api, open_channel, close_channel, positive_id
 
 PROTOCOL = "browser-lab-v1"
 OWNER = 248172791
@@ -144,7 +144,6 @@ def main():
     from playwright.sync_api import sync_playwright
     api=Api(os.environ.pop("GH_TOKEN"))
     run=str(positive_id(os.environ["GITHUB_RUN_ID"]))
-    pr=positive_id(os.environ["BROWSER_LAB_PR"])
     boot=uuid.uuid4().hex
     issue=open_channel(api,run,boot)
     journal=None
@@ -162,7 +161,6 @@ def main():
                 if retry_read(gh.request).get("state")!="open":
                     raise RuntimeError("MAILBOX_CLOSED")
                 publish(dict(protocol=PROTOCOL,run=run,boot=boot,status="READY",mode="LOCAL_SYNTHETIC_APP"))
-                announce(api,pr,issue,run,boot)
                 print("CHANNEL_READY",issue,flush=True)
                 deadline=time.monotonic()+360
                 idle=time.monotonic()+180

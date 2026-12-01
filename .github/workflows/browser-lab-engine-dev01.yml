@@ -28,7 +28,6 @@ jobs:
         working-directory: browser-lab
         env:
           GH_TOKEN: ${{ github.token }}
-          BROWSER_LAB_PR: ${{ github.event.pull_request.number }}
         run: python mailbox.py
       - name: Preserve synthetic command journal
         if: always()

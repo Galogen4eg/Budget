@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useRef, useId } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, XAxis, YAxis } from 'recharts';
-import { DASHBOARD_CARD, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, FILTER_RAIL, SECTION_HEADING } from '../filterUiTokens';
+import { CHART_READOUT, DASHBOARD_CARD, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, FILTER_RAIL, SECTION_HEADING } from '../filterUiTokens';
 import { formatBudgetMoney, sumMoney } from '../../utils/budgetFinancialMath';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ChevronDown, Search, X } from 'lucide-react';
@@ -98,7 +98,7 @@ export const DrillDownAnalyticsChart:React.FC<DrillDownAnalyticsChartProps>=({
         </ResponsiveContainer>:<p role="status" className="h-full flex items-center justify-center text-sm text-[var(--terra-muted)]">За выбранный период операций этого типа нет</p>}
       </div>
       </div>
-      {chartHasValues&&<div data-testid="analytics-chart-readout" data-active={activePoint?'true':'false'} data-selected={selectedIndex>=0?'true':'false'} className="min-h-[44px] flex flex-wrap content-center items-baseline gap-x-3 gap-y-1 text-xs text-[var(--terra-muted)]">
+      {chartHasValues&&<div data-testid="analytics-chart-readout" data-active={activePoint?'true':'false'} data-selected={selectedIndex>=0?'true':'false'} className={CHART_READOUT}>
         {activePoint?<><span className="font-semibold text-[var(--terra-ink)]">{activePoint.label}</span>{showExpense&&<span className="tabular-nums">Расходы: −{formatBudgetMoney(activePoint.expense)} ₽</span>}{showIncome&&<span className="tabular-nums">Доходы: +{formatBudgetMoney(activePoint.income)} ₽</span>}</>:<span>Выберите столбец или значение графика</span>}
       </div>}
       {peak&&<p data-testid="analytics-peak" className="flex flex-wrap justify-between gap-2 text-sm text-[var(--terra-muted)]"><span>Пик · {peak.label} · {chartSeriesFilter==='all'?'оборот':chartSeriesFilter==='expense'?'расходы':'доходы'}</span><strong className="text-[var(--terra-ink)] tabular-nums">{formatBudgetMoney(volume(peak))} ₽</strong></p>}

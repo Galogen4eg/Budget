@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from 'recharts';
 import { ChevronRight, ChevronDown } from 'lucide-react';
-import { FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, FILTER_RAIL, SECTION_HEADING } from '../filterUiTokens';
+import { CHART_READOUT, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, FILTER_RAIL, SECTION_HEADING } from '../filterUiTokens';
 
 type Scale = 'day' | 'week' | 'month';
 type Point = { label: string; fullLabel?: string; dateObj: Date; amount: number; futureAmount?:number };
@@ -77,7 +77,7 @@ export function OverviewExpenseChart({
           </BarChart>
         </ResponsiveContainer>}
     </div>
-    {!privacyMode&&hasExpenses&&<div data-testid="overview-chart-readout" className="min-h-[44px] flex flex-wrap items-baseline content-center justify-between gap-x-2 gap-y-1 py-1 text-xs text-[var(--terra-muted)]" data-active={activePoint?'true':'false'}>
+    {!privacyMode&&hasExpenses&&<div data-testid="overview-chart-readout" className={CHART_READOUT+" justify-between"} data-active={activePoint?'true':'false'}>
       {activePoint?<><span>{activePoint.fullLabel||activePoint.label}</span><strong className="tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{amount(activePoint.amount)}</strong>{Boolean(activePoint.futureAmount)&&<span className="basis-full">На будущие даты: {amount(activePoint.futureAmount!)}</span>}</>:<span>Нажмите столбец, чтобы открыть период</span>}
     </div>}
     {!privacyMode&&hasExpenses&&limit>0&&<div data-testid="overview-chart-guide" className="flex items-baseline flex-wrap gap-x-2 gap-y-1 text-xs text-[var(--terra-muted)]"><span className="inline-block w-4 border-t border-dashed border-[var(--terra-offline-text)] self-center" aria-hidden="true"/><span>{scale==="month"?"Лимит на месяц":"Ориентир на день"}: <strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></span></div>}

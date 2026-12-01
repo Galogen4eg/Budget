@@ -746,8 +746,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               <span>Ср</span>
               <span>Чт</span>
               <span>Пт</span>
-              <span className="text-[#C4A66A]">Сб</span>
-              <span className="text-[#C4A66A]">Вс</span>
+              <span className="text-[var(--terra-ink)]">Сб</span>
+              <span className="text-[var(--terra-ink)]">Вс</span>
             </div>
 
             {/* Calendar Grid */}
@@ -771,14 +771,13 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                   const badgeText = formatBudgetCalendarNetBadge(stat.net, stat.count);
 
                   return (
-                    <div 
+                    <button type="button" data-budget-date-button
                       key={`day-${dayNum}`}
                       onClick={() => setSelectedDay(dayNum)}
-                      role="button" tabIndex={0} aria-pressed={isSelected}
+                      aria-pressed={isSelected}
                       aria-label={`Выбрать ${dayNum} ${mobileMonthName}`} aria-current={isToday?"date":undefined}
                       title={settings.privacyMode ? undefined : `Доходы: ${formatBudgetMoney(stat.income)} ₽, расходы: ${formatBudgetMoney(stat.expense)} ₽, итог: ${formatBudgetMoney(stat.net)} ₽`}
-                      onKeyDown={(e) => { if (e.key==='Enter'||e.key===' ') {e.preventDefault();setSelectedDay(dayNum);} }}
-                      className={`terra-budget-calendar-cell h-12 rounded-lg p-1 flex flex-col justify-between relative cursor-pointer transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                      className={`terra-budget-calendar-cell min-h-[48px] rounded-lg p-1 flex flex-col justify-between relative cursor-pointer transition-colors motion-reduce:transition-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] ${
                         isSelected ? 'ring-2 ring-inset ring-[var(--terra-focus)]' : ''
                       } ${
                         isToday 
@@ -786,7 +785,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                           : 'bg-white dark:bg-[var(--terra-soft)]'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
+                      <span className="flex items-center justify-between">
                         <span className={`text-xs ${
                           isToday ? 'font-bold text-[var(--terra-primary-text)]' : isWeekend ? 'font-semibold text-[var(--terra-offline-text)]' : 'font-bold text-[var(--terra-ink)] dark:text-white'
                         }`}>
@@ -795,7 +794,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                         {stat.hasMandatory && (
                           <span className="w-1.5 h-1.5 rounded-full bg-[#C4A66A] shrink-0" title="Срок обязательного платежа" />
                         )}
-                      </div>
+                      </span>
 
                       <span data-budget-calendar-amount className={`terra-budget-calendar-amount rounded text-center leading-tight ${
                         stat.net < 0
@@ -806,7 +805,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                       }`}>
                         {settings.privacyMode ? '•••' : badgeText}
                       </span>
-                    </div>
+                    </button>
                   );
                 })}
 
@@ -829,22 +828,21 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                   const badgeText = inMonth ? formatBudgetCalendarNetBadge(stat.net, stat.count) : '—';
 
                   return (
-                    <div 
+                    <button type="button" data-budget-date-button disabled={!inMonth}
                       key={`week-day-${dayNum}-${date.getMonth()}`}
                       onClick={() => { if (inMonth) setSelectedDay(dayNum); }}
-                      role={inMonth?'button':undefined} tabIndex={inMonth?0:-1}
+                      
                       aria-pressed={inMonth?isSelected:undefined}
                       aria-label={inMonth?`Выбрать ${dayNum} ${mobileMonthName}`:undefined} aria-current={isToday?"date":undefined}
                       title={settings.privacyMode||!inMonth?undefined:`Доходы: ${formatBudgetMoney(dayStatsMap[dayNum]?.income||0)} ₽, расходы: ${formatBudgetMoney(dayStatsMap[dayNum]?.expense||0)} ₽, итог: ${formatBudgetMoney(stat.net)} ₽`}
-                      onKeyDown={(e) => { if(inMonth&&(e.key==='Enter'||e.key===' ')){e.preventDefault();setSelectedDay(dayNum);} }}
-                      className={`terra-budget-calendar-cell h-14 rounded-lg p-1 flex flex-col justify-between relative cursor-pointer transition-colors select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                      className={`terra-budget-calendar-cell min-h-[56px] rounded-lg p-1 flex flex-col justify-between relative cursor-pointer transition-colors motion-reduce:transition-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] ${
                         isSelected ? 'ring-2 ring-inset ring-[var(--terra-focus)]' : ''
                       } ${
                         !inMonth ? 'bg-[#EAE6DE]/30 dark:bg-white/5 opacity-40' :
                         isToday ? 'bg-[var(--terra-primary-soft)] border border-[var(--terra-primary-text)]' : 'bg-white dark:bg-[var(--terra-soft)]'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
+                      <span className="flex items-center justify-between">
                         <span className={`text-xs ${
                           isToday ? 'font-bold text-[var(--terra-primary-text)]' : isWeekend ? 'font-semibold text-[var(--terra-offline-text)]' : 'font-bold text-[var(--terra-ink)] dark:text-white'
                         }`}>
@@ -853,13 +851,13 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                         {stat.hasMandatory && (
                           <span className="w-1.5 h-1.5 rounded-full bg-[#C4A66A] shrink-0" title="Срок обязательного платежа" />
                         )}
-                      </div>
+                      </span>
                       <span data-budget-calendar-amount className={`terra-budget-calendar-amount rounded text-center leading-tight ${
                         stat.net < 0 ? 'text-[var(--terra-danger-text)] bg-[var(--terra-danger-soft)]' : stat.net > 0 ? 'text-[var(--terra-primary-text)] bg-[var(--terra-primary-soft)]' : 'text-[var(--terra-muted)]'
                       }`}>
                         {settings.privacyMode ? '•••' : badgeText}
                       </span>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -888,8 +886,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           {/* Selected Day Details & Transactions */}
           <section data-budget-block="budget_day" className={`${SURFACE_CARD} terra-layout-surface flex flex-col gap-3`}>
             {/* Selected Day Banner */}
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-col min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-headline font-bold text-[var(--terra-ink)] dark:text-white">
                     {selectedDayDateFormatted}
@@ -1136,8 +1134,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               <div>Ср</div>
               <div>Чт</div>
               <div>Пт</div>
-              <div className="text-[#D95C48]">Сб</div>
-              <div className="text-[#D95C48]">Вс</div>
+              <div className="text-[var(--terra-ink)]">Сб</div>
+              <div className="text-[var(--terra-ink)]">Вс</div>
             </div>
 
             {/* Calendar Interactive Grid */}
@@ -1149,8 +1147,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
               {/* Day cells */}
               {daysArray.map(dayNum => {
-                const dayTxs = monthTransactions.filter(t => parseBudgetTransactionDate(t.date).getDate() === dayNum);
-                const {income:dayIncome,expense:dayExpense,net:dayNet}=monthlyMoneyTotals(dayTxs);
+                const {income:dayIncome,expense:dayExpense,net:dayNet,count:dayCount}=dayStatsMap[dayNum];
 
                 // Mandatory payment on this day - only mark after fact of payment
                 const dueMandatory = mandatoryExpenses.filter(e => (e.day ?? (e as any).dayOfMonth) === dayNum);
@@ -1183,25 +1180,24 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                 }
 
                 return (
-                  <div 
+                  <button type="button" data-budget-date-button
                     key={dayNum}
                     onClick={() => setSelectedDay(dayNum)}
-                    role="button" tabIndex={0} aria-pressed={isSelected}
+                    aria-pressed={isSelected}
                     aria-label={`Выбрать ${dayNum} ${monthTitle}`}
                     aria-current={isCurrentToday ? "date" : undefined}
                     title={settings.privacyMode ? undefined : `Доходы: ${formatBudgetMoney(dayIncome)} ₽, расходы: ${formatBudgetMoney(dayExpense)} ₽, итог: ${formatBudgetMoney(dayNet)} ₽`}
-                    onKeyDown={(e) => { if (e.key==='Enter'||e.key===' ') {e.preventDefault();setSelectedDay(dayNum);} }}
-                    className={`terra-budget-calendar-cell h-14 sm:h-16 p-1 sm:p-1.5 rounded-xl border transition-colors flex flex-col justify-between cursor-pointer select-none relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${dayBgClass} ${dayBorderClass}`}
+                    className={`terra-budget-calendar-cell min-h-[56px] sm:min-h-[64px] p-1 sm:p-1.5 rounded-xl border transition-colors flex flex-col justify-between cursor-pointer select-none relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${dayBgClass} ${dayBorderClass}`}
                   >
-                    <div className="flex justify-between items-start min-w-0">
-                      <div className="flex items-center gap-0.5 sm:gap-1 min-w-0">
+                    <span className="flex justify-between items-start min-w-0">
+                      <span className="flex items-center gap-0.5 sm:gap-1 min-w-0">
                         <span className={`text-[10px] sm:text-xs ${isSelected ? 'font-black text-primary-dark dark:text-green-400' : 'font-bold text-graphite dark:text-white'}`}>
                           {dayNum}
                         </span>
 
-                      </div>
+                      </span>
 
-                      <div className="flex items-center gap-0.5 shrink-0">
+                      <span className="flex items-center gap-0.5 shrink-0">
                         {dueMandatory.length>0 && (
                           <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-[#C4A66A]" title={hasPaidMandatory?"Срок обязательного платежа; есть отметка об оплате":"Срок обязательного платежа"} />
                         )}
@@ -1211,14 +1207,14 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                         {dayExpense > 0 && (
                           <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-[#D95C48]" title="Траты" />
                         )}
-                      </div>
-                    </div>
+                      </span>
+                    </span>
 
                     {/* The number is the ledger net, never the scheduled or manually marked amount. */}
                     <span data-budget-calendar-amount className={'terra-budget-calendar-amount rounded text-right leading-tight '+(dayNet>0?'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)]':dayNet<0?'bg-[var(--terra-danger-soft)] text-[var(--terra-danger-text)]':'text-[var(--terra-muted)]')}>
-                      {settings.privacyMode?'•••':formatBudgetCalendarNetBadge(dayNet,dayTxs.length)}
+                      {settings.privacyMode?'•••':formatBudgetCalendarNetBadge(dayNet,dayCount)}
                     </span>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -1245,7 +1241,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                 <span className={`text-xs font-bold font-headline ${
                   selectedDayNet > 0 ? 'text-primary dark:text-green-400' : selectedDayNet < 0 ? 'text-[#D95C48]' : 'text-graphite-muted'
                 }`}>
-                  {settings.privacyMode ? '•••' : `${selectedDayNet > 0 ? '+' : ''}${selectedDayNet.toLocaleString('ru-RU')} ₽`}
+                  {settings.privacyMode ? '•••' : `${selectedDayNet > 0 ? '+' : ''}${formatBudgetMoney(selectedDayNet)} ₽`}
                 </span>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-primary-light dark:bg-green-950/40 text-primary dark:text-green-400">
                   Результат выбранного дня
@@ -1305,7 +1301,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                           <div className={`text-sm font-semibold tabular-nums [overflow-wrap:anywhere] ${
                             tx.type === 'income' ? 'text-primary dark:text-green-400' : 'text-graphite dark:text-white'
                           }`}>
-                            {settings.privacyMode ? '•••' : `${tx.type === 'income' ? '+' : '-'}${tx.amount.toLocaleString('ru-RU')} ₽`}
+                            {settings.privacyMode ? '•••' : `${tx.type === 'income' ? '+' : '-'}${formatBudgetMoney(tx.amount)} ₽`}
                           </div>
                           <span className="text-[10px] text-graphite-muted dark:text-gray-400">
                             {tx.type === 'income' ? 'Доход' : 'Расход'}

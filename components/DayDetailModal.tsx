@@ -9,7 +9,7 @@ import { Transaction, Category, FamilyMember } from '../types';
 import BrandIcon from './BrandIcon';
 import { getMerchantBrandKey } from '../utils/categorizer';
 import useBodyScrollLock from '../hooks/useBodyScrollLock';
-import { monthlyMoneyTotals, formatBudgetMoney, formatSignedBudgetMoney } from '../utils/budgetFinancialMath';
+import { monthlyMoneyTotals, formatBudgetMoney, formatSignedBudgetMoney, parseBudgetTransactionDate } from '../utils/budgetFinancialMath';
 import {ICON_ACTION,TOOLBAR_ACTION,TOOLBAR_ACTION_IDLE,TOOLBAR_ACTION_PRIMARY} from './filterUiTokens';
 
 interface DayDetailModalProps {
@@ -49,7 +49,7 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
   if (!isOpen) return null;
 
   const dayTransactions = transactions.filter(t => {
-    const d = new Date(t.date);
+    const d = parseBudgetTransactionDate(t.date);
     return d.getDate() === date.getDate() && 
            d.getMonth() === date.getMonth() && 
            d.getFullYear() === date.getFullYear();
@@ -89,7 +89,7 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
           </header>
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y p-3 sm:p-4 space-y-3" data-testid="terra-day-detail-scroll">
             <dl className="terra-day-metrics grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-xl border border-[var(--terra-border)] tabular-nums">
-              <div className="col-span-2 sm:col-span-1 min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Баланс дня</dt><dd data-testid="day-detail-net" className={`text-lg font-semibold [overflow-wrap:anywhere] ${!privacyMode&&net<0?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]'}`}>{formatSignedBudgetMoney(net,privacyMode,true)}</dd></div>
+              <div className="col-span-2 sm:col-span-1 min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Результат дня</dt><dd data-testid="day-detail-net" className={`text-lg font-semibold [overflow-wrap:anywhere] ${!privacyMode&&net<0?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]'}`}>{formatSignedBudgetMoney(net,privacyMode,true)}</dd></div>
               <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Доходы</dt><dd data-testid="day-detail-income" className="text-base font-semibold [overflow-wrap:anywhere] text-[var(--terra-primary-text)]">{formatSignedBudgetMoney(income,privacyMode,true)}</dd></div>
               <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Расходы</dt><dd data-testid="day-detail-expense" className="text-base font-semibold [overflow-wrap:anywhere]">{formatSignedBudgetMoney(-expense,privacyMode)}</dd></div>
               {dailySafeLimit!==undefined&&<div className="col-span-full flex flex-wrap items-baseline justify-between gap-2 border-t border-[var(--terra-border)] pt-2 text-sm"><dt className="text-[var(--terra-muted)]">Дневной ориентир</dt><dd className="font-medium tabular-nums">{privacyMode?'•••':dailySafeLimit>0?formatBudgetMoney(dailySafeLimit)+' ₽/день':'Не задан'}</dd></div>}

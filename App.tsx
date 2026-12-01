@@ -1425,8 +1425,7 @@ export default function App() {
                     : monthIds.filter(id => id !== e.id);
                   const debtChanges: Array<{id:string;changes:Partial<Debt>}> = [];
                   const oldDebtId = selectedMandatoryExpense?.linkedDebtId;
-                  assertDebtLinkHistorySafe(financialSettings.mandatoryExpenses||[],updated,financialSettings.manualPaidExpenses,transactions);
-                  assertDebtLinkHistorySafe(financialSettings.mandatoryExpenses||[],updated,{[monthKey]:nextMonthIds});
+                  assertDebtLinkHistorySafe(financialSettings.mandatoryExpenses||[],updated,financialSettings.manualPaidExpenses,transactions,{[monthKey]:nextMonthIds});
                   if (oldDebtId && oldDebtId !== e.linkedDebtId) {
                     debtChanges.push({id:oldDebtId,changes:{linkedExpenseId:null}});
                   }
@@ -1441,7 +1440,10 @@ export default function App() {
                     }else{
                       const target=debts.find(item=>item.id===e.linkedDebtId);
                       if(!target||target.linkedExpenseId&&target.linkedExpenseId!==e.id||updated.some(item=>item.id!==e.id&&item.linkedDebtId===target.id))throw new Error('Долг недоступен или уже связан с другим платежом.');
-                      debtChanges.push({id:e.linkedDebtId,changes:{linkedExpenseId:e.id}});
+                      const linkedTarget={...target,linkedExpenseId:e.id};
+                      const result=planLinkedDebtPaymentChange(linkedTarget,e,transactions,financialSettings,currentMonth,manuallyPaid);
+                      debtChanges.push({id:e.linkedDebtId,changes:{linkedExpenseId:e.id,...result.changes}});
+                      balanceRestored=result.balanceRestored;
                     }
                   }
                   await updateMandatoryPaymentBundle({

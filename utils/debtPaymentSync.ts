@@ -1,4 +1,5 @@
 import type { Debt, MandatoryExpense, Transaction, AppSettings } from '../types';
+import { cents, money, formatBudgetMoney } from './budgetFinancialMath.ts';
 
 /** Обязательство считается закрытым только при 100% суммы. */
 export const PAYMENT_MATCH_THRESHOLD = 1;
@@ -134,18 +135,20 @@ export function computeDebtMonthPaymentStatus(
   settings: AppSettings,
   month: Date = new Date()
 ): DebtMonthPaymentStatus {
-  const expectedAmount = debt.monthlyPayment || linkedExpense?.amount || 0;
+  const expectedKopecks = Math.max(0, cents(debt.monthlyPayment || linkedExpense?.amount || 0));
+  const expectedAmount = money(expectedKopecks);
   const monthKey = getMonthKey(month);
   const manualPaidList = settings.manualPaidExpenses?.[monthKey] || [];
 
   const matchedTransactions = getDebtMatchingTransactions(debt, linkedExpense, transactions, month);
-  const totalPaidByTx = matchedTransactions.reduce((acc, tx) => acc + tx.amount, 0);
+  const paidKopecks = matchedTransactions.reduce((acc, tx) => acc + Math.max(0, cents(tx.amount)), 0);
+  const totalPaidByTx = money(paidKopecks);
 
-  const isFullyPaidByTx = expectedAmount > 0 
-    ? totalPaidByTx >= expectedAmount
-    : totalPaidByTx > 0;
+  const isFullyPaidByTx = expectedKopecks > 0
+    ? paidKopecks >= expectedKopecks
+    : paidKopecks > 0;
 
-  const isPartiallyPaidByTx = expectedAmount > 0 && totalPaidByTx > 0 && totalPaidByTx < expectedAmount;
+  const isPartiallyPaidByTx = expectedKopecks > 0 && paidKopecks > 0 && paidKopecks < expectedKopecks;
 
   const isLinkedExpenseManualPaid = linkedExpense 
     ? manualPaidList.includes(linkedExpense.id) 
@@ -172,7 +175,7 @@ export function computeDebtMonthPaymentStatus(
       linkedExpense,
       matchedTransactions: sortedTxs,
       lastPaymentDate: lastTx?.date,
-      displayStatusText: `Оплачено операцией (${Math.round(totalPaidByTx).toLocaleString('ru-RU')} ₽)`
+      displayStatusText: `Оплачено операцией (${formatBudgetMoney(totalPaidByTx)} ₽)`
     };
   }
 
@@ -205,7 +208,7 @@ export function computeDebtMonthPaymentStatus(
   }
 
   if (isPartiallyPaidByTx) {
-    const remainingAmount = Math.max(0, expectedAmount - totalPaidByTx);
+    const remainingAmount = money(Math.max(0, expectedKopecks - paidKopecks));
     return {
       isPaid: false,
       status: 'partially_paid',
@@ -216,7 +219,7 @@ export function computeDebtMonthPaymentStatus(
       linkedExpense,
       matchedTransactions: sortedTxs,
       lastPaymentDate: lastTx?.date,
-      displayStatusText: `Частично оплачено (${Math.round(totalPaidByTx).toLocaleString('ru-RU')} из ${Math.round(expectedAmount).toLocaleString('ru-RU')} ₽, остаток ${Math.round(remainingAmount).toLocaleString('ru-RU')} ₽)`
+      displayStatusText: `Частично оплачено (${formatBudgetMoney(totalPaidByTx)} из ${formatBudgetMoney(expectedAmount)} ₽, остаток ${formatBudgetMoney(remainingAmount)} ₽)`
     };
   }
 

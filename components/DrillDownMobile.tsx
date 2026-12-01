@@ -25,13 +25,12 @@ interface DrillDownMobileProps {
   setPayeeFilter:(value:string|null)=>void;
   categoryTitle: string;
   currentMonthFormatted: string;
-  prevMonthShort: string;
   totalExpense: number;
   totalIncome: number;
   netBalance: number;
   expenseCount: number;
   incomeCount: number;
-  trendPercent: number;
+  comparisonLabel: string | null;
   categoryLimit: number | null;
   avgDaily: number;
   memberBreakdown: {
@@ -79,13 +78,12 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
   setPayeeFilter,
   categoryTitle,
   currentMonthFormatted,
-  prevMonthShort,
   totalExpense,
   totalIncome,
   netBalance,
   expenseCount,
   incomeCount,
-  trendPercent,
+  comparisonLabel,
   categoryLimit,
   avgDaily,
   memberBreakdown,
@@ -205,7 +203,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
               </div>
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="text-xl font-headline font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{formatSignedBudgetMoney(netBalance,privacyMode,true)}</span>
-                {!privacyMode&&trendPercent!==0&&<span className="text-xs text-[var(--terra-muted)]">{trendPercent>0?'+':''}{trendPercent}% расходов к {prevMonthShort}</span>}
+                {!privacyMode&&comparisonLabel&&<p data-testid="drilldown-period-comparison" className="basis-full text-xs text-[var(--terra-muted)]">{comparisonLabel}</p>}
               </div>
               <dl className="grid grid-cols-2 gap-3 border-t border-[var(--terra-border)] pt-2">
                 <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Доходы · {incomeCount}</dt><dd className="text-sm font-semibold tabular-nums text-[var(--terra-primary-text)] [overflow-wrap:anywhere]">{formatSignedBudgetMoney(totalIncome,privacyMode,true)}</dd></div>
@@ -269,17 +267,9 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
                   <span className="text-sm font-medium text-[var(--terra-muted)]">
                     Расходы
                   </span>
-                  {!privacyMode&&trendPercent !== 0 && (
-                    <span className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-xs font-bold ${
-                      trendPercent <= 0
-                        ? 'bg-[#C8E8D0] dark:bg-emerald-950/40 text-[#2A6038] dark:text-emerald-300'
-                        : 'bg-[#FFDAD8] dark:bg-rose-950/40 text-[#690005] dark:text-rose-300'
-                    }`}>
-                      {trendPercent > 0 ? '+' : ''}{trendPercent}% к {prevMonthShort}
-                    </span>
-                  )}
                 </div>
 
+                {!privacyMode&&comparisonLabel&&<p data-testid="drilldown-period-comparison" className="text-xs text-[var(--terra-muted)]">{comparisonLabel}</p>}
                 <div className="flex flex-wrap items-baseline justify-between gap-2 mt-1">
                   <div data-testid="drilldown-expense-total" className="text-2xl font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">
                     {formatAmount(totalExpense)} <span className="text-lg font-normal text-[#4A4E4A] dark:text-stone-400">₽</span>

@@ -2,7 +2,7 @@
 import json
 import unittest
 from types import SimpleNamespace
-from launcher import positive_id, open_channel, announce, close_channel
+from launcher import positive_id, open_channel, close_channel
 from mailbox import Mailbox, OWNER, PROTOCOL
 from test_mailbox import Spy
 
@@ -30,9 +30,10 @@ class LaunchTests(unittest.TestCase):
     def test_discovery_and_close(self):
         api=FakeApi()
         a=open_channel(api,"1","a"*32)
-        out=announce(api,183,a,"1","a"*32)
-        self.assertEqual(out["issue"],a)
-        self.assertEqual(api.calls[-1][:2],("POST","/issues/183/comments"))
+        payload=api.calls[-1][2]
+        self.assertEqual(payload["title"],"Browser Lab synthetic session 1")
+        self.assertEqual(json.loads(payload["body"].splitlines()[-1]),
+            {"protocol":PROTOCOL,"run":"1","boot":"a"*32,"mode":"LOCAL_SYNTHETIC_APP"})
         close_channel(api,a)
         self.assertEqual(api.calls[-1][:2],("PATCH",f"/issues/{a}"))
     def test_invalid_ids(self):

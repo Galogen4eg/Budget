@@ -15,6 +15,7 @@ import { assertDebtDeletionSafe } from '../utils/familyWorkspace';
 import { resolveDebtOwnerForSave } from '../utils/debtOwner';
 import { generateUniqueId, updateItem, deleteItem } from '../utils/db';
 import { parseDebtAmount, parseDebtAmounts } from '../utils/debtEdit';
+import { planDebtPaymentToggle } from '../utils/debtPaymentToggle';
 import { estimateDebtPayoff } from '../utils/debtPayoffEstimate';
 import { forecastDebtDates } from '../utils/debtForecastDates';
 import {privateAmount,privatePercentage} from '../utils/financialPrivacy';
@@ -67,6 +68,7 @@ const DebtSnowball: React.FC<Props> = ({
   const { familyId, user } = useAuth();
   const { updateSettings, updateMandatoryPaymentBundle, saveDebtEdit, householdPersonal, members } = useData();
   const savingDebt=useRef(false);
+  const pendingDebtPayment=useRef(new Set<string>());
   const newDebtId=useRef<string|null>(null);
   const [isSavingDebt,setIsSavingDebt]=useState(false);
   const [debtError,setDebtError]=useState('');
@@ -289,33 +291,20 @@ const DebtSnowball: React.FC<Props> = ({
 
   const togglePaidStatus = async (id: string) => {
     const debt = debts.find(d => d.id === id);
-    if (!debt) return;
-
+    if (!debt || pendingDebtPayment.current.has(id)) return;
+    pendingDebtPayment.current.add(id);
+    try {
     const currentMonth = new Date();
     const linkedExpense = findLinkedExpenseForDebt(debt.id, settings.mandatoryExpenses);
     const paymentStatus = computeDebtMonthPaymentStatus(debt, linkedExpense, transactions, settings, currentMonth);
 
     if(paymentStatus.source==='transaction'){toast.info('Платёж связан с операциями. Измените запись в бюджете, чтобы не учесть платёж дважды.');return;}
     const isCurrentlyPaid = paymentStatus.isPaid;
-    const payment = debt.monthlyPayment || 0;
-    
-    let newBalance = debt.currentBalance;
-    if (!isCurrentlyPaid) {
-      newBalance = Math.max(0,Math.round(debt.currentBalance*100)-Math.round(payment*100))/100;
-    } else {
-      newBalance = Math.min(Math.round(debt.totalAmount*100),Math.round(debt.currentBalance*100)+Math.round(payment*100))/100;
-    }
-
-    const updates = { 
-      currentBalance: newBalance,
-      paidThisMonth: !isCurrentlyPaid 
-    };
-
-
+    const monthKey = getMonthKey(currentMonth);
+    const {changes:updates,balanceRestored}=planDebtPaymentToggle(debt,isCurrentlyPaid,paymentStatus.expectedAmount,monthKey);
 
     // Синхронизация статуса с обязательным платежом
     if (linkedExpense) {
-      const monthKey = getMonthKey(currentMonth);
       const currentManuals = settings.manualPaidExpenses || {};
       const monthIds = currentManuals[monthKey] || [];
       let newMonthIds: string[];
@@ -332,6 +321,9 @@ const DebtSnowball: React.FC<Props> = ({
       await updateItem(familyId,'debts',id,updates);
       setDebts(debts.map(d=>d.id===id?{...d,...updates}:d));
     }
+    if(isCurrentlyPaid&&!balanceRestored)toast.info('Отметка снята без изменения остатка. При необходимости уточните остаток в редакторе долга.');
+    }catch(error){toast.error(error instanceof Error?error.message:'Не удалось изменить оплату долга.');}
+    finally{pendingDebtPayment.current.delete(id);}
   };
 
   const confirmDeleteDebt = async (id: string) => {

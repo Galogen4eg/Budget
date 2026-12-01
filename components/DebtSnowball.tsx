@@ -71,12 +71,14 @@ const DebtSnowball: React.FC<Props> = ({
   const pendingDebtPayment=useRef(new Set<string>());
   const [pendingPaymentIds,setPendingPaymentIds]=useState<ReadonlySet<string>>(()=>new Set());
   const newDebtId=useRef<string|null>(null);
+  const debtAtEditorOpen=useRef<Debt|null>(null);
   const [isSavingDebt,setIsSavingDebt]=useState(false);
   const [debtError,setDebtError]=useState('');
   const [totalDraft,setTotalDraft]=useState<string|null>(null);
   const [monthlyDraft,setMonthlyDraft]=useState<string|null>(null);
   const [paidDraft,setPaidDraft]=useState('0');
   const openDebtEditor=(debt:Partial<ExtendedDebt>)=>{
+    debtAtEditorOpen.current=debts.find(item=>item.id===debt.id)??null;
     setDebtError('');setTotalDraft(null);setMonthlyDraft(null);newDebtId.current=null;
     setPaidDraft(String(Math.max(0,Math.round((debt.totalAmount??0)*100)-Math.round((debt.currentBalance??debt.totalAmount??0)*100))/100));
     setEditingDebt({...debt,linkedExpenseId:debt.linkedExpenseId??findLinkedExpenseForDebt(debt.id??'',settings.mandatoryExpenses)?.id??null});
@@ -284,7 +286,7 @@ const DebtSnowball: React.FC<Props> = ({
       const expenses=settings.mandatoryExpenses??[];
       assertDebtLinkHistorySafe(expenses,planDebtExpenseLink(expenses,newDebt),settings.manualPaidExpenses,transactions);
       savingDebt.current=true;setIsSavingDebt(true);
-      await saveDebtEdit(newDebt,creating);
+      await saveDebtEdit(newDebt,creating,debtAtEditorOpen.current);
       setEditingDebt(null);
     }catch(error){
       const message=error instanceof Error?error.message:'Не удалось сохранить долг.';

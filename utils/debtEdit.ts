@@ -55,3 +55,17 @@ export function assertDebtLinkHistorySafe(
    if(transactions.some(t=>t.linkedExpenseId===id))throw new Error('Платёж связан с операциями. Сначала проверьте связи операций.');
  }
 }
+
+/** Compare the saved state captured when the editor opened, not derived form fields.
+ * A Firestore retry must not turn a stale form into an overwrite of newer data. */
+export function assertDebtEditUnchanged(expected:Debt|null,actual:Debt):void{
+ const snapshot=(debt:Debt)=>JSON.stringify([
+  debt.id,debt.memberId,debt.name,debt.totalAmount,debt.currentBalance,
+  debt.interestRate,debt.minPayment,debt.color,debt.strategy,debt.paymentDay,
+  debt.monthlyPayment,debt.dueDate,debt.finalClosingDate,debt.paidThisMonth,
+  debt.notifyBefore,debt.notifyIfOverdue,debt.channels,debt.linkedExpenseId,
+  debt.manualPaymentAdjustment?.month,debt.manualPaymentAdjustment?.amount,
+  debt.manualPaymentAdjustment?.balanceAfter
+ ]);
+ if(!expected||snapshot(expected)!==snapshot(actual))throw new Error('Долг изменился после открытия редактора. Закройте форму и откройте её заново.');
+}

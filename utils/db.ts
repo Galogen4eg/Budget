@@ -7,7 +7,7 @@ import { db, auth } from '../firebase';
 import { assertAlfaSavedOwner, verifyAlfaSavedRows } from './alfaSavedOwner';
 import { nextShoppingAmount } from './shoppingAmount';
 import { mergeOrRestoreShoppingItems, sameShoppingProduct } from './shoppingManager';
-import { planDebtExpenseLink, assertDebtLinkHistorySafe } from './debtEdit';
+import { planDebtExpenseLink, assertDebtLinkHistorySafe, assertDebtEditUnchanged } from './debtEdit';
 import { savingsGoalDetailsPatch } from './savingsGoalDetails';
 import { savingsContributionKopecks, nextSavingsGoalAmount, assertGoalDeletionSafe } from './transactionSavingsConsistency';
 import { isSavingsTransfer as isSavingsTransferForRepair } from './savingsSync';
@@ -218,7 +218,7 @@ export const commitMandatoryPaymentBundle = async (
 };
 
 /** Atomic create/edit of a debt and its reciprocal mandatory-expense link. */
-export async function commitDebtEdit(familyId:string,uid:string,personalMemberId:string|undefined,debt:Debt,creating:boolean):Promise<void>{
+export async function commitDebtEdit(familyId:string,uid:string,personalMemberId:string|undefined,debt:Debt,creating:boolean,expected:Debt|null):Promise<void>{
   if(!familyId||!uid||auth.currentUser?.uid!==uid||!debt.id)throw new Error('Семейный профиль недоступен');
   const familyRef=doc(db,'families',familyId);
   const configRef=personalMemberId?doc(db,'families',familyId,'members',uid,'config','settings'):doc(db,'families',familyId,'config','settings');
@@ -235,6 +235,7 @@ export async function commitDebtEdit(familyId:string,uid:string,personalMemberId
     const previous=await tx.get(debtRef);
     if(creating?previous.exists():!previous.exists())throw new Error(creating?'Долг уже существует. Обновите список.':'Долг удалён. Обновите список.');
     if(previous.exists()&&(previous.data()?.memberId??null)!==(debt.memberId??null))throw new Error('Владелец долга изменился. Обновите список.');
+    if(!creating)assertDebtEditUnchanged(expected,previous.data() as Debt);
     const field=personalMemberId?'personalMandatoryExpenses':'mandatoryExpenses';
     const stored=config.data()?.[field];
     if(personalMemberId&&!Array.isArray(stored))throw new Error('Личные платежи ещё не перенесены');

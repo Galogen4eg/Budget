@@ -21,7 +21,7 @@ import { missingIncomeCategories } from '../utils/categoryCatalog';
 import { displayBudgetMode, budgetDisplayPreferenceKey, projectPersonalDisplayFinance, projectPersonalFinance, visibleBudgetRecords, toPersonalSettingsPatch } from '../utils/familyBudgetPolicy';
 import { diffSettings, personalTransactions, projectPendingSettings } from '../utils/budgetConsistency';
 import { ledgerBalance, sumMoney } from '../utils/budgetFinancialMath';
-import { planDebtExpenseLink } from '../utils/debtEdit';
+import { planDebtExpenseLink, assertDebtEditUnchanged } from '../utils/debtEdit';
 import { initialWorkspaceRead, updateWorkspaceRead, workspaceStatus, type WorkspaceCollection, type WorkspaceStatus } from '../utils/workspaceReadState';
 import { initialFinancialRead, updateFinancialRead, financialReadStatus, financialSnapshotStatus, type FinancialCollection, type FinancialReadStatus } from '../utils/financialReadState';
 import { reconnectReadPlan } from '../utils/reconnectReadPlan';
@@ -102,7 +102,7 @@ interface DataContextType {
     changes: Pick<AppSettings, 'mandatoryExpenses' | 'manualPaidExpenses'>,
     debtChanges: ReadonlyArray<{id: string; changes: Partial<Debt>}>
   ) => Promise<void>;
-  saveDebtEdit: (debt:Debt,creating:boolean)=>Promise<void>;
+  saveDebtEdit: (debt:Debt,creating:boolean,expected:Debt|null)=>Promise<void>;
   debts: Debt[];
   setDebts: React.Dispatch<React.SetStateAction<Debt[]>>;
   loyaltyCards: LoyaltyCard[];
@@ -446,13 +446,18 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const saveDebtEdit=async(debt:Debt,creating:boolean)=>{
+  const saveDebtEdit=async(debt:Debt,creating:boolean,expected:Debt|null)=>{
     if(familyId){
       if(financialDataStatus!=='ready'||!user?.uid||(householdPersonal&&!linkedMemberId))throw new Error('Дождитесь подтверждения финансовых данных.');
-      await commitDebtEdit(familyId,user.uid,householdPersonal?linkedMemberId:undefined,debt,creating);
+      await commitDebtEdit(familyId,user.uid,householdPersonal?linkedMemberId:undefined,debt,creating,expected);
       return; // Authoritative listeners publish both saved documents.
     }
     const current=settingsRef.current;
+    if(!creating){
+      const saved=debts.find(item=>item.id===debt.id);
+      if(!saved)throw new Error('Долг удалён. Обновите список.');
+      assertDebtEditUnchanged(expected,saved);
+    }
     const mandatoryExpenses=planDebtExpenseLink(current.mandatoryExpenses??[],debt);
     const next={...current,mandatoryExpenses};
     settingsRef.current=next;setSettings(next);

@@ -53,3 +53,13 @@ test('old recurring weekly series still appears this month after many years',()=
  const result=buildCalendarOccurrences([old],'2026-11-16','2026-11-30');
  assert.deepEqual(result.map(x=>x.date),['2026-11-16','2026-11-23','2026-11-30']);
 });
+
+
+test('malformed recurrence end does not crash unrelated events or invent future repetitions',()=>{
+ const bad=e({id:'invalid',date:'2026-11-02',recurrence:'daily',recurrenceUntil:'2026-02-31'});
+ const valid=e({id:'valid',date:'2026-11-05',recurrence:'none'});
+ const result=buildCalendarOccurrences([bad,valid],'2026-11-01','2026-11-30');
+ assert.deepEqual(result.map(x=>[x.id,x.date]),[['invalid','2026-11-02'],['valid','2026-11-05']]);
+ assert.deepEqual(buildCalendarOccurrences([bad,valid],'2026-12-01','2026-12-31'),[]);
+ assert.equal(bad.recurrenceUntil,'2026-02-31');
+});

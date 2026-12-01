@@ -1416,6 +1416,16 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
      });
      assert.ok(contrast>=4.5,label+' unreadable weekday '+await weekday.innerText()+' contrast '+contrast);
     }
+    const monthGrid=plans.getByTestId('plans-month-grid');
+    const calendarButtons=monthGrid.getByRole('button',{name:/^Выбрать/});
+    assert.ok([28,35,42].includes(await calendarButtons.count()),label+' calendar complete weeks');
+    assert.equal(await monthGrid.locator('button[aria-pressed="true"]').count(),1,label+' exactly one selected date');
+    for(const choice of await calendarButtons.all()){
+     await targetSize(choice,label+' day target');
+    }
+    const headings=await weekdayLabels.evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect();return r.x+r.width/2;}));
+    const cells=await monthGrid.locator(':scope > *').evaluateAll(els=>els.slice(0,7).map(el=>{const r=el.getBoundingClientRect();return r.x+r.width/2;}));
+    for(let i=0;i<7;i++)assert.ok(Math.abs(headings[i]-cells[i])<=2,label+' weekday/cell alignment '+i);
     await capture(page,'plans-month-'+label);
     const selectedDay=plans.getByTestId('plans-selected-day');
     if(mobile){
@@ -1429,7 +1439,17 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     for(const mode of ['Неделя','День','Расписание']){
      const choice=button(views,mode);await targetSize(choice,label+' '+mode);await choice.click();
      assert.equal(await choice.getAttribute('aria-pressed'),'true');
-     await views.scrollIntoViewIfNeeded();await noOverflow(scroll,label+' '+mode);await capture(page,'plans-'+({Неделя:'week',День:'day',Расписание:'list'}[mode])+'-'+label);
+     await views.scrollIntoViewIfNeeded();await noOverflow(scroll,label+' '+mode);
+     if(mode==='Неделя'){
+      const weekGrid=plans.getByTestId('plans-week-grid');
+      const choices=weekGrid.getByRole('button',{name:/^Выбрать дату/});
+      assert.equal(await choices.count(),7,label+' week day count');
+      for(const choice of await choices.all())await targetSize(choice,label+' week date target');
+      const target=choices.first();await target.focus();await page.keyboard.press('Enter');
+      assert.equal(await target.getAttribute('aria-pressed'),'true',label+' week keyboard selection');
+     }
+     if(mode==='День')assert.equal(await plans.getByTestId('plans-selected-day').count(),1,label+' single day inspector');
+     await capture(page,'plans-'+({Неделя:'week',День:'day',Расписание:'list'}[mode])+'-'+label);
     }
     await button(views,'Месяц').click();
     const add=button(plans,'Добавить событие');await add.click();

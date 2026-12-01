@@ -460,7 +460,7 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
   };
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-y-auto overscroll-y-contain touch-pan-y" data-testid="plans-scroll-container">
+    <div className="terra-layout-context flex h-full min-h-0 w-full flex-col overflow-y-auto overscroll-y-contain touch-pan-y" data-testid="plans-scroll-container">
         <div className="flex-none min-w-0">
         {isDesktop ? (
             <FamilyPlansDesktop 

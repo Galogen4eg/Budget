@@ -38,7 +38,11 @@ export function buildCalendarOccurrences(
     let start:Date;
     try{ start=parseLocalCalendarDate(event.date); }catch{continue;}
     const repeat=event.recurrence||'none';
-    const maxDate=event.recurrenceUntil ? parseLocalCalendarDate(event.recurrenceUntil).getTime() : last;
+    let maxDate=last;
+    if(event.recurrenceUntil){
+      try{maxDate=parseLocalCalendarDate(event.recurrenceUntil).getTime();}
+      catch{maxDate=start.getTime();}
+    }
     const fromIndex=initialOccurrenceIndex(start,new Date(first),repeat);
     const count=repeat==='none'?1:fromIndex+2000;
     const skipped=new Set(event.recurrenceExceptions||[]);

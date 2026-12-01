@@ -116,64 +116,6 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
   // Show the next six actual upcoming events from the loaded calendar window.
   const upcomingEvents = upcomingCalendarEvents(events.filter(matchesMember)).slice(0,6);
 
-  const getEventCategoryMeta = (title: string, member?: FamilyMember) => {
-    const lower = title.toLowerCase();
-    if (lower.includes('бег') || lower.includes('спорт') || lower.includes('пробежк') || lower.includes('тренировк') || lower.includes('зал')) {
-      return {
-        icon: <Dumbbell size={15} />,
-        bg: 'bg-[#FEF3EB] dark:bg-amber-950/30',
-        text: 'text-[#D97763] dark:text-amber-400',
-        categoryName: 'Здоровье'
-      };
-    }
-    if (lower.includes('уборк') || lower.includes('клининг') || lower.includes('дом') || lower.includes('стирк')) {
-      return {
-        icon: <Home size={15} />,
-        bg: 'bg-[#E8F2EC] dark:bg-emerald-950/30',
-        text: 'text-[#3A7E64] dark:text-emerald-400',
-        categoryName: 'Дом'
-      };
-    }
-    if (lower.includes('аэропорт') || lower.includes('поездк') || lower.includes('сочи') || lower.includes('билет') || lower.includes('самолет')) {
-      return {
-        icon: <Plane size={15} />,
-        bg: 'bg-[#FDF0EC] dark:bg-red-950/30',
-        text: 'text-[#D97763] dark:text-rose-400',
-        categoryName: 'Поездка'
-      };
-    }
-    if (lower.includes('машин') || lower.includes('то ') || lower.includes('авто') || lower.includes('фильтр') || lower.includes('сто')) {
-      return {
-        icon: <Car size={15} />,
-        bg: 'bg-[#FEF6E8] dark:bg-yellow-950/30',
-        text: 'text-[#E5A642] dark:text-yellow-400',
-        categoryName: 'Авто'
-      };
-    }
-    if (lower.includes('кино') || lower.includes('театр') || lower.includes('фильм') || lower.includes('спектакл')) {
-      return {
-        icon: <Film size={15} />,
-        bg: 'bg-[#E8F2EC] dark:bg-emerald-950/30',
-        text: 'text-[#3A7E64] dark:text-emerald-400',
-        categoryName: 'Культура'
-      };
-    }
-    if (lower.includes('магаз') || lower.includes('покупк') || lower.includes('шкаф') || lower.includes('доставк') || lower.includes('ozon')) {
-      return {
-        icon: <ShoppingBag size={15} />,
-        bg: 'bg-[#FEF3EB] dark:bg-amber-950/30',
-        text: 'text-[#D97763] dark:text-amber-400',
-        categoryName: 'Покупки'
-      };
-    }
-    return {
-      icon: <Coffee size={15} />,
-      bg: 'bg-[var(--terra-surface)] dark:bg-white/5',
-      text: 'text-stone-600 dark:text-stone-300',
-      categoryName: 'Личное'
-    };
-  };
-
   // Color theme generator for event chips based on participant member color
   const getEventBadgeStyle = (evt: FamilyEvent) => {
     const assignedMembers = members.filter(m => evt.memberIds?.includes(m.id));
@@ -182,8 +124,8 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
       const m = assignedMembers[0];
       const mColor = m.color || '#4A7C59';
       return {
-        badgeBg: 'bg-white/80 dark:bg-white/10',
-        badgeText: 'text-stone-800 dark:text-stone-100',
+        badgeBg: 'bg-[var(--terra-soft)]',
+        badgeText: 'text-[var(--terra-ink)]',
         borderColor: mColor,
         dotColor: mColor,
         memberName: m.name,
@@ -196,8 +138,8 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
       : 'Вся семья';
 
     return {
-      badgeBg: 'bg-[#E8F2EC] dark:bg-emerald-950/30',
-      badgeText: 'text-[#244E38] dark:text-emerald-300',
+      badgeBg: 'bg-[var(--terra-primary-soft)]',
+      badgeText: 'text-[var(--terra-primary-text)]',
       borderColor: '#3A7E64',
       dotColor: '#3A7E64',
       memberName,
@@ -205,15 +147,8 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
     };
   };
 
-  const getDayHeaderBadge = (dayEvents: FamilyEvent[], isWeekend: boolean) => {
-    if (dayEvents.length === 0 && isWeekend) {
-      return <span className="text-xs text-stone-400 dark:text-stone-500 font-normal">Выходной</span>;
-    }
-    return null;
-  };
-
   return (
-    <div className="terra-plans-desktop grid items-start min-w-0 w-full bg-[var(--terra-canvas)] text-[var(--terra-ink)] dark:text-white font-body">
+    <div data-view={viewMode} className="terra-plans-desktop grid items-start min-w-0 w-full bg-[var(--terra-canvas)] text-[var(--terra-ink)] font-body">
       
       {/* Левая и центральная область: Календарь планов */}
       <main className="flex-1 flex flex-col min-w-0 p-4 xl:p-6">
@@ -227,12 +162,12 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
           onVoice={startListening} isListening={isListening} isProcessingVoice={isProcessingVoice}/>
 
         {/* Сетка календаря */}
-        <div className={`${SURFACE_CARD} flex-1 flex flex-col min-h-0`}>
+        {viewMode!=='day'&&<div className={`${SURFACE_CARD} terra-plans-surface flex-1 flex flex-col min-h-0`}>
           
           {viewMode === 'month' && (
             <>
               {/* Заголовки дней недели */}
-              <div data-testid="plans-weekday-heading" className="grid grid-cols-7 mb-2 px-1 shrink-0">
+              <div data-testid="plans-weekday-heading" className="grid grid-cols-7 gap-2 mb-2 shrink-0">
                 {WEEK_DAYS.map((day, idx) => (
                   <div 
                     key={day} 
@@ -256,46 +191,15 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                   const isWeekend = dayOfWeek === 5 || dayOfWeek === 6;
 
                   return (
-                    <div
-                      key={i}
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`Выбрать дату ${dateStr}`}
-                      aria-pressed={isSelected}
-                      onClick={() => {
-                        const newDate = new Date(d.year, d.month, d.day);
-                        setSelectedDate(newDate);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
-                        e.preventDefault();
-                        setSelectedDate(new Date(d.year, d.month, d.day));
-                      }}
-                      className={`focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary p-2.5 rounded-2xl transition-colors cursor-pointer relative flex flex-col justify-between min-h-[84px] ${
-                        d.current 
-                          ? isToday
-                            ? 'border-2 border-[var(--terra-primary)] ring-2 ring-[#2D5A46]/20 bg-white dark:bg-[var(--terra-surface)] z-10'
-                            : isSelected
-                            ? 'border-2 border-[#2D5A46]/80 bg-white dark:bg-[var(--terra-surface)] z-10'
-                            : 'bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] border border-[#ECE5DB]/80 dark:border-white/5 hover:border-[var(--terra-border)]'
-                          : 'bg-stone-50/40 dark:bg-black/20 border border-transparent opacity-30'
-                      }`}
-                    >
-                      {/* Верхняя строка ячейки: Число */}
-                      <div className="flex justify-between items-center shrink-0 mb-1">
-                        {d.current ? (
-                          <span className={`text-xs ${isToday ? 'text-[var(--terra-primary)] dark:text-emerald-400 font-extrabold text-sm' : isSelected ? 'text-[var(--terra-primary)] font-bold' : 'text-stone-700 dark:text-stone-300 font-semibold'}`}>
-                            {d.day}
-                          </span>
-                        ) : (
-                          <span className="text-xs font-medium text-stone-400">
-                            {d.day}
-                          </span>
-                        )}
-
-                        {d.current && getDayHeaderBadge(dayEvents, isWeekend)}
-                      </div>
-
+                    <div key={dateStr} data-plans-date={dateStr} data-selected={isSelected} data-today={isToday}
+                      data-outside={!d.current} className="terra-plans-cell min-w-0 flex flex-col gap-1">
+                      <button type="button" aria-label={`Выбрать дату ${dateStr}`}
+                        aria-pressed={isSelected} aria-current={isToday?'date':undefined}
+                        onClick={()=>setSelectedDate(dateObj)}
+                        className="terra-plans-day-select min-h-[44px] w-full flex flex-wrap items-center justify-between gap-1 px-1 text-left text-xs font-semibold focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)]">
+                        <span>{d.day}</span>
+                        {!d.current&&<span className="text-xs font-normal text-[var(--terra-muted)]">{dateObj.toLocaleDateString('ru-RU',{month:'short'})}</span>}
+                      </button>
                       {/* Список событий внутри дня */}
                       <div className="space-y-1 min-w-0">
                         {dayEvents.slice(0, 2).map((evt: FamilyEvent) => {
@@ -310,14 +214,13 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                                 setSelectedDate(new Date(d.year, d.month, d.day));
                                 onOpenEvent(evt);
                               }}
-                              className={`w-full text-left min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-xs font-medium py-1 px-2 rounded-lg truncate transition-colors flex items-center gap-1.5 border-l-2 ${
+                              className={`w-full text-left min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-xs font-medium py-1 px-1 rounded-md min-w-0 flex flex-col justify-center items-start gap-0.5 border-l-2 ${
                                 badgeStyle.badgeBg
                               } ${badgeStyle.badgeText} hover:opacity-90`}
                               style={{ borderLeftColor: badgeStyle.borderColor }}
                             >
-                              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: badgeStyle.dotColor }} />
-                              <span className="font-bold text-xs shrink-0 opacity-80">{evt.time || 'Весь день'}</span>
-                              <span className="truncate">{evt.title}</span>
+                              <span className="text-xs font-semibold [overflow-wrap:anywhere]">{evt.time || 'Весь день'}</span>
+                              <span className="w-full truncate" title={evt.title}>{evt.title}</span>
                             </button>
                           );
                         })}
@@ -330,25 +233,17 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                               setSelectedDate(new Date(d.year, d.month, d.day));
                               onOpenEvent(null, { date: dateStr });
                             }}
-                            className="min-h-[44px] w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-xs text-stone-400 dark:text-stone-500 font-medium hover:text-[var(--terra-primary)] transition py-1 text-center opacity-70 hover:opacity-100"
+                            data-testid="plans-cell-add" className="min-h-[44px] w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] text-xs text-[var(--terra-muted)] font-medium hover:text-[var(--terra-ink)] py-1 text-center"
                           >
                             + Добавить
                           </button>
                         )}
 
                         {dayEvents.length > 2 && (
-                          <div className="text-xs text-stone-500 font-semibold px-1">
-                            + еще {dayEvents.length - 2}
-                          </div>
+                          <button type="button" onClick={()=>setSelectedDate(dateObj)} className="min-h-[44px] w-full text-left text-xs text-[var(--terra-muted)] px-1 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">Ещё {dayEvents.length - 2}</button>
                         )}
                       </div>
 
-                      {/* Текст месяца для граничных дней */}
-                      {!d.current && (
-                        <span className="text-xs text-stone-400 text-center block mt-auto capitalize">
-                          {new Date(d.year, d.month, 1).toLocaleString('ru-RU', { month: 'long' })}
-                        </span>
-                      )}
                     </div>
                   );
                 })}
@@ -357,7 +252,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
           )}
 
           {viewMode === 'week' && (
-            <div className="grid grid-cols-7 gap-2 min-w-0">
+            <div data-testid="plans-week-grid" className="grid grid-cols-7 gap-2 min-w-0">
               {currentWeekDays.map((dayDate, i) => {
                 const dateStr = getLocalDateString(dayDate);
                 const dayEvents = events.filter(e => e.date === dateStr && matchesMember(e));
@@ -366,30 +261,13 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                 const isWeekend = i >= 5;
 
                 return (
-                  <div 
-                    key={dateStr}
-                    onClick={() => setSelectedDate(dayDate)} 
-                    className={`min-w-0 rounded-xl p-2 border transition-colors flex flex-col cursor-pointer ${
-                      isSelected 
-                        ? 'border-2 border-[var(--terra-primary)] bg-white dark:bg-[var(--terra-surface)] shadow-sm'
-                        : isToday
-                        ? 'bg-[#E8F2EC]/40 dark:bg-[#2D5A46]/20 border-[#2D5A46]/40'
-                        : 'bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] border-[var(--terra-border)] dark:border-white/5 hover:border-stone-400'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between pb-2 border-b border-stone-200/60 dark:border-white/10 mb-3">
-                      <span className={`text-xs font-bold uppercase tracking-wider ${
-                        isWeekend ? 'text-[var(--terra-ink)]' : 'text-[var(--terra-muted)]'
-                      }`}>
-                        {WEEK_DAYS[i]}
-                      </span>
-                      <span className={`text-base font-extrabold px-2 py-0.5 rounded-full leading-none ${
-                        isToday ? 'bg-[#2D5A46] text-white' : isSelected ? 'text-[var(--terra-primary)]' : 'text-stone-900 dark:text-white'
-                      }`}>
-                        {dayDate.getDate()}
-                      </span>
-                    </div>
-
+                  <div key={dateStr} data-plans-date={dateStr} data-selected={isSelected} data-today={isToday}
+                    className="terra-plans-cell flex flex-col gap-1 min-w-0">
+                    <button type="button" aria-label={`Выбрать дату ${dateStr}`} aria-pressed={isSelected}
+                      aria-current={isToday?'date':undefined} onClick={()=>setSelectedDate(dayDate)}
+                      className="terra-plans-day-select min-h-[44px] w-full flex flex-col justify-center items-center gap-1 text-xs focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)]">
+                      <span className="text-[var(--terra-muted)]">{WEEK_DAYS[i]}</span><span className="font-semibold">{dayDate.getDate()}</span>
+                    </button>
                     <div className="space-y-2 min-w-0">
                       {dayEvents.map(evt => {
                         const badgeStyle = getEventBadgeStyle(evt);
@@ -430,26 +308,10 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
             </div>
           )}
 
-          {viewMode === 'day' && (
-            <div className="min-w-0 space-y-3">
-              <h2 className="text-lg font-semibold">События дня</h2>
-              {filteredDayEvents.map(ev=>(
-                <button type="button" key={ev.id} onClick={()=>onOpenEvent(ev)}
-                  className="w-full min-h-[44px] rounded-xl border border-[var(--terra-border)] dark:border-white/10 p-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary hover:bg-stone-100 dark:hover:bg-white/5 transition-colors motion-reduce:transition-none">
-                  <span className="block text-sm font-semibold break-words">{ev.title}</span>
-                  <span className="block text-xs text-stone-500 dark:text-stone-300">{ev.time}{ev.duration ? ' — '+calendarEndTime(ev.time,ev.duration):''}</span>
-                </button>
-              ))}
-              {filteredDayEvents.length===0&&
-                <p className="p-4 text-sm text-stone-500 dark:text-stone-300">На этот день нет событий.</p>}
-              <button type="button" onClick={()=>onOpenEvent(null,{date:getLocalDateString(selectedDate)})}
-                className="min-h-[44px] rounded-xl px-4 bg-[#2D5A46] text-white text-sm font-semibold">Добавить событие</button>
-            </div>
-          )}
           {viewMode === 'list' && (
             <div className="flex flex-col min-w-0 space-y-4">
               {/* Переключатель: Будущие / Прошедшие в рамках текущего месяца */}
-              <div className="flex items-center justify-between shrink-0 pb-2 border-b border-stone-200/60 dark:border-white/10">
+              <div className="flex flex-wrap items-center justify-between gap-2 shrink-0 pb-2 border-b border-stone-200/60 dark:border-white/10">
                 <div className="inline-flex bg-[var(--terra-soft)] dark:bg-white/10 p-1 rounded-2xl gap-1">
                   <button
                     type="button"
@@ -490,7 +352,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                   </button>
                 </div>
 
-                <div className="text-xs font-semibold text-stone-500">
+                <div className="text-xs font-semibold text-[var(--terra-muted)]">
                   {listTab === 'upcoming' ? 'Предстоящие события' : 'Прошедшие события'} за {monthName}
                 </div>
               </div>
@@ -514,7 +376,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                       >
                         <div className="flex items-center gap-3.5 min-w-0">
                           <div className="w-12 h-12 rounded-2xl bg-white dark:bg-[var(--terra-surface)] flex flex-col items-center justify-center border border-[var(--terra-border)] dark:border-white/10 shrink-0 shadow-2xs">
-                            <span className="text-xs font-bold text-stone-400 uppercase leading-none">
+                            <span className="text-xs font-bold text-[var(--terra-muted)] uppercase leading-none">
                               {dateObj.toLocaleDateString('ru-RU', { weekday: 'short' })}
                             </span>
                             <span className="text-base font-extrabold text-stone-900 dark:text-white mt-0.5 leading-none">
@@ -535,7 +397,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                             </div>
                             <button type="button" onClick={(event)=>{event.stopPropagation();setSelectedDate(parseLocalCalendarDate(evt.date));onOpenEvent(evt);}} aria-label={`Открыть событие: ${evt.title}`} className="min-h-[44px] text-left text-sm font-semibold text-[var(--terra-ink)] break-words focus-visible:ring-2 focus-visible:ring-primary">{evt.title}</button>
                             {evt.description && (
-                              <p className="text-xs text-stone-500 truncate mt-0.5">
+                              <p className="text-xs text-[var(--terra-muted)] truncate mt-0.5">
                                 {evt.description}
                               </p>
                             )}
@@ -549,7 +411,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                               e.stopPropagation();
                               onSendToTelegram(evt);
                             }}
-                            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[var(--terra-soft)] text-stone-400 hover:text-[var(--terra-primary)] border border-[var(--terra-border)] dark:border-white/10 transition cursor-pointer"
+                            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl bg-[var(--terra-soft)] text-[var(--terra-muted)] hover:text-[var(--terra-primary)] border border-[var(--terra-border)] dark:border-white/10 transition cursor-pointer"
                             title="Отправить в Telegram"
                           >
                             <Send size={15} />
@@ -559,8 +421,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                     );
                   })
                 ) : (
-                  <div className="py-16 text-center bg-[#F6F3EE]/50 dark:bg-white/5 rounded-3xl p-8 border border-dashed border-[var(--terra-border)] dark:border-white/10">
-                    <CheckCircle2 size={40} className="mx-auto text-stone-400 mb-2 opacity-60" />
+                  <div className="py-4 text-center">
                     <p className="text-sm font-bold text-stone-700 dark:text-stone-300">
                       {listTab === 'upcoming' 
                         ? 'Нет запланированных событий за выбранный месяц' 
@@ -581,30 +442,30 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
               </div>
             </div>
           )}
-        </div>
+        </div>}
       </main>
 
       {/* Правая колонка: Выбранный день */}
-      <aside data-testid="plans-selected-day" aria-label="События выбранного дня" className="min-w-0 bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-2xl flex flex-col p-4 space-y-3">
+      <aside data-testid="plans-selected-day" aria-label="События выбранного дня" className="terra-plans-surface min-w-0 bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-2xl flex flex-col space-y-2">
         
         {/* Шапка инспектора */}
         <div className="space-y-3 shrink-0">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-bold uppercase tracking-wider text-stone-600 dark:text-stone-400 flex items-center gap-1.5">
+            <span className="font-bold uppercase tracking-wider text-stone-600 dark:text-[var(--terra-muted)] flex items-center gap-1.5">
               Выбранный день
             </span>
-            <span className="text-stone-500 font-medium capitalize">
+            <span className="text-[var(--terra-muted)] font-medium capitalize">
               {selectedDate.toLocaleDateString('ru-RU', { weekday: 'long' })}
             </span>
           </div>
 
-          <div className="flex items-end justify-between">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div>
               <h2 className="text-2xl font-semibold font-headline text-stone-900 dark:text-white">
                 {selectedDate.toLocaleDateString('ru-RU',{day:'numeric',month:'long'})}
               </h2>
             </div>
-            <span className="text-xs font-bold px-3 py-1 rounded-full bg-[var(--terra-soft)] dark:bg-white/10 text-stone-700 dark:text-stone-300">
+            <span className="text-xs text-[var(--terra-muted)]">
               Событий: {filteredDayEvents.length}
             </span>
           </div>
@@ -679,7 +540,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                       <button 
                         onClick={() => onOpenEvent(evt)}
                         aria-label="Редактировать событие"
-                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
+                        className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-[var(--terra-muted)] hover:text-stone-700 dark:hover:text-stone-200 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-pointer"
                         title="Редактировать событие"
                       >
                         <Edit3 size={14} />
@@ -692,7 +553,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                         {evt.title}
                       </h3>
                       {evt.description && (
-                        <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 leading-relaxed">
+                        <p className="text-xs text-[var(--terra-muted)] mt-1 leading-relaxed">
                           {evt.description}
                         </p>
                       )}
@@ -702,15 +563,13 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
               })}
             </div>
           ) : (
-            <div className="p-5 rounded-2xl bg-white/60 dark:bg-white/5 border border-dashed border-[var(--terra-border)] dark:border-white/10 text-center">
-              <p className="text-xs text-stone-400 font-medium">Нет запланированных событий на этот день</p>
-            </div>
+            <p className="py-3 text-sm text-[var(--terra-muted)]">На этот день нет событий.</p>
           )}
 
           {/* Кнопка добавления события на выбранный день */}
           <button 
             onClick={() => onOpenEvent(null, { date: getLocalDateString(selectedDate) })}
-            className="w-full py-3 rounded-2xl border border-dashed border-[var(--terra-border)] dark:border-white/15 bg-[var(--terra-surface)] dark:bg-white/5 text-xs font-bold text-stone-600 dark:text-stone-300 hover:text-[var(--terra-primary)] hover:border-[var(--terra-primary)] flex items-center justify-center gap-1.5 transition cursor-pointer"
+            className="min-h-[44px] w-full py-2 rounded-xl border border-dashed border-[var(--terra-border)] dark:border-white/15 bg-[var(--terra-surface)] dark:bg-white/5 text-xs font-bold text-stone-600 dark:text-stone-300 hover:text-[var(--terra-primary)] hover:border-[var(--terra-primary)] flex items-center justify-center gap-1.5 transition cursor-pointer"
           >
             <Plus size={15} />
             <span>Добавить событие на {selectedDate.getDate()} {selectedDate.toLocaleDateString('ru-RU', { month: 'short' })}</span>
@@ -718,13 +577,13 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
         </div>
 
         {/* Ближайшие события (только не в режиме месяца) */}
-        {viewMode !== 'month' && (
+        {(viewMode==='week'||viewMode==='list') && (
           <div className="space-y-3 pt-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold uppercase tracking-wider text-stone-400 dark:text-stone-500">
+              <span className="text-xs font-bold uppercase tracking-wider text-[var(--terra-muted)]">
                 Ближайшие события
               </span>
-              <span className="text-xs font-bold text-stone-500">
+              <span className="text-xs font-bold text-[var(--terra-muted)]">
                 Показано: {upcomingEvents.length}
               </span>
             </div>
@@ -734,8 +593,6 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
               {upcomingEvents.map(evt => {
                 const dateObj = parseLocalCalendarDate(evt.date);
                 const dayStr = dateObj.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'short' });
-                const assignedMember = members.find(m => evt.memberIds?.includes(m.id));
-                const meta = getEventCategoryMeta(evt.title, assignedMember);
 
                 return (
                   <button
@@ -749,15 +606,12 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                     className="w-full min-h-[44px] min-w-0 p-3.5 rounded-2xl text-left bg-[var(--terra-surface)] hover:border-stone-400 dark:hover:border-white/20 border border-[var(--terra-border)] transition flex items-center justify-between gap-2 cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
                   >
                     <span className="flex flex-1 min-w-0 items-center gap-3">
-                      <span aria-hidden="true" className={`w-8 h-8 rounded-xl ${meta.bg} ${meta.text} flex items-center justify-center shrink-0`}>
-                        {meta.icon}
-                      </span>
                       <span className="min-w-0">
                         <span className="block text-xs font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere]">
                           {evt.title}
                         </span>
                         <span className="block text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">
-                          {dayStr} · {assignedMember?.name || 'Семья'} ({meta.categoryName})
+                          {dayStr} · {members.filter(member=>evt.memberIds?.includes(member.id)).map(member=>member.name).join(', ') || 'Вся семья'}
                         </span>
                       </span>
                     </span>

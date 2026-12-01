@@ -120,10 +120,22 @@ html.dark {
 /* UX workspace geometry: actual available width determines layout. */
 .terra-service-grid{display:grid;grid-template-columns:minmax(0,1fr);background:var(--terra-surface);border:1px solid var(--terra-border);border-radius:12px;}
 .terra-service-row+.terra-service-row{border-top:1px solid var(--terra-border);}
-.terra-plans-desktop{grid-template-columns:minmax(0,1fr);gap:12px;padding:12px;}
+ .terra-plans-desktop{grid-template-columns:minmax(0,1fr);gap:16px;padding:16px 24px;}
 .terra-plans-desktop>main{padding:0;}
 .terra-wallet-grid,.terra-debt-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));}
-@media(min-width:1200px){.terra-plans-desktop{grid-template-columns:minmax(0,1fr) minmax(240px,300px);gap:16px;padding:20px;}}
+@container(min-width:1040px){.terra-plans-desktop:not([data-view="day"]){grid-template-columns:minmax(0,1fr) minmax(260px,300px);}}
+.terra-plans-surface{padding:12px;}
+.terra-plans-desktop .terra-plans-surface{padding:16px;}
+.terra-plans-cell{box-sizing:border-box;border:1px solid var(--terra-border);border-radius:8px;padding:4px;color:var(--terra-ink);background:var(--terra-surface);min-width:0;}
+.terra-plans-cell[data-outside="true"]{color:var(--terra-muted);}
+.terra-plans-cell[data-today="true"]{box-shadow:inset 0 0 0 1px var(--terra-primary-text);}
+.terra-plans-cell[data-selected="true"]{background:var(--terra-primary-soft);box-shadow:inset 0 0 0 2px var(--terra-focus);}
+.terra-plans-day-select{border-radius:5px;}
+.terra-plans-mobile-day{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:3px;min-width:44px;}
+.terra-plans-grid-scroll{overflow-x:auto;overscroll-behavior-x:contain;max-width:100%;min-width:0;}
+.terra-plans-grid-scroll:focus-visible{outline:2px solid var(--terra-focus);outline-offset:-2px;}
+.terra-plans-mobile-grid{gap:4px;min-width:332px;}
+
 .terra-settings-body{max-width:900px;margin-inline:0;}
 .terra-settings-body input:not([type=checkbox]):not([type=radio]),.terra-settings-body select{min-height:44px;}
 

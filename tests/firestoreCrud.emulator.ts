@@ -143,6 +143,24 @@ test('Firestore emulator: mandatory payment and debt update commit together', as
   assert.equal(savedDebt.paidThisMonth,true);
   assert.equal(savedDebt.currentBalance,20000);
 
+  // A recorded paid obligation cannot be detached or erased in the same
+  // operation. Reject the entire bundle before either document is written.
+  await assert.rejects(commitMandatoryPaymentBundle(family,'member-b',{
+    mandatoryExpenses:[],
+    manualPaidExpenses:{'2026-11':[]}
+  },[{id:'loan-atomic',changes:{linkedExpenseId:null,paidThisMonth:false}}]),/истори/i);
+  assert.deepEqual((await getDoc(config)).data(),shared);
+  assert.deepEqual((await getDoc(debt)).data(),savedDebt);
+
+  // Explicitly remove the erroneous manual mark first, keeping the link
+  // and debt balance. The now-unpaid obligation can then be removed.
+  await commitMandatoryPaymentBundle(family,'member-b',{
+    mandatoryExpenses:[bill],
+    manualPaidExpenses:{'2026-11':[]}
+  },[{id:'loan-atomic',changes:{paidThisMonth:false}}]);
+  assert.equal((await getDoc(debt)).data()?.currentBalance,20000);
+  assert.equal((await getDoc(debt)).data()?.linkedExpenseId,'bill-atomic');
+  assert.deepEqual((await getDoc(config)).data()?.manualPaidExpenses['2026-11'],[]);
   await commitMandatoryPaymentBundle(family,'member-b',{
     mandatoryExpenses:[],
     manualPaidExpenses:{'2026-11':[]}

@@ -812,7 +812,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                           {dayNum}
                         </span>
                         {stat.hasMandatory && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#C4A66A] shrink-0" title="Срок обязательного платежа" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-[var(--terra-offline-text)] shrink-0" title="Срок обязательного платежа" />
                         )}
                       </span>
 
@@ -869,7 +869,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                           {dayNum}
                         </span>
                         {stat.hasMandatory && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#C4A66A] shrink-0" title="Срок обязательного платежа" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-[var(--terra-offline-text)] shrink-0" title="Срок обязательного платежа" />
                         )}
                       </span>
                       <span data-budget-calendar-amount className={`terra-budget-calendar-amount rounded text-center leading-tight ${
@@ -889,15 +889,15 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             {/* Calendar Legend */}
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-1.5 text-xs text-[var(--terra-muted)] dark:text-gray-400">
               <div className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#4A7C59]"></span>
+                <span className="w-2 h-2 rounded-full bg-[var(--terra-primary-text)]"></span>
                 <span>Итог +</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#B83230]"></span>
+                <span className="w-2 h-2 rounded-full bg-[var(--terra-danger-text)]"></span>
                 <span>Итог −</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-[#C4A66A]"></span>
+                <span className="w-2 h-2 rounded-full bg-[var(--terra-offline-text)]"></span>
                 <span>Срок платежа</span>
               </div>
             </div>
@@ -1109,18 +1109,21 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
               <div className="flex flex-wrap items-center gap-3 text-xs font-semibold text-graphite-muted dark:text-gray-400">
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-primary" /> Доход
+                  <span className="w-2 h-2 rounded-full bg-[var(--terra-income-chart)]" /> Доход
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-[#D95C48]" /> Траты
+                  <span className="w-2 h-2 rounded-full bg-[var(--terra-expense-chart)]" /> Траты
                 </span>
                 <span className="inline-flex items-center gap-1">
-                  <span className="w-2 h-2 rounded-full bg-[#C4A66A]" /> Срок платежа
+                  <span className="w-2 h-2 rounded-full bg-[var(--terra-offline-text)]" /> Срок платежа
                 </span>
               </div>
             </div>
 
             <p className="text-xs text-[var(--terra-muted)] mb-1">Итог дня, ₽: доходы − расходы</p>
+            <p className="terra-budget-calendar-scroll-hint text-xs text-[var(--terra-muted)]">Прокрутите календарь по горизонтали</p>
+            <div className="min-w-0 overflow-x-auto overscroll-x-contain focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" role="region" aria-label="Сетка календаря расходов" tabIndex={0} data-testid="budget-calendar-grid-scroll-desktop">
+              <div className="terra-budget-calendar-grid min-w-[346px]">
             {/* Calendar Weekday Headers (Пн - Вс) */}
             <div className="grid grid-cols-7 gap-1.5 text-center text-xs font-medium text-graphite-muted dark:text-gray-400 uppercase tracking-wider py-1 border-b border-surface-border/50 dark:border-white/5">
               <div>Пн</div>
@@ -1151,27 +1154,9 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                 const isCurrentToday = isCurrentMonthView && today.getDate() === dayNum;
 
 
-                // Calculate dynamic heatmap styling based on budget performance (Task 2.2)
-                let dayBgClass = '';
-                let dayBorderClass = '';
-                
-                if (isSelected) {
-                  dayBgClass = 'bg-primary-light/40 dark:bg-primary/20 border-primary ring-2 ring-primary/20 shadow-sm z-10';
-                } else if (dayExpense > 0) {
-                  if (safeDailyLimit > 0 && dayExpense > safeDailyLimit) {
-                    dayBgClass = 'bg-red-500/[0.04] dark:bg-red-500/[0.06] hover:bg-red-500/[0.08]';
-                    dayBorderClass = 'border-red-300/60 dark:border-red-900/40 hover:border-red-400';
-                  } else {
-                    dayBgClass = 'bg-emerald-500/[0.03] dark:bg-emerald-500/[0.05] hover:bg-emerald-500/[0.08]';
-                    dayBorderClass = 'border-[#4A7C59]/40 dark:border-[#4A7C59]/20 hover:border-[#4A7C59]/60';
-                  }
-                } else if (isCurrentToday) {
-                  dayBgClass = 'bg-primary-light/[0.15] dark:bg-primary/[0.08] hover:bg-primary-light/[0.25]';
-                  dayBorderClass = 'border-primary/40 dark:border-primary/20';
-                } else {
-                  dayBgClass = 'bg-white dark:bg-[var(--terra-soft)] hover:bg-gray-50 dark:hover:bg-[var(--terra-soft)]';
-                  dayBorderClass = 'border-surface-border dark:border-white/5';
-                }
+                const dayBgClass=isCurrentToday?'bg-[var(--terra-primary-soft)]':'bg-[var(--terra-surface)] hover:bg-[var(--terra-soft)]';
+                const dayBorderClass=isCurrentToday?'border-[var(--terra-primary-text)]':'border-[var(--terra-border)]';
+                const daySelectionClass=isSelected?'ring-2 ring-inset ring-[var(--terra-focus)]':'';
 
                 return (
                   <button type="button" data-budget-date-button
@@ -1181,11 +1166,11 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                     aria-label={`Выбрать ${dayNum} ${monthTitle}`}
                     aria-current={isCurrentToday ? "date" : undefined}
                     title={settings.privacyMode ? undefined : `Доходы: ${formatBudgetMoney(dayIncome)} ₽, расходы: ${formatBudgetMoney(dayExpense)} ₽, итог: ${formatBudgetMoney(dayNet)} ₽`}
-                    className={`terra-budget-calendar-cell min-h-[56px] sm:min-h-[64px] p-1 sm:p-1.5 rounded-xl border transition-colors flex flex-col justify-between cursor-pointer select-none relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${dayBgClass} ${dayBorderClass}`}
+                    className={`terra-budget-calendar-cell min-h-[56px] sm:min-h-[64px] p-1 sm:p-1.5 rounded-xl border transition-colors flex flex-col justify-between cursor-pointer select-none relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] motion-reduce:transition-none ${dayBgClass} ${dayBorderClass} ${daySelectionClass}`}
                   >
                     <span className="flex justify-between items-start min-w-0">
                       <span className="flex items-center gap-0.5 sm:gap-1 min-w-0">
-                        <span className={`text-[10px] sm:text-xs ${isSelected ? 'font-black text-primary-dark dark:text-green-400' : 'font-bold text-graphite dark:text-white'}`}>
+                        <span className={`text-[10px] sm:text-xs ${isSelected ? 'font-bold text-[var(--terra-primary-text)]' : 'font-semibold text-[var(--terra-ink)]'}`}>
                           {dayNum}
                         </span>
 
@@ -1193,13 +1178,13 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
                       <span className="flex items-center gap-0.5 shrink-0">
                         {dueMandatory.length>0 && (
-                          <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-[#C4A66A]" title={hasPaidMandatory?"Срок обязательного платежа; есть отметка об оплате":"Срок обязательного платежа"} />
+                          <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-[var(--terra-offline-text)]" title={hasPaidMandatory?"Срок обязательного платежа; есть отметка об оплате":"Срок обязательного платежа"} />
                         )}
                         {dayIncome > 0 && (
-                          <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-primary" title="Доход" />
+                          <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-[var(--terra-income-chart)]" title="Доход" />
                         )}
                         {dayExpense > 0 && (
-                          <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-[#D95C48]" title="Траты" />
+                          <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-[var(--terra-expense-chart)]" title="Траты" />
                         )}
                       </span>
                     </span>
@@ -1211,6 +1196,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                   </button>
                 );
               })}
+            </div>
+              </div>
             </div>
           </div>
 

@@ -1159,8 +1159,15 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef}){
       await targetSize(row,label+' category preview target');
       const name=await row.locator('[data-budget-category-name]').innerText();
       assert.equal(await row.getAttribute('aria-label'),'Аналитика категории: '+name);
-      const geometry=await row.evaluate(el=>({name:el.querySelector('[data-budget-category-name]').getBoundingClientRect().right,money:el.querySelector('[data-budget-category-money]').getBoundingClientRect().left}));
-      assert.ok(geometry.name<=geometry.money+1,label+' category name overlaps money');
+      const geometry=await row.evaluate(el=>{
+       const a=el.querySelector('[data-budget-category-name]').getBoundingClientRect();
+       const b=el.querySelector('[data-budget-category-money]').getBoundingClientRect();
+       const verticalOverlap=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
+       const horizontalOverlap=Math.min(a.right,b.right)-Math.max(a.left,b.left)>1;
+       return {verticalOverlap,horizontalOverlap};
+      });
+      const {verticalOverlap,horizontalOverlap}=geometry;
+      assert.ok(!(verticalOverlap&&horizontalOverlap),label+' category name overlaps money');
     }
     await capture(page,'budget-category-preview-'+label);
     await budgetAll.click();

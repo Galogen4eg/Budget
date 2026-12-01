@@ -410,10 +410,10 @@ details.terra-settings-group>summary{min-height:44px;}
 .terra-budget-calendar-amount{display:block;font-size:10px;font-weight:600;font-variant-numeric:tabular-nums;white-space:normal;overflow-wrap:anywhere;min-width:0;padding-inline:0;}
 .terra-budget-calendar-cell{padding-inline:2px;}
 /* 7 equal 46px tracks + 6 gaps of 4px; keep the actual badge width clear of cell borders. */
-[data-testid="budget-calendar-mobile"]{container-type:inline-size;}
+[data-testid="budget-calendar-mobile"],[data-testid="budget-calendar-desktop"]{container-type:inline-size;}
 [data-testid="budget-calendar-grid-scroll"] .terra-budget-calendar-cell{padding-inline:1px;}
 .terra-budget-calendar-scroll-hint{display:none;}
-@container(max-width:345px){.terra-budget-calendar-scroll-hint{display:block;}}
+@container(width < 346px){.terra-budget-calendar-scroll-hint{display:block;}}
 
 /* On narrow screens the two footer actions share the available row instead of wrapping as rigid flex items. */
 @media(max-width:639px){
@@ -560,3 +560,7 @@ details.terra-settings-group>summary{min-height:44px;}
 [data-testid="terra-mandatory-dialog"]{container-type:inline-size;}
 @container(max-width:280px){.terra-payment-fields{grid-template-columns:minmax(0,1fr);}}
 @media(max-height:480px){[data-testid="terra-mandatory-dialog"] > form{flex:0 0 auto;overflow:visible;}}
+
+/* Calendar remains usable when placed in any desktop column. Keep focus inside the scroll surface. */
+[data-testid="budget-calendar-grid-scroll-desktop"] .terra-budget-calendar-cell{padding-inline:2px;}
+.terra-budget-calendar-cell[data-budget-date-button]:focus-visible{outline-offset:-2px;}

@@ -596,7 +596,7 @@ export default function App() {
           try {
             const memberId = resolveImportMemberId(members, user?.uid);
             const allRows = await parseAlfaStatement(file, settings.alfaMapping, memberId, learnedRules, categories, []);
-            if (await areAlfaItemsSavedOnServer(familyId, allRows.map(row => row.id))) {
+            if (await areAlfaItemsSavedOnServer(familyId, allRows.map(row => row.id), memberId)) {
               const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
               const fileSha256 = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
               if(!scopeStillCurrent())return;
@@ -1355,7 +1355,7 @@ export default function App() {
                           originalFile, settings.alfaMapping, importMemberId,
                           learnedRules, categories, []
                         )).map(row=>row.id),
-                        ids=>areAlfaItemsSavedOnServer(familyId,ids),
+                        ids=>areAlfaItemsSavedOnServer(familyId,ids,importMemberId),
                         fileStillCurrent
                       );
                       // Never emit an acknowledgment for an obsolete file or account.

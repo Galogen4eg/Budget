@@ -1,9 +1,9 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef, useId } from 'react';
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, XAxis, YAxis } from 'recharts';
 import { DASHBOARD_CARD, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, FILTER_RAIL, SECTION_HEADING } from '../filterUiTokens';
 import { formatBudgetMoney, sumMoney } from '../../utils/budgetFinancialMath';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
-import { ChevronDown, Search } from 'lucide-react';
+import { ChevronDown, Search, X } from 'lucide-react';
 import { Transaction, Category } from '../../types';
 import {buildPayeeAnalytics,formatAnalyticsShare,analyticsDailyPlotMinWidth,type AnalyticsPoint,type AnalyticsGranularity,type AnalyticsSeriesFilter} from '../../utils/analyticsPresentation';
 
@@ -25,6 +25,10 @@ export const DrillDownAnalyticsChart:React.FC<DrillDownAnalyticsChartProps>=({
 })=>{
   const [expandedCatIds,setExpandedCatIds]=useState<Record<string,boolean>>({});
   const [payeeSearchQuery,setPayeeSearchQuery]=useState('');
+  const payeeSearchRef=useRef<HTMLInputElement>(null);
+  const payeePanelId=useId();
+  const isSearching=Boolean(payeeSearchQuery.trim());
+  const changePayeeSearch=(value:string)=>{setPayeeSearchQuery(value);setExpandedCatIds({});};
   const [hover,setHover]=useState<{data:AnalyticsPoint[];index:number;series:AnalyticsSeriesFilter}|null>(null);
   const [selected,setSelected]=useState<{data:AnalyticsPoint[];index:number;series:AnalyticsSeriesFilter}|null>(null);
   const scopedIndex=(point:typeof selected)=>point?.data===chartData&&point.series===chartSeriesFilter?point.index:-1;
@@ -37,6 +41,8 @@ export const DrillDownAnalyticsChart:React.FC<DrillDownAnalyticsChartProps>=({
   const hoverPoint=(_entry:unknown,index:number)=>setHover({data:chartData,index,series:chartSeriesFilter});
   const reduced=useReducedMotion();
   const categoryPayeeGroupedData=useMemo(()=>buildPayeeAnalytics(familyTransactions,categories,payeeSearchQuery),[familyTransactions,categories,payeeSearchQuery]);
+  const matchingPayeeRows=categoryPayeeGroupedData.flatMap(group=>group.payeesList);
+  const matchingSpent=isSearching?sumMoney(matchingPayeeRows.map(payee=>payee.spent)):0;
   const showExpense=chartSeriesFilter!=='income';
   const showIncome=chartSeriesFilter!=='expense';
   const chartHasValues=chartData.some(item=>(showExpense&&item.expense>0)||(showIncome&&item.income>0));
@@ -106,33 +112,44 @@ export const DrillDownAnalyticsChart:React.FC<DrillDownAnalyticsChartProps>=({
       </section>
       <section className={DASHBOARD_CARD+" space-y-3"} aria-label="Расходы по магазинам">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className={SECTION_HEADING}>Расходы по магазинам</h3>
-          <label className="relative min-w-0 w-full sm:max-w-xs">
-            <Search size={16} aria-hidden="true" className="absolute left-3 top-3.5 text-[var(--terra-muted)]"/>
-            <input type="search" value={payeeSearchQuery} onChange={e=>{setPayeeSearchQuery(e.target.value);setExpandedCatIds({});}}
-              aria-label="Поиск магазина или получателя" placeholder="Поиск магазина или получателя"
-              className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-[var(--terra-surface)] text-sm border border-[var(--terra-control-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"/>
-          </label>
+          <h3 className={SECTION_HEADING}>Категории и получатели</h3>
+          <div className="relative flex min-w-0 w-full sm:max-w-sm items-center gap-1">
+            <label className="relative min-w-0 flex-1">
+              <Search size={16} aria-hidden="true" className="absolute left-3 top-3.5 text-[var(--terra-muted)]"/>
+              <input ref={payeeSearchRef} type="search" value={payeeSearchQuery} onChange={e=>changePayeeSearch(e.target.value)}
+                aria-label="Поиск магазина или получателя" placeholder="Магазин или получатель"
+                className="w-full min-h-[44px] pl-9 pr-3 rounded-xl bg-[var(--terra-surface)] text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] text-sm border border-[var(--terra-control-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"/>
+            </label>
+            {payeeSearchQuery&&<button type="button" aria-label="Очистить поиск получателя" onClick={()=>{changePayeeSearch('');payeeSearchRef.current?.focus();}} className="inline-flex items-center justify-center h-11 w-11 shrink-0 rounded-xl text-[var(--terra-muted)] hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><X size={18} aria-hidden="true"/></button>}
+          </div>
         </div>
+        {isSearching&&matchingPayeeRows.length>0&&<div role="status" className="rounded-lg bg-[var(--terra-soft)] px-3 py-2 text-xs text-[var(--terra-muted)] flex flex-wrap items-baseline justify-between gap-2">
+          <span>Совпадений: {matchingPayeeRows.length} · категорий: {categoryPayeeGroupedData.length}</span><strong data-testid="analytics-search-total" className="font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{formatBudgetMoney(matchingSpent)} ₽</strong>
+          <span className="basis-full">Сумма найденных расходов. Доли и итоги категорий — за весь выбранный период.</span>
+        </div>}
         {categoryPayeeGroupedData.length===0?<p role="status" className="py-4 text-sm text-center text-[var(--terra-muted)]">{payeeSearchQuery.trim()&&familyTransactions.some(t=>t.type==='expense'&&t.amount>0)?'Ничего не найдено':'За выбранный период расходов нет'}</p>:
           <div className="divide-y divide-[var(--terra-border)]">
             {categoryPayeeGroupedData.map(group=>{
-              const open=expandedCatIds[group.catId]??Boolean(payeeSearchQuery.trim());
+              const open=expandedCatIds[group.catId]??isSearching;
+              const panelId=payeePanelId+'-'+encodeURIComponent(group.catId);
+              const matchedSpent=isSearching?sumMoney(group.payeesList.map(payee=>payee.spent)):0;
               return <div key={group.catId}>
-                <button type="button" data-testid="analytics-category-toggle" aria-expanded={open} onClick={()=>setExpandedCatIds(old=>({...old,[group.catId]:!open}))}
+                <button type="button" data-testid="analytics-category-toggle" aria-expanded={open} aria-controls={panelId} onClick={()=>setExpandedCatIds(old=>({...old,[group.catId]:!(old[group.catId]??isSearching)}))}
                   className="w-full min-h-[56px] py-3 flex items-center gap-3 text-left rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] terra-press">
-                  <span aria-hidden="true" className="w-2.5 h-2.5 shrink-0 rounded-full" style={{backgroundColor:group.catColor}}/>
+                  <span aria-hidden="true" className="w-3 h-3 shrink-0 rounded-full border border-[var(--terra-control-border)]" style={{backgroundColor:group.catColor}}/>
                   <span className="min-w-0 flex-1">
                     <span className="block font-semibold text-sm text-[var(--terra-ink)] [overflow-wrap:anywhere]">{group.catName}</span>
-                    <span className="block text-xs text-[var(--terra-muted)]">{payeeSearchQuery.trim()?`Найдено: ${group.payeesList.length} из ${group.payeeCount}`:`Получателей: ${group.payeeCount}`}</span>
-                    <span aria-hidden="true" className="block mt-2 h-1.5 rounded-full bg-[var(--terra-soft)] overflow-hidden"><span className="block h-full rounded-full terra-progress" style={{width:group.percentage+'%',backgroundColor:group.catColor}}/></span>
+                    <span className="block text-xs text-[var(--terra-muted)]">{isSearching?`Найдено: ${group.payeesList.length} из ${group.payeeCount}`:`Получателей: ${group.payeeCount}`}</span>
+                    {isSearching&&<span className="block text-xs tabular-nums text-[var(--terra-muted)] [overflow-wrap:anywhere]">Совпадения: {formatBudgetMoney(matchedSpent)} ₽</span>}
+                    <span aria-hidden="true" className="block mt-2 h-1.5 rounded-full bg-[var(--terra-soft)] overflow-hidden"><span className="block h-full rounded-full terra-progress bg-[var(--terra-primary-solid)]" style={{width:group.percentage+'%'}}/></span>
                   </span>
-                  <span className="text-right min-w-0 max-w-[46%]">
+                  <span className="text-right min-w-0 max-w-[46%]">{isSearching&&<span className="block text-xs text-[var(--terra-muted)]">Всего в категории</span>}
                     <span className="block font-semibold text-sm tabular-nums [overflow-wrap:anywhere]">{formatBudgetMoney(group.totalSpent)} ₽</span>
                     <span className="text-xs text-[var(--terra-muted)]">{formatAnalyticsShare(group.percentage)}</span>
                   </span>
                   <ChevronDown size={16} aria-hidden="true" className={'shrink-0 text-[var(--terra-muted)] motion-reduce:transition-none transition-transform '+(open?'rotate-180':'')}/>
                 </button>
+                <div id={panelId} aria-hidden={!open}>
                 <AnimatePresence initial={false}>
                   {open&&<motion.div initial={reduced?false:{height:0,opacity:0}} animate={{height:'auto',opacity:1}} exit={{height:0,opacity:0}} transition={{duration:reduced?0:.18}} className="overflow-hidden">
                     <div className="divide-y divide-[var(--terra-border)] border-t border-[var(--terra-border)] pl-4">
@@ -143,6 +160,7 @@ export const DrillDownAnalyticsChart:React.FC<DrillDownAnalyticsChartProps>=({
                     </div>
                   </motion.div>}
                 </AnimatePresence>
+                </div>
               </div>;
             })}
           </div>}

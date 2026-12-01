@@ -111,13 +111,16 @@ class AppEngine(Engine):
         s.page.goto(args["url"],wait_until="domcontentloaded")
     def _element(self,s,name):
         return s.handles[name]
+    max_candidates=100
+    def _input_allowed(self,text):
+        return text in {"synthetic","test-alpha","test-beta",""}
     def _scan(self,s):
         if s.page.url not in self.allowed:
             raise Rejected("UNEXPECTED_PAGE")
         handles={}
         rows={}
         candidates=s.page.query_selector_all(SELECTOR)
-        if len(candidates)>100:
+        if len(candidates)>self.max_candidates:
             for h in candidates:h.dispose()
             raise Rejected("DOM_LIMIT")
         root=s.page.query_selector("html")
@@ -194,7 +197,7 @@ class AppEngine(Engine):
             raise Rejected("ELEMENT_UNAVAILABLE")
         if op=="browser_click" and row["kind"] not in {"button","link","toggle"}:
             raise Rejected("OP_ELEMENT_MISMATCH")
-        if op=="browser_input" and (row["kind"]!="input" or type(args["text"]) is not str or args["text"] not in {"synthetic","test-alpha","test-beta",""}):
+        if op=="browser_input" and (row["kind"]!="input" or type(args["text"]) is not str or not self._input_allowed(args["text"])):
             raise Rejected("INVALID_INPUT")
         if op=="browser_select" and (row["kind"]!="select" or type(args["value"]) is not str or not any(o["value"]==args["value"] and o["enabled"] for o in row["options"])):
             raise Rejected("INVALID_OPTION")

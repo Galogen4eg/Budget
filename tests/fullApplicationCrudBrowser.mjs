@@ -481,8 +481,8 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
   localStorage.setItem(key,JSON.stringify(state));
  },{key:notificationStorageKey,eventId:qaEvent.id});
  await reset(a);
- const qaBell=a.locator('[data-terra-mobile-header] button[aria-label="Уведомления"]').first();
  await a.setViewportSize({width:390,height:844});
+ const qaBell=a.locator('[data-terra-mobile-header] button[aria-label="Уведомления"]:visible');
  await qaBell.waitFor({state:'visible'});
  await qaBell.click();
  const qaNotifications=a.getByTestId('terra-notifications-dialog');

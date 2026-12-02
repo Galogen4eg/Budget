@@ -47,3 +47,9 @@ test('malformed storage fails explicitly rather than silently erasing existing d
  assert.throws(()=>parseLocalNotifications('{"notifications":[null],"dismissedIds":[],"reminders":[]}'));
  assert.deepEqual(parseLocalNotifications(null),emptyLocalNotifications());
 });
+
+test('calendar reminder target is optional and preserved when marked read',()=>{
+ const calendar={...make('calendar'),target:{kind:'plan-event',eventId:'event-42',date:'2026-12-02'}};
+ assert.deepEqual(markNotificationsRead([calendar])[0].target,calendar.target);
+ assert.equal(notificationView([calendar],'unread').items[0].target.eventId,'event-42');
+});

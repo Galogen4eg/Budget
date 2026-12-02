@@ -33,6 +33,30 @@ class ScenarioDispatcherIntegration(unittest.TestCase):
                             "element": key, "revision": state["revision"],
                         })
                     state = dispatcher.observe()
+                # Open a real synthetic form; the same-name submit button
+                # must remain denied while the modal is visible.
+                state = dispatcher.observe()
+                openers = [(key, row) for key, row in state["elements"].items()
+                           if row["name"] == "Добавить операцию"
+                           and row["kind"] == "button" and row["enabled"]]
+                self.assertTrue(openers, "Synthetic form opener must exist")
+                opened = dispatcher.dispatch("browser_click", {
+                    "element": openers[0][0], "revision": state["revision"],
+                }, expected={"modal_open": False})
+                self.assertEqual(opened["status"], "OK")
+                state = dispatcher.observe()
+                self.assertTrue(state["modal_open"], "Modal must actually be open")
+                submit = [(key, row) for key, row in state["elements"].items()
+                          if row["kind"] == "button" and
+                          row["name"] in {"Добавить операцию", "Сохранить изменения"}]
+                self.assertTrue(submit, "Actual submit must be discovered")
+                for key, row in submit:
+                    with self.assertRaisesRegex(Rejected, "SCENARIO_MODAL_UNVERIFIED|SCENARIO_CLICK_DENIED"):
+                        dispatcher.dispatch("browser_click", {
+                            "element": key, "revision": state["revision"],
+                        })
+                    state = dispatcher.observe()
+                self.assertTrue(state["modal_open"], "Rejected submit must not close modal")
                 with self.assertRaises(Rejected):
                     dispatcher.dispatch("browser_navigate", {"url": "https://example.com"})
             finally:

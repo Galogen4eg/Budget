@@ -75,6 +75,8 @@ test('navigation preserves accessible names and exposes nonzero counts with reso
  assert.match(app,/headerNotificationCount = unreadNotificationsCount \+ pendingReviewCount/);
  assert.match(app,/pendingReviewCount=\{pendingReviewCount\}/);
  assert.match(header,/const unreadDescriptionId=React\.useId\(\)/);
- assert.match(header,/aria-describedby=\{unread>0\?unreadDescriptionId:undefined\}/);
+ assert.match(header,/aria-describedby=\{notificationCount>0\?unreadDescriptionId:undefined\}/);
+ assert.match(header,/notificationCount=unread\+pendingReviewCount/);
+ assert.match(header,/usePendingReviewCount\(\)/);
  assert.match(header,/id=\{unreadDescriptionId\}/);
 });

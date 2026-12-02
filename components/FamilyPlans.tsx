@@ -11,6 +11,7 @@ import { saveFamilyPlanEvent, deleteFamilyPlanEvent, saveFamilyPlanOccurrence } 
 import { buildCalendarOccurrences } from '../utils/familyPlanEngine';
 import { formatLocalCalendarDate } from '../utils/calendarDates';
 import { dueCalendarNotifications, calendarReminderWindow } from '../utils/calendarReminders';
+import { calendarNotificationFromDue } from '../utils/localNotificationState';
 import FamilyAgendaPanel from './FamilyAgendaPanel';
 import { toast } from 'sonner';
 import { telegramReminderKey } from '../utils/calendarTelegram';
@@ -30,6 +31,7 @@ interface FamilyPlansProps {
   onOpenSettings?: () => void;
   onOpenNotifications?: () => void;
   onOpenBudget?: () => void;
+  focusEvent?: { id: string; date: string; request: number } | null;
 }
 
 const FamilyPlans: React.FC<FamilyPlansProps> = ({ 
@@ -41,7 +43,8 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
   onDeleteEvent,
   onOpenSettings,
   onOpenNotifications,
-  onOpenBudget
+  onOpenBudget,
+  focusEvent
 }) => {
   const [currentDate, setCurrentDate] = useState(new Date()); 
   const [selectedDate, setSelectedDate] = useState(new Date());
@@ -57,7 +60,7 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
   const [isProcessingVoice, setIsProcessingVoice] = useState(false);
   const recognitionRef = useRef<any>(null);
   const { familyId, user } = useAuth();
-  const { familyCalendarReady } = useData();
+  const { familyCalendarReady, setNotifications, dismissedNotificationIds } = useData();
   const [telegramStatusKey,setTelegramStatusKey]=useState<string|null>(null);
   const [telegramStatusAttempt,setTelegramStatusAttempt]=useState(0);
   const [telegramStatusFailed,setTelegramStatusFailed]=useState(false);
@@ -77,6 +80,15 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
     window.addEventListener('resize', checkDesktop);
     return () => window.removeEventListener('resize', checkDesktop);
   }, []);
+
+  useEffect(()=>{
+    if(!focusEvent)return;
+    const found=events.find(event=>event.id===focusEvent.id || event.seriesId===focusEvent.id);
+    if(!found)return;
+    const date=parseLocalCalendarDate(focusEvent.date);
+    if(date){setCurrentDate(date);setSelectedDate(date);}
+    setActiveEvent({event:found});
+  },[focusEvent?.request]);
 
   // --- Voice Logic ---
   const getLocalDateString = (date: Date) => {
@@ -291,6 +303,8 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
       try{const saved=JSON.parse(localStorage.getItem(key)||'[]');if(Array.isArray(saved))seen=saved;}catch{}
       const newItems=due.filter(item=>!seen.includes(item.id));
       if(newItems.length===0)return;
+      const calendarItems=newItems.map(entry=>calendarNotificationFromDue(entry,now.toISOString()));
+      setNotifications(previous=>[...calendarItems.filter(item=>!previous.some(old=>old.id===item.id)&&!dismissedNotificationIds.includes(item.id)),...previous]);
       for(const entry of newItems){
         try{
           if(typeof Notification!=='undefined'&&Notification.permission==='granted'){
@@ -305,7 +319,7 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
     const onFocus=()=>tick();
     window.addEventListener('focus',onFocus);
     return ()=>{window.clearInterval(interval);window.removeEventListener('focus',onFocus);};
-  },[events,remindersEnabled,pushEnabled,familyId,user?.uid,ownProfileId,reminderKey]);
+  },[events,remindersEnabled,pushEnabled,familyId,user?.uid,ownProfileId,reminderKey,setNotifications,dismissedNotificationIds]);
 
   // --- Calendar Data ---
   const calendarData = useMemo(() => {

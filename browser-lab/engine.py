@@ -250,9 +250,15 @@ class Engine:
             if op in MUTATIONS:
                 data={"state":self._state(s)}
             outcome=result("OK",data=data,next_seq=s.next_seq,session_status=s.status)
-        except Exception:
+        except Exception as exc:
             s.snapshot=None
-            s.status="UNCERTAIN"
-            outcome=result("UNCERTAIN",error="ACTION_RESULT_UNVERIFIED",next_seq=s.next_seq)
+            # A failed read cannot repeat a mutation. Preserve the session only
+            # when the original browser and page are still connected.
+            if op=="browser_state" and self.browser.is_connected() and not s.page.is_closed():
+                outcome=result("RETRYABLE",error="OBSERVATION_FAILED",next_seq=s.next_seq,
+                               session_status=s.status)
+            else:
+                s.status="UNCERTAIN"
+                outcome=result("UNCERTAIN",error="ACTION_RESULT_UNVERIFIED",next_seq=s.next_seq)
         s.ledger[seq]["result"]=outcome
         return outcome

@@ -20,28 +20,7 @@ interface LoyaltyCardMobileModalProps {
   currentUserInitial?: string;
 }
 
-const CATEGORY_NAMES: Record<string, string> = {
-  groceries: 'Супермаркет',
-  sport: 'Спорт и отдых',
-  pharma: 'Аптека',
-  kids: 'Детям и одежда',
-  cafe: 'Кафе и рестораны',
-  auto: 'Авто и АЗС',
-  other: 'Магазин'
-};
-
-const COLOR_GRADIENTS: Record<string, string> = {
-  terra: 'from-[#4A7C59] via-[#3D684A] to-[#2C4D35]',
-  emerald: 'from-[#277848] via-[#21683E] to-[#174E2D]',
-  sapphire: 'from-[#1D62CD] via-[#154FA9] to-[#0C3677]',
-  crimson: 'from-[#DC2626] via-[#B91C1C] to-[#7F1D1D]',
-  terracotta: 'from-[#EA580C] via-[#C2410C] to-[#9A3412]',
-  teal: 'from-[#0D9488] via-[#0F766E] to-[#115E59]',
-  purple: 'from-[#7C3AED] via-[#6D28D9] to-[#4C1D95]',
-  slate: 'from-[#334155] via-[#1E293B] to-[#0F172A]',
-  amber: 'from-[#D97706] via-[#B45309] to-[#78350F]',
-  indigo: 'from-[#4338CA] via-[#3730A3] to-[#312E81]'
-};
+import { resolveWalletColor, walletCategoryLabel, COLOR_PALETTES } from '../utils/walletPresentation';
 
 export const getCardIconElement = (iconName?: string) => {
   switch (iconName) {
@@ -84,14 +63,11 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
   }, [card.number,card.barcodeFormat]);
 
   const categoryLabel = useMemo(() => {
-    return CATEGORY_NAMES[card.category || ''] || 'Супермаркет';
+    return walletCategoryLabel(card.category);
   }, [card.category]);
 
   const gradientClass = useMemo(() => {
-    if (card.color && COLOR_GRADIENTS[card.color]) {
-      return COLOR_GRADIENTS[card.color];
-    }
-    return COLOR_GRADIENTS.terra;
+    return COLOR_PALETTES.find(p => p.hex === resolveWalletColor(card.color))!.bg;
   }, [card.color]);
 
   const handleCopy = async () => {

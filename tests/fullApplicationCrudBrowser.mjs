@@ -1145,7 +1145,39 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
     await walletDialog.waitFor({state:'visible'});
     assert.ok(await walletDialog.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Wallet code dialog overflow '+width);
     for(const control of await walletDialog.getByRole('button').all())assert.ok(meetsTouchTarget(await control.boundingBox()),'Wallet dialog touch target '+width);
+    const scroll=walletDialog.locator('[data-wallet-code-scroll]');
+    const footer=walletDialog.locator('[data-wallet-code-actions]');
+    const assertFooter=async()=>{
+     const geometry=await footer.evaluate(el=>{
+      const r=el.getBoundingClientRect(),dialog=el.closest('[role="dialog"]').getBoundingClientRect();
+      return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,dialogTop:dialog.top,dialogBottom:dialog.bottom,viewportHeight:innerHeight,viewportWidth:innerWidth};
+     });
+     assert.ok(geometry.top>=Math.max(0,geometry.dialogTop)-1&&geometry.bottom<=Math.min(geometry.dialogBottom,geometry.viewportHeight)+1&&geometry.left>=-1&&geometry.right<=geometry.viewportWidth+1,'Wallet footer clipped '+JSON.stringify(geometry));
+     for(const control of await footer.getByRole('button').all()){
+      await control.click({trial:true});
+      const box=await control.boundingBox();
+      assert.ok(box&&box.y>=geometry.top-1&&box.y+box.height<=geometry.bottom+1,'Wallet footer action clipped');
+     }
+    };
+    await scroll.evaluate(el=>{el.scrollTop=0;});
+    await assertFooter();
+    const before=await footer.boundingBox();
     await b.screenshot({path:'artifacts/terra-v2-pilot/wallet-code-'+theme+'-'+width+'.png',animations:'disabled'});
+    for(const control of [walletDialog.getByRole('button',{name:'Скопировать номер',exact:true}),walletDialog.getByRole('button',{name:'Контрастный режим',exact:true})]){
+     await control.scrollIntoViewIfNeeded();
+     await control.click({trial:true});
+    }
+    const contrast=walletDialog.getByRole('button',{name:'Контрастный режим',exact:true});
+    await contrast.click();
+    assert.equal(await contrast.getAttribute('aria-pressed'),'true');
+    await contrast.click();
+    assert.equal(await contrast.getAttribute('aria-pressed'),'false');
+    await scroll.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+    await assertFooter();
+    const after=await footer.boundingBox();
+    assert.ok(before&&after&&Math.abs(before.y-after.y)<=1,'Wallet footer moved during content scroll');
+    await b.screenshot({path:'artifacts/terra-v2-pilot/wallet-code-bottom-'+theme+'-'+width+'.png',animations:'disabled'});
+    console.log('PASS wallet fixed footer and reachable actions '+theme+' '+width);
     await walletClose.click();await walletDialog.waitFor({state:'hidden'});
    }
   }

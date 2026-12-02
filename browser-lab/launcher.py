@@ -33,14 +33,17 @@ class Api:
                 raise RuntimeError("API_RESPONSE_LIMIT")
             return json.loads(data)
 
-def open_channel(api,run,boot,mode="LOCAL_SYNTHETIC_APP"):
+def open_channel(api,run,boot,mode="LOCAL_SYNTHETIC_APP",*,attempt=None):
     if mode not in {"LOCAL_SYNTHETIC_APP","BUDGET_EMULATOR"}:
         raise ValueError("INVALID_MODE")
     # Creation is not retried on uncertain transport failure.
     run=str(positive_id(run))
     if type(boot) is not str or not re.fullmatch(r"[a-f0-9]{32}",boot):
         raise ValueError("INVALID_BOOT")
-    body=json.dumps(dict(protocol=PROTOCOL,run=run,boot=boot,mode=mode))
+    meta=dict(protocol=PROTOCOL,run=run,boot=boot,mode=mode)
+    if attempt is not None:
+        meta["attempt"]=positive_id(attempt)
+    body=json.dumps(meta)
     issue=api.request("POST","/issues",{"title":"Browser Lab synthetic session "+run,
         "body":"Temporary public synthetic-only channel. Never send real user data.\n"+body})
     if issue.get("state")!="open" or "pull_request" in issue:

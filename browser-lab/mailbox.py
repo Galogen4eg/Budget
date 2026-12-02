@@ -180,7 +180,7 @@ def main(site_factory=TestSite,engine_factory=AppEngine,mode="LOCAL_SYNTHETIC_AP
     api=Api(os.environ.pop("GH_TOKEN"))
     run=str(positive_id(os.environ["GITHUB_RUN_ID"]))
     boot=uuid.uuid4().hex
-    issue=open_channel(api,run,boot,mode)
+    issue=open_channel(api,run,boot,mode,attempt=os.environ["GITHUB_RUN_ATTEMPT"])
     journal=None
     try:
         gh=GitHub(api,issue)

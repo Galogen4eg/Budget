@@ -19,7 +19,7 @@ export function discover(issue, comments, expectedRun) {
   const lines=issue.body?.split("\n") ?? [];
   if (lines[0] !== "Temporary public synthetic-only channel. Never send real user data.") fail("CHANNEL_UNVERIFIED");
   const meta=parse(lines.at(-1));
-  if (!exact(meta,["protocol","run","boot","mode"]) || meta.protocol!==PROTOCOL || meta.run!==expectedRun || !/^[a-f0-9]{32}$/.test(meta.boot) || meta.mode!=="BUDGET_EMULATOR") fail("CHANNEL_UNVERIFIED");
+  if (!(exact(meta,["protocol","run","boot","mode"]) || (exact(meta,["protocol","run","boot","mode","attempt"]) && Number.isSafeInteger(meta.attempt) && meta.attempt>0)) || meta.protocol!==PROTOCOL || meta.run!==expectedRun || !/^[a-f0-9]{32}$/.test(meta.boot) || meta.mode!=="BUDGET_EMULATOR") fail("CHANNEL_UNVERIFIED");
   const channel={issue:issue.number??issue.issue_number,run:meta.run,boot:meta.boot};
   const lifecycle=trusted(comments,channel).filter(x=>!Object.hasOwn(x,"id"));
   if (lifecycle.length!==1 || lifecycle[0].status!=="READY" || lifecycle[0].mode!==meta.mode) fail("CHANNEL_NOT_READY");

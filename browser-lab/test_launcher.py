@@ -96,3 +96,15 @@ class ApiPaginationTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"INVALID_API_PATH"):
                     api.request("GET","/issues/190/comments"+suffix)
             self.assertEqual(build.return_value.open.call_count,3)
+
+class AttemptTests(unittest.TestCase):
+    def test_attempt_bound_to_channel(self):
+        api=FakeApi()
+        open_channel(api,"1","a"*32,"BUDGET_EMULATOR",attempt="2")
+        body=json.loads(api.calls[-1][2]["body"].splitlines()[-1])
+        self.assertEqual(body["attempt"],2)
+    def test_invalid_attempt_no_creation(self):
+        api=FakeApi()
+        with self.assertRaises(ValueError):
+            open_channel(api,"1","a"*32,attempt="0")
+        self.assertEqual(api.calls,[])

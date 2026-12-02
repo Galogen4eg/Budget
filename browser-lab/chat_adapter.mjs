@@ -47,18 +47,23 @@ export function createAdapter({fetchJson,postIssueComment}) {
       const msg=parse(body);
       const meta=parse(row.body?.split("\n").at(-1));
       if(!matches(msg,meta)||meta?.mode!=="BUDGET_EMULATOR"||typeof msg.id!=="string"||!msg.command)fail("CHANNEL_MISMATCH");
+      if(Object.hasOwn(meta,"attempt")) {
+        const live=await fetchJson("https://api.github.com/repos/"+REPO+"/actions/runs/"+meta.run);
+        if(String(live?.id)!==meta.run||live.run_attempt!==meta.attempt||live.status!=="in_progress")fail("ATTEMPT_CHANGED");
+      }
       return postIssueComment(REPO,issue,body);
     }
   };
 }
 // Build from authoritative GitHub history, not saved in-memory objects.
 // An unresolved intent is read-only: caller must retain it across turns.
-export async function inspect({core,adapter,issue,run,sha,unresolved=null}) {
+export async function inspect({core,adapter,issue,run,sha,attempt=null,unresolved=null}) {
   const execution=await adapter.readRun(run,sha);
   const channelIssue=await adapter.readIssue(issue);
   const rows=await adapter.readComments(issue);
   const meta=parse(channelIssue.body?.split("\n").at(-1));
   if(!meta||meta.run!==run||meta.mode!=="BUDGET_EMULATOR"||meta.protocol!=="browser-lab-v1"||!/^[a-f0-9]{32}$/.test(meta.boot))fail("CHANNEL_UNVERIFIED");
+  if((attempt!==null && (meta.attempt!==attempt || execution.run_attempt!==attempt)) || (Object.hasOwn(meta,"attempt") && meta.attempt!==execution.run_attempt))fail("ATTEMPT_CHANGED");
   const ch={issue,run,boot:meta.boot};
   const terminal=rows.filter(r=>r?.user?.id===BOT&&r.user.login==="github-actions[bot]"&&typeof r.created_at==="string"&&r.created_at===r.updated_at).map(r=>parse(r.body)).filter(x=>matches(x,ch)&&["CLOSED","EXPIRED_OR_CANCELLED","FAILED_UNCERTAIN"].includes(x.status));
   if(channelIssue.state!=="open"||execution.status==="completed"||terminal.length) {
@@ -101,4 +106,49 @@ export async function inspect({core,adapter,issue,run,sha,unresolved=null}) {
   }
   client.pending=pending;client.uncertain=uncertain;client.terminal=terminalSession;client.snapshotIds=rows.map(x=>x.id).join(",");
   return {status:pending?"PENDING":terminalSession?"SESSION_TERMINAL":uncertain?"UNCERTAIN":"READY",channel:ch,client,pending,rows};
+}
+
+// Explicit launch intent: persist before submit; never retry an uncertain submission.
+// Only rerun a completed successful budget-emulator on the accepted revision.
+export async function planLaunch({adapter,listJobs,run,sha}) {
+  const x=await adapter.readRun(run,sha);
+  if(!positive(x.run_attempt))fail("ATTEMPT_INVALID");
+  if(x.status!=="completed")return {status:"RUN_ACTIVE",attempt:x.run_attempt};
+  if(x.conclusion!=="success")fail("BASELINE_NOT_PASSED");
+  const jobs=await listJobs(run);
+  if(!Array.isArray(jobs))fail("JOBS_UNVERIFIED");
+  const matching=jobs.filter(j=>j.name==="budget-emulator"&&j.status==="completed"&&j.conclusion==="success"&&positive(j.id));
+  if(matching.length!==1)fail("JOB_UNVERIFIED");
+  return {status:"LAUNCH_PLANNED",run,sha,baseAttempt:x.run_attempt,attempt:x.run_attempt+1,job:matching[0].id};
+}
+export async function submitLaunch({adapter,listJobs,rerunJob,intent}) {
+  if(typeof rerunJob!=="function"||intent?.status!=="LAUNCH_PLANNED")fail("LAUNCH_INTENT_REQUIRED");
+  const current=await planLaunch({adapter,listJobs,run:intent.run,sha:intent.sha});
+  if(!same(current,intent))return {status:"LAUNCH_STALE",attempt:current.attempt};
+  try {
+    const result=await rerunJob(REPO,intent.job);
+    return {status:result===true?"LAUNCH_SUBMITTED":"LAUNCH_UNCERTAIN",attempt:intent.attempt};
+  } catch {return {status:"LAUNCH_UNCERTAIN",attempt:intent.attempt};}
+}
+// Search supplies candidate numbers only; the raw issue, trusted bot and journal
+// are verified here. No fallback to a previous run attempt.
+export async function findChannel({core,adapter,findIssues,run,sha,attempt}) {
+  if(!positive(attempt))fail("ATTEMPT_INVALID");
+  const execution=await adapter.readRun(run,sha);
+  if(execution.run_attempt!==attempt)return {status:"ATTEMPT_CHANGED",attempt:execution.run_attempt};
+  if(execution.status==="completed")return {status:"TERMINAL",attempt};
+  if(execution.status!=="in_progress")return {status:"WAIT_CI",attempt};
+  const ids=await findIssues(REPO,run);
+  if(!Array.isArray(ids)||ids.length>50||ids.some(x=>!positive(x)))fail("ISSUE_SEARCH_UNVERIFIED");
+  const candidates=[];
+  for(const id of new Set(ids)){
+    let row;
+    try{row=await adapter.readIssue(id);}catch(e){if(e.message==="ISSUE_UNVERIFIED")continue;throw e;}
+    const meta=parse(row.body?.split("\n").at(-1));
+    if(row.title==="Browser Lab synthetic session "+run&&row.state==="open"&&meta?.run===run&&meta.attempt===attempt&&meta.mode==="BUDGET_EMULATOR"&&meta.protocol==="browser-lab-v1")candidates.push(id);
+  }
+  if(candidates.length>1)fail("CHANNEL_AMBIGUOUS");
+  if(!candidates.length)return {status:"WAIT_CHANNEL",attempt};
+  try{return await inspect({core,adapter,issue:candidates[0],run,sha,attempt});}
+  catch(e){if(e.message==="CHANNEL_NOT_READY")return {status:"WAIT_CHANNEL",attempt};throw e;}
 }

@@ -907,7 +907,7 @@ export default function App() {
 
   const unreadNotificationsCount = notifications.filter(n => !n.isRead).length;
   const pendingReviewCount = pendingAlfaReview.length;
-  const headerNotificationCount = unreadNotificationsCount + pendingReviewCount;
+  const headerNotificationCount = unreadNotificationsCount + (pendingReviewCount > 0 ? 1 : 0);
   const reviewCanOpen = alfaReviewReady && importSourcesReady && !isImporting && !importPreview;
 
   const activeShoppingCount = useMemo(() => {

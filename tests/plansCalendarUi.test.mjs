@@ -33,3 +33,11 @@ test('all twelve calendar month titles preserve the Russian month name and year'
  assert.match(desktop,/formatCalendarMonthTitle\(currentDate\)/);
  assert.match(mobile,/formatCalendarMonthTitle\(currentDate\)/);
 });
+
+test('desktop calendar muted labels retain semantic contrast without parent opacity',()=>{
+ assert.doesNotMatch(desktop,/border border-transparent opacity-30/,'adjacent-month cell opacity dims text below accessible contrast');
+ assert.match(desktop,/text-xs font-medium text-\[var\(--terra-muted\)\]/,'adjacent day number uses Terra muted token');
+ assert.match(desktop,/text-xs text-\[var\(--terra-muted\)\] text-center block mt-auto capitalize/,'adjacent month label uses Terra muted token');
+ assert.match(desktop,/min-h-\[44px\] w-full[^\n]*text-\[var\(--terra-muted\)\][^\n]*hover:text-\[var\(--terra-primary\)\]/,'add event button remains readable');
+ assert.match(desktop,/text-xs text-\[var\(--terra-muted\)\] font-normal.*Выходной/,'weekend label remains readable');
+});

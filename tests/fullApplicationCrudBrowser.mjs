@@ -489,7 +489,10 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  await qaNotifications.getByRole('button',{name:'Открыть событие'}).click();
  await qaNotifications.waitFor({state:'hidden'});
  await a.locator('[data-tab-panel="plans"]').waitFor({state:'visible'});
- await a.getByRole('dialog').filter({hasText:qaTitle}).waitFor({state:'visible',timeout:20000});
+ const qaEventDialog=a.getByRole('dialog',{name:'Редактировать план'});
+ await qaEventDialog.waitFor({state:'visible',timeout:20000});
+ await qaEventDialog.locator('#event-title-input').waitFor({state:'visible'});
+ assert.equal(await qaEventDialog.locator('#event-title-input').inputValue(),qaTitle);
  await mkdir('artifacts/terra-v2-pilot',{recursive:true});
  await a.screenshot({path:'artifacts/terra-v2-pilot/calendar-notification-open-event-390.png',animations:'disabled'});
  console.log('PASS calendar notification opens matching event on mobile');

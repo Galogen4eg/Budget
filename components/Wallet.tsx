@@ -30,29 +30,8 @@ interface WalletProps {
   onClose?: () => void;
 }
 
-export const COLOR_PALETTES = [
-  { id: 'terra', name: 'Шалфей Terra', bg: 'from-[#4a7c59] via-[#3d6849] to-[#2c4d35]', hex: '#4a7c59' },
-  { id: 'emerald', name: 'Изумруд', bg: 'from-[#277848] via-[#21683e] to-[#174e2d]', hex: '#277848' },
-  { id: 'sapphire', name: 'Сапфир', bg: 'from-[#1d62cd] via-[#154fa9] to-[#0c3677]', hex: '#1d62cd' },
-  { id: 'crimson', name: 'Красный', bg: 'from-[#dc2626] via-[#b91c1c] to-[#7f1d1d]', hex: '#dc2626' },
-  { id: 'terracotta', name: 'Терракота', bg: 'from-[#ea580c] via-[#c2410c] to-[#9a3412]', hex: '#ea580c' },
-  { id: 'teal', name: 'Тиловый', bg: 'from-[#0d9488] via-[#0f766e] to-[#115e59]', hex: '#0d9488' },
-  { id: 'purple', name: 'Аметист', bg: 'from-[#7c3aed] via-[#6d28d9] to-[#4c1d95]', hex: '#7c3aed' },
-  { id: 'slate', name: 'Графит', bg: 'from-[#334155] via-[#1e293b] to-[#0f172a]', hex: '#334155' },
-  { id: 'amber', name: 'Янтарь', bg: 'from-[#d97706] via-[#b45309] to-[#78350f]', hex: '#d97706' },
-  { id: 'indigo', name: 'Индиго', bg: 'from-[#4338ca] via-[#3730a3] to-[#312e81]', hex: '#4338ca' }
-];
-
-export const CATEGORIES = [
-  { id: 'all', name: 'Все карты' },
-  { id: 'groceries', name: 'Продукты' },
-  { id: 'sport', name: 'Спорт и отдых' },
-  { id: 'pharma', name: 'Аптеки' },
-  { id: 'kids', name: 'Детям и одежда' },
-  { id: 'cafe', name: 'Кафе и еда' },
-  { id: 'auto', name: 'Авто и АЗС' },
-  { id: 'other', name: 'Другое' }
-];
+import { COLOR_PALETTES, CATEGORIES, resolveWalletColor, resolveWalletCategory, walletMatchesSearch } from '../utils/walletPresentation';
+export { COLOR_PALETTES, CATEGORIES } from '../utils/walletPresentation';
 
 export const ICON_LIST = [
   { id: 'ShoppingBag', name: 'Покупки', icon: ShoppingBag },
@@ -240,7 +219,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
     const counts: Record<string, number> = { all: cards.length };
     CATEGORIES.forEach(cat => {
       if (cat.id !== 'all') {
-        counts[cat.id] = cards.filter(c => (c.category || 'other') === cat.id).length;
+        counts[cat.id] = cards.filter(c => resolveWalletCategory(c.category) === cat.id).length;
       }
     });
     return counts;
@@ -261,14 +240,8 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
   // Filtered Cards
   const filteredCards = useMemo(() => {
     return cards.filter(card => {
-      const matchesSearch = !searchQuery.trim() || 
-        card.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        card.number.includes(searchQuery.trim());
-
-      const matchesCat = selectedCategory === 'all' || 
-        (card.category || 'other') === selectedCategory ||
-        (selectedCategory === 'groceries' && !card.category);
-
+      const matchesSearch = walletMatchesSearch(card, searchQuery);
+      const matchesCat = selectedCategory === 'all' || resolveWalletCategory(card.category) === selectedCategory;
       return matchesSearch && matchesCat;
     });
   }, [cards, searchQuery, selectedCategory]);
@@ -303,9 +276,9 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
     setSaveStatus('');
     setEditingCard(card);
     setFormName(card.name);
-    setFormCategory(card.category || 'groceries');
+    setFormCategory(resolveWalletCategory(card.category));
     setFormNumber(card.number);
-    setFormColor(card.color || '#4a7c59');
+    setFormColor(resolveWalletColor(card.color));
     setFormIcon(card.icon || 'ShoppingBag');
     setFormFormat(card.barcodeFormat || 'code128');
     setFormSubtitle(card.subtitle || '');
@@ -332,7 +305,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
       number: cleanNumber,
       color: formColor,
       icon: formIcon,
-      category: formCategory,
+      category: editingCard?.id && formCategory === resolveWalletCategory(editingCard.category) ? (editingCard.category ?? '') : formCategory,
       barcodeFormat: formFormat,
       subtitle: formSubtitle.trim() || 'Карта лояльности',
       discount: formDiscount.trim(),
@@ -370,7 +343,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
   };
 
   const getCardGradient = (colorHex?: string) => {
-    const found = COLOR_PALETTES.find(p => p.hex.toLowerCase() === colorHex?.toLowerCase());
+    const found = COLOR_PALETTES.find(p => p.hex === resolveWalletColor(colorHex));
     return found ? found.bg : 'from-[#4a7c59] via-[#3d6849] to-[#2c4d35]';
   };
 
@@ -624,7 +597,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                         handleOpenEditModal(card);
                       }}
                       title="Редактировать" aria-label="Редактировать карту"
-                      className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl hover:bg-white/20 flex items-center justify-center text-white/90 hover:text-white transition-colors cursor-pointer"
+                      className="w-11 h-11 shrink-0 rounded-xl hover:bg-white/20 flex items-center justify-center text-white/90 hover:text-white transition-colors cursor-pointer"
                     >
                       <Edit2 className="w-3.5 h-3.5" />
                     </button>
@@ -635,7 +608,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                         setCardToDelete(card);
                       }}
                       title="Удалить карту" aria-label="Удалить карту"
-                      className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl hover:bg-white/20 flex items-center justify-center text-white/90 hover:text-rose-200 transition-colors cursor-pointer"
+                      className="w-11 h-11 shrink-0 rounded-xl hover:bg-white/20 flex items-center justify-center text-white/90 hover:text-rose-200 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

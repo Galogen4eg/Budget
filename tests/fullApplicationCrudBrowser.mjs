@@ -1034,6 +1034,39 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
  await codeInput.fill('5901234123457');await decodePreview('ean13','5901234123457');
  phase='decode local QR with exact spaces';await btn(b,'QR').click();await codeInput.fill('QA 0123 / test');await decodePreview('qr','QA 0123 / test');
  phase='decode local Code 128';await btn(b,'Code 128').click();await codeInput.fill('1234567890');await decodePreview('code128','1234567890');
+ phase='wallet scan actual uploaded PNGs';
+ for(const [format,label,payload] of [['ean8','EAN-8','01234565'],['ean13','EAN-13','5901234123457'],['qr','QR',' QA 0123 / test '],['code128','Code 128','1234567890']]){
+  await btn(b,label).click();await codeInput.fill(payload);
+  const image=editor.locator('[data-loyalty-code="'+format+'"]');
+  await image.waitFor({state:'visible'});
+  const png=await image.evaluate(async el=>{
+   await el.decode();
+   const svg=decodeURIComponent(el.src.slice(el.src.indexOf(',')+1));
+   const box=svg.match(/viewBox="0 0 ([\d.]+) ([\d.]+)"/);
+   if(!box)throw Error('Missing barcode viewBox');
+   const canvas=document.createElement('canvas'),factor=Math.max(1,Math.ceil(640/Number(box[1])));
+   canvas.width=Math.ceil(Number(box[1])*factor);canvas.height=Math.ceil(Number(box[2])*factor);
+   const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.imageSmoothingEnabled=false;ctx.drawImage(el,0,0,canvas.width,canvas.height);
+   return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await codeInput.fill('');await btn(b,format==='qr'?'Code 128':'QR').click();
+  await btn(b,'Сканировать карту или фото').click();
+  const scanner=editor.getByRole('region',{name:'Сканирование карты'});
+  await scanner.locator('input[type=file]').setInputFiles({name:'qa-'+format+'.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+  await scanner.waitFor({state:'hidden',timeout:20000});
+  assert.equal(await codeInput.inputValue(),payload,'Uploaded PNG payload '+format);
+  assert.equal(await btn(b,label).getAttribute('aria-pressed'),'true','Uploaded PNG format '+format);
+  console.log('PASS wallet uploaded PNG '+format);
+ }
+ phase='wallet scanner invalid image and cancellation';
+ await btn(b,'Сканировать карту или фото').click();
+ const scanner=editor.getByRole('region',{name:'Сканирование карты'});
+ await scanner.locator('input[type=file]').setInputFiles({name:'invalid.png',mimeType:'image/png',buffer:Buffer.from('not an image')});
+ await scanner.getByRole('alert').waitFor({state:'visible',timeout:20000});
+ await btn(scanner,'Закрыть сканер').click();
+ assert.equal(await codeInput.inputValue(),'1234567890');
+ assert.equal(await editor.locator('#wallet-name').inputValue(),'QA карта');
+ console.log('PASS wallet invalid image and cancellation preserve draft');
  await b.setViewportSize({width:390,height:844});
  await btn(b,'Добавить в кошелёк').click();
  await editor.waitFor({state:'hidden'});

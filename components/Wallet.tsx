@@ -515,7 +515,6 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
           card={activeBarcodeCard}
           onClose={() => {
             setActiveBarcodeCard(null);
-            setIsMaxBrightness(false);
           }}
           onEdit={(card) => {
             setActiveBarcodeCard(null);

@@ -340,7 +340,9 @@ export const checkFamilyExists = async (familyId: string): Promise<boolean> => {
 };
 
 export const getOrInitUserFamily = async (user: FirebaseUser): Promise<string> => {
-  await logDebug(user, 'getOrInitUserFamily_START', { email: user.email });
+  // Diagnostic writes are best effort; a queued write must not hold up the
+  // verified membership read. logDebug handles its own errors.
+  void logDebug(user, 'getOrInitUserFamily_START', { email: user.email });
 
   const userRef = doc(db, 'users', user.uid);
   const userSnap = await getDoc(userRef);

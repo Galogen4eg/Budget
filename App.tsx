@@ -48,7 +48,6 @@ const OnboardingModal = React.lazy(() => import('./components/OnboardingModal'))
 const PinScreen = React.lazy(() => import('./components/PinScreen'));
 const NotificationsModal = React.lazy(() => import('./components/NotificationsModal'));
 
-import { parseAlfaStatement } from './utils/alfaParser';
 import { confirmAlfaFile } from './utils/alfaFileConfirmation';
 import { createAlfaDuplicateLookup } from './utils/alfaDuplicates';
 import {assertAlfaFileSize} from './utils/alfaImportLimits';
@@ -75,6 +74,11 @@ import { useData, DEFAULT_SETTINGS } from './contexts/DataContext';
 
 import { MENU_TABS, visibleMenuTabs } from './utils/menuNavigation';
 import { ICON_ACTION, TOOLBAR_ACTION_QUIET } from './components/filterUiTokens';
+
+// Defer the spreadsheet engine until a statement is actually parsed. Both
+// the upload preview and its confirmation still use the same parser.
+const parseAlfaStatement: typeof import('./utils/alfaParser').parseAlfaStatement =
+  async (...args) => (await import('./utils/alfaParser')).parseAlfaStatement(...args);
 
 const TAB_ICONS = {overview:LayoutDashboard,budget:Wallet,plans:Calendar,shopping:ShoppingBag,chat:MessageSquare,services:AppWindow};
 const TAB_CONFIG=MENU_TABS.map(tab=>({...tab,icon:TAB_ICONS[tab.id]}));

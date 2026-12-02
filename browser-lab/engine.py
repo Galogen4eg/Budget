@@ -59,6 +59,7 @@ class Session:
 
 class Engine:
     """One trusted process owns a bounded pool of independent synthetic contexts."""
+    session_idle_seconds = 180
     def __init__(self, playwright, clock=time.monotonic):
         self.clock = clock
         # The browser does not inherit GitHub credentials or arbitrary env values.
@@ -74,7 +75,7 @@ class Engine:
     def reap(self):
         now = self.clock()
         for s in self.sessions.values():
-            if s.status in {"READY","UNCERTAIN"} and (now-s.created >= 1200 or now-s.touched >= 180):
+            if s.status in {"READY","UNCERTAIN"} and (now-s.created >= 1200 or now-s.touched >= self.session_idle_seconds):
                 self._close(s, "EXPIRED")
     def _initial_url(self):
         return ORIGIN+"/home"

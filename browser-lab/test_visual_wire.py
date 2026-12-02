@@ -93,3 +93,30 @@ class BudgetPilotPolicyTests(unittest.TestCase):
                     pilot._validate_args(None,op,args)
             for op,args in (("browser_scroll",{"dy":-500}),("browser_theme",{"theme":"light"})):
                 pilot._validate_args(None,op,args)
+
+
+class PilotLifetimeTests(unittest.TestCase):
+    def test_idle_limit_is_scoped_and_hard_lifetime_is_bounded(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+        from engine import Engine
+        from budget_live import BudgetPilotEngine, PILOT_IDLE_SECONDS, PILOT_LIFETIME_SECONDS
+        self.assertEqual(Engine.session_idle_seconds,180)
+        self.assertEqual(PILOT_IDLE_SECONDS,600)
+        self.assertEqual(PILOT_LIFETIME_SECONDS,900)
+        pilot=object.__new__(BudgetPilotEngine)
+        pilot._close=Mock()
+        session=SimpleNamespace(status="READY",created=0,touched=0)
+        pilot.sessions={"s":session}
+        pilot.clock=lambda:599
+        pilot.reap()
+        pilot._close.assert_not_called()
+        pilot.clock=lambda:600
+        pilot.reap()
+        pilot._close.assert_called_once_with(session,"EXPIRED")
+
+    def test_invalid_channel_lifetimes_fail_before_startup(self):
+        from mailbox import main
+        for idle,lifetime in ((0,360),(600,360),(600,901),(True,360)):
+            with self.assertRaisesRegex(ValueError,"INVALID_CHANNEL_TIMEOUT"):
+                main(idle_seconds=idle,lifetime_seconds=lifetime)

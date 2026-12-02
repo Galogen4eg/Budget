@@ -4,7 +4,11 @@ from budget_engine import BudgetEngine, BudgetSite, require_emulators
 from engine import Rejected
 from mailbox import main
 
+PILOT_IDLE_SECONDS = 600
+PILOT_LIFETIME_SECONDS = 900
+
 class BudgetPilotEngine(BudgetEngine):
+    session_idle_seconds = PILOT_IDLE_SECONDS
     def start(self,task,mode="TEST"):
         if task!="budget-pilot" or mode!="TEST":
             raise Rejected("PILOT_TASK_DENIED")
@@ -26,4 +30,5 @@ class BudgetPilotEngine(BudgetEngine):
 
 if __name__=="__main__":
     require_emulators()
-    main(BudgetSite,BudgetPilotEngine,"BUDGET_EMULATOR",chunk_png=True)
+    main(BudgetSite,BudgetPilotEngine,"BUDGET_EMULATOR",chunk_png=True,
+         idle_seconds=PILOT_IDLE_SECONDS,lifetime_seconds=PILOT_LIFETIME_SECONDS)

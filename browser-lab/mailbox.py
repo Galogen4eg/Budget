@@ -164,7 +164,9 @@ class GitHub:
                 return items
         raise RuntimeError("COMMENT_LIMIT")
 
-def main(site_factory=TestSite,engine_factory=AppEngine,mode="LOCAL_SYNTHETIC_APP",chunk_png=False):
+def main(site_factory=TestSite,engine_factory=AppEngine,mode="LOCAL_SYNTHETIC_APP",chunk_png=False,*,idle_seconds=180,lifetime_seconds=360):
+    if type(idle_seconds) is not int or type(lifetime_seconds) is not int or not 1<=idle_seconds<=lifetime_seconds<=900:
+        raise ValueError("INVALID_CHANNEL_TIMEOUT")
     from playwright.sync_api import sync_playwright
     api=Api(os.environ.pop("GH_TOKEN"))
     run=str(positive_id(os.environ["GITHUB_RUN_ID"]))
@@ -188,8 +190,8 @@ def main(site_factory=TestSite,engine_factory=AppEngine,mode="LOCAL_SYNTHETIC_AP
                     raise RuntimeError("MAILBOX_CLOSED")
                 publish(dict(protocol=PROTOCOL,run=run,boot=boot,status="READY",mode=mode))
                 print("CHANNEL_READY",issue,flush=True)
-                deadline=time.monotonic()+360
-                idle=time.monotonic()+180
+                deadline=time.monotonic()+lifetime_seconds
+                idle=time.monotonic()+idle_seconds
                 while not box.stopped and time.monotonic()<min(deadline,idle):
                     engine.reap()
                     if retry_read(gh.request).get("state")!="open":
@@ -203,7 +205,7 @@ def main(site_factory=TestSite,engine_factory=AppEngine,mode="LOCAL_SYNTHETIC_AP
                         out=box.handle(c)
                         if out is not None:
                             publish(out)
-                            idle=time.monotonic()+180
+                            idle=time.monotonic()+idle_seconds
                         if box.stopped:
                             break
                     if not box.stopped:

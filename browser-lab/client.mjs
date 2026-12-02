@@ -9,11 +9,12 @@ const OPS = new Set(["browser_health","browser_start","browser_sessions","browse
 const object = x => x !== null && typeof x === "object" && !Array.isArray(x);
 const exact = (x, keys) => object(x) && Object.keys(x).sort().join(",") === keys.slice().sort().join(",");
 const fail = code => { throw new Error(code); };
-const bot = row => row?.user?.id === BOT && row?.user?.login === "github-actions[bot]" && typeof row.created_at === "string" && row.created_at === row.updated_at;
+const botAuthor = row => row?.user?.id === BOT && row?.user?.login === "github-actions[bot]";
+const bot = row => botAuthor(row) && typeof row.created_at === "string" && row.created_at === row.updated_at;
 const parse = body => { try { return typeof body === "string" && body.length <= 60000 ? JSON.parse(body) : null; } catch { return null; } };
 const canonical = x => Array.isArray(x) ? "["+x.map(canonical).join(",")+"]" : object(x) ? "{"+Object.keys(x).sort().map(k=>JSON.stringify(k)+":"+canonical(x[k])).join(",")+"}" : JSON.stringify(x);
 export function discover(issue, comments, expectedRun) {
-  if (!/^[1-9]\d{0,11}$/.test(expectedRun) || !Number.isSafeInteger(issue?.number ?? issue?.issue_number) || issue.state !== "open" || !bot(issue)) fail("CHANNEL_UNVERIFIED");
+  if (!/^[1-9]\d{0,11}$/.test(expectedRun) || !Number.isSafeInteger(issue?.number ?? issue?.issue_number) || issue.state !== "open" || !botAuthor(issue)) fail("CHANNEL_UNVERIFIED");
   const lines=issue.body?.split("\n") ?? [];
   if (lines[0] !== "Temporary public synthetic-only channel. Never send real user data.") fail("CHANNEL_UNVERIFIED");
   const meta=parse(lines.at(-1));
@@ -128,23 +129,27 @@ export function readResult(channel, request, comments) {
   return {status:"FINAL",result};
 }
 export class BrowserLabClient {
-  constructor(channel,adapter) { this.channel=channel;this.adapter=adapter;this.pending=null;this.used=new Set();this.session=null;this.nextSeq=1;this.uncertain=false; }
+  constructor(channel,adapter) { this.channel=channel;this.adapter=adapter;this.pending=null;this.sending=false;this.used=new Set();this.session=null;this.nextSeq=1;this.uncertain=false; }
   async send(id,command) {
-    if(this.pending)fail("PENDING_REQUEST");
+    if(this.pending||this.sending)fail("PENDING_REQUEST");
     if(this.used.has(id))fail("REQUEST_ID_REUSED");
     if(this.uncertain&&!["browser_close","browser_cancel","browser_sessions","browser_shutdown"].includes(command.op))fail("RECONCILIATION_REQUIRED");
     if(Object.hasOwn(command,"seq")&&(command.session!==this.session||command.seq!==this.nextSeq))fail("SESSION_SEQUENCE_MISMATCH");
     const request=makeRequest(this.channel,id,command);
-    const before=await this.adapter.readComments(this.channel.issue);
-    const existing=trusted(before,this.channel);
-    if(existing.some(x=>x.status==="CLOSED"||x.status==="EXPIRED_OR_CANCELLED"||x.status==="FAILED_UNCERTAIN"))fail("CHANNEL_CLOSED");
-    if(before.some(x=>{const b=parse(x.body);return b?.id===id&&b.run===this.channel.run&&b.boot===this.channel.boot}))fail("REQUEST_ID_REUSED");
-    this.pending=request;this.used.add(id);
-    try { await this.adapter.postComment(this.channel.issue,JSON.stringify(request)); }
-    catch { return {status:"POST_UNCERTAIN"}; } // never repeat the POST automatically
-    return {status:"SUBMITTED"};
+    this.sending=true;
+    try {
+      const before=await this.adapter.readComments(this.channel.issue);
+      const existing=trusted(before,this.channel);
+      if(existing.some(x=>x.status==="CLOSED"||x.status==="EXPIRED_OR_CANCELLED"||x.status==="FAILED_UNCERTAIN"))fail("CHANNEL_CLOSED");
+      if(before.some(x=>{const b=parse(x.body);return b?.id===id&&b.run===this.channel.run&&b.boot===this.channel.boot}))fail("REQUEST_ID_REUSED");
+      this.pending=request;this.used.add(id);
+      try { await this.adapter.postComment(this.channel.issue,JSON.stringify(request)); }
+      catch { return {status:"POST_UNCERTAIN"}; } // never repeat the POST automatically
+      return {status:"SUBMITTED"};
+    } finally { this.sending=false; }
   }
   async poll() {
+    if(this.sending)fail("POST_IN_PROGRESS");
     if(!this.pending)fail("NO_PENDING_REQUEST");
     const response=readResult(this.channel,this.pending,await this.adapter.readComments(this.channel.issue));
     if(response.status!=="FINAL")return response;

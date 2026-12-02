@@ -1,5 +1,6 @@
 """DEV-08 integration: real Chromium + isolated Budget/Firebase emulators only."""
 import unittest
+import time
 from playwright.sync_api import sync_playwright
 from budget_engine import BudgetSite, BudgetEngine
 from scenario_dispatcher import ScenarioDispatcher
@@ -18,28 +19,35 @@ class ScenarioDispatcherIntegration(unittest.TestCase):
                 buttons = [(key, row) for key, row in state["elements"].items()
                            if row["name"] == "Бюджет" and row["kind"] == "button" and row["enabled"]]
                 self.assertTrue(buttons)
-                # Read-only discriminating probe for the first STALE_STATE.
-                # Preserve the engine's fail-closed validation; no retries.
+                # DEV-READY-PROBE-13: bounded, read-only observation comparison.
+                # Never rebind or retry an action with a stale element handle.
                 session = engine.sessions[started["session"]]
-                fresh, handles, root = engine._scan(session)
-                try:
-                    snapshot_ok = digest(fresh) == session.snapshot
-                    root_ok = root is not None and session.root.evaluate(
-                        "(a,b)=>a===b", root
-                    )
-                    target = buttons[0][0]
-                    handle_ok = target in handles and session.handles[target].evaluate(
-                        "(a,b)=>a===b && a.isConnected", handles[target]
-                    )
-                    # These booleans identify which engine invariant failed,
-                    # without emitting user data or bypassing any safeguard.
-                    self.assertTrue(
-                        snapshot_ok and root_ok and handle_ok,
-                        "STALE_PROBE snapshot=%s root=%s handle=%s revision=%s" %
-                        (snapshot_ok, root_ok, handle_ok, state["revision"]),
-                    )
-                finally:
-                    engine._dispose(handles, root)
+                target = buttons[0][0]
+                baseline = {key: value for key, value in state.items()
+                            if key not in {"revision", "modal_open"}}
+                observations = []
+                for index in range(3):
+                    if index:
+                        time.sleep(0.5)
+                    fresh, handles, root = engine._scan(session)
+                    try:
+                        changed = sorted(key for key in baseline
+                                         if digest(baseline[key]) != digest(fresh.get(key)))
+                        same_root = root is not None and session.root.evaluate(
+                            "(a,b)=>a===b", root)
+                        same_handle = target in handles and session.handles[target].evaluate(
+                            "(a,b)=>a===b && a.isConnected", handles[target])
+                        observations.append((changed, same_root, same_handle))
+                    finally:
+                        engine._dispose(handles, root)
+                self.assertTrue(
+                    all(not changed and root_ok and handle_ok
+                        for changed, root_ok, handle_ok in observations),
+                    "READY_PROBE " + " ".join(
+                        "scan%s:changed=%s,root=%s,handle=%s" %
+                        (i, ",".join(changed) or "none", root_ok, handle_ok)
+                        for i, (changed, root_ok, handle_ok) in enumerate(observations)),
+                )
                 result = dispatcher.dispatch("browser_click", {
                     "element": buttons[0][0], "revision": state["revision"],
                 }, expected={"modal_open": False})

@@ -7,6 +7,31 @@ from scenario_dispatcher import ScenarioDispatcher
 from engine import Rejected, digest
 
 
+def wait_for_stable_state(observe, timeout=20.0, interval=0.5,
+                          clock=time.monotonic, sleep=time.sleep):
+    """Read-only readiness. Never replay a command or reuse an earlier revision."""
+    deadline = clock() + timeout
+    previous = None
+    consecutive = 0
+    while True:
+        state = observe()
+        buttons = [(key, row) for key, row in state["elements"].items()
+                   if row["name"] == "Бюджет" and row["kind"] == "button"
+                   and row["enabled"]]
+        signature = digest({key: value for key, value in state.items()
+                            if key not in {"revision", "modal_open"}})
+        if not state["modal_open"] and len(buttons) == 1 and signature == previous:
+            consecutive += 1
+            if consecutive >= 2:
+                return state, buttons[0][0]
+        else:
+            consecutive = 0
+        previous = signature
+        if clock() >= deadline:
+            raise Rejected("SCENARIO_READY_TIMEOUT")
+        sleep(min(interval, max(0, deadline - clock())))
+
+
 class ScenarioDispatcherIntegration(unittest.TestCase):
     def test_synthetic_navigation_and_denied_save(self):
         with BudgetSite() as site, sync_playwright() as pw:
@@ -14,62 +39,9 @@ class ScenarioDispatcherIntegration(unittest.TestCase):
             try:
                 started = engine.start("dev08-policy")
                 dispatcher = ScenarioDispatcher(engine, started["session"])
-                state = dispatcher.observe()
-                self.assertEqual(state["modal_open"], False)
-                buttons = [(key, row) for key, row in state["elements"].items()
-                           if row["name"] == "Бюджет" and row["kind"] == "button" and row["enabled"]]
-                self.assertTrue(buttons)
-                # DEV-READY-PROBE-13: bounded, read-only observation comparison.
-                # Never rebind or retry an action with a stale element handle.
-                session = engine.sessions[started["session"]]
-                target = buttons[0][0]
-                baseline = {key: value for key, value in state.items()
-                            if key not in {"revision", "modal_open"}}
-                observations = []
-                initial_blocked = baseline["blocked_requests"]
-                for index in range(3):
-                    if index:
-                        time.sleep(0.5)
-                    fresh, handles, root = engine._scan(session)
-                    try:
-                        changed = sorted(key for key in baseline
-                                         if digest(baseline[key]) != digest(fresh.get(key)))
-                        same_root = root is not None and session.root.evaluate(
-                            "(a,b)=>a===b", root)
-                        same_handle = target in handles and session.handles[target].evaluate(
-                            "(a,b)=>a===b && a.isConnected", handles[target])
-                        old_connected = session.handles[target].evaluate("el=>el.isConnected")
-                        old_in_any = any(
-                            session.handles[target].evaluate("(a,b)=>a===b", h)
-                            for h in handles.values())
-                        named = [key for key, row in fresh["elements"].items()
-                                 if row["kind"] == "button" and row["name"] == "Бюджет"]
-                        same_named_identity = any(
-                            session.handles[target].evaluate("(a,b)=>a===b", handles[key])
-                            for key in named)
-                        blocked_delta = fresh["blocked_requests"] - initial_blocked
-                        observations.append((changed, same_root, same_handle,
-                                             old_connected, old_in_any,
-                                             same_named_identity, len(named),
-                                             blocked_delta))
-                    finally:
-                        engine._dispose(handles, root)
-                self.assertTrue(
-                    all(not changed and root_ok and handle_ok
-                        for changed, root_ok, handle_ok, *_ in observations),
-                    "DOM_PROBE " + " ".join(
-                        ("scan%s:changed=%s,root=%s,handle=%s,"
-                         "old_connected=%s,old_in_any=%s,"
-                         "same_named_identity=%s,named_count=%s,blocked_delta=%s") %
-                        (i, ",".join(changed) or "none", root_ok, handle_ok,
-                         old_connected, old_in_any, same_named_identity,
-                         named_count, blocked_delta)
-                        for i, (changed, root_ok, handle_ok, old_connected,
-                                old_in_any, same_named_identity, named_count,
-                                blocked_delta) in enumerate(observations)),
-                )
+                state, target = wait_for_stable_state(dispatcher.observe)
                 result = dispatcher.dispatch("browser_click", {
-                    "element": buttons[0][0], "revision": state["revision"],
+                    "element": target, "revision": state["revision"],
                 }, expected={"modal_open": False})
                 self.assertEqual(result["status"], "OK")
                 state = dispatcher.observe()
@@ -111,6 +83,29 @@ class ScenarioDispatcherIntegration(unittest.TestCase):
                     dispatcher.dispatch("browser_navigate", {"url": "https://example.com"})
             finally:
                 engine.close()
+
+    def test_readiness_timeout_does_not_dispatch(self):
+        calls = []
+        ticks = iter([0.0, 0.0, 0.5, 1.0, 1.0, 1.0])
+        def observe():
+            calls.append("observe")
+            return {"elements": {"e1": {"name": "Бюджет", "kind": "button",
+                                        "enabled": True}}, "modal_open": False,
+                    "text": str(len(calls)), "revision": len(calls)}
+        with self.assertRaisesRegex(Rejected, "SCENARIO_READY_TIMEOUT"):
+            wait_for_stable_state(observe, timeout=1.0, interval=0.5,
+                                  clock=lambda: next(ticks), sleep=lambda _: None)
+        self.assertTrue(calls)
+
+    def test_readiness_returns_latest_revision(self):
+        calls = []
+        def observe():
+            calls.append(len(calls) + 1)
+            return {"elements": {"e2": {"name": "Бюджет", "kind": "button",
+                                        "enabled": True}}, "modal_open": False,
+                    "text": "stable", "revision": calls[-1]}
+        state, target = wait_for_stable_state(observe, sleep=lambda _: None)
+        self.assertEqual((state["revision"], target), (3, "e2"))
 
     def test_requires_observation_before_action(self):
         with BudgetSite() as site, sync_playwright() as pw:

@@ -1,7 +1,7 @@
 import type { FamilyEvent, MandatoryExpense } from '../types';
 import { eventDateTime, formatLocalCalendarDate } from './calendarDates.ts';
 
-export interface DueReminder { id:string;title:string;date:string;leadMinutes:number; }
+export interface DueReminder { id:string;eventId:string;title:string;date:string;leadMinutes:number; }
 export function dueCalendarNotifications(
  events:readonly FamilyEvent[],now:Date,memberId?:string,since:Date=new Date(now.getTime()-120000)
 ):DueReminder[]{
@@ -14,7 +14,7 @@ export function dueCalendarNotifications(
    try{time=eventDateTime(event.date,event.time||'00:00').getTime();}catch{return [];}
    return (event.reminders||[]).filter(lead=>Number.isFinite(lead)&&lead>=0)
      .filter(lead=>{const trigger=time-lead*60000;return trigger<=start&&trigger>beginning;})
-     .map(lead=>({id:`${event.id}:${event.date}:${lead}`,title:event.title,date:event.date,leadMinutes:lead}));
+     .map(lead=>({id:`${event.id}:${event.date}:${lead}`,eventId:event.seriesId||event.id,title:event.title,date:event.date,leadMinutes:lead}));
  });
 }
 export function paymentAgenda(payments:readonly MandatoryExpense[],month:Date,paidByMonth:Record<string,string[]>={}):FamilyEvent[]{

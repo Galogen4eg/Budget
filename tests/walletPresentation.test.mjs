@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolveWalletColor, resolveWalletCategory, walletMatchesSearch } from '../utils/walletPresentation.ts';
+import { resolveWalletColor, resolveWalletCategory, walletMatchesSearch, walletEditorCategory, walletCategoryPatch, KEEP_WALLET_CATEGORY } from '../utils/walletPresentation.ts';
 
 const palette = [
  ['terra','#4a7c59'], ['emerald','#277848'], ['sapphire','#1d62cd'],
@@ -36,4 +36,17 @@ test('all wallet presentations consume shared color resolver',()=>{
   const source=readFileSync(new URL('../components/'+name+'.tsx',import.meta.url),'utf8');
   assert.match(source,/resolveWalletColor\s*\(/);
  }
+});
+
+test('legacy category editor preserves absent and unknown categories until explicit reassignment',()=>{
+ for(const card of [{name:'A'},{name:'B',category:''},{name:'C',category:'legacy'}]){
+  const selection=walletEditorCategory(card.category);
+  assert.equal(selection,KEEP_WALLET_CATEGORY);
+  assert.deepEqual(walletCategoryPatch(selection),{});
+  assert.deepEqual({...card,...walletCategoryPatch(selection)},card);
+  assert.equal({...card,...walletCategoryPatch('other')}.category,'other');
+  assert.equal({...card,...walletCategoryPatch('pharma')}.category,'pharma');
+ }
+ assert.equal(walletEditorCategory('other'),'other');
+ assert.deepEqual(walletCategoryPatch('groceries'),{category:'groceries'});
 });

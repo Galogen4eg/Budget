@@ -250,6 +250,7 @@ export interface AppNotification {
   date: string;
   type: 'info' | 'warning' | 'success' | 'error';
   isRead: boolean;
+  target?: { kind: 'plan-event'; eventId: string; date: string };
 }
 
 export interface FeedbackItem {

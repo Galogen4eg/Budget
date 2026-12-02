@@ -1165,6 +1165,15 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
     await scroll.evaluate(el=>{el.scrollTop=0;});
     await assertFooter();
     const before=await footer.boundingBox();
+    // The primary purpose of this dialog is presenting a scannable code.
+    // Measure without scrolling the code into view (which would mask clipping).
+    const codeImage=walletDialog.locator('img[data-loyalty-code]');
+    await codeImage.waitFor({state:'visible'});
+    const codeGeometry=await codeImage.evaluate(el=>{
+     const r=el.getBoundingClientRect(),scroll=el.closest('[data-wallet-code-scroll]').getBoundingClientRect(),dialog=el.closest('[role="dialog"]').getBoundingClientRect();
+     return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:r.width,height:r.height,scrollTop:scroll.top,scrollBottom:scroll.bottom,scrollLeft:scroll.left,scrollRight:scroll.right,dialogTop:dialog.top,dialogBottom:dialog.bottom,viewportHeight:innerHeight,viewportWidth:innerWidth};
+    });
+    assert.ok(codeGeometry.width>0&&codeGeometry.height>0&&codeGeometry.top>=Math.max(0,codeGeometry.scrollTop,codeGeometry.dialogTop)-1&&codeGeometry.bottom<=Math.min(codeGeometry.scrollBottom,codeGeometry.dialogBottom,codeGeometry.viewportHeight)+1&&codeGeometry.left>=Math.max(0,codeGeometry.scrollLeft)-1&&codeGeometry.right<=Math.min(codeGeometry.scrollRight,codeGeometry.viewportWidth)+1,'Wallet code clipped on initial display '+JSON.stringify(codeGeometry));
     await b.screenshot({path:'artifacts/terra-v2-pilot/wallet-code-'+theme+'-'+width+'.png',animations:'disabled'});
     for(const control of [walletDialog.getByRole('button',{name:'Скопировать номер',exact:true}),walletDialog.getByRole('button',{name:'Контрастный режим',exact:true})]){
      await control.scrollIntoViewIfNeeded();

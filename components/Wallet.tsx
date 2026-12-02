@@ -623,45 +623,14 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                 <label className="block text-xs font-medium text-[var(--terra-muted)] mb-1.5">
                   Формат штрихкода
                 </label>
-                <div className="grid grid-cols-3 gap-2">
-                  <button 
-                    type="button"
-                    aria-pressed={formFormat==='code128'} onClick={() => setFormFormat('code128')}
-                    className={`flex items-center justify-center gap-1 min-h-[44px] min-w-0 px-1 rounded-xl text-xs font-semibold transition-colors motion-reduce:transition-none cursor-pointer ${
-                      formFormat === 'code128' 
-                        ? 'bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)]' 
-                        : 'bg-[var(--terra-soft)] text-[var(--terra-ink)] hover:bg-[var(--terra-primary-soft)]'
-                    }`}
-                  >
-                    <Barcode className="w-4 h-4" />
-                    <span>Code 128</span>
-                  </button>
-
-                  <button 
-                    type="button"
-                    aria-pressed={formFormat==='ean13'} onClick={() => setFormFormat('ean13')}
-                    className={`flex items-center justify-center gap-1 min-h-[44px] min-w-0 px-1 rounded-xl text-xs font-semibold transition-colors motion-reduce:transition-none cursor-pointer ${
-                      formFormat === 'ean13' 
-                        ? 'bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)]' 
-                        : 'bg-[var(--terra-soft)] text-[var(--terra-ink)] hover:bg-[var(--terra-primary-soft)]'
-                    }`}
-                  >
-                    <Barcode className="w-4 h-4" />
-                    <span>EAN-13</span>
-                  </button>
-
-                  <button 
-                    type="button"
-                    aria-pressed={formFormat==='qr'} onClick={() => setFormFormat('qr')}
-                    className={`flex items-center justify-center gap-1 min-h-[44px] min-w-0 px-1 rounded-xl text-xs font-semibold transition-colors motion-reduce:transition-none cursor-pointer ${
-                      formFormat === 'qr' 
-                        ? 'bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)]' 
-                        : 'bg-[var(--terra-soft)] text-[var(--terra-ink)] hover:bg-[var(--terra-primary-soft)]'
-                    }`}
-                  >
-                    <QrCode className="w-4 h-4" />
-                    <span>QR</span>
-                  </button>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(['code128','ean13','ean8','qr'] as const).map(format=>(
+                    <button key={format} type="button" aria-pressed={formFormat===format} onClick={()=>setFormFormat(format)}
+                      className={`flex items-center justify-center gap-1 min-h-[44px] min-w-0 px-1 rounded-xl text-xs font-semibold transition-colors motion-reduce:transition-none cursor-pointer ${formFormat===format?'bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)]':'bg-[var(--terra-soft)] text-[var(--terra-ink)] hover:bg-[var(--terra-primary-soft)]'}`}>
+                      {format==='qr'?<QrCode className="w-4 h-4"/>:<Barcode className="w-4 h-4"/>}
+                      <span>{{code128:'Code 128',ean13:'EAN-13',ean8:'EAN-8',qr:'QR'}[format]}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
 

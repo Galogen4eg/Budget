@@ -1,0 +1,56 @@
+name: Browser Lab engine DEV-07
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [main]
+    paths:
+      - browser-lab/**
+      - .github/workflows/browser-lab-engine-dev01.yml
+permissions:
+  contents: read
+jobs:
+  synthetic-engine:
+    if: github.repository == 'Galogen4eg/Budget' && github.head_ref == 'dev/browser-lab-engine-01' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python -m pip install --disable-pip-version-check playwright==1.65.2
+      - name: Syntax check
+        run: python -m py_compile browser-lab/engine.py browser-lab/test_engine.py browser-lab/mailbox.py browser-lab/test_mailbox.py browser-lab/app_engine.py browser-lab/test_app_engine.py browser-lab/recovery.py browser-lab/test_recovery.py browser-lab/launcher.py browser-lab/test_launcher.py browser-lab/visual_wire.py browser-lab/budget_live.py browser-lab/test_visual_wire.py
+      - name: Client protocol tests
+        run: node --test browser-lab/test_client.mjs browser-lab/test_chat_adapter.mjs
+      - name: Real Chrome synthetic tests
+        working-directory: browser-lab
+        run: python -m unittest -v test_engine test_mailbox test_app_engine test_recovery test_launcher test_visual_wire test_batch
+  budget-emulator:
+    permissions:
+      contents: read
+      issues: write
+    if: github.repository == 'Galogen4eg/Budget' && github.head_ref == 'dev/browser-lab-engine-01' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm install --prefer-offline --no-audit --no-fund
+      - run: python -m pip install --disable-pip-version-check playwright==1.65.2
+      - name: Build existing isolated Budget fixture
+        run: node node_modules/vite/bin/vite.js build --config tests/fixtures/viteCrud.config.ts --outDir dist-crud-test
+      - name: Browser Lab real Budget UI via isolated emulators
+        run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "python browser-lab/test_budget_engine.py"
+      - name: Live restricted Budget emulator browser
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BROWSER_LAB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "python browser-lab/budget_live.py"

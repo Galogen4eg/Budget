@@ -20,7 +20,20 @@ class BudgetEngineTests(unittest.TestCase):
                     self.assertEqual(r["status"],"OK",r.get("error"))
                     return r["data"]
                 def observe():
-                    return command("browser_state")
+                    for attempt in range(3):
+                        seq=session.next_seq
+                        r=engine.execute({"task":"budget-pilot","session":sid,
+                            "seq":seq,"op":"browser_state","args":{}})
+                        if r["status"]=="OK":
+                            return r["data"]
+                        transient=(r["status"],r.get("error"))==("RETRYABLE","OBSERVATION_FAILED")
+                        restoring=(r["status"],r.get("error"))==("REJECTED","AUTHENTICATED_TEST_PAGE_REQUIRED")
+                        if not (transient or restoring) or attempt==2:
+                            self.fail("OBSERVATION: "+str((r["status"],r.get("error"))))
+                        self.assertEqual(session.next_seq,seq+int(transient))
+                        print("RETRY_READ_ONLY "+r["error"],flush=True)
+                        time.sleep(.5*(attempt+1))
+                    self.fail("READ_RETRY_LIMIT")
                 def locate(state,name,kind=None):
                     found=[k for k,e in state["elements"].items() if e["name"]==name and e["enabled"] and (kind is None or e["kind"]==kind)]
                     self.assertTrue(found,"ELEMENT_NOT_DISCOVERED: "+name)

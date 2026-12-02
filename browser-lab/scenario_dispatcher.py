@@ -9,6 +9,44 @@ from scenario_policy import authorize
 MODAL_SELECTOR = 'dialog[open],dialog:modal,[role="dialog"][aria-modal="true"]'
 
 
+def modal_open(session):
+    try:
+        modals = session.page.locator(MODAL_SELECTOR)
+        return any(modals.nth(i).is_visible() for i in range(modals.count()))
+    except Exception:
+        raise Rejected("SCENARIO_MODAL_UNVERIFIED") from None
+
+
+def authorize_live(session, op, args, state):
+    """Shared policy gate for both local dispatcher and live transport."""
+    authorize(op, args, state)
+    if op not in {"browser_click", "browser_input"}:
+        return
+    if modal_open(session) != state.get("modal_open"):
+        raise Rejected("SCENARIO_STALE_STATE")
+    handle = session.handles.get(args["element"])
+    if handle is None:
+        raise Rejected("SCENARIO_ELEMENT_DENIED")
+    # Fixed trusted JS on the exact previously observed DOM handle.
+    # A same-name submit within a dialog can never be an opener.
+    try:
+        allowed = handle.evaluate("""(el, op) => {
+            if (!el.isConnected) return false;
+            if (op === 'browser_click') {
+                return el.tagName === 'BUTTON' && !el.form &&
+                    !el.closest('dialog,[role=dialog],form');
+            }
+            const dialog = el.closest('[role=dialog][aria-modal=true]');
+            return el.tagName === 'INPUT' && el.type === 'text' &&
+                !!dialog && dialog.getAttribute('aria-label') === 'Новая операция' &&
+                dialog.getClientRects().length > 0;
+        }""", op)
+    except Exception:
+        raise Rejected("SCENARIO_TARGET_UNVERIFIED") from None
+    if allowed is not True:
+        raise Rejected("SCENARIO_TARGET_DENIED")
+
+
 class ScenarioDispatcher:
     def __init__(self, engine, session_id):
         if type(engine) is not BudgetEngine or type(session_id) is not str:
@@ -35,11 +73,7 @@ class ScenarioDispatcher:
         state = result["data"]
         # Fixed, trusted locator. Do not accept selectors or JS from the channel.
         # Fail closed when visibility cannot be established.
-        try:
-            modals = session.page.locator(MODAL_SELECTOR)
-            state["modal_open"] = any(modals.nth(i).is_visible() for i in range(modals.count()))
-        except Exception:
-            raise Rejected("SCENARIO_MODAL_UNVERIFIED") from None
+        state["modal_open"] = modal_open(session)
         self._last_state = state
         return state
 
@@ -52,15 +86,11 @@ class ScenarioDispatcher:
         state = getattr(self, "_last_state", None)
         if state is None:
             raise Rejected("SCENARIO_OBSERVATION_REQUIRED")
-        try:
-            modals = session.page.locator(MODAL_SELECTOR)
-            modal_now = any(modals.nth(i).is_visible() for i in range(modals.count()))
-        except Exception:
-            raise Rejected("SCENARIO_MODAL_UNVERIFIED") from None
+        modal_now = modal_open(session)
         if modal_now != state["modal_open"]:
             self._last_state = None
             raise Rejected("SCENARIO_STALE_STATE")
-        authorize(op, args, state)
+        authorize_live(session, op, args, state)
         if expected is not None:
             if type(expected) is not dict or set(expected) - {"url", "modal_open"}:
                 raise Rejected("SCENARIO_EXPECTATION_DENIED")

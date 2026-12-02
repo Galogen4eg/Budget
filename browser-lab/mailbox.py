@@ -37,8 +37,9 @@ def decode(body):
                       parse_constant=lambda _: (_ for _ in ()).throw(ValueError("CONSTANT")))
 
 class Mailbox:
-    def __init__(self, engine, run, boot, journal=None, chunk_png=False):
+    def __init__(self, engine, run, boot, journal=None, chunk_png=False, *, public_inputs=frozenset({"synthetic","test-alpha","test-beta",""})):
         self.chunk_png=chunk_png
+        self.public_inputs=frozenset(public_inputs)
         self.engine, self.run, self.boot = engine, str(run), boot
         self.journal = journal if journal is not None else Journal(":memory:",self.run,boot)
         self.stopped = False
@@ -115,7 +116,7 @@ class Mailbox:
                 # The public transport only permits known artificial text, not passwords or arbitrary input.
                 if op=="browser_input":
                     args=command.get("args")
-                    if type(args) is not dict or type(args.get("text")) is not str or args["text"] not in {"synthetic","test-alpha","test-beta",""}:
+                    if type(args) is not dict or type(args.get("text")) is not str or args["text"] not in self.public_inputs:
                         raise Rejected("PUBLIC_INPUT_DENIED")
                 result=self.engine.execute(command)
             # Do not publish arbitrary exceptions or command bodies; images limited to synthetic fixtures.
@@ -173,7 +174,7 @@ class GitHub:
                 return items
         raise RuntimeError("COMMENT_LIMIT")
 
-def main(site_factory=TestSite,engine_factory=AppEngine,mode="LOCAL_SYNTHETIC_APP",chunk_png=False,*,idle_seconds=180,lifetime_seconds=360):
+def main(site_factory=TestSite,engine_factory=AppEngine,mode="LOCAL_SYNTHETIC_APP",chunk_png=False,*,idle_seconds=180,lifetime_seconds=360,public_inputs=frozenset({"synthetic","test-alpha","test-beta",""})):
     if type(idle_seconds) is not int or type(lifetime_seconds) is not int or not 1<=idle_seconds<=lifetime_seconds<=900:
         raise ValueError("INVALID_CHANNEL_TIMEOUT")
     from playwright.sync_api import sync_playwright
@@ -206,7 +207,7 @@ def main(site_factory=TestSite,engine_factory=AppEngine,mode="LOCAL_SYNTHETIC_AP
                     if result["outcome"]!="PASS":
                         raise RuntimeError("BATCH_FAILED")
                     return
-                box=Mailbox(engine,run,boot,journal,chunk_png=chunk_png)
+                box=Mailbox(engine,run,boot,journal,chunk_png=chunk_png,public_inputs=public_inputs)
                 seen={c["id"] for c in retry_read(gh.comments)}
                 if retry_read(gh.request).get("state")!="open":
                     raise RuntimeError("MAILBOX_CLOSED")

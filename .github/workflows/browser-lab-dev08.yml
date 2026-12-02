@@ -18,10 +18,10 @@ jobs:
         with:
           persist-credentials: false
       - name: Syntax check
-        run: python -m py_compile browser-lab/scenario_policy.py browser-lab/scenario_dispatcher.py browser-lab/test_scenario_policy.py browser-lab/test_scenario_dispatcher.py
+        run: python -m py_compile browser-lab/scenario_policy.py browser-lab/scenario_dispatcher.py browser-lab/test_scenario_policy.py browser-lab/test_scenario_dispatcher.py browser-lab/scenario_live.py browser-lab/test_scenario_transport.py
       - name: Scenario policy unit tests
         working-directory: browser-lab
-        run: python -m unittest -v test_scenario_policy
+        run: python -m unittest -v test_scenario_policy test_mailbox test_visual_wire
   policy-browser:
     if: github.repository == 'Galogen4eg/Budget' && github.head_ref == 'dev/browser-lab-dev08-policy' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
@@ -42,4 +42,4 @@ jobs:
       - name: Build isolated Budget fixture
         run: node node_modules/vite/bin/vite.js build --config tests/fixtures/viteCrud.config.ts --outDir dist-crud-test
       - name: Real isolated Browser Lab integration
-        run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "python browser-lab/test_scenario_dispatcher.py"
+        run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "python -m unittest discover -s browser-lab -p test_scenario*.py"

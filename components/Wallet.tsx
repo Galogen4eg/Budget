@@ -14,7 +14,7 @@ import {
   Activity, Dumbbell, Baby, Pill, Layers, ArrowUp, ArrowDown, Folder
 } from 'lucide-react';
 import { LoyaltyCard } from '../types';
-import { Html5Qrcode } from 'html5-qrcode';
+import { WalletScanner } from './WalletScanner';
 import { useAuth } from '../contexts/AuthContext';
 import { addItem, updateItem, deleteItem } from '../utils/db';
 import { useData } from '../contexts/DataContext';
@@ -204,13 +204,13 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
   const mutationRef=useRef(false);
   const [busy,setBusy]=useState(false);
   const [saveStatus,setSaveStatus]=useState('');
-  const closeEditor=()=>{if(!mutationRef.current)setEditingCard(null);};
+  const closeEditor=()=>{if(!mutationRef.current){setIsScannerOpen(false);setEditingCard(null);}};
   const closeDelete=()=>{if(!mutationRef.current)setCardToDelete(null);};
   const editorSurface=useModalSurface(closeEditor,{enabled:!!editingCard,initialSelector:'[data-wallet-editor-close]'});
   const deleteSurface=useModalSurface(closeDelete,{enabled:!!cardToDelete,initialSelector:'#cancelDeleteBtn'});
   useBodyScrollLock(!!editingCard||!!cardToDelete);
   const viewport=useMobileViewport();
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const duplicateCode=Boolean(formNumber.trim())&&cards.some(card=>card.id!==editingCard?.id&&(card.barcodeFormat||'code128')===formFormat&&normalizeLoyaltyCode(card.number,formFormat)===normalizeLoyaltyCode(formNumber,formFormat));
 
   // Counts for each category
   const categoryCounts = useMemo(() => {
@@ -316,7 +316,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
         if(editingCard?.id)await updateItem(familyId,'loyalty',editingCard.id,cardData);
         else await addItem(familyId,'loyalty',cardData);
       }else setCards(editingCard?.id?cards.map(c=>c.id===editingCard.id?{...c,...cardData}:c):[cardData,...cards]);
-      setEditingCard(null);setSaveStatus('Карта сохранена');
+      setIsScannerOpen(false);setEditingCard(null);setSaveStatus('Карта сохранена');
     }catch{toast.error('Не удалось сохранить карту. Введённые данные сохранены в форме.');}
     finally{mutationRef.current=false;setBusy(false);}
   };
@@ -553,6 +553,8 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
             <form onSubmit={handleSaveCard} className="flex flex-col flex-1 min-h-0">
               <fieldset disabled={busy} className="p-4 flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-y-contain flex flex-col gap-3">
 
+              {isScannerOpen?<WalletScanner onClose={()=>setIsScannerOpen(false)} onResult={(payload,format)=>{setFormNumber(payload);setFormFormat(format);setIsScannerOpen(false);}}/>:
+              <button type="button" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' w-full'} onClick={()=>setIsScannerOpen(true)}><Camera size={18}/>Сканировать карту или фото</button>}
               {/* Store Name Field */}
               <div>
                 <label htmlFor="wallet-name" className="block text-xs font-medium text-[var(--terra-muted)] mb-1.5">
@@ -618,50 +620,20 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                 </div>
               </div>
 
+              {duplicateCode&&<p role="status" className="text-sm text-[var(--terra-danger-text)]">Карта с таким кодом уже есть в кошельке. Проверьте, нужна ли ещё одна.</p>}
               {/* Barcode Format Selector */}
               <div>
                 <label className="block text-xs font-medium text-[var(--terra-muted)] mb-1.5">
                   Формат штрихкода
                 </label>
-                <div className="grid grid-cols-3 gap-2">
-                  <button 
-                    type="button"
-                    aria-pressed={formFormat==='code128'} onClick={() => setFormFormat('code128')}
-                    className={`flex items-center justify-center gap-1 min-h-[44px] min-w-0 px-1 rounded-xl text-xs font-semibold transition-colors motion-reduce:transition-none cursor-pointer ${
-                      formFormat === 'code128' 
-                        ? 'bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)]' 
-                        : 'bg-[var(--terra-soft)] text-[var(--terra-ink)] hover:bg-[var(--terra-primary-soft)]'
-                    }`}
-                  >
-                    <Barcode className="w-4 h-4" />
-                    <span>Code 128</span>
-                  </button>
-
-                  <button 
-                    type="button"
-                    aria-pressed={formFormat==='ean13'} onClick={() => setFormFormat('ean13')}
-                    className={`flex items-center justify-center gap-1 min-h-[44px] min-w-0 px-1 rounded-xl text-xs font-semibold transition-colors motion-reduce:transition-none cursor-pointer ${
-                      formFormat === 'ean13' 
-                        ? 'bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)]' 
-                        : 'bg-[var(--terra-soft)] text-[var(--terra-ink)] hover:bg-[var(--terra-primary-soft)]'
-                    }`}
-                  >
-                    <Barcode className="w-4 h-4" />
-                    <span>EAN-13</span>
-                  </button>
-
-                  <button 
-                    type="button"
-                    aria-pressed={formFormat==='qr'} onClick={() => setFormFormat('qr')}
-                    className={`flex items-center justify-center gap-1 min-h-[44px] min-w-0 px-1 rounded-xl text-xs font-semibold transition-colors motion-reduce:transition-none cursor-pointer ${
-                      formFormat === 'qr' 
-                        ? 'bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)]' 
-                        : 'bg-[var(--terra-soft)] text-[var(--terra-ink)] hover:bg-[var(--terra-primary-soft)]'
-                    }`}
-                  >
-                    <QrCode className="w-4 h-4" />
-                    <span>QR</span>
-                  </button>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {(['code128','ean13','ean8','qr'] as const).map(format=>(
+                    <button key={format} type="button" aria-pressed={formFormat===format} onClick={()=>setFormFormat(format)}
+                      className={`flex items-center justify-center gap-1 min-h-[44px] min-w-0 px-1 rounded-xl text-xs font-semibold transition-colors motion-reduce:transition-none cursor-pointer ${formFormat===format?'bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)]':'bg-[var(--terra-soft)] text-[var(--terra-ink)] hover:bg-[var(--terra-primary-soft)]'}`}>
+                      {format==='qr'?<QrCode className="w-4 h-4"/>:<Barcode className="w-4 h-4"/>}
+                      <span>{{code128:'Code 128',ean13:'EAN-13',ean8:'EAN-8',qr:'QR'}[format]}</span>
+                    </button>
+                  ))}
                 </div>
               </div>
 

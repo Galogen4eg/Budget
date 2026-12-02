@@ -210,7 +210,7 @@ export interface LoyaltyCard {
   number: string;
   color: string;
   icon: string;
-  barcodeFormat?: 'qr' | 'aztec' | 'code128' | 'ean13' | 'other'; // Enhanced barcode support
+  barcodeFormat?: 'qr' | 'aztec' | 'code128' | 'ean13' | 'ean8' | 'other'; // Enhanced barcode support
   category?: string;
   balance?: string;
   discount?: string;

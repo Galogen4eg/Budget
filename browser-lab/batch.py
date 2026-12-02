@@ -52,7 +52,43 @@ def find_task(api,meta):
     issue=validate_task(matches[0],meta)
     return validate_task(retry_read(lambda:api.request("GET",f"/issues/{issue}")),meta)
 
-def run_recipe(engine,meta,boot,publish,sleep=time.sleep):
+# Only fixed diagnostics are published, never exception strings or page contents.
+class BatchFailure(RuntimeError):
+    pass
+
+def observe_ready(cmd,sleep,clock):
+    deadline=clock()+15
+    last="OBSERVE_TIMEOUT"
+    for attempt in range(31):
+        if attempt and clock()>=deadline:
+            break
+        _,r=cmd("browser_state")
+        status,error=r.get("status"),r.get("error")
+        if status=="OK":
+            state=r.get("data")
+            if type(state) is not dict or type(state.get("elements")) is not dict or type(state.get("text")) is not str:
+                raise BatchFailure("OBSERVE_INVALID")
+            if state.get("url")!="http://127.0.0.1:4174/":
+                raise BatchFailure("WRONG_PAGE")
+            if state.get("viewport")!={"width":390,"height":844}:
+                raise BatchFailure("WRONG_VIEWPORT")
+            if not any(e.get("name")=="Бюджет" and e.get("enabled") and e.get("kind")=="button" for e in state["elements"].values()):
+                last="NAVIGATION_MISSING"
+            elif "QA исходная операция" not in state["text"]:
+                last="FIXTURE_MISSING"
+            else:
+                return state
+        elif (status,error) in {("RETRYABLE","OBSERVATION_FAILED"),("REJECTED","OBSERVATION_FAILED"),("REJECTED","AUTHENTICATED_TEST_PAGE_REQUIRED")}:
+            last=error
+        else:
+            raise BatchFailure("OBSERVE_REJECTED")
+        remaining=deadline-clock()
+        if remaining<=0 or attempt==30:
+            break
+        sleep(min(.5,remaining))
+    raise BatchFailure(last)
+
+def run_recipe(engine,meta,boot,publish,sleep=time.sleep,clock=time.monotonic):
     # All actions and assertions are fixed in the reviewed source.
     base=dict(protocol="browser-lab-v1",run=meta["run"],boot=boot)
     identity={k:meta[k] for k in ("attempt","sha","recipe")}
@@ -61,11 +97,13 @@ def run_recipe(engine,meta,boot,publish,sleep=time.sleep):
     phase="START"
     checks=[]
     failure=None
+    failure_code=None
+    close_error=None
     shot_seq=None
     try:
         start=engine.start("budget-pilot","TEST")
         if start.get("status")!="READY" or not re.fullmatch(r"[a-f0-9]{32}",start.get("session","")):
-            raise RuntimeError("START_FAILED")
+            raise BatchFailure("START_FAILED")
         sid=start["session"]
         session=engine.sessions[sid]
         def cmd(op):
@@ -73,29 +111,20 @@ def run_recipe(engine,meta,boot,publish,sleep=time.sleep):
             r=engine.execute(dict(task="budget-pilot",session=sid,seq=seq,op=op,args={}))
             return seq,r
         phase="OBSERVE"
-        for attempt in range(3):
-            _,r=cmd("browser_state")
-            if r.get("status")=="OK":
-                break
-            if (r.get("status"),r.get("error")) not in {("RETRYABLE","OBSERVATION_FAILED"),("REJECTED","AUTHENTICATED_TEST_PAGE_REQUIRED")} or attempt==2:
-                raise RuntimeError("OBSERVE_FAILED")
-            sleep(.5*(attempt+1))
-        state=r["data"]
-        if state.get("url")!="http://127.0.0.1:4174/" or state.get("viewport")!={"width":390,"height":844}:
-            raise RuntimeError("WRONG_PAGE")
-        if not any(e.get("name")=="Бюджет" and e.get("enabled") and e.get("kind")=="button" for e in state["elements"].values()):
-            raise RuntimeError("NAVIGATION_MISSING")
-        if "QA исходная операция" not in state.get("text",""):
-            raise RuntimeError("FIXTURE_MISSING")
+        observe_ready(cmd,sleep,clock)
         checks.extend(["authenticated_overview","mobile_viewport","synthetic_operation"])
         phase="SCREENSHOT"
         shot_seq,shot=cmd("browser_screenshot")
         if png_payload(shot) is None:
-            raise RuntimeError("PNG_INVALID")
+            raise BatchFailure("PNG_INVALID")
         publish({**base,"id":"batch-shot","result":shot})
         checks.append("png_captured")
+    except BatchFailure as exc:
+        failure=phase
+        failure_code=str(exc)
     except Exception:
         failure=phase
+        failure_code="INTERNAL_ERROR"
     finally:
         if sid is not None:
             try:
@@ -104,7 +133,10 @@ def run_recipe(engine,meta,boot,publish,sleep=time.sleep):
                     raise RuntimeError("CLOSE_FAILED")
                 checks.append("browser_closed")
             except Exception:
-                failure="CLOSE"
-    final={**base,**identity,"status":"BATCH_COMPLETED","outcome":"FAIL" if failure else "PASS","checks":checks,"session":sid,"shot_seq":shot_seq,"failure":failure}
+                close_error="CLOSE_FAILED"
+                if failure is None:
+                    failure="CLOSE"
+                    failure_code=close_error
+    final={**base,**identity,"status":"BATCH_COMPLETED","outcome":"FAIL" if failure else "PASS","checks":checks,"session":sid,"shot_seq":shot_seq,"failure":failure,"failure_code":failure_code,"close_error":close_error}
     publish(final)
     return final

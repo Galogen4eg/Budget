@@ -20,6 +20,8 @@ jobs:
       - run: python -m pip install --disable-pip-version-check playwright==1.65.2
       - name: Syntax check
         run: python -m py_compile browser-lab/engine.py browser-lab/test_engine.py browser-lab/mailbox.py browser-lab/test_mailbox.py browser-lab/app_engine.py browser-lab/test_app_engine.py browser-lab/recovery.py browser-lab/test_recovery.py browser-lab/launcher.py browser-lab/test_launcher.py browser-lab/visual_wire.py browser-lab/budget_live.py browser-lab/test_visual_wire.py
+      - name: Client protocol tests
+        run: node --test browser-lab/test_client.mjs
       - name: Real Chrome synthetic tests
         working-directory: browser-lab
         run: python -m unittest -v test_engine test_mailbox test_app_engine test_recovery test_launcher test_visual_wire

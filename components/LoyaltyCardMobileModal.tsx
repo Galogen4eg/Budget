@@ -76,18 +76,18 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[2500] bg-black/60 flex items-center justify-center p-0 sm:p-4 font-body" onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
+    <div className="terra-wallet-code-overlay fixed inset-0 z-[2500] bg-black/60 flex items-center justify-center p-0 sm:p-4 font-body" onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
       <motion.div {...surface} role="dialog" aria-modal="true" aria-label="Карта лояльности"
         initial={reduced?false:{opacity:0,y:6}} animate={{opacity:1,y:0}} transition={{duration:reduced?0:0.2,ease:[0.16,1,0.3,1]}}
-        className="w-full h-full sm:h-auto sm:max-w-lg bg-[var(--terra-canvas)] text-[var(--terra-ink)] flex flex-col sm:rounded-2xl sm:border sm:border-[var(--terra-border)] max-h-[100dvh] sm:max-h-[92dvh] overflow-hidden">
+        className="terra-wallet-code-dialog w-full h-full sm:h-auto sm:max-w-lg bg-[var(--terra-canvas)] text-[var(--terra-ink)] flex flex-col sm:rounded-2xl sm:border sm:border-[var(--terra-border)] max-h-[100dvh] sm:max-h-[92dvh] overflow-hidden">
         <header className="shrink-0 pt-[env(safe-area-inset-top,0px)] border-b border-[var(--terra-border)]">
           <div className="min-h-14 px-4 flex items-center justify-between gap-2">
             <h1 className="font-headline text-lg font-semibold">Карта лояльности</h1>
             <button type="button" onClick={onClose} aria-label="Закрыть модальное окно" className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center hover:bg-[var(--terra-soft)] terra-press"><X size={22}/></button>
           </div>
         </header>
-        <main className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-3">
-          <section className="rounded-2xl border border-[var(--terra-border)] bg-[var(--terra-surface)] p-3 flex items-start gap-3">
+        <main data-wallet-code-scroll className="terra-wallet-code-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-5 space-y-2">
+          <section className="terra-wallet-code-heading rounded-xl border border-[var(--terra-border)] bg-[var(--terra-surface)] p-2 flex items-start gap-2">
             <div className="w-11 h-11 rounded-xl shrink-0 flex items-center justify-center" style={{backgroundColor:cardColor}}>{getCardIconElement(card.icon)}</div>
             <div className="min-w-0 flex-1">
               <p className="text-xs text-[var(--terra-muted)]">{categoryLabel}</p>
@@ -96,21 +96,23 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
               {card.balance&&card.balance.toLowerCase()!=='активна'&&<p className="text-sm break-words [overflow-wrap:anywhere]">{card.balance}</p>}
             </div>
           </section>
-          <div className={`rounded-xl bg-white p-3 sm:p-5 flex flex-col items-center border border-[var(--terra-border)] ${isMaxBrightness?'ring-2 ring-black':''}`}>
+          <div className={`terra-wallet-code-image rounded-xl bg-white p-2 sm:p-3 flex flex-col items-center border border-[var(--terra-border)] ${isMaxBrightness?'ring-2 ring-black':''}`}>
             <LoyaltyCodeImage code={cleanNumber} format={card.barcodeFormat||'code128'} height={112}/>
             <p className="mt-2 text-base font-semibold text-stone-900 text-center break-all whitespace-pre-wrap select-text">{cleanNumber||'Номер не указан'}</p>
           </div>
-          <button type="button" disabled={!cleanNumber} onClick={handleCopy} className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl text-sm font-semibold text-[var(--terra-primary-text)] hover:bg-[var(--terra-soft)] terra-press disabled:opacity-50">
+          <div className="flex flex-wrap gap-1">          <button type="button" disabled={!cleanNumber} onClick={handleCopy} className="flex-1 min-w-0 min-h-[44px] flex items-center justify-center gap-2 rounded-xl text-sm font-semibold text-[var(--terra-primary-text)] hover:bg-[var(--terra-soft)] terra-press disabled:opacity-50">
             {copied?<Check size={18}/>:<Copy size={18}/>} Скопировать номер
           </button>
-          <button type="button" aria-pressed={isMaxBrightness} onClick={()=>setIsMaxBrightness(v=>!v)} className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl text-sm text-[var(--terra-ink)] hover:bg-[var(--terra-soft)] terra-press"><Lightbulb size={18}/>Контрастный режим</button>
+          <button type="button" aria-pressed={isMaxBrightness} onClick={()=>setIsMaxBrightness(v=>!v)} className="flex-1 min-w-0 min-h-[44px] flex items-center justify-center gap-2 rounded-xl text-sm text-[var(--terra-ink)] hover:bg-[var(--terra-soft)] terra-press"><Lightbulb size={18}/>Контрастный режим</button>
+          </div>
           <p role="status" className="sr-only">{copied?'Номер скопирован':''}</p>
           <p className="text-xs text-center text-[var(--terra-muted)]">Если сканер не считывает код, предъявите номер карты.</p>
-          <div className="flex flex-wrap gap-2 border-t border-[var(--terra-border)] pt-2">
+        </main>
+          <div data-wallet-code-actions className="shrink-0 flex gap-2 border-t border-[var(--terra-border)] bg-[var(--terra-surface)] px-3 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]">
             <button type="button" onClick={()=>onEdit(card)} className="flex-1 min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-[var(--terra-soft)] text-sm font-semibold terra-press"><Edit2 size={18}/>Редактировать</button>
             <button type="button" onClick={()=>onDelete(card)} aria-label="Удалить карту" className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)] terra-press"><Trash2 size={18}/></button>
           </div>
-        </main>
+
       </motion.div>
     </div>
   );

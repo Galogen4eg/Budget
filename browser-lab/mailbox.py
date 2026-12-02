@@ -17,8 +17,8 @@ OWNER = 248172791
 REPO = "Galogen4eg/Budget"
 MAX_BODY = 8192
 MAX_RESP = 60000
-COMMENTS_PER_PAGE = 100
-MAX_COMMENT_PAGES = 5
+COMMENTS_PER_PAGE = 20
+MAX_COMMENT_PAGES = 25
 
 def unique_pairs(items):
     result = {}

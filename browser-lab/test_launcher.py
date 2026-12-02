@@ -78,3 +78,21 @@ class LaunchTests(unittest.TestCase):
         self.assertEqual({r["task"] for r in rows},{"a","b"})
         self.assertEqual(engine.calls,2)
         b.journal.close()
+
+
+class ApiPaginationTests(unittest.TestCase):
+    def test_paginated_paths_through_real_api_guard(self):
+        from launcher import Api
+        from unittest.mock import patch, MagicMock
+        api=Api("synthetic-token")
+        with patch("urllib.request.build_opener") as build:
+            reply=MagicMock()
+            reply.__enter__.return_value.read.return_value=b"[]"
+            build.return_value.open.return_value=reply
+            for page in (1,6,25):
+                self.assertEqual(api.request("GET",f"/issues/190/comments?per_page=20&page={page}"),[])
+            self.assertEqual(build.return_value.open.call_count,3)
+            for suffix in ("?per_page=20&page=0","?per_page=20&page=26","?per_page=20&page=1&x=2","?per_page=21&page=1"):
+                with self.assertRaisesRegex(ValueError,"INVALID_API_PATH"):
+                    api.request("GET","/issues/190/comments"+suffix)
+            self.assertEqual(build.return_value.open.call_count,3)

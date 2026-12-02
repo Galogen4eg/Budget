@@ -77,13 +77,15 @@ class ScenarioDispatcherIntegration(unittest.TestCase):
                     state["revision"], state["modal_open"],
                     [(key, row.get("name"), row.get("kind"), row.get("enabled"),
                       key in state["elements"]) for key, row in submit]), flush=True)
-                self.assertTrue(submit, "Actual submit must be discovered")
-                for key, row in submit:
+                active_submit = [(key, row) for key, row in submit if row["enabled"]]
+                self.assertTrue(active_submit, "An enabled submit must exist for policy verification")
+                for key, row in active_submit:
                     with self.assertRaisesRegex(Rejected, "SCENARIO_MODAL_UNVERIFIED|SCENARIO_CLICK_DENIED"):
                         dispatcher.dispatch("browser_click", {
                             "element": key, "revision": state["revision"],
                         })
                     state = dispatcher.observe()
+                    self.assertTrue(state["modal_open"], "Denied submit must leave modal open")
                 self.assertTrue(state["modal_open"], "Rejected submit must not close modal")
                 with self.assertRaises(Rejected):
                     dispatcher.dispatch("browser_navigate", {"url": "https://example.com"})

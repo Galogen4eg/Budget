@@ -482,6 +482,7 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  const reviewNotice=notificationsDialog.getByTestId('pending-review-notification');
  await reviewNotice.waitFor({state:'visible'});
  assert.match(await reviewNotice.innerText(),/На разбор: 1/);
+ await a.screenshot({path:'artifacts/terra-v2-pilot/notifications-pending-review-390.png',animations:'disabled'});
  await notificationsDialog.getByTestId('notification-open-review').click();
  await notificationsDialog.waitFor({state:'hidden'});
  console.log('PASS mobile notification opens pending Alfa review');
@@ -632,6 +633,7 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  const resolvedNotifications=a.getByTestId('terra-notifications-dialog');
  await resolvedNotifications.waitFor({state:'visible'});
  assert.equal(await resolvedNotifications.getByTestId('pending-review-notification').count(),0,'Resolved transaction must disappear from notifications');
+ await a.screenshot({path:'artifacts/terra-v2-pilot/notifications-after-review-390.png',animations:'disabled'});
  await resolvedNotifications.getByRole('button',{name:'Закрыть',exact:true}).first().click();
  await resolvedNotifications.waitFor({state:'hidden'});
  console.log('PASS pending review notification clears after confirmed save');

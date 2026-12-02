@@ -37,3 +37,12 @@ export function walletMatchesSearch(card:{name:string;number:string},query:strin
  const q=normalize(query);
  return !q||normalize(card.name).includes(q)||normalize(card.number).includes(q);
 }
+
+ // Legacy values are represented by a separate editor option, not by "other".
+ export const KEEP_WALLET_CATEGORY = '__keep_legacy_category__';
+ export function walletEditorCategory(category?: string): string {
+   return category === resolveWalletCategory(category) ? category : KEEP_WALLET_CATEGORY;
+ }
+ export function walletCategoryPatch(selection: string): {category?: string} {
+   return selection === KEEP_WALLET_CATEGORY ? {} : {category:resolveWalletCategory(selection)};
+ }

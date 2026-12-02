@@ -1,0 +1,45 @@
+name: Browser Lab DEV-08 policy checks
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    branches: [dev/browser-lab-engine-01]
+    paths:
+      - browser-lab/**
+      - .github/workflows/browser-lab-dev08.yml
+permissions:
+  contents: read
+jobs:
+  policy-unit:
+    if: github.repository == 'Galogen4eg/Budget' && github.head_ref == 'dev/browser-lab-dev08-policy' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Syntax check
+        run: python -m py_compile browser-lab/scenario_policy.py browser-lab/scenario_dispatcher.py browser-lab/test_scenario_policy.py browser-lab/test_scenario_dispatcher.py
+      - name: Scenario policy unit tests
+        working-directory: browser-lab
+        run: python -m unittest -v test_scenario_policy
+  policy-browser:
+    if: github.repository == 'Galogen4eg/Budget' && github.head_ref == 'dev/browser-lab-dev08-policy' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm install --prefer-offline --no-audit --no-fund
+      - run: python -m pip install --disable-pip-version-check playwright==1.65.2
+      - name: Build isolated Budget fixture
+        run: node node_modules/vite/bin/vite.js build --config tests/fixtures/viteCrud.config.ts --outDir dist-crud-test
+      - name: Real isolated Browser Lab integration
+        run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "python browser-lab/test_scenario_dispatcher.py"

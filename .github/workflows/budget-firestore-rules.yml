@@ -4,10 +4,15 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
+  workflow_call:
 permissions:
   contents: read
 jobs:
+  scope:
+    uses: ./.github/workflows/budget-ci-scope.yml
   firestore-rules:
+    needs: scope
+    if: needs.scope.outputs.profile != 'fast'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

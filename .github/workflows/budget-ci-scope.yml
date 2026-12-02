@@ -1,0 +1,28 @@
+name: Budget CI scope
+
+on:
+  workflow_call:
+    outputs:
+      profile:
+        description: Fast only for known CSS files in a verified PR diff; otherwise full
+        value: ${{ jobs.scope.outputs.profile }}
+
+permissions:
+  contents: read
+
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      profile: ${{ steps.select.outputs.profile }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - id: select
+        run: node scripts/budgetCiScope.mjs

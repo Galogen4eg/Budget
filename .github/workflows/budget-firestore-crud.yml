@@ -2,6 +2,7 @@ name: Budget Firestore CRUD emulator
 
 on:
   workflow_dispatch:
+  workflow_call:
   pull_request:
     branches: [main]
 
@@ -13,7 +14,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    uses: ./.github/workflows/budget-ci-scope.yml
   crud-emulator:
+    needs: scope
+    if: needs.scope.outputs.profile != 'fast'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:

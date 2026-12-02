@@ -5,11 +5,12 @@ A previous PR for mobile plans triggered a red **Budget CI / check** job because
 
 The Node.js 20 deprecation warning was from older JavaScript action runtimes, not from the app's configured Node.js version. We upgraded `checkout` and `setup-node` to v5 (Node.js 24 runtimes) and `upload-artifact` to v6.
 
-## Mandatory checks on every PR, and main
-1. `Budget CI / check`: Node 24, install, `npx tsc --noEmit` **before** `npm run build` (which runs all prebuild regression tests).
-2. `Budget checks / test-and-build`: independent preserved check name for compatibility with existing protection rules; same typecheck-first sequence and Node 24.
-3. `Budget browser smoke / chromium-smoke`: smoke test on each PR and main push, with Chromium screenshots attached, not just when the browser test file changes.
-4. `tests/ciWorkflowGuard.test.mjs`: source-level regression so accidental removal/reordering of gates breaks `prebuild`.
+## What runs while developing
+
+- **Fast profile:** a PR whose verified Git merge diff changes only the four allowlisted CSS files. Run TypeScript, targeted UI and financial/CI regressions, Vite, and ordinary Chromium smoke. The full unit suite and Firestore rules/CRUD are intentionally not run on this profile.
+- **Full profile:** any other path, any mixed or unverified diff, and any manual workflow run. This includes TS/TSX, financial logic, authorization, rules, persistence, synchronization, dependencies, and CI itself. The full PR profile retains all five workflows. The existing main-push triggers also retain full coverage for the workflows they already trigger.
+- Existing PR workflow/job names stay the same. A skipped heavy job is **not** release evidence, even if GitHub shows that check as green. The selected profile is recorded in the scope job summary.
+- `tests/ciWorkflowGuard.test.mjs` and `tests/budgetCiScope.test.mjs` protect the routing and release gates.
 
 `npm install` is retained because this repository has `bun.lock`, not `package-lock.json`; `npm ci` would fail without the npm lockfile. Do not silently switch package managers during a UI or release fix.
 
@@ -24,6 +25,8 @@ Repository owner decision (2026-11-30): GitHub branch protection and rulesets ta
 A failing / cancelled / missing required check means **do not merge**. A local successful `npm run build` never overrides a red GitHub run. If the branch already merged, treat the GitHub failure as a production follow-up, not proof of a successful release.
 
 ## Before each release
+For a completed candidate, validate **all five actual jobs** on the exact PR head: Budget CI, Budget checks, browser smoke, Firestore rules, and the authenticated CRUD emulator. Reuse an already passing full-profile PR run; do not start a duplicate. For a fast-profile candidate, run **Budget release validation** once via Actions → Run workflow, selecting the PR branch, and verify that the final `release-gate` and each underlying test job actually passed. Missing, skipped, cancelled, failed, or stale checks block merging. This validation never deploys and never writes production data. If the branch changes, revalidate the new exact head.
+
 Verify **exact PR head SHA** against the passing workflow run and run summary, not against an earlier commit or a preview build. Confirm the Vercel production deployment is `READY`, its `githubCommitSha` matches the actual `main` merge commit, and the production alias points to that deployment. Check browser UI and two-account/financial scenarios separately; CI does not replace user-data end-to-end verification.
 
 Issue: https://github.com/Galogen4eg/Budget/issues/53

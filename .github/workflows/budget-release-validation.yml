@@ -1,0 +1,42 @@
+name: Budget release validation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: budget-release-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    uses: ./.github/workflows/budget-ci.yml
+  checks:
+    uses: ./.github/workflows/budget-checks.yml
+  browser:
+    uses: ./.github/workflows/budget-browser-smoke.yml
+  rules:
+    uses: ./.github/workflows/budget-firestore-rules.yml
+  crud:
+    uses: ./.github/workflows/budget-firestore-crud.yml
+  release-gate:
+    needs: [ci, checks, browser, rules, crud]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CI_RESULT: ${{ needs.ci.result }}
+      CHECKS_RESULT: ${{ needs.checks.result }}
+      BROWSER_RESULT: ${{ needs.browser.result }}
+      RULES_RESULT: ${{ needs.rules.result }}
+      CRUD_RESULT: ${{ needs.crud.result }}
+    steps:
+      - name: Require all five workflows to pass on this candidate
+        run: |
+          set -eu
+          for outcome in "$CI_RESULT" "$CHECKS_RESULT" "$BROWSER_RESULT" "$RULES_RESULT" "$CRUD_RESULT"; do
+            test "$outcome" = success
+          done
+          printf 'Full suite passed for `%s`. Visual acceptance is separate.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

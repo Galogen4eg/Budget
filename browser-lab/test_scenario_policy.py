@@ -1,4 +1,7 @@
-"""Contract tests for the DEV-08 scenario-only allowlist."""
+"""Contract tests for the DEV-08 scenario-only allowlist.
+
+These tests do not grant any additional capability to the legacy CRUD engine.
+"""
 import unittest
 from engine import Rejected
 from scenario_policy import authorize

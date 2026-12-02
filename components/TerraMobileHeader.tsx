@@ -30,7 +30,7 @@ export const TerraMobileHeader: React.FC<TerraMobileHeaderProps> = ({
   const {notifications=[]}=useData();
   const pendingReviewCount=usePendingReviewCount();
   const unread=notifications.filter(n=>!n.isRead).length;
-  const notificationCount=unread+pendingReviewCount;
+  const notificationCount=unread+(pendingReviewCount>0?1:0);
   const unreadDescriptionId=React.useId();
   return (
     <header data-terra-mobile-header className="sticky top-0 z-30 bg-[var(--terra-canvas)] px-3 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--terra-border)] shrink-0 transition-colors">

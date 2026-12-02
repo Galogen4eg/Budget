@@ -9,12 +9,14 @@ import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { notificationView, markNotificationsRead, type NotificationFilter } from '../utils/notificationView';
 
-interface NotificationsModalProps { readonly onClose: () => void; }
+interface NotificationsModalProps { readonly onClose: () => void; readonly pendingReviewCount?: number; readonly onOpenReview?: () => void; readonly reviewAvailable?: boolean; }
 const control = 'min-h-[44px] min-w-[44px] rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors motion-reduce:transition-none';
-export const NotificationsModal: React.FC<NotificationsModalProps> = ({ onClose }) => {
+export const NotificationsModal: React.FC<NotificationsModalProps> = ({ onClose, pendingReviewCount = 0, onOpenReview, reviewAvailable = true }) => {
  const { notifications, setNotifications, dismissNotification } = useData();
  const [filter,setFilter] = useState<NotificationFilter>('all');
  const {items,unread} = notificationView(notifications,filter);
+ const hasReview = pendingReviewCount > 0;
+ const visibleCount = items.length + (hasReview ? 1 : 0);
  const headingId = useId();
  const closeRef = useRef<HTMLButtonElement>(null);
  useBodyScrollLock();
@@ -38,13 +40,13 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({ onClose 
      <button type="button" onClick={()=>setNotifications(markNotificationsRead)} disabled={unread===0} className={control+' px-3 text-sm font-semibold hover:bg-[var(--terra-soft)] disabled:opacity-50'}>Прочитать все</button>
     </header>
     <div role="group" aria-label="Фильтр уведомлений" className="flex gap-2 px-4 py-2 shrink-0">
-     {([{id:'all',label:'Все',count:notifications.length},{id:'unread',label:'Новые',count:unread}] as const).map(option=>
+     {([{id:'all',label:'Все',count:notifications.length+(hasReview?1:0)},{id:'unread',label:'Новые',count:unread+(hasReview?1:0)}] as const).map(option=>
       <button key={option.id} type="button" aria-pressed={filter===option.id} onClick={()=>setFilter(option.id)} className={control+' px-3 text-sm font-medium '+(filter===option.id?'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] ring-1 ring-[var(--terra-primary-text)]':'bg-[var(--terra-soft)] text-[var(--terra-ink)]')}>{option.label} <span className="tabular-nums">{option.count}</span></button>
      )}
     </div>
     <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 sm:px-4 divide-y divide-[var(--terra-border)]">
-     {items.length===0 ? <p role="status" className="py-8 text-center text-sm text-[var(--terra-muted)]">{filter==='unread'?'Нет новых уведомлений':'Нет уведомлений'}</p> :
-      items.map(item=><article key={item.id} className="py-3 flex gap-2 items-start">
+     {visibleCount===0 ? <p role="status" className="py-8 text-center text-sm text-[var(--terra-muted)]">{filter==='unread'?'Нет новых уведомлений':'Нет уведомлений'}</p> :
+      <>{hasReview && <article data-testid="pending-review-notification" className="py-3 flex gap-2 items-start"><div className="flex-1 min-w-0"><h3 className="text-sm font-semibold">Операции требуют разбора</h3><p className="text-sm mt-1">На разбор: {pendingReviewCount}</p><button type="button" data-testid="notification-open-review" disabled={!reviewAvailable || !onOpenReview} onClick={onOpenReview} className={control+' mt-2 px-3 text-sm font-semibold bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] disabled:opacity-50'}>Перейти к разбору</button></div></article>}{items.map(item=><article key={item.id} className="py-3 flex gap-2 items-start">
        <div className="flex-1 min-w-0 break-words">
         <h3 className="text-sm font-semibold">{item.title}</h3>
         {!item.isRead&&<span className="text-xs text-[var(--terra-ink)]">Новое</span>}
@@ -52,7 +54,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({ onClose 
         {Number.isFinite(Date.parse(item.date))&&<time dateTime={item.date} className="text-xs text-[var(--terra-muted)]">{new Date(item.date).toLocaleString('ru-RU')}</time>}
        </div>
        <button type="button" onClick={()=>dismissNotification(item.id)} aria-label={'Скрыть уведомление: '+item.title} className={control+' flex items-center justify-center hover:bg-[var(--terra-surface)]'}><X size={18} aria-hidden="true"/></button>
-      </article>)
+      </article>)}</>
      }
     </div>
    </motion.div>

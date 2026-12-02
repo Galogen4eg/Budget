@@ -51,3 +51,27 @@ class VisualWireTests(unittest.TestCase):
             self.assertEqual(result["result"],r["result"])
             self.assertGreater(len(wire_parts(result)),2)
         finally:b.journal.close()
+
+class BudgetPilotPolicyTests(unittest.TestCase):
+    def test_allowed_operation_boundary(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        from budget_engine import BudgetEngine
+        from budget_live import BudgetPilotEngine
+        from engine import Rejected
+        pilot=object.__new__(BudgetPilotEngine)
+        with patch.object(BudgetEngine,"_validate_args"):
+            for op in ("browser_input","browser_select","browser_reload","browser_navigate"):
+                with self.assertRaisesRegex(Rejected,"PILOT_OP_DENIED"):
+                    pilot._validate_args(None,op,{})
+            s=SimpleNamespace(elements={"e1":{"kind":"button","name":"Удалить операцию"}},handles={})
+            with self.assertRaisesRegex(Rejected,"PILOT_ACTION_DENIED"):
+                pilot._validate_args(s,"browser_click",{"element":"e1"})
+            s.elements["e1"]["name"]="Добавить операцию"
+            s.handles["e1"]=SimpleNamespace(evaluate=lambda _:True)
+            with self.assertRaisesRegex(Rejected,"PILOT_ACTION_DENIED"):
+                pilot._validate_args(s,"browser_click",{"element":"e1"})
+            s.handles["e1"]=SimpleNamespace(evaluate=lambda _:False)
+            pilot._validate_args(s,"browser_click",{"element":"e1"})
+        with self.assertRaisesRegex(Rejected,"PILOT_TASK_DENIED"):
+            pilot.start("arbitrary-task")

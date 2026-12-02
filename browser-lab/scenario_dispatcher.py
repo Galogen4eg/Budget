@@ -40,6 +40,7 @@ class ScenarioDispatcher:
             state["modal_open"] = any(modals.nth(i).is_visible() for i in range(modals.count()))
         except Exception:
             raise Rejected("SCENARIO_MODAL_UNVERIFIED") from None
+        self._last_state = state
         return state
 
     def dispatch(self, op, args, expected=None):
@@ -48,7 +49,17 @@ class ScenarioDispatcher:
         No automatic retry of mutations; a stale state must be observed again.
         """
         session = self._session()
-        state = self.observe()
+        state = getattr(self, "_last_state", None)
+        if state is None:
+            raise Rejected("SCENARIO_OBSERVATION_REQUIRED")
+        try:
+            modals = session.page.locator(MODAL_SELECTOR)
+            modal_now = any(modals.nth(i).is_visible() for i in range(modals.count()))
+        except Exception:
+            raise Rejected("SCENARIO_MODAL_UNVERIFIED") from None
+        if modal_now != state["modal_open"]:
+            self._last_state = None
+            raise Rejected("SCENARIO_STALE_STATE")
         authorize(op, args, state)
         if expected is not None:
             if type(expected) is not dict or set(expected) - {"url", "modal_open"}:
@@ -58,6 +69,7 @@ class ScenarioDispatcher:
         # A fresh state is authoritative; caller must use its revision.
         if op in {"browser_click", "browser_input"} and args["revision"] != state["revision"]:
             raise Rejected("SCENARIO_STALE_STATE")
+        self._last_state = None
         result = self.engine.execute({
             "task": session.task, "session": session.sid, "seq": session.next_seq,
             "op": op, "args": args,

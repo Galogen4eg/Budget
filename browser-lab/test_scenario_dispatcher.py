@@ -1,0 +1,54 @@
+"""DEV-08 integration: real Chromium + isolated Budget/Firebase emulators only."""
+import unittest
+from playwright.sync_api import sync_playwright
+from budget_engine import BudgetSite, BudgetEngine
+from scenario_dispatcher import ScenarioDispatcher
+from engine import Rejected
+
+
+class ScenarioDispatcherIntegration(unittest.TestCase):
+    def test_synthetic_navigation_and_denied_save(self):
+        with BudgetSite() as site, sync_playwright() as pw:
+            engine = BudgetEngine(pw, site)
+            try:
+                started = engine.start("dev08-policy")
+                dispatcher = ScenarioDispatcher(engine, started["session"])
+                state = dispatcher.observe()
+                self.assertEqual(state["modal_open"], False)
+                buttons = [(key, row) for key, row in state["elements"].items()
+                           if row["name"] == "Бюджет" and row["kind"] == "button" and row["enabled"]]
+                self.assertTrue(buttons)
+                result = dispatcher.dispatch("browser_click", {
+                    "element": buttons[0][0], "revision": state["revision"],
+                }, expected={"modal_open": False})
+                self.assertEqual(result["status"], "OK")
+                state = dispatcher.observe()
+                # Saving/deleting is forbidden even in a synthetic emulator via this new dispatcher.
+                forbidden = [(key, row) for key, row in state["elements"].items()
+                             if row["kind"] == "button" and
+                             ("Сохранить" in row["name"] or "Удалить" in row["name"])]
+                for key, row in forbidden:
+                    with self.assertRaises(Rejected):
+                        dispatcher.dispatch("browser_click", {
+                            "element": key, "revision": state["revision"],
+                        })
+                    state = dispatcher.observe()
+                with self.assertRaises(Rejected):
+                    dispatcher.dispatch("browser_navigate", {"url": "https://example.com"})
+            finally:
+                engine.close()
+
+    def test_requires_observation_before_action(self):
+        with BudgetSite() as site, sync_playwright() as pw:
+            engine = BudgetEngine(pw, site)
+            try:
+                started = engine.start("dev08-observe")
+                dispatcher = ScenarioDispatcher(engine, started["session"])
+                with self.assertRaisesRegex(Rejected, "SCENARIO_OBSERVATION_REQUIRED"):
+                    dispatcher.dispatch("browser_viewport", {"width": 390, "height": 844})
+            finally:
+                engine.close()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

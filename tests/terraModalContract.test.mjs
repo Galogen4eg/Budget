@@ -70,8 +70,9 @@ test('all category lists use the shared precise percentage label',()=>{
 
 test('wallet surface redirects focus to its actual code button and duplicates preserve settings',()=>{
  const wallet=read('components/Wallet.tsx');
- assert.equal((wallet.match(/querySelector<HTMLButtonElement>\('\[data-wallet-code-trigger\]'\)\?\.focus/g)||[]).length,2);
- assert.equal((wallet.match(/data-wallet-code-trigger\s+onClick/g)||[]).length,2);
+ assert.match(wallet,/<button type="button" data-wallet-code-trigger onClick=/);
+ assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/wallet surface opener focus not restored/);
+ assert.equal((wallet.match(/data-wallet-code-trigger\s+onClick/g)||[]).length,1);
  assert.match(read('App.tsx'),/onOpenDuplicates=\{\(\) => setIsDuplicatesOpen\(true\)\}/);
 });
 
@@ -79,7 +80,8 @@ test('wallet surface redirects focus to its actual code button and duplicates pr
 test('wallet grid and list expose identical accessible edit and delete actions',()=>{
  const wallet=read('components/Wallet.tsx');
  for(const name of ['Редактировать карту','Удалить карту']){
-  assert.equal(wallet.split('aria-label="'+name+'"').length-1,2,name);
+  assert.equal(wallet.split('aria-label="'+name+'"').length-1,1,name);
+  assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/for\(const mode of \['Сетка','Список'\]\)/);
  }
 });
 

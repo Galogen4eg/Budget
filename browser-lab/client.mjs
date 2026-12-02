@@ -144,7 +144,7 @@ export class BrowserLabClient {
       const existing=trusted(before,this.channel);
       if(this.snapshotIds&&before.map(x=>x.id).join(",")!==this.snapshotIds)fail("STALE_SNAPSHOT");
       if(before.length>=480&&!CLEANUP.has(command.op))fail("CLEANUP_RESERVE");
-      if(existing.some(x=>x.status==="CLOSED"||x.status==="EXPIRED_OR_CANCELLED"||x.status==="FAILED_UNCERTAIN"))fail("CHANNEL_CLOSED");
+      if(existing.some(x=>x.status==="CLOSED"||x.status==="NO_CLIENT"||x.status==="EXPIRED_OR_CANCELLED"||x.status==="FAILED_UNCERTAIN"))fail("CHANNEL_CLOSED");
       if(before.some(x=>{const b=parse(x.body);return b?.id===id&&b.run===this.channel.run&&b.boot===this.channel.boot}))fail("REQUEST_ID_REUSED");
       this.pending=request;this.used.add(id);
       try { await this.adapter.postComment(this.channel.issue,JSON.stringify(request)); }

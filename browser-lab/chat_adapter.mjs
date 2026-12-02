@@ -65,7 +65,7 @@ export async function inspect({core,adapter,issue,run,sha,attempt=null,unresolve
   if(!meta||meta.run!==run||meta.mode!=="BUDGET_EMULATOR"||meta.protocol!=="browser-lab-v1"||!/^[a-f0-9]{32}$/.test(meta.boot))fail("CHANNEL_UNVERIFIED");
   if((attempt!==null && (meta.attempt!==attempt || execution.run_attempt!==attempt)) || (Object.hasOwn(meta,"attempt") && meta.attempt!==execution.run_attempt))fail("ATTEMPT_CHANGED");
   const ch={issue,run,boot:meta.boot};
-  const terminal=rows.filter(r=>r?.user?.id===BOT&&r.user.login==="github-actions[bot]"&&typeof r.created_at==="string"&&r.created_at===r.updated_at).map(r=>parse(r.body)).filter(x=>matches(x,ch)&&["CLOSED","EXPIRED_OR_CANCELLED","FAILED_UNCERTAIN"].includes(x.status));
+  const terminal=rows.filter(r=>r?.user?.id===BOT&&r.user.login==="github-actions[bot]"&&typeof r.created_at==="string"&&r.created_at===r.updated_at).map(r=>parse(r.body)).filter(x=>matches(x,ch)&&["CLOSED","NO_CLIENT","EXPIRED_OR_CANCELLED","FAILED_UNCERTAIN"].includes(x.status));
   if(channelIssue.state!=="open"||execution.status==="completed"||terminal.length) {
     // No action possible; read-only evidence remains available.
     return {status:"TERMINAL",channel:ch,execution,terminal,rows};
@@ -151,4 +151,33 @@ export async function findChannel({core,adapter,findIssues,run,sha,attempt}) {
   if(!candidates.length)return {status:"WAIT_CHANNEL",attempt};
   try{return await inspect({core,adapter,issue:candidates[0],run,sha,attempt});}
   catch(e){if(e.message==="CHANNEL_NOT_READY")return {status:"WAIT_CHANNEL",attempt};throw e;}
+}
+
+// Register only the fixed recipe for an explicitly planned next attempt.
+export function batchRegistration(intent) {
+  if(intent?.status!=="LAUNCH_PLANNED"||!positive(intent.attempt)||!/^[1-9]\d{0,11}$/.test(intent.run)||!/^[a-f0-9]{40}$/.test(intent.sha))fail("LAUNCH_INTENT_REQUIRED");
+  const meta={protocol:"browser-lab-batch-v1",run:intent.run,attempt:intent.attempt,sha:intent.sha,recipe:"BUDGET_OVERVIEW_SMOKE"};
+  return {title:"Browser Lab batch "+meta.run+" attempt "+meta.attempt,body:JSON.stringify(meta)};
+}
+export async function readBatch({core,adapter,fetchIssue,issue,intent}) {
+  const expected=batchRegistration(intent);
+  const execution=await adapter.readRun(intent.run,intent.sha);
+  if(execution.run_attempt!==intent.attempt)return {status:"ATTEMPT_CHANGED"};
+  const row=await fetchIssue(issue);
+  if(row?.number!==issue||row.pull_request||row.user?.id!==OWNER||row.title!==expected.title||row.body!==expected.body)fail("BATCH_REGISTRATION_UNVERIFIED");
+  const rows=await adapter.readComments(issue);
+  const bot=rows.filter(r=>r?.user?.id===BOT&&r.user.login==="github-actions[bot]"&&r.created_at===r.updated_at&&typeof r.created_at==="string").map(r=>parse(r.body)).filter(x=>x?.protocol==="browser-lab-v1"&&x.run===intent.run);
+  const bound=x=>x.attempt===intent.attempt&&x.sha===intent.sha&&x.recipe==="BUDGET_OVERVIEW_SMOKE"&&/^[a-f0-9]{32}$/.test(x.boot);
+  const starts=bot.filter(x=>x.status==="BATCH_STARTED"),ends=bot.filter(x=>x.status==="BATCH_COMPLETED");
+  if(starts.length>1||ends.length>1||[...starts,...ends].some(x=>!bound(x)))fail("BATCH_EVIDENCE_CONFLICT");
+  if(!starts.length||!ends.length)return {status:execution.status==="completed"?"BATCH_NOT_VERIFIED":"BATCH_PENDING"};
+  const end=ends[0];
+  if(end.boot!==starts[0].boot)fail("BATCH_EVIDENCE_CONFLICT");
+  if(end.outcome!=="PASS")return {status:"BATCH_FAIL",summary:end};
+  if(end.failure!==null||!same(end.checks,["authenticated_overview","mobile_viewport","synthetic_operation","png_captured","browser_closed"])||!/^[a-f0-9]{32}$/.test(end.session)||!positive(end.shot_seq))fail("BATCH_EVIDENCE_INVALID");
+  const ch={issue,run:intent.run,boot:end.boot};
+  const req=core.makeRequest(ch,"batch-shot",{task:"budget-pilot",session:end.session,seq:end.shot_seq,op:"browser_screenshot",args:{}});
+  const result=core.readResult(ch,req,rows);
+  if(result.status!=="FINAL"||result.result?.status!=="OK"||!result.image||result.image.width!==390||result.image.height!==844)fail("BATCH_IMAGE_UNVERIFIED");
+  return {status:row.state==="closed"&&execution.status==="completed"&&execution.conclusion==="success"?"BATCH_PASS":"BATCH_EVIDENCE_READY",summary:end,image:result.image};
 }

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createAdapter,inspect,planLaunch,submitLaunch,findChannel} from "./chat_adapter.mjs";
+import {createAdapter,inspect,planLaunch,submitLaunch,findChannel,batchRegistration,readBatch} from "./chat_adapter.mjs";
 import * as core from "./client.mjs";
 const repo="Galogen4eg/Budget",run="123",sha="f".repeat(40),boot="a".repeat(32),issue=194,session="b".repeat(32);
 const meta={protocol:"browser-lab-v1",run,boot,mode:"BUDGET_EMULATOR"};
@@ -73,3 +73,17 @@ test("old channel alone is not ready",async()=>assert.equal((await findChannel(s
 test("multiple matching channels are rejected",async()=>assert.rejects(findChannel(searchSetup({194:2,195:2})),/CHANNEL_AMBIGUOUS/));
 test("unexpected newer attempt never reused",async()=>assert.equal((await findChannel(searchSetup({194:2},{...active,run_attempt:3}))).status,"ATTEMPT_CHANGED"));
 test("queued run does not search for channels",async()=>assert.equal((await findChannel(searchSetup({194:2},{...active,status:"queued"}))).status,"WAIT_CI"));
+
+test("batch registration is fixed and attempt-bound",async()=>{
+ const intent=await planLaunch({adapter:setup([ready],completed).adapter,listJobs,run,sha});
+ const task=batchRegistration(intent);
+ assert.equal(task.title,"Browser Lab batch 123 attempt 2");
+ assert.equal(JSON.parse(task.body).recipe,"BUDGET_OVERVIEW_SMOKE");
+ assert.equal(JSON.parse(task.body).attempt,2);
+});
+test("batch without evidence cannot pass",async()=>{
+ const intent=await planLaunch({adapter:setup([ready],completed).adapter,listJobs,run,sha});
+ const task=batchRegistration(intent),x=setup([], {...completed,run_attempt:2});
+ const r=await readBatch({core,adapter:x.adapter,issue,intent,fetchIssue:async()=>({number:issue,user:owner,...task,state:"closed"})});
+ assert.equal(r.status,"BATCH_NOT_VERIFIED");
+});

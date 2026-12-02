@@ -18,7 +18,8 @@ class Api:
         self.token=token
     def request(self, method, path, payload=None):
         # Paths are constructed exclusively by trusted code, never by mailbox commands.
-        if not re.fullmatch(r"/issues(?:/[1-9][0-9]{0,11}(?:/comments(?:\?per_page=100|\?per_page=20&page=(?:[1-9]|1[0-9]|2[0-5]))?)?)?",path):
+        batch_list=method=="GET" and re.fullmatch(r"/issues\?state=open&creator=Galogen4eg&per_page=20&page=[1-5]",path)
+        if not batch_list and not re.fullmatch(r"/issues(?:/[1-9][0-9]{0,11}(?:/comments(?:\?per_page=100|\?per_page=20&page=(?:[1-9]|1[0-9]|2[0-5]))?)?)?",path):
             raise ValueError("INVALID_API_PATH")
         req=urllib.request.Request("https://api.github.com/repos/"+REPO+path,
             data=json.dumps(payload).encode() if payload is not None else None,

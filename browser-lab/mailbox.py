@@ -180,7 +180,13 @@ def main(site_factory=TestSite,engine_factory=AppEngine,mode="LOCAL_SYNTHETIC_AP
     api=Api(os.environ.pop("GH_TOKEN"))
     run=str(positive_id(os.environ["GITHUB_RUN_ID"]))
     boot=uuid.uuid4().hex
-    issue=open_channel(api,run,boot,mode,attempt=os.environ["GITHUB_RUN_ATTEMPT"])
+    batch_meta=None
+    batch_issue=None
+    if mode=="BUDGET_EMULATOR" and os.environ.get("BROWSER_LAB_HEAD_SHA"):
+        from batch import registration, find_task
+        batch_meta=registration(run,os.environ["GITHUB_RUN_ATTEMPT"],os.environ["BROWSER_LAB_HEAD_SHA"])
+        batch_issue=find_task(api,batch_meta)
+    issue=batch_issue if batch_issue is not None else open_channel(api,run,boot,mode,attempt=os.environ["GITHUB_RUN_ATTEMPT"])
     journal=None
     try:
         gh=GitHub(api,issue)
@@ -193,6 +199,13 @@ def main(site_factory=TestSite,engine_factory=AppEngine,mode="LOCAL_SYNTHETIC_AP
                     if publish_confirmed(gh.publish,gh.comments,part):
                         print("PUBLICATION_RECOVERED",part.get("id","lifecycle"),flush=True)
             try:
+                if batch_issue is not None:
+                    from batch import run_recipe
+                    result=run_recipe(engine,batch_meta,boot,publish)
+                    print("BATCH_RESULT",issue,result["outcome"],flush=True)
+                    if result["outcome"]!="PASS":
+                        raise RuntimeError("BATCH_FAILED")
+                    return
                 box=Mailbox(engine,run,boot,journal,chunk_png=chunk_png)
                 seen={c["id"] for c in retry_read(gh.comments)}
                 if retry_read(gh.request).get("state")!="open":
@@ -219,11 +232,11 @@ def main(site_factory=TestSite,engine_factory=AppEngine,mode="LOCAL_SYNTHETIC_AP
                             break
                     if not box.stopped:
                         time.sleep(2)
-                status="FAILED_UNCERTAIN" if box.fatal else ("CLOSED" if box.stopped else "EXPIRED_OR_CANCELLED")
+                status="FAILED_UNCERTAIN" if box.fatal else ("CLOSED" if box.stopped else ("NO_CLIENT" if journal.count()==0 and retry_read(gh.request).get("state")=="open" else "EXPIRED_OR_CANCELLED"))
             finally:
                 engine.close()
             publish(dict(protocol=PROTOCOL,run=run,boot=boot,status=status,journal=journal.summary()))
-            if status!="CLOSED":
+            if status not in {"CLOSED","NO_CLIENT"}:
                 raise RuntimeError(status)
     finally:
         try:

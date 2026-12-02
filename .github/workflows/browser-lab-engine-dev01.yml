@@ -24,7 +24,7 @@ jobs:
         run: node --test browser-lab/test_client.mjs browser-lab/test_chat_adapter.mjs
       - name: Real Chrome synthetic tests
         working-directory: browser-lab
-        run: python -m unittest -v test_engine test_mailbox test_app_engine test_recovery test_launcher test_visual_wire
+        run: python -m unittest -v test_engine test_mailbox test_app_engine test_recovery test_launcher test_visual_wire test_batch
   budget-emulator:
     permissions:
       contents: read
@@ -52,4 +52,5 @@ jobs:
       - name: Live restricted Budget emulator browser
         env:
           GH_TOKEN: ${{ github.token }}
+          BROWSER_LAB_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "python browser-lab/budget_live.py"

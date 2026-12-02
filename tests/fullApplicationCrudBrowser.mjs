@@ -1148,6 +1148,9 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
     const scroll=walletDialog.locator('[data-wallet-code-scroll]');
     const footer=walletDialog.locator('[data-wallet-code-actions]');
     const assertFooter=async()=>{
+     // Wait for Playwright's stable-element actionability check before measuring.
+     // A visible Motion dialog can still be translating during its entrance.
+     await footer.getByRole('button',{name:'Редактировать',exact:true}).click({trial:true});
      const geometry=await footer.evaluate(el=>{
       const r=el.getBoundingClientRect(),dialog=el.closest('[role="dialog"]').getBoundingClientRect();
       return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,dialogTop:dialog.top,dialogBottom:dialog.bottom,viewportHeight:innerHeight,viewportWidth:innerWidth};

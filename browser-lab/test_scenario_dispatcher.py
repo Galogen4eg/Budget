@@ -71,6 +71,12 @@ class ScenarioDispatcherIntegration(unittest.TestCase):
                 submit = [(key, row) for key, row in state["elements"].items()
                           if row["kind"] == "button" and
                           row["name"] in {"Добавить операцию", "Сохранить изменения"}]
+                # Read-only diagnostic: distinguish a disabled/absent element
+                # from an active submit denied by scenario policy.
+                print("SUBMIT_PROBE revision=%s modal_open=%s candidates=%s" % (
+                    state["revision"], state["modal_open"],
+                    [(key, row.get("name"), row.get("kind"), row.get("enabled"),
+                      key in state["elements"]) for key, row in submit]), flush=True)
                 self.assertTrue(submit, "Actual submit must be discovered")
                 for key, row in submit:
                     with self.assertRaisesRegex(Rejected, "SCENARIO_MODAL_UNVERIFIED|SCENARIO_CLICK_DENIED"):

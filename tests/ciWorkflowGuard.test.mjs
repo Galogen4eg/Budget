@@ -7,12 +7,16 @@ const ci = read('.github/workflows/budget-ci.yml');
 const checks = read('.github/workflows/budget-checks.yml');
 const browser = read('.github/workflows/budget-browser-smoke.yml');
 const settings = read('components/SettingsModal.tsx');
+const scope = read('.github/workflows/budget-ci-scope.yml');
+const rules = read('.github/workflows/budget-firestore-rules.yml');
+const crud = read('.github/workflows/budget-firestore-crud.yml');
+const release = read('.github/workflows/budget-release-validation.yml');
 
 test('Telegram failure branch narrows discriminated result before accessing error',()=>{
  assert.match(settings,/['"]error['"] in result \? result\.error/);
  assert.doesNotMatch(settings,/toast\.error\(result\.error\)/);
 });
-test('one authoritative full gate typechecks before tests and production build on each PR',()=>{
+test('authoritative CI always typechecks before either build',()=>{
  for(const workflow of [ci,checks]){
   assert.match(workflow,/pull_request:/);
   assert.match(workflow,/push:/);
@@ -25,6 +29,28 @@ test('one authoritative full gate typechecks before tests and production build o
  assert.doesNotMatch(checks,/npx tsc --noEmit|npm run build/,'Budget checks must not duplicate expensive full gates');
  assert.match(checks,/tests\/familyBudgetProjection\.test\.mjs/);
  assert.match(checks,/tests\/ciWorkflowGuard\.test\.mjs/);
+});
+
+test('only explicit fast scope skips the expensive checks; release runs all five',()=>{
+ for (const workflow of [ci,rules,crud]) {
+  assert.match(workflow,/uses: \.\/\.github\/workflows\/budget-ci-scope\.yml/);
+  assert.match(workflow,/needs: scope/);
+  assert.match(workflow,/if: needs\.scope\.outputs\.profile != 'fast'/);
+  assert.doesNotMatch(workflow,/paths(?:-ignore)?:/);
+ }
+ assert.match(ci,/if: needs\.scope\.outputs\.profile == 'fast'/);
+ assert.match(ci,/npx vite build/);
+ assert.match(scope,/persist-credentials: false/);
+ assert.match(checks,/tests\/ci\/budgetCiScopeGit\.test\.mjs/);
+ assert.match(release,/workflow_dispatch:/);
+ assert.match(release,/needs: \[ci, checks, browser, rules, crud\]/);
+ assert.match(release,/test "\$outcome" = success/);
+ for (const [file, workflow] of Object.entries({
+  ci, checks, 'browser-smoke': browser, 'firestore-rules': rules, 'firestore-crud': crud,
+ })) {
+  assert.match(workflow,/workflow_call:/);
+  assert.ok(release.includes('./.github/workflows/budget-'+file+'.yml'));
+ }
 });
 
 test('browser smoke builds real preview without re-running full test suite',()=>{

@@ -7,6 +7,7 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -16,7 +17,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    uses: ./.github/workflows/budget-ci-scope.yml
   check:
+    needs: scope
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -31,10 +35,18 @@ jobs:
       - name: TypeScript diagnostics
         run: npx tsc --noEmit
       - name: Verify financial date boundaries in four time zones
+        if: needs.scope.outputs.profile != 'fast'
         run: |
+          set -e
           for zone in Europe/Moscow Europe/Berlin America/Los_Angeles UTC; do
             echo "TZ=$zone"
             TZ="$zone" node --experimental-strip-types --test tests/budgetLocalDates.test.mjs tests/transactionEditorDate.test.mjs tests/drilldownLocalDates.test.mjs
           done
       - name: Run all regression tests and compile Vite
+        if: needs.scope.outputs.profile != 'fast'
         run: npm run build
+      - name: Check visual contracts and build Vite for CSS-only changes
+        if: needs.scope.outputs.profile == 'fast'
+        run: |
+          node --experimental-strip-types --test tests/budgetResponsiveUi.test.mjs tests/overviewResponsiveUi.test.mjs tests/shoppingResponsiveUi.test.mjs tests/plansCalendarUi.test.mjs
+          npx vite build

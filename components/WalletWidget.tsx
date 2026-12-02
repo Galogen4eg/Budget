@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { LoyaltyCard } from '../types';
 import { getIconById } from '../constants';
 import { LoyaltyCodeImage } from './LoyaltyCodeImage';
+import { resolveWalletColor } from '../utils/walletPresentation';
 
 interface WalletWidgetProps {
   cards: LoyaltyCard[];
@@ -64,7 +65,7 @@ const WalletWidget: React.FC<WalletWidgetProps> = ({ cards, onClick }) => {
                             <div className="flex items-center gap-3 overflow-hidden">
                                 <div 
                                     className="w-8 h-8 rounded-lg flex items-center justify-center text-white shadow-sm shrink-0"
-                                    style={{ background: card.color }}
+                                    style={{ background: resolveWalletColor(card.color) }}
                                 >
                                     {getIconById(card.icon, 14)}
                                 </div>
@@ -101,7 +102,7 @@ const WalletWidget: React.FC<WalletWidgetProps> = ({ cards, onClick }) => {
                         exit={{ scale: 0.9, opacity: 0 }}
                         className="relative w-full max-w-sm bg-white dark:bg-[#1C1C1E] rounded-t-[2.5rem] sm:rounded-[2.5rem] overflow-hidden shadow-2xl max-h-[92vh] overflow-y-auto pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
                     >
-                        <div className="h-32 p-6 relative flex flex-col justify-between" style={{ background: selectedCard.color }}>
+                        <div className="h-32 p-6 relative flex flex-col justify-between" style={{ background: resolveWalletColor(selectedCard.color) }}>
                             <div className="flex justify-between items-start text-white">
                                 <h3 className="text-2xl font-black truncate pr-12">{selectedCard.name}</h3>
                             </div>

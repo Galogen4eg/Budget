@@ -1083,6 +1083,122 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
    assert.equal(await trigger.evaluate(el=>document.activeElement===el),true,'wallet keyboard opener focus not restored');
   }
  }
+
+ // Exercise presentation changes against the disposable saved card in the isolated emulator.
+ const walletViewport=b.viewportSize();
+ const walletCard=panel(b,'services').locator('[data-wallet-card]').filter({hasText:'QA карта изменена'});
+ const walletDialog=b.getByRole('dialog',{name:'Карта лояльности',exact:true});
+ const walletClose=walletDialog.getByRole('button',{name:'Закрыть модальное окно',exact:true});
+ const walletPalette=['#4a7c59','#277848','#1d62cd','#dc2626','#ea580c','#0d9488','#7c3aed','#334155','#d97706','#4338ca'];
+ const originalCardData=(await saved.ref.get()).data();
+ try{
+  for(const hex of walletPalette){
+   phase='wallet color '+hex;
+   await saved.ref.update({color:hex});
+   const rgb='rgb('+[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)).join(', ')+')';
+   const swatch=walletCard.locator('[style*="background-color"]').first();
+   await swatch.waitFor({state:'visible'});
+   await b.waitForFunction(({id,rgb})=>{
+    const row=Array.from(document.querySelectorAll('[data-wallet-card]')).find(el=>el.getAttribute('data-wallet-card')===id);
+    const el=row?.querySelector('[style*="background-color"]');
+    return !!el&&getComputedStyle(el).backgroundColor===rgb;
+   },{id:saved.id,rgb});
+   await walletCard.locator('[data-wallet-code-trigger]').click();
+   await walletDialog.waitFor({state:'visible'});
+   assert.equal(await walletDialog.locator('[style*="background-color"]').first().evaluate(el=>getComputedStyle(el).backgroundColor),rgb,'Wallet detail color '+hex);
+   await walletClose.click();await walletDialog.waitFor({state:'hidden'});
+  }
+  phase='wallet legacy category and whitespace search';
+  await saved.ref.update({category:'qa-legacy-category'});
+  await walletCard.getByText('Другое',{exact:true}).waitFor({state:'visible'});
+  await btn(panel(b,'services'),/^Другое/,false).click();
+  await walletCard.waitFor({state:'visible'});
+  const search=panel(b,'services').getByRole('textbox',{name:'Поиск карт'});
+  await search.fill('  QA   КАРТА   изменена  ');
+  await walletCard.waitFor({state:'visible'});
+  await search.fill('no-matching-wallet-card');
+  await walletCard.waitFor({state:'hidden'});
+  await search.fill('');
+  await btn(walletCard,'Редактировать карту').click();
+  assert.equal(await b.locator('#wallet-category').inputValue(),'__keep_legacy_category__');
+  await btn(b,'Сохранить карту').click();
+  await b.getByRole('dialog',{name:'Редактировать карту',exact:true}).waitFor({state:'hidden'});
+  assert.equal((await saved.ref.get()).data().category,'qa-legacy-category');
+  await btn(walletCard,'Редактировать карту').click();
+  await b.locator('#wallet-category').selectOption('other');
+  await btn(b,'Сохранить карту').click();
+  await currentDoc(saved.ref,x=>x.exists&&x.data().category==='other','wallet explicit category');
+  await btn(panel(b,'services'),/^Все карты/,false).click();
+  for(const theme of ['light','dark']){
+   await walletThemeRef.set({theme},{merge:true});
+   await b.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),theme);
+   for(const [width,height] of [[320,568],[390,844],[568,320],[1440,900]]){
+    phase='wallet geometry '+theme+' '+width;
+    await b.setViewportSize({width,height});
+    for(const mode of ['Сетка','Список']){
+     await visible(panel(b,'services').getByTitle(mode,{exact:true})).click();
+     for(const control of await walletCard.getByRole('button').all())assert.ok(meetsTouchTarget(await control.boundingBox()),'Wallet card touch target '+width+' '+mode);
+     assert.ok(await walletCard.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Wallet card overflow '+width+' '+mode);
+    }
+    await b.screenshot({path:'artifacts/terra-v2-pilot/wallet-card-'+theme+'-'+width+'.png',animations:'disabled'});
+    await walletCard.locator('[data-wallet-code-trigger]').click();
+    await walletDialog.waitFor({state:'visible'});
+    assert.ok(await walletDialog.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Wallet code dialog overflow '+width);
+    for(const control of await walletDialog.getByRole('button').all())assert.ok(meetsTouchTarget(await control.boundingBox()),'Wallet dialog touch target '+width);
+    const scroll=walletDialog.locator('[data-wallet-code-scroll]');
+    const footer=walletDialog.locator('[data-wallet-code-actions]');
+    const assertFooter=async()=>{
+     // Wait for Playwright's stable-element actionability check before measuring.
+     // A visible Motion dialog can still be translating during its entrance.
+     await footer.getByRole('button',{name:'Редактировать',exact:true}).click({trial:true});
+     const geometry=await footer.evaluate(el=>{
+      const r=el.getBoundingClientRect(),dialog=el.closest('[role="dialog"]').getBoundingClientRect();
+      return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,dialogTop:dialog.top,dialogBottom:dialog.bottom,viewportHeight:innerHeight,viewportWidth:innerWidth};
+     });
+     assert.ok(geometry.top>=Math.max(0,geometry.dialogTop)-1&&geometry.bottom<=Math.min(geometry.dialogBottom,geometry.viewportHeight)+1&&geometry.left>=-1&&geometry.right<=geometry.viewportWidth+1,'Wallet footer clipped '+JSON.stringify(geometry));
+     for(const control of await footer.getByRole('button').all()){
+      await control.click({trial:true});
+      const box=await control.boundingBox();
+      assert.ok(box&&box.y>=geometry.top-1&&box.y+box.height<=geometry.bottom+1,'Wallet footer action clipped');
+     }
+    };
+    await scroll.evaluate(el=>{el.scrollTop=0;});
+    await assertFooter();
+    const before=await footer.boundingBox();
+    // The primary purpose of this dialog is presenting a scannable code.
+    // Measure without scrolling the code into view (which would mask clipping).
+    const codeImage=walletDialog.locator('img[data-loyalty-code]');
+    await codeImage.waitFor({state:'visible'});
+    const codeGeometry=await codeImage.evaluate(el=>{
+     const r=el.getBoundingClientRect(),scroll=el.closest('[data-wallet-code-scroll]').getBoundingClientRect(),dialog=el.closest('[role="dialog"]').getBoundingClientRect();
+     return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:r.width,height:r.height,scrollTop:scroll.top,scrollBottom:scroll.bottom,scrollLeft:scroll.left,scrollRight:scroll.right,dialogTop:dialog.top,dialogBottom:dialog.bottom,viewportHeight:innerHeight,viewportWidth:innerWidth};
+    });
+    assert.ok(codeGeometry.width>0&&codeGeometry.height>0&&codeGeometry.top>=Math.max(0,codeGeometry.scrollTop,codeGeometry.dialogTop)-1&&codeGeometry.bottom<=Math.min(codeGeometry.scrollBottom,codeGeometry.dialogBottom,codeGeometry.viewportHeight)+1&&codeGeometry.left>=Math.max(0,codeGeometry.scrollLeft)-1&&codeGeometry.right<=Math.min(codeGeometry.scrollRight,codeGeometry.viewportWidth)+1,'Wallet code clipped on initial display '+JSON.stringify(codeGeometry));
+    await b.screenshot({path:'artifacts/terra-v2-pilot/wallet-code-'+theme+'-'+width+'.png',animations:'disabled'});
+    for(const control of [walletDialog.getByRole('button',{name:'Скопировать номер',exact:true}),walletDialog.getByRole('button',{name:'Контрастный режим',exact:true})]){
+     await control.scrollIntoViewIfNeeded();
+     await control.click({trial:true});
+    }
+    const contrast=walletDialog.getByRole('button',{name:'Контрастный режим',exact:true});
+    await contrast.click();
+    assert.equal(await contrast.getAttribute('aria-pressed'),'true');
+    await contrast.click();
+    assert.equal(await contrast.getAttribute('aria-pressed'),'false');
+    await scroll.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+    await assertFooter();
+    const after=await footer.boundingBox();
+    assert.ok(before&&after&&Math.abs(before.y-after.y)<=1,'Wallet footer moved during content scroll');
+    await b.screenshot({path:'artifacts/terra-v2-pilot/wallet-code-bottom-'+theme+'-'+width+'.png',animations:'disabled'});
+    console.log('PASS wallet fixed footer and reachable actions '+theme+' '+width);
+    await walletClose.click();await walletDialog.waitFor({state:'hidden'});
+   }
+  }
+  console.log('PASS wallet palette, legacy category, search, touch targets and screenshots');
+ }finally{
+  await saved.ref.set(originalCardData);
+  await walletThemeRef.set({theme:originalWalletTheme},{merge:true});
+  await b.setViewportSize(walletViewport);
+ }
  phase='delete card';const deleteCard=btn(panel(b,'services').locator('[data-wallet-card]').filter({hasText:'QA карта изменена'}),'Удалить карту');await deleteCard.click();
  const confirm=b.getByRole('alertdialog',{name:'Удалить карту?',exact:true});await confirm.waitFor({state:'visible'});
  assert.equal(await btn(confirm,'Отмена').evaluate(el=>document.activeElement===el),true,'Wallet delete initial focus missing');

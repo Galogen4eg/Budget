@@ -39,7 +39,7 @@ test('wallet does not manufacture cards and only changes shared cards after serv
  assert.doesNotMatch(wallet,/setCards\(DEFAULT_SAMPLE_CARDS\)/);
  assert.match(wallet,/if\(familyId\)\{\s*if\(editingCard\?\.id\)await updateItem/);
  assert.match(wallet,/else setCards\(/);
- assert.match(wallet,/await navigator.clipboard.writeText/);
+ assert.match(read('components/LoyaltyCardMobileModal.tsx'),/await navigator.clipboard.writeText/);
 });
 test('chat is loaded lazily and reactions use atomic field updates',()=>{
  const chat=read('components/FamilyChat.tsx');

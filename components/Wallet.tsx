@@ -30,29 +30,8 @@ interface WalletProps {
   onClose?: () => void;
 }
 
-export const COLOR_PALETTES = [
-  { id: 'terra', name: 'Шалфей Terra', bg: 'from-[#4a7c59] via-[#3d6849] to-[#2c4d35]', hex: '#4a7c59' },
-  { id: 'emerald', name: 'Изумруд', bg: 'from-[#277848] via-[#21683e] to-[#174e2d]', hex: '#277848' },
-  { id: 'sapphire', name: 'Сапфир', bg: 'from-[#1d62cd] via-[#154fa9] to-[#0c3677]', hex: '#1d62cd' },
-  { id: 'crimson', name: 'Красный', bg: 'from-[#dc2626] via-[#b91c1c] to-[#7f1d1d]', hex: '#dc2626' },
-  { id: 'terracotta', name: 'Терракота', bg: 'from-[#ea580c] via-[#c2410c] to-[#9a3412]', hex: '#ea580c' },
-  { id: 'teal', name: 'Тиловый', bg: 'from-[#0d9488] via-[#0f766e] to-[#115e59]', hex: '#0d9488' },
-  { id: 'purple', name: 'Аметист', bg: 'from-[#7c3aed] via-[#6d28d9] to-[#4c1d95]', hex: '#7c3aed' },
-  { id: 'slate', name: 'Графит', bg: 'from-[#334155] via-[#1e293b] to-[#0f172a]', hex: '#334155' },
-  { id: 'amber', name: 'Янтарь', bg: 'from-[#d97706] via-[#b45309] to-[#78350f]', hex: '#d97706' },
-  { id: 'indigo', name: 'Индиго', bg: 'from-[#4338ca] via-[#3730a3] to-[#312e81]', hex: '#4338ca' }
-];
-
-export const CATEGORIES = [
-  { id: 'all', name: 'Все карты' },
-  { id: 'groceries', name: 'Продукты' },
-  { id: 'sport', name: 'Спорт и отдых' },
-  { id: 'pharma', name: 'Аптеки' },
-  { id: 'kids', name: 'Детям и одежда' },
-  { id: 'cafe', name: 'Кафе и еда' },
-  { id: 'auto', name: 'Авто и АЗС' },
-  { id: 'other', name: 'Другое' }
-];
+import { COLOR_PALETTES, CATEGORIES, resolveWalletColor, resolveWalletCategory, walletCategoryLabel, walletMatchesSearch, walletEditorCategory, walletCategoryPatch, KEEP_WALLET_CATEGORY } from '../utils/walletPresentation';
+export { COLOR_PALETTES, CATEGORIES } from '../utils/walletPresentation';
 
 export const ICON_LIST = [
   { id: 'ShoppingBag', name: 'Покупки', icon: ShoppingBag },
@@ -209,8 +188,6 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
   const [editingCard, setEditingCard] = useState<Partial<LoyaltyCard> | null>(null);
   const [cardToDelete, setCardToDelete] = useState<LoyaltyCard | null>(null);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
-  const [isMaxBrightness, setIsMaxBrightness] = useState(false);
-  const [copiedNotification, setCopiedNotification] = useState(false);
 
   // Form Fields State
   const [formName, setFormName] = useState('');
@@ -240,7 +217,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
     const counts: Record<string, number> = { all: cards.length };
     CATEGORIES.forEach(cat => {
       if (cat.id !== 'all') {
-        counts[cat.id] = cards.filter(c => (c.category || 'other') === cat.id).length;
+        counts[cat.id] = cards.filter(c => resolveWalletCategory(c.category) === cat.id).length;
       }
     });
     return counts;
@@ -261,14 +238,8 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
   // Filtered Cards
   const filteredCards = useMemo(() => {
     return cards.filter(card => {
-      const matchesSearch = !searchQuery.trim() || 
-        card.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        card.number.includes(searchQuery.trim());
-
-      const matchesCat = selectedCategory === 'all' || 
-        (card.category || 'other') === selectedCategory ||
-        (selectedCategory === 'groceries' && !card.category);
-
+      const matchesSearch = walletMatchesSearch(card, searchQuery);
+      const matchesCat = selectedCategory === 'all' || resolveWalletCategory(card.category) === selectedCategory;
       return matchesSearch && matchesCat;
     });
   }, [cards, searchQuery, selectedCategory]);
@@ -303,9 +274,9 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
     setSaveStatus('');
     setEditingCard(card);
     setFormName(card.name);
-    setFormCategory(card.category || 'groceries');
+    setFormCategory(walletEditorCategory(card.category));
     setFormNumber(card.number);
-    setFormColor(card.color || '#4a7c59');
+    setFormColor(resolveWalletColor(card.color));
     setFormIcon(card.icon || 'ShoppingBag');
     setFormFormat(card.barcodeFormat || 'code128');
     setFormSubtitle(card.subtitle || '');
@@ -332,7 +303,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
       number: cleanNumber,
       color: formColor,
       icon: formIcon,
-      category: formCategory,
+      ...walletCategoryPatch(formCategory),
       barcodeFormat: formFormat,
       subtitle: formSubtitle.trim() || 'Карта лояльности',
       discount: formDiscount.trim(),
@@ -344,7 +315,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
       if(familyId){
         if(editingCard?.id)await updateItem(familyId,'loyalty',editingCard.id,cardData);
         else await addItem(familyId,'loyalty',cardData);
-      }else setCards(editingCard?.id?cards.map(c=>c.id===editingCard.id?cardData:c):[cardData,...cards]);
+      }else setCards(editingCard?.id?cards.map(c=>c.id===editingCard.id?{...c,...cardData}:c):[cardData,...cards]);
       setEditingCard(null);setSaveStatus('Карта сохранена');
     }catch{toast.error('Не удалось сохранить карту. Введённые данные сохранены в форме.');}
     finally{mutationRef.current=false;setBusy(false);}
@@ -364,15 +335,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
     finally{mutationRef.current=false;setBusy(false);}
   };
 
-  const copyToClipboard = async (text: string) => {
-    try{await navigator.clipboard.writeText(text);setCopiedNotification(true);setTimeout(()=>setCopiedNotification(false),2000);}
-    catch{toast.error('Не удалось скопировать номер карты');}
-  };
 
-  const getCardGradient = (colorHex?: string) => {
-    const found = COLOR_PALETTES.find(p => p.hex.toLowerCase() === colorHex?.toLowerCase());
-    return found ? found.bg : 'from-[#4a7c59] via-[#3d6849] to-[#2c4d35]';
-  };
 
   return (
     <div className="space-y-4 w-full text-stone-800 dark:text-stone-100 font-sans pb-4">
@@ -525,207 +488,24 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
             <span>Добавить карту</span>
           </button>
         </div>
-      ) : viewMode === 'grid' ? (
-        <div className="terra-wallet-grid grid gap-3">
-          {filteredCards.map((card) => {
-            const gradient = getCardGradient(card.color);
-            return (
-              <div 
-                key={card.id}
-                data-wallet-card={card.id}
-                onClick={(event) => {
-                  event.currentTarget.querySelector<HTMLButtonElement>('[data-wallet-code-trigger]')?.focus({preventScroll:true});
-                  setActiveBarcodeCard(card);
-                }}
-                className={`group relative rounded-2xl sm:rounded-3xl p-4 sm:p-6 bg-gradient-to-br ${gradient} text-white shadow-xs transition-colors duration-150 flex flex-col justify-between min-h-[175px] sm:min-h-[240px] overflow-hidden cursor-pointer motion-safe:active:scale-[0.985]`}
-              >
-                {/* Ambient watermark curves */}
-                <div className="absolute -right-8 -bottom-8 w-44 h-44 rounded-full bg-white/5 pointer-events-none" />
-                <div className="absolute right-12 top-4 w-28 h-28 rounded-full bg-white/10 blur-xl pointer-events-none" />
-
-                <div>
-                  {/* Top Row: Store Icon, Name & Badge */}
-                  <div className="flex items-start justify-between gap-2.5">
-                    <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                      <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl bg-white/20 backdrop-blur-md flex items-center justify-center shadow-xs shrink-0">
-                        {getCardIcon(card.icon)}
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="font-display font-extrabold text-base sm:text-xl tracking-tight text-white leading-tight truncate">
-                          {card.name}
-                        </h3>
-                        <p className="text-[11px] sm:text-xs text-white/80 font-medium truncate mt-0.5">
-                          {card.subtitle || 'Карта лояльности'}
-                        </p>
-                      </div>
-                    </div>
-
-                    {card.discount && card.discount.toLowerCase() !== 'активна' && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-white/20 backdrop-blur-md text-[10px] sm:text-[11px] font-bold text-white tracking-wide shrink-0">
-                        <Star className="w-3 h-3 text-amber-300 fill-amber-300" />
-                        <span>{card.discount}</span>
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Middle Card Number & Balance */}
-                <div className="mt-3.5 sm:mt-5 mb-3 sm:mb-4 flex items-end justify-between gap-2">
-                  <div>
-                    <span className="text-[9px] sm:text-[10px] uppercase font-bold tracking-widest text-white/70 block mb-0.5">
-                      Номер карты
-                    </span>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-sm sm:text-lg font-extrabold tracking-wider text-white select-all">
-                        {formatCardNumberDotted(card.number)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          copyToClipboard(card.number);
-                        }}
-                        title="Скопировать номер"
-                        className="p-1 rounded-lg hover:bg-white/20 text-white/75 hover:text-white transition cursor-pointer"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  {card.balance && card.balance.toLowerCase() !== 'активна' && (
-                    <span className="px-2 sm:px-2.5 py-0.5 rounded-lg bg-black/25 text-[10px] sm:text-xs font-semibold tracking-wide text-white/95 backdrop-blur-xs">
-                      {card.balance}
-                    </span>
-                  )}
-                </div>
-
-                {/* Footer Action Bar */}
-                <div className="pt-2.5 sm:pt-3.5 flex items-center justify-between bg-black/20 -mx-4 -mb-4 px-4 py-2.5 sm:-mx-6 sm:-mb-6 sm:px-6 sm:py-3 backdrop-blur-sm">
-                  <button 
-                    type="button"
-                    data-wallet-code-trigger
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      e.currentTarget.focus({preventScroll:true});
-                      setActiveBarcodeCard(card);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-white text-stone-900 font-display font-bold text-xs hover:bg-white/90 transition-all shadow-xs cursor-pointer active:scale-95"
-                  >
-                    <QrCode className="w-3.5 h-3.5 text-[#4a7c59]" />
-                    <span>Показать код</span>
-                  </button>
-
-                  <div className="flex items-center gap-0.5 sm:gap-1 opacity-90 group-hover:opacity-100 transition-opacity">
-                    <button 
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleOpenEditModal(card);
-                      }}
-                      title="Редактировать" aria-label="Редактировать карту"
-                      className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl hover:bg-white/20 flex items-center justify-center text-white/90 hover:text-white transition-colors cursor-pointer"
-                    >
-                      <Edit2 className="w-3.5 h-3.5" />
-                    </button>
-                    <button 
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setCardToDelete(card);
-                      }}
-                      title="Удалить карту" aria-label="Удалить карту"
-                      className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl hover:bg-white/20 flex items-center justify-center text-white/90 hover:text-rose-200 transition-colors cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
       ) : (
-        /* List Mode View */
-        <div className="space-y-2.5">
-          {filteredCards.map((card) => {
-            const gradient = getCardGradient(card.color);
-            return (
-              <div 
-                key={card.id}
-                data-wallet-card={card.id}
-                onClick={(event) => {
-                  event.currentTarget.querySelector<HTMLButtonElement>('[data-wallet-code-trigger]')?.focus({preventScroll:true});
-                  setActiveBarcodeCard(card);
-                }}
-                className="bg-white dark:bg-[var(--terra-surface)] p-3 sm:p-4 rounded-2xl border border-stone-200/90 dark:border-white/10 shadow-xs flex items-center justify-between gap-3 hover:border-[#4a7c59]/40 active:scale-[0.99] transition cursor-pointer"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className={`w-11 h-11 rounded-xl bg-gradient-to-br ${gradient} text-white flex items-center justify-center shadow-xs shrink-0`}>
-                    {getCardIcon(card.icon)}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <h3 className="font-display font-bold text-sm sm:text-base text-stone-900 dark:text-white truncate">
-                        {card.name}
-                      </h3>
-                      {card.discount && card.discount.toLowerCase() !== 'активна' && (
-                        <span className="px-1.5 py-0.5 rounded-md bg-[var(--terra-primary-soft)] dark:bg-[var(--terra-primary-soft)] text-[#4a7c59] dark:text-emerald-400 text-[10px] font-bold shrink-0">
-                          {card.discount}
-                        </span>
-                      )}
-                    </div>
-                    <p className="font-mono text-xs text-stone-500 dark:text-stone-400 mt-0.5 truncate">
-                      {formatCardNumberSpaced(card.number)}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  {card.balance && card.balance.toLowerCase() !== 'активна' && (
-                    <span className="text-xs font-semibold text-stone-500 dark:text-stone-400 hidden sm:inline-block">
-                      {card.balance}
-                    </span>
-                  )}
-                  <button 
-                    type="button"
-                    data-wallet-code-trigger
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      e.currentTarget.focus({preventScroll:true});
-                      setActiveBarcodeCard(card);
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-[var(--terra-primary-soft)] dark:bg-[var(--terra-primary-soft)] hover:bg-[#4a7c59] hover:text-white text-[#4a7c59] dark:text-emerald-400 font-bold text-xs transition cursor-pointer flex items-center gap-1.5 shadow-2xs"
-                  >
-                    <QrCode className="w-3.5 h-3.5" />
-                    <span>Код</span>
-                  </button>
-                  <button 
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleOpenEditModal(card);
-                    }}
-                    title="Редактировать" aria-label="Редактировать карту"
-                    className="p-1.5 rounded-xl hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-400 hover:text-stone-600 transition cursor-pointer"
-                  >
-                    <Edit2 className="w-4 h-4" />
-                  </button>
-                  <button 
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setCardToDelete(card);
-                    }}
-                    title="Удалить карту" aria-label="Удалить карту"
-                    className="p-1.5 rounded-xl hover:bg-rose-50 dark:hover:bg-rose-950/40 text-stone-400 hover:text-rose-500 transition cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
+        <div className={viewMode==='grid'?'terra-wallet-grid grid gap-3':'space-y-2'}>
+          {filteredCards.map(card=>(
+            <div key={card.id} data-wallet-card={card.id} className="min-w-0 rounded-2xl border border-[var(--terra-border)] bg-[var(--terra-surface)] p-3 flex flex-wrap sm:flex-nowrap items-center gap-1">
+              <button type="button" data-wallet-code-trigger onClick={()=>setActiveBarcodeCard(card)} className="basis-full sm:basis-0 flex-1 min-w-0 min-h-[44px] flex items-center gap-3 text-left rounded-xl terra-press">
+                <span className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-white" style={{backgroundColor:resolveWalletColor(card.color)}}>{getCardIcon(card.icon)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold text-sm text-[var(--terra-ink)] break-words [overflow-wrap:anywhere]">{card.name}</span>
+                  <span className="block text-xs text-[var(--terra-muted)]">{walletCategoryLabel(card.category)}</span>
+                  {card.discount&&card.discount.toLowerCase()!=='активна'&&<span className="block text-xs text-[var(--terra-muted)] break-words">{card.discount}</span>}
+                  {card.balance&&card.balance.toLowerCase()!=='активна'&&<span className="block text-xs text-[var(--terra-muted)] break-words">{card.balance}</span>}
+                </span>
+                <QrCode className="w-5 h-5 shrink-0 text-[var(--terra-primary-text)]"/>
+              </button>
+              <button type="button" aria-label="Редактировать карту" onClick={()=>handleOpenEditModal(card)} className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-[var(--terra-muted)] hover:bg-[var(--terra-soft)] terra-press"><Edit2 size={18}/></button>
+              <button type="button" aria-label="Удалить карту" onClick={()=>setCardToDelete(card)} className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)] terra-press"><Trash2 size={18}/></button>
+            </div>
+          ))}
         </div>
       )}
 
@@ -735,7 +515,6 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
           card={activeBarcodeCard}
           onClose={() => {
             setActiveBarcodeCard(null);
-            setIsMaxBrightness(false);
           }}
           onEdit={(card) => {
             setActiveBarcodeCard(null);
@@ -800,6 +579,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                     onChange={(e) => setFormCategory(e.target.value)}
                     className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-[var(--terra-soft)] text-xs font-bold text-[var(--terra-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
                   >
+                    {editingCard?.id && walletEditorCategory(editingCard.category)===KEEP_WALLET_CATEGORY && <option value={KEEP_WALLET_CATEGORY}>Прежняя категория (Другое)</option>}
                     {CATEGORIES.filter(c => c.id !== 'all').map(c => (
                       <option key={c.id} value={c.id}>{c.name}</option>
                     ))}

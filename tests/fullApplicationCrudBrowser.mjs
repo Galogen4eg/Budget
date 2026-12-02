@@ -475,13 +475,16 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  await a.setViewportSize({width:390,height:844});
  const mobileBell=a.locator('[data-terra-mobile-header] button[aria-label="Уведомления"]').first();
  await mobileBell.waitFor({state:'visible'});
- assert.match(await mobileBell.getAttribute('aria-describedby')??'',/./,'Mobile bell exposes pending review count');
+ const bellDescriptionId=await mobileBell.getAttribute('aria-describedby');
+ assert.ok(bellDescriptionId,'Mobile bell exposes pending review count');
+ assert.match(await a.locator(`[id="${bellDescriptionId}"]`).innerText(),/Уведомлений: 1, операций на разбор: 1/,'One pending operation is one notification');
  await mobileBell.click();
  const notificationsDialog=a.getByTestId('terra-notifications-dialog');
  await notificationsDialog.waitFor({state:'visible'});
  const reviewNotice=notificationsDialog.getByTestId('pending-review-notification');
  await reviewNotice.waitFor({state:'visible'});
  assert.match(await reviewNotice.innerText(),/На разбор: 1/);
+ assert.match(await notificationsDialog.getByRole('button',{name:/Новые/}).innerText(),/Новые 1/,'Unread tab and bell use the same notification count');
  await a.screenshot({path:'artifacts/terra-v2-pilot/notifications-pending-review-390.png',animations:'disabled'});
  await notificationsDialog.getByTestId('notification-open-review').click();
  await notificationsDialog.waitFor({state:'hidden'});

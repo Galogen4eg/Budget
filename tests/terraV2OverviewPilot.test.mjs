@@ -72,11 +72,11 @@ test('navigation preserves accessible names and exposes nonzero counts with reso
  }
  assert.equal((app.match(/activeShoppingCount>0\?'terra-(?:desktop|mobile)-shopping-count':undefined/g)||[]).length,2);
  assert.match(app,/headerNotificationCount>0\?'terra-desktop-unread-count':undefined/);
- assert.match(app,/headerNotificationCount = unreadNotificationsCount \+ pendingReviewCount/);
+ assert.match(app,/headerNotificationCount = unreadNotificationsCount \+ \(pendingReviewCount > 0 \? 1 : 0\)/);
  assert.match(app,/pendingReviewCount=\{pendingReviewCount\}/);
  assert.match(header,/const unreadDescriptionId=React\.useId\(\)/);
  assert.match(header,/aria-describedby=\{notificationCount>0\?unreadDescriptionId:undefined\}/);
- assert.match(header,/notificationCount=unread\+pendingReviewCount/);
+ assert.match(header,/notificationCount=unread\+\(pendingReviewCount>0\?1:0\)/);
  assert.match(header,/usePendingReviewCount\(\)/);
  assert.match(header,/id=\{unreadDescriptionId\}/);
 });

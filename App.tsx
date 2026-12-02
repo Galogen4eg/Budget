@@ -274,6 +274,7 @@ export default function App() {
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
   const [pinMode, setPinMode] = useState<'unlock' | null>(null);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [notificationFocusEvent,setNotificationFocusEvent]=useState<{id:string;date:string;request:number}|null>(null);
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [drillDownState, setDrillDownState] = useState<{categoryId: string, merchantName?: string, budgetMemberId?:string, budgetMonthScope?:boolean} | null>(null);
@@ -1090,6 +1091,7 @@ export default function App() {
             <div key={tabScope+'-plans'} data-tab-panel="plans" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'plans' ? 'flex' : 'hidden'}`}>
               {workspaceStatuses.plans!=='ready'?<FinancialDataState status={workspaceStatuses.plans} section="планы" onRetry={retryWorkspace} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<FamilyPlans 
                 events={events} 
+                focusEvent={notificationFocusEvent}
                 setEvents={setEvents} 
                 settings={settings} 
                 members={members} 
@@ -1408,7 +1410,7 @@ export default function App() {
                 goals={goals}
               />
             )}
-            {showNotifications && <NotificationsModal key="notifications-modal" onClose={() => setShowNotifications(false)} pendingReviewCount={pendingReviewCount} reviewAvailable={reviewCanOpen} onOpenReview={() => { if (!reviewCanOpen) return; setShowNotifications(false); openAlfaReview(); }} />}
+            {showNotifications && <NotificationsModal key="notifications-modal" onClose={() => setShowNotifications(false)} pendingReviewCount={pendingReviewCount} reviewAvailable={reviewCanOpen} onOpenReview={() => { if (!reviewCanOpen) return; setShowNotifications(false); openAlfaReview(); }} onOpenEvent={(id,date)=>{ if(!events.some(event=>event.id===id||event.seriesId===id)){toast.error("Событие больше недоступно");return;} if(!visibleTabs.some(tab=>tab.id==="plans")){toast.error("Раздел «Планы» недоступен");return;} setNotificationFocusEvent({id,date,request:Date.now()});setActiveTab("plans");setShowNotifications(false); }} />}
             
             {isMandatoryModalOpen && <MandatoryExpenseModal
                 key={selectedMandatoryExpense ? `edit-exp-${selectedMandatoryExpense.id}` : 'mandatory-exp-modal'}

@@ -1,4 +1,10 @@
 import type { AppNotification,Reminder } from '../types';
+import type { DueReminder } from './calendarReminders';
+
+export function calendarNotificationFromDue(due:DueReminder,date:string):AppNotification{
+ return {id:'calendar_'+due.id,title:'Напоминание о событии',message:due.title,date,type:'info',isRead:false,target:{kind:'plan-event',eventId:due.eventId,date:due.date}};
+}
+
 
 export type LocalNotificationState={notifications:AppNotification[];dismissedIds:string[];reminders:Reminder[]};
 export const emptyLocalNotifications=():LocalNotificationState=>({notifications:[],dismissedIds:[],reminders:[]});

@@ -74,6 +74,11 @@ class ScenarioDispatcher:
             "task": session.task, "session": session.sid, "seq": session.next_seq,
             "op": op, "args": args,
         })
+        if result.get("status") == "REJECTED":
+            # Rejected means the engine did not execute the action. Preserve
+            # its bounded error code for diagnosis, never auto-retry.
+            raise Rejected("SCENARIO_ENGINE_REJECTED:" + str(result.get("error", "UNKNOWN")))
         if result.get("status") != "OK":
+            # UNCERTAIN may have had effects; do not reveal it as retryable.
             raise Rejected("SCENARIO_ACTION_UNVERIFIED")
         return result

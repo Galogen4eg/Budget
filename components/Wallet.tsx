@@ -30,7 +30,7 @@ interface WalletProps {
   onClose?: () => void;
 }
 
-import { COLOR_PALETTES, CATEGORIES, resolveWalletColor, resolveWalletCategory, walletCategoryLabel, walletMatchesSearch } from '../utils/walletPresentation';
+import { COLOR_PALETTES, CATEGORIES, resolveWalletColor, resolveWalletCategory, walletCategoryLabel, walletMatchesSearch, walletEditorCategory, walletCategoryPatch, KEEP_WALLET_CATEGORY } from '../utils/walletPresentation';
 export { COLOR_PALETTES, CATEGORIES } from '../utils/walletPresentation';
 
 export const ICON_LIST = [
@@ -188,8 +188,6 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
   const [editingCard, setEditingCard] = useState<Partial<LoyaltyCard> | null>(null);
   const [cardToDelete, setCardToDelete] = useState<LoyaltyCard | null>(null);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
-  const [isMaxBrightness, setIsMaxBrightness] = useState(false);
-  const [copiedNotification, setCopiedNotification] = useState(false);
 
   // Form Fields State
   const [formName, setFormName] = useState('');
@@ -276,7 +274,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
     setSaveStatus('');
     setEditingCard(card);
     setFormName(card.name);
-    setFormCategory(resolveWalletCategory(card.category));
+    setFormCategory(walletEditorCategory(card.category));
     setFormNumber(card.number);
     setFormColor(resolveWalletColor(card.color));
     setFormIcon(card.icon || 'ShoppingBag');
@@ -305,7 +303,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
       number: cleanNumber,
       color: formColor,
       icon: formIcon,
-      category: editingCard?.id && formCategory === resolveWalletCategory(editingCard.category) ? (editingCard.category ?? '') : formCategory,
+      ...walletCategoryPatch(formCategory),
       barcodeFormat: formFormat,
       subtitle: formSubtitle.trim() || 'Карта лояльности',
       discount: formDiscount.trim(),
@@ -317,7 +315,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
       if(familyId){
         if(editingCard?.id)await updateItem(familyId,'loyalty',editingCard.id,cardData);
         else await addItem(familyId,'loyalty',cardData);
-      }else setCards(editingCard?.id?cards.map(c=>c.id===editingCard.id?cardData:c):[cardData,...cards]);
+      }else setCards(editingCard?.id?cards.map(c=>c.id===editingCard.id?{...c,...cardData}:c):[cardData,...cards]);
       setEditingCard(null);setSaveStatus('Карта сохранена');
     }catch{toast.error('Не удалось сохранить карту. Введённые данные сохранены в форме.');}
     finally{mutationRef.current=false;setBusy(false);}
@@ -337,15 +335,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
     finally{mutationRef.current=false;setBusy(false);}
   };
 
-  const copyToClipboard = async (text: string) => {
-    try{await navigator.clipboard.writeText(text);setCopiedNotification(true);setTimeout(()=>setCopiedNotification(false),2000);}
-    catch{toast.error('Не удалось скопировать номер карты');}
-  };
 
-  const getCardGradient = (colorHex?: string) => {
-    const found = COLOR_PALETTES.find(p => p.hex === resolveWalletColor(colorHex));
-    return found ? found.bg : 'from-[#4a7c59] via-[#3d6849] to-[#2c4d35]';
-  };
 
   return (
     <div className="space-y-4 w-full text-stone-800 dark:text-stone-100 font-sans pb-4">
@@ -501,8 +491,8 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
       ) : (
         <div className={viewMode==='grid'?'terra-wallet-grid grid gap-3':'space-y-2'}>
           {filteredCards.map(card=>(
-            <div key={card.id} data-wallet-card={card.id} className="min-w-0 rounded-2xl border border-[var(--terra-border)] bg-[var(--terra-surface)] p-3 flex items-center gap-1">
-              <button type="button" data-wallet-code-trigger onClick={()=>setActiveBarcodeCard(card)} className="flex-1 min-w-0 min-h-[44px] flex items-center gap-3 text-left rounded-xl terra-press">
+            <div key={card.id} data-wallet-card={card.id} className="min-w-0 rounded-2xl border border-[var(--terra-border)] bg-[var(--terra-surface)] p-3 flex flex-wrap sm:flex-nowrap items-center gap-1">
+              <button type="button" data-wallet-code-trigger onClick={()=>setActiveBarcodeCard(card)} className="basis-full sm:basis-0 flex-1 min-w-0 min-h-[44px] flex items-center gap-3 text-left rounded-xl terra-press">
                 <span className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-white" style={{backgroundColor:resolveWalletColor(card.color)}}>{getCardIcon(card.icon)}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block font-semibold text-sm text-[var(--terra-ink)] break-words [overflow-wrap:anywhere]">{card.name}</span>
@@ -590,6 +580,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                     onChange={(e) => setFormCategory(e.target.value)}
                     className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-[var(--terra-soft)] text-xs font-bold text-[var(--terra-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
                   >
+                    {editingCard?.id && walletEditorCategory(editingCard.category)===KEEP_WALLET_CATEGORY && <option value={KEEP_WALLET_CATEGORY}>Прежняя категория (Другое)</option>}
                     {CATEGORIES.filter(c => c.id !== 'all').map(c => (
                       <option key={c.id} value={c.id}>{c.name}</option>
                     ))}

@@ -242,7 +242,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
 
   const getDayHeaderBadge = (dayEvents: FamilyEvent[], isWeekend: boolean) => {
     if (dayEvents.length === 0 && isWeekend) {
-      return <span className="text-xs text-stone-400 dark:text-stone-500 font-normal">Выходной</span>;
+      return <span className="text-xs text-[var(--terra-muted)] font-normal">Выходной</span>;
     }
     return null;
   };
@@ -454,7 +454,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                             : isSelected
                             ? 'border-2 border-[#2D5A46]/80 bg-white dark:bg-[var(--terra-surface)] z-10'
                             : 'bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] border border-[#ECE5DB]/80 dark:border-white/5 hover:border-[var(--terra-border)]'
-                          : 'bg-stone-50/40 dark:bg-black/20 border border-transparent opacity-30'
+                          : 'bg-[var(--terra-soft)] border border-transparent'
                       }`}
                     >
                       {/* Верхняя строка ячейки: Число */}
@@ -464,7 +464,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                             {d.day}
                           </span>
                         ) : (
-                          <span className="text-xs font-medium text-stone-400">
+                          <span className="text-xs font-medium text-[var(--terra-muted)]">
                             {d.day}
                           </span>
                         )}
@@ -506,7 +506,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                               setSelectedDate(new Date(d.year, d.month, d.day));
                               onOpenEvent(null, { date: dateStr });
                             }}
-                            className="min-h-[44px] w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-xs text-stone-400 dark:text-stone-500 font-medium hover:text-[var(--terra-primary)] transition py-1 text-center opacity-70 hover:opacity-100"
+                            className="min-h-[44px] w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-xs text-[var(--terra-muted)] font-medium hover:text-[var(--terra-primary)] transition-colors py-1 text-center"
                           >
                             + Добавить
                           </button>
@@ -521,7 +521,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
 
                       {/* Текст месяца для граничных дней */}
                       {!d.current && (
-                        <span className="text-xs text-stone-400 text-center block mt-auto capitalize">
+                        <span className="text-xs text-[var(--terra-muted)] text-center block mt-auto capitalize">
                           {new Date(d.year, d.month, 1).toLocaleString('ru-RU', { month: 'long' })}
                         </span>
                       )}

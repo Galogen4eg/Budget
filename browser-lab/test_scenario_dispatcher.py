@@ -26,6 +26,7 @@ class ScenarioDispatcherIntegration(unittest.TestCase):
                 baseline = {key: value for key, value in state.items()
                             if key not in {"revision", "modal_open"}}
                 observations = []
+                initial_blocked = baseline["blocked_requests"]
                 for index in range(3):
                     if index:
                         time.sleep(0.5)
@@ -37,16 +38,35 @@ class ScenarioDispatcherIntegration(unittest.TestCase):
                             "(a,b)=>a===b", root)
                         same_handle = target in handles and session.handles[target].evaluate(
                             "(a,b)=>a===b && a.isConnected", handles[target])
-                        observations.append((changed, same_root, same_handle))
+                        old_connected = session.handles[target].evaluate("el=>el.isConnected")
+                        old_in_any = any(
+                            session.handles[target].evaluate("(a,b)=>a===b", h)
+                            for h in handles.values())
+                        named = [key for key, row in fresh["elements"].items()
+                                 if row["kind"] == "button" and row["name"] == "Бюджет"]
+                        same_named_identity = any(
+                            session.handles[target].evaluate("(a,b)=>a===b", handles[key])
+                            for key in named)
+                        blocked_delta = fresh["blocked_requests"] - initial_blocked
+                        observations.append((changed, same_root, same_handle,
+                                             old_connected, old_in_any,
+                                             same_named_identity, len(named),
+                                             blocked_delta))
                     finally:
                         engine._dispose(handles, root)
                 self.assertTrue(
                     all(not changed and root_ok and handle_ok
-                        for changed, root_ok, handle_ok in observations),
-                    "READY_PROBE " + " ".join(
-                        "scan%s:changed=%s,root=%s,handle=%s" %
-                        (i, ",".join(changed) or "none", root_ok, handle_ok)
-                        for i, (changed, root_ok, handle_ok) in enumerate(observations)),
+                        for changed, root_ok, handle_ok, *_ in observations),
+                    "DOM_PROBE " + " ".join(
+                        ("scan%s:changed=%s,root=%s,handle=%s,"
+                         "old_connected=%s,old_in_any=%s,"
+                         "same_named_identity=%s,named_count=%s,blocked_delta=%s") %
+                        (i, ",".join(changed) or "none", root_ok, handle_ok,
+                         old_connected, old_in_any, same_named_identity,
+                         named_count, blocked_delta)
+                        for i, (changed, root_ok, handle_ok, old_connected,
+                                old_in_any, same_named_identity, named_count,
+                                blocked_delta) in enumerate(observations)),
                 )
                 result = dispatcher.dispatch("browser_click", {
                     "element": buttons[0][0], "revision": state["revision"],

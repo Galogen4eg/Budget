@@ -905,6 +905,9 @@ export default function App() {
   };
 
   const unreadNotificationsCount = notifications.filter(n => !n.isRead).length;
+  const pendingReviewCount = pendingAlfaReview.length;
+  const headerNotificationCount = unreadNotificationsCount + pendingReviewCount;
+  const reviewCanOpen = alfaReviewReady && importSourcesReady && !isImporting && !importPreview;
 
   const activeShoppingCount = useMemo(() => {
     return (shoppingItems || []).filter(i => !i.completed).length;
@@ -962,9 +965,9 @@ export default function App() {
           <div className={`w-full shrink-0 ${isSidebarExpanded?'px-3':'px-2'} pt-2 border-t border-[var(--terra-border)]`}>
             <div className={`flex items-center ${isSidebarExpanded?'justify-between':'flex-col gap-1'} w-full`}>
               <button type="button" onClick={()=>setIsAIChatOpen(true)} title="AI Ассистент (Gemini)" aria-label="AI Ассистент" className={ICON_ACTION+' '+TOOLBAR_ACTION_QUIET}><Sparkles size={18} aria-hidden="true"/></button>
-              <button type="button" onClick={()=>setShowNotifications(true)} title="Уведомления" aria-label="Уведомления" aria-describedby={unreadNotificationsCount>0?'terra-desktop-unread-count':undefined} className={'relative '+ICON_ACTION+' '+TOOLBAR_ACTION_QUIET}>
+              <button type="button" onClick={()=>setShowNotifications(true)} title="Уведомления" aria-label="Уведомления" aria-describedby={headerNotificationCount>0?'terra-desktop-unread-count':undefined} className={'relative '+ICON_ACTION+' '+TOOLBAR_ACTION_QUIET}>
                 <Bell size={18} aria-hidden="true"/>
-                {unreadNotificationsCount>0&&<><span aria-hidden="true" className="absolute top-2 right-2 w-2 h-2 bg-[var(--terra-danger-text)] rounded-full"/><span id="terra-desktop-unread-count" className="sr-only">Непрочитанных уведомлений: {unreadNotificationsCount}</span></>}
+                {headerNotificationCount>0&&<><span aria-hidden="true" className="absolute top-2 right-2 w-2 h-2 bg-[var(--terra-danger-text)] rounded-full"/><span id="terra-desktop-unread-count" className="sr-only">Уведомлений: {headerNotificationCount}, операций на разбор: {pendingReviewCount}</span></>}
               </button>
               <button type="button" onClick={()=>setIsSettingsOpen(true)} title="Настройки" aria-label="Настройки" className={ICON_ACTION+' '+TOOLBAR_ACTION_QUIET}><SettingsIcon size={18} aria-hidden="true"/></button>
             </div>
@@ -1403,7 +1406,7 @@ export default function App() {
                 goals={goals}
               />
             )}
-            {showNotifications && <NotificationsModal key="notifications-modal" onClose={() => setShowNotifications(false)} />}
+            {showNotifications && <NotificationsModal key="notifications-modal" onClose={() => setShowNotifications(false)} pendingReviewCount={pendingReviewCount} reviewAvailable={reviewCanOpen} onOpenReview={() => { if (!reviewCanOpen) return; setShowNotifications(false); openAlfaReview(); }} />}
             
             {isMandatoryModalOpen && <MandatoryExpenseModal
                 key={selectedMandatoryExpense ? `edit-exp-${selectedMandatoryExpense.id}` : 'mandatory-exp-modal'}

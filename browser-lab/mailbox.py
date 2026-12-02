@@ -10,6 +10,7 @@ from engine import Rejected, digest
 from recovery import Journal, retry_read, publish_confirmed
 from app_engine import AppEngine, TestSite
 from launcher import Api, open_channel, close_channel, positive_id
+from visual_wire import wire_parts
 
 PROTOCOL = "browser-lab-v1"
 OWNER = 248172791
@@ -32,7 +33,8 @@ def decode(body):
                       parse_constant=lambda _: (_ for _ in ()).throw(ValueError("CONSTANT")))
 
 class Mailbox:
-    def __init__(self, engine, run, boot, journal=None):
+    def __init__(self, engine, run, boot, journal=None, chunk_png=False):
+        self.chunk_png=chunk_png
         self.engine, self.run, self.boot = engine, str(run), boot
         self.journal = journal if journal is not None else Journal(":memory:",self.run,boot)
         self.stopped = False
@@ -107,7 +109,15 @@ class Mailbox:
                 result=self.engine.execute(command)
             # Do not publish arbitrary exceptions or command bodies; images limited to synthetic fixtures.
             if len(json.dumps(result,ensure_ascii=True)) > MAX_RESP-1000:
-                result={"status":"RESULT_TOO_LARGE","error":"EVIDENCE_LIMIT","next_seq":result.get("next_seq")}
+                permitted=False
+                if self.chunk_png and op=="browser_screenshot":
+                    try:
+                        wire_parts({**base,"result":result})
+                        permitted=True
+                    except ValueError:
+                        pass
+                if not permitted:
+                    result={"status":"RESULT_TOO_LARGE","error":"EVIDENCE_LIMIT","next_seq":result.get("next_seq")}
         except Rejected as exc:
             result={"status":"REJECTED","error":str(exc)}
         except Exception:
@@ -140,27 +150,29 @@ class GitHub:
             raise RuntimeError("COMMENT_LIMIT")
         return items
 
-def main():
+def main(site_factory=TestSite,engine_factory=AppEngine,mode="LOCAL_SYNTHETIC_APP",chunk_png=False):
     from playwright.sync_api import sync_playwright
     api=Api(os.environ.pop("GH_TOKEN"))
     run=str(positive_id(os.environ["GITHUB_RUN_ID"]))
     boot=uuid.uuid4().hex
-    issue=open_channel(api,run,boot)
+    issue=open_channel(api,run,boot,mode)
     journal=None
     try:
         gh=GitHub(api,issue)
         journal=Journal(os.path.join(os.environ["RUNNER_TEMP"],"browser-lab-journal.sqlite"),run,boot)
-        with TestSite() as site, sync_playwright() as pw:
-            engine=AppEngine(pw,site)
+        with site_factory() as site, sync_playwright() as pw:
+            engine=engine_factory(pw,site)
             def publish(response):
-                if publish_confirmed(gh.publish,gh.comments,response):
-                    print("PUBLICATION_RECOVERED",response.get("id","lifecycle"),flush=True)
+                parts=wire_parts(response) if chunk_png and "result" in response else [response]
+                for part in parts:
+                    if publish_confirmed(gh.publish,gh.comments,part):
+                        print("PUBLICATION_RECOVERED",part.get("id","lifecycle"),flush=True)
             try:
-                box=Mailbox(engine,run,boot,journal)
+                box=Mailbox(engine,run,boot,journal,chunk_png=chunk_png)
                 seen={c["id"] for c in retry_read(gh.comments)}
                 if retry_read(gh.request).get("state")!="open":
                     raise RuntimeError("MAILBOX_CLOSED")
-                publish(dict(protocol=PROTOCOL,run=run,boot=boot,status="READY",mode="LOCAL_SYNTHETIC_APP"))
+                publish(dict(protocol=PROTOCOL,run=run,boot=boot,status="READY",mode=mode))
                 print("CHANNEL_READY",issue,flush=True)
                 deadline=time.monotonic()+360
                 idle=time.monotonic()+180

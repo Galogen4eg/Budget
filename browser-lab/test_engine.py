@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import unittest
+from unittest.mock import patch
 from playwright.sync_api import sync_playwright
 from engine import Engine, Rejected, ORIGIN, VIEWS
 
@@ -137,5 +138,40 @@ class BrowserEngineTests(unittest.TestCase):
             self.ok("browser_state")
         self.reject("browser_state","ACTION_LIMIT")
         self.ok("browser_close")
+    def test_17_failed_read_recoverable_without_mutation(self):
+        previous=self.state()
+        s=self.e.sessions[self.s]
+        seq=s.next_seq
+        with patch.object(self.e,"_state",side_effect=RuntimeError("simulated transient observation failure")):
+            r=self.send("browser_state")
+            self.assertEqual((r["status"],r["error"]),("RETRYABLE","OBSERVATION_FAILED"))
+        self.assertEqual(s.status,"READY")
+        self.assertEqual(s.next_seq,seq+1)
+        self.assertIsNone(s.snapshot)
+        self.assertTrue(self.send("browser_state",seq=seq)["replayed"])
+        self.reject("browser_click","STALE_STATE",{"element":"increment","revision":previous["revision"]})
+        fresh=self.state()
+        self.assertEqual(fresh["counter"],0)
+        self.ok("browser_click",{"element":"increment","revision":fresh["revision"]})
+        self.assertEqual(self.state()["counter"],1)
+    def test_18_post_click_observation_failure_remains_uncertain(self):
+        state=self.state()
+        s=self.e.sessions[self.s]
+        args={"element":"increment","revision":state["revision"]}
+        seq=s.next_seq
+        with patch.object(self.e,"_state",side_effect=RuntimeError("simulated post-click observation failure")):
+            r=self.send("browser_click",args)
+        self.assertEqual(r["status"],"UNCERTAIN")
+        self.assertEqual(s.page.locator("#count").inner_text(),"1")
+        self.assertTrue(self.send("browser_click",args,seq=seq)["replayed"])
+        self.assertEqual(s.page.locator("#count").inner_text(),"1")
+        self.reject("browser_state","RECONCILIATION_REQUIRED")
+        self.ok("browser_cancel")
+    def test_19_closed_page_read_is_not_retryable(self):
+        self.e.sessions[self.s].page.close()
+        r=self.send("browser_state")
+        self.assertEqual(r["status"],"UNCERTAIN")
+        self.reject("browser_state","RECONCILIATION_REQUIRED")
+        self.ok("browser_cancel")
 if __name__=="__main__":
     unittest.main(verbosity=2)

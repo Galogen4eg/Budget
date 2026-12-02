@@ -3,7 +3,7 @@ import unittest
 from playwright.sync_api import sync_playwright
 from budget_engine import BudgetSite, BudgetEngine
 from scenario_dispatcher import ScenarioDispatcher
-from engine import Rejected
+from engine import Rejected, digest
 
 
 class ScenarioDispatcherIntegration(unittest.TestCase):
@@ -18,6 +18,28 @@ class ScenarioDispatcherIntegration(unittest.TestCase):
                 buttons = [(key, row) for key, row in state["elements"].items()
                            if row["name"] == "Бюджет" and row["kind"] == "button" and row["enabled"]]
                 self.assertTrue(buttons)
+                # Read-only discriminating probe for the first STALE_STATE.
+                # Preserve the engine's fail-closed validation; no retries.
+                session = engine.sessions[started["session"]]
+                fresh, handles, root = engine._scan(session)
+                try:
+                    snapshot_ok = digest(fresh) == session.snapshot
+                    root_ok = root is not None and session.root.evaluate(
+                        "(a,b)=>a===b", root
+                    )
+                    target = buttons[0][0]
+                    handle_ok = target in handles and session.handles[target].evaluate(
+                        "(a,b)=>a===b && a.isConnected", handles[target]
+                    )
+                    # These booleans identify which engine invariant failed,
+                    # without emitting user data or bypassing any safeguard.
+                    self.assertTrue(
+                        snapshot_ok and root_ok and handle_ok,
+                        "STALE_PROBE snapshot=%s root=%s handle=%s revision=%s" %
+                        (snapshot_ok, root_ok, handle_ok, state["revision"]),
+                    )
+                finally:
+                    engine._dispose(handles, root)
                 result = dispatcher.dispatch("browser_click", {
                     "element": buttons[0][0], "revision": state["revision"],
                 }, expected={"modal_open": False})

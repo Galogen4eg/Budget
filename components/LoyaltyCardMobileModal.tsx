@@ -4,8 +4,8 @@ import { useModalSurface } from '../hooks/useDialogFocus';
 import useBodyScrollLock from '../hooks/useBodyScrollLock';
 import useModalBackHandler from '../hooks/useModalBackHandler';
 import { 
-  X, Star, Copy, Check, Edit2, Trash2, Lightbulb, 
-  ScanLine, User, ShoppingBag, ShoppingCart, Utensils,
+  X, Star, Copy, Check, Edit2, Trash2, Lightbulb,
+  ShoppingBag, ShoppingCart, Utensils,
   Car, Coffee, Dumbbell, Pill, Baby, CreditCard
 } from 'lucide-react';
 import { LoyaltyCard } from '../types';
@@ -55,6 +55,7 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
 }) => {
   const reduced = useReducedMotion();
   const [copied, setCopied] = useState(false);
+  const [isMaxBrightness, setIsMaxBrightness] = useState(false);
   const surface=useModalSurface(onClose,{initialSelector:'[aria-label="Закрыть модальное окно"]'});
   useBodyScrollLock(true);
   useModalBackHandler(true,onClose);
@@ -95,13 +96,14 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
               {card.balance&&card.balance.toLowerCase()!=='активна'&&<p className="text-sm break-words [overflow-wrap:anywhere]">{card.balance}</p>}
             </div>
           </section>
-          <div className="rounded-xl bg-white p-3 sm:p-5 flex flex-col items-center border border-[var(--terra-border)]">
+          <div className={`rounded-xl bg-white p-3 sm:p-5 flex flex-col items-center border border-[var(--terra-border)] ${isMaxBrightness?'ring-2 ring-black':''}`}>
             <LoyaltyCodeImage code={cleanNumber} format={card.barcodeFormat||'code128'} height={112}/>
             <p className="mt-2 text-base font-semibold text-stone-900 text-center break-all whitespace-pre-wrap select-text">{cleanNumber||'Номер не указан'}</p>
           </div>
           <button type="button" disabled={!cleanNumber} onClick={handleCopy} className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl text-sm font-semibold text-[var(--terra-primary-text)] hover:bg-[var(--terra-soft)] terra-press disabled:opacity-50">
             {copied?<Check size={18}/>:<Copy size={18}/>} Скопировать номер
           </button>
+          <button type="button" aria-pressed={isMaxBrightness} onClick={()=>setIsMaxBrightness(v=>!v)} className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl text-sm text-[var(--terra-ink)] hover:bg-[var(--terra-soft)] terra-press"><Lightbulb size={18}/>Контрастный режим</button>
           <p role="status" className="sr-only">{copied?'Номер скопирован':''}</p>
           <p className="text-xs text-center text-[var(--terra-muted)]">Если сканер не считывает код, предъявите номер карты.</p>
           <div className="flex flex-wrap gap-2 border-t border-[var(--terra-border)] pt-2">

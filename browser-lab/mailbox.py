@@ -17,6 +17,8 @@ OWNER = 248172791
 REPO = "Galogen4eg/Budget"
 MAX_BODY = 8192
 MAX_RESP = 60000
+COMMENTS_PER_PAGE = 100
+MAX_COMMENT_PAGES = 5
 
 def unique_pairs(items):
     result = {}
@@ -144,11 +146,23 @@ class GitHub:
             self.test_lost_ack=""
             raise TimeoutError("INJECTED_LOST_ACK")
     def comments(self):
-        # Fixed-size pilot mailbox; fail closed if the limit is reached.
-        items=self.request(suffix="/comments?per_page=100")
-        if type(items) is not list or len(items)>=100:
-            raise RuntimeError("COMMENT_LIMIT")
-        return items
+        # Fetch a complete, bounded snapshot, including earlier response chunks
+        # needed for lost-ack reconciliation. Never execute a partial snapshot.
+        items=[]
+        last_id=0
+        for page in range(1,MAX_COMMENT_PAGES+1):
+            batch=self.request(suffix=f"/comments?per_page={COMMENTS_PER_PAGE}&page={page}")
+            if type(batch) is not list or len(batch)>COMMENTS_PER_PAGE:
+                raise RuntimeError("COMMENT_PAGE_INVALID")
+            for comment in batch:
+                cid=comment.get("id") if type(comment) is dict else None
+                if type(cid) is not int or cid<=last_id:
+                    raise RuntimeError("COMMENT_PAGE_UNSTABLE")
+                last_id=cid
+                items.append(comment)
+            if len(batch)<COMMENTS_PER_PAGE:
+                return items
+        raise RuntimeError("COMMENT_LIMIT")
 
 def main(site_factory=TestSite,engine_factory=AppEngine,mode="LOCAL_SYNTHETIC_APP",chunk_png=False):
     from playwright.sync_api import sync_playwright

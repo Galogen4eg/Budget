@@ -64,6 +64,8 @@ class BudgetPilotPolicyTests(unittest.TestCase):
             for op in ("browser_input","browser_select","browser_reload","browser_navigate"):
                 with self.assertRaisesRegex(Rejected,"PILOT_OP_DENIED"):
                     pilot._validate_args(None,op,{})
+            for op,args in (("browser_scroll",{"dy":500}),("browser_theme",{"theme":"dark"})):
+                pilot._validate_args(None,op,args)
             s=SimpleNamespace(elements={"e1":{"kind":"button","name":"Удалить операцию"}},handles={})
             with self.assertRaisesRegex(Rejected,"PILOT_ACTION_DENIED"):
                 pilot._validate_args(s,"browser_click",{"element":"e1"})
@@ -75,3 +77,19 @@ class BudgetPilotPolicyTests(unittest.TestCase):
             pilot._validate_args(s,"browser_click",{"element":"e1"})
         with self.assertRaisesRegex(Rejected,"PILOT_TASK_DENIED"):
             pilot.start("arbitrary-task")
+
+    def test_visual_controls_preserve_engine_validation(self):
+        from unittest.mock import patch
+        from budget_engine import BudgetEngine
+        from budget_live import BudgetPilotEngine
+        from engine import Engine, Rejected
+        pilot=object.__new__(BudgetPilotEngine)
+        # Isolate the authenticated-page prerequisite while retaining the actual
+        # base engine argument constraints for these non-element operations.
+        with patch.object(BudgetEngine,"_validate_args",lambda self,s,op,args:Engine._validate_args(self,s,op,args)):
+            for op,args in (("browser_scroll",{"dy":1001}),("browser_scroll",{"dy":True}),
+                            ("browser_theme",{"theme":"invalid"}),("browser_theme",{"theme":"dark","extra":1})):
+                with self.assertRaises(Rejected):
+                    pilot._validate_args(None,op,args)
+            for op,args in (("browser_scroll",{"dy":-500}),("browser_theme",{"theme":"light"})):
+                pilot._validate_args(None,op,args)

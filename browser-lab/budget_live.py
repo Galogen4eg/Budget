@@ -11,7 +11,8 @@ class BudgetPilotEngine(BudgetEngine):
         return super().start(task,mode)
     def _validate_args(self,s,op,args):
         if op not in {"browser_state","browser_click","browser_screenshot",
-                      "browser_viewport","browser_close","browser_cancel"}:
+                      "browser_viewport","browser_scroll","browser_theme",
+                      "browser_close","browser_cancel"}:
             raise Rejected("PILOT_OP_DENIED")
         super()._validate_args(s,op,args)
         if op=="browser_click":

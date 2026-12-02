@@ -1,7 +1,7 @@
 """Mailbox contract checks; engine is deliberately a spy in these unit tests."""
 import json
 import unittest
-from mailbox import Mailbox, OWNER, PROTOCOL
+from mailbox import Mailbox, GitHub, OWNER, PROTOCOL, MAX_COMMENT_PAGES
 
 class Spy:
     def __init__(self):
@@ -54,3 +54,46 @@ class MailboxTest(unittest.TestCase):
         self.assertEqual(self.box.handle(self.message({"op":"browser_shutdown"}))["result"]["status"],"OK")
         self.assertTrue(self.box.stopped)
         self.assertEqual(self.box.handle(self.message(id="b"))["result"]["error"],"MAILBOX_LIMIT")
+
+
+class CommentPaginationTests(unittest.TestCase):
+    def make(self,pages):
+        from unittest.mock import Mock
+        gh=object.__new__(GitHub)
+        gh.request=Mock(side_effect=pages)
+        return gh
+    def rows(self,start,count):
+        return [{"id":i} for i in range(start,start+count)]
+    def test_second_page(self):
+        gh=self.make([self.rows(1,100),self.rows(101,12)])
+        self.assertEqual(gh.comments(),self.rows(1,112))
+        self.assertEqual(gh.request.call_count,2)
+        gh.request.assert_any_call(suffix="/comments?per_page=100&page=2")
+    def test_exact_page_boundary(self):
+        gh=self.make([self.rows(1,100),[]])
+        self.assertEqual(gh.comments(),self.rows(1,100))
+    def test_empty_mailbox(self):
+        gh=self.make([[]])
+        self.assertEqual(gh.comments(),[])
+        self.assertEqual(gh.request.call_count,1)
+    def test_bound_fails_closed(self):
+        gh=self.make([self.rows(i*100+1,100) for i in range(MAX_COMMENT_PAGES)])
+        with self.assertRaisesRegex(RuntimeError,"COMMENT_LIMIT"):
+            gh.comments()
+        self.assertEqual(gh.request.call_count,MAX_COMMENT_PAGES)
+    def test_duplicate_page_fails_closed(self):
+        gh=self.make([self.rows(1,100),self.rows(100,2)])
+        with self.assertRaisesRegex(RuntimeError,"COMMENT_PAGE_UNSTABLE"):
+            gh.comments()
+    def test_bad_page_fails_closed(self):
+        gh=self.make([self.rows(1,100),{"error":"bad response"}])
+        with self.assertRaisesRegex(RuntimeError,"COMMENT_PAGE_INVALID"):
+            gh.comments()
+    def test_lost_ack_found_on_second_page(self):
+        from recovery import publish_confirmed
+        from test_recovery import bot
+        response={"id":"shot","kind":"PNG_CHUNK","index":1}
+        gh=self.make([self.rows(1,100),[{"id":101,**bot(response)}]])
+        def lost_ack(_):
+            raise TimeoutError()
+        self.assertTrue(publish_confirmed(lost_ack,gh.comments,response,sleep=lambda _:None))

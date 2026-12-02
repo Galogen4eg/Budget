@@ -1,0 +1,39 @@
+name: Budget production browser smoke
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/budget-production-smoke.yml'
+      - 'tests/budgetProductionSmoke.mjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: budget-production-smoke-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  production-read-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Install dependencies
+        run: npm install --prefer-offline --no-audit --no-fund
+      - name: Install Chromium headless shell
+        run: npx playwright install --with-deps --only-shell chromium
+      - name: Check published Budget without authentication or writes
+        run: node tests/budgetProductionSmoke.mjs
+      - name: Upload production smoke screenshots
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: budget-production-smoke
+          path: artifacts/budget-production-smoke/
+          if-no-files-found: ignore

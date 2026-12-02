@@ -19,6 +19,8 @@ MAX_BODY = 8192
 MAX_RESP = 60000
 COMMENTS_PER_PAGE = 20
 MAX_COMMENT_PAGES = 25
+NORMAL_REQUEST_LIMIT = 100
+HARD_REQUEST_LIMIT = 110
 
 def unique_pairs(items):
     result = {}
@@ -74,9 +76,16 @@ class Mailbox:
             return {**old_result,"transport_replayed":True}
         if self.journal.recovery_only:
             return {**base,"result":{"status":"REJECTED","error":"RECOVERY_ONLY"}}
-        if self.stopped or self.journal.count()>=110:
-            return {**base,"result":{"status":"REJECTED","error":"MAILBOX_LIMIT"}}
         command = envelope["command"]
+        op = command.get("op") if type(command) is dict else None
+        cleanup = (op=="browser_shutdown" and set(command)=={"op"}) or (op in {"browser_close","browser_cancel"} and set(command)=={"task","session","seq","op","args"} and command["args"]=={})
+        count=self.journal.count()
+        if count>=NORMAL_REQUEST_LIMIT and cleanup and op!="browser_shutdown":
+            cleanup = type(command["task"]) is str and type(command["session"]) is str and self.tasks.get(command["task"])==command["session"] and type(command["seq"]) is int and 1<=command["seq"]<=102
+        if count>=NORMAL_REQUEST_LIMIT and cleanup and op=="browser_shutdown" and self.engine.active_count():
+            return {**base,"result":{"status":"REJECTED","error":"SESSIONS_ACTIVE"}}
+        if self.stopped or count>=HARD_REQUEST_LIMIT or (count>=NORMAL_REQUEST_LIMIT and not cleanup):
+            return {**base,"result":{"status":"REJECTED","error":"MAILBOX_LIMIT"}}
         self.journal.begin(request_id,fingerprint,{**base,"result":{"status":"UNCERTAIN","error":"IN_FLIGHT"}})
         try:
             if type(command) is not dict:

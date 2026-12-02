@@ -66,24 +66,30 @@ export async function inspect({core,adapter,issue,run,sha,unresolved=null}) {
     return {status:"TERMINAL",channel:ch,execution,terminal,rows};
   }
   core.discover(channelIssue,rows,run);
-  const seen=new Set(), client=new core.BrowserLabClient(ch,adapter);
-  let pending=null,uncertain=false;
+  const seen=new Map(), client=new core.BrowserLabClient(ch,adapter);
+  let pending=null,uncertain=false,terminalSession=false;
   for(const row of rows) {
     if(!owner(row))continue;
     const msg=parse(row.body);
     if(!matches(msg,ch)||!msg.command||typeof msg.id!=="string")continue;
     const request=core.makeRequest(ch,msg.id,msg.command);
     if(!same(request,msg))fail("COMMAND_HISTORY_INVALID");
-    if(seen.has(msg.id)||pending)fail("COMMAND_HISTORY_CONFLICT");
-    seen.add(msg.id);client.used.add(msg.id);
+    if(seen.has(msg.id)){if(!same(seen.get(msg.id),request))fail("COMMAND_HISTORY_CONFLICT");continue;}
+    if(pending)fail("COMMAND_HISTORY_CONFLICT");
+    seen.set(msg.id,request);client.used.add(msg.id);
     const c=request.command;
-    if(Object.hasOwn(c,"seq")&&(c.session!==client.session||c.seq!==client.nextSeq))fail("SESSION_SEQUENCE_MISMATCH");
     const r=core.readResult(ch,request,rows);
+    if(Object.hasOwn(c,"seq")&&(c.session!==client.session||c.seq!==client.nextSeq)) {
+      // A competing controller submitted against an older snapshot. Never infer a new action.
+      if(r.status!=="FINAL"||!(r.result.replayed===true||["SEQ_CONFLICT","SEQ_OUT_OF_ORDER"].includes(r.result.error)))fail("SESSION_SEQUENCE_MISMATCH");
+      uncertain=true;continue;
+    }
     if(r.status!=="FINAL"){pending=request;continue;}
     const v=r.result;
     if(c.op==="browser_start"&&v.status==="READY"){client.session=v.session;client.nextSeq=1;}
     if(Object.hasOwn(c,"seq")&&v.next_seq===c.seq+1)client.nextSeq=v.next_seq;
-    if(v.status==="UNCERTAIN")uncertain=true;
+    if(v.status==="UNCERTAIN"||["SEQ_CONFLICT","SEQ_OUT_OF_ORDER","RECONCILIATION_REQUIRED"].includes(v.error))uncertain=true;
+    if(["SESSION_TERMINAL","SESSION_MISMATCH"].includes(v.error)){client.session=null;terminalSession=true;}
     if(["browser_close","browser_cancel"].includes(c.op)&&v.status==="OK"){client.session=null;uncertain=false;}
   }
   if(unresolved) {
@@ -93,6 +99,6 @@ export async function inspect({core,adapter,issue,run,sha,unresolved=null}) {
     if(known&&!same(known,req))fail("INTENT_MISMATCH");
     if(!known)return {status:"POST_UNCERTAIN",channel:ch,pending:req};
   }
-  client.pending=pending;client.uncertain=uncertain;
-  return {status:pending?"PENDING":uncertain?"UNCERTAIN":"READY",channel:ch,client,pending,rows};
+  client.pending=pending;client.uncertain=uncertain;client.terminal=terminalSession;client.snapshotIds=rows.map(x=>x.id).join(",");
+  return {status:pending?"PENDING":terminalSession?"SESSION_TERMINAL":uncertain?"UNCERTAIN":"READY",channel:ch,client,pending,rows};
 }

@@ -97,3 +97,21 @@ class CommentPaginationTests(unittest.TestCase):
         def lost_ack(_):
             raise TimeoutError()
         self.assertTrue(publish_confirmed(lost_ack,gh.comments,response,sleep=lambda _:None))
+
+
+class CleanupReserveTests(MailboxTest):
+    def test_limit_reserves_close_and_shutdown(self):
+        for i in range(100):
+            self.assertEqual(self.box.handle(self.message({"op":"browser_health"},id="health-"+str(i)))["result"]["status"],"OK")
+        self.assertEqual(self.box.handle(self.message({"op":"browser_health"},id="extra"))["result"]["error"],"MAILBOX_LIMIT")
+        self.box.tasks["test"]="synthetic"
+        close={"task":"test","session":"synthetic","seq":1,"op":"browser_close","args":{}}
+        self.assertEqual(self.box.handle(self.message(close,id="close"))["result"]["status"],"OK")
+        self.assertEqual(self.box.handle(self.message({"op":"browser_shutdown"},id="shutdown"))["result"]["status"],"OK")
+        self.assertEqual(self.box.journal.count(),102)
+    def test_unknown_session_cannot_consume_reserve(self):
+        for i in range(100):
+            self.box.handle(self.message({"op":"browser_health"},id="health-"+str(i)))
+        close={"task":"test","session":"other","seq":1,"op":"browser_close","args":{}}
+        self.assertEqual(self.box.handle(self.message(close,id="bad-close"))["result"]["error"],"MAILBOX_LIMIT")
+        self.assertEqual(self.box.journal.count(),100)

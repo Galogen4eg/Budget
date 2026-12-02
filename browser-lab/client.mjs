@@ -5,6 +5,7 @@ const PROTOCOL = "browser-lab-v1";
 const BOT = 41898282;
 const MAX_ENCODED = 320000;
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const CLEANUP = new Set(["browser_close","browser_cancel","browser_shutdown"]);
 const OPS = new Set(["browser_health","browser_start","browser_sessions","browser_shutdown","browser_state","browser_click","browser_scroll","browser_viewport","browser_theme","browser_screenshot","browser_close","browser_cancel"]);
 const object = x => x !== null && typeof x === "object" && !Array.isArray(x);
 const exact = (x, keys) => object(x) && Object.keys(x).sort().join(",") === keys.slice().sort().join(",");
@@ -129,10 +130,11 @@ export function readResult(channel, request, comments) {
   return {status:"FINAL",result};
 }
 export class BrowserLabClient {
-  constructor(channel,adapter) { this.channel=channel;this.adapter=adapter;this.pending=null;this.sending=false;this.used=new Set();this.session=null;this.nextSeq=1;this.uncertain=false; }
+  constructor(channel,adapter) { this.channel=channel;this.adapter=adapter;this.pending=null;this.sending=false;this.used=new Set();this.session=null;this.nextSeq=1;this.uncertain=false;this.terminal=false;this.snapshotIds=null; }
   async send(id,command) {
     if(this.pending||this.sending)fail("PENDING_REQUEST");
     if(this.used.has(id))fail("REQUEST_ID_REUSED");
+    if(this.terminal&&command.op!=="browser_shutdown")fail("SESSION_TERMINAL");
     if(this.uncertain&&!["browser_close","browser_cancel","browser_sessions","browser_shutdown"].includes(command.op))fail("RECONCILIATION_REQUIRED");
     if(Object.hasOwn(command,"seq")&&(command.session!==this.session||command.seq!==this.nextSeq))fail("SESSION_SEQUENCE_MISMATCH");
     const request=makeRequest(this.channel,id,command);
@@ -140,6 +142,8 @@ export class BrowserLabClient {
     try {
       const before=await this.adapter.readComments(this.channel.issue);
       const existing=trusted(before,this.channel);
+      if(this.snapshotIds&&before.map(x=>x.id).join(",")!==this.snapshotIds)fail("STALE_SNAPSHOT");
+      if(before.length>=480&&!CLEANUP.has(command.op))fail("CLEANUP_RESERVE");
       if(existing.some(x=>x.status==="CLOSED"||x.status==="EXPIRED_OR_CANCELLED"||x.status==="FAILED_UNCERTAIN"))fail("CHANNEL_CLOSED");
       if(before.some(x=>{const b=parse(x.body);return b?.id===id&&b.run===this.channel.run&&b.boot===this.channel.boot}))fail("REQUEST_ID_REUSED");
       this.pending=request;this.used.add(id);
@@ -156,9 +160,10 @@ export class BrowserLabClient {
     const c=this.pending.command,r=response.result;
     if(c.op==="browser_start"&&r.status==="READY"){this.session=r.session;this.nextSeq=r.next_seq;}
     if(Object.hasOwn(c,"seq")&&Number.isInteger(r.next_seq)&&r.next_seq===c.seq+1)this.nextSeq=r.next_seq;
-    if(r.status==="UNCERTAIN")this.uncertain=true;
+    if(r.status==="UNCERTAIN"||["SEQ_CONFLICT","SEQ_OUT_OF_ORDER","RECONCILIATION_REQUIRED"].includes(r.error))this.uncertain=true;
+    if(r.error==="SESSION_TERMINAL"||r.error==="SESSION_MISMATCH"){this.session=null;this.terminal=true;}
     if(["browser_close","browser_cancel"].includes(c.op)&&r.status==="OK"){this.session=null;this.uncertain=false;}
-    this.pending=null;
+    this.pending=null;this.snapshotIds=null;
     return response;
   }
 }

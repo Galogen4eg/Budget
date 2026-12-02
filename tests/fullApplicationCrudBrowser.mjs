@@ -624,6 +624,17 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  assert.equal(resolved.data().amount,23.45);assert.equal(resolved.data().memberId,'a');assert.equal(resolved.data().category,'food');
  await currentDoc(item.ref,x=>!x.exists,'queue removed only after save');
  await action.waitFor({state:'hidden'});
+ phase='notification cleared after review';
+ await a.setViewportSize({width:390,height:844});
+ const resolvedBell=a.locator('[data-terra-mobile-header] button[aria-label="Уведомления"]').first();
+ await resolvedBell.waitFor({state:'visible'});
+ await resolvedBell.click();
+ const resolvedNotifications=a.getByTestId('terra-notifications-dialog');
+ await resolvedNotifications.waitFor({state:'visible'});
+ assert.equal(await resolvedNotifications.getByTestId('pending-review-notification').count(),0,'Resolved transaction must disappear from notifications');
+ await resolvedNotifications.getByRole('button',{name:'Закрыть',exact:true}).first().click();
+ await resolvedNotifications.waitFor({state:'hidden'});
+ console.log('PASS pending review notification clears after confirmed save');
  phase='replay after resolution';
  await reset(a);await a.waitForFunction(()=>window.__budgetAlfaReviewProtocol===1);
  const final=await send(xlsx);

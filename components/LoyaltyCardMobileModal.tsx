@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import useBodyScrollLock from '../hooks/useBodyScrollLock';
 import useModalBackHandler from '../hooks/useModalBackHandler';
@@ -20,7 +21,7 @@ interface LoyaltyCardMobileModalProps {
   currentUserInitial?: string;
 }
 
-import { resolveWalletColor, walletCategoryLabel, COLOR_PALETTES } from '../utils/walletPresentation';
+import { resolveWalletColor, walletCategoryLabel } from '../utils/walletPresentation';
 
 export const getCardIconElement = (iconName?: string) => {
   switch (iconName) {
@@ -50,9 +51,9 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
   onClose,
   onEdit,
   onDelete,
-  currentUserInitial = 'Я'
+  currentUserInitial: _currentUserInitial
 }) => {
-  const [isMaxBrightness, setIsMaxBrightness] = useState(false);
+  const reduced = useReducedMotion();
   const [copied, setCopied] = useState(false);
   const surface=useModalSurface(onClose,{initialSelector:'[aria-label="Закрыть модальное окно"]'});
   useBodyScrollLock(true);
@@ -66,9 +67,7 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
     return walletCategoryLabel(card.category);
   }, [card.category]);
 
-  const gradientClass = useMemo(() => {
-    return COLOR_PALETTES.find(p => p.hex === resolveWalletColor(card.color))!.bg;
-  }, [card.color]);
+  const cardColor = resolveWalletColor(card.color);
 
   const handleCopy = async () => {
     if(!card.number?.trim()){toast.error('Номер карты отсутствует');return;}
@@ -76,203 +75,41 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-[2500] bg-black/60 backdrop-blur-xs flex items-center justify-center p-0 sm:p-4 md:p-6 overflow-y-auto no-scrollbar font-body select-none">
-      
-      {/* Background click dismiss for desktop */}
-      <div 
-        className="fixed inset-0 -z-10 hidden sm:block" 
-        onClick={onClose} 
-        aria-hidden="true" 
-      />
-
-      {/* Main Modal Container: Fullscreen on mobile, compact card container on PC */}
-      <div {...surface} role="dialog" aria-modal="true" aria-label="Карта лояльности" className="w-full h-full sm:h-auto sm:max-w-md md:max-w-lg bg-[#FAF6F0] dark:bg-[#121214] text-[#2E3230] dark:text-gray-100 flex flex-col sm:rounded-3xl sm:shadow-2xl sm:border sm:border-[#E4E0D8] sm:dark:border-white/10 relative max-h-[100dvh] sm:max-h-[92dvh] overflow-y-auto no-scrollbar transition-colors motion-reduce:transition-none">
-        
-        {/* 1. Header */}
-        <header className="sticky top-0 left-0 right-0 z-50 pt-[env(safe-area-inset-top,0px)] bg-[#FAF6F0]/90 dark:bg-[#121214]/90 backdrop-blur-xl border-b border-[#E4E0D8]/60 dark:border-white/10 shrink-0">
-          <div className="h-14 sm:h-16 px-4 flex items-center justify-between">
-            <button 
-              type="button"
-              onClick={onClose}
-              aria-label="Закрыть модальное окно"
-              className="w-11 h-11 flex items-center justify-center rounded-full text-[#4A4E4A] dark:text-stone-300 hover:text-[#2E3230] hover:bg-[#F0ECE4] dark:hover:bg-white/10 transition-colors cursor-pointer"
-            >
-              <X size={22} />
-            </button>
-            
-            <h1 className="text-base sm:text-lg font-headline font-semibold tracking-tight text-[#2E3230] dark:text-white text-center truncate px-2">
-              Карта лояльности
-            </h1>
-            
-            <div className="w-8 h-8 rounded-full bg-[#4A7C59] text-white flex items-center justify-center font-bold text-xs shrink-0 shadow-2xs">
-              {currentUserInitial}
-            </div>
+    <div className="fixed inset-0 z-[2500] bg-black/60 flex items-center justify-center p-0 sm:p-4 font-body" onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
+      <motion.div {...surface} role="dialog" aria-modal="true" aria-label="Карта лояльности"
+        initial={reduced?false:{opacity:0,y:6}} animate={{opacity:1,y:0}} transition={{duration:reduced?0:0.2,ease:[0.16,1,0.3,1]}}
+        className="w-full h-full sm:h-auto sm:max-w-lg bg-[var(--terra-canvas)] text-[var(--terra-ink)] flex flex-col sm:rounded-2xl sm:border sm:border-[var(--terra-border)] max-h-[100dvh] sm:max-h-[92dvh] overflow-hidden">
+        <header className="shrink-0 pt-[env(safe-area-inset-top,0px)] border-b border-[var(--terra-border)]">
+          <div className="min-h-14 px-4 flex items-center justify-between gap-2">
+            <h1 className="font-headline text-lg font-semibold">Карта лояльности</h1>
+            <button type="button" onClick={onClose} aria-label="Закрыть модальное окно" className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center hover:bg-[var(--terra-soft)] terra-press"><X size={22}/></button>
           </div>
         </header>
-
-        {/* 2. Main Content */}
-        <main className="flex-1 flex flex-col relative w-full p-4 sm:p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
-          <div className="flex flex-col w-full space-y-4">
-            
-            {/* Main Loyalty Card Surface */}
-            <div className="w-full bg-[var(--terra-surface)] rounded-3xl shadow-[0_12px_36px_rgba(46,50,48,0.08)] overflow-hidden flex flex-col  border border-[#E4E0D8]/70 dark:border-white/10">
-              
-              {/* Store Header Card Banner */}
-              <div className={`relative bg-gradient-to-br ${gradientClass} text-white p-5 overflow-hidden`}>
-                {/* Ambient organic shapes */}
-                <div className="absolute -right-8 -top-8 w-44 h-44 rounded-full bg-white/20 pointer-events-none blur-2xl" />
-                <div className="absolute -left-12 -bottom-12 w-36 h-36 rounded-full bg-white/10 pointer-events-none blur-xl" />
-
-                {/* Top Bar: Logo, Name & Quick Dismiss */}
-                <div className="relative z-10 flex items-start justify-between gap-2 min-w-0">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center shrink-0 backdrop-blur-sm shadow-sm">
-                      {getCardIconElement(card.icon)}
-                    </div>
-                    <div className="flex flex-col min-w-0">
-                      <span className="text-[11px] font-semibold tracking-wider uppercase text-white/90">
-                        {categoryLabel}
-                      </span>
-                      <h2 className="text-lg font-semibold text-white break-words [overflow-wrap:anywhere]">
-                        {card.name}
-                      </h2>
-                    </div>
-                  </div>
-
-                  <button 
-                    type="button"
-                    onClick={onClose}
-                    aria-label="Закрыть карту"
-                    className="w-11 h-11 shrink-0 rounded-xl bg-white/15 hover:bg-white/25 transition-colors motion-reduce:transition-none flex items-center justify-center text-white cursor-pointer"
-                  >
-                    <X size={20} />
-                  </button>
-                </div>
-
-                {/* Card Sub-bar: Status Badge + Bonus Balance */}
-                <div className="relative z-10 mt-3 pt-3 flex flex-wrap items-center justify-between gap-2 min-w-0 border-t border-white/15">
-                  <div className="inline-flex max-w-full min-w-0 items-center gap-1.5 px-3 py-1 rounded-xl bg-white/15">
-                    <Star size={15} className="text-[#F8E0A8] fill-[#F8E0A8]" />
-                    <span className="text-xs min-w-0 break-words [overflow-wrap:anywhere] font-semibold text-white">
-                      {card.subtitle || 'Карта лояльности'}
-                    </span>
-                  </div>
-
-                  {card.balance && card.balance.toLowerCase() !== 'активна' && (
-                    <div className="max-w-full break-words [overflow-wrap:anywhere] text-xs font-semibold text-white bg-white/20 px-2.5 py-1 rounded-xl">
-                      {card.balance}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Main Barcode Section */}
-              <div className="p-5 flex flex-col items-center">
-                
-                {/* Utility Row: Standard Type & High Brightness Toggle */}
-                <div className="w-full flex flex-wrap items-center justify-between gap-2 min-w-0 text-xs text-[var(--terra-muted)] font-medium mb-3 px-1">
-                  <div className="flex items-center gap-1.5">
-                    <ScanLine size={18} className="text-[#4A7C59] dark:text-emerald-400" />
-                    <span className="tracking-wide uppercase font-semibold text-[11px]">
-                      {card.barcodeFormat === 'qr' ? 'QR-код' : card.barcodeFormat === 'ean13' ? 'EAN-13' : !card.barcodeFormat||card.barcodeFormat==='code128'?'Code 128':'Другой формат'}
-                    </span>
-                  </div>
-
-                  <button 
-                    type="button"
-                    aria-pressed={isMaxBrightness} onClick={() => setIsMaxBrightness(!isMaxBrightness)}
-                    className={`min-h-[44px] flex items-center gap-1.5 px-2.5 py-1 rounded-xl transition-colors motion-reduce:transition-none cursor-pointer ${
-                      isMaxBrightness 
-                        ? 'bg-[#F8E0A8] text-[#554020] font-bold shadow-xs' 
-                        : 'bg-[#F5F1EA] dark:bg-white/10 hover:bg-[#F0ECE4] text-[#4A4E4A] dark:text-stone-300'
-                    }`}
-                  >
-                    <Lightbulb size={16} className={isMaxBrightness ? 'text-[#554020]' : 'text-[#705C30] dark:text-amber-400'} />
-                    <span className="font-medium text-[11px] tracking-tight">
-                      Контрастный режим
-                    </span>
-                  </button>
-                </div>
-
-                {/* Scannable Barcode Canvas Tile */}
-                <div 
-                  className={`w-full bg-white rounded-2xl p-5 shadow-[0_4px_24px_rgba(46,50,48,0.06)] flex flex-col items-center  ${
-                    isMaxBrightness ? 'ring-2 ring-black' : 'border border-[#E4E0D8]/60'
-                  }`}
-                >
-                  <LoyaltyCodeImage code={cleanNumber} format={card.barcodeFormat||'code128'} height={112}/>
-
-                  {/* Readable Loyalty Digits */}
-                  <button type="button" disabled={!cleanNumber} aria-label="Скопировать номер карты" onClick={handleCopy} className="min-h-[44px] max-w-full mt-2 px-2 font-semibold text-base sm:text-lg text-stone-900 text-center break-all whitespace-pre-wrap cursor-pointer hover:bg-stone-100 rounded-xl" title="Нажмите, чтобы скопировать">
-                    {cleanNumber||'Номер не указан'}
-                  </button>
-                </div>
-
-                {/* Presentation Hint & Copy Action */}
-                <div className="w-full mt-4 flex items-center px-2 justify-end">
-                  <button 
-                    type="button"
-                    onClick={handleCopy}
-                    className="min-h-[44px] px-2 inline-flex items-center gap-1.5 text-sm font-semibold text-[#6B6358] dark:text-stone-300 hover:text-[#2E3230] transition-colors cursor-pointer"
-                  >
-                    {copied ? (
-                      <>
-                        <Check size={16} className="text-[#4A7C59]" />
-                        <span className="text-[#4A7C59] font-bold">Скопировано!</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy size={16} />
-                        <span>Скопировать</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-
-              </div>
-
-              {/* Bottom Actions Toolbar */}
-              <div className="bg-[#F5F1EA] dark:bg-[#18181A] p-4 flex flex-wrap items-center gap-2 mt-auto border-t border-[#E4E0D8]/60 dark:border-white/10">
-                <button 
-                  type="button"
-                  onClick={() => onEdit(card)}
-                  className="flex-1 min-w-[132px] min-h-[44px] rounded-xl bg-[var(--terra-soft)] text-[#4A4E4A] dark:text-stone-200 hover:text-[#2E3230] hover:bg-[#F0ECE4] transition-colors motion-reduce:transition-none flex items-center justify-center gap-2 text-xs font-bold tracking-wide uppercase shadow-2xs border border-[#E4E0D8]/50 dark:border-white/5 cursor-pointer"
-                >
-                  <Edit2 size={18} />
-                  <span>Редактировать</span>
-                </button>
-
-                <button 
-                  type="button"
-                  onClick={() => onDelete(card)}
-                  aria-label="Удалить карту"
-                  className="w-12 h-12 rounded-xl bg-[var(--terra-soft)] text-[#4A4E4A] dark:text-stone-300 hover:text-[#B83230] hover:bg-[#FFDAD8]/40 transition-colors motion-reduce:transition-none flex items-center justify-center shadow-2xs border border-[#E4E0D8]/50 dark:border-white/5 cursor-pointer"
-                  title="Удалить карту"
-                >
-                  <Trash2 size={20} />
-                </button>
-
-                <button 
-                  type="button"
-                  onClick={onClose}
-                  className="min-h-[44px] px-4 rounded-xl bg-[#2E3230] text-[#F5F0E8] hover:opacity-90 transition-colors motion-reduce:transition-none flex items-center justify-center text-xs font-bold tracking-wide uppercase shadow-2xs cursor-pointer"
-                >
-                  <span>Закрыть</span>
-                </button>
-              </div>
-
+        <main className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] space-y-3">
+          <section className="rounded-2xl border border-[var(--terra-border)] bg-[var(--terra-surface)] p-3 flex items-start gap-3">
+            <div className="w-11 h-11 rounded-xl shrink-0 flex items-center justify-center" style={{backgroundColor:cardColor}}>{getCardIconElement(card.icon)}</div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs text-[var(--terra-muted)]">{categoryLabel}</p>
+              <h2 className="text-lg font-semibold break-words [overflow-wrap:anywhere]">{card.name}</h2>
+              {card.subtitle&&<p className="text-sm break-words [overflow-wrap:anywhere]">{card.subtitle}</p>}
+              {card.balance&&card.balance.toLowerCase()!=='активна'&&<p className="text-sm break-words [overflow-wrap:anywhere]">{card.balance}</p>}
             </div>
-
-            {/* Micro-interaction Quick Helper */}
-            <div className="px-2 text-center">
-              <p className="text-[11px] text-[#74796E] dark:text-stone-400 font-medium">
-                Если сканер не считывает код, предъявите номер карты.
-              </p>
-            </div>
-
+          </section>
+          <div className="rounded-xl bg-white p-3 sm:p-5 flex flex-col items-center border border-[var(--terra-border)]">
+            <LoyaltyCodeImage code={cleanNumber} format={card.barcodeFormat||'code128'} height={112}/>
+            <p className="mt-2 text-base font-semibold text-stone-900 text-center break-all whitespace-pre-wrap select-text">{cleanNumber||'Номер не указан'}</p>
+          </div>
+          <button type="button" disabled={!cleanNumber} onClick={handleCopy} className="w-full min-h-[44px] flex items-center justify-center gap-2 rounded-xl text-sm font-semibold text-[var(--terra-primary-text)] hover:bg-[var(--terra-soft)] terra-press disabled:opacity-50">
+            {copied?<Check size={18}/>:<Copy size={18}/>} Скопировать номер
+          </button>
+          <p role="status" className="sr-only">{copied?'Номер скопирован':''}</p>
+          <p className="text-xs text-center text-[var(--terra-muted)]">Если сканер не считывает код, предъявите номер карты.</p>
+          <div className="flex flex-wrap gap-2 border-t border-[var(--terra-border)] pt-2">
+            <button type="button" onClick={()=>onEdit(card)} className="flex-1 min-h-[44px] flex items-center justify-center gap-2 rounded-xl bg-[var(--terra-soft)] text-sm font-semibold terra-press"><Edit2 size={18}/>Редактировать</button>
+            <button type="button" onClick={()=>onDelete(card)} aria-label="Удалить карту" className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)] terra-press"><Trash2 size={18}/></button>
           </div>
         </main>
-      </div>
+      </motion.div>
     </div>
   );
 };

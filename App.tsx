@@ -1,3 +1,4 @@
+import { PendingReviewCountContext } from './contexts/PendingReviewCountContext';
 import { useMobileViewport } from './hooks/useMobileViewport';
 import { FinancialDataState } from './components/FinancialDataState';
 
@@ -918,6 +919,7 @@ export default function App() {
   if (pinMode === 'unlock') return <Suspense fallback={null}><PinScreen mode="unlock" savedPin={settings.pinCode} onSuccess={() => setPinMode(null)} onForgot={() => logout()} /></Suspense>;
 
   return (
+    <PendingReviewCountContext.Provider value={pendingReviewCount}>
     <div data-terra-shell data-keyboard-open={mobileViewport.keyboardOpen?'true':'false'} style={mobileViewport.height===null?undefined:{height:mobileViewport.height}} className="terra-shell h-[100dvh] w-full bg-[var(--terra-canvas)] text-[var(--terra-ink)] flex flex-col md:flex-row overflow-hidden font-sans relative selection:bg-primary/20 selection:text-primary-dark">
       <TerraToaster scope={JSON.stringify([tabScope,activeTab])} theme={resolvedTheme === 'dark' ? 'dark' : 'light'} />
 
@@ -1516,5 +1518,6 @@ export default function App() {
         />
       </Suspense>
     </div>
+    </PendingReviewCountContext.Provider>
   );
 }

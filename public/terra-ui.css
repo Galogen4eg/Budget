@@ -647,3 +647,14 @@ details.terra-settings-group>summary{min-height:44px;}
 [data-testid="budget-history-mobile"] [role="group"][aria-label="Период истории операций"]>button{min-width:0;padding-inline:4px;white-space:normal;}
 [data-testid="budget-history-mobile"] .terra-budget-history-row{padding-block:7px;gap:8px;}
 [data-testid="budget-history-mobile"] [data-history-amount]{font-size:13px;line-height:1.35;}
+
+/* Mobile overview: one balance surface, consistent card insets and readable plot. */
+[data-testid="overview-balance-mobile"]{padding:12px;}
+[data-testid="overview-balance-mobile"] .terra-overview-balance-accent{background:transparent;padding:0;border-radius:0;}
+[data-testid="overview-balance-mobile"] [data-overview-summary-heading]{color:var(--terra-muted);font-weight:500;}
+[data-testid="overview-balance-mobile"] .terra-overview-main-amount:not([data-wide-money="true"]){font-size:clamp(26px,8vw,34px);line-height:1.2;}
+[data-testid="overview-balance-mobile"] .terra-overview-reserve-link{margin-top:4px;}
+[data-testid="overview-history-mobile"],[data-testid="overview-categories-mobile"],[data-testid="overview-chart-mobile"]{padding:12px;}
+[data-testid="overview-chart-mobile"] .terra-overview-chart-plot{height:168px;}
+[data-testid="overview-chart-mobile"] .terra-chart-rail{gap:4px;}
+[data-testid="overview-chart-mobile"] .terra-chart-rail>button{padding-inline:6px;}

@@ -618,3 +618,43 @@ details.terra-settings-group>summary{min-height:44px;}
  .terra-editor-shell .terra-overview-dialog-footer{padding-block:6px;}
 }
 .terra-overview-month-step .terra-menu button:focus-visible{outline-offset:-2px;}
+
+/* Mobile budget calendar: fluid columns, independent selection and today states. */
+.terra-budget-mobile-scale{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:3px;background:var(--terra-soft);border-radius:12px;}
+.terra-budget-mobile-scale>button{width:100%;min-width:0;padding-inline:4px;border-radius:9px;}
+.terra-budget-mobile-grid .terra-budget-calendar-cell[data-budget-date-button]{min-width:0;padding:4px 3px;text-align:center;min-height:48px;}
+.terra-budget-mobile-grid .terra-budget-calendar-cell>span:first-child{justify-content:center;gap:2px;}
+.terra-budget-mobile-grid [aria-pressed="true"]{background:var(--terra-primary-soft);box-shadow:inset 0 0 0 1px var(--terra-primary-text);}
+.terra-budget-mobile-grid [aria-current="date"]>span:first-child>span:first-child{text-decoration:underline;text-underline-offset:3px;}
+.terra-budget-mobile-grid .terra-budget-calendar-amount{font-size:10px;line-height:1.15;}
+
+/* Mobile financial hierarchy: preserve every metric and the existing desktop layout. */
+[data-testid="budget-metrics-mobile"]{padding:12px;gap:8px;}
+[data-testid="budget-metrics-mobile"] .terra-budget-daily-compact{display:flex;flex-direction:column;align-items:flex-start;gap:3px;}
+[data-testid="budget-metrics-mobile"] .terra-budget-daily-label{flex:none;font-weight:500;}
+[data-testid="budget-metrics-mobile"] .terra-budget-daily-value{flex:none;margin-left:0;text-align:left;}
+[data-testid="budget-metrics-mobile"] [data-testid="family-daily-limit-mobile"]{font-size:clamp(22px,6vw,28px);line-height:1.2;overflow-wrap:anywhere;}
+[data-testid="budget-metrics-mobile"] .terra-budget-daily-available{flex:none;line-height:1.4;}
+[data-testid="budget-metrics-mobile"] .terra-budget-today-compact,[data-testid="budget-metrics-mobile"] [data-testid="budget-month-totals"]{padding-top:8px;gap:6px;}
+[data-testid="budget-history-mobile"]{padding:12px;}
+[data-testid="budget-calendar-mobile"]{padding:10px;}
+[data-terra-grid="mobile"] [data-budget-block="budget_day"]{padding:12px;gap:8px;}
+
+.terra-history-filter-toggle{display:none;}
+[data-testid="budget-history-mobile"] .terra-history-filter-toggle{display:flex;padding-inline:4px;}
+[data-testid="budget-history-mobile"] .terra-history-filters[data-filters-open="false"]{display:none;}
+[data-testid="budget-history-mobile"] [role="group"][aria-label="Период истории операций"]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;}
+[data-testid="budget-history-mobile"] [role="group"][aria-label="Период истории операций"]>button{min-width:0;padding-inline:4px;white-space:normal;}
+[data-testid="budget-history-mobile"] .terra-budget-history-row{padding-block:7px;gap:8px;}
+[data-testid="budget-history-mobile"] [data-history-amount]{font-size:13px;line-height:1.35;}
+
+/* Mobile overview: one balance surface, consistent card insets and readable plot. */
+[data-testid="overview-balance-mobile"]{padding:12px;}
+[data-testid="overview-balance-mobile"] .terra-overview-balance-accent{background:transparent;padding:0;border-radius:0;}
+[data-testid="overview-balance-mobile"] [data-overview-summary-heading]{color:var(--terra-muted);font-weight:500;}
+[data-testid="overview-balance-mobile"] .terra-overview-main-amount:not([data-wide-money="true"]){font-size:clamp(26px,8vw,34px);line-height:1.2;}
+[data-testid="overview-balance-mobile"] .terra-overview-reserve-link{margin-top:4px;}
+[data-testid="overview-history-mobile"],[data-testid="overview-categories-mobile"],[data-testid="overview-chart-mobile"]{padding:12px;}
+[data-testid="overview-chart-mobile"] .terra-overview-chart-plot{height:168px;}
+[data-testid="overview-chart-mobile"] .terra-chart-rail{gap:4px;}
+[data-testid="overview-chart-mobile"] .terra-chart-rail>button{padding-inline:6px;}

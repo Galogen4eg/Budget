@@ -22,3 +22,13 @@ test('desktop month picker exposes a named options group',()=>{
  assert.match(code,/aria-controls="overview-month-options"/);
  assert.match(code,/id="overview-month-options" role="group" aria-label="Доступные месяцы"/);
 });
+
+test('mobile budget calendar uses a fluid seven-column grid and semantic selected state',()=>{
+ const code=read('components/TerraBudget.tsx');
+ const mobile=code.slice(0,code.indexOf('data-testid="budget-calendar-grid-scroll-desktop"'));
+ assert.match(mobile,/className="terra-budget-calendar-grid w-full min-w-0"/);
+ assert.match(mobile,/terra-budget-mobile-scale/);
+ const css=read('public/terra-ui.css');
+ assert.match(css,/\.terra-budget-mobile-grid \.terra-budget-calendar-cell\[data-budget-date-button\]\{[^}]*min-width:0/);
+ assert.match(css,/\.terra-budget-mobile-grid \[aria-pressed="true"\]/);
+});

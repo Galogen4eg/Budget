@@ -752,13 +752,13 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               </button>
             </div>
 
-            <div role="group" aria-label="Масштаб календаря расходов" className={FILTER_RAIL+" terra-budget-quiet-rail"}>
+            <div role="group" aria-label="Масштаб календаря расходов" className="terra-budget-mobile-scale">
               {(['month','week'] as const).map(scale=><button type="button" key={scale} aria-pressed={calendarScale===scale}
                 onClick={()=>setCalendarScale(scale)} className={FILTER_CHIP+' '+(calendarScale===scale?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE)}>{scale==='month'?'Месяц':'Неделя'}</button>)}
             </div>
-            <p className="terra-budget-calendar-scroll-hint text-xs text-[var(--terra-muted)]">Прокрутите календарь по горизонтали</p>
-            <div className="min-w-0 overflow-x-auto overscroll-x-contain focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" role="region" aria-label="Сетка календаря расходов" tabIndex={0} data-testid="budget-calendar-grid-scroll">
-              <div className="terra-budget-calendar-grid min-w-[346px]">
+            
+            <div className="terra-budget-mobile-grid min-w-0 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" role="region" aria-label="Сетка календаря расходов" tabIndex={0} data-testid="budget-calendar-grid-scroll">
+              <div className="terra-budget-calendar-grid w-full min-w-0">
             {/* Weekday Labels */}
             <div className="grid grid-cols-7 gap-1 text-center text-xs font-medium text-[var(--terra-muted)] dark:text-gray-400 uppercase tracking-wider py-1">
               <span>Пн</span>
@@ -775,7 +775,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               <div className="grid grid-cols-7 gap-1">
                 {/* Previous month trailing days */}
                 {trailingPrevDays.map(prevDay => (
-                  <div key={`prev-${prevDay}`} className="h-12 bg-[#EAE6DE]/40 dark:bg-white/5 rounded-lg p-1 flex flex-col justify-between opacity-35 select-none">
+                  <div key={`prev-${prevDay}`} className="h-12 bg-[#EAE6DE]/40 dark:bg-white/5 rounded-lg p-1 flex flex-col justify-between select-none">
                     <span className="text-[10px] font-semibold text-[var(--terra-muted)]">{prevDay}</span>
                     <span className="text-[9px] text-center text-[var(--terra-muted)] truncate">—</span>
                   </div>
@@ -798,10 +798,10 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                       aria-label={`Выбрать ${dayNum} ${mobileMonthName}`} aria-current={isToday?"date":undefined}
                       title={settings.privacyMode ? undefined : `Доходы: ${formatBudgetMoney(stat.income)} ₽, расходы: ${formatBudgetMoney(stat.expense)} ₽, итог: ${formatBudgetMoney(stat.net)} ₽`}
                       className={`terra-budget-calendar-cell min-h-[48px] rounded-lg p-1 flex flex-col justify-between relative cursor-pointer transition-colors motion-reduce:transition-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] ${
-                        isSelected ? 'ring-2 ring-inset ring-[var(--terra-focus)]' : ''
+                        isSelected ? '' : ''
                       } ${
                         isToday 
-                          ? 'bg-[var(--terra-primary-soft)] border border-[var(--terra-primary-text)]' 
+                          ? 'bg-[var(--terra-primary-soft)]' 
                           : 'bg-white dark:bg-[var(--terra-soft)]'
                       }`}
                     >
@@ -831,7 +831,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
                 {/* Trailing next days */}
                 {trailingNextDays.map(nextDay => (
-                  <div key={`next-${nextDay}`} className="h-12 bg-[#EAE6DE]/30 dark:bg-white/5 rounded-lg p-1 flex flex-col justify-between opacity-30 select-none">
+                  <div key={`next-${nextDay}`} className="h-12 bg-[#EAE6DE]/30 dark:bg-white/5 rounded-lg p-1 flex flex-col justify-between select-none">
                     <span className="text-[10px] font-semibold text-[var(--terra-muted)]">{nextDay}</span>
                     <span className="text-[8px] text-center text-[var(--terra-muted)] truncate">—</span>
                   </div>
@@ -856,10 +856,10 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                       aria-label={inMonth?`Выбрать ${dayNum} ${mobileMonthName}`:undefined} aria-current={isToday?"date":undefined}
                       title={settings.privacyMode||!inMonth?undefined:`Доходы: ${formatBudgetMoney(dayStatsMap[dayNum]?.income||0)} ₽, расходы: ${formatBudgetMoney(dayStatsMap[dayNum]?.expense||0)} ₽, итог: ${formatBudgetMoney(stat.net)} ₽`}
                       className={`terra-budget-calendar-cell min-h-[56px] rounded-lg p-1 flex flex-col justify-between relative cursor-pointer transition-colors motion-reduce:transition-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] ${
-                        isSelected ? 'ring-2 ring-inset ring-[var(--terra-focus)]' : ''
+                        isSelected ? '' : ''
                       } ${
-                        !inMonth ? 'bg-[#EAE6DE]/30 dark:bg-white/5 opacity-40' :
-                        isToday ? 'bg-[var(--terra-primary-soft)] border border-[var(--terra-primary-text)]' : 'bg-white dark:bg-[var(--terra-soft)]'
+                        !inMonth ? 'bg-[#EAE6DE]/30 dark:bg-white/5' :
+                        isToday ? 'bg-[var(--terra-primary-soft)]' : 'bg-white dark:bg-[var(--terra-soft)]'
                       }`}
                     >
                       <span className="flex items-center justify-between">

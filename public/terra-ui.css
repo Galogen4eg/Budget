@@ -618,3 +618,12 @@ details.terra-settings-group>summary{min-height:44px;}
  .terra-editor-shell .terra-overview-dialog-footer{padding-block:6px;}
 }
 .terra-overview-month-step .terra-menu button:focus-visible{outline-offset:-2px;}
+
+/* Mobile budget calendar: fluid columns, independent selection and today states. */
+.terra-budget-mobile-scale{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:3px;background:var(--terra-soft);border-radius:12px;}
+.terra-budget-mobile-scale>button{width:100%;min-width:0;padding-inline:4px;border-radius:9px;}
+.terra-budget-mobile-grid .terra-budget-calendar-cell[data-budget-date-button]{min-width:0;padding:4px 3px;text-align:center;min-height:48px;}
+.terra-budget-mobile-grid .terra-budget-calendar-cell>span:first-child{justify-content:center;gap:2px;}
+.terra-budget-mobile-grid [aria-pressed="true"]{background:var(--terra-primary-soft);box-shadow:inset 0 0 0 1px var(--terra-primary-text);}
+.terra-budget-mobile-grid [aria-current="date"]>span:first-child>span:first-child{text-decoration:underline;text-underline-offset:3px;}
+.terra-budget-mobile-grid .terra-budget-calendar-amount{font-size:10px;line-height:1.15;}

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {sumMoney} from '../../utils/budgetFinancialMath';
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from 'recharts';
-import { ChevronRight, ChevronDown } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import {analyticsMoneyAxis,formatAnalyticsAxisAmount} from '../../utils/analyticsMoneyAxis';
 import { CHART_READOUT, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, FILTER_RAIL, SECTION_HEADING } from '../filterUiTokens';
 
@@ -32,11 +32,13 @@ export function OverviewExpenseChart({
   scale, setScale, points, subtitle, average, maximum, elapsedCount=1, limit, limitLabel,
   complianceText, comparison, privacyMode, formatAmount, onPointSelect, onOpenBudget, mobile = false
 }: OverviewExpenseChartProps) {
+  const [view,setView]=useState<'chart'|'table'>('chart');
   const [hover,setHover]=useState<{data:Point[];index:number}|null>(null);
   const activeIndex=!privacyMode&&hover?.data===points?hover.index:-1;
   const activePoint=points[activeIndex];
   const hasExpenses = points.some(point => point.amount > 0);
   const hasFutureAmounts=points.some(point=>Boolean(point.futureAmount));
+  const showTable=!privacyMode&&hasExpenses&&view==='table';
   const periodTotal = sumMoney(points.map(point => point.amount));
   const ceiling = Math.max(0, limit, ...points.map(point => point.amount));
   const axis=analyticsMoneyAxis(ceiling);
@@ -54,6 +56,10 @@ export function OverviewExpenseChart({
         <h3 className={SECTION_HEADING}>Динамика расходов</h3>
         <p className="mt-0.5 text-xs text-[var(--terra-muted)]">{subtitle}</p>
       </div>
+      <button type="button" onClick={onOpenBudget} className="terra-overview-chart-budget min-h-[44px] px-2 inline-flex items-center justify-end gap-1 text-sm font-semibold rounded-lg text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
+        К бюджету<ChevronRight size={15} aria-hidden="true"/>
+      </button>
+    
       <div role="group" aria-label="Период динамики расходов" className={FILTER_RAIL+" terra-chart-rail"}>
         {scales.map(value => <button key={value} type="button" aria-pressed={scale === value}
           className={FILTER_CHIP + ' terra-press ' + (scale === value ? FILTER_CHIP_ACTIVE : FILTER_CHIP_IDLE)}
@@ -63,6 +69,11 @@ export function OverviewExpenseChart({
     {!privacyMode&&hasExpenses&&<p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1"><span className="text-xs text-[var(--terra-muted)]">За показанный период</span><strong data-testid="overview-chart-total" className="text-xl font-headline font-semibold tabular-nums [overflow-wrap:anywhere]">{amount(periodTotal)}</strong></p>}
     {!privacyMode&&!hasExpenses&&limit>0&&<p className="flex flex-wrap justify-between gap-2 text-xs text-[var(--terra-muted)]"><span>{scale==="month"?"Лимит на месяц":"Ориентир на день"}</span><strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></p>}
     {!privacyMode&&hasFutureAmounts&&<p data-testid="overview-future-amounts" className="text-xs text-[var(--terra-muted)]">График включает внесённые операции на будущие даты. Среднее, максимум и соблюдение ориентира — без будущих операций.</p>}
+    {!privacyMode&&hasExpenses&&<div className="terra-editorial-chart-mode" role="group" aria-label="Представление динамики расходов">{(['chart','table'] as const).map(mode=><button type="button" key={mode} aria-pressed={view===mode} className="terra-editorial-text-action" onClick={()=>{setHover(null);setView(mode);}}>{mode==='chart'?'График':'Таблица'}</button>)}</div>}
+    {!showTable&&<>{!privacyMode&&hasExpenses&&<div data-testid="overview-chart-readout" className={CHART_READOUT+" justify-between"} data-active={activePoint?'true':'false'}>
+      {activePoint?<><span>{activePoint.fullLabel||activePoint.label}</span><strong className="tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{activePoint.isFuture&&!activePoint.futureAmount?"Будущий период":amount(activePoint.amount)}</strong>{Boolean(activePoint.futureAmount)&&<span className="basis-full">На будущие даты: {amount(activePoint.futureAmount!)}</span>}</>:<span>Нажмите столбец, чтобы открыть период</span>}
+    </div>}
+    
     <div onMouseLeave={()=>setHover(null)} data-testid="overview-chart-plot" data-terra-chart-visual={!privacyMode&&hasExpenses?"true":undefined} aria-hidden={!privacyMode&&hasExpenses?true:undefined} className={privacyMode||!hasExpenses?'terra-overview-chart-empty min-h-[32px] flex items-center w-full min-w-0':'terra-overview-chart-plot w-full min-w-0'}>
       {privacyMode ? <p role="status" className="py-1 text-sm text-[var(--terra-muted)]">График скрыт в режиме приватности</p> :
         !hasExpenses ? <p role="status" className="py-1 text-sm text-[var(--terra-muted)]">За выбранный период расходов нет</p> :
@@ -81,14 +92,8 @@ export function OverviewExpenseChart({
           </BarChart>
         </ResponsiveContainer>}
     </div>
-    {!privacyMode&&hasExpenses&&<div data-testid="overview-chart-readout" className={CHART_READOUT+" justify-between"} data-active={activePoint?'true':'false'}>
-      {activePoint?<><span>{activePoint.fullLabel||activePoint.label}</span><strong className="tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{activePoint.isFuture&&!activePoint.futureAmount?"Будущий период":amount(activePoint.amount)}</strong>{Boolean(activePoint.futureAmount)&&<span className="basis-full">На будущие даты: {amount(activePoint.futureAmount!)}</span>}</>:<span>Нажмите столбец, чтобы открыть период</span>}
-    </div>}
-    {!privacyMode&&hasExpenses&&limit>0&&<div data-testid="overview-chart-guide" className="flex items-baseline flex-wrap gap-x-2 gap-y-1 text-xs text-[var(--terra-muted)]"><span className="inline-block w-4 border-t border-dashed border-[var(--terra-offline-text)] self-center" aria-hidden="true"/><span>{scale==="month"?"Лимит на месяц":"Ориентир на день"}: <strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></span></div>}
-    <div className="terra-overview-chart-footer border-t border-[var(--terra-border)]">
-    {!privacyMode && hasExpenses && <details className="terra-overview-chart-disclosure space-y-2">
-      <summary className="min-h-[44px] flex items-center cursor-pointer rounded-lg text-sm font-semibold text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] gap-1"><span>Значения графика</span><ChevronDown size={16} className="terra-overview-details-chevron shrink-0" aria-hidden="true"/></summary>
-      <dl data-overview-chart-metrics className="terra-overview-chart-metrics grid gap-x-3 gap-y-2 text-sm tabular-nums">
+    </>}
+    {showTable&&<div className="terra-editorial-chart-table space-y-2"><dl data-overview-chart-metrics className="terra-overview-chart-metrics grid gap-x-3 gap-y-2 text-sm tabular-nums">
       <div className="min-w-0"><dt className="text-[var(--terra-muted)]">{scale==="month"?"Среднее за месяц":"Среднее за день"}</dt><dd className="text-base font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere]">{elapsedCount>0?amount(average):'—'}</dd></div>
       <div className="min-w-0"><dt className="text-[var(--terra-muted)]">{scale==="month"?"Макс. за месяц":"Макс. за день"}</dt><dd className="text-base font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere]">{elapsedCount>0?amount(maximum):'—'}</dd></div>
       </dl>
@@ -103,11 +108,8 @@ export function OverviewExpenseChart({
           <span>{point.fullLabel || point.label}{Boolean(point.futureAmount)&&<span className="block text-xs text-[var(--terra-muted)]">На будущие даты: {amount(point.futureAmount!)}</span>}</span><span className="font-semibold tabular-nums break-words">{point.isFuture&&!point.futureAmount?"Будущий период":amount(point.amount)}</span>
         </button>)}
       </div>
-    </details>}
-    <button type="button" onClick={onOpenBudget} className="terra-overview-chart-budget min-h-[44px] px-2 inline-flex items-center justify-end gap-1 text-sm font-semibold rounded-lg text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
-        К бюджету<ChevronRight size={15} aria-hidden="true"/>
-      </button>
-    </div>
-  </>;
+    </div>}
+    {!privacyMode&&hasExpenses&&limit>0&&<div data-testid="overview-chart-guide" className="flex items-baseline flex-wrap gap-x-2 gap-y-1 text-xs text-[var(--terra-muted)]"><span className="inline-block w-4 border-t border-dashed border-[var(--terra-offline-text)] self-center" aria-hidden="true"/><span>{scale==="month"?"Лимит на месяц":"Ориентир на день"}: <strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></span></div>}
+      </>;
 }
 export default OverviewExpenseChart;

@@ -87,12 +87,12 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   const personalOnly=householdPersonal||personalDisplayOnly;
   const { user } = useAuth();
   // Member filter: 'all' or memberId
-  const [selectedMember, setSelectedMember] = useState<string>('all');
+  const [requestedMember, setSelectedMember] = useState<string>('all');
+  const canSelectMember=!personalOnly&&members.length>1;
+  const selectedMember=canSelectMember&&members.some(member=>member.id===requestedMember)?requestedMember:'all';
   
-  // Mobile calendar scale: 'month' | 'week'
-  const [calendarScale, setCalendarScale] = useState<'month' | 'week'>('month');
   const [isMonthPickerOpen, setIsMonthPickerOpen] = useState(false);
-  const [historyScope, setHistoryScope] = useState<'day' | 'month'>('day');
+  const [historyScope, setHistoryScope] = useState<'day' | 'month'>('month');
   const [historyType, setHistoryType] = useState<'all' | 'expense' | 'income'>('all');
   const [historySearch, setHistorySearch] = useState('');
   const [historyCategory,setHistoryCategory]=useState<string|null>(null);
@@ -346,25 +346,6 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
     return Array.from({ length: count }, (_, i) => i + 1);
   }, [paddingDays, totalDaysInMonth]);
 
-  // Week scale days (centered around selectedDay)
-  const weekDays = useMemo(() => {
-    const selectedDate = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), selectedDay);
-    const dayOfWeek = (selectedDate.getDay() + 6) % 7; // Monday = 0
-    const monday = new Date(selectedDate);
-    monday.setDate(selectedDate.getDate() - dayOfWeek);
-    const list: { dayNum: number; isCurrentMonth: boolean; date: Date }[] = [];
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(monday);
-      d.setDate(monday.getDate() + i);
-      list.push({
-        dayNum: d.getDate(),
-        isCurrentMonth: d.getMonth() === currentMonth.getMonth(),
-        date: d
-      });
-    }
-    return list;
-  }, [currentMonth, selectedDay]);
-
   // Display mandatory expenses
   const displayMandatoryExpenses = mandatoryExpenses;
 
@@ -405,7 +386,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         className="min-h-[44px] w-full min-w-0 text-left space-y-1.5 px-1 py-2 rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors motion-reduce:transition-none">
         <span className="terra-budget-category-line flex flex-wrap items-start gap-2 min-w-0 text-sm">
           <span className="flex items-start gap-1.5 flex-1 min-w-0">
-            <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full shrink-0 mt-1.5" style={{backgroundColor:cat.color||'#4A7C59'}}/>
+            <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full shrink-0 mt-1.5" style={{backgroundColor:'var(--terra-primary-text)'}}/>
             <span data-budget-category-name className="font-semibold text-[var(--terra-ink)] min-w-0 [overflow-wrap:anywhere]">{cat.label}</span>
           </span>
           <span data-budget-category-money className="terra-budget-category-value shrink-0 min-w-0 text-right tabular-nums">
@@ -414,7 +395,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           </span>
         </span>
         {!settings.privacyMode&&<span aria-hidden="true" className="block w-full bg-[var(--terra-soft)] h-1.5 rounded-full overflow-hidden">
-          <span className="block h-full rounded-full terra-progress" style={{width:cat.share.percent+'%',backgroundColor:cat.color||'#4A7C59'}}/>
+          <span className="block h-full rounded-full terra-progress" style={{width:cat.share.percent+'%',backgroundColor:'var(--terra-primary-text)'}}/>
         </span>}
       </button>)}
     </div>
@@ -497,24 +478,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   const monthScopeLabel=selectedMember==='all'
     ? (personalOnly?'Личные операции':'Все участники')
     : (selectedMemberName||'Выбранный участник');
-  const renderMemberFilter=()=>(
-    <div className="terra-budget-member-filter min-w-0">
-      <span className="terra-budget-member-caption sr-only md:not-sr-only text-xs font-medium text-[var(--terra-muted)]">Операции участника</span>
-      <div role="group" aria-label="Участник бюджета" className={FILTER_RAIL}>
-        <button type="button" onClick={()=>setSelectedMember('all')}
-          aria-pressed={selectedMember === "all"}
-          className={FILTER_CHIP+' terra-budget-member-chip terra-press '+(selectedMember==='all'?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE)}>
-          <Users size={14} aria-hidden="true"/><span>Все</span>
-        </button>
-        {members.map(m=><button key={m.id} type="button" onClick={()=>setSelectedMember(m.id)}
-          aria-pressed={selectedMember === m.id}
-          className={FILTER_CHIP+' terra-budget-member-chip terra-press '+(selectedMember===m.id?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE)}>
-          <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full shrink-0" style={{backgroundColor:m.color}}/>
-          <span className="max-w-[12rem] truncate" title={m.name}>{m.name}</span>
-        </button>)}
-      </div>
-    </div>
-  );
+  const renderMemberFilter=()=>canSelectMember?<label className="terra-budget-member-filter terra-editorial-member"><span className="text-xs text-[var(--terra-muted)]">Операции</span><select aria-label="Участник бюджета" value={selectedMember} onChange={event=>setSelectedMember(event.target.value)} className="min-h-[44px] min-w-0 text-sm text-[var(--terra-ink)] bg-transparent focus-visible:outline focus-visible:outline-[var(--terra-focus)]"><option value="all">Все участники</option>{members.map(member=><option key={member.id} value={member.id}>{member.name}</option>)}</select></label>:null;
 
   const renderTodayMetrics=(embedded:boolean)=><>{isCurrentMonthView && (
         <div data-testid="budget-today-metrics" className={embedded?'terra-budget-today-compact flex min-w-0 flex-col gap-1 pt-1.5 border-t border-[var(--terra-border)]':SURFACE_CARD+' terra-layout-surface flex min-w-0 flex-col justify-start gap-2'}>
@@ -586,7 +550,6 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   const desktopBlockOrder=budgetWidgetOrder(settings.widgets,'desktop').filter(budgetBlocksVisible);
   const desktopMain=desktopBlockOrder.filter(id=>budgetWidgetColumn(settings.widgets,id)==='main');
   const desktopAside=desktopBlockOrder.filter(id=>budgetWidgetColumn(settings.widgets,id)==='aside');
-  const mobileShortcuts=([['Операции','history'],['Календарь','calendar'],['Лимиты','limits'],['Платежи','payments']] as const).filter(([,id])=>budgetBlocksVisible(('budget_'+id) as BudgetWidgetId));
   const emptyBudgetBlocks=<section className={SURFACE_CARD+' terra-layout-surface space-y-2'} data-testid="budget-hidden-blocks">
     <p className="text-sm text-[var(--terra-muted)]">Все дополнительные блоки скрыты.</p>
     <button type="button" onClick={onOpenSettings} className={FILTER_CHIP+' '+FILTER_CHIP_IDLE}>Настроить блоки</button>
@@ -605,7 +568,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   };
 
   return (
-    <div className="flex flex-col min-h-0 min-w-0 w-full h-full flex-1 overflow-hidden">
+    <div data-terra-editorial="budget" data-editorial-private={Boolean(settings.privacyMode)} className="flex flex-col min-h-0 min-w-0 w-full h-full flex-1 overflow-hidden">
       {/* ========================================================= */}
       {/* MOBILE VIEW (Strictly matching user HTML mockup on < md)  */}
       {/* ========================================================= */}
@@ -620,13 +583,17 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           onOpenSettings={onOpenSettings}
           onOpenNotifications={onOpenNotifications}
         />
-        <div className="terra-layout-inset pt-2 space-y-2" data-testid="budget-month-selector">
+        {/* Mobile Page Content */}
+        <div data-terra-grid="mobile" className="terra-layout-grid terra-layout-inset w-full pb-4 pt-2 max-w-3xl mx-auto">
+          {/* KPI & Family Overview Card */}
+          <section data-testid="budget-metrics-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-budget-summary-compact flex flex-col gap-1`}>
+            <div className="terra-editorial-budget-heading"><span className="text-sm font-semibold">Финансовая сводка</span><div className="terra-editorial-month-selector" data-testid="budget-month-selector" data-open={isMonthPickerOpen} onKeyDown={e=>{if(e.key==='Escape'&&isMonthPickerOpen){e.stopPropagation();setIsMonthPickerOpen(false);e.currentTarget.querySelector('button')?.focus();}}}>
               <button 
                 type="button"
                 onClick={() => setIsMonthPickerOpen(!isMonthPickerOpen)}
                 aria-expanded={isMonthPickerOpen} aria-controls="budget-month-controls"
                 aria-label={`Выбрать месяц: ${mobileMonthName}`}
-                className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' terra-press'}
+                className={TOOLBAR_ACTION+' terra-editorial-quiet terra-press'}
               >
                 <span className="capitalize">{mobileMonthName}</span>
                 <ChevronDown size={14} className="text-[var(--terra-muted)] dark:text-gray-400 shrink-0" />
@@ -635,7 +602,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               {isMonthPickerOpen && (
                 <>
                   
-                  <div id="budget-month-controls" className="w-full max-w-sm bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-xl p-2 space-y-1">
+                  <div className="terra-editorial-dismiss" onClick={()=>setIsMonthPickerOpen(false)} aria-hidden="true"/><div id="budget-month-controls" role="group" aria-label="Доступные месяцы" className="terra-editorial-month-menu bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-xl p-2 space-y-1">
                     <span className="sr-only">Выбор месяца</span>
                     <div className="flex items-center justify-between px-2 pb-1 border-b border-[#EAE6DE]/60 dark:border-white/5">
                       <button
@@ -671,12 +638,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               )}
             </div>
 
-        <div className="terra-layout-inset pt-1">{renderMemberFilter()}</div>
-
-        {/* Mobile Page Content */}
-        <div data-terra-grid="mobile" className="terra-layout-grid terra-layout-inset w-full pb-4 pt-2 max-w-3xl mx-auto">
-          {/* KPI & Family Overview Card */}
-          <section data-testid="budget-metrics-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-budget-summary-compact flex flex-col gap-1`}>
+        </div>
+            {renderMemberFilter()}
             {/* Top Row: Daily Safe Limit & Pace Badge */}
             {isCurrentMonthView&&<div className="flex flex-wrap items-start justify-between gap-2">
               <div className="terra-budget-daily-compact flex flex-col min-w-0 w-full">
@@ -703,9 +666,6 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
           </section>
 
-          {mobileShortcuts.length>0&&<div role="group" aria-label="Разделы бюджета" className="grid w-full min-w-0 gap-1" style={{gridTemplateColumns:'repeat('+mobileShortcuts.length+', minmax(0, 1fr))'}}>
-            {mobileShortcuts.map(([label,id])=><button key={id} type="button" className={'min-h-[44px] min-w-0 rounded-xl px-1 py-2 text-xs font-semibold leading-tight text-center transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] '+FILTER_CHIP_IDLE} onClick={()=>{const target=document.getElementById('budget-'+id+'-mobile');target?.scrollIntoView({block:'start',behavior:'auto'});target?.focus({preventScroll:true});}}>{label}</button>)}
-          </div>}
           {renderBudgetBlocks('mobile',<>
           {/* Shared history controls retain day/member context */}
           <section id="budget-history-mobile" tabIndex={-1} aria-label="История операций бюджета" data-testid="budget-history-mobile" data-budget-block="budget_history" className={SURFACE_CARD+' terra-layout-surface space-y-2'}>
@@ -752,10 +712,6 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               </button>
             </div>
 
-            <div role="group" aria-label="Масштаб календаря расходов" className={FILTER_RAIL+" terra-budget-quiet-rail"}>
-              {(['month','week'] as const).map(scale=><button type="button" key={scale} aria-pressed={calendarScale===scale}
-                onClick={()=>setCalendarScale(scale)} className={FILTER_CHIP+' '+(calendarScale===scale?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE)}>{scale==='month'?'Месяц':'Неделя'}</button>)}
-            </div>
             <p className="terra-budget-calendar-scroll-hint text-xs text-[var(--terra-muted)]">Прокрутите календарь по горизонтали</p>
             <div className="min-w-0 overflow-x-auto overscroll-x-contain focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" role="region" aria-label="Сетка календаря расходов" tabIndex={0} data-testid="budget-calendar-grid-scroll">
               <div className="terra-budget-calendar-grid min-w-[346px]">
@@ -771,7 +727,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             </div>
 
             {/* Calendar Grid */}
-            {calendarScale === 'month' ? (
+            
               <div className="grid grid-cols-7 gap-1">
                 {/* Previous month trailing days */}
                 {trailingPrevDays.map(prevDay => (
@@ -793,7 +749,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                   return (
                     <button type="button" data-budget-date-button
                       key={`day-${dayNum}`}
-                      onClick={() => setSelectedDay(dayNum)}
+                      onClick={() => {setSelectedDay(dayNum);setHistoryScope('day');}}
                       aria-pressed={isSelected}
                       aria-label={`Выбрать ${dayNum} ${mobileMonthName}`} aria-current={isToday?"date":undefined}
                       title={settings.privacyMode ? undefined : `Доходы: ${formatBudgetMoney(stat.income)} ₽, расходы: ${formatBudgetMoney(stat.expense)} ₽, итог: ${formatBudgetMoney(stat.net)} ₽`}
@@ -837,51 +793,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                   </div>
                 ))}
               </div>
-            ) : (
-              /* Week View */
-              <div className="grid grid-cols-7 gap-1">
-                {weekDays.map(({ dayNum, isCurrentMonth: inMonth, date }) => {
-                  const isToday = today.getDate() === dayNum && today.getMonth() === date.getMonth() && today.getFullYear() === date.getFullYear();
-                  const isSelected = dayNum === selectedDay && inMonth;
-                  const stat = inMonth ? (dayStatsMap[dayNum] || { net: 0, count: 0, hasMandatory: false }) : { net: 0, count: 0, hasMandatory: false };
-                  const isWeekend = date.getDay() === 0 || date.getDay() === 6;
-                  const badgeText = inMonth ? formatBudgetCalendarNetBadge(stat.net, stat.count) : '—';
-
-                  return (
-                    <button type="button" data-budget-date-button disabled={!inMonth}
-                      key={`week-day-${dayNum}-${date.getMonth()}`}
-                      onClick={() => { if (inMonth) setSelectedDay(dayNum); }}
-                      
-                      aria-pressed={inMonth?isSelected:undefined}
-                      aria-label={inMonth?`Выбрать ${dayNum} ${mobileMonthName}`:undefined} aria-current={isToday?"date":undefined}
-                      title={settings.privacyMode||!inMonth?undefined:`Доходы: ${formatBudgetMoney(dayStatsMap[dayNum]?.income||0)} ₽, расходы: ${formatBudgetMoney(dayStatsMap[dayNum]?.expense||0)} ₽, итог: ${formatBudgetMoney(stat.net)} ₽`}
-                      className={`terra-budget-calendar-cell min-h-[56px] rounded-lg p-1 flex flex-col justify-between relative cursor-pointer transition-colors motion-reduce:transition-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] ${
-                        isSelected ? 'ring-2 ring-inset ring-[var(--terra-focus)]' : ''
-                      } ${
-                        !inMonth ? 'bg-[#EAE6DE]/30 dark:bg-white/5 opacity-40' :
-                        isToday ? 'bg-[var(--terra-primary-soft)] border border-[var(--terra-primary-text)]' : 'bg-white dark:bg-[var(--terra-soft)]'
-                      }`}
-                    >
-                      <span className="flex items-center justify-between">
-                        <span className={`text-xs ${
-                          isToday ? 'font-bold text-[var(--terra-primary-text)]' : isWeekend ? 'font-semibold text-[var(--terra-offline-text)]' : 'font-bold text-[var(--terra-ink)] dark:text-white'
-                        }`}>
-                          {dayNum}
-                        </span>
-                        {stat.hasMandatory && (
-                          <span className="w-1.5 h-1.5 rounded-full bg-[var(--terra-offline-text)] shrink-0" title="Срок обязательного платежа" />
-                        )}
-                      </span>
-                      <span data-budget-calendar-amount className={`terra-budget-calendar-amount rounded text-center leading-tight ${
-                        stat.net < 0 ? 'text-[var(--terra-danger-text)] bg-[var(--terra-danger-soft)]' : stat.net > 0 ? 'text-[var(--terra-primary-text)] bg-[var(--terra-primary-soft)]' : 'text-[var(--terra-muted)]'
-                      }`}>
-                        {settings.privacyMode ? '•••' : badgeText}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+            
 
               </div>
             </div>
@@ -1161,7 +1073,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                 return (
                   <button type="button" data-budget-date-button
                     key={dayNum}
-                    onClick={() => setSelectedDay(dayNum)}
+                    onClick={() => {setSelectedDay(dayNum);setHistoryScope('day');}}
                     aria-pressed={isSelected}
                     aria-label={`Выбрать ${dayNum} ${monthTitle}`}
                     aria-current={isCurrentToday ? "date" : undefined}
@@ -1180,10 +1092,10 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                         {dueMandatory.length>0 && (
                           <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-[var(--terra-offline-text)]" title={hasPaidMandatory?"Срок обязательного платежа; есть отметка об оплате":"Срок обязательного платежа"} />
                         )}
-                        {dayIncome > 0 && (
+                        {!settings.privacyMode&&dayIncome > 0 && (
                           <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-[var(--terra-income-chart)]" title="Доход" />
                         )}
-                        {dayExpense > 0 && (
+                        {!settings.privacyMode&&dayExpense > 0 && (
                           <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-[var(--terra-expense-chart)]" title="Траты" />
                         )}
                       </span>

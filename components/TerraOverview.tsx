@@ -1051,7 +1051,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     .map(id=><React.Fragment key={id}>{widgets[id]}</React.Fragment>);
 
   return (
-    <div data-testid="overview-scroll-container" className="flex-1 min-h-0 flex flex-col min-w-0 bg-[var(--terra-canvas)] overflow-y-auto overscroll-y-contain no-scrollbar pb-4 md:pb-8 text-[var(--terra-ink)]">
+    <div data-testid="overview-scroll-container" data-terra-editorial="overview" className="flex-1 min-h-0 flex flex-col min-w-0 bg-[var(--terra-canvas)] overflow-y-auto overscroll-y-contain no-scrollbar pb-4 md:pb-8 text-[var(--terra-ink)]">
       {/* ========================================================= */}
       {/* MOBILE VIEW (strictly matches screenshot image.png on < md) */}
       {/* ========================================================= */}
@@ -1071,31 +1071,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             </button>
           }
         />
-        <div data-overview-mobile-controls className="terra-overview-mobile-controls terra-layout-inset pt-2">
-        <div className={isMonthPickerOpen?'terra-overview-month-open':'min-w-0'} data-testid="overview-month-selector" onKeyDown={e=>{if(e.key==='Escape'&&isMonthPickerOpen){e.stopPropagation();setIsMonthPickerOpen(false);e.currentTarget.querySelector('button')?.focus();}}}>
-          <button type="button" onClick={()=>setIsMonthPickerOpen(open=>!open)}
-            aria-label={`Выбрать месяц: ${currentMonthName}`} aria-expanded={isMonthPickerOpen} aria-controls="overview-month-controls-mobile"
-            className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' w-full max-w-full terra-press'}>
-            <span className="truncate">{currentMonthName}</span><ChevronDown size={16} aria-hidden="true"/>
-          </button>
-          {isMonthPickerOpen && <div id="overview-month-controls-mobile" role="group" aria-label="Доступные месяцы" className={SURFACE_CARD+' mt-2 space-y-2'}>
-            <div className="flex items-center justify-between gap-2">
-              <button type="button" onClick={()=>handleStepMonth(-1)} aria-label="Предыдущий месяц" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}><ChevronLeft size={18}/></button>
-              <span className="min-w-0 text-center text-sm font-semibold text-[var(--terra-ink)]">{currentMonthName}</span>
-              <button type="button" onClick={()=>handleStepMonth(1)} aria-label="Следующий месяц" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}><ChevronRight size={18}/></button>
-            </div>
-            <div className="max-h-48 overflow-y-auto overscroll-y-contain">
-              {monthOptions.map(item=>{
-                const isSelected=item.date.getMonth()===activeMonth.getMonth()&&item.date.getFullYear()===activeMonth.getFullYear();
-                return <button key={item.key} type="button" aria-pressed={isSelected}
-                  onClick={()=>{handleMonthChange(item.date);setIsMonthPickerOpen(false);}}
-                  className={TOOLBAR_ACTION+' w-full justify-start '+(isSelected?FILTER_CHIP_ACTIVE:TOOLBAR_ACTION_IDLE)}>{item.label}</button>;
-              })}
-            </div>
-            <button type="button" onClick={()=>{handleMonthChange(new Date());setIsMonthPickerOpen(false);}} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' w-full'}>Текущий месяц</button>
-          </div>}
-        </div>
-
+        <div data-overview-mobile-controls hidden={personalOnly} className="terra-overview-mobile-controls terra-layout-inset">
         {/* Scope Pill Switcher (Семейный / Личный) */}
         {!personalOnly&&<div className="min-w-0 w-full" data-testid="overview-scope-mobile">
           <div role="group" aria-label="Область бюджета" className="terra-overview-scope w-full bg-[var(--terra-soft)] rounded-xl grid grid-cols-2 gap-0.5">
@@ -1132,26 +1108,45 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           {/* 1. Hero Balance Card */}
           <section data-testid="overview-balance-mobile" className={`${DASHBOARD_CARD} terra-layout-surface terra-overview-balance-card space-y-1.5`}>
             <div className="terra-overview-balance-accent space-y-1.5">
-            <div data-wide-money={wideBalance} className="terra-overview-balance-header flex items-start justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">
+            <div className="terra-editorial-balance-heading"><h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">
                   {personalOnly?(personalOpeningKnown?'Личный баланс':'Итог личных операций'):'Семейный баланс'}
                 </h2>
-                <div data-testid="overview-balance-value-mobile" data-wide-money={wideBalance} className="mt-0.5 terra-overview-main-amount text-[30px] leading-tight font-headline font-bold text-[var(--terra-ink)] tabular-nums [overflow-wrap:anywhere]" data-negative={!settings.privacyMode&&sharedLedger<0}>
+<div className="terra-editorial-month-selector" data-open={isMonthPickerOpen} data-testid="overview-month-selector" onKeyDown={e=>{if(e.key==='Escape'&&isMonthPickerOpen){e.stopPropagation();setIsMonthPickerOpen(false);e.currentTarget.querySelector('button')?.focus();}}}>
+          <button type="button" onClick={()=>setIsMonthPickerOpen(open=>!open)}
+            aria-label={`Выбрать месяц: ${currentMonthName}`} aria-expanded={isMonthPickerOpen} aria-controls="overview-month-controls-mobile"
+            className={TOOLBAR_ACTION+' terra-editorial-quiet terra-press'}>
+            <span className="truncate">{currentMonthName}</span><ChevronDown size={16} aria-hidden="true"/>
+          </button>
+          {isMonthPickerOpen && <><div className="terra-editorial-dismiss" onClick={()=>setIsMonthPickerOpen(false)} aria-hidden="true"/><div id="overview-month-controls-mobile" role="group" aria-label="Доступные месяцы" className={SURFACE_CARD+' terra-editorial-month-menu space-y-2'}>
+            <div className="flex items-center justify-between gap-2">
+              <button type="button" onClick={()=>handleStepMonth(-1)} aria-label="Предыдущий месяц" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}><ChevronLeft size={18}/></button>
+              <span className="min-w-0 text-center text-sm font-semibold text-[var(--terra-ink)]">{currentMonthName}</span>
+              <button type="button" onClick={()=>handleStepMonth(1)} aria-label="Следующий месяц" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}><ChevronRight size={18}/></button>
+            </div>
+            <div className="max-h-48 overflow-y-auto overscroll-y-contain">
+              {monthOptions.map(item=>{
+                const isSelected=item.date.getMonth()===activeMonth.getMonth()&&item.date.getFullYear()===activeMonth.getFullYear();
+                return <button key={item.key} type="button" aria-pressed={isSelected}
+                  onClick={()=>{handleMonthChange(item.date);setIsMonthPickerOpen(false);}}
+                  className={TOOLBAR_ACTION+' w-full justify-start '+(isSelected?FILTER_CHIP_ACTIVE:TOOLBAR_ACTION_IDLE)}>{item.label}</button>;
+              })}
+            </div>
+            <button type="button" onClick={()=>{handleMonthChange(new Date());setIsMonthPickerOpen(false);}} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' w-full'}>Текущий месяц</button>
+          </div></>}
+        </div></div>
+<div className="terra-editorial-balance-value"><div data-testid="overview-balance-value-mobile" data-wide-money={wideBalance} className="mt-0.5 terra-overview-main-amount text-[30px] leading-tight font-headline font-bold text-[var(--terra-ink)] tabular-nums [overflow-wrap:anywhere]" data-negative={!settings.privacyMode&&sharedLedger<0}>
                   {settings.privacyMode?'••••••':formatAmount(sharedLedger)+' ₽'}
                 </div>
-              </div>
-              <button type="button" aria-label={settings.privacyMode?'Показать суммы':'Скрыть суммы'} aria-pressed={settings.privacyMode===true}
+<button type="button" aria-label={settings.privacyMode?'Показать суммы':'Скрыть суммы'} aria-pressed={settings.privacyMode===true}
                 onClick={()=>updateSettings({privacyMode:!settings.privacyMode})} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' terra-press'}>
                 {settings.privacyMode?<EyeOff size={18}/>:<Eye size={18}/>}
-              </button>
-            </div>
+              </button></div>
             {balanceExplanation&&<p data-testid="overview-balance-explanation" className="text-xs text-[var(--terra-muted)]">{balanceExplanation}</p>}
             {isCurrentCalendarMonth&&<button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности личного резерва':'Открыть подробности семейного резерва'} className="terra-overview-reserve-link min-h-[44px] w-full flex flex-wrap items-center justify-between gap-2 text-left border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
               <span className="text-sm text-[var(--terra-muted)]">{personalOnly?'Личный резерв':'Семейный резерв'}</span><span className="flex items-center gap-1 text-sm font-semibold tabular-nums text-[var(--terra-ink)]">{formatAmount(reservedAmount)}{!settings.privacyMode&&" ₽"}<ChevronRight size={16} aria-hidden="true"/></span>
             </button>}
             </div>
-            <div className="pt-1.5">{monthMoneyGroup}</div>
+            <div className="pt-1.5"><h3 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">Итоги месяца</h3>{monthMoneyGroup}</div>
             {monthlySummary}
             {isCurrentCalendarMonth&&<div className="pt-1.5 border-t border-[var(--terra-border)]" data-testid="overview-daily-mobile">{dailySummary}</div>}
           </section>

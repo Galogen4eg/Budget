@@ -22,3 +22,22 @@ test('desktop month picker exposes a named options group',()=>{
  assert.match(code,/aria-controls="overview-month-options"/);
  assert.match(code,/id="overview-month-options" role="group" aria-label="Доступные месяцы"/);
 });
+
+test('mobile budget calendar uses a fluid seven-column grid and semantic selected state',()=>{
+ const code=read('components/TerraBudget.tsx');
+ const mobile=code.slice(0,code.indexOf('data-testid="budget-calendar-grid-scroll-desktop"'));
+ assert.match(mobile,/className="terra-budget-calendar-grid w-full min-w-\[332px\]"/);
+ assert.doesNotMatch(mobile,/calendarScale|terra-budget-mobile-scale/);
+ assert.match(mobile,/terra-budget-mobile-grid min-w-0 overflow-x-auto/);
+ const css=read('public/terra-ui.css');
+ assert.match(css,/\.terra-budget-mobile-grid \.terra-budget-calendar-cell\[data-budget-date-button\]\{[^}]*min-width:44px/);
+ assert.match(css,/\.terra-budget-mobile-grid \[aria-pressed="true"\]/);
+});
+
+test('Editorial merge retains accessible history filter disclosure',()=>{
+ const s=read('components/BudgetHistoryControls.tsx');
+ assert.match(s,/const filtersId=React.useId\(\)/);
+ assert.match(s,/aria-expanded=\{filtersOpen\} aria-controls=\{filtersId\}/);
+ assert.match(s,/\{filtersOpen&&<div id=\{filtersId\}/);
+ assert.match(s,/Number\(historyType!=='all'\)\+Number\(historyCategory!==null\)/);
+});

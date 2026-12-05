@@ -30,6 +30,11 @@ export const QuickShoppingWidget: React.FC<QuickShoppingWidgetProps> = ({
   liveParsedShopping=[],
   desktop=false,
 }) => {
+  const [composerOpen,setComposerOpen]=React.useState(false);
+  const composerId=React.useId();
+  const openComposerRef=React.useRef<HTMLButtonElement>(null);
+  const restoreComposerFocus=React.useRef(false);
+  React.useEffect(()=>{if(!composerOpen&&restoreComposerFocus.current){restoreComposerFocus.current=false;openComposerRef.current?.focus({preventScroll:true});}},[composerOpen]);
   return (
     <section data-testid="overview-shopping-card" className={`${DASHBOARD_CARD} terra-layout-surface space-y-2`}>
       <div data-overview-section-head className="terra-overview-section-head flex items-center justify-between gap-2 min-w-0">
@@ -83,13 +88,14 @@ export const QuickShoppingWidget: React.FC<QuickShoppingWidgetProps> = ({
       </div>
 
       {displayShoppingItems.length>4&&<button type="button" onClick={()=>onNavigateTab('shopping')} className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)] w-full text-left px-1 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">Ещё {displayShoppingItems.length-4} · Все покупки <ChevronRight size={14} className="inline" aria-hidden="true"/></button>}
-      {/* Quick add bar with round green + button */}
-      <form 
+      {!composerOpen&&!isAddingShopping&&<button ref={openComposerRef} type="button" aria-expanded={false} aria-controls={composerId} onClick={()=>setComposerOpen(true)} className="terra-editorial-text-action"><Plus size={16} aria-hidden="true"/>Добавить покупку</button>}
+      {(composerOpen||isAddingShopping)&&<form id={composerId} 
         onSubmit={handleAddShoppingInline} 
         className="grid grid-cols-[minmax(0,1fr)_44px] gap-2 items-center"
       >
         <input 
           type="text"
+          autoFocus={composerOpen}
           value={newShoppingTitle}
           onChange={(e) => setNewShoppingTitle(e.target.value)}
           placeholder="Добавить покупку…"
@@ -106,7 +112,8 @@ export const QuickShoppingWidget: React.FC<QuickShoppingWidgetProps> = ({
         >
           {isAddingShopping?<span className="w-4 h-4 rounded-full border-2 border-current border-r-transparent animate-spin motion-reduce:animate-none" aria-hidden="true"/>:<Plus size={18} strokeWidth={2.4} aria-hidden="true"/>}
         </button>
-      </form>
+        {!isAddingShopping&&<button type="button" onClick={()=>{restoreComposerFocus.current=true;setComposerOpen(false);}} className="terra-editorial-text-action col-span-2">Свернуть</button>}
+      </form>}
       {isAddingShopping&&<p role="status" className="text-xs text-[var(--terra-muted)]">Добавление покупок…</p>}
       {liveParsedShopping.length>0&&<div data-testid="overview-shopping-preview" className="divide-y divide-[var(--terra-border)] text-xs text-[var(--terra-muted)]" aria-label="Предпросмотр покупок">{liveParsedShopping.map((item,index)=><div key={index} className="flex items-baseline justify-between gap-2 py-1.5"><span className="min-w-0 [overflow-wrap:anywhere]">{item.title}</span><span className="shrink-0 tabular-nums">{String(item.amount).replace('.', ',')} {item.unit}</span></div>)}</div>}
     </section>

@@ -27,7 +27,8 @@ test('nearby agenda is collapsible on mobile and calendar does not include payme
 test('overview chart uses restrained focus handling with a text alternative',()=>{
  const chart=read('overview/OverviewExpenseChart.tsx');
  assert.match(chart,/accessibilityLayer=\{false\}/);
- assert.match(chart,/Значения графика/);
+ assert.match(chart,/Представление динамики расходов/);
+ assert.match(chart,/Таблица/);
  assert.match(chart,/data-testid="overview-chart-values"/);
  assert.match(chart,/onClick=\{\(\) => onPointSelect\(point\)\}/);
  assert.match(chart,/График скрыт в режиме приватности/);
@@ -36,8 +37,9 @@ test('overview chart uses restrained focus handling with a text alternative',()=
  assert.match(overview,/Месячный лимит не задан/);
  assert.match(overview,/Семейный лимит не применяется к личному графику/);
  assert.equal((overview.match(/complianceText=\{dynamicsData\.complianceText\}/g)||[]).length,2);
- assert.match(chart,/!privacyMode && hasExpenses && <details/);
- const disclosure=chart.slice(chart.indexOf('<details'),chart.indexOf('</details>'));
+ assert.match(chart,/const showTable=!privacyMode&&hasExpenses&&view==='table'/);
+ assert.match(chart,/\{!showTable&&<>/);
+ const disclosure=chart.slice(chart.indexOf('{showTable&&<div'),chart.indexOf('{!privacyMode&&hasExpenses&&limit>0'));
  assert.match(disclosure,/<p[^>]*>\{elapsedCount>0\?complianceText:'В этом периоде пока нет прошедших дней'\}<\/p>/);
  assert.match(disclosure,/elapsedCount>0\?amount\(average\):'—'/);
  assert.match(disclosure,/elapsedCount>0\?amount\(maximum\):'—'/);

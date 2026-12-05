@@ -55,7 +55,7 @@ test('semantic palette and compact settings apply without removing keyboard focu
   assert.match(chart,/data-terra-chart-visual=\{/);
   assert.match(chart,/aria-hidden=\{[^}]*\?true:undefined\}/);
   assert.match(chart,/accessibilityLayer=\{false\}/);
-  assert.match(chart,/Значения графика/);
+  if(path.includes('OverviewExpenseChart')){assert.match(chart,/Представление динамики расходов/);assert.match(chart,/Таблица/);assert.match(chart,/const showTable=!privacyMode&&hasExpenses&&view==='table'/);}else assert.match(chart,/Значения графика/);
  }
  assert.match(read('components/overview/OverviewExpenseChart.tsx'),/data-testid="overview-chart-values"[\s\S]*?<button[^>]*type="button"/);
  assert.match(read('components/SettingsModal.tsx'),/md:max-w-\[min\(94vw,1120px\)\]/);

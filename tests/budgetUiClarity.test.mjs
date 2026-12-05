@@ -25,13 +25,10 @@ test('desktop add-operation action uses accessible touch target',()=>{
 });
 
 
-test('budget mobile section shortcuts fit without an overflowing rail and desktop summary stays compact',()=>{
- const shortcuts=source.match(/<div role="group" aria-label="Разделы бюджета"[^>]*>/)?.[0]||'';
- assert.match(shortcuts,/gridTemplateColumns/);
- assert.ok(shortcuts.includes("repeat('+mobileShortcuts.length+', minmax(0, 1fr))"));
- assert.match(source,/const mobileShortcuts=.*\.filter\(\(\[,id\]\)=>budgetBlocksVisible/);
- assert.match(source,/mobileShortcuts.length>0&&<div role="group"/);
- assert.doesNotMatch(shortcuts,/FILTER_RAIL/);
+test('budget mobile widgets are shown directly and desktop summary stays compact',()=>{
+ assert.doesNotMatch(source,/aria-label="Разделы бюджета"|mobileShortcuts/);
+ assert.match(source,/budgetWidgetOrder\(settings.widgets,'mobile'\)\.filter\(budgetBlocksVisible\)/);
+ assert.match(source,/renderBudgetBlocks\('mobile',/);
  assert.match(desktop,/Итоги месяца/);
  assert.match(desktopLayout,/renderTodayMetrics\(false\)/);
  assert.match(desktopLayout,/renderMonthTotals\(false\)/);

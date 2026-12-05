@@ -272,9 +272,9 @@ try{
       const originalFamilyLimit=(await familyLimit.innerText()).trim();
       const memberSelect=budgetPanel.getByRole('combobox',{name:'Участник бюджета'}).filter({visible:true}).first();
       await memberSelect.waitFor({state:'visible'});
-      const options=await memberSelect.locator('option').evaluateAll(nodes=>nodes.map(el=>({value:el.value,label:el.textContent})));
+      const memberOptions=await memberSelect.locator('option').evaluateAll(nodes=>nodes.map(el=>({value:el.value,label:el.textContent})));
       for(const name of ['Папа','Мама','Все']){
-        const option=options.find(item=>item.label.toLowerCase().includes(name.toLowerCase()));
+        const option=memberOptions.find(item=>item.label.toLowerCase().includes(name.toLowerCase()));
         assert.ok(option,'1920: missing member '+name);
         await memberSelect.selectOption(option.value);
         assert.equal(await memberSelect.inputValue(),option.value,'1920: filter '+name+' did not select');

@@ -733,9 +733,11 @@ try{
     }
     const endHeight=await chart.boundingBox();
     assert.ok(baseHeight&&endHeight&&Math.abs(baseHeight.height-endHeight.height)<=2,label+': chart layout jumps after cycling periods');
-    const style=await chart.evaluate(el=>{const s=getComputedStyle(el);return {radius:s.borderTopLeftRadius,bg:s.backgroundColor,overflow:el.scrollWidth-el.clientWidth};});
-    assert.equal(style.radius,'16px',label+': chart surface radius');
-    assert.equal(style.bg,'rgb(255, 252, 247)',label+': chart surface color');
+    const style=await chart.evaluate(el=>{const s=getComputedStyle(el);return {radius:s.borderTopLeftRadius,bg:s.backgroundColor,border:s.borderTopWidth,shadow:s.boxShadow,overflow:el.scrollWidth-el.clientWidth};});
+    assert.equal(style.radius,'0px',label+': Editorial chart must not have a rounded card frame');
+    assert.equal(style.bg,'rgba(0, 0, 0, 0)',label+': Editorial chart must use the page canvas');
+    assert.equal(style.border,'0px',label+': Editorial chart must not have a decorative border');
+    assert.equal(style.shadow,'none',label+': Editorial chart must not have a decorative shadow');
     assert.ok(style.overflow<=2,label+': chart horizontal overflow');
     const surface=chart.locator('.recharts-wrapper[tabindex], .recharts-surface[tabindex]').filter({visible:true}).first();
     if(await surface.count()){

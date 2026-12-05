@@ -478,7 +478,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   const monthScopeLabel=selectedMember==='all'
     ? (personalOnly?'Личные операции':'Все участники')
     : (selectedMemberName||'Выбранный участник');
-  const renderMemberFilter=()=>canSelectMember?<label className="terra-budget-member-filter terra-editorial-member"><span className="text-xs text-[var(--terra-muted)]">Операции</span><select aria-label="Участник бюджета" value={selectedMember} onChange={event=>setSelectedMember(event.target.value)} className="min-h-[44px] min-w-0 text-sm text-[var(--terra-ink)] bg-transparent focus-visible:outline focus-visible:outline-[var(--terra-focus)]"><option value="all">Все участники</option>{members.map(member=><option key={member.id} value={member.id}>{member.name}</option>)}</select></label>:null;
+  const renderMemberFilter=()=>canSelectMember?<label className="terra-budget-member-filter terra-editorial-member"><span className="text-xs text-[var(--terra-muted)]">Операции</span><select aria-label="Участник бюджета" value={selectedMember} onChange={event=>setSelectedMember(event.target.value)} className="min-h-[44px] min-w-[44px] text-sm text-[var(--terra-ink)] bg-transparent focus-visible:outline focus-visible:outline-[var(--terra-focus)] motion-reduce:transition-none"><option value="all">Все участники</option>{members.map(member=><option key={member.id} value={member.id}>{member.name}</option>)}</select></label>:null;
 
   const renderTodayMetrics=(embedded:boolean)=><>{isCurrentMonthView && (
         <div data-testid="budget-today-metrics" className={embedded?'terra-budget-today-compact flex min-w-0 flex-col gap-1 pt-1.5 border-t border-[var(--terra-border)]':SURFACE_CARD+' terra-layout-surface flex min-w-0 flex-col justify-start gap-2'}>

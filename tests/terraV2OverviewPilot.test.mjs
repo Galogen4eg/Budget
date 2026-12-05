@@ -13,12 +13,16 @@ test('active overview uses shared expense chart on both breakpoints, with exact 
  assert.match(chart,/data-testid="overview-chart-values"/);
  assert.match(chart,/onPointSelect\(point\)/);
 });
-test('mobile month selector stays in flow and all its actions use the shared control geometry',()=>{
- const s=read('components/TerraOverview.tsx'),start=s.indexOf('data-testid="overview-month-selector"'),end=s.indexOf('Scope Pill Switcher',start);
+test('mobile month selector lives in the balance heading and uses shared touch controls',()=>{
+ const s=read('components/TerraOverview.tsx'),start=s.indexOf('data-testid="overview-month-selector"'),end=s.indexOf('terra-editorial-balance-value',start);
+ assert.ok(s.indexOf('terra-editorial-balance-heading')<start&&s.indexOf('data-testid="overview-balance-mobile"')<start);
  assert.ok(start>=0&&end>start);
  const block=s.slice(start,end);
  assert.match(block,/aria-controls="overview-month-controls-mobile"/);
- assert.doesNotMatch(block,/fixed inset-0|absolute top-full|active:scale-95/);
+ assert.match(block,/terra-editorial-month-menu/);
+ assert.match(block,/e.key==='Escape'/);
+ assert.match(block,/terra-editorial-dismiss/);
+ assert.doesNotMatch(block,/active:scale-95/);
  assert.match(block,/aria-pressed=\{isSelected\}/);
  assert.match(block,/TOOLBAR_ACTION/);
 });

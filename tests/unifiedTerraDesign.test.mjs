@@ -22,13 +22,14 @@ test('shared Terra tokens define stable spacing, nonshrinking controls and calm 
  assert.match(token,/SURFACE_CARD/);
  assert.match(token,/PAGE_HEADING/);
 });
-test('plans and both budget modes use same filter rail and chips',()=>{
+test('plans retain shared chips and Budget uses one accessible conditional member selector',()=>{
  assert.match(plan,/FILTER_RAIL/);
  assert.match(plan,/FILTER_CHIP/);
  assert.match(budget,/FILTER_RAIL/);
  assert.match(budget,/FILTER_CHIP/);
  assert.match(plan,/aria-pressed=\{isSelected\}/);
- assert.match(budget,/aria-pressed=\{selectedMember ===/);
+ assert.match(budget,/const canSelectMember=!personalOnly&&members.length>1/);
+ assert.match(budget,/<select aria-label="Участник бюджета" value=\{selectedMember\}/);
 });
 test('overview chart periods do not shrink individual labels',()=>{
  const chart=read('overview/OverviewExpenseChart.tsx');

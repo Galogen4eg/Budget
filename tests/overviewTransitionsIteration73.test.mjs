@@ -19,7 +19,9 @@ test('iteration 73: month chart navigates to month, not fictional first-day deta
 test('iteration 73: hidden currency stays hidden in mobile graph and description',()=>{
  assert.match(chart,/privacyMode \? '••••••' : formatAmount\(value\) \+ ' ₽'/);
  assert.match(chart,/privacyMode \? <p role="status"[^>]*>График скрыт в режиме приватности<\/p>/);
- assert.match(chart,/!privacyMode && hasExpenses && <details/);
+ assert.match(chart,/const showTable=!privacyMode&&hasExpenses&&view==='table'/);
+ assert.match(chart,/\{showTable&&<div/);
+ assert.match(chart,/\{!showTable&&<>/);
  assert.doesNotMatch(chart,/Math\.round\(point\.amount\)/);
 });
 
@@ -60,7 +62,9 @@ test('iteration 73: desktop graph axis respects privacy mode',()=>{
  assert.match(chart,/\{privacyMode \? <p role="status"[\s\S]*?:\s*\n\s*!hasExpenses \? <p role="status"[\s\S]*?:\s*\n\s*<ResponsiveContainer/);
  assert.match(chart,/\{!privacyMode\s*&&\s*!hasExpenses\s*&&\s*limit\s*>\s*0\s*&&\s*<p/);
  assert.match(chart,/\{!privacyMode\s*&&\s*hasExpenses\s*&&\s*limit\s*>\s*0\s*&&\s*<div\s+data-testid="overview-chart-guide"/);
- assert.match(chart,/!privacyMode && hasExpenses && <details/);
+ assert.match(chart,/const showTable=!privacyMode&&hasExpenses&&view==='table'/);
+ assert.match(chart,/\{showTable&&<div/);
+ assert.match(chart,/\{!showTable&&<>/);
 });
 
 test('iteration 73: existing mandatory payment edits start with populated fields before effects',()=>{

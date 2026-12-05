@@ -74,7 +74,7 @@ async function verifyMobileScroll(page,id,label,{requireOverflow=false,synthetic
        await page.waitForTimeout(16);
      }
      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-     await page.waitForFunction(id=>document.querySelector('[data-testid="'+id+'"]').scrollTop>5,id,{timeout:5000});
+     try{await page.waitForFunction(id=>document.querySelector('[data-testid="'+id+'"]').scrollTop>5,id,{timeout:5000});}catch(error){console.error('NATIVE TOUCH DIAGNOSTIC '+label+' '+id+' '+JSON.stringify(await loc.evaluate((el,{x,y})=>{let node=document.elementFromPoint(x,y),chain=[];while(node&&chain.length<9){const s=getComputedStyle(node);chain.push({tag:node.tagName,id:node.dataset?.testid,cls:String(node.className).slice(0,180),touchAction:s.touchAction,overflowY:s.overflowY,scrollTop:node.scrollTop});node=node.parentElement;}return {scrollTop:el.scrollTop,scrollHeight:el.scrollHeight,clientHeight:el.clientHeight,x,y,chain};},{x,y})));throw error;}
    }finally{await cdp.detach();}
    await loc.evaluate(el=>{el.scrollTop=0;});
    console.log('PASS',label,id,'native touch scroll',synthetic?'synthetic long content':'real content');
@@ -270,13 +270,15 @@ try{
       await budgetPanel.locator('.terra-budget-metrics[data-current-period="true"]').waitFor({state:'visible'});
       await familyLimit.waitFor({state:'visible'});
       const originalFamilyLimit=(await familyLimit.innerText()).trim();
-      const memberRail=page.getByRole('group',{name:'Участник бюджета'}).filter({visible:true}).first();
+      const memberSelect=budgetPanel.getByRole('combobox',{name:'Участник бюджета'}).filter({visible:true}).first();
+      await memberSelect.waitFor({state:'visible'});
+      const options=await memberSelect.locator('option').evaluateAll(nodes=>nodes.map(el=>({value:el.value,label:el.textContent})));
       for(const name of ['Папа','Мама','Все']){
-        const button=memberRail.getByRole('button',{name:new RegExp(name,'i')}).first();
-        await button.click();
-        assert.equal(await button.getAttribute('aria-pressed'),'true','1920: filter '+name+' did not select');
-        assert.equal((await familyLimit.innerText()).trim(),originalFamilyLimit,
-          '1920: member history filter changed shared family daily guidance');
+        const option=options.find(item=>item.label.toLowerCase().includes(name.toLowerCase()));
+        assert.ok(option,'1920: missing member '+name);
+        await memberSelect.selectOption(option.value);
+        assert.equal(await memberSelect.inputValue(),option.value,'1920: filter '+name+' did not select');
+        assert.equal((await familyLimit.innerText()).trim(),originalFamilyLimit,'1920: member history filter changed shared family daily guidance');
       }
       // Verify Full HD calendar selection, day details and a safe unsaved
       // transaction form. Do not write or mutate persistent/demo data.

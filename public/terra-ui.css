@@ -676,3 +676,17 @@ details.terra-settings-group>summary{min-height:44px;}
 [data-terra-editorial] [data-terra-mobile-header] button[aria-label="Добавить операцию"]::before{content:"";position:absolute;inset:4px;background:var(--terra-primary-solid);border-radius:8px;z-index:-1;}
 @media (min-width:768px) and (max-width:1199px){[data-terra-editorial] [data-terra-grid="workspace"]>[data-terra-stack]{grid-column:1/-1!important;}}
 @media (min-width:1200px){[data-terra-editorial] .terra-overview-main-amount:not([data-wide-money="true"]){font-size:40px;}}
+
+/* Editorial interaction corrections: retain both native axes on nested rails. */
+[data-terra-editorial] .touch-pan-x{touch-action:pan-x pan-y pinch-zoom;}
+[data-terra-editorial] [data-testid="budget-scroll-container"]{touch-action:pan-y pinch-zoom;}
+[data-terra-editorial] [data-testid="budget-scroll-container"]>[data-terra-grid="mobile"]{flex-shrink:0;}
+[data-terra-editorial] [data-testid="budget-calendar-grid-scroll"]{touch-action:pan-x pan-y pinch-zoom;}
+[data-terra-editorial] .terra-editorial-member select{transition:none;}
+[data-terra-editorial] .terra-editorial-chart-mode{flex-wrap:wrap;}
+[data-terra-editorial] .terra-editorial-chart-mode>button{padding-inline:6px;}
+[data-terra-editorial] .terra-editorial-chart-summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;}
+[data-terra-editorial] .terra-editorial-chart-summary>p{margin:0;flex:1 1 9rem;}
+[data-terra-editorial] .terra-overview-history-row>span:nth-child(2){align-self:start;}
+[data-terra-editorial] .terra-overview-history-row>:first-child{align-self:center;}
+[data-terra-editorial] .terra-overview-summary-period .terra-overview-month-group:not([data-wide-money="true"]) .terra-overview-month-result{gap:4px 8px;}

@@ -718,6 +718,8 @@ await scenario('OVR quick shopping decimal units and two-account completion',asy
  const card=panel(b,'overview').getByTestId('overview-shopping-card').filter({visible:true}).first();
  const input=card.getByRole('textbox',{name:'Название новой покупки'});
  phase='overview decimal preview';
+ await card.getByRole('button',{name:'Добавить покупку',exact:true}).click();
+ await input.waitFor({state:'visible'});
  await input.fill('QA молоко точность 1,5 л; QA сыр точность 25 г');
  const preview=card.getByTestId('overview-shopping-preview');
  await preview.getByText('1,5 л',{exact:true}).waitFor({state:'visible'});

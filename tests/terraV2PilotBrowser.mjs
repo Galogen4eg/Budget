@@ -56,9 +56,10 @@ async function assertTerraLayoutGeometry(overview,label,width){
  const near=(a,b)=>Math.abs(a-b)<=1.5,mobile=width<768,gap=mobile?12:16;
  assert.ok(g.cards.length>=5,label+' missing cards');
  for(const card of g.cards){
-  assert.ok(card.padding.every(p=>near(p,gap)),label+' inconsistent card padding '+JSON.stringify(card));
+  const expected=/^overview-(history|chart|categories|events|balance|metrics|attention|shopping)/.test(card.id||'')?0:gap;
+  assert.ok(card.padding.every(p=>near(p,expected)),label+' inconsistent section padding '+JSON.stringify(card));
   assert.ok(card.overflow<=2,label+' card overflow '+card.id);
-  if(card.head)assert.ok(near(card.head.left-card.rect.left,gap+1)&&near(card.rect.right-card.head.right,gap+1),label+' card heading not on content rails '+card.id);
+  if(card.head)assert.ok(near(card.head.left-card.rect.left,expected?expected+1:0)&&near(card.rect.right-card.head.right,expected?expected+1:0),label+' card heading not on content rails '+card.id);
  }
  if(mobile){
   const grid=g.grids.find(x=>x.id==='mobile');
@@ -70,7 +71,7 @@ async function assertTerraLayoutGeometry(overview,label,width){
   assert.equal(grid.columns,summary.columns,label+' mismatched tracks');
   assert.ok(near(grid.gap,16)&&near(grid.rect.left,summary.rect.left)&&near(grid.rect.right,summary.rect.right),label+' page axes');
   for(const stack of g.stacks)for(const [i,c] of stack.children.entries()){assert.ok(near(c.left,stack.rect.left)&&near(c.right,stack.rect.right),label+' stack axes');if(i)assert.ok(near(c.top-stack.children[i-1].bottom,16),label+' stack gap');}
-  if(grid.columns===12){const [main,aside]=g.stacks,track=(grid.rect.width-11*grid.gap)/12;assert.ok(near(main.rect.width,track*8+grid.gap*7)&&near(aside.rect.width,track*4+grid.gap*3),label+' wrong 8/4 spans');assert.ok(near(main.rect.top,aside.rect.top)&&near(aside.rect.left-main.rect.right,grid.gap),label+' workspace axes');}
+  if(grid.columns===12&&width>=1200){const [main,aside]=g.stacks,track=(grid.rect.width-11*grid.gap)/12;assert.ok(near(main.rect.width,track*8+grid.gap*7)&&near(aside.rect.width,track*4+grid.gap*3),label+' wrong 8/4 spans');assert.ok(near(main.rect.top,aside.rect.top)&&near(aside.rect.left-main.rect.right,grid.gap),label+' workspace axes');}
  }
  console.log('TERRA LAYOUT GEOMETRY '+label+' '+JSON.stringify(g));
 }
@@ -90,18 +91,18 @@ async function budgetGeometryPilot(page,settingsRef){
    const g=await layout.evaluate(root=>{
     const rect=e=>e.getBoundingClientRect().toJSON();
     const grids=[...root.querySelectorAll('[data-terra-grid]')].map(e=>({id:e.dataset.terraGrid,columns:getComputedStyle(e).gridTemplateColumns.trim().split(/\s+/).length,gap:parseFloat(getComputedStyle(e).columnGap),width:e.clientWidth,children:[...e.children].filter(x=>x.getClientRects().length).map(rect)}));
-    const cards=[...root.querySelectorAll('.terra-layout-surface')].filter(e=>e.getClientRects().length).map(e=>({id:e.dataset.testid,padding:parseFloat(getComputedStyle(e).paddingLeft),overflow:e.scrollWidth-e.clientWidth}));
+    const cards=[...root.querySelectorAll('.terra-layout-surface')].filter(e=>e.getClientRects().length).map(e=>({id:e.dataset.testid,open:e.hasAttribute('data-budget-block')||e.dataset.testid?.startsWith('budget-metrics-'),padding:parseFloat(getComputedStyle(e).paddingLeft),overflow:e.scrollWidth-e.clientWidth}));
     const s=getComputedStyle(root);
     return {grids,cards,contentWidth:root.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight),overflow:root.scrollWidth-root.clientWidth};
    });
    assert.ok(g.overflow<=2,label+' page overflow');
    assert.ok(g.cards.length>=5,label+' missing surfaces');
-   for(const card of g.cards){assert.equal(card.padding,gap,label+' inconsistent padding '+card.id);assert.ok(card.overflow<=2,label+' overflowing card '+card.id);}
+   for(const card of g.cards){assert.equal(card.padding,card.open?0:gap,label+' inconsistent padding '+card.id);assert.ok(card.overflow<=2,label+' overflowing card '+card.id);}
    for(const grid of g.grids){
     assert.equal(grid.gap,gap,label+' grid gap');
     const expected=mobile?4:g.contentWidth>=1040?12:g.contentWidth>=520?8:4;
     assert.equal(grid.columns,expected,label+' columns '+grid.id);
-    if(grid.id==='workspace'&&expected===12){
+    if(grid.id==='workspace'&&expected===12&&width>=1200){
      assert.equal(grid.children.length,2,label+' workspace columns');
      assert.ok(Math.abs(grid.children[0].top-grid.children[1].top)<=1,label+' workspace alignment');
     }
@@ -117,6 +118,8 @@ async function budgetGeometryPilot(page,settingsRef){
    }
    const history=visible(budget.locator('[data-testid="budget-history-'+(mobile?'mobile':'desktop')+'"]'));
    await noOverflow(history,label+' history');
+   const filtersToggle=history.getByRole('button',{name:/^Фильтры/});
+   if(await filtersToggle.getAttribute('aria-expanded')!=='true')await filtersToggle.click();
    for(const field of await history.getByRole('combobox').all()){
     const geometry=await field.evaluate(el=>{
      const icon=el.parentElement.querySelector('[data-budget-select-chevron]'),r=el.getBoundingClientRect(),i=icon?.getBoundingClientRect(),s=getComputedStyle(el);
@@ -124,6 +127,7 @@ async function budgetGeometryPilot(page,settingsRef){
     });
     assert.ok(geometry.appearance==='none'&&geometry.padding>=36&&geometry.right>=11&&geometry.iconWidth>=15&&geometry.pointer==='none'&&geometry.height>=44,label+' history select affordance '+JSON.stringify(geometry));
    }
+   if(await filtersToggle.getAttribute('aria-expanded')==='true')await filtersToggle.click();
    for(const row of await history.locator('[data-history-row]').all()){
     const box=await row.boundingBox();if(box)assert.ok(box.height>=48,label+' short history row');
    }
@@ -180,7 +184,8 @@ async function overviewGeometryPilot(page,settingsRef){
    const toolbar=visibleInOverview(width<768?'[data-overview-mobile-controls]':'[data-overview-toolbar]').first();
    await noOverflow(toolbar,label+' controls');
    const controlBoxes=await toolbar.locator('button').filter({visible:true}).evaluateAll(nodes=>nodes.map(el=>({label:el.getAttribute('aria-label')||el.textContent,height:el.getBoundingClientRect().height,width:el.getBoundingClientRect().width,top:el.getBoundingClientRect().top})));
-   assert.ok(controlBoxes.length>=3,label+' missing controls');
+   assert.ok(controlBoxes.length>=(width<768?2:3),label+' missing controls');
+   if(width<768){const month=overview.getByTestId('overview-month-selector').getByRole('button',{name:/Выбрать месяц/});await targetSize(month,label+' month in balance');assert.equal(await month.evaluate(el=>Boolean(el.closest('.terra-editorial-balance-heading'))),true);}
    for(const box of controlBoxes)assert.ok(meetsTouchTarget(box),label+' too small control '+JSON.stringify(box));
    if(width>=375&&width<768||width>=1024)assert.ok(Math.max(...controlBoxes.map(x=>x.top))-Math.min(...controlBoxes.map(x=>x.top))<=1,label+' controls not aligned');
    if(width>=768){
@@ -195,9 +200,10 @@ async function overviewGeometryPilot(page,settingsRef){
      const group=summary.locator('.terra-overview-month-group');
      await noOverflow(group,label+' monthly group');
      if(await group.getAttribute('data-wide-money')==='false'){
-      const labels=await group.locator('dt,[data-testid="overview-month-result"]>span').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
-      assert.equal(labels.length,3,label+' missing monthly values');
-      assert.ok(Math.max(...labels)-Math.min(...labels)<=1,label+' monthly labels not on one rail');
+      const labels=await group.locator('dt,[data-testid="overview-month-result"]>span').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
+      const amounts=await group.locator('dd,[data-testid="overview-month-result"]>strong').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
+      assert.equal(labels.length,3,label+' missing monthly values');assert.equal(amounts.length,3);
+      assert.ok(labels.every((x,i)=>Math.abs(x.left-labels[0].left)<=1&&x.right<=amounts[i].left+1&&Math.abs(amounts[i].right-amounts[0].right)<=1&&(!i||x.top>labels[i-1].top)),label+' monthly row axes');
      }
      const zones=await summary.locator('[data-overview-summary-zone]').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
      assert.ok(zones[0].right<=zones[1].left+1&&zones[2].top>=Math.max(zones[0].bottom,zones[1].bottom)-1,label+' zones overlap');
@@ -208,9 +214,9 @@ async function overviewGeometryPilot(page,settingsRef){
     const plot=chartCard.getByTestId('overview-chart-plot');
     const plotBounds=await plot.boundingBox();
     assert.ok(plotBounds.height<=224,label+' chart plot too tall');
-    const footer=chartCard.locator('.terra-overview-chart-footer');
-    const controls=await footer.locator('summary, .terra-overview-chart-budget').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
-    if(controls.length===2)assert.ok(Math.abs(controls[0].top-controls[1].top)<=1,label+' chart footer actions misaligned');
+    const mode=chartCard.getByRole('group',{name:'Представление динамики расходов'});
+    await noOverflow(mode,label+' chart modes');
+    for(const action of await mode.getByRole('button').all())await targetSize(action,label+' chart mode');
     if(width>=1440)assert.ok((await chartCard.boundingBox()).height<=440,label+' graph card unnecessarily tall');
    }
    for(const header of await visibleInOverview('[data-overview-section-head]').all()){
@@ -360,7 +366,7 @@ async function checkBarHighlight(page,plot,label,{weekly=false}={}){
   await readout.waitFor({state:'visible'});
   assert.equal(await readout.getAttribute('data-active'),'true',label+' readout inactive');
   const plotBox=await plot.boundingBox(),readoutBox=await readout.boundingBox();
-  assert.ok(plotBox&&readoutBox&&readoutBox.y>=plotBox.y+plotBox.height-1,label+' readout overlaps plot');
+  assert.ok(plotBox&&readoutBox&&(isOverview?readoutBox.y+readoutBox.height<=plotBox.y+1:readoutBox.y>=plotBox.y+plotBox.height-1),label+' readout overlaps plot');
   if(isOverview)assert.ok(await active.evaluateAll(nodes=>nodes.every(el=>getComputedStyle(el).stroke==='none'||parseFloat(getComputedStyle(el).strokeWidth)===0)),label+' active bar adds a painted stroke');
   const activeBoxes=await active.evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
   assert.ok(activeBoxes.some(b=>Math.abs(b.x-box.x)<=1&&Math.abs(b.y-box.y)<=1&&Math.abs(b.width-box.width)<=1&&Math.abs(b.height-box.height)<=1),label+' highlight changes bar geometry');
@@ -410,12 +416,15 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await assertChartVisualFocus(plot,'overview-month-click-'+label);
     await capture(page,'overview-month-click-'+label);
     // The accessible HTML values remain independently keyboard operable.
-    const disclosure=chart.locator('summary').filter({hasText:'Значения графика'});
+    const disclosure=chart.getByRole('button',{name:'Таблица',exact:true});
     await disclosure.focus();await page.keyboard.press('Enter');
     const keyboardChartValues=chart.getByTestId('overview-chart-values');await keyboardChartValues.waitFor({state:'visible'});
+    assert.equal(await plot.count(),0,label+' table must replace plot');
+    assert.equal(await disclosure.getAttribute('aria-pressed'),'true');
     const valueButton=keyboardChartValues.getByRole('button').first();await valueButton.focus();
     assert.equal(await valueButton.evaluate(el=>document.activeElement===el&&el.matches(':focus-visible')&&(getComputedStyle(el).outlineStyle!=='none'||getComputedStyle(el).boxShadow!=='none')),true,label+' accessible chart value focus');
-    await disclosure.focus();await page.keyboard.press('Enter');
+    await chart.getByRole('button',{name:'График',exact:true}).focus();await page.keyboard.press('Enter');
+    await keyboardChartValues.waitFor({state:'hidden'});
     // Reset navigation/selected month before the original current-day scenarios.
     await page.reload({waitUntil:'domcontentloaded'});
     await button(page.locator('nav'),'Обзор').waitFor({state:'visible',timeout:60000});
@@ -500,7 +509,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
      if(guide>0)assert.match(await liveStatus.textContent(),spent>guide?/Превышение:/:/Осталось /,label+' daily threshold status');
      else assert.equal(await liveStatus.textContent(),'',label+' invalid or zero guide announced');
      const pair=await daily.locator('dl').evaluate(el=>[...el.children].map(x=>x.getBoundingClientRect().toJSON()));
-     assert.ok(pair[0].right<=pair[1].left+1,label+' daily values overlap');
+     assert.ok(pair[0].bottom<=pair[1].top+1,label+' daily rows overlap');
+     assert.ok(Math.abs(pair[0].left-pair[1].left)<=1&&Math.abs(pair[0].right-pair[1].right)<=1,label+' daily rows not aligned');
     }
     // Exercise modal focus and real UI states without contacting AI providers or writing a ledger.
     const notificationTrigger=button(mobile?overview:page,'Уведомления');
@@ -588,7 +598,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await assistantComposer.fill('');
     await page.keyboard.press('Escape');await assistant.waitFor({state:'hidden'});
     assert.equal(await assistantTrigger.evaluate(el=>document.activeElement===el),true,label+' assistant focus return');
-    const values=chart.locator('summary').filter({hasText:'Значения графика'});
+    const values=chart.getByRole('button',{name:'Таблица',exact:true});
     await values.waitFor({state:'visible'});await targetSize(values,label+' chart values');await values.click();
     const point=chart.getByTestId('overview-chart-values').getByRole('button').first();
     await point.waitFor({state:'visible'});await targetSize(point,label+' detail value');
@@ -635,7 +645,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await page.keyboard.press('Escape');
     await dayDialog.waitFor({state:'hidden'});
     assert.equal(await point.evaluate(el=>document.activeElement===el),true,label+' focus return');
-    await values.click();
+    await chart.getByRole('button',{name:'График',exact:true}).click();
+    await chart.getByTestId('overview-chart-values').waitFor({state:'hidden'});
     const overviewEventTrigger=button(overview,'Создать событие');
     await targetSize(overviewEventTrigger,label+' create event');await overviewEventTrigger.click();
     const overviewEventDialog=page.getByRole('dialog',{name:'Новый план',exact:true});
@@ -1161,40 +1172,18 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const metrics=budget.getByTestId(mobile?'budget-metrics-mobile':'budget-metrics-desktop');
     await metrics.waitFor({state:'visible'});
     await noOverflow(metrics,label+' budget summary');
-    if(mobile){
-     const shortcuts=budget.getByRole('group',{name:'Разделы бюджета'});
-     await noOverflow(shortcuts,label+' budget shortcuts');
-     const rail=await shortcuts.boundingBox();
-     for(const shortcut of await shortcuts.getByRole('button').all()){
-      await targetSize(shortcut,label+' budget shortcut');
-      const rect=await shortcut.boundingBox();
-      assert.ok(rect&&rail&&rect.x>=rail.x-1&&rect.x+rect.width<=rail.x+rail.width+1,label+' clipped budget shortcut');
-     }
-    }
+    assert.equal(await budget.getByRole('group',{name:'Разделы бюджета'}).count(),0,label+' removed shortcuts');
     for(const name of ['budget-month-totals','budget-today-metrics']){
      const block=metrics.getByTestId(name);
      await block.waitFor({state:'visible'});
      await noOverflow(block,label+' '+name);
     }
     const calendar=budget.getByTestId(mobile?'budget-calendar-mobile':'budget-calendar-desktop');
+    assert.equal(await calendar.getByRole('group',{name:'Масштаб календаря расходов'}).count(),0,label+' monthly-only calendar');
     if(mobile){
-     const view=calendar.getByRole('group',{name:'Масштаб календаря расходов'});
-     const month=button(view,'Месяц'),week=button(view,'Неделя');
-     await targetSize(week,label+' week toggle');
-     await week.click();assert.equal(await week.getAttribute('aria-pressed'),'true');
-     const dates=calendar.locator('[aria-label^="Выбрать "][aria-pressed]');
-     assert.ok(await dates.count()<=7 && await dates.count()>0,label+' wrong week size');
-     for(const day of await dates.all())await targetSize(day,label+' week date');
      const scrollRegion=calendar.getByTestId('budget-calendar-grid-scroll');
      const horizontalOverflow=await scrollRegion.evaluate(el=>el.scrollWidth>el.clientWidth+1);
      assert.equal(await calendar.locator('.terra-budget-calendar-scroll-hint').isVisible(),horizontalOverflow,label+' calendar scroll hint matches actual overflow');
-     for(const badge of await calendar.locator('[data-budget-calendar-amount]').evaluateAll(nodes=>nodes.map(el=>({text:el.textContent,width:el.clientWidth,scrollWidth:el.scrollWidth,height:el.clientHeight,scrollHeight:el.scrollHeight})))){
-      assert.ok(badge.scrollWidth<=badge.width+1&&badge.scrollHeight<=badge.height+1,label+' clipped weekly calendar amount '+JSON.stringify(badge));
-     }
-     await capture(page,'budget-calendar-week-'+label);
-     await month.click();assert.equal(await month.getAttribute('aria-pressed'),'true');
-     assert.ok(await dates.count()>=28,label+' wrong month size');
-     for(const day of await dates.all())await targetSize(day,label+' month date');
     }
     const dayCells=calendar.locator('[aria-label^="Выбрать "][aria-pressed]');
     for(const cell of await dayCells.all())await targetSize(cell,label+' calendar date');
@@ -1228,6 +1217,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await metrics.scrollIntoViewIfNeeded();await capture(page,'budget-summary-'+label);
     const budgetHistory=budget.getByTestId(mobile?'budget-history-mobile':'budget-history-desktop');
     const controls=budgetHistory.getByTestId('budget-history-controls');
+    assert.equal(await controls.locator('.terra-history-filters').count(),0,label+' filters initially collapsed');
+    const filterToggle=controls.getByRole('button',{name:/^Фильтры/});await targetSize(filterToggle,label+' filter toggle');await filterToggle.click();
     const filterGeometry=await controls.evaluate(el=>{
      const search=el.querySelector('input[type="search"]');
      const filters=el.querySelector('.terra-history-filters');

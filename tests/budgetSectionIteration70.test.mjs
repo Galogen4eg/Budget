@@ -73,10 +73,13 @@ test('iteration 70: desktop day operations and month history have keyboard acces
   assert.ok(controls.includes('min-h-[44px]'));
 });
 
-test('iteration 70: privacy mode hides the two mobile calendar money badges',()=>{
+test('iteration 70: privacy mode hides monthly calendar money badges on both layouts',()=>{
   const src=read('../components/TerraBudget.tsx');
   const badges=src.match(/\{settings\.privacyMode \? '•••' : badgeText\}/g)||[];
-  assert.equal(badges.length,2);
+  assert.equal(badges.length,1);
+  assert.match(src,/settings\.privacyMode\?'•••':formatBudgetCalendarNetBadge\(dayNet,dayCount\)/);
+  assert.match(src,/!settings\.privacyMode&&dayIncome > 0/);
+  assert.match(src,/!settings\.privacyMode&&dayExpense > 0/);
   assert.ok(src.includes('settings.privacyMode ? undefined :'));
 });
 

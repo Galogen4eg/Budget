@@ -22,6 +22,7 @@ import { OverviewHeaderBar } from './overview/OverviewHeaderBar';
 import { OverviewMetricsCards } from './overview/OverviewMetricsCards';
 import { OverviewExpenseChart } from './overview/OverviewExpenseChart';
 import { OverviewCategoriesModal } from './overview/OverviewCategoriesModal';
+import { CategoryShareRail } from './CategoryShareRail';
 import { OverviewRecentTransactions } from './overview/OverviewRecentTransactions';
 import { getMerchantBrandKey } from '../utils/categorizer';
 import { shiftCalendarMonth } from '../utils/calendarMonthNavigation';
@@ -697,19 +698,17 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       </span>
     </button>;
   })}</div>);
-  const inlineCategoryMoney = !settings.privacyMode && mobileCategories.slice(0,OVERVIEW_CATEGORY_PREVIEW_LIMIT).every(cat=>formatAmount(cat.amount).length<=12);
   const renderCategoryRows=()=>mobileCategories.slice(0,OVERVIEW_CATEGORY_PREVIEW_LIMIT).map((cat,idx)=><button type="button" key={cat.id||idx} onClick={()=>onDrillDown(cat.id||'all')}
-    aria-label={`Аналитика категории: ${cat.name}`} data-overview-category-row data-inline-money={inlineCategoryMoney}
+    aria-label={`Аналитика категории: ${cat.name}`} data-overview-category-row
     className="min-h-[56px] w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)] space-y-1">
     <span className="terra-overview-category-row">
       <span className="terra-category-color w-6 h-6 rounded-lg flex items-center justify-center shrink-0" style={{'--terra-category-tint':/^#[\da-f]{3}([\da-f]{3})?$/i.test(cat.color)?cat.color:'#858078'} as React.CSSProperties} aria-hidden="true">{cat.icon}</span>
       <span data-overview-category-title className="text-sm font-medium text-[var(--terra-ink)] min-w-0 [overflow-wrap:anywhere]">{cat.name}</span>
       <span className="terra-overview-category-values min-w-0 text-right flex flex-col gap-0.5">
         <span data-overview-category-amount className="text-sm font-semibold text-[var(--terra-ink)] tabular-nums [overflow-wrap:anywhere]">{formatAmount(cat.amount)}{!settings.privacyMode&&" ₽"}</span>
-        <span data-overview-category-percent className="text-xs text-[var(--terra-muted)] tabular-nums">{settings.privacyMode?'•••':cat.label}</span>
       </span>
     </span>
-    {!settings.privacyMode&&<span className="block h-1 rounded-full bg-[var(--terra-soft)] overflow-hidden"><span data-overview-category-fill className="terra-category-fill block h-full rounded-full terra-progress" style={{width:cat.percent+'%','--terra-category-tint':/^#[\da-f]{3}([\da-f]{3})?$/i.test(cat.barColor)?cat.barColor:'#858078'} as React.CSSProperties}/></span>}
+    {!settings.privacyMode&&<CategoryShareRail percent={cat.percent} label={cat.label} tint={cat.barColor} overview/>}
   </button>);
 
   const widgetOrder=overviewWidgetOrder(settings.widgets);

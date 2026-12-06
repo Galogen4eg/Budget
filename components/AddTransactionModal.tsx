@@ -592,9 +592,9 @@ export default function AddTransactionModal({
                               setCleanKeyword(extractCleanRuleKeyword(raw, renamedTitle || note));
                             }
                           }}
-                          className="sr-only peer"
+                          className="sr-only terra-switch-input"
                         />
-                        <div className="w-10 h-5 bg-[#EAE6DE] dark:bg-white/20 peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--terra-focus)] rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-transform motion-reduce:after:transition-none peer-checked:bg-primary" />
+                        <span aria-hidden="true" className="terra-settings-switch-track"><span/></span>
                       </label>
                     </div>
 

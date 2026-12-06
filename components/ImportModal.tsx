@@ -869,7 +869,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                             type="checkbox" disabled={isConfirmingImport}
                             checked={!!item.rememberRule}
                             onChange={(e) => handleToggleRemember(item.tempId, e)}
-                            className="rounded border-stone-300 text-[#4A7C59] focus:ring-[#4A7C59] h-3.5 w-3.5 cursor-pointer"
+                            className="terra-checkbox"
                           />
                           <span>Запомнить правило для будущих выписок</span>
                         </label>

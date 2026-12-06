@@ -200,7 +200,7 @@ export const ReserveDetailsModal: React.FC<ReserveDetailsModalProps> = ({
                 const isDebt=item.expense.expenseType==='debt'||Boolean(item.expense.linkedDebtId);
                 return <div key={item.expense.id} data-reserve-bill className="terra-reserve-bill grid items-center gap-2 py-2 min-w-0">
                   {isPaid?<span className="w-11 h-11 flex items-center justify-center text-[var(--terra-primary-text)]"><Check size={18} aria-hidden="true"/></span>:
-                    <label className="w-11 h-11 flex items-center justify-center rounded-lg hover:bg-[var(--terra-soft)]"><input type="checkbox" checked={isChecked} disabled={busy} aria-label={`Выбрать платёж: ${item.expense.name}`} onChange={()=>handleToggleBill(item.expense.id)} className="w-5 h-5 accent-[var(--terra-primary-solid)]"/></label>}
+                    <label className="w-11 h-11 flex items-center justify-center rounded-lg hover:bg-[var(--terra-soft)]"><input type="checkbox" checked={isChecked} disabled={busy} aria-label={`Выбрать платёж: ${item.expense.name}`} onChange={()=>handleToggleBill(item.expense.id)} className="terra-checkbox"/></label>}
                   <div className="min-w-0"><p className="text-sm font-semibold [overflow-wrap:anywhere]">{item.expense.name}</p>
                     <p className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">{item.subtitle|| (isDebt?'Кредит / долг':'Бытовой счёт')}</p>
                     <p className={`text-xs ${isPaid?'text-[var(--terra-primary-text)]':item.isOverdue?'text-[var(--terra-danger-text)]':'text-[var(--terra-muted)]'}`}>{isPaid?(item.isManuallyPaid?'Отмечено вручную':'Оплачено операцией'):item.isOverdue?'Просрочено':`До ${item.expense.day} числа`}</p>

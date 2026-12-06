@@ -799,18 +799,19 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                   </select>
                 </div>
 
-                <div className="flex items-center justify-between p-3 rounded-xl bg-white dark:bg-[var(--terra-soft)] border border-[var(--terra-border)] dark:border-white/10">
-                  <div className="flex items-center gap-2">
-                    <Zap size={16} className={newItemPriority === 'high' ? 'text-amber-500 fill-amber-500' : 'text-stone-400'} />
-                    <span className="text-xs font-bold text-[var(--terra-ink)] dark:text-white">Срочная покупка</span>
-                  </div>
-                  <input 
+                <label className="flex min-h-[44px] items-center justify-between gap-2 p-3 rounded-xl bg-[var(--terra-soft)] border border-[var(--terra-border)] cursor-pointer">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Zap size={16} aria-hidden="true" className={newItemPriority === 'high' ? 'text-amber-500 fill-amber-500' : 'text-stone-400'} />
+                    <span className="text-xs font-bold text-[var(--terra-ink)]">Срочная покупка</span>
+                  </span>
+                  <input
                     type="checkbox"
                     checked={newItemPriority === 'high'}
                     onChange={e => setNewItemPriority(e.target.checked ? 'high' : 'medium')}
-                    className="w-5 h-5 rounded text-[var(--terra-primary)] focus:ring-[#4A7C59]"
+                    className="sr-only terra-switch-input"
                   />
-                </div>
+                  <span aria-hidden="true" className="terra-settings-switch-track"><span/></span>
+                </label>
 
                 </div>
                 </TerraDialogBody>

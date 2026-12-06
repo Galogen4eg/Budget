@@ -499,8 +499,8 @@ export const EventModal: React.FC<EventModalProps> = ({
                 <label className="min-h-[44px] flex items-center gap-2 px-3 rounded-lg border border-[#EAE5DB] dark:border-white/10 cursor-pointer focus-within:ring-2 focus-within:ring-primary"><input type="radio" name="calendar-edit-scope" checked={editScope==='series'} onChange={()=>setEditScope('series')}/>Всю серию</label>
               </fieldset>}
             {kind==='task'&&
-              <label className="flex items-center gap-2 text-xs font-medium dark:text-white">
-                <input type="checkbox" checked={completed} onChange={e=>setCompleted(e.target.checked)}/>
+              <label className="flex min-h-[44px] items-center gap-2 text-xs font-medium dark:text-white cursor-pointer">
+                <input className="terra-checkbox" type="checkbox" checked={completed} onChange={e=>setCompleted(e.target.checked)}/>
                 Задача выполнена
               </label>}
           </section>
@@ -537,12 +537,12 @@ export const EventModal: React.FC<EventModalProps> = ({
                   <label htmlFor="event-title-input" className="text-xs font-semibold text-[var(--terra-muted)]">
                     Название события
                   </label>
-                  <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-stone-500 hover:text-stone-800 dark:text-gray-400">
+                  <label className="flex min-h-[44px] items-center gap-1.5 cursor-pointer text-[11px] text-stone-500 hover:text-stone-800 dark:text-gray-400">
                     <input 
                       type="checkbox"
                       checked={isT}
                       onChange={e => setIsT(e.target.checked)}
-                      className="w-3.5 h-3.5 rounded text-[#4A7C59] focus:ring-[#4A7C59] border-[#EAE5DB] bg-[#FAF8F5] dark:bg-[#2C2C2E] cursor-pointer"
+                      className="terra-checkbox"
                     />
                     <span>Шаблон</span>
                   </label>
@@ -832,7 +832,7 @@ export const EventModal: React.FC<EventModalProps> = ({
                             type="checkbox"
                             checked={item.completed}
                             onChange={() => setChecklist(checklist.map(i => i.id === item.id ? { ...i, completed: !i.completed } : i))}
-                            className="w-3.5 h-3.5 rounded text-[#4A7C59] focus:ring-[#4A7C59] cursor-pointer"
+                            className="terra-checkbox"
                           />
                           <span className={`text-xs truncate ${item.completed ? 'line-through text-stone-400' : 'text-[#2C2723] dark:text-white'}`}>
                             {item.text}

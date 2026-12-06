@@ -141,3 +141,18 @@ test('shopping, plan and settings editors use shared dialog regions',()=>{
  assert.match(mobile,/<form onSubmit=\{\(e\) => handleSaveModalItem\(e, false\)\}[\s\S]*?<TerraDialogBody[\s\S]*?<\/TerraDialogBody>[\s\S]*?<TerraDialogFooter[\s\S]*?type="submit"[\s\S]*?<\/TerraDialogFooter>[\s\S]*?<\/form>/);
  assert.match(read('components/EventModal.tsx'),/<TerraDialogBody ref=\{eventScrollRef\}/);
 });
+test('native checks and input-backed switches share semantic styling',()=>{
+ const css=read('public/terra-ui.css');
+ assert.match(css,/input\.terra-checkbox\[type="checkbox"\]\{appearance:auto;width:20px;height:20px;[^}]*accent-color:var\(--terra-primary-solid\)/);
+ assert.match(css,/\.terra-checkbox:focus-visible\{/);
+ assert.match(css,/\.terra-switch-input:checked\+\.terra-settings-switch-track\{/);
+ assert.match(css,/\.terra-switch-input:focus-visible\+\.terra-settings-switch-track\{/);
+ assert.match(css,/\.terra-switch-input:disabled\+\.terra-settings-switch-track\{/);
+ for(const name of ['SettingsModal','EventModal','ImportModal','ReserveDetailsModal','BudgetWidgetSettings','ShoppingListDesktop']){
+  assert.match(read('components/'+name+'.tsx'),/className="terra-checkbox"/,name);
+ }
+ for(const name of ['AddTransactionModal','ShoppingListMobile','ShoppingListDesktop']){
+  const source=read('components/'+name+'.tsx');
+  assert.match(source,/<input\b[^>]*type="checkbox"[\s\S]*?className="sr-only terra-switch-input"\s*\/>\s*<span aria-hidden="true" className="terra-settings-switch-track"><span\/><\/span>/,name);
+ }
+});

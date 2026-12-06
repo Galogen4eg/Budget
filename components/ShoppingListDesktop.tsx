@@ -957,11 +957,8 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                                 aria-label={`Отметить купленным: ${item.title}`}
                                 checked={item.completed}
                                 onChange={() => handleToggleComplete(item)}
-                                className="peer sr-only"
+                                className="terra-checkbox"
                               />
-                              <span className="material-symbols-outlined text-transparent peer-checked:text-white peer-checked:bg-[#4A7C59] w-6 h-6 rounded-lg text-sm flex items-center justify-center transition-all">
-                                <Check size={14} strokeWidth={3} />
-                              </span>
                             </label>
 
                             <div className="flex flex-col min-w-0">
@@ -1334,14 +1331,14 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                 <span className="text-sm font-semibold text-[var(--terra-muted)] dark:text-stone-300">
                   Приоритет
                 </span>
-                <label className="flex items-center gap-2.5 cursor-pointer">
+                <label className="flex min-h-[44px] items-center gap-2.5 cursor-pointer">
                   <input 
                     type="checkbox"
                     checked={isUrgent}
                     onChange={(e) => setIsUrgent(e.target.checked)}
-                    className="sr-only peer"
+                    className="sr-only terra-switch-input"
                   />
-                  <div className="w-9 h-5 bg-[var(--terra-soft)] dark:bg-stone-700 peer-checked:bg-[#705C30] rounded-full relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4" />
+                  <span aria-hidden="true" className="terra-settings-switch-track"><span/></span>
                   <span className="text-xs font-bold text-[var(--terra-ink)] dark:text-white">Срочно купить</span>
                 </label>
               </div>

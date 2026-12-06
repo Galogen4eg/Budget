@@ -57,7 +57,7 @@ const BudgetMobile: React.FC<BudgetMobileProps> = ({
                   const displayTitle = tx.note || category?.label || 'Операция';
                   const transferDetails=getTransferDetails(tx.note,tx.rawNote,tx.category);
                   return <div key={tx.id} className="min-w-0">
-                    <TerraTransactionRow tx={tx} category={category} title={displayTitle}
+                    <TerraTransactionRow comfortable tx={tx} category={category} title={displayTitle}
                       detail={[onCategoryChange?'':category?.label,member?.name].filter(Boolean).join(' · ')}
                       rawNote={tx.rawNote!==displayTitle?tx.rawNote:undefined}
                       annotation={transferDetails.isTransfer?<span className="self-start text-xs font-medium text-[var(--terra-muted)]">{transferDetails.badgeLabel}</span>:undefined}

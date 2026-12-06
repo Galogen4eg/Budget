@@ -30,17 +30,17 @@ async function noOverflow(locator,label){
  const bounds=await locator.evaluate(el=>({scrollWidth:el.scrollWidth,clientWidth:el.clientWidth}));
  assert.ok(bounds.scrollWidth<=bounds.clientWidth+2,label+' horizontal overflow '+JSON.stringify(bounds));
 }
-async function categoryShareGeometry(rows,label){
- const boxes=await rows.evaluateAll(els=>els.map(row=>{
-  const track=row.querySelector('[data-category-share-track]'),share=row.querySelector('[data-category-share]');
+async function categoryShareGeometry(rows,label,limit=false){
+ const boxes=await rows.evaluateAll((els,limit)=>els.map(row=>{
+  const track=row.querySelector(limit?'[data-testid="category-limit-progress"]':'[data-category-share-track]'),share=row.querySelector(limit?'[data-category-limit-percent]':'[data-category-share]');
   if(!track||!share)return null;
   const a=track.getBoundingClientRect(),b=share.getBoundingClientRect(),r=row.getBoundingClientRect();
   return {delta:Math.abs((a.top+a.bottom-b.top-b.bottom)/2),gap:b.left-a.right,trackWidth:a.width,shareWidth:b.width,overflow:row.scrollWidth-row.clientWidth,right:r.right-b.right,clipped:share.scrollWidth-share.clientWidth,percent:share.textContent};
- }));
+ }),limit);
  assert.ok(boxes.length>0,label+' category rows absent');
  for(const box of boxes){
   assert.ok(box&&box.delta<=1&&box.gap>=0&&box.trackWidth>=24&&box.shareWidth>0&&box.overflow<=2&&box.clipped<=1&&box.right>=-1,label+' category bar and percentage must share one line '+JSON.stringify(box));
-  assert.match(box.percent,/^(?:<1|>99|\d+(?:,\d)?)%$/);
+  assert.match(box.percent.replace(/\s/g,''),limit?/^\d+(?:,\d{1,2})?%$/:/^(?:<1|>99|\d+(?:,\d)?)%$/);
  }
 }
 async function axisFits(locator,label){
@@ -165,7 +165,10 @@ async function budgetGeometryCase(page,{theme,width,height}){
     assert.ok(lines.every(y=>Math.abs(y-lines[0])<=1),label+' all operations label wraps');
     await noOverflow(toolbar,label+' desktop toolbar');
    }
-   await capture(page,'budget-reaudit-main-'+theme+'-'+width);
+   await categoryShareGeometry(layout.locator('[data-budget-category-row]').filter({visible:true}),label+' budget categories');
+ const limitRails=layout.locator('[data-category-limit-rail]').filter({visible:true});
+ if(await limitRails.count())await categoryShareGeometry(limitRails,label+' category limits',true);
+ await capture(page,'budget-reaudit-main-'+theme+'-'+width);
    await history.scrollIntoViewIfNeeded();
    await capture(page,'budget-reaudit-history-'+theme+'-'+width);
    console.log('PASS TERRA BUDGET GEOMETRY '+label);

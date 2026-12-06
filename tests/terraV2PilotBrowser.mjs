@@ -1,6 +1,8 @@
 import {meetsTouchTarget} from './touchTargetGeometry.mjs';
 import assert from 'node:assert/strict';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,readFile,stat,writeFile} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {geometryCases,runVisualCases,assertVisualCasesComplete} from './visualCaseRunner.mjs';
 
 // This function runs only against the existing populated, isolated emulator.
 const out='artifacts/terra-v2-pilot';
@@ -77,12 +79,8 @@ async function assertTerraLayoutGeometry(overview,label,width){
 }
 
 // Full-width visual acceptance of the overview, with actual populated emulator data.
-async function budgetGeometryPilot(page,settingsRef){
+async function budgetGeometryCase(page,{theme,width,height}){
  const budget=page.locator('[data-tab-panel="budget"]');
- for(const theme of ['light','dark']){
-  await settingsRef.set({theme,privacyMode:false},{merge:true});
-  await page.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),theme);
-  for(const [width,height] of [[320,568],[375,812],[390,844],[430,932],[768,1024],[1024,768],[1440,900],[1920,1080]]){
    const label='budget-'+theme+'-'+width,mobile=width<768,gap=mobile?12:16;
    await page.setViewportSize({width,height});
    await button(page.locator('nav'),'Бюджет').click();
@@ -158,17 +156,12 @@ async function budgetGeometryPilot(page,settingsRef){
    await history.scrollIntoViewIfNeeded();
    await capture(page,'budget-reaudit-history-'+theme+'-'+width);
    console.log('PASS TERRA BUDGET GEOMETRY '+label);
-  }
- }
+   return ['budget-reaudit-main-'+theme+'-'+width,'budget-reaudit-history-'+theme+'-'+width].map(name=>out+'/'+name+'.png');
 }
 
-async function overviewGeometryPilot(page,settingsRef){
+async function overviewGeometryCase(page,{theme,width,height}){
  const overview=page.locator('[data-tab-panel="overview"]');
  const visibleInOverview=selector=>overview.locator(selector).filter({visible:true});
- for(const theme of ['light','dark']){
-  await settingsRef.set({theme,privacyMode:false},{merge:true});
-  await page.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),theme);
-  for(const [width,height] of [[320,568],[375,812],[390,844],[430,932],[768,1024],[1024,768],[1440,900],[1920,1080]]){
    const label=theme+'-'+width;
    await page.setViewportSize({width,height});
    await button(page.locator('nav'),'Обзор').click();
@@ -262,10 +255,51 @@ async function overviewGeometryPilot(page,settingsRef){
     await capture(page,'overview-reaudit-'+kind+'-end-'+label);
    }
    console.log('PASS TERRA OVERVIEW GEOMETRY '+label+' limit, row axes, metadata and overflow');
-  }
+   return ['overview-reaudit-main-'+label,...['history','category'].flatMap(kind=>['overview-reaudit-'+kind+'-'+label,'overview-reaudit-card-'+kind+'-'+label,'overview-reaudit-'+kind+'-end-'+label])].map(name=>out+'/'+name+'.png');
+}
+
+// Isolated geometry matrix: a failure does not suppress later widths, themes or sections.
+// It remains a failed release check, with actual screenshot evidence and a complete case manifest.
+export async function runTerraGeometryPilot(page,{settingsRef,transactionsRef}){
+ if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')throw new Error('Geometry pilot requires isolated emulator');
+ await mkdir(out,{recursive:true});
+ const ledger=async()=>JSON.stringify((await transactionsRef.get()).docs.map(doc=>[doc.id,doc.data()]));
+ const before=await ledger();
+ const cases=['overview','budget'].flatMap(geometryCases);
+ const checkoutSha=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+ const event=process.env.GITHUB_EVENT_PATH?JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH,'utf8')):null;
+ try{
+  const results=await runVisualCases(cases,{
+   execute:async(c,{recover})=>{
+    await page.setViewportSize({width:c.width,height:c.height});
+    if(recover){
+     await page.emulateMedia({reducedMotion:'no-preference'});
+     await page.reload({waitUntil:'domcontentloaded'});
+     await button(page.locator('nav'),'Обзор').waitFor({state:'visible',timeout:60000});
+    }
+    await settingsRef.set({theme:c.theme,privacyMode:false},{merge:true});
+    await page.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),c.theme);
+    const files=await (c.section==='overview'?overviewGeometryCase:budgetGeometryCase)(page,c);
+    for(const file of files)assert.ok((await stat(file)).size>0,'empty screenshot '+file);
+    return files;
+   },
+   onFailure:async c=>{
+    const file=out+'/geometry-failure-'+c.id+'.png';
+    await page.screenshot({path:file,animations:'disabled',timeout:5000});
+    assert.ok((await stat(file)).size>0,'empty failure screenshot '+file);
+    return [file];
+   }
+  });
+  const ledgerUnchanged=await ledger()===before;
+  const report={schema:1,checkoutSha,prHeadSha:event?.pull_request?.head?.sha??null,runId:process.env.GITHUB_RUN_ID??null,fixture:'populated-emulator',visualReview:'NOT_REVIEWED',ledgerUnchanged,expectedCaseIds:cases.map(c=>c.id),results};
+  await writeFile(out+'/geometry-results.json',JSON.stringify(report,null,2)+'\n');
+  console.log('TERRA GEOMETRY SUMMARY '+JSON.stringify({checkoutSha,passed:results.filter(r=>r.status==='PASS').length,total:cases.length,failed:results.filter(r=>r.status!=='PASS').map(r=>r.id),ledgerUnchanged}));
+  assert.equal(ledgerUnchanged,true,'Geometry pilot changed transaction records');
+  assertVisualCasesComplete(cases,results);
+ }finally{
+  await settingsRef.set({theme:'light',privacyMode:false},{merge:true});
+  await page.setViewportSize({width:1440,height:900});
  }
- await settingsRef.set({theme:'light',privacyMode:false},{merge:true});
- await page.setViewportSize({width:1440,height:900});
 }
 
 // Reproduce a browser focus on an SVG group rather than only testing the active bar.
@@ -1629,8 +1663,6 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     console.log('PASS TERRA ACCOUNT PILOT '+label+' actual login, invalid input, masked password and responsive form');
    }
   }
-  await overviewGeometryPilot(page,settingsRef);
-  await budgetGeometryPilot(page,settingsRef);
   assert.equal(await ledger(),before,'UI pilot changed transaction records');
  }finally{
   await page.emulateMedia({reducedMotion:'no-preference'});

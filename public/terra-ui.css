@@ -738,3 +738,7 @@ details.terra-settings-group>summary{min-height:44px;}
 
 /* The canonical search field supplies a keyboard-accessible clear action. */
 .terra-search-input::-webkit-search-cancel-button{appearance:none;-webkit-appearance:none;display:none;}
+
+/* Canonical financial row: shared left content, right amount rail and centered axes. */
+.terra-transaction-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,clamp(88px,33%,180px));gap:8px;align-items:center;}
+.terra-transaction-row:focus-visible{outline:2px solid var(--terra-focus);outline-offset:-2px;box-shadow:none;}

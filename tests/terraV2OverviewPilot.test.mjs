@@ -77,7 +77,7 @@ test('navigation preserves accessible names and exposes nonzero counts with reso
   assert.ok(app.includes('id="'+id+'"'),id);
  }
  assert.equal((app.match(/activeShoppingCount>0\?'terra-(?:desktop|mobile)-shopping-count':undefined/g)||[]).length,2);
- assert.match(app,/<TerraNotificationButton[^>]+descriptionId="terra-desktop-unread-count"/);
+ assert.match(app,/<TerraNotificationButton[^\n]+descriptionId="terra-desktop-unread-count"/);
  assert.match(app,/pendingReviewCount=\{pendingReviewCount\}/);
  assert.match(header,/<TerraNotificationButton onClick=\{onOpenNotifications\}/);
  assert.match(actions,/const generatedId=React\.useId\(\)/);

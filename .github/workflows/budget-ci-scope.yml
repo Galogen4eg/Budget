@@ -6,6 +6,24 @@ on:
       profile:
         description: Fast only for known CSS files in a verified PR diff; otherwise full
         value: ${{ jobs.scope.outputs.profile }}
+      navigation_sections:
+        description: Verified BL/QA navigation scope, or all
+        value: ${{ jobs.scope.outputs.navigation_sections }}
+      release_size:
+        description: Validated release size (none for infrastructure) or unknown
+        value: ${{ jobs.scope.outputs.release_size }}
+      release_kind:
+        description: Product release, development, infrastructure, or unknown
+        value: ${{ jobs.scope.outputs.release_kind }}
+      product_release:
+        description: Whether this candidate is an actual product release
+        value: ${{ jobs.scope.outputs.product_release }}
+      qa_depth:
+        description: Effective navigation QA depth
+        value: ${{ jobs.scope.outputs.qa_depth }}
+      release_version:
+        description: Product SemVer (unchanged for infrastructure/development) or unclassified
+        value: ${{ jobs.scope.outputs.release_version }}
 
 permissions:
   contents: read
@@ -16,6 +34,12 @@ jobs:
     timeout-minutes: 5
     outputs:
       profile: ${{ steps.select.outputs.profile }}
+      navigation_sections: ${{ steps.select.outputs.navigation_sections }}
+      release_size: ${{ steps.select.outputs.release_size }}
+      release_kind: ${{ steps.select.outputs.release_kind }}
+      product_release: ${{ steps.select.outputs.product_release }}
+      qa_depth: ${{ steps.select.outputs.qa_depth }}
+      release_version: ${{ steps.select.outputs.release_version }}
     steps:
       - uses: actions/checkout@v5
         with:

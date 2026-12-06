@@ -5,6 +5,7 @@ import {runBudgetPersonalization} from './budgetPersonalizationBrowser.mjs';
 import {runVisualDataProfiles} from './visualDataProfilesBrowser.mjs';
 import {makeFamilyFixtures,fixtureSettings,fixtureCategories} from './fixtures/realisticFamily.mjs';
 import {runNavigationAudit} from './navigationAudit.mjs';
+import {parseNavigationSections} from '../scripts/navigationImpact.mjs';
 import {runUxSystemAudit} from './uxSystemAuditBrowser.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
@@ -33,6 +34,9 @@ const rows=family.collection('transactions');
 // CRUD and calendar-boundary unit tests still use their own dates.
 const populated=process.argv.includes('--populated');
 const geometryOnly=process.argv.includes('--geometry-only');
+const navigationSelection=process.env.BUDGET_NAVIGATION_SECTIONS??'all';
+const navigationSections=parseNavigationSections(navigationSelection);
+const financialNavigation=navigationSections.some(s=>s==='overview'||s==='budget');
 if(geometryOnly&&!populated)throw new Error('Geometry matrix requires the populated emulator fixture');
 const date=populated?'2026-11-26T12:00:00.000Z':new Date().toISOString();
 const original={id:'imported',amount:123.45,type:'expense',category:'food',memberId:'a',userId:users[0].uid,date,note:'QA исходная операция',payee:'QA исходная операция',rawNote:'BANK ORIGINAL QA'};
@@ -202,7 +206,8 @@ if(process.argv.includes('--ux-system-audit')){
 }else if(geometryOnly){
  await runTerraGeometryPilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows});
 }else if(process.argv.includes('--navigation')){
- if(populated){
+ console.log('NAVIGATION SELECTION '+JSON.stringify({selection:navigationSelection,sections:navigationSections,financialPrerequisites:financialNavigation}));
+ if(populated&&financialNavigation){
   // Edit a known imported transaction while both sessions have hundreds of records.
   const title='QA импорт в наполненной семье';
   await edit(b,original.note).click();
@@ -361,21 +366,23 @@ if(process.argv.includes('--ux-system-audit')){
   console.log('PASS passive success retired on desktop/mobile dialog entry and tab change');
   await runOverviewPersonalization(b,a,{family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),otherSettingsRef:family.collection('members').doc(users[0].uid).collection('config').doc('settings')});
   await runBudgetPersonalization(b,a,{family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),otherSettingsRef:family.collection('members').doc(users[0].uid).collection('config').doc('settings')});
+ }
+ if(populated){
   // A past, emulator-only template exercises the real editor without adding a current-week event.
   const shortEventTemplateTitle='QA шаблон короткого окна';
   const shortEventTemplate=family.collection('events').doc();
   await shortEventTemplate.set({id:shortEventTemplate.id,title:shortEventTemplateTitle,description:'',date:'2020-01-01',time:'12:00',duration:1,memberIds:['b'],userId:users[1].uid,kind:'event',completed:false,isTemplate:true,recurrence:'none',checklist:[],reminders:[]});
   try{
-   await runTerraV2Pilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows,shoppingRef:family.collection('shopping'),shortEventTemplateTitle});
+   await runTerraV2Pilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows,shoppingRef:family.collection('shopping'),shortEventTemplateTitle,sections:navigationSections});
   }finally{await shortEventTemplate.delete();}
  }
- const result=await runNavigationAudit(b,{captureScreens:true,includeInventoryDetails:true,extraViewports:[[320,568],[360,800],[375,812],[768,1024],[1024,768],[1280,800],[1920,1080]]});
+ const result=await runNavigationAudit(b,{sections:navigationSections,captureScreens:true,includeInventoryDetails:true,extraViewports:[[320,568],[360,800],[375,812],[768,1024],[1024,768],[1280,800],[1920,1080]]});
  if(result.failures.length)process.exitCode=1;
  await family.collection('members').doc(users[1].uid).collection('config').doc('settings').set({theme:'dark'},{merge:true});
  await b.waitForFunction(()=>document.documentElement.classList.contains('dark'));
- const dark=await runNavigationAudit(b,{captureScreens:true,includeInventoryDetails:true,inventoryOnly:true,extraViewports:[[360,800],[375,812],[390,844],[768,1024],[1024,768],[1280,800],[1920,1080]]});
+ const dark=await runNavigationAudit(b,{sections:navigationSections,captureScreens:true,includeInventoryDetails:true,inventoryOnly:true,extraViewports:[[360,800],[375,812],[390,844],[768,1024],[1024,768],[1280,800],[1920,1080]]});
  if(dark.failures.length)process.exitCode=1;
- if(populated)await runVisualDataProfiles(b,{db,family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),members:users.map((u,i)=>({id:i?'b':'a',userId:u.uid})),now:new Date(date),sections:['overview','budget']});
+ if(populated&&financialNavigation)await runVisualDataProfiles(b,{db,family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),members:users.map((u,i)=>({id:i?'b':'a',userId:u.uid})),now:new Date(date),sections:['overview','budget']});
 }else{
 const failures=[];
 let phase='';

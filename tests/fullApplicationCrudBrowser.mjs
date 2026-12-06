@@ -15,7 +15,7 @@ import * as XLSX from 'xlsx';
 import {chromium} from 'playwright';
 import {initializeApp,deleteApp} from 'firebase-admin/app';
 import {getAuth} from 'firebase-admin/auth';
-import {getFirestore} from 'firebase-admin/firestore';
+import {getFirestore,FieldValue} from 'firebase-admin/firestore';
 
 // Never connect to real accounts or to production data.
 if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')throw new Error('Requires isolated auth and Firestore emulators');
@@ -385,6 +385,7 @@ if(process.argv.includes('--ux-system-audit')){
  if(populated&&financialNavigation)await runVisualDataProfiles(b,{db,family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),members:users.map((u,i)=>({id:i?'b':'a',userId:u.uid})),now:new Date(date),sections:['overview','budget']});
 }else{
 const failures=[];
+let scenarioCount=0;
 let phase='';
 const panel=(p,id)=>p.locator('[data-tab-panel="'+id+'"]');
 const btn=(p,name,exact=true)=>visible(p.getByRole('button',{name,exact}));
@@ -407,6 +408,7 @@ async function reset(p){
  await btn(p.locator('nav'),'Бюджет').waitFor({state:'visible',timeout:45000});
 }
 async function scenario(name,fn){
+ scenarioCount++;
  try{phase='reset';await a.setViewportSize({width:390,height:844});await b.setViewportSize({width:1440,height:900});await reset(a);await reset(b);await fn();console.log('PASS FULL '+name);}
  catch(error){failures.push({name,phase});console.error('FAIL FULL '+name+' at '+phase+': '+String(error?.message??error).slice(0,800));}
 }
@@ -1635,6 +1637,98 @@ await scenario('SVC-debt linked obligation create, edit, unlink and conflict rej
  await b.getByRole('heading',{name:'Удалить долг?'}).waitFor({state:'visible'});
  await btn(b,'Удалить').click();await currentDoc(saved.ref,x=>!x.exists,'linked debt delete after unlink');
 });
+await scenario('SET-savings account opening UI persistence, scope isolation and stale draft',async()=>{
+ const shared=family.collection('config').doc('settings');
+ const own=family.collection('members').doc(users[0].uid).collection('config').doc('settings');
+ const other=family.collection('members').doc(users[1].uid).collection('config').doc('settings');
+ const refs=[shared,own,other],keys=['savingsAccountOpening','personalSavingsAccountOpening','personalSavingsAccountOpening'];
+ const before=await Promise.all(refs.map(async(ref,i)=>(await ref.get()).data()?.[keys[i]]));
+ const ledger=async()=>JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()]));
+ const beforeLedger=await ledger();
+ const modal=p=>p.getByRole('dialog',{name:'Настройки',exact:true});
+ const section=p=>modal(p).getByTestId('savings-account-settings');
+ const amount=p=>section(p).getByRole('textbox',{name:'Начальный остаток накопительного счёта',exact:true});
+ const day=p=>section(p).getByLabel('Дата начального остатка накопительного счёта',{exact:true});
+ const saveOpening=p=>btn(section(p),'Сохранить остаток');
+ const openSettings=async(p)=>{
+  await nav(p,'overview','Обзор');
+  const trigger=p.viewportSize().width<768?btn(panel(p,'overview'),'Настройки и профиль'):btn(p,'Настройки');
+  await trigger.click();await modal(p).waitFor({state:'visible'});
+ };
+ const selectSection=async(p,name)=>btn(modal(p).getByRole('navigation',{name:'Разделы настроек'}),name,false).click();
+ const openBudget=async(p,scope)=>{
+  await openSettings(p);await selectSection(p,/^Параметры бюджета/);
+  await section(p).waitFor({state:'visible'});
+  await p.waitForFunction(scope=>document.querySelector('[data-testid="savings-account-settings"]')?.getAttribute('data-account-scope')===scope,scope);
+  await amount(p).waitFor({state:'visible'});
+  await p.waitForFunction(()=>{const el=document.querySelector('[data-testid="savings-account-settings"] input');return el&&!el.disabled;});
+ };
+ const close=async(p)=>{await btn(modal(p),'Закрыть настройки').click();await modal(p).waitFor({state:'hidden'});};
+ const setPrivate=async(p,value)=>{
+  await selectSection(p,/^Оформление и приватность/);
+  const control=modal(p).getByRole('switch',{name:/Показывать совместный бюджет/});
+  await control.waitFor({state:'visible'});
+  if(await control.getAttribute('aria-checked')!==(value?'false':'true'))await control.click();
+  assert.equal(await control.getAttribute('aria-checked'),value?'false':'true');
+ };
+ const expectAmount=async(p,value)=>{
+  await p.waitForFunction(value=>document.querySelector('[data-testid="savings-account-settings"] input[type="text"]')?.value===value,String(value));
+ };
+ const expectStored=async(ref,key,value)=>{
+  await currentDoc(ref,x=>{const v=x.data()?.[key];return v?.amount===value.amount&&v?.date===value.date;},key);
+  assert.deepEqual((await ref.get()).data()?.[key],value);
+ };
+ const write=async(p,raw,value)=>{
+  await amount(p).fill(raw);await day(p).fill(value.date);
+  await saveOpening(p).click();
+  await section(p).getByText('Начальный остаток сохранён.',{exact:true}).waitFor({state:'visible',timeout:20000});
+ };
+ let privateMode=false;
+ try{
+  phase='shared opening form on mobile';
+  await openBudget(a,'shared');
+  const openingDate=await day(a).getAttribute('max');assert.match(openingDate??'',/^\d{4}-\d{2}-\d{2}$/);
+  for(const control of await section(a).locator('input,button').all()){
+   await control.scrollIntoViewIfNeeded();
+   assert.ok(meetsTouchTarget(await control.boundingBox()),'savings form touch target below 44px');
+  }
+  await amount(a).fill('1.001');await saveOpening(a).click();
+  await section(a).getByRole('alert').waitFor({state:'visible'});
+  assert.deepEqual((await shared.get()).data()?.savingsAccountOpening,before[0]);
+  const first={amount:25000.15,date:openingDate};
+  await write(a,'25 000,15',first);await expectStored(shared,keys[0],first);
+  await close(a);await reset(a);await openBudget(a,'shared');
+  await expectAmount(a,first.amount);assert.equal(await day(a).inputValue(),openingDate);
+  phase='shared opening visible to second user and conflict protection';
+  await openBudget(b,'shared');await expectAmount(b,first.amount);
+  await amount(a).fill('111.11');
+  const second={amount:26000.25,date:openingDate};
+  await write(b,'26000,25',second);await expectStored(shared,keys[0],second);
+  await section(a).getByRole('alert').filter({hasText:'Остаток изменён в другой сессии'}).waitFor({state:'visible',timeout:20000});
+  assert.equal(await saveOpening(a).isDisabled(),true);
+  await btn(section(a),'Загрузить сохранённое').click();await expectAmount(a,second.amount);
+  phase='personal opening zero and isolation';
+  await setPrivate(a,true);privateMode=true;
+  await selectSection(a,/^Параметры бюджета/);
+  await section(a).waitFor({state:'visible'});
+  await a.waitForFunction(()=>document.querySelector('[data-testid="savings-account-settings"]')?.getAttribute('data-account-scope')==='personal');
+  await expectAmount(a,before[1]?.amount??'');
+  const personal={amount:0,date:openingDate};
+  await write(a,'0',personal);await expectStored(own,keys[1],personal);
+  assert.deepEqual((await other.get()).data()?.[keys[2]],before[2]);
+  assert.deepEqual((await shared.get()).data()?.[keys[0]],second);
+  await close(a);await reset(a);await openBudget(a,'personal');await expectAmount(a,0);
+  assert.equal(await day(a).inputValue(),openingDate);
+  await expectAmount(b,second.amount);
+  await setPrivate(a,false);privateMode=false;await selectSection(a,/^Параметры бюджета/);
+  await expectAmount(a,second.amount);
+  assert.equal(await ledger(),beforeLedger,'opening settings must not create or alter transactions');
+  await close(a);await close(b);
+ }finally{
+  if(privateMode){if(!await modal(a).isVisible())await openSettings(a);await setPrivate(a,false);}
+  await Promise.all(refs.map((ref,i)=>ref.update({[keys[i]]:before[i]===undefined?FieldValue.delete():before[i]})));
+ }
+});
 await scenario('SET-goals create, edit without overwriting concurrent balance, delete',async()=>{
  phase='open savings goals';await nav(b,'overview','Обзор');await btn(b,'Настройки').click();
  const settings=b.locator('[data-terra-settings]');
@@ -1756,7 +1850,7 @@ await scenario('ACCOUNT actual login and password changes preserve family identi
  assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),beforeLedger);
  await btn(settings,'Закрыть настройки').click();
 });
-console.log('FULL APPLICATION SUMMARY '+JSON.stringify({failures,scenarios:11,passed:11-failures.length}));
+console.log('FULL APPLICATION SUMMARY '+JSON.stringify({failures,scenarios:scenarioCount,passed:scenarioCount-failures.length}));
 if(failures.length)process.exitCode=1;
 }
 

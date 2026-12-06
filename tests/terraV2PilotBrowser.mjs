@@ -30,6 +30,19 @@ async function noOverflow(locator,label){
  const bounds=await locator.evaluate(el=>({scrollWidth:el.scrollWidth,clientWidth:el.clientWidth}));
  assert.ok(bounds.scrollWidth<=bounds.clientWidth+2,label+' horizontal overflow '+JSON.stringify(bounds));
 }
+async function categoryShareGeometry(rows,label){
+ const boxes=await rows.evaluateAll(els=>els.map(row=>{
+  const track=row.querySelector('[data-category-share-track]'),share=row.querySelector('[data-category-share]');
+  if(!track||!share)return null;
+  const a=track.getBoundingClientRect(),b=share.getBoundingClientRect(),r=row.getBoundingClientRect();
+  return {delta:Math.abs((a.top+a.bottom-b.top-b.bottom)/2),gap:b.left-a.right,trackWidth:a.width,shareWidth:b.width,overflow:row.scrollWidth-row.clientWidth,right:r.right-b.right,clipped:share.scrollWidth-share.clientWidth,percent:share.textContent};
+ }));
+ assert.ok(boxes.length>0,label+' category rows absent');
+ for(const box of boxes){
+  assert.ok(box&&box.delta<=1&&box.gap>=0&&box.trackWidth>=24&&box.shareWidth>0&&box.overflow<=2&&box.clipped<=1&&box.right>=-1,label+' category bar and percentage must share one line '+JSON.stringify(box));
+  assert.match(box.percent,/^(?:<1|>99|\d+(?:,\d)?)%$/);
+ }
+}
 async function axisFits(locator,label){
  try{await locator.locator('[data-terra-money-tick]').first().waitFor({state:'visible',timeout:10000});}
  catch(error){console.error('TERRA axis diagnostic '+label+' '+JSON.stringify(await locator.evaluate(el=>({text:el.textContent?.slice(0,200),svg:[...el.querySelectorAll('svg')].map(svg=>({class:svg.getAttribute('class'),text:svg.textContent?.slice(0,200)})),rect:el.getBoundingClientRect().toJSON()}))));throw error;}
@@ -241,12 +254,9 @@ async function overviewGeometryCase(page,{theme,width,height}){
        assert.ok(Math.abs(center(box.icon)-center(box.titleGroup))<=2,label+' history icon and title group vertical alignment '+JSON.stringify(box));
        assert.ok(Math.abs(center(box.icon)-center(box.amount))<=2,label+' history icon and amount vertical alignment '+JSON.stringify(box));
      }
-     else if(box.inline){
-       assert.ok(box.amount.right<=box.secondary.left+1,label+' inline percentage overlaps amount');
-       assert.ok(Math.abs(box.secondary.bottom-box.amount.bottom)<=4,label+' inline percentage baseline');
-       assert.ok(Math.abs((box.row.right-box.secondary.right)-(first.row.right-first.secondary.right))<=1,label+' inline share right axis');
-     }else assert.ok(Math.abs(box.secondary.right-box.amount.right)<=1&&box.secondary.top>=box.amount.bottom-1,label+' category percentage alignment');
+     else assert.ok(Math.abs(box.secondary.right-box.amount.right)<=1&&box.secondary.top>=box.amount.bottom-1,label+' category percentage alignment');
     }
+    if(kind==='category')await categoryShareGeometry(rows,label+' overview');
     const card=overview.getByTestId((kind==='category'?'overview-categories':'overview-history')+(width<768?'-mobile':'-desktop'));
     await card.scrollIntoViewIfNeeded();
     await capture(page,'overview-reaudit-'+kind+'-'+label);
@@ -884,6 +894,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await noOverflow(categoryDialog,label+' categories dialog');
     const shares=await categoryDialog.locator('[data-category-share]').allTextContents();
     assert.ok(shares.length>0&&shares.every(value=>/^(?:<1|>99|\d+(?:,\d)?)%$/.test(value)),label+' category share presentation '+JSON.stringify(shares));
+    await categoryShareGeometry(allRows,label+' overview full categories');
     await capture(page,'overview-all-categories-'+label);
     await allRows.last().scrollIntoViewIfNeeded();
     await targetSize(allRows.last(),label+' last category');
@@ -1382,6 +1393,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
       const {verticalOverlap,horizontalOverlap}=geometry;
       assert.ok(!(verticalOverlap&&horizontalOverlap),label+' category name overlaps money');
     }
+    await categoryShareGeometry(previewRows,label+' budget preview');
     await capture(page,'budget-category-preview-'+label);
     await budgetAll.click();
     const budgetCategories=page.getByTestId('budget-all-categories');
@@ -1393,6 +1405,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const shares=await budgetCategories.locator('[data-category-share]').allTextContents();
     assert.ok(shares.length>0&&shares.every(value=>/^(?:<1|>99|\d+(?:,\d)?)%$/.test(value)),label+' category share presentation '+JSON.stringify(shares));
     }
+    await categoryShareGeometry(categoryItems,label+' budget full categories');
     await capture(page,'budget-all-categories-'+label);
     await categoryItems.last().scrollIntoViewIfNeeded();
     await targetSize(categoryItems.last(),label+' budget last category');

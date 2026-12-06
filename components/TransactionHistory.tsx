@@ -1,3 +1,4 @@
+import { TerraEmptyState } from './TerraEmptyState';
 import {TerraSearchField} from './TerraFields';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -410,9 +411,9 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({
               {/* Main List */}
               <div className={`flex-1 min-w-0 ${!hideTitle ? 'overflow-y-auto custom-scrollbar' : ''}`}>
                   {transactions.length === 0 ? (
-                    <div className="text-center py-10 text-[var(--terra-muted)] font-medium text-sm">Нет операций</div>
+                    <TerraEmptyState align="center" message="Нет операций"/>
                   ) : searchedTransactions.length === 0 ? (
-                    <div className="text-center py-12 text-gray-400 font-bold text-sm">Ничего не найдено</div>
+                    <TerraEmptyState align="center" message="Ничего не найдено" detail="Попробуйте изменить запрос или фильтры."/>
                   ) : (
                     <BudgetDesktop 
                         transactions={searchedTransactions} 
@@ -454,9 +455,9 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({
               {/* Mobile List */}
               <div className="flex-1 min-h-0">
                   {transactions.length === 0 ? (
-                    <div className="text-center py-10 text-[var(--terra-muted)] font-medium text-sm">Нет операций</div>
+                    <TerraEmptyState align="center" message="Нет операций"/>
                   ) : searchedTransactions.length === 0 ? (
-                    <div className="text-center py-12 text-gray-400 font-bold text-sm">Ничего не найдено</div>
+                    <TerraEmptyState align="center" message="Ничего не найдено" detail="Попробуйте изменить запрос или фильтры."/>
                   ) : (
                     <BudgetMobile 
                         transactions={visibleTransactions}

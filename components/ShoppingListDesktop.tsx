@@ -1,8 +1,9 @@
+import { TerraEmptyState } from './TerraEmptyState';
 import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
 import {TerraSearchField} from './TerraFields';
 import ShoppingPantryTransferButton from './ShoppingPantryTransferButton';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { SURFACE_CARD } from './filterUiTokens';
+import { SURFACE_CARD, SURFACE_SHELL } from './filterUiTokens';
 import {
   Plus,
   ShoppingBag,
@@ -938,7 +939,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                   </div>
 
                   {/* Department Item Rows */}
-                  <div className="rounded-2xl border border-[var(--terra-border)] bg-[var(--terra-surface)] divide-y divide-[var(--terra-border)]">
+                  <div className={SURFACE_SHELL+' divide-y divide-[var(--terra-border)]'}>
                     {deptItems.map((item, itemIdx) => {
                       return (
                         <div 
@@ -1018,15 +1019,14 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                 </section>
               ))
             ) : (
-              <div className="p-5 rounded-2xl text-center flex flex-col items-center justify-center gap-3">
-                <h3 className="text-sm font-medium text-[var(--terra-ink)] dark:text-white">{searchQuery.trim() ? 'Активные товары не найдены' : 'Нет активных покупок'}</h3>
+              <TerraEmptyState align="center" message={searchQuery.trim() ? 'Активные товары не найдены' : 'Нет активных покупок'} detail={searchQuery.trim()?'Измените запрос или очистите поиск.':undefined}>
                 <button 
                   onClick={() => openAddModal()}
-                  className="mt-2 px-4 py-2 rounded-xl bg-[#4A7C59] text-white text-xs font-bold  hover:bg-[#3D694B] transition cursor-pointer"
+                  type="button" className="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-sm font-semibold hover:bg-[var(--terra-primary-hover)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer"
                 >
                   Добавить товар
                 </button>
-              </div>
+              </TerraEmptyState>
             )}
 
             {/* Completed Section (Collapsible Accordion) */}

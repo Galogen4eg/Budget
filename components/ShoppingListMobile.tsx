@@ -1,3 +1,4 @@
+import { TerraEmptyState } from './TerraEmptyState';
 import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
 import {TerraSearchField} from './TerraFields';
 import ShoppingPantryTransferButton from './ShoppingPantryTransferButton';
@@ -11,7 +12,7 @@ import {
   Search, CheckCircle2
 } from 'lucide-react';
 import TerraMobileHeader from './TerraMobileHeader';
-import { SURFACE_CARD, SECTION_HEADING } from './filterUiTokens';
+import { SURFACE_CARD, SECTION_HEADING, SURFACE_SHELL } from './filterUiTokens';
 import {filterShoppingItems} from '../utils/shoppingLists';
 import { ShoppingItem, AppSettings, FamilyMember } from '../types';
 import { useAuth } from '../contexts/AuthContext';
@@ -590,9 +591,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
 
         {/* 4. Categorized Product Lists */}
         {activeItems.length === 0 && (
-          <div className="py-5 text-center">
-            <p className="text-sm font-medium text-[var(--terra-ink)] dark:text-white">{searchQuery.trim() ? 'Активные товары не найдены' : 'Нет активных покупок'}</p>
-          </div>
+          <TerraEmptyState align="center" message={searchQuery.trim() ? 'Активные товары не найдены' : 'Нет активных покупок'} detail={searchQuery.trim()?'Измените запрос или очистите поиск.':'Добавьте товар в поле выше.'}/>
         )}
 
         <div className="space-y-4">
@@ -616,7 +615,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                 </div>
 
                 {/* Items in Category */}
-                <div className="rounded-2xl border border-[var(--terra-border)] bg-[var(--terra-surface)] divide-y divide-[var(--terra-border)] overflow-hidden">
+                <div className={SURFACE_SHELL+' divide-y divide-[var(--terra-border)] overflow-hidden'}>
                   {aisleItems.map((item, itemIdx) => {
                     const isUrgent = item.priority === 'high';
 

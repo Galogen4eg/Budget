@@ -1,3 +1,4 @@
+import { TerraEmptyState } from './TerraEmptyState';
 import {TerraDialogHeader,TerraDialogBody} from './TerraDialogParts';
 import {TerraCloseButton} from './TerraIconButton';
 import React, { useId, useRef, useState } from 'react';
@@ -47,7 +48,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({ onClose,
      )}
     </div>
     <TerraDialogBody padding="list" className="divide-y divide-[var(--terra-border)]">
-     {visibleCount===0 ? <p role="status" className="py-8 text-center text-sm text-[var(--terra-muted)]">{filter==='unread'?'Нет новых уведомлений':'Нет уведомлений'}</p> :
+     {visibleCount===0 ? <TerraEmptyState align="center" message={filter==='unread'?'Нет новых уведомлений':'Нет уведомлений'}/> :
       <>{hasReview && <article data-testid="pending-review-notification" className="py-3 flex gap-2 items-start"><div className="flex-1 min-w-0"><h3 className="text-sm font-semibold">Операции требуют разбора</h3><p className="text-sm mt-1">На разбор: {pendingReviewCount}</p><button type="button" data-testid="notification-open-review" disabled={!reviewAvailable || !onOpenReview} onClick={onOpenReview} className={control+' mt-2 px-3 text-sm font-semibold bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] disabled:opacity-50'}>Перейти к разбору</button></div></article>}{items.map(item=><article key={item.id} className="py-3 flex gap-2 items-start">
        <div className="flex-1 min-w-0 break-words">
         <h3 className="text-sm font-semibold">{item.title}</h3>

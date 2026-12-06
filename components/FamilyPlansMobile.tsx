@@ -1,3 +1,4 @@
+import { TerraEmptyState } from './TerraEmptyState';
 import {TerraPeriodStepButton} from './TerraPeriodControls';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
@@ -583,11 +584,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
               })}
             </div>
           ) : (
-            <div className="text-center py-4 bg-[#F5F1EA]/50 dark:bg-white/5 rounded-2xl">
-              <p className="text-xs text-graphite-muted dark:text-gray-400 italic">
-                На этой неделе пока нет запланированных событий
-              </p>
-            </div>
+            <TerraEmptyState align="center" message="На этой неделе пока нет запланированных событий"/>
           )}
         </div>
       </div>
@@ -701,24 +698,20 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
               );
             })
           ) : (
-            <div className="py-10 text-center bg-[#F5F2EB]/50 dark:bg-white/5 rounded-2xl p-6">
-              <Check size={32} className="mx-auto text-graphite-muted/40 mb-2" />
-              <p className="text-xs font-bold text-[var(--terra-ink)] dark:text-white uppercase tracking-wider">
-                {listTab === 'upcoming' 
+            <TerraEmptyState align="center" message={listTab === 'upcoming' 
                   ? 'Нет запланированных событий за выбранный месяц' 
-                  : 'Нет прошедших событий за выбранный месяц'}
-              </p>
+                  : 'Нет прошедших событий за выбранный месяц'}>
               {listTab === 'upcoming' && (
                 <button
                   type="button"
                   onClick={() => onOpenEvent(null, { date: formatDateKey(new Date()) })}
-                  className="mt-3 px-4 py-2 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer  transition"
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--terra-primary-solid)] hover:bg-[var(--terra-primary-hover)] text-[var(--terra-on-primary)] text-sm font-semibold inline-flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer"
                 >
                   <Plus size={14} />
                   <span>Запланировать событие</span>
                 </button>
               )}
-            </div>
+            </TerraEmptyState>
           )}
         </div>
       </div>
@@ -1049,19 +1042,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
                 })}
               </div>
             ) : (
-              <div className="bg-[var(--terra-soft)] dark:bg-white/5 rounded-2xl p-4 flex items-center gap-3.5 transition-colors">
-                <div className="w-11 h-11 rounded-full bg-[#C8E8D0] dark:bg-[#4A7C59]/30 text-[#2A6038] dark:text-green-200 flex items-center justify-center shrink-0 shadow-xs">
-                  <Leaf size={22} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <h4 className="text-sm font-bold text-[var(--terra-ink)] dark:text-white leading-snug">
-                    Нет событий на этот день
-                  </h4>
-                  <p className="text-xs text-graphite-muted dark:text-gray-400 mt-0.5 leading-relaxed">
-                    Нажмите «+», чтобы запланировать задачу или семейное дело
-                  </p>
-                </div>
-              </div>
+              <TerraEmptyState compact message="Нет событий на этот день" detail="Нажмите «+», чтобы запланировать задачу или семейное дело"/>
             )}
 
             {/* Bottom Summary Bar (Image 1 Spec) */}

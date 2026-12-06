@@ -1,3 +1,4 @@
+import { TerraEmptyState } from './TerraEmptyState';
 import { FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE } from './filterUiTokens';
 import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig, useReducedMotion } from 'framer-motion';
@@ -130,7 +131,7 @@ export const FamilyAgendaPanel:React.FC<Props>=({
    )}
   </div>
   <div className="divide-y divide-[var(--terra-border)]" aria-label="Ближайшие события и семейные задачи">
-   {agenda.length===0&&<p className="text-xs text-stone-500 py-3">Пока нет запланированных дел на этот период.</p>}
+   {agenda.length===0&&<TerraEmptyState compact message="Пока нет запланированных дел на этот период."/>}
    {agenda.map(event=><div key={event.id} className="flex gap-2 items-center py-2 px-2 rounded-lg">
     {event.kind==='task'?
       <button type="button" title="Отметить выполнение" disabled={savingId!==null}

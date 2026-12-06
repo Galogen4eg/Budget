@@ -1,3 +1,4 @@
+import { TerraEmptyState } from './TerraEmptyState';
 import {TerraTransactionRow} from './TerraTransactionRow';
 import {TerraMobileMonthPicker} from './TerraPeriodControls';
 import { overviewCategoryShare, overviewChartGuide, overviewMonthResult, overviewRemainingToday, overviewPeriodComparison, overviewAttention, overviewWidgetOrder, overviewHistoryGroups, overviewEventMembers, overviewNewOperationDate, overviewUpcomingWeek, overviewDailyStatusText, type OverviewWidgetId } from '../utils/overviewPresentation';
@@ -726,12 +727,11 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
             <div className="divide-y divide-[var(--terra-border)]">
               {recentMobileTransactions.length === 0 && (
-                <div className="py-1 space-y-1">
-                  <p className="text-sm text-[var(--terra-muted)]">Операций за выбранный период нет.</p>
+                <TerraEmptyState compact message="Операций за выбранный период нет.">
                   <button type="button" onClick={openEmptyMonthOperation} className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)] hover:underline">
                     Добавить первую операцию
                   </button>
-                </div>
+                </TerraEmptyState>
               )}
               {renderHistoryRows(recentMobileTransactions)}
             </div>
@@ -782,9 +782,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
             <div className="divide-y divide-[var(--terra-border)]">
               {mobileCategories.length === 0 && (
-                <p className="text-sm text-[var(--terra-muted)] py-1">
-                  За выбранный период пока нет расходов по категориям.
-                </p>
+                <TerraEmptyState compact message="За выбранный период пока нет расходов по категориям."/>
               )}
               {renderCategoryRows()}
             </div>
@@ -907,7 +905,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               </div>
 
               <div className="terra-overview-category-grid divide-y divide-[var(--terra-border)]">
-                {mobileCategories.length===0&&<p className="py-1 text-sm text-[var(--terra-muted)]">За выбранный период пока нет расходов по категориям.</p>}
+                {mobileCategories.length===0&&<TerraEmptyState compact message="За выбранный период пока нет расходов по категориям."/>}
                 {renderCategoryRows()}
               </div>
               {categoryBreakdown.items.length>OVERVIEW_CATEGORY_PREVIEW_LIMIT&&<div className="flex items-center justify-between flex-wrap gap-1 border-t border-[var(--terra-border)] pt-1">
@@ -934,10 +932,9 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
               <div className="divide-y divide-[var(--terra-border)] flex flex-col justify-start">
                 {recentTransactions.length === 0 ? (
-                  <div className="py-1 space-y-1 text-sm text-[var(--terra-muted)]">
-                    <p>Операций за выбранный период нет.</p>
+                  <TerraEmptyState compact message="Операций за выбранный период нет.">
                     <button type="button" onClick={openEmptyMonthOperation} className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)] hover:underline">Добавить первую операцию</button>
-                  </div>
+                  </TerraEmptyState>
                 ) : (
                   renderHistoryRows(recentTransactions)
                 )}

@@ -1,3 +1,4 @@
+import { TerraEmptyState } from './TerraEmptyState';
 import {TerraTransactionRow} from './TerraTransactionRow';
 import {TerraMobileMonthPicker,TerraPeriodStepButton} from './TerraPeriodControls';
 import React, { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
@@ -401,7 +402,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   );
   const renderBudgetCategories=()=>(
     <div className="space-y-1 min-w-0" data-testid="budget-category-rows">
-      {displayTopCategories.length===0&&<p className="py-2 text-sm text-[var(--terra-muted)]">За этот месяц ещё нет расходов по категориям.</p>}
+      {displayTopCategories.length===0&&<TerraEmptyState compact message="За этот месяц ещё нет расходов по категориям."/>}
       {displayTopCategories.map(cat=><button type="button" key={cat.id} data-budget-category-row={cat.id}
         disabled={!onSelectCategory} aria-label={'Аналитика категории: '+cat.label} onClick={()=>openCategory(cat.id)}
         className="min-h-[44px] w-full min-w-0 text-left space-y-1.5 px-1 py-2 rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors motion-reduce:transition-none">
@@ -455,7 +456,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       {onAddMandatoryExpense&&<button type="button" onClick={onAddMandatoryExpense} aria-label="Добавить обязательный платёж" className="min-h-[44px] px-3 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">Добавить</button>}
     </header>
     <div className="divide-y divide-[var(--terra-border)]">
-      {displayMandatoryExpenses.length===0&&<p className="py-2 text-sm text-[var(--terra-muted)]">Обязательных платежей пока нет.</p>}
+      {displayMandatoryExpenses.length===0&&<TerraEmptyState compact message="Обязательных платежей пока нет."/>}
       {displayMandatoryExpenses.map(exp=>{
         const title=exp.name||(exp as any).title||'Обязательный платёж';
         const day=exp.day??(exp as any).dayOfMonth??1;
@@ -634,7 +635,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               selectedDay={selectedDay} selectedDateLabel={activeSelectedDate.toLocaleDateString("ru-RU",{day:"numeric",month:"short"})} count={visibleHistory.length} total={historyScope==='day'?selectedDayTransactions.length:monthTransactions.length}/>
             {/* Transactions List */}
             <div className="terra-budget-history-list min-w-0">
-              {visibleHistory.length===0&&<p className="py-2 text-sm text-[var(--terra-muted)]">{historyEmptyText}</p>}
+              {visibleHistory.length===0&&<TerraEmptyState compact message={historyEmptyText}/>}
               {renderBudgetHistoryRows()}
             </div>
             {historyMore&&<div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--terra-border)]">
@@ -920,7 +921,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               historyCategory={historyCategory} setHistoryCategory={setHistoryCategory} categoryOptions={historyCategoryOptions}
               selectedDay={selectedDay} selectedDateLabel={activeSelectedDate.toLocaleDateString("ru-RU",{day:"numeric",month:"short"})} count={visibleHistory.length} total={historyScope==='day'?selectedDayTransactions.length:monthTransactions.length}/>
             <div className="terra-budget-history-list min-w-0 max-h-[420px] overflow-y-auto overscroll-contain">
-              {visibleHistory.length===0&&<p className="py-2 text-sm text-[var(--terra-muted)]">{historyEmptyText}</p>}
+              {visibleHistory.length===0&&<TerraEmptyState compact message={historyEmptyText}/>}
               {renderBudgetHistoryRows()}
             </div>
             {historyMore&&<div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--terra-border)]">
@@ -1078,9 +1079,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             {/* List of day's operations */}
             <div className="py-3 divide-y divide-[var(--terra-border)] flex-1">
               {selectedDayTransactions.length === 0 ? (
-                <div className="text-center py-4 text-xs text-graphite-muted dark:text-gray-500 italic">
-                  В этот день операций не найдено
-                </div>
+                <TerraEmptyState align="center" message="В этот день операций не найдено"/>
               ) : (
                 selectedDayTransactions.map(tx => {
                   const category = categories.find(c => c.id === tx.category);

@@ -156,3 +156,18 @@ test('native checks and input-backed switches share semantic styling',()=>{
   assert.match(source,/<input\b[^>]*type="checkbox"[\s\S]*?className="sr-only terra-switch-input"\s*\/>\s*<span aria-hidden="true" className="terra-settings-switch-track"><span\/><\/span>/,name);
  }
 });
+
+test('empty data states share compact semantic presentation without mixing error and loading',()=>{
+ const empty=read('components/TerraEmptyState.tsx'),tokens=read('components/filterUiTokens.ts');
+ assert.match(empty,/data-terra-empty-state/);
+ assert.match(empty,/role="status"/);
+ assert.match(empty,/compact\?'py-1':'px-3 py-4'/);
+ assert.match(empty,/overflow-wrap:anywhere/);
+ assert.doesNotMatch(empty,/min-h-|py-10|py-16|shadow|border-dashed/);
+ assert.match(tokens,/SURFACE_CARD = SURFACE_SHELL \+/);
+ for(const name of ['TerraOverview','TerraBudget','ShoppingListMobile','ShoppingListDesktop','FamilyPlansDesktop','FamilyPlansMobile','FamilyAgendaPanel','TransactionHistory','QuickShoppingWidget','NotificationsModal','drilldown/DrillDownEmpty','Wallet']){
+  assert.match(read('components/'+name+'.tsx'),/<TerraEmptyState\b/,name);
+ }
+ assert.doesNotMatch(read('components/FinancialDataState.tsx'),/<TerraEmptyState/);
+ for(const name of ['ShoppingListMobile','ShoppingListDesktop'])assert.match(read('components/'+name+'.tsx'),/SURFACE_SHELL\+' divide-y/);
+});

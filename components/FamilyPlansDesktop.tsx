@@ -1,3 +1,4 @@
+import { TerraEmptyState } from './TerraEmptyState';
 import {TerraPeriodStepButton} from './TerraPeriodControls';
 import React, { useState, useMemo } from 'react';
 import { 
@@ -604,7 +605,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                 </button>
               ))}
               {filteredDayEvents.length===0&&
-                <p className="p-4 text-sm text-stone-500 dark:text-stone-300">На этот день нет событий.</p>}
+                <TerraEmptyState compact message="На этот день нет событий."/>}
               <button type="button" onClick={()=>onOpenEvent(null,{date:getLocalDateString(selectedDate)})}
                 className="min-h-[44px] rounded-xl px-4 bg-[#2D5A46] text-white text-sm font-semibold">Добавить событие</button>
             </div>
@@ -722,24 +723,20 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                     );
                   })
                 ) : (
-                  <div className="py-16 text-center bg-[#F6F3EE]/50 dark:bg-white/5 rounded-3xl p-8 border border-dashed border-[var(--terra-border)] dark:border-white/10">
-                    <CheckCircle2 size={40} className="mx-auto text-stone-400 mb-2 opacity-60" />
-                    <p className="text-sm font-bold text-stone-700 dark:text-stone-300">
-                      {listTab === 'upcoming' 
+                  <TerraEmptyState align="center" message={listTab === 'upcoming' 
                         ? 'Нет запланированных событий за выбранный месяц' 
-                        : 'Нет прошедших событий за выбранный месяц'}
-                    </p>
+                        : 'Нет прошедших событий за выбранный месяц'}>
                     {listTab === 'upcoming' && (
                       <button
                         type="button"
                         onClick={() => onOpenEvent(null, { date: getLocalDateString(new Date()) })}
-                        className="mt-4 px-4 py-2 rounded-xl bg-[#2D5A46] hover:bg-[#234636] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer transition"
+                        className="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--terra-primary-solid)] hover:bg-[var(--terra-primary-hover)] text-[var(--terra-on-primary)] text-sm font-semibold inline-flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer"
                       >
                         <Plus size={15} />
                         <span>Создать событие</span>
                       </button>
                     )}
-                  </div>
+                  </TerraEmptyState>
                 )}
               </div>
             </div>
@@ -865,9 +862,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
               })}
             </div>
           ) : (
-            <div className="p-5 rounded-2xl bg-white/60 dark:bg-white/5 border border-dashed border-[var(--terra-border)] dark:border-white/10 text-center">
-              <p className="text-xs text-stone-400 font-medium">Нет запланированных событий на этот день</p>
-            </div>
+            <TerraEmptyState align="center" message="Нет запланированных событий на этот день"/>
           )}
 
           {/* Кнопка добавления события на выбранный день */}

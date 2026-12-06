@@ -1,3 +1,4 @@
+import { TerraEmptyState } from './TerraEmptyState';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {createPortal} from 'react-dom';
 import {useModalSurface} from '../hooks/useDialogFocus';
@@ -469,25 +470,16 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
 
       {/* 3. Cards Display (Bento Grid vs List) */}
       {filteredCards.length === 0 ? (
-        <div className="bg-white dark:bg-[var(--terra-surface)] rounded-3xl border border-dashed border-stone-300 dark:border-white/10 p-12 text-center">
-          <div className="w-14 h-14 rounded-2xl bg-[var(--terra-primary-soft)] dark:bg-[var(--terra-primary-soft)] text-[#4a7c59] dark:text-green-400 mx-auto flex items-center justify-center mb-3">
-            <CreditCard className="w-7 h-7" />
-          </div>
-          <h3 className="text-lg font-display font-bold text-stone-900 dark:text-white">
-            Карты не найдены
-          </h3>
-          <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 max-w-sm mx-auto">
-            {searchQuery ? `По запросу «${searchQuery}» ничего не найдено.` : 'В этой категории пока нет карт.'}
-          </p>
+        <TerraEmptyState align="center" message="Карты не найдены" detail={searchQuery ? `По запросу «${searchQuery}» ничего не найдено.` : 'В этой категории пока нет карт.'}>
           <button
             type="button"
             onClick={handleOpenAddModal}
-            className="mt-4 inline-flex items-center gap-1.5 px-4 py-2 bg-[#4a7c59] text-white rounded-xl text-xs font-bold shadow-xs cursor-pointer"
+            className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] rounded-xl text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Добавить карту</span>
           </button>
-        </div>
+        </TerraEmptyState>
       ) : (
         <div className={viewMode==='grid'?'terra-wallet-grid grid gap-3':'space-y-2'}>
           {filteredCards.map(card=>(

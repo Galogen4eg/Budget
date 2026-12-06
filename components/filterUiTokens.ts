@@ -7,7 +7,8 @@ export const FILTER_CHIP_ACTIVE = 'bg-[var(--terra-primary-solid)] text-[var(--t
 export const FILTER_CHIP_IDLE = 'bg-[var(--terra-soft)] text-[var(--terra-ink)] hover:bg-[var(--terra-primary-soft)]';
 
 /** Section cards: no gradient, large drop shadow or arbitrary radius. */
-export const SURFACE_CARD = 'rounded-2xl border border-[var(--terra-border)] bg-[var(--terra-surface)] p-4 sm:p-5';
+export const SURFACE_SHELL = 'rounded-2xl border border-[var(--terra-border)] bg-[var(--terra-surface)] min-w-0';
+export const SURFACE_CARD = SURFACE_SHELL + ' p-4 sm:p-5';
 export const PAGE_HEADING = 'font-headline text-xl sm:text-2xl font-bold tracking-tight text-[var(--terra-ink)]';
 export const SECTION_HEADING = 'font-headline text-lg font-bold leading-tight text-[var(--terra-ink)]';
 

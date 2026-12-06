@@ -138,7 +138,11 @@ async function checkSections(){
   check(await picker.getAttribute('aria-label')!==before,'Overview month did not change');
   await button(p,'Следующий месяц').click();
   check(await picker.getAttribute('aria-label')===before,'Overview month did not return');
-  if(mobile())await picker.click();
+  if(mobile()){
+   await page.keyboard.press('Escape');
+   check(await picker.getAttribute('aria-expanded')==='false','Overview month menu did not close on Escape');
+   check(await picker.evaluate(el=>document.activeElement===el),'Overview month picker focus not restored');
+  }
  });
  await run('OVR-periods',async()=>{
   await nav('overview','Обзор');
@@ -163,6 +167,11 @@ async function checkSections(){
    action='next month in picker';await button(p,'Следующий месяц').click();
    if(await picker.getAttribute('aria-label')!==before)throw new Error('Month did not return');
    await button(p,'Текущий месяц').click();
+   check(await picker.getAttribute('aria-expanded')==='false','Budget month picker did not close');
+   check(await picker.evaluate(el=>document.activeElement===el),'Budget month picker focus not restored');
+   await picker.click();
+   await page.keyboard.press('Escape');
+   check(await picker.getAttribute('aria-expanded')==='false','Budget month menu did not close on Escape');
    action='calendar month arrows';
    for(const name of ['Предыдущий месяц в календаре','Следующий месяц в календаре'])await button(p,name).click();
   }else{

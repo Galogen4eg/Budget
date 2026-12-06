@@ -2,7 +2,7 @@ name: Budget Firestore rules
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
   workflow_call:
 permissions:
@@ -12,7 +12,7 @@ jobs:
     uses: ./.github/workflows/budget-ci-scope.yml
   firestore-rules:
     needs: scope
-    if: needs.scope.outputs.profile != 'fast'
+    if: needs.scope.outputs.profile == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

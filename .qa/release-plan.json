@@ -1,34 +1,34 @@
 {
   "schema": 1,
-  "kind": "product",
-  "baseVersion": "0.1.0",
+  "kind": "infrastructure",
+  "baseVersion": "0.1.1",
   "nextVersion": "0.1.1",
   "bl": {
-    "size": "patch",
-    "risk": "related",
-    "rationale": "Approved Overview refinement and canonical Terra control migration across existing editors; preserve all finance and persistence."
+    "size": "none",
+    "risk": "systemic",
+    "rationale": "CI development routing optimization only; final release gates remain full."
   },
   "arch": {
-    "size": "patch",
-    "risk": "related",
-    "rationale": "Related UI changes, scoped common primitives and existing browser scenarios; no schema, business logic or security changes."
+    "size": "none",
+    "risk": "systemic",
+    "rationale": "Acceptance infrastructure changes require full verification; no runtime change."
   },
   "changedPaths": [
-    "AGENTS.md",
-    "components/DuplicatesModal.tsx",
-    "components/EventModal.tsx",
-    "components/GoalModal.tsx",
-    "components/ImportModal.tsx",
-    "components/MandatoryExpenseModal.tsx",
-    "components/NotificationsModal.tsx",
-    "components/TerraOverview.tsx",
-    "public/terra-ui.css",
-    "tests/budgetPackageC.test.mjs",
-    "tests/duplicatesResponsiveReview.test.mjs",
-    "tests/fullApplicationCrudBrowser.mjs",
-    "tests/terraModalContract.test.mjs",
-    "tests/terraV2PilotBrowser.mjs",
-    "tests/terraVisualAcceptance.test.mjs",
-    "tests/visualDataProfilesBrowser.mjs"
+    ".github/workflows/budget-browser-smoke.yml",
+    ".github/workflows/budget-checks.yml",
+    ".github/workflows/budget-ci-scope.yml",
+    ".github/workflows/budget-ci.yml",
+    ".github/workflows/budget-firestore-crud.yml",
+    ".github/workflows/budget-firestore-rules.yml",
+    "docs/ci-release-gates.md",
+    "scripts/budgetCiScope.mjs",
+    "scripts/ciDevelopmentScope.mjs",
+    "scripts/navigationImpact.mjs",
+    "scripts/releasePolicy.mjs",
+    "tests/budgetCiScope.test.mjs",
+    "tests/ci/budgetCiScopeGit.test.mjs",
+    "tests/ciDevelopmentScope.test.mjs",
+    "tests/ciWorkflowGuard.test.mjs",
+    "tests/navigationImpact.test.mjs"
   ]
 }

@@ -16,7 +16,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    uses: ./.github/workflows/budget-ci-scope.yml
   chromium-smoke:
+    needs: scope
+    if: needs.scope.outputs.profile != 'unit-development'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

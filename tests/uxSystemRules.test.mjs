@@ -202,11 +202,12 @@ test('modal pointer checks reuse real pilot dialog journeys with explicit covera
  for(const id of ['notifications-filter','notifications-selected','transaction-close','transaction-category','event-close','reserve-close','reserve-disabled','category-clear','settings-disabled'])assert.ok(pilot.includes("'"+id+"-'+label"),id);
 });
 
-test('wide browser geometry follows the same first-line transaction contract',()=>{
+test('wide browser geometry follows the centered transaction group contract',()=>{
  const pilot=read('tests/terraV2PilotBrowser.mjs');
- assert.match(pilot,/Math\.abs\(box\.title\.top-box\.amount\.top\)<=1/);
- assert.equal((pilot.match(/row\.titleAmountDelta<=1/g)||[]).length,2);
- assert.doesNotMatch(pilot,/history icon and amount vertical alignment/);
+ assert.match(pilot,/Math\.abs\(center\(box\.amount\)-center\(box\.titleGroup\)\)<=2/);
+ assert.equal((pilot.match(/row\.amountCenterDelta<=2/g)||[]).length,2);
+ assert.match(pilot,/Math\.abs\(center\(box\.icon\)-center\(box\.titleGroup\)\)<=2/);
+ assert.match(read('tests/uxSystemAuditBrowser.mjs'),/v\.amountCenterDelta>2\|\|v\.iconDelta>2/);
  assert.match(pilot,/Math\.max\(a\.right,meta\.right\)/);
 });
 

@@ -15,7 +15,11 @@
   },
   "changedPaths": [
     "components/overview/OverviewExpenseChart.tsx",
+    "docs/ci-release-gates.md",
+    "docs/ui-design-contract.md",
     "public/terra-ui.css",
-    "tests/terraV2PilotBrowser.mjs"
+    "tests/terraV2PilotBrowser.mjs",
+    "tests/uxSystemAuditBrowser.mjs",
+    "tests/uxSystemRules.test.mjs"
   ]
 }

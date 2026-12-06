@@ -39,9 +39,11 @@ test('overview active bar changes only fill and registered future values remain 
  assert.match(s,/activeBar=\{false\}/);
  assert.match(s,/<Cell key=.*fill=\{activeIndex===index\?'var\(--terra-expense-chart-active\)':'var\(--terra-expense-chart\)'\} stroke="none"/);
  assert.doesNotMatch(s,/<Tooltip\b/);
- assert.match(s,/point\.isFuture&&!point\.futureAmount\?"Будущий период":amount\(point\.amount\)/);
+ assert.match(s,/points\.filter\(point=>!point\.isFuture\)/);
+ assert.match(s,/tablePoints\.map/);
+ assert.doesNotMatch(s,/data-testid="overview-chart-values"[^>]*(overflow-y-auto|overscroll-y-contain|max-h-)/);
  assert.match(s,/activePoint\.isFuture&&!activePoint\.futureAmount\?"Будущий период":amount\(activePoint\.amount\)/);
- assert.match(s,/На будущие даты: \{amount\(point\.futureAmount!\)\}/);
+ assert.match(s,/sumMoney\(\[point\.amount,-\(point\.futureAmount\|\|0\)\]\)/);
  assert.match(s,/На будущие даты: \{amount\(activePoint\.futureAmount!\)\}/);
  assert.match(s,/elapsedCount>0\?amount\(average\):'—'/);
  assert.match(s,/elapsedCount>0\?amount\(maximum\):'—'/);

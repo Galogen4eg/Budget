@@ -1,3 +1,4 @@
+import {TerraTransactionRow} from './TerraTransactionRow';
 import {TerraMobileMonthPicker,TerraPeriodStepButton} from './TerraPeriodControls';
 import React, { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { 
@@ -439,19 +440,9 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       const member=members.find(m=>m.id===tx.memberId);
       const category=categories.find(c=>c.id===tx.category);
       const title=tx.note||tx.payee||category?.label||(tx.type==='income'?'Доход':'Расход');
-      const income=tx.type==='income';
-      return <button type="button" key={tx.id} data-history-row={tx.id} data-history-category={tx.category} data-history-type={tx.type}
-        onClick={()=>onEditTransaction(tx)} aria-label={`Редактировать операцию: ${title}`}
-        className="terra-budget-history-row min-h-[48px] w-full flex items-center justify-between gap-2 py-1.5 text-left hover:bg-[var(--terra-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors motion-reduce:transition-none">
-        <span className="flex items-center gap-2 min-w-0 flex-1">
-          <BrandIcon name={title} brandKey={getMerchantBrandKey(title)} category={category} quiet size="sm" className="w-9 h-9 rounded-xl shrink-0"/>
-          <span className="min-w-0 flex-1">
-            <span data-history-title className="block text-sm font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere] leading-snug">{title}</span>
-            <span className="block text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere] leading-snug">{!personalOnly&&selectedMember==='all'?(member?.name||'Семья')+' · ':''}{category?.label||'Неизвестная категория'}</span>
-          </span>
-        </span>
-        <span data-history-amount className={'text-sm font-semibold tabular-nums shrink-0 min-w-0 max-w-[46%] text-right [overflow-wrap:anywhere] '+(income?'text-[var(--terra-primary-text)]':'text-[var(--terra-ink)]')}>{settings.privacyMode?'•••':(income?'+':'−')+formatBudgetMoney(tx.amount)+'\u00a0₽'}</span>
-      </button>;
+      return <TerraTransactionRow key={tx.id} tx={tx} category={category} title={title}
+        detail={(!personalOnly&&selectedMember==='all'?(member?.name||'Семья')+' · ':'')+(category?.label||'Неизвестная категория')}
+        privacy={Boolean(settings.privacyMode)} onEdit={onEditTransaction} variant="budget"/>;
     })}
   </div>);
 
@@ -1095,50 +1086,9 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                   const category = categories.find(c => c.id === tx.category);
                   const member = members.find(m => m.id === tx.memberId);
                   const displayTitle = tx.note || category?.label || 'Операция';
-                  const brandKey = getMerchantBrandKey(displayTitle);
-
-                  return (
-                    <button type="button"
-                      key={tx.id}
-                      onClick={() => onEditTransaction(tx)}
-                      aria-label={`Редактировать операцию: ${displayTitle}`}
-                      className="min-h-[48px] w-full text-left flex items-center justify-between gap-2 px-1 py-2.5 hover:bg-[var(--terra-soft)] transition-colors cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <div className="shrink-0">
-                          <BrandIcon name={displayTitle} brandKey={brandKey} category={category} size="sm" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <h5 className="text-sm font-semibold text-graphite dark:text-white group-hover:text-primary transition-colors break-words">
-                              {displayTitle}
-                            </h5>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-graphite-muted dark:text-gray-400">
-                            {member && (
-                              <span className="font-medium" style={{ color: member.color }}>
-                                {member.name}
-                              </span>
-                            )}
-                            {category && <span>({category.label})</span>}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="min-w-0 max-w-[46%] shrink-0">
-                        <div className="text-right">
-                          <div className={`text-sm font-semibold tabular-nums [overflow-wrap:anywhere] ${
-                            tx.type === 'income' ? 'text-primary dark:text-green-400' : 'text-graphite dark:text-white'
-                          }`}>
-                            {settings.privacyMode ? '•••' : `${tx.type === 'income' ? '+' : '-'}${formatBudgetMoney(tx.amount)} ₽`}
-                          </div>
-                          <span className="text-[10px] text-graphite-muted dark:text-gray-400">
-                            {tx.type === 'income' ? 'Доход' : 'Расход'}
-                          </span>
-                        </div>
-                      </div>
-                    </button>
-                  );
+                  return <TerraTransactionRow key={tx.id} tx={tx} category={category} title={displayTitle}
+                    detail={[member?.name,category?.label,tx.type==='income'?'Доход':'Расход'].filter(Boolean).join(' · ')}
+                    privacy={Boolean(settings.privacyMode)} onEdit={onEditTransaction}/>;
                 })
               )}
             </div>

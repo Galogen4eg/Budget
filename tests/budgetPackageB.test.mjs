@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const check=(budget,controls,detail,css)=>[
- ["native calendar buttons on both monthly grids",(budget.match(/data-budget-date-button/g)||[]).length===2&&!budget.includes('calendarScale')&&(budget.match(/setSelectedDay\(dayNum\);setHistoryScope\('day'\)/g)||[]).length===2],
+ ["native calendar buttons on both monthly grids",(budget.match(/data-budget-date-button/g)||[]).length===2&&!budget.includes('calendarScale')&&(budget.match(/selectCalendarDay\(dayNum,event\.currentTarget\)/g)||[]).length===2],
+ ["calendar preserves visual anchor on day selection",budget.includes('useLayoutEffect')&&budget.includes('calendarAnchor.current')&&budget.includes('getBoundingClientRect().top')&&budget.includes('scrollTop')],
+ ["history rows omit fabricated transaction time",!budget.includes("toLocaleTimeString(")&&!budget.includes(' · {time}')],
  ["history filters have persistent visible labels",controls.includes('>Тип операций</span>')&&controls.includes('>Категория</span>')],
  ["calendar headings use semantic colors",!budget.includes('className="text-[#C4A66A]">Сб')&&!budget.includes('className="text-[#D95C48]">Сб')],
  ["calendar desktop uses same exact date money map",budget.includes('const {income:dayIncome,expense:dayExpense,net:dayNet,count:dayCount}=dayStatsMap[dayNum]')],

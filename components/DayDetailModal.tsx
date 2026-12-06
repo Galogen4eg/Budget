@@ -116,10 +116,12 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
                 {dayTransactions.map(tx => {
                   const category = categories.find(c => c.id === tx.category);
                   const member = members.find(m => m.id === tx.memberId);
+                  // Keep the original as title when it is the only description.
+                  // Otherwise the unabridged bank original is available in the existing editor.
                   const displayTitle = tx.payee || tx.note || tx.rawNote || category?.label || 'Операция';
                   return <TerraTransactionRow key={tx.id} tx={tx} category={category} title={displayTitle}
                     detail={[tx.type==='income'?'Доход':'Расход',member?.name,category?.label].filter(Boolean).join(' · ')}
-                    rawNote={tx.rawNote!==displayTitle?tx.rawNote:undefined} privacy={Boolean(privacyMode)} onEdit={onEditTransaction}/>;
+                    privacy={Boolean(privacyMode)} onEdit={onEditTransaction}/>;
                 })}
               </div>
             )}

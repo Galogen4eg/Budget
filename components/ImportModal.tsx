@@ -38,6 +38,7 @@ import type { AlfaParseReport } from '../utils/alfaRowValidation';
 interface ImportModalProps {
   report?: AlfaParseReport|null;
   reviewMode?: boolean;
+  internalSavings?: import('../utils/importSafety').InternalImportAccount;
   preview: Omit<Transaction, 'id'>[];
   onConfirm: (items?: Omit<Transaction, 'id'>[]) => Promise<boolean>;
   onCancel: () => void;
@@ -82,7 +83,7 @@ function extractAccountMask(text?: string): string | undefined {
 }
 
 export const ImportModal: React.FC<ImportModalProps> = ({ 
-  preview, report, reviewMode=false,
+  preview, report, reviewMode=false, internalSavings,
   onConfirm, 
   onCancel, 
   settings, 
@@ -533,7 +534,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   // Explicit partial manual import. Unrecognized rows remain in the source
   // XLSX for later review; they are never silently categorized or discarded.
   // A row must pass both the existing persistence gate and the category picker's inherited type rules.
-  const needsCategory=(item:ImportItem)=>!isEligibleForImport(item,categories)||!isCategoryForType(item.category,categories,item.type);
+  const needsCategory=(item:ImportItem)=>!item.savingsAccountScope&&(!isEligibleForImport(item,categories)||!isCategoryForType(item.category,categories,item.type));
   const handleConfirm = async (onlyReady = false) => {
     if (importPending.current) return;
     setImportError('');
@@ -566,13 +567,13 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     importPending.current=true;
     setIsConfirmingImport(true);
     try {
-      assertImportSavingsReady(cleanItems,goals,globalMemberId);
+      assertImportSavingsReady(cleanItems,goals,globalMemberId,internalSavings);
       const committed = await onConfirm(cleanItems);
       if (!committed) {setImportError('Сохранение не подтверждено. Часть операций могла быть записана. Проверьте историю перед повтором.');return;}
       // A partial import must not persist rules belonging to excluded rows.
       const rules = onlyReady ? [] : [...pendingRulesRef.current];
       selected.forEach(item => {
-        if (item.rememberRule && item.category && item.category !== 'other' &&
+        if (!item.savingsAccountScope&&item.rememberRule && item.category && item.category !== 'other' &&
             categories.some(c => c.id === item.category) && item.rawNote) {
           const keyword = extractCleanRuleKeyword(item.rawNote, item.note);
           if (keyword.length >= 3) rules.push({
@@ -600,7 +601,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const unassignedCount=items.filter(needsCategory).length;
   const needsSavingsChoice=(item:ImportItem)=>{
     if(!isSavingsTransfer(item))return false;
-    try{assertImportSavingsReady([item],goals,globalMemberId);return false;}catch{return true;}
+    try{assertImportSavingsReady([item],goals,globalMemberId,internalSavings);return false;}catch{return true;}
   };
   const savingsChoiceCount=items.filter(needsSavingsChoice).length;
   const readyCategorySavingsCount=items.filter(item=>!needsCategory(item)&&needsSavingsChoice(item)).length;
@@ -753,16 +754,17 @@ export const ImportModal: React.FC<ImportModalProps> = ({
           {savingsRows.length>0&&(
             <fieldset className="min-w-0 rounded-2xl border border-[#EBE4DC] dark:border-white/10 bg-[var(--terra-surface)] p-3 sm:p-4 space-y-3">
               <legend className="px-1 text-sm font-bold text-stone-900 dark:text-white">Переводы в накопления</legend>
-              <p className="text-xs leading-relaxed text-stone-600 dark:text-gray-300">Укажите для каждого перевода его цель. Если деньги переводились между банковскими счетами и не относятся к целям Terra, выберите «Без цели». Новые цели автоматически не создаются.</p>
+              <p className="text-xs leading-relaxed text-stone-600 dark:text-gray-300">Выберите назначение каждого перевода. Для движения между основным и накопительным счётом выберите накопительный счёт. Другие банковские переводы и цели учитываются отдельно.</p>
               {pageControls('Страницы переводов',savingsRows.length,savingsWindow,setSavingsPage)}
               {savingsRows.slice(savingsWindow.start,savingsWindow.end).map(item=>(
                 <label key={item.tempId} className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
                   <span className="flex-1 min-w-0 text-sm break-words text-stone-800 dark:text-white">{item.note||'Перевод'} · {settings.privacyMode?'•••':formatBudgetMoney(item.amount)} ₽</span>
-                  <select aria-label={'Цель перевода: '+(item.note||'Перевод')+' '+item.date} disabled={isConfirmingImport} value={item.externalSavingsConfirmed===true&&!item.linkedGoalId?'external':goals.some(g=>g.id===item.linkedGoalId&&g.memberId===globalMemberId)?'goal:'+item.linkedGoalId:''} onChange={event=>{
+                  <select aria-label={'Цель перевода: '+(item.note||'Перевод')+' '+item.date} disabled={isConfirmingImport} value={item.savingsAccountScope?'internal':item.externalSavingsConfirmed===true&&!item.linkedGoalId?'external':goals.some(g=>g.id===item.linkedGoalId&&g.memberId===globalMemberId)?'goal:'+item.linkedGoalId:''} onChange={event=>{
                     const choice=event.target.value;
-                    syncToParent(items.map(row=>row.tempId===item.tempId?{...row,linkedGoalId:choice.startsWith('goal:')?choice.slice(5):undefined,externalSavingsConfirmed:choice==='external'?true:undefined}:row));
+                    syncToParent(items.map(row=>row.tempId===item.tempId?{...row,linkedGoalId:choice.startsWith('goal:')?choice.slice(5):undefined,externalSavingsConfirmed:choice==='external'?true:undefined,savingsAccountScope:choice==='internal'?internalSavings?.scope:undefined,linkedExpenseId:choice==='internal'?undefined:row.linkedExpenseId,linkedDebtId:choice==='internal'?undefined:row.linkedDebtId,rememberRule:choice==='internal'?false:row.rememberRule}:row));
                   }} className="w-full sm:w-64 min-w-0 min-h-[44px] rounded-xl border border-[#EBE4DC] dark:border-white/10 bg-[var(--terra-soft)] px-3 text-sm focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
                     <option value="">Выберите вариант</option>
+                    {internalSavings&&<option value="internal">{internalSavings.scope==='personal'?'Личный':'Общий'} накопительный счёт · {item.type==='expense'?'пополнение':'снятие'}</option>}
                     <option value="external">Банковский перевод без цели</option>
                     {goals.filter(g=>g.memberId===globalMemberId).map(g=><option key={g.id} value={'goal:'+g.id}>{g.title}</option>)}
                   </select>
@@ -860,7 +862,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                       <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-stone-500 dark:text-gray-400 font-medium">
                         <span>{dateFormatted}</span>
                         {item.accountMask && <><span>•</span><span>Счёт: {item.accountMask}</span></>}
-                        <span>•</span>
+                        {!item.savingsAccountScope&&<><span>•</span>
                         <label 
                           
                           className="min-h-[44px] inline-flex items-center gap-1.5 text-stone-500 dark:text-gray-300 cursor-pointer hover:text-stone-800 dark:hover:text-white text-[11px]"
@@ -872,7 +874,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                             className="terra-checkbox"
                           />
                           <span>Запомнить правило для будущих выписок</span>
-                        </label>
+                        </label></>}
                       </div>
                     </div>
                   </div>
@@ -881,7 +883,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2 min-w-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-[var(--terra-border)]">
                     
                     {/* Выпадающее меню категорий */}
-                    <div ref={isDropdownOpen?dropdownRef:undefined} className={isDropdownOpen?'relative w-full min-w-0 max-w-full':'relative min-w-0 max-w-full'}>
+                    {item.savingsAccountScope?<span data-testid="import-internal-transfer" className="inline-flex min-h-[44px] items-center px-3 py-1.5 rounded-xl text-sm font-medium bg-[var(--terra-soft)] text-[var(--terra-ink)]">Внутренний перевод</span>:<div ref={isDropdownOpen?dropdownRef:undefined} className={isDropdownOpen?'relative w-full min-w-0 max-w-full':'relative min-w-0 max-w-full'}>
                       <button 
                         type="button"
                         onClick={(e) => {
@@ -899,7 +901,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                         }`}
                       >
                         <Tag size={14} className="shrink-0" aria-hidden="true" />
-                        <span className="min-w-0 [overflow-wrap:anywhere]">{isUnrecognized ? 'Выбрать категорию' : category!.label}</span>
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{isUnrecognized ? 'Выбрать категорию' : category?.label || 'Выбрать категорию'}</span>
                         <ChevronDown size={14} strokeWidth={2.5} className="shrink-0" aria-hidden="true" />
                       </button>
 
@@ -917,7 +919,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                           />
                         </div>
                       )}
-                    </div>
+                    </div>}
 
                     {/* Сумма операции */}
                     <div className="text-right min-w-0 max-w-full [overflow-wrap:anywhere] ml-auto">
@@ -1040,6 +1042,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             rawNote: editingItem.rawNote || '',
             date: editingItem.date,
             userId: editingItem.userId,
+            savingsAccountScope:editingItem.savingsAccountScope,
             linkedExpenseId: editingItem.linkedExpenseId
           }}
           onClose={() => setEditingItem(null)}
@@ -1050,7 +1053,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               type: updatedTx.type,
               note: updatedTx.note || 'Операция',
               rawNote: updatedTx.rawNote || editingItem.rawNote,
-              category: updatedTx.category,
+              category: editingItem.savingsAccountScope?editingItem.category:updatedTx.category,
               memberId: editingItem.memberId,
               date: updatedTx.date,
               linkedExpenseId: updatedTx.linkedExpenseId,

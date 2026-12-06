@@ -165,3 +165,54 @@ test('Alfa review inbox is private, immutable, and removable only after matching
  await assertFails(getDocs(collection(b,base.slice(0,-1))));
  await assertSucceeds(deleteDoc(doc(a,base+id)));
 });
+
+test('savings account openings remain in the correct authorized config scope',async()=>{
+ const a=db('u1'),b=db('u2'),out=db('outsider');
+ const shared=f+'/config/settings',opening={amount:25000.15,date:'2026-12-01'};
+ const own=doc(a,config('u1'));
+ await assertSucceeds(updateDoc(doc(a,shared),{savingsAccountOpening:opening}));
+ assert.deepEqual((await assertSucceeds(getDoc(doc(b,shared)))).data().savingsAccountOpening,opening);
+ await assertFails(updateDoc(doc(out,shared),{savingsAccountOpening:opening}));
+ await assertSucceeds(updateDoc(own,{personalSavingsAccountOpening:{amount:0,date:'2026-12-01'}}));
+ await assertFails(getDoc(doc(b,config('u1'))));
+ await assertFails(updateDoc(doc(b,config('u1')),{personalSavingsAccountOpening:opening}));
+ await assertFails(updateDoc(own,{savingsAccountOpening:opening}));
+ await assertFails(updateDoc(doc(a,shared),{personalSavingsAccountOpening:opening}));
+ for(const bad of [{amount:-1,date:'2026-12-01'},{amount:'5',date:'2026-12-01'},{amount:5},{amount:5,date:'2026-13-01'},{...opening,extra:1}]){
+  await assertFails(updateDoc(own,{personalSavingsAccountOpening:bad}));
+  await assertFails(updateDoc(doc(a,shared),{savingsAccountOpening:bad}));
+ }
+ await personal();
+ await assertSucceeds(updateDoc(own,{personalSavingsAccountOpening:opening}));
+ await assertFails(updateDoc(doc(a,shared),{savingsAccountOpening:opening}));
+ assert.deepEqual((await assertSucceeds(getDoc(own))).data().personalSavingsAccountOpening,opening);
+});
+
+test('internal transfer rules protect scope, owner and incompatible financial links',async()=>{
+ const a=db('u1'),b=db('u2'),out=db('outsider');
+ const path=f+'/transactions/transfer',personalPath=f+'/transactions/personal-transfer';
+ const row={id:'transfer',memberId:'a',type:'expense',amount:12.34,date:'2026-12-03',savingsAccountScope:'shared'};
+ await assertFails(setDoc(doc(out,path),row));
+ for(const patch of [{savingsAccountScope:'invalid'},{amount:-1},{linkedGoalId:'g'},{linkedExpenseId:'bill'},{linkedDebtId:'debt'},{externalSavingsConfirmed:true},{memberId:'unknown'}])
+  await assertFails(setDoc(doc(a,path),{...row,...patch}));
+ await assertSucceeds(setDoc(doc(a,path),row));
+ await assertSucceeds(updateDoc(doc(b,path),{amount:13.45,type:'income'}));
+ await assertFails(updateDoc(doc(a,path),{savingsAccountScope:null}));
+ await assertFails(updateDoc(doc(a,path),{savingsAccountScope:'personal'}));
+ await assertFails(updateDoc(doc(a,path),{memberId:'b'}));
+ await assertFails(updateDoc(doc(a,path),{linkedGoalId:'g'}));
+ await assertFails(setDoc(doc(a,path),{memberId:'a',amount:1}));
+ await assertFails(updateDoc(doc(a,f+'/transactions/a1'),{savingsAccountScope:'shared',type:'expense',date:row.date}));
+ const personalRow={...row,id:'personal-transfer',savingsAccountScope:'personal'};
+ await assertFails(setDoc(doc(b,personalPath),personalRow));
+ await assertSucceeds(setDoc(doc(a,personalPath),personalRow));
+ await assertFails(updateDoc(doc(b,personalPath),{amount:1}));
+ await assertFails(deleteDoc(doc(b,personalPath)));
+ await assertSucceeds(updateDoc(doc(a,personalPath),{amount:15}));
+ await assertSucceeds(deleteDoc(doc(a,personalPath)));
+ await assertSucceeds(deleteDoc(doc(b,path)));
+ await personal();
+ await assertFails(setDoc(doc(a,path),row));
+ await assertSucceeds(setDoc(doc(a,personalPath),personalRow));
+ await assertFails(getDoc(doc(b,personalPath)));
+});

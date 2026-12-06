@@ -20,9 +20,31 @@ service cloud.firestore {
     }
     function personalKeys() {
       return ['theme','privacyMode','widgets','isPinEnabled','pinCode','enabledTabs','startTab','enabledServices','defaultBudgetMode',
-        'personalInitialBalance','personalInitialBalanceDate','personalSavingsRate','personalMonthlyBudget','personalManualReservedAmount',
+        'personalInitialBalance','personalInitialBalanceDate','personalSavingsRate','personalMonthlyBudget','personalManualReservedAmount','personalSavingsAccountOpening',
         'personalMandatoryExpenses','personalManualPaidExpenses','personalCategoryBudgets','personalIgnoredDuplicatePairs','personalEnableSmartReserve','personalStartOfMonthDay',
         'pushEnabled','fcmToken','showFeedbackTool','eventTemplate','shoppingTemplate','dayStartHour','dayEndHour','salaryDates','telegramBotToken','telegramChatId','telegramApiUrl','telegramState'];
+    }
+    function validSavingsOpening(value) {
+      return value == null || (value is map && value.keys().hasAll(['amount','date'])
+        && value.keys().hasOnly(['amount','date'])
+        && value.amount is number && value.amount >= 0 && value.amount <= 90071992547409.91
+        && value.date is string && value.date.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'));
+    }
+    function savingsScope(data) { return data.get('savingsAccountScope',null); }
+    function validInternalTransfer(fid,data) {
+      return savingsScope(data) == null || (
+        savingsScope(data) in ['shared','personal']
+        && data.get('memberId','') is string && data.get('memberId','') != ''
+        && data.get('amount',0) is number && data.amount > 0 && data.amount <= 90071992547409.91
+        && data.get('type','') in ['income','expense']
+        && data.get('date','') is string && data.date.size() >= 10
+        && data.get('linkedGoalId',null) == null && data.get('linkedExpenseId',null) == null
+        && data.get('linkedDebtId',null) == null && data.get('externalSavingsConfirmed',false) == false
+        && ((savingsScope(data) == 'personal' && owns(fid,data))
+          || (savingsScope(data) == 'shared' && joint(fid)
+            && exists(profilePath(fid,data.memberId))
+            && get(profilePath(fid,data.memberId)).data.get('userId','') in family(fid).members))
+      );
     }
     function safeSharedKeys() { return ['familyName','currency','geminiApiKey','autoSendEventsToTelegram','alfaMapping']; }
     match /users/{uid} {
@@ -92,8 +114,10 @@ service cloud.firestore {
         }
         match /config/{id} {
           allow get: if member(fid) && pid == request.auth.uid && id == 'settings';
-          allow create: if member(fid) && pid == request.auth.uid && id == 'settings' && request.resource.data.keys().hasOnly(personalKeys());
-          allow update: if member(fid) && pid == request.auth.uid && id == 'settings' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(personalKeys());
+          allow create: if member(fid) && pid == request.auth.uid && id == 'settings' && request.resource.data.keys().hasOnly(personalKeys())
+            && validSavingsOpening(request.resource.data.get('personalSavingsAccountOpening',null));
+          allow update: if member(fid) && pid == request.auth.uid && id == 'settings' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(personalKeys())
+            && validSavingsOpening(request.resource.data.get('personalSavingsAccountOpening',null));
         }
       }
       // Quick lists and purchase history use this exact shared document.
@@ -106,18 +130,25 @@ service cloud.firestore {
       match /config/{id} {
         allow get: if member(fid) && id == 'settings' && (joint(fid) || resource.data.keys().hasOnly(safeSharedKeys()));
         allow create: if id == 'settings' && afterMember(fid) && !request.resource.data.keys().hasAny(personalKeys())
+          && validSavingsOpening(request.resource.data.get('savingsAccountOpening',null))
           && (getAfter(familyPath(fid)).data.get('budgetPolicy','family') == 'family'
             || request.resource.data.keys().hasOnly(safeSharedKeys()));
         allow update: if member(fid) && id == 'settings'
           && !request.resource.data.diff(resource.data).affectedKeys().hasAny(personalKeys())
+          && validSavingsOpening(request.resource.data.get('savingsAccountOpening',null))
           && (joint(fid) || request.resource.data.keys().hasOnly(safeSharedKeys()));
       }
       match /{kind}/{id} {
         allow get: if member(fid) && kind in ['transactions','goals','debts','subscriptions'] && (joint(fid) || !exists(/databases/$(database)/documents/families/$(fid)/$(kind)/$(id)) || owns(fid,resource.data));
         allow list: if member(fid) && kind in ['transactions','goals','debts','subscriptions'] && (joint(fid) || owns(fid,resource.data));
-        allow create: if member(fid) && kind in ['transactions','goals','debts','subscriptions'] && (joint(fid) || owns(fid,request.resource.data));
-        allow update: if member(fid) && kind in ['transactions','goals','debts','subscriptions'] && (joint(fid) || (owns(fid,resource.data) && owns(fid,request.resource.data) && resource.data.memberId == request.resource.data.memberId));
-        allow delete: if member(fid) && kind in ['transactions','goals','debts','subscriptions'] && (joint(fid) || owns(fid,resource.data));
+        allow create: if member(fid) && kind in ['transactions','goals','debts','subscriptions'] && (joint(fid) || owns(fid,request.resource.data))
+          && (kind != 'transactions' || validInternalTransfer(fid,request.resource.data));
+        allow update: if member(fid) && kind in ['transactions','goals','debts','subscriptions'] && (joint(fid) || (owns(fid,resource.data) && owns(fid,request.resource.data) && resource.data.memberId == request.resource.data.memberId))
+          && (kind != 'transactions' || (savingsScope(resource.data) == savingsScope(request.resource.data)
+            && validInternalTransfer(fid,request.resource.data)
+            && (savingsScope(resource.data) == null || resource.data.memberId == request.resource.data.memberId)));
+        allow delete: if member(fid) && kind in ['transactions','goals','debts','subscriptions'] && (joint(fid) || owns(fid,resource.data))
+          && (kind != 'transactions' || savingsScope(resource.data) != 'personal' || owns(fid,resource.data));
         // Shared non-financial application areas are explicitly named.
         allow read, write: if member(fid) && kind in ['shopping','pantry','events','projects','loyalty','wishlist','categories','chat','messages','shoppingLists','reminders'];
         // Other financial/AI collections have not been partitioned; deny in personal mode.

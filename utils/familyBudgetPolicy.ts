@@ -23,6 +23,8 @@ export function projectPersonalFinance<T extends {
  initialBalance:number; initialBalanceDate?:string; savingsRate:number;
  personalInitialBalance?:number; personalInitialBalanceDate?:string;
  personalSavingsRate?:number; personalMonthlyBudget?:number; personalManualReservedAmount?:number;
+ savingsAccountOpening?:import('../types').SavingsAccountOpening|null;
+ personalSavingsAccountOpening?:import('../types').SavingsAccountOpening|null;
  targetMonthlyBudget?:number; manualReservedAmount?:number;
  categoryBudgets?:Record<string,number>;
  mandatoryExpenses:readonly {id:string;memberId?:string|null}[];
@@ -40,6 +42,7 @@ export function projectPersonalFinance<T extends {
  return {...settings,
    initialBalance:memberId?numberOrZero(settings.personalInitialBalance):0,
    initialBalanceDate:memberId?(settings.personalInitialBalanceDate||undefined):undefined,
+   savingsAccountOpening:memberId?settings.personalSavingsAccountOpening:undefined,
    savingsRate:memberId?Math.min(100,Math.max(0,numberOrZero(settings.personalSavingsRate))):0,
    targetMonthlyBudget:memberId?Math.max(0,numberOrZero(settings.personalMonthlyBudget)):0,
    manualReservedAmount:memberId?Math.max(0,numberOrZero(settings.personalManualReservedAmount)):0,
@@ -126,6 +129,7 @@ export function mergePersonalMandatoryPayments<T extends {id:string;memberId?:st
 /** Convert UI-facing finance edits to private document fields. */
 export const PERSONAL_FINANCE_KEYS = {
  initialBalance:'personalInitialBalance',initialBalanceDate:'personalInitialBalanceDate',
+ savingsAccountOpening:'personalSavingsAccountOpening',
  savingsRate:'personalSavingsRate',targetMonthlyBudget:'personalMonthlyBudget',
  manualReservedAmount:'personalManualReservedAmount',categoryBudgets:'personalCategoryBudgets',
  ignoredDuplicatePairs:'personalIgnoredDuplicatePairs',enableSmartReserve:'personalEnableSmartReserve',

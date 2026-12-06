@@ -31,7 +31,8 @@ import { getMerchantBrandKey } from '../utils/categorizer';
 import { shiftCalendarMonth } from '../utils/calendarMonthNavigation';
 import { getIconById } from '../constants';
 import { fixPrepositions } from '../utils/typography';
-import { budgetDailyLimit, sumMoney, daysUntilNextSalary, formatBudgetMoney, cents, money, parseBudgetTransactionDate, budgetTransactionMonth } from '../utils/budgetFinancialMath';
+import { budgetDailyLimit, sumMoney, daysUntilNextSalary, formatBudgetMoney, cents, money, parseBudgetTransactionDate, budgetTransactionMonth, budgetTransactionDay,isSavingsAccountTransfer } from '../utils/budgetFinancialMath';
+import {projectSavingsAccount} from '../utils/savingsAccount';
 import { buildBudgetCategoryBreakdown } from '../utils/budgetCategoryBreakdown';
 import {analyticsDateElapsed} from '../utils/analyticsPresentation';
 import {buildCategoryBudgetRows} from '../utils/budgetPlanning';
@@ -218,10 +219,10 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   }), [transactions, activeMonth]);
 
   const displayMonthSpent = useMemo(() => {
-    return sumMoney(currentMonthTransactions.filter(t=>t.type==='expense').map(t=>t.amount));
+    return sumMoney(currentMonthTransactions.filter(t=>t.type==='expense'&&!isSavingsAccountTransfer(t)).map(t=>t.amount));
   }, [currentMonthTransactions]);
 
-  const displayMonthIncome = useMemo(() => sumMoney(currentMonthTransactions.filter(t=>t.type==='income').map(t=>t.amount)),[currentMonthTransactions]);
+  const displayMonthIncome = useMemo(() => sumMoney(currentMonthTransactions.filter(t=>t.type==='income'&&!isSavingsAccountTransfer(t)).map(t=>t.amount)),[currentMonthTransactions]);
 
   // Always use the same shared projection as the Budget section.
   const relevantMandatoryExpenses = useMemo(() => settings.mandatoryExpenses || [], [settings.mandatoryExpenses]);
@@ -315,7 +316,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     const todayStr = realToday.toDateString();
     return transactions.filter(t => {
       const d = parseBudgetTransactionDate(t.date);
-      return d.toDateString() === todayStr && t.type === 'expense';
+      return d.toDateString() === todayStr && t.type === 'expense' && !isSavingsAccountTransfer(t);
     });
   }, [transactions, realToday]);
 
@@ -347,7 +348,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     if (chartScale === 'day') {
       const dailyExpensesMap: Record<number, number> = {};
       currentMonthTransactions.forEach(t => {
-        if (t.type === 'expense') {
+        if (t.type === 'expense' && !isSavingsAccountTransfer(t)) {
           const day = parseBudgetTransactionDate(t.date).getDate();
           dailyExpensesMap[day] = sumMoney([dailyExpensesMap[day] || 0, t.amount]);
         }
@@ -419,7 +420,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       // Sum expenses for each day of this week
       const dailyExpensesMap: Record<string, number> = {};
       filteredTransactions.forEach(t => {
-        if (t.type === 'expense') {
+        if (t.type === 'expense' && !isSavingsAccountTransfer(t)) {
           const tDateString = parseBudgetTransactionDate(t.date).toDateString();
           dailyExpensesMap[tDateString] = sumMoney([dailyExpensesMap[tDateString] || 0, t.amount]);
         }
@@ -477,7 +478,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     const elapsedMonthlyExpensesMap: Record<number, number> = {};
 
     filteredTransactions.forEach(t => {
-      if (t.type === 'expense') {
+      if (t.type === 'expense' && !isSavingsAccountTransfer(t)) {
         const d = parseBudgetTransactionDate(t.date);
         if (d.getFullYear() === year) {
           const m = d.getMonth();
@@ -626,6 +627,16 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       });
   }, [events,weekStart,weekEnd]);
 
+  const savingsProjection=projectSavingsAccount({
+    opening:settings.savingsAccountOpening,transactions,
+    scope:personalOnly?{kind:'personal',memberId:members.find(m=>m.userId===firebaseUser?.uid)?.id||''}:{kind:'shared'},
+    asOf:budgetTransactionDay(realToday.toISOString())??''
+  });
+  const savingsSummary=settings.savingsAccountOpening!=null?<div data-testid="overview-savings-account" className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-1 text-sm">
+    <span className="text-[var(--terra-muted)]">Накопительный счёт</span>
+    <strong className="tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{settings.privacyMode?'••••••':savingsProjection.balance===null?'Нужна сверка':formatBudgetMoney(savingsProjection.balance)+' ₽'}</strong>
+    {!settings.privacyMode&&savingsProjection.status==='overdrawn'&&<p className="basis-full text-xs text-[var(--terra-danger-text)]">Проверьте начальный остаток и переводы</p>}
+  </div>:null;
   const balanceExplanation = personalOnly
     ? (personalOpeningKnown ? null : 'Начальный остаток не задан. Это итог операций, а не остаток на счетах.')
     : budgetMode==='personal' ? 'Баланс и дневной ориентир остаются семейными.' : null;
@@ -1111,6 +1122,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                 onClick={()=>updateSettings({privacyMode:!settings.privacyMode})} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' terra-press'}>
                 {settings.privacyMode?<EyeOff size={18}/>:<Eye size={18}/>}
               </button></div>
+            {savingsSummary}
             {balanceExplanation&&<p data-testid="overview-balance-explanation" className="text-xs text-[var(--terra-muted)]">{balanceExplanation}</p>}
             {isCurrentCalendarMonth&&<button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности личного резерва':'Открыть подробности семейного резерва'} className="terra-overview-reserve-link min-h-[44px] w-full flex flex-wrap items-center justify-between gap-2 text-left border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
               <span className="text-sm text-[var(--terra-muted)]">{personalOnly?'Личный резерв':'Семейный резерв'}</span><span className="flex items-center gap-1 text-sm font-semibold tabular-nums text-[var(--terra-ink)]">{formatAmount(reservedAmount)}{!settings.privacyMode&&" ₽"}<ChevronRight size={16} aria-hidden="true"/></span>
@@ -1157,6 +1169,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           <div className="terra-overview-summary-main terra-overview-summary-zone terra-overview-balance-accent min-w-0 flex flex-col gap-2" data-overview-summary-zone="balance">
             <h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">{personalOnly?(personalOpeningKnown?'Личный баланс':'Итог личных операций'):'Семейный баланс'}</h2>
             <div data-wide-money={wideBalance} className="terra-overview-balance terra-overview-main-amount font-headline font-bold text-[var(--terra-ink)] tracking-tight tabular-nums [overflow-wrap:anywhere] min-w-0" data-negative={!settings.privacyMode&&sharedLedger<0}>{formatAmount(sharedLedger)}{!settings.privacyMode&&" ₽"}</div>
+            {savingsSummary}
             {balanceExplanation&&<p className="text-xs text-[var(--terra-muted)]">{balanceExplanation}</p>}
             <button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности личного резерва':'Открыть подробности семейного резерва'}
               className="terra-overview-reserve-link min-h-[44px] w-full text-left flex flex-wrap items-center justify-between gap-1 border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] hover:bg-[var(--terra-soft)]">

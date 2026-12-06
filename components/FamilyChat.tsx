@@ -381,7 +381,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
             ref={messagesContainerRef}
             onScroll={e=>{if(isSearching)return;const el=e.currentTarget;const following=shouldFollowChat(el.scrollHeight,el.clientHeight,el.scrollTop);followChat.current=following;setNearEnd(following);}}
             data-testid="chat-messages-scroll-container"
-            className="px-3 md:px-6 py-3 flex-1 overflow-y-auto overscroll-y-contain touch-pan-y flex flex-col gap-3 min-h-0 custom-scrollbar"
+            className="px-3 md:px-6 py-2 flex-1 overflow-y-auto overscroll-y-contain touch-pan-y flex flex-col gap-2 min-h-0 custom-scrollbar"
           >
             {(loadError||chatStale)&&<div role="status" className="rounded-xl p-3 bg-[var(--terra-soft)] text-sm text-[var(--terra-ink)]">{loadError?'Не удалось обновить сообщения':'Сообщения не подтверждены сервером'}. <button type="button" onClick={retryChat} className="min-h-[44px] px-3 text-[var(--terra-primary-text)] font-semibold">Повторить загрузку</button></div>}
             {/* Date Separator */}
@@ -476,29 +476,28 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
 
               if (!isMe) {
                 return (
-                  <div key={msg.id} data-chat-message-id={msg.id} className="flex shrink-0 items-start gap-2.5 max-w-[92%]">
+                  <div key={msg.id} data-chat-message-id={msg.id} data-chat-direction="received" className="flex shrink-0 items-start gap-2 max-w-[96%]">
                     <div className="w-9 h-9 rounded-full bg-[#e8a598] text-[#5c241a] font-headline font-bold text-sm flex items-center justify-center shrink-0 shadow-sm">
                       {(msg.userName||'Участник').charAt(0).toUpperCase()}
                     </div>
-                    <div className="flex flex-col gap-1.5 min-w-0">
-                      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-1">
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <div data-chat-message-heading className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-1">
                         <span className="font-headline font-semibold text-[13px] text-on-surface dark:text-white">{msg.userName}</span>
                         <span className="text-xs font-body text-[var(--terra-muted)]">
                           {chatMessageTime(msg.timestamp)}
                         </span>
                       </div>
 
-                      <div className="relative bg-[var(--terra-surface)] border border-[var(--terra-border)] p-3.5 break-words [overflow-wrap:anywhere] whitespace-pre-wrap rounded-2xl rounded-tl-sm text-on-surface dark:text-stone-100 text-sm sm:text-base leading-relaxed font-body">
-                        <span data-testid="chat-message-text">{msg.text}</span>
-
-                        <div className="mt-1 flex flex-wrap items-center gap-2">
-                          <button type="button" aria-label="Реакция сердце" aria-pressed={Boolean(user?.uid&&msg.heartUsers?.includes(user.uid))}
-                            disabled={!user||heartBusy.includes(msg.id)} onClick={()=>void handleToggleReaction(msg)}
-                            className="min-h-[44px] min-w-[44px] rounded-xl px-2 text-xs border border-[var(--terra-border)] dark:border-white/10 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-primary">
-                            ♥ {(msg.heartUsers||[]).length||''}
-                          </button>
-                          {!!msg.reactions?.['❤️']&&<span className="text-xs text-graphite-muted dark:text-gray-400">Старые реакции: {msg.reactions['❤️']}</span>}
+                      <div data-chat-message-body className="flex items-center gap-1 min-w-0">
+                        <div data-chat-bubble className="min-w-0 bg-[var(--terra-surface)] border border-[var(--terra-border)] px-3 py-2 break-words [overflow-wrap:anywhere] whitespace-pre-wrap rounded-2xl rounded-tl-sm text-on-surface dark:text-stone-100 text-sm sm:text-base leading-relaxed font-body">
+                          <span data-testid="chat-message-text">{msg.text}</span>
+                          {!!msg.reactions?.['❤️']&&<span className="block text-xs text-[var(--terra-muted)]">Старые реакции: {msg.reactions['❤️']}</span>}
                         </div>
+                        <button type="button" aria-label="Реакция сердце" aria-pressed={Boolean(user?.uid&&msg.heartUsers?.includes(user.uid))}
+                          aria-busy={heartBusy.includes(msg.id)} disabled={!user||heartBusy.includes(msg.id)} onClick={()=>void handleToggleReaction(msg)}
+                          className="terra-action-quiet min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center rounded-lg px-1 text-xs disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
+                          <span data-chat-reaction-paint className={'min-w-7 h-7 px-1 flex items-center justify-center gap-0.5 rounded-lg tabular-nums '+(user?.uid&&msg.heartUsers?.includes(user.uid)?'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] font-semibold':'text-[var(--terra-muted)]')}>♥ {(msg.heartUsers||[]).length||''}</span>
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -506,7 +505,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
               }
 
               return (
-                <div key={msg.id} data-chat-message-id={msg.id} className="flex shrink-0 flex-col items-end gap-1 self-end max-w-[88%] ml-auto">
+                <div key={msg.id} data-chat-message-id={msg.id} data-chat-direction="sent" className="flex shrink-0 flex-col items-end gap-0.5 self-end max-w-[88%] ml-auto">
                   <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 px-1">
                     <span className="text-xs font-body text-[var(--terra-muted)]">
                       {chatMessageTime(msg.timestamp)}
@@ -514,7 +513,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
                     <span className="font-headline font-semibold text-[13px] text-on-surface dark:text-white">Вы</span>
                   </div>
 
-                  <div className="bg-[var(--terra-primary-soft)] text-[var(--terra-ink)] p-3.5 break-words [overflow-wrap:anywhere] whitespace-pre-wrap rounded-2xl rounded-tr-sm text-sm sm:text-base leading-relaxed font-body font-medium">
+                  <div className="bg-[var(--terra-primary-soft)] text-[var(--terra-ink)] px-3 py-2 break-words [overflow-wrap:anywhere] whitespace-pre-wrap rounded-2xl rounded-tr-sm text-sm sm:text-base leading-relaxed font-body font-medium">
                     <span data-testid="chat-message-text">{msg.text}</span>
                   </div>
                   {!!msg.heartUsers?.length&&<span className="text-xs text-graphite-muted dark:text-gray-400">♥ {msg.heartUsers.length}</span>}

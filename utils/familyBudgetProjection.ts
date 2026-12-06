@@ -1,5 +1,5 @@
 import type { Transaction, MandatoryExpense } from '../types';
-import { cents, money, ledgerBalance, mandatoryPaymentStates, sumMoney } from './budgetFinancialMath.ts';
+import { cents, money, ledgerBalance, mandatoryPaymentStates, sumMoney, isSavingsAccountTransfer } from './budgetFinancialMath.ts';
 
 type CategoryName={id:string;label:string};
 
@@ -37,13 +37,13 @@ export function calculateFamilyBudgetProjection(input:FamilyProjectionInput){
   const categoryLabels=new Map(input.categories.map(x=>[x.id,x.label.toLocaleLowerCase('ru-RU')]));
   const monthlySalary=sumMoney(input.monthTransactions.filter(tx=>{
     const label=categoryLabels.get(tx.category)||'';
-    return tx.type==='income'
+    return tx.type==='income'&&!isSavingsAccountTransfer(tx)
       && (tx.category==='salary'||label.includes('зарплата')||label.includes('salary'));
   }).map(tx=>tx.amount));
   // The monthly savings rate is a target, not a second debit of money already transferred.
   const savingsTarget=Math.max(0,cents(monthlySalary*((input.savingsRate||0)/100)));
   const netTransferred=input.monthTransactions.reduce((total,tx)=>{
-    const confirmed=Boolean(tx.linkedGoalId)||tx.externalSavingsConfirmed===true
+    const confirmed=isSavingsAccountTransfer(tx)||Boolean(tx.linkedGoalId)||tx.externalSavingsConfirmed===true
       ||tx.category==='savings'||tx.category==='transfer_savings';
     if(!confirmed||!Number.isFinite(tx.amount)||tx.amount<=0)return total;
     return total+(tx.type==='expense'?cents(tx.amount):tx.type==='income'?-cents(tx.amount):0);

@@ -1,6 +1,14 @@
 
 
 export type TransactionType = 'income' | 'expense';
+// An internal transfer retains its original cash-flow direction for the main ledger.
+// Explicit scope is required; ordinary historical savings/goal rows are not migrated.
+export type SavingsAccountScope = 'shared' | 'personal';
+export interface SavingsAccountOpening {
+  amount: number;
+  /** Recorded balance immediately BEFORE operations on this local calendar day. */
+  date: string;
+}
 
 export interface Transaction {
   id: string;
@@ -17,6 +25,7 @@ export interface Transaction {
   projectId?: string; // Link to a project
   linkedGoalId?: string; // Explicit link to a savings goal
   externalSavingsConfirmed?: boolean; // Explicitly reviewed historical bank transfer without a Terra goal
+  savingsAccountScope?: SavingsAccountScope; // Explicit internal transfer, never an inferred goal link
   linkedExpenseId?: string; // Explicit link to a mandatory expense
   linkedDebtId?: string; // Explicit link to a debt item
 }
@@ -306,6 +315,8 @@ export interface AppSettings {
   
   initialBalance: number;
   initialBalanceDate?: string;
+  savingsAccountOpening?: SavingsAccountOpening | null;
+  personalSavingsAccountOpening?: SavingsAccountOpening | null;
   personalInitialBalance?: number;
   personalInitialBalanceDate?: string;
   personalSavingsRate?: number;

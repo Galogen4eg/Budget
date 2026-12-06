@@ -9,6 +9,9 @@ import { nextShoppingAmount } from './shoppingAmount';
 import { mergeOrRestoreShoppingItems, sameShoppingProduct } from './shoppingManager';
 import { planDebtExpenseLink, assertDebtLinkHistorySafe, assertDebtEditUnchanged, assertMandatoryPaymentUnchanged, projectDebtHistoryLinks, type MandatoryPaymentSnapshot } from './debtEdit';
 import { savingsGoalDetailsPatch } from './savingsGoalDetails';
+import {assertSavingsAccountOpening,sameSavingsAccountOpening,savingsAccountOpeningKey,assertSavingsTransferWrite,assertSavingsTransferOpening} from './savingsAccount';
+import {budgetTransactionDay} from './budgetFinancialMath';
+import type {SavingsAccountOpening,SavingsAccountScope} from '../types';
 import { savingsContributionKopecks, nextSavingsGoalAmount, assertGoalDeletionSafe } from './transactionSavingsConsistency';
 import { isSavingsTransfer as isSavingsTransferForRepair } from './savingsSync';
 import { assertCalendarVersion, markOccurrenceSkipped } from './familyPlanEngine';
@@ -73,6 +76,7 @@ const USER_SPECIFIC_KEYS: (keyof AppSettings)[] = [
     'defaultBudgetMode',
     'personalInitialBalance',
     'personalInitialBalanceDate',
+    'personalSavingsAccountOpening',
     'personalSavingsRate',
     'personalMonthlyBudget',
     'personalCategoryBudgets',
@@ -181,6 +185,28 @@ export const saveAppSettingsPatch = async (
   }
   if (Object.keys(sharedPart).length || Object.keys(userPart).length) await batch.commit();
 };
+
+/** Replace one coherent opening map; reject a stale draft. */
+export async function saveSavingsAccountOpening(
+ familyId:string,uid:string,scope:SavingsAccountScope,
+ expected:SavingsAccountOpening|null|undefined,next:SavingsAccountOpening
+):Promise<void>{
+ if(!familyId||!uid||auth.currentUser?.uid!==uid||!['shared','personal'].includes(scope))throw new Error('Аккаунт или область бюджета изменились');
+ assertSavingsAccountOpening(next,budgetTransactionDay(new Date().toISOString())??'');
+ const familyRef=doc(db,'families',familyId);
+ const key=savingsAccountOpeningKey(scope);
+ const ref=scope==='personal'?doc(db,'families',familyId,'members',uid,'config','settings'):doc(db,'families',familyId,'config','settings');
+ await runTransaction(db,async t=>{
+  const family=await t.get(familyRef);
+  if(auth.currentUser?.uid!==uid||!family.exists()||!family.data().members?.includes(uid)||
+     (scope==='shared'&&family.data().budgetPolicy==='personal'))throw new Error('Область бюджета изменилась');
+  const current=await t.get(ref);
+  const stored=current.data()?.[key] as SavingsAccountOpening|null|undefined;
+  if(!sameSavingsAccountOpening(stored,expected))throw new Error('Остаток изменён в другой сессии. Загрузите сохранённые значения и повторите.');
+  if(current.exists())t.update(ref,{[key]:next});
+  else t.set(ref,{[key]:next});
+ });
+}
 
 /**
  * Atomically store shared mandatory obligations and their linked debt state.
@@ -527,15 +553,38 @@ export async function updateSavingsGoalDetails(familyId:string,uid:string,origin
 }
 
 export const saveTransactionWithGoal = async (
-  familyId: string, transaction: Transaction, isEdit: boolean, goal?: SavingsGoal
+  familyId: string, transaction: Transaction, isEdit: boolean, goal?: SavingsGoal, idempotentInternalImport=false
 ) => {
   if (!familyId) throw new Error('No family ID');
   const txRef=doc(db,'families',familyId,'transactions',transaction.id);
-  await runTransaction(db,async tx=>{
+  if(idempotentInternalImport&&(isEdit||!transaction.savingsAccountScope||!/^alfa_[a-f0-9]{40}$/.test(transaction.id)))throw new Error('Некорректный внутренний импорт');
+  return runTransaction(db,async tx=>{
     const saved=await tx.get(txRef);
+    if(idempotentInternalImport&&saved.exists()){
+      assertAlfaSavedOwner(saved.data(),transaction.memberId);
+      if(saved.data().savingsAccountScope!==transaction.savingsAccountScope)throw new Error('Операция уже сохранена с другим назначением; требуется сверка');
+      return false;
+    }
     if(isEdit && !saved.exists())throw new Error('Операция была удалена другим пользователем');
     if(!isEdit && saved.exists())throw new Error('Операция уже существует');
     const previous=saved.exists()?saved.data() as Transaction:null;
+    assertSavingsTransferWrite(previous,transaction);
+    if(transaction.savingsAccountScope!==undefined){
+      const uid=auth.currentUser?.uid;
+      if(!uid)throw new Error('Аккаунт изменился');
+      const scope=transaction.savingsAccountScope;
+      const configRef=scope==='personal'?doc(db,'families',familyId,'members',uid,'config','settings'):doc(db,'families',familyId,'config','settings');
+      const [familySnap,memberSnap,configSnap]=await Promise.all([
+        tx.get(doc(db,'families',familyId)),
+        tx.get(doc(db,'families',familyId,'members',transaction.memberId)),
+        tx.get(configRef)
+      ]);
+      const household=familySnap.data(),ownerUid=memberSnap.data()?.userId;
+      if(auth.currentUser?.uid!==uid||!household?.members?.includes(uid)||!ownerUid||!household.members.includes(ownerUid)||
+         (scope==='personal'&&ownerUid!==uid)||(scope==='shared'&&household.budgetPolicy==='personal'))
+        throw new Error('Накопительный счёт недоступен');
+      assertSavingsTransferOpening(transaction,configSnap.data()?.[savingsAccountOpeningKey(scope)],budgetTransactionDay(new Date().toISOString())??'');
+    }
     if(transaction.externalSavingsConfirmed===true&&(previous?.externalSavingsConfirmed!==true||previous.linkedGoalId||transaction.linkedGoalId))throw new Error('Подтвердите внешний перевод в настройках семьи.');
     const before=savingsContributionKopecks(previous);
     const after=savingsContributionKopecks(transaction);
@@ -565,6 +614,7 @@ export const saveTransactionWithGoal = async (
       const {id:_id,...updates}=transaction;
       tx.update(txRef,{...cleanForFirestore(updates),...(!transaction.linkedGoalId&&previous?.linkedGoalId?{linkedGoalId:deleteField()}:{}),...(transaction.externalSavingsConfirmed!==true&&previous?.externalSavingsConfirmed===true?{externalSavingsConfirmed:deleteField()}:{})});
     }else tx.set(txRef,cleanForFirestore(transaction));
+    return true;
   });
 };
 
@@ -709,6 +759,7 @@ export const saveShoppingMerge = async (
 
 export const addItemsBatch = async (familyId: string, collectionName: string, items: any[]) => {
   if (!familyId || items.length === 0) return [];
+  if(collectionName==='transactions'&&items.some(item=>item.savingsAccountScope!==undefined))throw new Error('Внутренние переводы требуют отдельной подтверждённой записи');
   const chunkSize = 400;
   const savedItems: any[] = [];
   for (let i = 0; i < items.length; i += chunkSize) {
@@ -735,6 +786,7 @@ export const addItemsBatch = async (familyId: string, collectionName: string, it
 export const addAlfaItemsIdempotent = async (familyId: string, items: Transaction[]): Promise<Transaction[]> => {
   if (!familyId) throw new Error('No family ID');
   const created: Transaction[] = [];
+  if(items.some(item=>item.savingsAccountScope!==undefined))throw new Error('Внутренние переводы требуют отдельного подтверждённого импорта');
   for (const item of items) {
     if (!/^alfa_[a-f0-9]{40}$/.test(item.id)) throw new Error('Invalid Alfa transaction ID');
     const ref = doc(db, 'families', familyId, 'transactions', item.id);
@@ -762,7 +814,7 @@ export const addImportedSavingsItemIdempotent = async (
   familyId: string, item: Transaction, goal: SavingsGoal
 ): Promise<boolean> => {
   if(!familyId || !item.id || !goal?.id)throw new Error('Не указана семья, операция или накопительная цель');
-  if(item.linkedGoalId!==goal.id||item.externalSavingsConfirmed===true||!item.memberId||goal.memberId!==item.memberId)throw new Error('Накопительная цель операции не совпадает с выбранной или принадлежит другому участнику');
+  if(item.savingsAccountScope!==undefined||item.linkedGoalId!==goal.id||item.externalSavingsConfirmed===true||!item.memberId||goal.memberId!==item.memberId)throw new Error('Накопительная цель операции не совпадает с выбранной или принадлежит другому участнику');
   const txRef=doc(db,'families',familyId,'transactions',item.id);
   const goalRef=doc(db,'families',familyId,'goals',goal.id);
   return runTransaction(db,async transaction=>{

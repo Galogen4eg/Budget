@@ -2,6 +2,8 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {TOUCH_TARGET_MEASURED_MIN_PX} from './touchTargetGeometry.mjs';
+import {prepareFirstScreen,readFirstScreen,scrollEvidenceIssues} from './firstScreenEvidence.mjs';
+import {measureChatDensity,chatDensityIssues} from './densityAcceptance.mjs';
 import {measureOverviewDensity,overviewDensityIssues,measureDayDensity,dayDensityIssues} from './densityAcceptance.mjs';
 
 const out='artifacts/ux-system';
@@ -13,6 +15,7 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
  await mkdir(out,{recursive:true});
  const ledger=async()=>JSON.stringify((await transactionsRef.get()).docs.map(d=>[d.id,d.data()]));
  const before=await ledger(), cases=[], findings=[], captureFailures=[];
+ const sourceTransactions=new Map(JSON.parse(before));
  const add=(id,rule,severity,detail)=>findings.push({case:id,rule,severity,detail});
  const nav=async(page,id,name)=>{
   const button=shown(page.locator('nav').getByRole('button',{name,exact:true}));
@@ -115,7 +118,17 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
    });
    // Inventory actual visible first-screen content and semantic sections for visual review.
    const viewport={width:innerWidth,height:innerHeight};
-   const firstScreen=e=>{const r=rect(e);return r.y>=-1&&r.bottom<=viewport.height+1&&r.x>=-1&&r.right<=viewport.width+1;};
+   const firstScreen=e=>{
+    const r=rect(e);if(r.w<=0||r.h<=0||r.y < -1||r.bottom>viewport.height+1||r.x < -1||r.right>viewport.width+1)return false;
+    // Clip to scroll/overflow ancestors, not just the browser window.
+    for(let p=e.parentElement;p;p=p.parentElement){
+     const s=getComputedStyle(p),b=p.getBoundingClientRect(),x=b.left+p.clientLeft,y=b.top+p.clientTop;
+     if(['auto','scroll','hidden','clip'].includes(s.overflowY)&&(r.y<y-1||r.bottom>y+p.clientHeight+1))return false;
+     if(['auto','scroll','hidden','clip'].includes(s.overflowX)&&(r.x<x-1||r.right>x+p.clientWidth+1))return false;
+    }
+    const hit=document.elementFromPoint(r.x+r.w/2,r.y+r.h/2);
+    return !!hit&&(hit===e||e.contains(hit));
+   };
    const densityInventory={viewport,visibleControls:controlList.filter(firstScreen).length,visibleHeadings:[...el.querySelectorAll('h1,h2,h3,h4')].filter(e=>visible(e)&&firstScreen(e)).map(desc),sections:[...el.querySelectorAll('section,[data-terra-dialog-header],[data-terra-dialog-footer]')].filter(visible).map(desc)};
    return {densityInventory,mobile,privacy,hover:matchMedia('(hover: hover)').matches,coarse:matchMedia('(pointer: coarse)').matches,overflow:el.scrollWidth-el.clientWidth,controls:controlList.length,unnamed,undersized,labelTargets,nested,headerCount:headers.length,headerActions,rails};
   },{minimum:TOUCH_TARGET_MEASURED_MIN_PX,mobile,privacy});
@@ -146,7 +159,13 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
      const id=prefix+'-'+section;
      await runCase(page,id,async()=>{
       const panel=await nav(page,section,name);
+      const initial=await prepareFirstScreen(panel,section);
       const measured=await measure(panel,id,mobile);
+      let chatDensity=null;
+      if(section==='chat'){
+       chatDensity=await measureChatDensity(initial.owner);
+       for(const reason of chatDensityIssues(chatDensity))add(id,'VA-28','FAIL',{reason,chatDensity});
+      }
       let density=null;
       if(section==='overview'&&!mobile){
        await page.evaluate(()=>document.fonts.ready);
@@ -174,6 +193,8 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
        else if(!prior)headerGroups.set(action.name,{section,...action});
       }
       await screenshot(page,id);
+      const firstScreen=await readFirstScreen(initial.owner,initial.position);
+      for(const reason of scrollEvidenceIssues(firstScreen))add(id,'VA-29','FAIL',{reason,firstScreen});
       let pointer=null;
       if(!mobile){
        const sample=shown(panel.locator('button:not(:disabled):not([aria-disabled="true"])'));
@@ -204,7 +225,7 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
        await screenshot(page,id+'-all-categories');
        await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden',timeout:5000});
       }
-      return {measurements:measured,pointer,density};
+      return {measurements:measured,pointer,density,chatDensity,firstScreen};
      });
     }
     await runCase(page,prefix+'-day-detail',async()=>{
@@ -230,8 +251,30 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
      for(const reason of dayDensityIssues(density))add(prefix+'-day-detail','VA-28','FAIL',{reason,density});
      await screenshot(page,prefix+'-day-detail');
      const pointer=await inspectPointer(page,rows.first(),prefix+'-day-detail-row',true);
-     await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden',timeout:5000});
-     return {measurements:measured,geometry,metrics,pointer,density};
+     // Confirm an actual bank original from the same ledger can still be read,
+     // through the existing edit action, without changing financial data.
+     let bankOriginalVerified=false;
+     if(width===390||width===1440){
+      const ids=await rows.evaluateAll(es=>es.map(e=>e.getAttribute('data-terra-transaction-row')));
+      const bankId=ids.find(id=>{const tx=sourceTransactions.get(id);return tx?.rawNote&&(tx.payee||tx.note)&&tx.rawNote!==(tx.payee||tx.note);});
+      assert.ok(bankId,'bank original fixture missing');
+      const bankText=sourceTransactions.get(bankId).rawNote;
+      const target=dialog.locator('[data-terra-transaction-row='+JSON.stringify(bankId)+']');
+      assert.ok(await target.count()===1,'bank fixture row missing');
+      assert.ok((await target.innerText()).includes(bankText)===false,'raw bank original redundantly displayed in list');
+      await target.click();
+      const editor=page.getByRole('dialog',{name:'Редактирование операции',exact:true});
+      await editor.waitFor({state:'visible'});
+      const original=editor.getByTestId('transaction-bank-original');
+      await original.waitFor({state:'attached'});
+      assert.equal(await original.textContent(),bankText,'bank original changed or lost');
+      bankOriginalVerified=true;
+      await editor.getByRole('button',{name:'Закрыть модальное окно',exact:true}).click();
+      await editor.waitFor({state:'hidden'});
+     }
+     if(await dialog.isVisible())await page.keyboard.press('Escape');
+     await dialog.waitFor({state:'hidden',timeout:5000});
+     return {measurements:measured,geometry,metrics,pointer,density,bankOriginalVerified};
     });
     await runCase(page,prefix+'-settings',async()=>{
      await nav(page,'overview','Обзор');
@@ -275,5 +318,6 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
   assert.ok(cases.every(c=>c.status==='MEASURED'),'UX audit contains unverified cases');
   assert.ok(!findings.some(f=>['VA-26','VA-27'].includes(f.rule)&&f.severity==='FAIL'),'Pointer or transaction geometry acceptance failed');
   assert.ok(!findings.some(f=>f.rule==='VA-28'&&f.severity==='FAIL'),'Information density acceptance failed');
+  assert.ok(!findings.some(f=>f.rule==='VA-29'&&f.severity==='FAIL'),'First-screen evidence invalid');
  }
 }

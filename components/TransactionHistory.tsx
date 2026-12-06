@@ -14,7 +14,7 @@ import { isSavingsTransfer } from '../utils/savingsSync';
 import { isCategoryForType } from '../utils/categoryCatalog';
 import { toast } from 'sonner';
 import { filterBudgetPeriod, visibleBudgetTransactions } from '../utils/budgetUi';
-import { monthlyMoneyTotals, formatBudgetMoney } from '../utils/budgetFinancialMath';
+import { monthlyMoneyTotals, formatBudgetMoney,isSavingsAccountTransfer } from '../utils/budgetFinancialMath';
 
 interface TransactionHistoryProps {
   transactions: Transaction[];
@@ -61,7 +61,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({
   const [searchQuery, setSearchQuery] = useState(initialSearch);
   const { familyId } = useAuth();
   const pendingCategoryUpdates = useRef(new Set<string>());
-  const [typeFilter, setTypeFilter] = useState<'all' | 'income' | 'expense'>('all');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'income' | 'expense' | 'transfer'>('all');
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>('context');
   
   // Custom Date Range State
@@ -140,7 +140,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({
 
     // 4. Type Filtering (Income/Expense)
     if (typeFilter !== 'all') {
-        result = result.filter(tx => tx.type === typeFilter);
+        result = result.filter(tx => (isSavingsAccountTransfer(tx)?'transfer':tx.type) === typeFilter);
     }
 
     // Sort transactions chronologically descending (from current/newest to past)
@@ -303,11 +303,11 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({
           <div className="h-5 w-px bg-surface-border dark:bg-white/10 mx-0.5" />
 
           <div role="group" aria-label="Тип операций" className={FILTER_RAIL}>
-            {(['all','expense','income'] as const).map(type=>(
+            {(['all','expense','income','transfer'] as const).map(type=>(
               <button key={type} type="button" aria-pressed={typeFilter===type} onClick={()=>setTypeFilter(type)}
                 className={`${FILTER_CHIP} ${typeFilter===type?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE}`}>
                 {type==='expense'?<ArrowUpCircle size={15} aria-hidden="true"/>:type==='income'?<ArrowDownCircle size={15} aria-hidden="true"/>:null}
-                {type==='all'?'Все':type==='expense'?'Расход':'Доход'}
+                {type==='all'?'Все':type==='expense'?'Расход':type==='income'?'Доход':'Перевод'}
               </button>
             ))}
           </div>

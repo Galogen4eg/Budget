@@ -29,6 +29,7 @@ import { transactionEditorDay, transactionEditorTimestamp } from '../utils/trans
 interface AddTransactionModalProps {
   onClose: () => void;
   previewMode?: boolean;
+  savingsScope?: 'shared'|'personal';
   onSubmit: (tx: Omit<Transaction, 'id'>) => Promise<void>;
   settings: AppSettings;
   members: FamilyMember[];
@@ -86,7 +87,7 @@ const SubHeader = ({ title, onBack }: { title: string; onBack: () => void }) => 
 );
 
 export default function AddTransactionModal({
-  onClose, onSubmit, previewMode=false, settings, members, categories, learnedRules = [], initialTransaction, initialDate, onDelete, onLearnRule, transactions = [], onAddCategory
+  onClose, onSubmit, previewMode=false, savingsScope, settings, members, categories, learnedRules = [], initialTransaction, initialDate, onDelete, onLearnRule, transactions = [], onAddCategory
 }: AddTransactionModalProps) {
   // Lock body scroll with scrollbar compensation when modal is open
   useBodyScrollLock();
@@ -103,6 +104,10 @@ export default function AddTransactionModal({
   // Form State
   const [amount, setAmount] = useState(() => initialTransaction ? initialTransaction.amount.toString() : '');
   const [type, setType] = useState<'expense' | 'income'>(() => initialTransaction ? initialTransaction.type : 'expense');
+  const [transferScope,setTransferScope]=useState<Transaction['savingsAccountScope']>(initialTransaction?.savingsAccountScope);
+  const fixedTransfer=Boolean(initialTransaction?.savingsAccountScope);
+  const canChooseTransfer=!previewMode&&!initialTransaction&&Boolean(savingsScope);
+  const transferTitle=type==='expense'?'На накопительный счёт':'С накопительного счёта';
   const [note, setNote] = useState(() => initialTransaction ? (initialTransaction.rawNote || '') : ''); 
   
   // AI Learning & Naming State
@@ -124,6 +129,8 @@ export default function AddTransactionModal({
   // Selection State
   const [categoryId, setCategoryId] = useState(() => initialTransaction ? initialTransaction.category : (categories.find(c => c.id === 'food')?.id || categories[0]?.id || 'other'));
   const changeTransactionType = (next: 'income' | 'expense') => {
+    if(fixedTransfer)return;
+    setTransferScope(undefined);
     setType(next);
     if (!isCategoryForType(categoryId, categories, next)) {
       setCategoryId(next === 'income' ? (categories.find(c => c.id === 'income')?.id || 'other') :
@@ -235,17 +242,17 @@ export default function AddTransactionModal({
     let phase:TransactionSavePhase='prepare';
 
     try {
-      let finalDisplayName = renamedTitle.trim() || note.trim() || selectedCategory.label;
+      let finalDisplayName = renamedTitle.trim() || (transferScope?transferTitle:note.trim() || selectedCategory.label);
 
-      if (boundExpenseId) {
+      if (!transferScope&&boundExpenseId) {
         const expense = mandatoryExpenses.find(e => e.id === boundExpenseId);
         if (expense && !finalDisplayName.toLowerCase().includes(expense.name.toLowerCase())) {
           finalDisplayName = `${expense.name} ${finalDisplayName}`;
         }
       }
 
-      let finalLinkedExpenseId = boundExpenseId;
-      if (!finalLinkedExpenseId && type === 'expense') {
+      let finalLinkedExpenseId = transferScope?'':boundExpenseId;
+      if (!transferScope&&!finalLinkedExpenseId && type === 'expense') {
         const searchTarget = `${finalDisplayName} ${note}`.toLowerCase();
         const matchedExpense = mandatoryExpenses.find(e => {
           const expName = (e.name || '').toLowerCase().trim();
@@ -261,18 +268,19 @@ export default function AddTransactionModal({
       const txData: Omit<Transaction, 'id'> = {
         amount: finalAmount,
         type: type,
-        category: categoryId,
-        subcategory: parentOfSelected ? selectedCategory.label : undefined,
+        category: transferScope?'transfer':categoryId,
+        subcategory: !transferScope&&parentOfSelected ? selectedCategory.label : undefined,
+        ...(transferScope?{savingsAccountScope:transferScope}:{}),
         payee: finalDisplayName,
         memberId: memberId,
         note: finalDisplayName,
         date: savedDate,
-        rawNote: note.trim() || finalDisplayName, 
+        rawNote: transferScope&&initialTransaction?.rawNote?initialTransaction.rawNote:note.trim() || finalDisplayName, 
         userId: auth.currentUser?.uid,
         linkedExpenseId: finalLinkedExpenseId || undefined
       };
 
-      const learnedRule: LearnedRule | null = isLearningEnabled && cleanKeyword.trim() ? {
+      const learnedRule: LearnedRule | null = !transferScope&&isLearningEnabled && cleanKeyword.trim() ? {
         id: Date.now().toString(),
         keyword: cleanKeyword.trim(),
         cleanName: finalDisplayName,
@@ -291,7 +299,7 @@ export default function AddTransactionModal({
       if (learnedRule) onLearnRule(learnedRule);
 
       // Optional Telegram notification
-      if (!previewMode && notifyTelegram && settings.telegramBotToken && settings.telegramChatId) {
+      if (!transferScope&&!previewMode && notifyTelegram && settings.telegramBotToken && settings.telegramChatId) {
         const typeLabel = type === 'expense' ? 'Расход' : 'Доход';
         const formattedAmount = finalAmount.toLocaleString('ru-RU');
         const telegramText = `💸 *${typeLabel}*: ${formattedAmount} ${settings.currency || '₽'}\n📁 *Категория*: ${selectedCategory.label}\n👤 *Исполнитель*: ${selectedMember.name}\n📝 *Название*: ${finalDisplayName}${note.trim() ? `\n💬 *Заметка*: ${note.trim()}` : ''}`;
@@ -396,9 +404,10 @@ export default function AddTransactionModal({
                     <button 
                       type="button"
                       onClick={() => changeTransactionType('expense')}
-                      aria-pressed={type === 'expense'}
+                      disabled={fixedTransfer}
+                      aria-pressed={!transferScope&&type === 'expense'}
                       className={`flex-1 min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary font-bold text-xs shadow-xs transition active:scale-95 whitespace-nowrap cursor-pointer ${
-                        type === 'expense' 
+                        !transferScope&&type === 'expense' 
                           ? 'bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)]' 
                           : 'text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/10'
                       }`}
@@ -409,9 +418,10 @@ export default function AddTransactionModal({
                     <button 
                       type="button"
                       onClick={() => changeTransactionType('income')}
-                      aria-pressed={type === 'income'}
+                      disabled={fixedTransfer}
+                      aria-pressed={!transferScope&&type === 'income'}
                       className={`flex-1 min-h-[44px] flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary font-bold text-xs shadow-xs transition active:scale-95 whitespace-nowrap cursor-pointer ${
-                        type === 'income' 
+                        !transferScope&&type === 'income' 
                           ? 'bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)]' 
                           : 'text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white hover:bg-white/60 dark:hover:bg-white/10'
                       }`}
@@ -421,12 +431,29 @@ export default function AddTransactionModal({
                     </button>
                   </div>
 
+                  {(canChooseTransfer||fixedTransfer)&&<div className="md:col-span-12 min-w-0 space-y-2">
+                    <button type="button" aria-pressed={Boolean(transferScope)} onClick={()=>{
+                      if(fixedTransfer||!savingsScope)return;
+                      setTransferScope(savingsScope);setBoundExpenseId('');setIsLearningEnabled(false);
+                      if(savingsScope==='personal')setMemberId(members.find(m=>m.userId===auth.currentUser?.uid)?.id||'');
+                    }} className={TOOLBAR_ACTION+' w-full '+(transferScope?TOOLBAR_ACTION_PRIMARY:'border border-[var(--terra-border)] text-[var(--terra-ink)]')}>
+                      Перевод между счетами
+                    </button>
+                    {transferScope&&<div className="grid gap-1">
+                      <label className="text-xs text-[var(--terra-muted)]">Направление перевода
+                        <select aria-label="Направление перевода" value={type} onChange={e=>setType(e.target.value as 'expense'|'income')} className="block w-full min-h-[44px] mt-1 rounded-xl border border-[var(--terra-border)] bg-[var(--terra-surface)] px-3 text-sm text-[var(--terra-ink)]">
+                          <option value="expense">На накопительный счёт</option><option value="income">С накопительного счёта</option>
+                        </select>
+                      </label>
+                      <p className="text-xs text-[var(--terra-muted)]">{transferScope==='personal'?'Личный':'Общий'} накопительный счёт. Не включается в доходы и расходы.</p>
+                    </div>}
+                  </div>}
                   {/* Sum Card */}
                   <div className="md:col-span-7 bg-[var(--terra-surface)] px-4 py-2 rounded-2xl border border-surface-border dark:border-white/10 shadow-sm flex flex-col justify-between gap-1.5 min-h-[50px]">
                     <div className="flex items-center justify-between gap-2 sm:gap-3">
                       <div className="min-w-0 flex-1">
                         <span className="text-sm font-medium text-[var(--terra-muted)] block mb-1">
-                          {type === 'expense' ? 'Сумма расхода' : 'Сумма дохода'}
+                          {transferScope?'Сумма перевода':type === 'expense' ? 'Сумма расхода' : 'Сумма дохода'}
                         </span>
                         <div className="flex items-baseline gap-1.5 min-w-0 max-w-full overflow-hidden">
                           <input 
@@ -551,6 +578,7 @@ export default function AddTransactionModal({
                       </div>
                     </div>
 
+                    {!transferScope&&<>
                     {/* Visual Indicator: Already Learned Rule */}
                     {existingLearnedRule && (
                       <div className="bg-[var(--terra-primary-soft)] border border-[var(--terra-border)] rounded-2xl p-3 flex items-start gap-2.5 shadow-xs">
@@ -697,14 +725,14 @@ export default function AddTransactionModal({
                         </div>
                       </div>
                       <ChevronRight size={16} className="text-graphite-muted group-hover:text-primary group-hover:translate-x-0.5 transition-transform shrink-0 ml-2" />
-                    </button>
+                    </button></>}
                   </div>
 
                   {/* Right Block: Metadata Details & Notes */}
                   <div className="space-y-3">
                     <div className="bg-[var(--terra-surface)] rounded-2xl border border-surface-border dark:border-white/10 shadow-sm divide-y divide-surface-border/60 dark:divide-white/5 overflow-hidden">
                       {/* Detail 1: Привязать к платежу */}
-                      <button type="button" aria-label="Привязать к платежу" ref={node=>restoreSubviewFocus('monthly_binding',node)}
+                      {!transferScope&&<button type="button" aria-label="Привязать к платежу" ref={node=>restoreSubviewFocus('monthly_binding',node)}
                         onClick={() => openSubview('monthly_binding')}
                         className="w-full min-h-[44px] text-left p-2.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors group"
                       >
@@ -720,10 +748,10 @@ export default function AddTransactionModal({
                           </span>
                           <ChevronRight size={14} />
                         </div>
-                      </button>
+                      </button>}
 
                       {/* Detail 2: Исполнитель */}
-                      <button type="button" aria-label="Исполнитель" ref={node=>restoreSubviewFocus('assignee',node)}
+                      <button type="button" aria-label="Исполнитель" disabled={fixedTransfer||transferScope==='personal'} ref={node=>restoreSubviewFocus('assignee',node)}
                         onClick={() => openSubview('assignee')}
                         className="w-full min-h-[44px] text-left p-2.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors group"
                       >
@@ -784,7 +812,7 @@ export default function AddTransactionModal({
                       {initialTransaction?.rawNote && (
                         <div className="p-2 rounded-xl bg-[#F5F1EA] dark:bg-white/5 border border-surface-border/60 dark:border-white/5 flex items-start gap-2">
                           <FileText size={14} className="text-graphite-muted shrink-0 mt-0.5" />
-                          <p className="text-[11px] leading-tight text-graphite-muted dark:text-gray-400 font-mono select-all break-words">
+                          <p data-testid="transaction-bank-original" className="text-[11px] leading-tight text-graphite-muted dark:text-gray-400 font-mono select-all break-words">
                             {initialTransaction.rawNote}
                           </p>
                         </div>

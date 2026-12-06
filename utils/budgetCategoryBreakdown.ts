@@ -1,4 +1,4 @@
-import { cents, money } from './budgetFinancialMath.ts';
+import { cents, money, isSavingsAccountTransfer } from './budgetFinancialMath.ts';
 
 type CategoryLike = {
   id: string;
@@ -11,6 +11,7 @@ type ExpenseLike = {
   type: string;
   category: string;
   amount: number;
+  savingsAccountScope?: 'shared'|'personal';
 };
 
 export function resolveBudgetCategoryRoot(categoryId:string,byId:ReadonlyMap<string,{parentId?:string}>):string {
@@ -27,7 +28,7 @@ export function resolveBudgetCategoryRoot(categoryId:string,byId:ReadonlyMap<str
 
 /** Match the synthetic “Без категории” expense group, without rewriting stored IDs. */
 export function isUncategorizedBudgetExpense(tx:ExpenseLike,byId:ReadonlyMap<string,{parentId?:string}>):boolean {
- return tx.type==='expense'&&Number.isFinite(tx.amount)&&tx.amount>0&&cents(tx.amount)>0
+ return tx.type==='expense'&&!isSavingsAccountTransfer(tx)&&Number.isFinite(tx.amount)&&tx.amount>0&&cents(tx.amount)>0
   &&resolveBudgetCategoryRoot(tx.category,byId)==='uncategorized';
 }
 
@@ -55,7 +56,7 @@ export function buildBudgetCategoryBreakdown(
   const uncategorizedId = 'uncategorized';
 
   for (const tx of transactions) {
-    if (tx.type !== 'expense' || !Number.isFinite(tx.amount) || tx.amount <= 0) continue;
+    if (tx.type !== 'expense' || isSavingsAccountTransfer(tx) || !Number.isFinite(tx.amount) || tx.amount <= 0) continue;
     const amount = cents(tx.amount);
     if (amount <= 0) continue;
     const id = resolveBudgetCategoryRoot(tx.category, byId);

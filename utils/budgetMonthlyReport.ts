@@ -3,7 +3,7 @@ import { buildCategoryBudgetRows } from './budgetPlanning.ts';
 
 type BudgetCategory = {id:string;label:string;parentId?:string};
 type BudgetTransaction = {
-  id:string;date:string;type:string;category:string;amount:number;
+  id:string;date:string;type:string;category:string;amount:number;savingsAccountScope?:'shared'|'personal';
 };
 export interface MonthlyBudgetReport {
   month:string;
@@ -15,7 +15,7 @@ export interface MonthlyBudgetReport {
 }
 
 /**
- * Actual is the complete ledger expense total for the selected calendar month.
+ * Actual is the consumption expense total for the selected calendar month.
  * Plan / actual is limited to non-overlapping category limits only. Child
  * limits nested under a limited parent are reported separately in the UI,
  * but excluded from plan totals to avoid double counting any purchase.

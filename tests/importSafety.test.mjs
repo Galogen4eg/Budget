@@ -77,3 +77,15 @@ test('transfer child supports both directions; unknown stays in review',()=>{
  assert.deepEqual(splitImportReview(rows,inheritedCatalog).ready,rows.slice(0,2));
  assert.deepEqual(splitImportReview(rows,inheritedCatalog).needsReview,rows.slice(2));
 });
+
+ test('explicit internal Alfa import requires matching account, stable identity, valid opening and no goal link',()=>{
+ const row={...savingsRow,id:'alfa_'+'a'.repeat(40),date:'2026-11-21',savingsAccountScope:'shared'};
+ const account={scope:'shared',opening:{amount:25000,date:'2026-11-01'}};
+ assert.doesNotThrow(()=>assertImportSavingsReady([row],[], 'a',account));
+ assert.throws(()=>assertImportSavingsReady([row],[],'a'));
+ assert.throws(()=>assertImportSavingsReady([{...row,savingsAccountScope:'personal'}],[],'a',account));
+ assert.throws(()=>assertImportSavingsReady([{...row,id:'temporary'}],[],'a',account));
+ assert.throws(()=>assertImportSavingsReady([{...row,linkedGoalId:'a1'}],importGoals,'a',account));
+ assert.throws(()=>assertImportSavingsReady([{...row,date:'2026-10-30'}],[],'a',account));
+ assert.equal(isEligibleForImport({...row,category:'other'},categories),true);
+ });

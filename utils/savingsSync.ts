@@ -1,4 +1,5 @@
 import type { SavingsGoal, Transaction } from '../types';
+import {isSavingsAccountTransfer} from './budgetFinancialMath.ts';
 
 /**
  * Проверяет, является ли операция переводом на накопительный счет / сбережения
@@ -8,7 +9,9 @@ export const isSavingsTransfer = (tx: {
   note?: string;
   rawNote?: string;
   linkedGoalId?: string;
+  savingsAccountScope?: 'shared'|'personal';
 }): boolean => {
+  if (isSavingsAccountTransfer(tx)) return true;
   if (tx.linkedGoalId) return true;
   if (tx.category === 'savings' || tx.category === 'transfer_savings') return true;
 

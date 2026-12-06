@@ -27,7 +27,7 @@ import { shiftCalendarMonth } from '../utils/calendarMonthNavigation';
 import { buildBudgetCategoryBreakdown } from '../utils/budgetCategoryBreakdown';
 import { overviewCategoryShare } from '../utils/overviewPresentation';
 import { formatBudgetMoney } from '../utils/budgetFinancialMath';
-import { monthlyMoneyTotals, sumMoney, budgetDailyLimit, daysUntilNextSalary, parseBudgetTransactionDate, budgetTransactionMonth } from '../utils/budgetFinancialMath';
+import { monthlyMoneyTotals, sumMoney, budgetDailyLimit, daysUntilNextSalary, parseBudgetTransactionDate, budgetTransactionMonth,isSavingsAccountTransfer } from '../utils/budgetFinancialMath';
 import { calculateFamilyBudgetProjection } from '../utils/familyBudgetProjection';
 import { projectResolvedDebtLinks } from '../utils/debtPaymentSync';
 import { filterBudgetHistory, budgetHistoryWindow, BUDGET_HISTORY_PAGE_SIZE } from '../utils/budgetHistory';
@@ -97,7 +97,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   
   const [isMonthPickerOpen, setIsMonthPickerOpen] = useState(false);
   const [historyScope, setHistoryScope] = useState<'day' | 'month'>('month');
-  const [historyType, setHistoryType] = useState<'all' | 'expense' | 'income'>('all');
+  const [historyType, setHistoryType] = useState<'all' | 'expense' | 'income' | 'transfer'>('all');
   const [historySearch, setHistorySearch] = useState('');
   const [historyCategory,setHistoryCategory]=useState<string|null>(null);
   const [historyLimit,setHistoryLimit]=useState(BUDGET_HISTORY_PAGE_SIZE);
@@ -211,7 +211,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   const todaySpent = useMemo(() => {
     return sumMoney(familyMonthTransactions.filter(t => {
       const d = parseBudgetTransactionDate(t.date);
-      return d.getDate() === currentDayNum && t.type === 'expense';
+      return d.getDate() === currentDayNum && t.type === 'expense' && !isSavingsAccountTransfer(t);
     }).map(t => t.amount));
   }, [familyMonthTransactions, currentDayNum]);
 

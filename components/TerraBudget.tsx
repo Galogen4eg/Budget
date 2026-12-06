@@ -29,6 +29,7 @@ import { calculateFamilyBudgetProjection } from '../utils/familyBudgetProjection
 import { projectResolvedDebtLinks } from '../utils/debtPaymentSync';
 import { filterBudgetHistory, budgetHistoryWindow, BUDGET_HISTORY_PAGE_SIZE } from '../utils/budgetHistory';
 import { OverviewCategoriesModal } from './overview/OverviewCategoriesModal';
+import { CategoryShareRail } from './CategoryShareRail';
 import { buildBudgetDayMoney } from '../utils/budgetDayMoney';
 import { budgetWidgetOrder,budgetWidgetColumn,budgetWidgetVisible,type BudgetWidgetLayout,type BudgetWidgetId } from '../utils/budgetWidgetLayout';
 
@@ -409,12 +410,9 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           </span>
           <span data-budget-category-money className="terra-budget-category-value shrink-0 min-w-0 text-right tabular-nums">
             <span className="block font-semibold text-[var(--terra-ink)]">{settings.privacyMode?'•••':formatBudgetMoney(cat.sum)+' ₽'}</span>
-            {!settings.privacyMode&&<span className="block text-xs text-[var(--terra-muted)]">{cat.share.label}</span>}
           </span>
         </span>
-        {!settings.privacyMode&&<span aria-hidden="true" className="block w-full bg-[var(--terra-soft)] h-1.5 rounded-full overflow-hidden">
-          <span className="block h-full rounded-full terra-progress" style={{width:cat.share.percent+'%',backgroundColor:'var(--terra-primary-text)'}}/>
-        </span>}
+        {!settings.privacyMode&&<CategoryShareRail percent={cat.share.percent} label={cat.share.label}/>}
       </button>)}
     </div>
   );

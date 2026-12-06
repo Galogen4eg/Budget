@@ -226,17 +226,17 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
        assert.ok((await header.boundingBox()).height<=54,label+' header excessive height');
      }
      if(profile.expected.expenseCents>0){
-       const disclosure=chart.locator('details.terra-overview-chart-disclosure');
-       assert.equal(await disclosure.getAttribute('open'),null,label+' details expanded by default');
-       await disclosure.locator('summary').click();
+       const tableButton=chart.getByRole('button',{name:'Таблица',exact:true});
+       assert.equal(await tableButton.getAttribute('aria-pressed'),'false',label+' table selected by default');
+       await tableButton.click();
        await chart.locator('[data-overview-chart-metrics]').waitFor({state:'visible'});
-       const disclosureBox=await disclosure.boundingBox();
-       const budgetLink=await chart.getByRole('button',{name:'К бюджету'}).boundingBox();
-       assert.ok(budgetLink.y>=disclosureBox.y+disclosureBox.height-1,label+' chart disclosure overlaps budget link');
-       const marker=disclosure.locator('.terra-overview-details-chevron');
-       await marker.waitFor({state:'visible'});
+       const table=chart.getByTestId('overview-chart-values');
+       const tableBox=await table.boundingBox(),budgetLink=await chart.getByRole('button',{name:'К бюджету'}).boundingBox();
+       assert.ok(tableBox.y>=budgetLink.y+budgetLink.height-1,label+' chart table overlaps budget link');
+       assert.equal(await table.evaluate(el=>getComputedStyle(el).overflowY),'visible',label+' nested chart table scrolling');
+       assert.doesNotMatch(await table.innerText(),/Будущий период/);
        await inspect(page,chart,label+'-chart-details');
-       await disclosure.locator('summary').click();
+       await chart.getByRole('button',{name:'График',exact:true}).click();
        await chart.locator('[data-overview-chart-metrics]').waitFor({state:'hidden'});
      }
      await inspect(page,chart,label+'-month-chart');

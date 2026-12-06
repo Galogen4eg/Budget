@@ -1,32 +1,28 @@
 {
   "schema": 1,
+  "kind": "product",
   "baseVersion": "0.0.1",
-  "nextVersion": "0.0.1",
+  "nextVersion": "0.0.2",
   "bl": {
-    "size": "none",
-    "risk": "local",
-    "rationale": "CI and acceptance workflow only; no new user-facing product behavior."
+    "size": "patch",
+    "risk": "related",
+    "rationale": "Compatible layout fix to Overview summary and DayDetail; no money, settings, visibility or persistence semantics change. Preserve labels, actions, all exact values."
   },
   "arch": {
-    "size": "none",
+    "size": "patch",
     "risk": "systemic",
-    "rationale": "Changes CI scope and release gates; require full navigation and all mandatory suites without changing product SemVer."
+    "rationale": "Shared stylesheet and acceptance harness changed; require full existing safety gates plus measured density, actual screenshot review before publish."
   },
   "changedPaths": [
-    ".github/workflows/budget-ci-scope.yml",
-    ".github/workflows/budget-firestore-crud.yml",
-    ".github/workflows/budget-navigation-focused.yml",
     "AGENTS.md",
-    "docs/ci-release-gates.md",
-    "scripts/budgetCiScope.mjs",
-    "scripts/navigationImpact.mjs",
-    "scripts/releasePolicy.mjs",
-    "tests/ciWorkflowGuard.test.mjs",
-    "tests/fullApplicationCrudBrowser.mjs",
-    "tests/navigationAudit.mjs",
-    "tests/navigationImpact.test.mjs",
-    "tests/releasePolicy.test.mjs",
-    "tests/terraV2PilotBrowser.mjs"
-  ],
-  "kind": "infrastructure"
+    "components/DayDetailModal.tsx",
+    "docs/ui-design-contract.md",
+    "public/terra-ui.css",
+    "tests/densityAcceptance.mjs",
+    "tests/densityAcceptance.test.mjs",
+    "tests/terraV2PilotBrowser.mjs",
+    "tests/uxSystemAuditBrowser.mjs",
+    "tests/uxSystemRules.test.mjs",
+    "tests/visualDataProfilesBrowser.mjs"
+  ]
 }

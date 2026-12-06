@@ -731,12 +731,19 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 [data-terra-editorial] .terra-daily-pair>div+div{border-left:0;padding-left:0;}
 [data-terra-editorial] .terra-overview-summary-main{padding-block:8px;}
 [data-terra-editorial] .terra-overview-summary-side .terra-overview-daily-summary{grid-template-columns:minmax(0,1fr);align-items:start;gap:4px;}
-@container(min-width:1040px){[data-terra-editorial] .terra-overview-summary-side .terra-overview-daily-summary{grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:4px 16px;}[data-terra-editorial] .terra-overview-summary-side .terra-overview-daily-status{align-self:start;}[data-terra-editorial] .terra-overview-summary-side .terra-overview-daily-summary>div:not(.terra-overview-daily-status){grid-column:2;}[data-terra-editorial] .terra-overview-summary-side .terra-overview-daily-summary>p{grid-column:1/-1;}}
 
-/* Compact the wide summary through spacing only; preserve headings, readable values and touch targets. */
+
+/* Compact composition, not just padding: use three independent financial zones
+   at wide desktop sizes. Historical months retain two zones and no empty Today slot. */
 @container(min-width:1040px){
  [data-terra-editorial] .terra-layout-grid[data-terra-grid="summary"]{row-gap:8px;}
+ [data-terra-editorial] .terra-layout-grid[data-terra-grid="summary"][data-current-period="true"]>.terra-overview-summary-main,
+ [data-terra-editorial] .terra-layout-grid[data-terra-grid="summary"][data-current-period="true"]>.terra-overview-summary-period,
+ [data-terra-editorial] .terra-layout-grid[data-terra-grid="summary"][data-current-period="true"]>.terra-overview-summary-side{grid-column:span 4;}
+ [data-terra-editorial] .terra-layout-grid[data-terra-grid="summary"]>.terra-overview-summary-side{border-top:0;}
  [data-terra-editorial] .terra-overview-summary-period{gap:4px;}
+ [data-terra-editorial] .terra-overview-summary-period .terra-overview-month-group,
+ [data-terra-editorial] .terra-overview-summary-side .terra-overview-daily-summary{max-width:400px;}
  [data-terra-editorial] .terra-overview-summary-period [data-testid="overview-month-limit"]>*+*{margin-top:4px;}
 }
 

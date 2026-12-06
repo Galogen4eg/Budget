@@ -1,5 +1,6 @@
 import {NAVIGATION_SECTIONS,expectedModalPointerSamples} from '../scripts/navigationImpact.mjs';
 import {meetsTouchTarget} from './touchTargetGeometry.mjs';
+import {assertOverviewDensity} from './densityAcceptance.mjs';
 import assert from 'node:assert/strict';
 import {mkdir,readFile,stat,writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
@@ -264,8 +265,8 @@ async function overviewGeometryCase(page,{theme,width,height}){
       assert.ok(labels.every((x,i)=>Math.abs(x.left-labels[0].left)<=1&&x.right<=amounts[i].left+1&&Math.abs(amounts[i].right-amounts[0].right)<=1&&(!i||x.top>labels[i-1].top)),label+' monthly row axes');
      }
      const zones=await summary.locator('[data-overview-summary-zone]').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
-     assert.ok(zones[0].right<=zones[1].left+1&&zones[2].top>=Math.max(zones[0].bottom,zones[1].bottom)-1,label+' zones overlap');
-     assert.ok(Math.abs(zones[2].left-zones[0].left)<=1&&Math.abs(zones[2].right-zones[1].right)<=1,label+' daily row not on summary rails');
+     assert.ok(zones[0].right<=zones[1].left+1,label+' balance/month overlap');
+     await assertOverviewDensity(summary,label);
     }
     await noOverflow(summary,label+' financial summary');
     const chartCard=overview.getByTestId('overview-chart-desktop');

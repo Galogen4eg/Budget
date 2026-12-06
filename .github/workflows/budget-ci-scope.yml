@@ -6,6 +6,9 @@ on:
       profile:
         description: Fast only for known CSS files in a verified PR diff; otherwise full
         value: ${{ jobs.scope.outputs.profile }}
+      navigation_sections:
+        description: Verified BL/QA navigation scope, or all
+        value: ${{ jobs.scope.outputs.navigation_sections }}
 
 permissions:
   contents: read
@@ -16,6 +19,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       profile: ${{ steps.select.outputs.profile }}
+      navigation_sections: ${{ steps.select.outputs.navigation_sections }}
     steps:
       - uses: actions/checkout@v5
         with:

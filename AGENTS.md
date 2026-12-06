@@ -7,3 +7,7 @@ Apply equivalence classes, boundaries, decision tables, state transitions, repre
 For every section and reachable window, review first-screen information density, task priority, painted button size vs touch target and composition under diverse content (VA-13–VA-16). Keep DOM reading order consistent with visible order.
 
 Use varied deterministic synthetic data profiles, not just one large ledger, for visual acceptance. Document representative combinations and explicitly report missing coverage.
+
+## BL → QA impact handoff (mandatory before DEV/QA)
+
+BL identifies direct behavior, affected user journeys, invariants and possible collateral regressions; DEV reconciles actual touched paths. QA reviews the handoff independently against the diff and expands scope where necessary. For narrowly scoped local UI PRs, generate `.qa/navigation-impact.json` using the contract in docs/ci-release-gates.md and the conservative map in scripts/navigationImpact.mjs. Never use focused coverage for unknown/shared dependencies or semantic/data/security changes. Record expected and actual scenario evidence. Full release validation remains mandatory; no production write for tests.

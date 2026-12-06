@@ -145,3 +145,15 @@ test('emulator suites execute independently and the aggregate fails closed',()=>
  assert.match(gate,/test "\$outcome" = "\$expected"/);
  assert.doesNotMatch(crud,/continue-on-error:/);
 });
+
+test('navigation workflow consumes verified impact and full release remains fail closed',()=>{
+ assert.match(scope,/navigation_sections: \$\{\{ steps\.select\.outputs\.navigation_sections \}\}/);
+ assert.match(crud,/BUDGET_NAVIGATION_SECTIONS: \$\{\{ needs\.scope\.outputs\.navigation_sections \}\}/);
+ assert.match(crud,/test -n "\$NAVIGATION_SECTIONS"/);
+ const harness=read('tests/fullApplicationCrudBrowser.mjs'),pilot=read('tests/terraV2PilotBrowser.mjs');
+ assert.match(harness,/if\(populated&&financialNavigation\)/);
+ assert.match(harness,/sections:navigationSections/);
+ assert.match(pilot,/completed\.length,sections\.length\*4/);
+ assert.match(pilot,/modalPointerResults\.length,expected/);
+ assert.match(release,/workflow_dispatch:/);
+});

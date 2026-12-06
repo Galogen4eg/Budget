@@ -1,9 +1,12 @@
 import {meetsTouchTarget,TOUCH_TARGET_MEASURED_MIN_PX} from './touchTargetGeometry.mjs';
+import {NAVIGATION_SECTIONS,navigationAuditSection} from '../scripts/navigationImpact.mjs';
 /** Shared UI scenarios. Caller owns browser, data and network isolation. */
 import {mkdir} from 'node:fs/promises';
-export async function runNavigationAudit(page,{includeInventoryDetails=false,inventoryOnly=false,captureScreens=false,extraViewports=[[320,568],[768,1024],[1280,800],[1920,1080]]}={}){
+export async function runNavigationAudit(page,{includeInventoryDetails=false,inventoryOnly=false,captureScreens=false,sections:requestedSections=NAVIGATION_SECTIONS,extraViewports=[[320,568],[768,1024],[1280,800],[1920,1080]]}={}){
 page.setDefaultTimeout(10000);
-const failures=[],counts=[];
+const failures=[],counts=[],executed=[];
+const selected=new Set(requestedSections);
+if(!selected.size||requestedSections.some(s=>!NAVIGATION_SECTIONS.includes(s)))throw Error('Invalid navigation audit selection');
 const first=loc=>loc.filter({visible:true}).first();
 const button=(scope,name,exact=true)=>first(scope.getByRole('button',{name,exact}));
 const panel=id=>page.locator('[data-tab-panel="'+id+'"]');
@@ -30,6 +33,9 @@ const nav=async(id,name)=>{
  if(await button(page.locator('nav'),name).getAttribute('aria-current')!=='page')throw new Error('Navigation selected state missing');
 };
 const run=async(id,fn)=>{
+ const section=navigationAuditSection(id);
+ if(section!=='global'&&!selected.has(section))return;
+ executed.push({viewport:label,id,section});
  action='enter scenario';
  try{await fn();console.log('PASS '+label+' '+id);}
  catch(error){failures.push(label+' '+id);console.error('FAIL '+label+' '+id+' at '+action+' ('+(error?.name==='TimeoutError'?'timeout':'assertion/action')+')');if(includeInventoryDetails)console.error('EMULATOR UI DETAILS '+String(error?.message??error).slice(0,1200));}
@@ -645,5 +651,10 @@ async function extraViewportInventory(){
  await extraViewportInventory();
  console.log('BUTTON AUDIT SUMMARY '+JSON.stringify({controlResults,unavailable,scope:'explicit named actions; not exhaustive, no external calls or intentional financial writes'}));
  console.log('SUMMARY '+JSON.stringify({failures,counts}));
- return {failures,counts,controlResults,unavailable};
+ for(const section of requestedSections){
+ if(section==='settings'&&inventoryOnly)continue;
+ if(!executed.some(x=>x.section===section))throw Error('No executed navigation scenario for '+section);
+}
+ console.log('NAVIGATION AUDIT COVERAGE '+JSON.stringify({sections:requestedSections,executed}));
+ return {failures,counts,controlResults,unavailable,executed};
 }

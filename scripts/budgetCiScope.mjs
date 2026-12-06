@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { navigationImpact, IMPACT_PATH } from './navigationImpact.mjs';
 
 // Only known presentation assets get the fast profile. Unknown files, source
 // code, CI, tests, dependencies, and configuration always get full coverage.
@@ -44,8 +45,11 @@ function run() {
     }
   }
   const scope = selectBudgetCiScope({ eventName, paths });
-  appendFileSync(output, `profile=${scope}\n`);
-  if (summary) appendFileSync(summary, `Budget CI profile: **${scope}**\n`);
+  let handoff=null;
+  if(paths?.includes(IMPACT_PATH)){try{handoff=JSON.parse(readFileSync(IMPACT_PATH,'utf8'));}catch{}}
+  const impact=navigationImpact({eventName,paths,handoff});
+  appendFileSync(output, `profile=${scope}\nnavigation_sections=${impact.selection}\n`);
+  if (summary) appendFileSync(summary, `Budget CI profile: **${scope}**\nNavigation sections: **${impact.selection}** (${impact.reason})\n`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) run();

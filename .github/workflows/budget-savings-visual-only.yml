@@ -1,0 +1,51 @@
+name: Budget savings focused visual evidence
+on:
+  push:
+    branches:
+      - qa/savings-visual-0.1.0-9ee19d1
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          ref: 9ee19d158b623c19c75b3b5e1df81f9cbff90a81
+          path: candidate
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Pin candidate and copy only QA harness
+        run: |
+          test "$(git -C candidate rev-parse HEAD)" = "9ee19d158b623c19c75b3b5e1df81f9cbff90a81"
+          cp tests/savingsVisualOnly.mjs candidate/tests/savingsVisualOnly.mjs
+          git -C candidate diff --exit-code
+      - name: Install existing project dependencies
+        working-directory: candidate
+        run: npm install --prefer-offline --no-audit --no-fund
+      - name: Install Chromium
+        working-directory: candidate
+        run: npx playwright install --with-deps chromium
+      - name: Capture actual savings states using isolated emulators only
+        working-directory: candidate
+        run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "node tests/savingsVisualOnly.mjs"
+      - name: Record candidate identity
+        if: always()
+        working-directory: candidate
+        run: |
+          mkdir -p artifacts/terra-v2-pilot
+          printf 'candidate=%s\nqa=%s\n' "$(git rev-parse HEAD)" "$GITHUB_SHA" > artifacts/terra-v2-pilot/savings-visual-identity.txt
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: savings-focused-visual-evidence
+          path: candidate/artifacts/terra-v2-pilot/
+          if-no-files-found: error

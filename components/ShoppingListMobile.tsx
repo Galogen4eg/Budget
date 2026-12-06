@@ -1,3 +1,4 @@
+import {TerraSearchField} from './TerraFields';
 import ShoppingPantryTransferButton from './ShoppingPantryTransferButton';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
@@ -582,31 +583,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
         </div>
 
 
-        {/* 2. Search Bar with Mic Icon */}
-        <div className="relative flex items-center">
-          <div className="absolute left-3.5 text-[#A39E93] dark:text-stone-500 pointer-events-none">
-            <Search size={17} />
-          </div>
-          <input 
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Поиск товаров"
-            aria-label="Поиск по товарам в семейном списке"
-            className="min-h-[44px] w-full pl-10 pr-12 py-2.5 rounded-2xl bg-white dark:bg-[var(--terra-surface)] text-sm text-[var(--terra-ink)] dark:text-white placeholder:text-[var(--terra-muted)] border border-[var(--terra-border)] dark:border-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors"
-          />
-          {searchQuery && (
-            <button 
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Очистить поиск товаров"
-              className="absolute right-0 min-w-[44px] min-h-[44px] flex items-center justify-center text-[#A39E93] hover:text-[var(--terra-ink)] dark:hover:text-white cursor-pointer"
-            >
-              <X size={15} />
-            </button>
-
-          )}
-        </div>
+        <TerraSearchField label="Поиск по товарам в семейном списке" value={searchQuery} onValueChange={setSearchQuery} placeholder="Поиск товаров" clearLabel="Очистить поиск товаров"/>
 
         {beforeContent}
 

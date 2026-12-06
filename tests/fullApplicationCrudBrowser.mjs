@@ -1792,6 +1792,74 @@ await scenario('SAVINGS internal transfer editor, cash-flow invariants and share
   await shared.update({initialBalance:before.initialBalance===undefined?FieldValue.delete():before.initialBalance,savingsAccountOpening:before.savingsAccountOpening===undefined?FieldValue.delete():before.savingsAccountOpening});
  }
 });
+await scenario('SAVINGS Alfa explicit account disposition, persisted identity and replay',async()=>{
+ const shared=family.collection('config').doc('settings');
+ const before=(await shared.get()).data();
+ const raw='QA перевод на накопительный счёт '+id;
+ const day=await a.evaluate(()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');});
+ const wb=XLSX.utils.book_new();
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Дата','Сумма','Тип','Описание','MCC код','Категория'],[day+' 00:01:00','123.45','Расход',raw,'','']]),'QA');
+ const buffer=XLSX.write(wb,{type:'buffer',bookType:'xlsx'});
+ const digest=createHash('sha256').update(buffer).digest('hex');
+ const dialog=a.getByRole('dialog',{name:'Проверка выписки',exact:true});
+ const read=async()=>await rows.where('rawNote','==',raw).get();
+ const money=async(p)=>Number((await visible(panel(p,'overview').getByTestId('overview-savings-account')).locator('strong').innerText()).replace(/[^0-9,.-]/g,'').replace(',','.'));
+ const expectSavings=async(p,amount)=>{
+  for(let i=0;i<80;i++){if(await money(p)===amount)return;await new Promise(r=>setTimeout(r,250));}
+  assert.equal(await money(p),amount);
+ };
+ const upload=async()=>{
+  await a.evaluate(()=>{window.__qaSavingsImportAck=null;window.addEventListener('budget:import-committed',e=>{window.__qaSavingsImportAck=e.detail;},{once:true});});
+  await a.locator('#import-input').setInputFiles({name:'alfa_savings_qa.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});
+ };
+ const ack=async(count)=>{
+  await a.waitForFunction(()=>window.__qaSavingsImportAck,null,{timeout:30000});
+  const result=await a.evaluate(()=>window.__qaSavingsImportAck);
+  assert.deepEqual([result.count,result.requested,result.fileSha256],[count,1,digest]);
+ };
+ try{
+  phase='seed account and capture baseline';
+  await shared.update({savingsAccountOpening:{amount:25000,date:day}});
+  await reset(a);await reset(b);await nav(a,'overview','Обзор');await nav(b,'overview','Обзор');
+  await expectSavings(a,25000);await expectSavings(b,25000);
+  const monthly=()=>visible(panel(a,'overview').locator('[data-overview-month-money]'));
+  const monthBefore=await monthly().innerText();
+  const ledgerBefore=(await rows.get()).size;
+  const goalsBefore=JSON.stringify((await family.collection('goals').get()).docs.map(d=>[d.id,d.data()]));
+  phase='explicit bank review';
+  await upload();await dialog.waitFor({state:'visible',timeout:60000});
+  const select=dialog.getByLabel(/^Цель перевода:/);
+  await select.waitFor({state:'visible'});
+  assert.equal(await btn(dialog,'Импортировать все (1)').isDisabled(),true);
+  assert.equal((await read()).size,0);
+  await select.selectOption('internal');assert.equal(await select.inputValue(),'internal');
+  await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+  await a.screenshot({path:'artifacts/terra-v2-pilot/savings-bank-review-390.png',animations:'disabled'});
+  await btn(dialog,'Импортировать все (1)').click();
+  await dialog.waitFor({state:'hidden',timeout:30000});await ack(1);
+  const saved=await read();assert.equal(saved.size,1);
+  const doc=saved.docs[0];assert.match(doc.id,/^alfa_[a-f0-9]{40}$/);
+  assert.equal(doc.data().savingsAccountScope,'shared');assert.equal(doc.data().amount,123.45);
+  assert.equal(doc.data().type,'expense');assert.equal(doc.data().memberId,'a');
+  assert.equal(doc.data().linkedGoalId,undefined);assert.notEqual(doc.data().externalSavingsConfirmed,true);
+  assert.equal((await rows.get()).size,ledgerBefore+1);
+  await nav(a,'overview','Обзор');await expectSavings(a,25123.45);await expectSavings(b,25123.45);
+  assert.equal(await monthly().innerText(),monthBefore);
+  phase='replay identical file after reload';
+  await reset(a);await nav(a,'overview','Обзор');await expectSavings(a,25123.45);
+  await upload();await ack(0);
+  assert.equal(await dialog.isVisible(),false);
+  assert.equal((await rows.get()).size,ledgerBefore+1);
+  const replay=await read();assert.equal(replay.size,1);assert.equal(replay.docs[0].id,doc.id);
+  assert.deepEqual(replay.docs[0].data(),doc.data());
+  await expectSavings(a,25123.45);await expectSavings(b,25123.45);
+  assert.equal(await monthly().innerText(),monthBefore);
+  assert.equal(JSON.stringify((await family.collection('goals').get()).docs.map(d=>[d.id,d.data()])),goalsBefore);
+ }finally{
+  const cleanup=await read();await Promise.all(cleanup.docs.map(d=>d.ref.delete()));
+  await shared.update({savingsAccountOpening:before.savingsAccountOpening===undefined?FieldValue.delete():before.savingsAccountOpening});
+ }
+});
 await scenario('SET-goals create, edit without overwriting concurrent balance, delete',async()=>{
  phase='open savings goals';await nav(b,'overview','Обзор');await btn(b,'Настройки').click();
  const settings=b.locator('[data-terra-settings]');

@@ -3,7 +3,7 @@ export const RELEASE_PLAN_PATH='.qa/release-plan.json';
 const sizes=['none','patch','minor','major'],risks=['local','related','systemic'];
 const kinds=['infrastructure','development','product'];
 // Only reviewed non-runtime paths may be classified as infrastructure.
-const ciScripts=new Set(['scripts/budgetCiScope.mjs','scripts/navigationImpact.mjs','scripts/releasePolicy.mjs']);
+const ciScripts=new Set(['scripts/budgetCiScope.mjs','scripts/navigationImpact.mjs','scripts/releasePolicy.mjs','scripts/ciDevelopmentScope.mjs']);
 const infrastructurePath=p=>p==='AGENTS.md'||p.startsWith('.github/workflows/')||p.startsWith('tests/')||p.startsWith('docs/')||ciScripts.has(p);
 const validVersion=v=>typeof v==='string'&&/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(v)&&v.split('.').every(n=>Number.isSafeInteger(Number(n))&&Number(n)<Number.MAX_SAFE_INTEGER);
 const validRole=r=>r&&sizes.includes(r.size)&&risks.includes(r.risk)&&typeof r.rationale==='string'&&r.rationale.trim().length>0;

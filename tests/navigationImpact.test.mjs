@@ -48,3 +48,11 @@ test('release risk overrides an otherwise valid local navigation handoff',()=>{
  assert.equal(navigationImpact({eventName:'pull_request',paths:[...paths,IMPACT_PATH,RELEASE_PLAN_PATH,'package.json'],handoff:bl,release:{valid:true,depth:'focused'},versionOnly:true}).selection,'chat');
  assert.equal(navigationImpact({eventName:'pull_request',paths:[...paths,IMPACT_PATH,RELEASE_PLAN_PATH,'package.json'],handoff:bl,release:{valid:true,depth:'focused'},versionOnly:false}).selection,'all');
 });
+
+test('verified local presentation plus its reviewed unit tests remains scoped',()=>{
+ const paths=['components/TerraOverview.tsx','tests/overviewResponsiveUi.test.mjs'];
+ const result=decide(paths,handoff(paths,['overview'],['budget']));
+ assert.equal(result.selection,'overview,budget');
+ assert.equal(result.verified,true);
+ assert.equal(decide([...paths,'tests/fullApplicationCrudBrowser.mjs'],handoff([...paths,'tests/fullApplicationCrudBrowser.mjs'],['overview'],['budget'])).verified,false);
+});

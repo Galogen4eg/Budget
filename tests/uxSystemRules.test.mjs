@@ -209,3 +209,18 @@ test('wide browser geometry follows the same first-line transaction contract',()
  assert.doesNotMatch(pilot,/history icon and amount vertical alignment/);
  assert.match(pilot,/Math\.max\(a\.right,meta\.right\)/);
 });
+
+test('shared toolbar hover is pointer-only and excludes disabled actions',()=>{
+ const tokens=read('components/filterUiTokens.ts'),css=read('public/terra-ui.css'),pilot=read('tests/terraV2PilotBrowser.mjs');
+ for(const [role,style] of [['IDLE','idle'],['QUIET','quiet'],['PRIMARY','primary']]){
+  const line=tokens.split('\n').find(l=>l.startsWith('export const TOOLBAR_ACTION_'+role+' ='));
+  assert.ok(line&&line.includes('terra-action-'+style),role);
+  assert.doesNotMatch(line,/hover:/,role);
+  assert.ok(css.includes('.terra-action-'+style+':not(:disabled):not([aria-disabled="true"]):hover'),role);
+ }
+ assert.match(css,/@media \(hover: hover\) and \(pointer: fine\)\{\s*\.terra-action-idle/);
+ assert.match(pilot,/disabled appearance changes on hover/);
+ assert.match(pilot,/pointer transition not observed/);
+ assert.match(pilot,/enabled close hover feedback missing/);
+ assert.match(pilot,/assert\.equal\(problems\.length,0/);
+});

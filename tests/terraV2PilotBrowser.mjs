@@ -32,11 +32,11 @@ async function modalPointerSample(page,control,id,results){
  await control.waitFor({state:'visible'});
  await control.scrollIntoViewIfNeeded();
  const fine=await page.evaluate(()=>matchMedia('(hover: hover) and (pointer: fine)').matches);
- if(!fine){results.push({id,status:'NOT_APPLICABLE',reason:'coarse pointer; physical tap separately required'});return;}
+ assert.ok(fine,id+' desktop hover requires fine pointer');
  const settle=()=>new Promise(r=>setTimeout(r,220));
  const state=()=>control.evaluate(e=>{
   const r=e.getBoundingClientRect(),s=getComputedStyle(e);
-  return {x:r.x,y:r.y,w:r.width,h:r.height,background:s.backgroundColor,color:s.color,border:s.borderColor,radius:s.borderRadius,shadow:s.boxShadow,outline:s.outlineStyle,outlineWidth:s.outlineWidth,padding:s.padding,disabled:e.matches(':disabled')||e.getAttribute('aria-disabled')==='true',selected:e.getAttribute('aria-pressed')??e.getAttribute('aria-selected'),busy:e.getAttribute('aria-busy')};
+  return {x:r.x,y:r.y,w:r.width,h:r.height,background:s.backgroundColor,color:s.color,border:s.borderColor,radius:s.borderRadius,shadow:s.boxShadow,outline:s.outlineStyle,outlineWidth:s.outlineWidth,padding:s.padding,disabled:e.matches(':disabled')||e.getAttribute('aria-disabled')==='true',selected:e.getAttribute('aria-pressed')??e.getAttribute('aria-selected'),busy:e.getAttribute('aria-busy'),hovered:e.matches(':hover')};
  });
  const appearance=s=>[s.background,s.color,s.border,s.radius,s.shadow,s.outline,s.outlineWidth,s.padding].join('|');
  const stable=(a,b)=>['x','y','w','h'].every(k=>Math.abs(a[k]-b[k])<=1)&&a.padding===b.padding&&a.radius===b.radius;
@@ -52,11 +52,13 @@ async function modalPointerSample(page,control,id,results){
  if(!stable(idle,hovered)||!stable(idle,exit))problems.push('geometry changed');
  if(appearance(idle)!==appearance(exit))problems.push('appearance not restored');
  if(idle.disabled!==hovered.disabled||idle.selected!==hovered.selected||idle.busy!==hovered.busy)problems.push('semantic state changed on hover');
- if(idle.disabled&&appearance(idle)!==appearance(hovered))problems.push('disabled appearance changes on hover: visual review');
- const entry={id,status:problems.length?'REVIEW':'MEASURED',idle,hovered,exit,problems};
+ if(idle.hovered||!hovered.hovered||exit.hovered)problems.push('pointer transition not observed');
+ if(idle.disabled&&appearance(idle)!==appearance(hovered))problems.push('disabled appearance changes on hover');
+ if(/^(transaction-close|reserve-close)-/.test(id)&&appearance(idle)===appearance(hovered))problems.push('enabled close hover feedback missing');
+ const entry={id,status:problems.length?'FAIL':'MEASURED',idle,hovered,exit,problems};
  results.push(entry);
  console.log('TERRA MODAL POINTER '+JSON.stringify(entry));
- assert.ok(!problems.some(p=>p==='geometry changed'||p==='appearance not restored'||p==='semantic state changed on hover'),id+' pointer invariant '+JSON.stringify(entry));
+ assert.equal(problems.length,0,id+' pointer invariant '+JSON.stringify(entry));
 }
 
 async function noOverflow(locator,label){
@@ -1814,6 +1816,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
   }
   assert.equal(await ledger(),before,'UI pilot changed transaction records');
   assert.equal(modalPointerResults.length,18,'modal pointer samples incomplete');
+  assert.ok(modalPointerResults.every(x=>x.status==='MEASURED'),'modal pointer samples not accepted');
  }finally{
   await writeFile(out+'/modal-pointer-report.json',JSON.stringify({checkout:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),expected:18,results:modalPointerResults,notRun:['all controls and permutations','physical touch taps','busy state hover','full mobile hover audit']},null,2));
   await page.emulateMedia({reducedMotion:'no-preference'});

@@ -755,3 +755,10 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 }
 .terra-transaction-row:active{background-color:color-mix(in srgb,var(--terra-soft) 72%,transparent);}
 .terra-transaction-row:focus-visible{outline:2px solid var(--terra-focus);outline-offset:-2px;box-shadow:none;}
+
+/* Shared toolbar and icon actions: disabled actions retain their idle appearance. */
+@media (hover: hover) and (pointer: fine){
+ .terra-action-idle:not(:disabled):not([aria-disabled="true"]):hover{background-color:var(--terra-primary-soft);}
+ .terra-action-quiet:not(:disabled):not([aria-disabled="true"]):hover{background-color:var(--terra-soft);color:var(--terra-ink);}
+ .terra-action-primary:not(:disabled):not([aria-disabled="true"]):hover{background-color:var(--terra-primary-hover);}
+}

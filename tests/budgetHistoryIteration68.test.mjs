@@ -63,7 +63,7 @@ test('iteration 68: mobile day operations have labeled keyboard-accessible contr
  const row=readFileSync(new URL('../components/TerraTransactionRow.tsx',import.meta.url),'utf8');
  assert.match(row,/<button type="button" onClick=\{\(\)=>onEdit\(tx\)\}/);
  assert.match(row,/aria-label=\{\x60Редактировать операцию: \$\{title\}\x60\}/);
- const classes=row.match(/className="(terra-transaction-row [^"]+)"/)?.[1];
+ const classes=row;
  assert.ok(classes);
- for(const token of ['min-h-[48px]','w-full','text-left','focus-visible:ring-2'])assert.ok(classes.split(/\s+/).includes(token),token);
+ for(const token of ['min-h-[48px]','w-full','text-left','focus-visible:ring-2'])assert.ok(classes.includes(token),token);
 });

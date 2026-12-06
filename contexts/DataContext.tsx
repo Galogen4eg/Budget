@@ -20,7 +20,7 @@ import { missingMerchantCategories } from '../utils/merchantCategoryCatalog';
 import { missingIncomeCategories } from '../utils/categoryCatalog';
 import { displayBudgetMode, budgetDisplayPreferenceKey, projectPersonalDisplayFinance, projectPersonalFinance, visibleBudgetRecords, toPersonalSettingsPatch } from '../utils/familyBudgetPolicy';
 import { diffSettings, personalTransactions, projectPendingSettings } from '../utils/budgetConsistency';
-import { ledgerBalance, sumMoney } from '../utils/budgetFinancialMath';
+import { ledgerBalance, sumMoney,isSavingsAccountTransfer } from '../utils/budgetFinancialMath';
 import { planDebtExpenseLink, assertDebtEditUnchanged, assertMandatoryPaymentUnchanged, type MandatoryPaymentSnapshot, type DebtPaymentWrite } from '../utils/debtEdit';
 import { initialWorkspaceRead, updateWorkspaceRead, workspaceStatus, type WorkspaceCollection, type WorkspaceStatus } from '../utils/workspaceReadState';
 import { initialFinancialRead, updateFinancialRead, financialReadStatus, financialSnapshotStatus, type FinancialCollection, type FinancialReadStatus } from '../utils/financialReadState';
@@ -731,7 +731,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const currentMonthSpent=useMemo(()=>{
     const now=new Date();
     return sumMoney(filteredTransactions.filter(t=>{
-      if(t.type!=='expense')return false;
+      if(t.type!=='expense'||isSavingsAccountTransfer(t))return false;
       const d=parseLocalDate(t.date);
       return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();
     }).map(t=>t.amount));

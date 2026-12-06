@@ -1,4 +1,4 @@
-import { monthlyMoneyTotals, sumMoney, parseBudgetTransactionDate, budgetTransactionDay } from './budgetFinancialMath.ts';
+import { monthlyMoneyTotals, sumMoney, parseBudgetTransactionDate, budgetTransactionDay,isSavingsAccountTransfer } from './budgetFinancialMath.ts';
 
 type DatedTransaction = {id:string;date:string;amount:number;type:string};
 
@@ -95,10 +95,10 @@ export function formatBudgetCalendarMagnitude(value:number):string{
 }
 
 /** Exact expense total on a local calendar day, including across month/year boundaries. */
-export function budgetSpendForDay(rows:readonly {date:string;type:string;amount:number}[],reference:Date,offset=0):number{
+export function budgetSpendForDay(rows:readonly {date:string;type:string;amount:number;savingsAccountScope?:'shared'|'personal'}[],reference:Date,offset=0):number{
  const start=new Date(reference.getFullYear(),reference.getMonth(),reference.getDate()+offset);
  const end=new Date(start.getFullYear(),start.getMonth(),start.getDate()+1);
- return sumMoney(rows.filter(row=>{const time=parseBudgetTransactionDate(row.date).getTime();return row.type==='expense'&&time>=start.getTime()&&time<end.getTime();}).map(row=>row.amount));
+ return sumMoney(rows.filter(row=>{const time=parseBudgetTransactionDate(row.date).getTime();return row.type==='expense'&&!isSavingsAccountTransfer(row)&&time>=start.getTime()&&time<end.getTime();}).map(row=>row.amount));
 }
 
 /** A compact ledger result only; an obligation or manual paid mark is not a transaction. */

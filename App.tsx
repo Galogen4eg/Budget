@@ -1176,7 +1176,8 @@ export default function App() {
                 key={selectedTx ? `edit-tx-${selectedTx.id}` : 'add-tx-modal'} 
                 onClose={() => { setIsAddModalOpen(false); setSelectedTx(null);setNewTransactionDate(null); }} 
                 onSubmit={handleTransactionSubmit} 
-                settings={financialSettings} 
+                settings={financialSettings}
+                savingsScope={financialDataStatus==='ready'&&displaySettings.savingsAccountOpening?(householdPersonal||personalDisplayOnly?'personal':'shared'):undefined}
                 members={householdPersonal ? members.filter(m=>m.userId && m.userId===user?.uid) : members} 
                 categories={categories} 
                 learnedRules={learnedRules}

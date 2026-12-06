@@ -1,11 +1,11 @@
 import type { Transaction, Category, FamilyMember } from '../types';
-import {parseBudgetTransactionDate} from './budgetFinancialMath.ts';
+import {parseBudgetTransactionDate,isSavingsAccountTransfer} from './budgetFinancialMath.ts';
 
-export type HistoryTransactionType='all'|'income'|'expense';
+export type HistoryTransactionType='all'|'income'|'expense'|'transfer';
 
 /** Filter visible history without mutating the shared financial ledger. */
 export function filterBudgetHistory<T extends Pick<Transaction,
-  'id'|'date'|'type'|'note'|'rawNote'|'payee'|'category'|'memberId'>>(
+  'id'|'date'|'type'|'note'|'rawNote'|'payee'|'category'|'memberId'|'savingsAccountScope'>>(
   source:readonly T[],
   type:HistoryTransactionType,
   query:string,
@@ -17,7 +17,7 @@ export function filterBudgetHistory<T extends Pick<Transaction,
   const categoryNames=new Map(categories.map(item=>[item.id,item.label]));
   const memberNames=new Map(members.map(item=>[item.id,item.name]));
   return source.filter(tx=>{
-    if(type!=='all' && tx.type!==type)return false;
+    if(type!=='all' && (isSavingsAccountTransfer(tx)?'transfer':tx.type)!==type)return false;
     if(categoryId!==null && tx.category!==categoryId)return false;
     if(!needle)return true;
     return [tx.note,tx.rawNote,tx.payee,categoryNames.get(tx.category),memberNames.get(tx.memberId)]

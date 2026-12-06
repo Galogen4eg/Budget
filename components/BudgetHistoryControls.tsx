@@ -35,7 +35,7 @@ export default function BudgetHistoryControls({historyScope,setHistoryScope,hist
   <button type="button" className="terra-editorial-text-action terra-history-filter-toggle" aria-expanded={filtersOpen} aria-controls={filtersId} onClick={()=>setFiltersOpen(open=>!open)}><span>Фильтры{historyType!=='all'||historyCategory!==null?' · '+(Number(historyType!=='all')+Number(historyCategory!==null)):''}</span><ChevronDown size={16} aria-hidden="true" className={filtersOpen?'rotate-180':''}/></button>
   {filtersOpen&&<div id={filtersId} className="terra-history-filters grid grid-cols-2 gap-2 min-w-0">
    <label className="relative min-w-0"><span className="block text-xs text-[var(--terra-muted)] mb-1">Тип операций</span><TerraSelect aria-label="Тип операций в истории" value={historyType} onChange={event=>setHistoryType(event.target.value as HistoryTransactionType)} className="terra-history-select">
-    <option value="all">Все типы</option><option value="expense">Расходы</option><option value="income">Доходы</option>
+    <option value="all">Все типы</option><option value="expense">Расходы</option><option value="income">Доходы</option><option value="transfer">Переводы</option>
    </TerraSelect><ChevronDown size={16} aria-hidden="true" data-budget-select-chevron className="pointer-events-none absolute right-3 bottom-[14px] text-[var(--terra-muted)]"/></label>
    <label className="relative min-w-0"><span className="block text-xs text-[var(--terra-muted)] mb-1">Категория</span><TerraSelect aria-label="Категория операций в истории" value={historyCategory===null?'':'category:'+historyCategory}
     onChange={event=>setHistoryCategory(event.target.value===''?null:event.target.value.slice('category:'.length))} className="terra-history-select">

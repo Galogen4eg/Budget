@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Transaction, FamilyMember, Category } from '../types';
 import {TerraTransactionRow} from './TerraTransactionRow';
 import {TerraSelect} from './TerraFields';
-import { formatBudgetMoney } from '../utils/budgetFinancialMath';
+import { formatBudgetMoney,isSavingsAccountTransfer } from '../utils/budgetFinancialMath';
 import { groupBudgetTransactions } from '../utils/budgetUi';
 import { getTransferDetails } from '../utils/categorizer';
 
@@ -63,7 +63,7 @@ const BudgetDesktop: React.FC<BudgetDesktopProps> = ({
                       rawNote={tx.rawNote!==displayTitle?tx.rawNote:undefined}
                       annotation={transferDetails.isTransfer?<span className="self-start text-xs font-medium text-[var(--terra-muted)]">{transferDetails.badgeLabel}</span>:undefined}
                       privacy={privacyMode} onEdit={onEdit}/>
-                    {onCategoryChange&&<div className="min-w-0 pl-11 pr-1 pb-2">
+                    {onCategoryChange&&!isSavingsAccountTransfer(tx)&&<div className="min-w-0 pl-11 pr-1 pb-2">
                       <TerraSelect value={tx.category} onChange={event=>onCategoryChange(tx.id,event.target.value)} aria-label={`Категория операции: ${displayTitle}`}>
                         {categories.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}
                       </TerraSelect>

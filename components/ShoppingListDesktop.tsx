@@ -1,3 +1,4 @@
+import {TerraSearchField} from './TerraFields';
 import ShoppingPantryTransferButton from './ShoppingPantryTransferButton';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { SURFACE_CARD } from './filterUiTokens';
@@ -847,24 +848,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
 
           {/* Filters & Segmented Bar */}
           <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-            {/* Quick search filter within list */}
-            <div className="relative flex-1 max-w-xl">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--terra-muted)] dark:text-stone-400" size={17} />
-              <input 
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Поиск товаров"
-                aria-label="Поиск по товарам в семейном списке"
-                className="min-h-[44px] w-full pl-9 pr-12 py-2 rounded-xl bg-white dark:bg-[var(--terra-soft)] text-xs text-[var(--terra-ink)] dark:text-white placeholder-[#74796E] outline-none focus:ring-1 focus:ring-[#4A7C59]  border border-[#ECE5DB]/60 dark:border-transparent"
-              />
-              <button type="button" onClick={()=>searchQuery?setSearchQuery(''):startVoiceRecording()}
-                aria-label={searchQuery?'Очистить поиск товаров':'Надиктовать список голосом'}
-                className="absolute right-0 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-[var(--terra-muted)] hover:text-[var(--terra-primary-text)] rounded-md transition cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
-                title={searchQuery?'Очистить поиск товаров':'Надиктовать список голосом'}>
-                {searchQuery?<X size={15}/>:<Mic size={14}/>}
-              </button>
-            </div>
+            <TerraSearchField label="Поиск по товарам в семейном списке" value={searchQuery} onValueChange={setSearchQuery} placeholder="Поиск товаров" clearLabel="Очистить поиск товаров" onVoice={()=>startVoiceRecording()} className="flex-1 max-w-xl"/>
           </div>
         </header>
 

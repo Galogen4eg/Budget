@@ -1,3 +1,4 @@
+import {TerraCloseButton} from './TerraIconButton';
 import { useModalSurface } from '../hooks/useDialogFocus';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -163,7 +164,7 @@ export const ReserveDetailsModal: React.FC<ReserveDetailsModalProps> = ({
         className="terra-overview-dialog terra-editor-shell w-full max-w-4xl bg-[var(--terra-surface)] text-[var(--terra-ink)] border border-[var(--terra-border)] sm:rounded-2xl shadow-lg flex flex-col min-h-0 h-full sm:h-auto max-h-full sm:max-h-[90dvh] overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]" onClick={e=>e.stopPropagation()}>
         <header className="terra-editor-header flex items-center justify-between gap-2 px-3 py-2 sm:px-4 border-b border-[var(--terra-border)] shrink-0">
           <h2 id="terra-reserve-heading" className="text-lg font-headline font-semibold min-w-0">Структура резерва</h2>
-          <button type="button" onClick={requestClose} disabled={busy} aria-label="Закрыть" className={ICON_ACTION+' '+TOOLBAR_ACTION_IDLE}><X size={18}/></button>
+          <TerraCloseButton label="Закрыть" onClick={requestClose} disabled={busy}/>
         </header>
         <div data-testid="terra-reserve-scroll" className="terra-reserve-content flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y p-3 sm:p-4 space-y-3">
           <section aria-label="Состав резерва" className="terra-reserve-composition space-y-3">

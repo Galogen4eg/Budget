@@ -941,8 +941,11 @@ await scenario('CHAT message and other-account heart reaction',async()=>{
  await received.waitFor({state:'hidden'});
  await search.click();await searchInput.waitFor({state:'hidden'});await received.waitFor({state:'visible'});
  const heart=btn(received,'Реакция сердце');
+ assert.ok(meetsTouchTarget(await heart.boundingBox()),'reaction target too small');
  await heart.click();await currentDoc(saved.ref,x=>x.exists&&x.data().heartUsers?.includes(users[0].uid),'heart set');
+ await heart.and(q.locator('[aria-pressed="true"][aria-busy="false"]')).waitFor({state:'visible'});
  phase='heart undo';await heart.click();await currentDoc(saved.ref,x=>x.exists&&!x.data().heartUsers?.includes(users[0].uid),'heart removed');
+ await heart.and(q.locator('[aria-pressed="false"][aria-busy="false"]')).waitFor({state:'visible'});
 });
 await scenario('CHAT topic drafts stay separate on desktop and mobile',async()=>{
  const seed=family.collection('chat').doc('qa-shopping-topic');

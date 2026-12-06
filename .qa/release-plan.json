@@ -1,28 +1,28 @@
 {
   "schema": 1,
   "kind": "product",
-  "baseVersion": "0.0.1",
-  "nextVersion": "0.0.2",
+  "baseVersion": "0.0.2",
+  "nextVersion": "0.0.3",
   "bl": {
     "size": "patch",
     "risk": "related",
-    "rationale": "Compatible layout fix to Overview summary and DayDetail; no money, settings, visibility or persistence semantics change. Preserve labels, actions, all exact values."
+    "rationale": "Compatible compact chat and day detail; original banking text remains reachable, author/time/reaction and money semantics unchanged. UX-D01–D03."
   },
   "arch": {
     "size": "patch",
-    "risk": "systemic",
-    "rationale": "Shared stylesheet and acceptance harness changed; require full existing safety gates plus measured density, actual screenshot review before publish."
+    "risk": "related",
+    "rationale": "Chat layout and existing transaction edit path, audit scroll/capture changes. Full navigation fallback for unmapped editor/test/docs changes, existing CRUD and financial gates remain. Review exact screenshots and large-chat virtualization risk."
   },
   "changedPaths": [
-    "AGENTS.md",
+    "components/AddTransactionModal.tsx",
     "components/DayDetailModal.tsx",
+    "components/FamilyChat.tsx",
     "docs/ui-design-contract.md",
-    "public/terra-ui.css",
     "tests/densityAcceptance.mjs",
     "tests/densityAcceptance.test.mjs",
+    "tests/firstScreenEvidence.mjs",
+    "tests/fullApplicationCrudBrowser.mjs",
     "tests/terraV2PilotBrowser.mjs",
-    "tests/uxSystemAuditBrowser.mjs",
-    "tests/uxSystemRules.test.mjs",
-    "tests/visualDataProfilesBrowser.mjs"
+    "tests/uxSystemAuditBrowser.mjs"
   ]
 }

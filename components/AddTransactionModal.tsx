@@ -784,7 +784,7 @@ export default function AddTransactionModal({
                       {initialTransaction?.rawNote && (
                         <div className="p-2 rounded-xl bg-[#F5F1EA] dark:bg-white/5 border border-surface-border/60 dark:border-white/5 flex items-start gap-2">
                           <FileText size={14} className="text-graphite-muted shrink-0 mt-0.5" />
-                          <p className="text-[11px] leading-tight text-graphite-muted dark:text-gray-400 font-mono select-all break-words">
+                          <p data-testid="transaction-bank-original" className="text-[11px] leading-tight text-graphite-muted dark:text-gray-400 font-mono select-all break-words">
                             {initialTransaction.rawNote}
                           </p>
                         </div>

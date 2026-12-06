@@ -55,3 +55,27 @@ export async function measureDayDensity(dialog,mobile){
   return {mobile,width:box(el).width,height:box(el).height,summaryHeight:box(el.querySelector('.terra-day-metrics')).height,bodyHeight:bodyRect.height,visibleRows:rows.filter(r=>r.visible).length,rows,guideGap};
  },mobile);
 }
+
+
+export function chatDensityIssues(m){
+ const issues=[];
+ if(!m.received.length)issues.push('missing received message fixture');
+ if(m.received.some(r=>r.target.w<43.999||r.target.h<43.999))issues.push('reaction target too small');
+ if(m.received.some(r=>r.paint.h>32||r.paint.h<1))issues.push('reaction painted shell not compact');
+ if(m.received.some(r=>r.target.x<r.bubble.right-1||Math.abs(r.target.y+r.target.h/2-r.bubble.y-r.bubble.h/2)>1))issues.push('reaction must be inline beside bubble');
+ if(m.received.some(r=>r.height>Math.max(r.heading.h+Math.max(r.bubble.h,r.target.h)+4,36)+1))issues.push('unnecessary received-message vertical space');
+ if(m.visibleMessages<1)issues.push('no fully visible messages');
+ return issues;
+}
+export async function measureChatDensity(feed){
+ return feed.evaluate(el=>{
+  const box=e=>{const r=e.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom};};
+  const frame=box(el),messages=[...el.querySelectorAll('[data-chat-message-id]')];
+  const received=messages.filter(e=>e.dataset.chatDirection==='received').map(e=>({
+   height:box(e).h,heading:box(e.querySelector('[data-chat-message-heading]')),
+   bubble:box(e.querySelector('[data-chat-bubble]')),target:box(e.querySelector('[aria-label="Реакция сердце"]')),
+   paint:box(e.querySelector('[data-chat-reaction-paint]'))
+  }));
+  return {received,totalMessages:messages.length,visibleMessages:messages.filter(e=>{const r=box(e);return r.y>=frame.y-1&&r.bottom<=frame.bottom+1;}).length,scrollTop:el.scrollTop,clientHeight:el.clientHeight,scrollHeight:el.scrollHeight};
+ });
+}

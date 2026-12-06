@@ -1,6 +1,6 @@
 import {NAVIGATION_SECTIONS,expectedModalPointerSamples} from '../scripts/navigationImpact.mjs';
 import {meetsTouchTarget} from './touchTargetGeometry.mjs';
-import {assertOverviewDensity} from './densityAcceptance.mjs';
+import {assertOverviewDensity,measureChatDensity,chatDensityIssues} from './densityAcceptance.mjs';
 import assert from 'node:assert/strict';
 import {mkdir,readFile,stat,writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
@@ -1701,6 +1701,10 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await targetSize(button(chat,'Отправить сообщение'),label+' send');
     assert.equal(await chat.getByRole('button',{name:'Удалить чат'}).count(),0);
     assert.equal(await chat.getByRole('button',{name:'Прикрепить чек или файл'}).count(),0);
+    await feed.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+    const chatDensity=await measureChatDensity(feed);
+    assert.deepEqual(chatDensityIssues(chatDensity),[],label+' compact chat '+JSON.stringify(chatDensity));
+    console.log('CHAT DENSITY '+label+' '+JSON.stringify(chatDensity));
     await capture(page,'chat-main-'+label);
     await feed.evaluate(el=>{el.scrollTop=0;});
     const latest=button(chat,'К последним сообщениям');

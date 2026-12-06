@@ -1,3 +1,4 @@
+import {TerraDialogHeader,TerraDialogBody,TerraDialogFooter} from './TerraDialogParts';
 import {TerraTransactionRow} from './TerraTransactionRow';
 import {TerraCloseButton} from './TerraIconButton';
 import React from 'react';
@@ -82,14 +83,14 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
           onClick={(e) => e.stopPropagation()}
         >
 
-          <header className="terra-editor-header flex items-center justify-between gap-2 px-3 py-2 sm:px-4 border-b border-[var(--terra-border)] shrink-0">
+          <TerraDialogHeader>
             <div className="min-w-0">
               <h3 id="terra-day-detail-heading" className="text-lg font-semibold font-headline text-[var(--terra-ink)] capitalize [overflow-wrap:anywhere]">{dayName}</h3>
               {isToday&&<p className="text-xs text-[var(--terra-muted)]">Сегодня</p>}
             </div>
             <TerraCloseButton label="Закрыть детали дня" onClick={onClose}/>
-          </header>
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y p-3 sm:p-4 space-y-3" data-testid="terra-day-detail-scroll">
+          </TerraDialogHeader>
+          <TerraDialogBody className="space-y-3 touch-pan-y" data-testid="terra-day-detail-scroll">
             <dl className="terra-day-metrics grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-xl border border-[var(--terra-border)] tabular-nums">
               <div className="col-span-2 sm:col-span-1 min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Результат дня</dt><dd data-testid="day-detail-net" className={`text-lg font-semibold [overflow-wrap:anywhere] ${!privacyMode&&net<0?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]'}`}>{formatSignedBudgetMoney(net,privacyMode,true)}</dd></div>
               <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Доходы</dt><dd data-testid="day-detail-income" className="text-base font-semibold [overflow-wrap:anywhere] text-[var(--terra-primary-text)]">{formatSignedBudgetMoney(income,privacyMode,true)}</dd></div>
@@ -127,9 +128,9 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
           </div>
         </div>
 
-          </div>
+          </TerraDialogBody>
         {/* Footer with Actions */}
-        <footer className="terra-overview-dialog-footer p-3 sm:px-4 border-t border-[var(--terra-border)] flex flex-wrap items-center justify-end gap-2 shrink-0">
+        <TerraDialogFooter>
           <button 
             onClick={onAddTransactionForDay}
             type="button" className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_PRIMARY+" terra-press"}
@@ -143,7 +144,7 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
           >
             Закрыть
           </button>
-        </footer>
+        </TerraDialogFooter>
       </motion.div>
     </motion.div>
   </AnimatePresence>, document.body

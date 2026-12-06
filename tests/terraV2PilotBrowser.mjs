@@ -892,6 +892,23 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await overviewSettings.waitFor({state:'hidden'});
     assert.equal(await overviewSettingsTrigger.evaluate(el=>document.activeElement===el),true,label+' settings focus return');
     await overview.getByTestId('overview-scroll-container').evaluate(el=>{el.scrollTop=0;});
+    const attentionBanner=overview.getByTestId('overview-attention').filter({visible:true}).first();
+    if(await attentionBanner.isVisible()){
+     const financial=overview.getByTestId(mobile?'overview-balance-mobile':'overview-metrics-desktop');
+     const bannerBox=await attentionBanner.boundingBox(),financialBox=await financial.boundingBox();
+     assert.ok(bannerBox&&financialBox&&bannerBox.y+bannerBox.height<=financialBox.y+1,label+' attention must precede financial summary');
+     const toggle=attentionBanner.locator('summary');
+     await targetSize(toggle,label+' attention disclosure');
+     if(await attentionBanner.evaluate(el=>el.open))await toggle.click();
+     assert.ok((await attentionBanner.boundingBox()).height<=48,label+' compact attention collapsed height');
+     await toggle.focus();await toggle.press('Enter');
+     assert.equal(await attentionBanner.evaluate(el=>el.open),true,label+' attention keyboard disclosure');
+     assert.ok(await attentionBanner.locator('.terra-overview-attention-items button').first().isVisible(),label+' attention action reachable');
+     await noOverflow(attentionBanner,label+' expanded attention');
+     await capture(page,'overview-attention-expanded-'+label);
+     await toggle.click();
+     assert.equal(await attentionBanner.evaluate(el=>el.open),false,label+' attention collapse');
+    }
     if(mobile){
      const balance=overview.getByTestId('overview-balance-mobile');const rect=await balance.boundingBox();
      assert.ok(rect&&rect.height<=430,label+' first-screen balance too tall '+JSON.stringify(rect));

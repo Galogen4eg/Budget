@@ -268,19 +268,25 @@ export async function runTerraGeometryPilot(page,{settingsRef,transactionsRef}){
  const cases=['overview','budget'].flatMap(geometryCases);
  const checkoutSha=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
  const event=process.env.GITHUB_EVENT_PATH?JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH,'utf8')):null;
+ const recoverGeometryPage=async()=>{
+  // The initialized session has no dialogs or ledger mutations in this matrix.
+  // Never reload here: asynchronous startTab selection can override Budget navigation.
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await button(page.locator('nav'),'Обзор').click();
+  await page.locator('[data-tab-panel="overview"] [data-terra-layout]').filter({visible:true}).first().waitFor({state:'visible',timeout:10000});
+  await page.getByTestId('overview-scroll-container').filter({visible:true}).first().evaluate(el=>el.scrollTop=0);
+ };
  try{
+  // Exercise recovery even when every actual geometry assertion passes.
+  // Start on Budget, recover to Overview, then prove a subsequent Budget navigation sticks.
+  await recoverGeometryPage();
+  await button(page.locator('nav'),'Бюджет').click();
+  await page.locator('[data-tab-panel="budget"] [data-terra-layout]').filter({visible:true}).first().waitFor({state:'visible',timeout:10000});
+  console.log('PASS geometry recovery in initialized browser session');
   const results=await runVisualCases(cases,{
    execute:async(c,{recover})=>{
     await page.setViewportSize({width:c.width,height:c.height});
-    if(recover){
-     // Geometry cases do not open dialogs or change the ledger. Recover in the
-     // initialized session: reload re-runs asynchronous startTab selection,
-     // which can override a subsequent click on Budget.
-     await page.emulateMedia({reducedMotion:'no-preference'});
-     await button(page.locator('nav'),'Обзор').click();
-     await page.locator('[data-tab-panel="overview"] [data-terra-layout]').filter({visible:true}).first().waitFor({state:'visible',timeout:10000});
-     await page.getByTestId('overview-scroll-container').filter({visible:true}).first().evaluate(el=>el.scrollTop=0);
-    }
+    if(recover)await recoverGeometryPage();
     await settingsRef.set({theme:c.theme,privacyMode:false},{merge:true});
     await page.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),c.theme);
     const files=await (c.section==='overview'?overviewGeometryCase:budgetGeometryCase)(page,c);

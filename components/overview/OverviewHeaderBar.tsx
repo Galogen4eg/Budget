@@ -1,3 +1,4 @@
+import {TerraPeriodStepButton} from '../TerraPeriodControls';
 import React from 'react';
 import { 
   Eye, EyeOff, Plus, ChevronDown, Calendar, ChevronLeft, ChevronRight 
@@ -76,7 +77,7 @@ export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
       <div data-overview-toolbar-actions className="terra-overview-toolbar-actions flex flex-wrap items-center justify-end gap-2 min-w-0">
         {/* Month Picker Dropdown */}
         <div className="terra-overview-month-step flex items-center gap-1 min-w-0">
-          <button type="button" aria-label="Предыдущий месяц" onClick={()=>onStepMonth(-1)} className={ICON_ACTION+" "+TOOLBAR_ACTION_QUIET}><ChevronLeft size={18} aria-hidden="true"/></button>
+          <TerraPeriodStepButton direction={-1} onClick={()=>onStepMonth(-1)}/>
           <div className="relative min-w-0" onKeyDown={e=>{if(e.key==="Escape"&&isMonthPickerOpen){e.stopPropagation();setIsMonthPickerOpen(false);e.currentTarget.querySelector("button")?.focus();}}}>
           <button
             type="button"
@@ -124,7 +125,7 @@ export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
           )}
         </div>
 
-          <button type="button" aria-label="Следующий месяц" onClick={()=>onStepMonth(1)} className={ICON_ACTION+" "+TOOLBAR_ACTION_QUIET}><ChevronRight size={18} aria-hidden="true"/></button>
+          <TerraPeriodStepButton direction={1} onClick={()=>onStepMonth(1)}/>
         </div>
 
         {/* Privacy Toggle */}

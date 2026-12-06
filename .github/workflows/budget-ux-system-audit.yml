@@ -1,0 +1,46 @@
+name: Budget UX system audit
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/ui-design-contract.md'
+      - 'scripts/auditUiSystem.mjs'
+      - 'tests/uxSystemAuditBrowser.mjs'
+      - 'tests/uxSystemRules.test.mjs'
+      - '.github/workflows/budget-ux-system-audit.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ux-system-audit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm install --prefer-offline --no-audit --no-fund
+      - name: Component ownership and repeated control inventory
+        run: node scripts/auditUiSystem.mjs
+      - name: Check UX contract and existing targeted regressions
+        run: node --experimental-strip-types --test tests/uxSystemRules.test.mjs tests/budgetPackageC.test.mjs tests/dashboardUiRelease.test.mjs tests/terraPlanningPresentation.test.mjs
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Measure UX invariants on actual authenticated sections
+        if: success()
+        run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "node tests/fullApplicationCrudBrowser.mjs --ux-system-audit --populated"
+      - name: Upload source and browser audit evidence (diagnostic, not visual acceptance)
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v6
+        with:
+          name: budget-ux-system-audit
+          path: artifacts/ux-system/
+          if-no-files-found: error

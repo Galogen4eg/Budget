@@ -1,3 +1,4 @@
+import { TerraEmptyState } from './TerraEmptyState';
 import React from 'react';
 import { ChevronRight, Plus, Check } from 'lucide-react';
 import { ShoppingItem } from '../types';
@@ -59,7 +60,7 @@ export const QuickShoppingWidget: React.FC<QuickShoppingWidgetProps> = ({
 
       <div className="divide-y divide-[var(--terra-border)]">
         {displayShoppingItems.length === 0 && (
-          <p className="text-sm text-[var(--terra-muted)]">Список пуст</p>
+          <TerraEmptyState compact message="Список пуст"/>
         )}
         {displayShoppingItems.slice(0, 4).map((item, idx) => (
           <div 

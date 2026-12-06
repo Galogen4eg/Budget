@@ -21,7 +21,7 @@ export default function BudgetWidgetSettings({widgets,disabled,saving,onSave}:Pr
    const label=BUDGET_WIDGET_LABELS[id];
    return <div key={id} data-budget-widget-id={id} className="grid grid-cols-[minmax(0,1fr)_44px_44px] items-center gap-1 py-1 min-w-0">
     <label className="flex items-center gap-2 min-h-[44px] min-w-0 text-sm cursor-pointer">
-     <input type="checkbox" checked={budgetWidgetVisible(widgets,id)} disabled={controlsDisabled} onChange={e=>void onSave(setBudgetWidgetVisible(widgets,id,e.target.checked))} className="h-5 w-5 shrink-0 accent-[var(--terra-primary-solid)]"/>
+     <input type="checkbox" checked={budgetWidgetVisible(widgets,id)} disabled={controlsDisabled} onChange={e=>void onSave(setBudgetWidgetVisible(widgets,id,e.target.checked))} className="terra-checkbox"/>
      <span data-budget-widget-label className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
     </label>
     <button type="button" disabled={controlsDisabled||index===0} aria-label={'Выше: '+label} onClick={()=>void onSave(moveBudgetWidget(widgets,id,-1,layout))} className={action}><ArrowUp size={18} aria-hidden="true"/></button>

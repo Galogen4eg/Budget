@@ -1,6 +1,9 @@
+import { TerraEmptyState } from './TerraEmptyState';
+import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
+import {TerraSearchField} from './TerraFields';
 import ShoppingPantryTransferButton from './ShoppingPantryTransferButton';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { SURFACE_CARD } from './filterUiTokens';
+import { SURFACE_CARD, SURFACE_SHELL } from './filterUiTokens';
 import {
   Plus,
   ShoppingBag,
@@ -847,24 +850,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
 
           {/* Filters & Segmented Bar */}
           <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-            {/* Quick search filter within list */}
-            <div className="relative flex-1 max-w-xl">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--terra-muted)] dark:text-stone-400" size={17} />
-              <input 
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Поиск товаров"
-                aria-label="Поиск по товарам в семейном списке"
-                className="min-h-[44px] w-full pl-9 pr-12 py-2 rounded-xl bg-white dark:bg-[var(--terra-soft)] text-xs text-[var(--terra-ink)] dark:text-white placeholder-[#74796E] outline-none focus:ring-1 focus:ring-[#4A7C59]  border border-[#ECE5DB]/60 dark:border-transparent"
-              />
-              <button type="button" onClick={()=>searchQuery?setSearchQuery(''):startVoiceRecording()}
-                aria-label={searchQuery?'Очистить поиск товаров':'Надиктовать список голосом'}
-                className="absolute right-0 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] flex items-center justify-center text-[var(--terra-muted)] hover:text-[var(--terra-primary-text)] rounded-md transition cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
-                title={searchQuery?'Очистить поиск товаров':'Надиктовать список голосом'}>
-                {searchQuery?<X size={15}/>:<Mic size={14}/>}
-              </button>
-            </div>
+            <TerraSearchField label="Поиск по товарам в семейном списке" value={searchQuery} onValueChange={setSearchQuery} placeholder="Поиск товаров" clearLabel="Очистить поиск товаров" onVoice={()=>startVoiceRecording()} className="flex-1 max-w-xl"/>
           </div>
         </header>
 
@@ -953,7 +939,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                   </div>
 
                   {/* Department Item Rows */}
-                  <div className="rounded-2xl border border-[var(--terra-border)] bg-[var(--terra-surface)] divide-y divide-[var(--terra-border)]">
+                  <div className={SURFACE_SHELL+' divide-y divide-[var(--terra-border)]'}>
                     {deptItems.map((item, itemIdx) => {
                       return (
                         <div 
@@ -972,19 +958,16 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                                 aria-label={`Отметить купленным: ${item.title}`}
                                 checked={item.completed}
                                 onChange={() => handleToggleComplete(item)}
-                                className="peer sr-only"
+                                className="terra-checkbox"
                               />
-                              <span className="material-symbols-outlined text-transparent peer-checked:text-white peer-checked:bg-[#4A7C59] w-6 h-6 rounded-lg text-sm flex items-center justify-center transition-all">
-                                <Check size={14} strokeWidth={3} />
-                              </span>
                             </label>
 
-                            <div className="flex flex-col min-w-0">
+                            <div className="flex flex-col min-w-0 flex-1">
                               <div className="flex items-center gap-2">
                                 <button type="button"
                                   onClick={(event) => { event.stopPropagation(); openEditModal(item); }}
                                   aria-label={`Редактировать товар: ${item.title}`}
-                                  className="min-h-[44px] min-w-0 text-left font-semibold text-sm text-[var(--terra-ink)] dark:text-white break-words rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
+                                  className="min-h-[44px] min-w-[44px] flex-1 text-left font-semibold text-sm text-[var(--terra-ink)] dark:text-white [overflow-wrap:anywhere] rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
                                   {item.title}
                                 </button>
                                 {item.priority === 'high' && (
@@ -1036,15 +1019,14 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                 </section>
               ))
             ) : (
-              <div className="p-5 rounded-2xl text-center flex flex-col items-center justify-center gap-3">
-                <h3 className="text-sm font-medium text-[var(--terra-ink)] dark:text-white">{searchQuery.trim() ? 'Активные товары не найдены' : 'Нет активных покупок'}</h3>
+              <TerraEmptyState align="center" message={searchQuery.trim() ? 'Активные товары не найдены' : 'Нет активных покупок'} detail={searchQuery.trim()?'Измените запрос или очистите поиск.':undefined}>
                 <button 
                   onClick={() => openAddModal()}
-                  className="mt-2 px-4 py-2 rounded-xl bg-[#4A7C59] text-white text-xs font-bold  hover:bg-[#3D694B] transition cursor-pointer"
+                  type="button" className="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-sm font-semibold hover:bg-[var(--terra-primary-hover)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer"
                 >
                   Добавить товар
                 </button>
-              </div>
+              </TerraEmptyState>
             )}
 
             {/* Completed Section (Collapsible Accordion) */}
@@ -1154,10 +1136,10 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
       {/* Interactive Add/Edit Item Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 ">
-          <div className="relative w-full max-w-xl bg-[var(--terra-canvas)] dark:bg-[var(--terra-surface)] rounded-3xl shadow-2xl border border-[var(--terra-border)] dark:border-white/10 overflow-hidden">
+          <div data-testid="terra-shopping-editor" className="relative w-full max-w-xl bg-[var(--terra-surface)] rounded-2xl shadow-2xl border border-[var(--terra-border)] overflow-hidden flex flex-col min-h-0 max-h-[calc(100dvh-2rem)]">
             
             {/* Modal Header */}
-            <div className="px-6 py-5 bg-[var(--terra-soft)] dark:bg-stone-900 flex items-center justify-between border-b border-[var(--terra-border)] dark:border-white/5">
+            <TerraDialogHeader>
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-[#4A7C59] flex items-center justify-center text-white shadow-xs">
                   <ShoppingBag size={18} />
@@ -1177,10 +1159,10 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
               >
                 <X size={20} />
               </button>
-            </div>
+            </TerraDialogHeader>
 
             {/* Modal Body */}
-            <div className="p-6 flex flex-col gap-5 max-h-[75vh] overflow-y-auto no-scrollbar">
+            <TerraDialogBody className="space-y-5 no-scrollbar">
               
               {/* Item Name Input */}
               <div className="flex flex-col gap-1.5">
@@ -1349,22 +1331,22 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                 <span className="text-sm font-semibold text-[var(--terra-muted)] dark:text-stone-300">
                   Приоритет
                 </span>
-                <label className="flex items-center gap-2.5 cursor-pointer">
+                <label className="flex min-h-[44px] items-center gap-2.5 cursor-pointer">
                   <input 
                     type="checkbox"
                     checked={isUrgent}
                     onChange={(e) => setIsUrgent(e.target.checked)}
-                    className="sr-only peer"
+                    className="sr-only terra-switch-input"
                   />
-                  <div className="w-9 h-5 bg-[var(--terra-soft)] dark:bg-stone-700 peer-checked:bg-[#705C30] rounded-full relative transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4" />
+                  <span aria-hidden="true" className="terra-settings-switch-track"><span/></span>
                   <span className="text-xs font-bold text-[var(--terra-ink)] dark:text-white">Срочно купить</span>
                 </label>
               </div>
 
-            </div>
+            </TerraDialogBody>
 
             {/* Modal Footer */}
-            <div className="px-6 py-4 bg-[var(--terra-soft)] dark:bg-stone-900 border-t border-[var(--terra-border)] dark:border-white/5 flex items-center justify-end gap-3">
+            <TerraDialogFooter>
               <button 
                 onClick={() => setIsModalOpen(false)}
                 className="px-4 py-2.5 rounded-xl bg-transparent hover:bg-[var(--terra-soft)] dark:hover:bg-stone-800 text-[var(--terra-muted)] dark:text-stone-300 text-sm font-semibold transition cursor-pointer"
@@ -1377,7 +1359,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
               >
                 {editingItem ? 'Сохранить изменения' : 'Добавить в список'}
               </button>
-            </div>
+            </TerraDialogFooter>
 
           </div>
         </div>

@@ -1,3 +1,6 @@
+import { TerraEmptyState } from './TerraEmptyState';
+import {TerraTransactionRow} from './TerraTransactionRow';
+import {TerraMobileMonthPicker,TerraPeriodStepButton} from './TerraPeriodControls';
 import React, { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { 
   ChevronLeft, ChevronRight, Users, Plus, BrainCircuit, Upload, 
@@ -29,6 +32,7 @@ import { calculateFamilyBudgetProjection } from '../utils/familyBudgetProjection
 import { projectResolvedDebtLinks } from '../utils/debtPaymentSync';
 import { filterBudgetHistory, budgetHistoryWindow, BUDGET_HISTORY_PAGE_SIZE } from '../utils/budgetHistory';
 import { OverviewCategoriesModal } from './overview/OverviewCategoriesModal';
+import { CategoryShareRail } from './CategoryShareRail';
 import { buildBudgetDayMoney } from '../utils/budgetDayMoney';
 import { budgetWidgetOrder,budgetWidgetColumn,budgetWidgetVisible,type BudgetWidgetLayout,type BudgetWidgetId } from '../utils/budgetWidgetLayout';
 
@@ -398,7 +402,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   );
   const renderBudgetCategories=()=>(
     <div className="space-y-1 min-w-0" data-testid="budget-category-rows">
-      {displayTopCategories.length===0&&<p className="py-2 text-sm text-[var(--terra-muted)]">За этот месяц ещё нет расходов по категориям.</p>}
+      {displayTopCategories.length===0&&<TerraEmptyState compact message="За этот месяц ещё нет расходов по категориям."/>}
       {displayTopCategories.map(cat=><button type="button" key={cat.id} data-budget-category-row={cat.id}
         disabled={!onSelectCategory} aria-label={'Аналитика категории: '+cat.label} onClick={()=>openCategory(cat.id)}
         className="min-h-[44px] w-full min-w-0 text-left space-y-1.5 px-1 py-2 rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors motion-reduce:transition-none">
@@ -409,12 +413,9 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           </span>
           <span data-budget-category-money className="terra-budget-category-value shrink-0 min-w-0 text-right tabular-nums">
             <span className="block font-semibold text-[var(--terra-ink)]">{settings.privacyMode?'•••':formatBudgetMoney(cat.sum)+' ₽'}</span>
-            {!settings.privacyMode&&<span className="block text-xs text-[var(--terra-muted)]">{cat.share.label}</span>}
           </span>
         </span>
-        {!settings.privacyMode&&<span aria-hidden="true" className="block w-full bg-[var(--terra-soft)] h-1.5 rounded-full overflow-hidden">
-          <span className="block h-full rounded-full terra-progress" style={{width:cat.share.percent+'%',backgroundColor:'var(--terra-primary-text)'}}/>
-        </span>}
+        {!settings.privacyMode&&<CategoryShareRail percent={cat.share.percent} label={cat.share.label}/>}
       </button>)}
     </div>
   );
@@ -440,19 +441,9 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       const member=members.find(m=>m.id===tx.memberId);
       const category=categories.find(c=>c.id===tx.category);
       const title=tx.note||tx.payee||category?.label||(tx.type==='income'?'Доход':'Расход');
-      const income=tx.type==='income';
-      return <button type="button" key={tx.id} data-history-row={tx.id} data-history-category={tx.category} data-history-type={tx.type}
-        onClick={()=>onEditTransaction(tx)} aria-label={`Редактировать операцию: ${title}`}
-        className="terra-budget-history-row min-h-[48px] w-full flex items-center justify-between gap-2 py-1.5 text-left hover:bg-[var(--terra-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors motion-reduce:transition-none">
-        <span className="flex items-center gap-2 min-w-0 flex-1">
-          <BrandIcon name={title} brandKey={getMerchantBrandKey(title)} category={category} quiet size="sm" className="w-9 h-9 rounded-xl shrink-0"/>
-          <span className="min-w-0 flex-1">
-            <span data-history-title className="block text-sm font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere] leading-snug">{title}</span>
-            <span className="block text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere] leading-snug">{!personalOnly&&selectedMember==='all'?(member?.name||'Семья')+' · ':''}{category?.label||'Неизвестная категория'}</span>
-          </span>
-        </span>
-        <span data-history-amount className={'text-sm font-semibold tabular-nums shrink-0 min-w-0 max-w-[46%] text-right [overflow-wrap:anywhere] '+(income?'text-[var(--terra-primary-text)]':'text-[var(--terra-ink)]')}>{settings.privacyMode?'•••':(income?'+':'−')+formatBudgetMoney(tx.amount)+'\u00a0₽'}</span>
-      </button>;
+      return <TerraTransactionRow key={tx.id} tx={tx} category={category} title={title}
+        detail={(!personalOnly&&selectedMember==='all'?(member?.name||'Семья')+' · ':'')+(category?.label||'Неизвестная категория')}
+        privacy={Boolean(settings.privacyMode)} onEdit={onEditTransaction} variant="budget"/>;
     })}
   </div>);
 
@@ -465,7 +456,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       {onAddMandatoryExpense&&<button type="button" onClick={onAddMandatoryExpense} aria-label="Добавить обязательный платёж" className="min-h-[44px] px-3 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">Добавить</button>}
     </header>
     <div className="divide-y divide-[var(--terra-border)]">
-      {displayMandatoryExpenses.length===0&&<p className="py-2 text-sm text-[var(--terra-muted)]">Обязательных платежей пока нет.</p>}
+      {displayMandatoryExpenses.length===0&&<TerraEmptyState compact message="Обязательных платежей пока нет."/>}
       {displayMandatoryExpenses.map(exp=>{
         const title=exp.name||(exp as any).title||'Обязательный платёж';
         const day=exp.day??(exp as any).dayOfMonth??1;
@@ -604,56 +595,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         <div data-terra-grid="mobile" className="terra-layout-grid terra-layout-inset w-full pb-4 pt-2 max-w-3xl mx-auto">
           {/* KPI & Family Overview Card */}
           <section data-testid="budget-metrics-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-budget-summary-compact flex flex-col gap-1`}>
-            <div className="terra-editorial-budget-heading"><span className="text-sm font-semibold">Финансовая сводка</span><div className="terra-editorial-month-selector" data-testid="budget-month-selector" data-open={isMonthPickerOpen} onKeyDown={e=>{if(e.key==='Escape'&&isMonthPickerOpen){e.stopPropagation();setIsMonthPickerOpen(false);e.currentTarget.querySelector('button')?.focus();}}}>
-              <button 
-                type="button"
-                onClick={() => setIsMonthPickerOpen(!isMonthPickerOpen)}
-                aria-expanded={isMonthPickerOpen} aria-controls="budget-month-controls"
-                aria-label={`Выбрать месяц: ${mobileMonthName}`}
-                className={TOOLBAR_ACTION+' terra-editorial-quiet terra-press'}
-              >
-                <span className="capitalize">{mobileMonthName}</span>
-                <ChevronDown size={14} className="text-[var(--terra-muted)] dark:text-gray-400 shrink-0" />
-              </button>
-
-              {isMonthPickerOpen && (
-                <>
-                  
-                  <div className="terra-editorial-dismiss" onClick={()=>setIsMonthPickerOpen(false)} aria-hidden="true"/><div id="budget-month-controls" role="group" aria-label="Доступные месяцы" className="terra-editorial-month-menu bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-xl p-2 space-y-1">
-                    <span className="sr-only">Выбор месяца</span>
-                    <div className="flex items-center justify-between px-2 pb-1 border-b border-[#EAE6DE]/60 dark:border-white/5">
-                      <button
-                        type="button"
-                        onClick={handlePrevMonth}
-                        aria-label="Предыдущий месяц"
-                        className="w-11 h-11 flex items-center justify-center hover:bg-[var(--terra-soft)] dark:hover:bg-white/5 rounded-lg text-xs font-bold cursor-pointer"
-                      >
-                        <ChevronLeft size={16} />
-                      </button>
-                      <span className="text-xs font-bold font-headline capitalize">{mobileMonthName}</span>
-                      <button
-                        type="button"
-                        onClick={handleNextMonth}
-                        aria-label="Следующий месяц"
-                        className="w-11 h-11 flex items-center justify-center hover:bg-[var(--terra-soft)] dark:hover:bg-white/5 rounded-lg text-xs font-bold cursor-pointer"
-                      >
-                        <ChevronRight size={16} />
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onMonthChange(new Date());
-                        setIsMonthPickerOpen(false);
-                      }}
-                      className="min-h-[44px] w-full text-xs font-bold py-2 px-3 rounded-xl bg-primary/10 text-primary hover:bg-primary hover:text-white transition text-left flex items-center justify-between cursor-pointer"
-                    >
-                      <span>Текущий месяц</span>
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
+            <div className="terra-editorial-budget-heading"><span className="text-sm font-semibold">Финансовая сводка</span><TerraMobileMonthPicker label={mobileMonthName} testId="budget-month-selector" controlsId="budget-month-controls"
+ open={isMonthPickerOpen} setOpen={setIsMonthPickerOpen} onPrevious={handlePrevMonth} onNext={handleNextMonth} onCurrent={()=>onMonthChange(new Date())}/>
 
         </div>
             {renderMemberFilter()}
@@ -692,7 +635,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               selectedDay={selectedDay} selectedDateLabel={activeSelectedDate.toLocaleDateString("ru-RU",{day:"numeric",month:"short"})} count={visibleHistory.length} total={historyScope==='day'?selectedDayTransactions.length:monthTransactions.length}/>
             {/* Transactions List */}
             <div className="terra-budget-history-list min-w-0">
-              {visibleHistory.length===0&&<p className="py-2 text-sm text-[var(--terra-muted)]">{historyEmptyText}</p>}
+              {visibleHistory.length===0&&<TerraEmptyState compact message={historyEmptyText}/>}
               {renderBudgetHistoryRows()}
             </div>
             {historyMore&&<div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--terra-border)]">
@@ -706,27 +649,13 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           <section id="budget-calendar-mobile" tabIndex={-1} data-testid="budget-calendar-mobile" data-budget-block="budget_calendar" className={`${SURFACE_CARD} terra-layout-surface flex flex-col min-w-0 gap-2.5`}>
             {/* Header with full-width controls */}
             <div className="w-full flex items-center justify-between gap-1">
-              <button 
-                type="button"
-                onClick={handlePrevMonth}
-                aria-label="Предыдущий месяц в календаре"
-                className="min-h-[44px] min-w-[44px] px-2 flex items-center justify-center rounded-lg text-[var(--terra-ink)] dark:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <ChevronLeft size={16} />
-              </button>
+              <TerraPeriodStepButton direction={-1} label="Предыдущий месяц в календаре" onClick={handlePrevMonth}/>
 
               <span className="text-sm font-headline font-bold text-[var(--terra-ink)] dark:text-white px-2 capitalize">
                 {mobileMonthName}
               </span>
 
-              <button 
-                type="button"
-                onClick={handleNextMonth}
-                aria-label="Следующий месяц в календаре"
-                className="min-h-[44px] min-w-[44px] px-2 flex items-center justify-center rounded-lg text-[var(--terra-ink)] dark:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <ChevronRight size={16} />
-              </button>
+              <TerraPeriodStepButton direction={1} label="Следующий месяц в календаре" onClick={handleNextMonth}/>
             </div>
 
             <p className="terra-budget-calendar-scroll-hint text-xs text-[var(--terra-muted)]">Прокрутите календарь по горизонтали</p>
@@ -765,7 +694,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
                   return (
                     <button type="button" data-budget-date-button
-                      key={`day-${dayNum}`}
+                      key={`day-${dayNum}`} data-budget-date-count={stat.count}
                       onClick={event=>selectCalendarDay(dayNum,event.currentTarget)}
                       aria-pressed={isSelected}
                       aria-label={`Выбрать ${dayNum} ${mobileMonthName}`} aria-current={isToday?"date":undefined}
@@ -896,25 +825,11 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
           {/* Month Selector */}
           <div className="flex items-center bg-white dark:bg-[var(--terra-surface)] border border-surface-border dark:border-white/10 rounded-xl px-2.5 py-1.5 gap-2">
-            <button 
-              onClick={handlePrevMonth}
-              aria-label="Предыдущий месяц" 
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-graphite-muted dark:text-gray-400 hover:text-graphite dark:hover:text-white rounded-xl transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" 
-              type="button"
-            >
-              <ChevronLeft size={16} />
-            </button>
+            <TerraPeriodStepButton direction={-1} label="Предыдущий месяц" onClick={handlePrevMonth}/>
             <div className="flex items-center text-xs font-bold text-graphite dark:text-white font-headline px-1 select-none">
               <span>{mobileMonthName}</span>
             </div>
-            <button 
-              onClick={handleNextMonth}
-              aria-label="Следующий месяц" 
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-graphite-muted dark:text-gray-400 hover:text-graphite dark:hover:text-white rounded-xl transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" 
-              type="button"
-            >
-              <ChevronRight size={16} />
-            </button>
+            <TerraPeriodStepButton direction={1} label="Следующий месяц" onClick={handleNextMonth}/>
           </div>
 
           {!isCurrentMonthView&&<button type="button" onClick={()=>onMonthChange(new Date())} className={FILTER_CHIP+' '+FILTER_CHIP_IDLE}>Текущий месяц</button>}
@@ -1006,7 +921,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               historyCategory={historyCategory} setHistoryCategory={setHistoryCategory} categoryOptions={historyCategoryOptions}
               selectedDay={selectedDay} selectedDateLabel={activeSelectedDate.toLocaleDateString("ru-RU",{day:"numeric",month:"short"})} count={visibleHistory.length} total={historyScope==='day'?selectedDayTransactions.length:monthTransactions.length}/>
             <div className="terra-budget-history-list min-w-0 max-h-[420px] overflow-y-auto overscroll-contain">
-              {visibleHistory.length===0&&<p className="py-2 text-sm text-[var(--terra-muted)]">{historyEmptyText}</p>}
+              {visibleHistory.length===0&&<TerraEmptyState compact message={historyEmptyText}/>}
               {renderBudgetHistoryRows()}
             </div>
             {historyMore&&<div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--terra-border)]">
@@ -1085,7 +1000,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
                 return (
                   <button type="button" data-budget-date-button
-                    key={dayNum}
+                    key={dayNum} data-budget-date-count={dayCount}
                     onClick={event=>selectCalendarDay(dayNum,event.currentTarget)}
                     aria-pressed={isSelected}
                     aria-label={`Выбрать ${dayNum} ${monthTitle}`}
@@ -1164,58 +1079,15 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             {/* List of day's operations */}
             <div className="py-3 divide-y divide-[var(--terra-border)] flex-1">
               {selectedDayTransactions.length === 0 ? (
-                <div className="text-center py-4 text-xs text-graphite-muted dark:text-gray-500 italic">
-                  В этот день операций не найдено
-                </div>
+                <TerraEmptyState align="center" message="В этот день операций не найдено"/>
               ) : (
                 selectedDayTransactions.map(tx => {
                   const category = categories.find(c => c.id === tx.category);
                   const member = members.find(m => m.id === tx.memberId);
                   const displayTitle = tx.note || category?.label || 'Операция';
-                  const brandKey = getMerchantBrandKey(displayTitle);
-
-                  return (
-                    <button type="button"
-                      key={tx.id}
-                      onClick={() => onEditTransaction(tx)}
-                      aria-label={`Редактировать операцию: ${displayTitle}`}
-                      className="min-h-[48px] w-full text-left flex items-center justify-between gap-2 px-1 py-2.5 hover:bg-[var(--terra-soft)] transition-colors cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                    >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <div className="shrink-0">
-                          <BrandIcon name={displayTitle} brandKey={brandKey} category={category} size="sm" />
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <h5 className="text-sm font-semibold text-graphite dark:text-white group-hover:text-primary transition-colors break-words">
-                              {displayTitle}
-                            </h5>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-graphite-muted dark:text-gray-400">
-                            {member && (
-                              <span className="font-medium" style={{ color: member.color }}>
-                                {member.name}
-                              </span>
-                            )}
-                            {category && <span>({category.label})</span>}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="min-w-0 max-w-[46%] shrink-0">
-                        <div className="text-right">
-                          <div className={`text-sm font-semibold tabular-nums [overflow-wrap:anywhere] ${
-                            tx.type === 'income' ? 'text-primary dark:text-green-400' : 'text-graphite dark:text-white'
-                          }`}>
-                            {settings.privacyMode ? '•••' : `${tx.type === 'income' ? '+' : '-'}${formatBudgetMoney(tx.amount)} ₽`}
-                          </div>
-                          <span className="text-[10px] text-graphite-muted dark:text-gray-400">
-                            {tx.type === 'income' ? 'Доход' : 'Расход'}
-                          </span>
-                        </div>
-                      </div>
-                    </button>
-                  );
+                  return <TerraTransactionRow key={tx.id} tx={tx} category={category} title={displayTitle}
+                    detail={[member?.name,category?.label,tx.type==='income'?'Доход':'Расход'].filter(Boolean).join(' · ')}
+                    privacy={Boolean(settings.privacyMode)} onEdit={onEditTransaction}/>;
                 })
               )}
             </div>

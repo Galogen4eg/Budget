@@ -56,7 +56,11 @@ test('chat and shared mobile header use consistent page hierarchy and controls',
  assert.match(chat,/aria-label="Отправить сообщение"/);
  assert.match(chat,/rounded-none md:rounded-2xl/);
  assert.match(mobileHeader,/PAGE_HEADING/);
- assert.match(mobileHeader,/\$\{ICON_ACTION\}/);
+ assert.match(read('TerraIconButton.tsx'),/className=\{\[ICON_ACTION,/);
+ for(const screen of [chat,mobileHeader]){
+  assert.match(screen,/<TerraNotificationButton\b/);
+  assert.match(screen,/<TerraSettingsButton\b/);
+ }
  assert.match(token,/ICON_ACTION = '[^']*h-11 w-11/);
 });
 

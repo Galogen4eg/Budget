@@ -1,3 +1,4 @@
+import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
 
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -98,12 +99,12 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
         data-testid="terra-goal-dialog" data-terra-settle-panel
         className="relative bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-lg h-full md:h-auto max-h-full md:max-h-[90dvh] md:rounded-2xl md:border border-[var(--terra-border)] shadow-lg overflow-hidden flex flex-col min-h-0 pt-[env(safe-area-inset-top,0px)]"
       >
-        <header className="shrink-0 px-4 py-2 flex justify-between items-center gap-2 border-b border-[var(--terra-border)]">
+        <TerraDialogHeader>
           <h2 className="text-lg font-semibold">{goal?'Редактировать цель':'Новая цель'}</h2>
           <button type="button" aria-label="Закрыть редактор цели" disabled={busy} onClick={requestClose} className={ICON_ACTION+' hover:bg-[var(--terra-soft)]'}><X size={20} aria-hidden="true"/></button>
-        </header>
+        </TerraDialogHeader>
         <form className="flex-1 min-h-0 flex flex-col" onSubmit={event=>{event.preventDefault();void handleSave();}} noValidate>
-          <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-3 space-y-4">
+          <TerraDialogBody className="space-y-4">
             <label className="block space-y-1 text-sm font-medium">
               <span>Название цели</span>
               <input type="text" aria-label="Название цели" placeholder="Например, отпуск" value={title} disabled={busy} onChange={event=>setTitle(event.target.value)} className={FIELD}/>
@@ -132,15 +133,15 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
                 </button>)}
               </div>
             </fieldset>
-          </div>
-          <footer className="shrink-0 border-t border-[var(--terra-border)] px-4 pt-3 pb-[calc(12px+env(safe-area-inset-bottom,0px))] space-y-2">
+          </TerraDialogBody>
+          <TerraDialogFooter layout="stack" className="pb-[calc(12px+env(safe-area-inset-bottom,0px))]">
             {formError&&<p role="alert" className="text-sm break-words [overflow-wrap:anywhere] max-h-[20dvh] overflow-y-auto text-[var(--terra-danger-text)]">{formError}</p>}
             <div className="flex flex-wrap justify-end gap-2">
               {goal&&onDelete&&<button type="button" disabled={busy} onClick={()=>void handleDelete()} className={TOOLBAR_ACTION+' mr-auto text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)]'}>Удалить цель</button>}
               <button type="button" disabled={busy} onClick={requestClose} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}>Отмена</button>
               <button type="submit" disabled={busy} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY}>{busy?'Сохранение…':goal?'Обновить цель':'Создать цель'}</button>
             </div>
-          </footer>
+          </TerraDialogFooter>
         </form>
       </motion.div>
     </div>,document.body

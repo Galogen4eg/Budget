@@ -1,3 +1,5 @@
+import {TerraDialogHeader,TerraDialogBody,TerraDialogFooter} from './TerraDialogParts';
+import {TerraCloseButton} from './TerraIconButton';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -367,20 +369,13 @@ export default function AddTransactionModal({
               className="flex flex-col h-full min-h-0 overflow-hidden"
             >
               {/* Header */}
-              <div className="terra-editor-header flex items-center justify-between gap-2 px-3 sm:px-5 py-2 border-b border-[var(--terra-border)] bg-[var(--terra-surface)] shrink-0">
+              <TerraDialogHeader>
                 <h2 className="text-lg sm:text-xl font-headline font-semibold min-w-0 text-[var(--terra-ink)]">
                   {initialTransaction ? 'Редактирование операции' : 'Новая операция'}
                 </h2>
 
-                <button 
-                  type="button"
-                  onClick={requestClose} disabled={isSubmitting} 
-                  className="w-11 h-11 shrink-0 rounded-lg bg-[var(--terra-soft)] text-[var(--terra-muted)] hover:text-[var(--terra-ink)] hover:bg-[var(--terra-primary-soft)] flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer"
-                  aria-label="Закрыть модальное окно"
-                >
-                  <X size={16} strokeWidth={2.2} />
-                </button>
-              </div>
+                <TerraCloseButton label="Закрыть модальное окно" onClick={requestClose} disabled={isSubmitting}/>
+              </TerraDialogHeader>
 
               {/* Validation Alert */}
               {validationError && (
@@ -391,7 +386,7 @@ export default function AddTransactionModal({
               )}
 
               {/* Modal Body */}
-              <div data-testid="terra-transaction-scroll" className="p-3 sm:p-4 flex-1 min-h-0 overflow-y-auto overscroll-y-contain space-y-3 bg-[var(--terra-canvas)]" onClickCapture={e=>{if(mutationPending.current){e.preventDefault();e.stopPropagation();}}}>
+              <TerraDialogBody data-testid="terra-transaction-scroll" className="space-y-3 bg-[var(--terra-canvas)]" onClickCapture={e=>{if(mutationPending.current){e.preventDefault();e.stopPropagation();}}}>
                 
                 {/* Top Row: Segmented Toggle & Sum Card */}
                 <fieldset disabled={isSubmitting||saveConfirmed} className="min-w-0 border-0 p-0 space-y-3 sm:space-y-3.5">
@@ -597,9 +592,9 @@ export default function AddTransactionModal({
                               setCleanKeyword(extractCleanRuleKeyword(raw, renamedTitle || note));
                             }
                           }}
-                          className="sr-only peer"
+                          className="sr-only terra-switch-input"
                         />
-                        <div className="w-10 h-5 bg-[#EAE6DE] dark:bg-white/20 peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--terra-focus)] rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-transform motion-reduce:after:transition-none peer-checked:bg-primary" />
+                        <span aria-hidden="true" className="terra-settings-switch-track"><span/></span>
                       </label>
                     </div>
 
@@ -807,10 +802,10 @@ export default function AddTransactionModal({
                 </div>
 
                 </fieldset>
-              </div>
+              </TerraDialogBody>
 
               {/* Bottom Actions Footer */}
-              <div className="px-3 sm:px-6 py-3 border-t border-surface-border/70 dark:border-white/10 bg-[var(--terra-surface)] flex flex-wrap items-center justify-between gap-2 shrink-0">
+              <TerraDialogFooter layout="split">
                 {/* Left Side: Compact Destructive Action */}
                 <div>
                   {initialTransaction && onDelete && (
@@ -874,7 +869,7 @@ export default function AddTransactionModal({
                     )}
                   </button>
                 </div>
-              </div>
+              </TerraDialogFooter>
 
             </div>
           )}

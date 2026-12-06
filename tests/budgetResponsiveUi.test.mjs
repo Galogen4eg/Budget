@@ -22,6 +22,9 @@ test('budget summary can use full width for net total on narrow screens',()=>{
   assert.match(history,/col-span-2\s+sm:col-span-1/);
 });
 test('mobile transaction cards have usable focus and touch targets',()=>{
-  assert.match(mobile,/focus-visible:ring-2/);
-  assert.match(mobile,/min-h-\[56px\]/);
+  const shared=readFileSync(new URL('../components/TerraTransactionRow.tsx',import.meta.url),'utf8');
+  assert.match(mobile,/<TerraTransactionRow\b/);
+  assert.match(mobile,/comfortable\b/);
+  assert.match(shared,/focus-visible:ring-2/);
+  assert.match(shared,/min-h-\[56px\]/);
 });

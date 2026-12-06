@@ -30,7 +30,10 @@ test('mobile overview supports safe-area insets and long balance values', () => 
 });
 test('mobile header and spending scale controls expose touch-size targets', () => {
   assert.match(overview, /addTitle="Добавить операцию"/);
-  assert.match(overview, /aria-expanded=\{isMonthPickerOpen\}/);
+  assert.match(overview, /<TerraMobileMonthPicker\b/);
+  const picker=readFileSync(new URL('../components/TerraPeriodControls.tsx',import.meta.url),'utf8');
+  assert.match(picker,/aria-expanded=\{open\}/);
+  assert.match(picker,/aria-controls=\{controlsId\}/);
   assert.match(overview, /onOpenSettings=\{onOpenSettings\}/);
   assert.match(overview, /min-h-\[44px\]/);
 });

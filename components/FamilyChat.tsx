@@ -1,4 +1,6 @@
-import { Bell, Settings, Search, ArrowDown, ArrowLeft, Send } from 'lucide-react';
+import {TerraSearchField} from './TerraFields';
+import { Search, ArrowDown, ArrowLeft, Send } from 'lucide-react';
+import {TerraNotificationButton,TerraSettingsButton} from './TerraIconButton';
 import { ICON_ACTION } from './filterUiTokens';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
@@ -271,7 +273,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
               <span>{members.length} участников семьи</span>
             </p>
           </div>
-          <div className="flex items-center gap-1 shrink-0">{onOpenNotifications&&<button type="button" onClick={onOpenNotifications} aria-label="Уведомления" className="md:hidden w-11 h-11 shrink-0 flex items-center justify-center rounded-xl hover:bg-[var(--terra-soft)]"><Bell size={18} aria-hidden="true"/></button>}{onOpenSettings&&<button type="button" onClick={onOpenSettings} aria-label="Настройки и профиль" className="md:hidden w-11 h-11 shrink-0 flex items-center justify-center rounded-xl hover:bg-[var(--terra-soft)]"><Settings size={18} aria-hidden="true"/></button>}</div>
+          <div className="flex items-center gap-1 shrink-0">{onOpenNotifications&&<TerraNotificationButton onClick={onOpenNotifications} mobileOnly/>}{onOpenSettings&&<TerraSettingsButton onClick={onOpenSettings} mobileOnly/>}</div>
         </header>
 
         {/* Topics List */}
@@ -351,7 +353,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
                 <Search size={20} aria-hidden="true"/>
               </button>
 
-              {onOpenNotifications&&<button type="button" onClick={onOpenNotifications} aria-label="Уведомления" className="md:hidden w-11 h-11 shrink-0 flex items-center justify-center rounded-xl hover:bg-[var(--terra-soft)]"><Bell size={18} aria-hidden="true"/></button>}{onOpenSettings&&<button type="button" onClick={onOpenSettings} aria-label="Настройки и профиль" className="md:hidden w-11 h-11 shrink-0 flex items-center justify-center rounded-xl hover:bg-[var(--terra-soft)]"><Settings size={18} aria-hidden="true"/></button>}
+              {onOpenNotifications&&<TerraNotificationButton onClick={onOpenNotifications} mobileOnly/>}{onOpenSettings&&<TerraSettingsButton onClick={onOpenSettings} mobileOnly/>}
             </div>
 
           </div>
@@ -359,16 +361,9 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
           {/* Collapsible Search Bar */}
           {isSearching && (
             <div id="chat-search" className="px-3 py-2 bg-[var(--terra-surface)] border-t border-[var(--terra-border)] flex items-center gap-2">
-              <Search size={17} className="shrink-0 text-[var(--terra-muted)]" aria-hidden="true"/>
-              <input 
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Поиск по сообщениям..." aria-label="Поиск по сообщениям"
-                className="min-w-0 flex-1 min-h-[44px] bg-transparent text-base text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] outline-none"
-                onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeSearch();}}}
-                autoFocus
-              />
+              <TerraSearchField label="Поиск по сообщениям" value={searchQuery} onValueChange={setSearchQuery}
+                placeholder="Поиск по сообщениям..." clearLabel="Очистить поиск сообщений" className="flex-1"
+                onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeSearch();}}} autoFocus/>
               <button 
                 type="button"
                 onClick={closeSearch}

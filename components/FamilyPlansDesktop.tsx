@@ -1,3 +1,5 @@
+import { TerraEmptyState } from './TerraEmptyState';
+import {TerraPeriodStepButton} from './TerraPeriodControls';
 import React, { useState, useMemo } from 'react';
 import { 
   ChevronLeft, ChevronRight, Plus, 
@@ -280,22 +282,8 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
 
             {/* Быстрое переключение месяцев / недель */}
             <div className="flex items-center gap-0.5 ml-1">
-              <button 
-                onClick={() => viewMode === 'day' ? changeDay(-1) : viewMode === 'week' ? changeWeek(-1) : changeDate(-1)}
-                aria-label={viewMode === 'day' ? "Предыдущий день" : viewMode === 'week' ? "Предыдущая неделя" : "Предыдущий месяц"}
-                className="w-11 h-11 flex items-center justify-center rounded-xl hover:bg-stone-200/70 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-stone-500 hover:text-stone-800 dark:text-stone-400 transition cursor-pointer"
-                title={viewMode === 'day' ? "Предыдущий день" : viewMode === 'week' ? "Предыдущая неделя" : "Предыдущий месяц"}
-              >
-                <ChevronLeft size={18} />
-              </button>
-              <button 
-                onClick={() => viewMode === 'day' ? changeDay(1) : viewMode === 'week' ? changeWeek(1) : changeDate(1)}
-                aria-label={viewMode === 'day' ? "Следующий день" : viewMode === 'week' ? "Следующая неделя" : "Следующий месяц"}
-                className="w-11 h-11 flex items-center justify-center rounded-xl hover:bg-stone-200/70 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-stone-500 hover:text-stone-800 dark:text-stone-400 transition cursor-pointer"
-                title={viewMode === 'day' ? "Следующий день" : viewMode === 'week' ? "Следующая неделя" : "Следующий месяц"}
-              >
-                <ChevronRight size={18} />
-              </button>
+              <TerraPeriodStepButton direction={-1} label={viewMode==='day'?'Предыдущий день':viewMode==='week'?'Предыдущая неделя':'Предыдущий месяц'} onClick={()=>viewMode==='day'?changeDay(-1):viewMode==='week'?changeWeek(-1):changeDate(-1)}/>
+              <TerraPeriodStepButton direction={1} label={viewMode==='day'?'Следующий день':viewMode==='week'?'Следующая неделя':'Следующий месяц'} onClick={()=>viewMode==='day'?changeDay(1):viewMode==='week'?changeWeek(1):changeDate(1)}/>
             </div>
           </div>
 
@@ -617,7 +605,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                 </button>
               ))}
               {filteredDayEvents.length===0&&
-                <p className="p-4 text-sm text-stone-500 dark:text-stone-300">На этот день нет событий.</p>}
+                <TerraEmptyState compact message="На этот день нет событий."/>}
               <button type="button" onClick={()=>onOpenEvent(null,{date:getLocalDateString(selectedDate)})}
                 className="min-h-[44px] rounded-xl px-4 bg-[#2D5A46] text-white text-sm font-semibold">Добавить событие</button>
             </div>
@@ -735,24 +723,20 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                     );
                   })
                 ) : (
-                  <div className="py-16 text-center bg-[#F6F3EE]/50 dark:bg-white/5 rounded-3xl p-8 border border-dashed border-[var(--terra-border)] dark:border-white/10">
-                    <CheckCircle2 size={40} className="mx-auto text-stone-400 mb-2 opacity-60" />
-                    <p className="text-sm font-bold text-stone-700 dark:text-stone-300">
-                      {listTab === 'upcoming' 
+                  <TerraEmptyState align="center" message={listTab === 'upcoming' 
                         ? 'Нет запланированных событий за выбранный месяц' 
-                        : 'Нет прошедших событий за выбранный месяц'}
-                    </p>
+                        : 'Нет прошедших событий за выбранный месяц'}>
                     {listTab === 'upcoming' && (
                       <button
                         type="button"
                         onClick={() => onOpenEvent(null, { date: getLocalDateString(new Date()) })}
-                        className="mt-4 px-4 py-2 rounded-xl bg-[#2D5A46] hover:bg-[#234636] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer transition"
+                        className="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--terra-primary-solid)] hover:bg-[var(--terra-primary-hover)] text-[var(--terra-on-primary)] text-sm font-semibold inline-flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer"
                       >
                         <Plus size={15} />
                         <span>Создать событие</span>
                       </button>
                     )}
-                  </div>
+                  </TerraEmptyState>
                 )}
               </div>
             </div>
@@ -878,15 +862,13 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
               })}
             </div>
           ) : (
-            <div className="p-5 rounded-2xl bg-white/60 dark:bg-white/5 border border-dashed border-[var(--terra-border)] dark:border-white/10 text-center">
-              <p className="text-xs text-stone-400 font-medium">Нет запланированных событий на этот день</p>
-            </div>
+            <TerraEmptyState align="center" message="Нет запланированных событий на этот день"/>
           )}
 
           {/* Кнопка добавления события на выбранный день */}
           <button 
             onClick={() => onOpenEvent(null, { date: getLocalDateString(selectedDate) })}
-            className="w-full py-3 rounded-2xl border border-dashed border-[var(--terra-border)] dark:border-white/15 bg-[var(--terra-surface)] dark:bg-white/5 text-xs font-bold text-stone-600 dark:text-stone-300 hover:text-[var(--terra-primary)] hover:border-[var(--terra-primary)] flex items-center justify-center gap-1.5 transition cursor-pointer"
+            type="button" className="min-h-[44px] w-full py-3 rounded-2xl border border-dashed border-[var(--terra-border)] dark:border-white/15 bg-[var(--terra-surface)] dark:bg-white/5 text-xs font-bold text-stone-600 dark:text-stone-300 hover:text-[var(--terra-primary)] hover:border-[var(--terra-primary)] flex items-center justify-center gap-1.5 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
           >
             <Plus size={15} />
             <span>Добавить событие на {selectedDate.getDate()} {selectedDate.toLocaleDateString('ru-RU', { month: 'short' })}</span>

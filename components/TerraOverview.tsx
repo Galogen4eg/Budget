@@ -1,3 +1,6 @@
+import { TerraEmptyState } from './TerraEmptyState';
+import {TerraTransactionRow} from './TerraTransactionRow';
+import {TerraMobileMonthPicker} from './TerraPeriodControls';
 import { overviewCategoryShare, overviewChartGuide, overviewMonthResult, overviewRemainingToday, overviewPeriodComparison, overviewAttention, overviewWidgetOrder, overviewHistoryGroups, overviewEventMembers, overviewNewOperationDate, overviewUpcomingWeek, overviewDailyStatusText, type OverviewWidgetId } from '../utils/overviewPresentation';
 import React, { useState, useMemo, useCallback } from 'react';
 import { 
@@ -22,6 +25,7 @@ import { OverviewHeaderBar } from './overview/OverviewHeaderBar';
 import { OverviewMetricsCards } from './overview/OverviewMetricsCards';
 import { OverviewExpenseChart } from './overview/OverviewExpenseChart';
 import { OverviewCategoriesModal } from './overview/OverviewCategoriesModal';
+import { CategoryShareRail } from './CategoryShareRail';
 import { OverviewRecentTransactions } from './overview/OverviewRecentTransactions';
 import { getMerchantBrandKey } from '../utils/categorizer';
 import { shiftCalendarMonth } from '../utils/calendarMonthNavigation';
@@ -684,32 +688,21 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     const catLabel=cat?.label||'Без категории';
     const title=tx.note||tx.rawNote||catLabel;
     const member=members.find(m=>m.id===tx.memberId)?.name||'Участник';
-    const isExpense=tx.type==='expense';
-    return <button type="button" key={tx.id||idx} onClick={()=>onEditTransaction(tx)} aria-label={`Редактировать операцию: ${title}`}
-      data-overview-history-row className="terra-overview-history-row min-h-[48px] w-full text-left px-2 py-2 rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)]">
-      <BrandIcon name={title} brandKey={getMerchantBrandKey(title)} category={cat} quiet size="sm" className="w-9 h-9 rounded-xl"/>
-      <span className="min-w-0 flex flex-col gap-1">
-        <span data-overview-history-title className="text-sm font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere] leading-snug">{title}</span>
-        <span data-overview-history-meta className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">{catLabel}{!personalOnly&&budgetMode==='family'?' · '+member:''}</span>
-      </span>
-      <span className="min-w-0 flex flex-col gap-1 text-right">
-        <span data-overview-history-amount className={'text-sm font-semibold tabular-nums [overflow-wrap:anywhere] '+(isExpense?'text-[var(--terra-ink)]':'text-[var(--terra-primary-text)]')}>{settings.privacyMode?'•••':(isExpense?'-':'+')+formatAmount(tx.amount)+' ₽'}</span>
-      </span>
-    </button>;
+    return <TerraTransactionRow key={tx.id||idx} tx={tx} category={cat} title={title}
+      detail={catLabel+(!personalOnly&&budgetMode==='family'?' · '+member:'')} privacy={Boolean(settings.privacyMode)}
+      onEdit={onEditTransaction} variant="overview"/>;
   })}</div>);
-  const inlineCategoryMoney = !settings.privacyMode && mobileCategories.slice(0,OVERVIEW_CATEGORY_PREVIEW_LIMIT).every(cat=>formatAmount(cat.amount).length<=12);
   const renderCategoryRows=()=>mobileCategories.slice(0,OVERVIEW_CATEGORY_PREVIEW_LIMIT).map((cat,idx)=><button type="button" key={cat.id||idx} onClick={()=>onDrillDown(cat.id||'all')}
-    aria-label={`Аналитика категории: ${cat.name}`} data-overview-category-row data-inline-money={inlineCategoryMoney}
+    aria-label={`Аналитика категории: ${cat.name}`} data-overview-category-row
     className="min-h-[56px] w-full text-left px-2 py-1.5 rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)] space-y-1">
     <span className="terra-overview-category-row">
       <span className="terra-category-color w-6 h-6 rounded-lg flex items-center justify-center shrink-0" style={{'--terra-category-tint':/^#[\da-f]{3}([\da-f]{3})?$/i.test(cat.color)?cat.color:'#858078'} as React.CSSProperties} aria-hidden="true">{cat.icon}</span>
       <span data-overview-category-title className="text-sm font-medium text-[var(--terra-ink)] min-w-0 [overflow-wrap:anywhere]">{cat.name}</span>
       <span className="terra-overview-category-values min-w-0 text-right flex flex-col gap-0.5">
         <span data-overview-category-amount className="text-sm font-semibold text-[var(--terra-ink)] tabular-nums [overflow-wrap:anywhere]">{formatAmount(cat.amount)}{!settings.privacyMode&&" ₽"}</span>
-        <span data-overview-category-percent className="text-xs text-[var(--terra-muted)] tabular-nums">{settings.privacyMode?'•••':cat.label}</span>
       </span>
     </span>
-    {!settings.privacyMode&&<span className="block h-1 rounded-full bg-[var(--terra-soft)] overflow-hidden"><span data-overview-category-fill className="terra-category-fill block h-full rounded-full terra-progress" style={{width:cat.percent+'%','--terra-category-tint':/^#[\da-f]{3}([\da-f]{3})?$/i.test(cat.barColor)?cat.barColor:'#858078'} as React.CSSProperties}/></span>}
+    {!settings.privacyMode&&<CategoryShareRail percent={cat.percent} label={cat.label} tint={cat.barColor} overview/>}
   </button>);
 
   const widgetOrder=overviewWidgetOrder(settings.widgets);
@@ -734,12 +727,11 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
             <div className="divide-y divide-[var(--terra-border)]">
               {recentMobileTransactions.length === 0 && (
-                <div className="py-1 space-y-1">
-                  <p className="text-sm text-[var(--terra-muted)]">Операций за выбранный период нет.</p>
+                <TerraEmptyState compact message="Операций за выбранный период нет.">
                   <button type="button" onClick={openEmptyMonthOperation} className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)] hover:underline">
                     Добавить первую операцию
                   </button>
-                </div>
+                </TerraEmptyState>
               )}
               {renderHistoryRows(recentMobileTransactions)}
             </div>
@@ -790,9 +782,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
             <div className="divide-y divide-[var(--terra-border)]">
               {mobileCategories.length === 0 && (
-                <p className="text-sm text-[var(--terra-muted)] py-1">
-                  За выбранный период пока нет расходов по категориям.
-                </p>
+                <TerraEmptyState compact message="За выбранный период пока нет расходов по категориям."/>
               )}
               {renderCategoryRows()}
             </div>
@@ -915,7 +905,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               </div>
 
               <div className="terra-overview-category-grid divide-y divide-[var(--terra-border)]">
-                {mobileCategories.length===0&&<p className="py-1 text-sm text-[var(--terra-muted)]">За выбранный период пока нет расходов по категориям.</p>}
+                {mobileCategories.length===0&&<TerraEmptyState compact message="За выбранный период пока нет расходов по категориям."/>}
                 {renderCategoryRows()}
               </div>
               {categoryBreakdown.items.length>OVERVIEW_CATEGORY_PREVIEW_LIMIT&&<div className="flex items-center justify-between flex-wrap gap-1 border-t border-[var(--terra-border)] pt-1">
@@ -942,10 +932,9 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
               <div className="divide-y divide-[var(--terra-border)] flex flex-col justify-start">
                 {recentTransactions.length === 0 ? (
-                  <div className="py-1 space-y-1 text-sm text-[var(--terra-muted)]">
-                    <p>Операций за выбранный период нет.</p>
+                  <TerraEmptyState compact message="Операций за выбранный период нет.">
                     <button type="button" onClick={openEmptyMonthOperation} className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)] hover:underline">Добавить первую операцию</button>
-                  </div>
+                  </TerraEmptyState>
                 ) : (
                   renderHistoryRows(recentTransactions)
                 )}
@@ -1111,29 +1100,10 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             <div className="terra-editorial-balance-heading"><h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">
                   {personalOnly?(personalOpeningKnown?'Личный баланс':'Итог личных операций'):'Семейный баланс'}
                 </h2>
-<div className="terra-editorial-month-selector" data-open={isMonthPickerOpen} data-testid="overview-month-selector" onKeyDown={e=>{if(e.key==='Escape'&&isMonthPickerOpen){e.stopPropagation();setIsMonthPickerOpen(false);e.currentTarget.querySelector('button')?.focus();}}}>
-          <button type="button" onClick={()=>setIsMonthPickerOpen(open=>!open)}
-            aria-label={`Выбрать месяц: ${currentMonthName}`} aria-expanded={isMonthPickerOpen} aria-controls="overview-month-controls-mobile"
-            className={TOOLBAR_ACTION+' terra-editorial-quiet terra-press'}>
-            <span className="truncate">{currentMonthName}</span><ChevronDown size={16} aria-hidden="true"/>
-          </button>
-          {isMonthPickerOpen && <><div className="terra-editorial-dismiss" onClick={()=>setIsMonthPickerOpen(false)} aria-hidden="true"/><div id="overview-month-controls-mobile" role="group" aria-label="Доступные месяцы" className={SURFACE_CARD+' terra-editorial-month-menu space-y-2'}>
-            <div className="flex items-center justify-between gap-2">
-              <button type="button" onClick={()=>handleStepMonth(-1)} aria-label="Предыдущий месяц" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}><ChevronLeft size={18}/></button>
-              <span className="min-w-0 text-center text-sm font-semibold text-[var(--terra-ink)]">{currentMonthName}</span>
-              <button type="button" onClick={()=>handleStepMonth(1)} aria-label="Следующий месяц" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}><ChevronRight size={18}/></button>
-            </div>
-            <div className="max-h-48 overflow-y-auto overscroll-y-contain">
-              {monthOptions.map(item=>{
-                const isSelected=item.date.getMonth()===activeMonth.getMonth()&&item.date.getFullYear()===activeMonth.getFullYear();
-                return <button key={item.key} type="button" aria-pressed={isSelected}
-                  onClick={()=>{handleMonthChange(item.date);setIsMonthPickerOpen(false);}}
-                  className={TOOLBAR_ACTION+' w-full justify-start '+(isSelected?FILTER_CHIP_ACTIVE:TOOLBAR_ACTION_IDLE)}>{item.label}</button>;
-              })}
-            </div>
-            <button type="button" onClick={()=>{handleMonthChange(new Date());setIsMonthPickerOpen(false);}} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' w-full'}>Текущий месяц</button>
-          </div></>}
-        </div></div>
+<TerraMobileMonthPicker label={currentMonthName} testId="overview-month-selector" controlsId="overview-month-controls-mobile"
+ open={isMonthPickerOpen} setOpen={setIsMonthPickerOpen} onPrevious={()=>handleStepMonth(-1)} onNext={()=>handleStepMonth(1)} onCurrent={()=>handleMonthChange(new Date())}
+ options={monthOptions.map(item=>({key:item.key,label:item.label,selected:item.date.getMonth()===activeMonth.getMonth()&&item.date.getFullYear()===activeMonth.getFullYear(),onSelect:()=>handleMonthChange(item.date)}))}/>
+        </div>
 <div className="terra-editorial-balance-value"><div data-testid="overview-balance-value-mobile" data-wide-money={wideBalance} className="mt-0.5 terra-overview-main-amount text-[30px] leading-tight font-headline font-bold text-[var(--terra-ink)] tabular-nums [overflow-wrap:anywhere]" data-negative={!settings.privacyMode&&sharedLedger<0}>
                   {settings.privacyMode?'••••••':formatAmount(sharedLedger)+' ₽'}
                 </div>

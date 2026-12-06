@@ -5,6 +5,7 @@ import {runBudgetPersonalization} from './budgetPersonalizationBrowser.mjs';
 import {runVisualDataProfiles} from './visualDataProfilesBrowser.mjs';
 import {makeFamilyFixtures,fixtureSettings,fixtureCategories} from './fixtures/realisticFamily.mjs';
 import {runNavigationAudit} from './navigationAudit.mjs';
+import {runUxSystemAudit} from './uxSystemAuditBrowser.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {randomUUID,createHash} from 'node:crypto';
@@ -193,7 +194,12 @@ try{
  const a=await openUser(users[0],{width:390,height:844});
  const b=await openUser(users[1],{width:1440,height:900});
 
-if(geometryOnly){
+if(process.argv.includes('--ux-system-audit')){
+ if(!populated)throw new Error('UX system audit requires the populated fixture');
+ await a.emulateMedia({reducedMotion:'reduce'});
+ await b.emulateMedia({reducedMotion:'reduce'});
+ await runUxSystemAudit({mobilePage:a,desktopPage:b,mobileSettingsRef:family.collection('members').doc(users[0].uid).collection('config').doc('settings'),desktopSettingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows});
+}else if(geometryOnly){
  await runTerraGeometryPilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows});
 }else if(process.argv.includes('--navigation')){
  if(populated){
@@ -517,6 +523,33 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  const bellDescriptionId=await mobileBell.getAttribute('aria-describedby');
  assert.ok(bellDescriptionId,'Mobile bell exposes pending review count');
  assert.match(await a.locator(`[id="${bellDescriptionId}"]`).innerText(),/Уведомлений: 1, операций на разбор: 1/,'One pending operation is one notification');
+ phase='shared notification count in both mobile chat headers';
+ await visible(a.locator('nav').getByRole('button',{name:'Чат',exact:true})).click();
+ const chat=a.locator('[data-tab-panel="chat"]');
+ const chatBell=chat.getByRole('button',{name:'Уведомления',exact:true}).filter({visible:true});
+ const checkChatBell=async()=>{
+  await chatBell.waitFor({state:'visible'});
+  assert.equal(await chatBell.count(),1);
+  const description=await chatBell.getAttribute('aria-describedby');
+  assert.ok(description);
+  assert.match(await a.locator('[id="'+description+'"]').innerText(),/Уведомлений: 1, операций на разбор: 1/);
+  assert.equal(await chatBell.locator('[data-terra-unread-indicator]').count(),1);
+  assert.ok(meetsTouchTarget(await chatBell.boundingBox()));
+ };
+ await visible(chat.getByRole('button',{name:'К спискам чатов'})).waitFor({state:'visible'});
+ await checkChatBell();
+ await chatBell.click();
+ await a.getByTestId('terra-notifications-dialog').waitFor({state:'visible'});
+ await a.getByTestId('terra-notifications-dialog').getByRole('button',{name:'Закрыть',exact:true}).click();
+ await a.getByTestId('terra-notifications-dialog').waitFor({state:'hidden'});
+ await visible(chat.getByRole('button',{name:'К спискам чатов'})).click();
+ await visible(chat.getByRole('heading',{name:'Семейные беседы',exact:true})).waitFor({state:'visible'});
+ await checkChatBell();
+ await a.screenshot({path:'artifacts/terra-v2-pilot/chat-shared-notification-list-390.png',animations:'disabled'});
+ await visible(a.locator('nav').getByRole('button',{name:'Обзор',exact:true})).click();
+ await mobileBell.waitFor({state:'visible'});
+ console.log('PASS shared chat notification action in both mobile headers');
+ phase='notification review navigation';
  await mobileBell.click();
  const notificationsDialog=a.getByTestId('terra-notifications-dialog');
  await notificationsDialog.waitFor({state:'visible'});
@@ -751,7 +784,13 @@ await scenario('SHP-02/03 shopping create, mobile rename, quantity, bought/resto
  const saved=await findOne('shopping','title','QA молоко');
  phase='mobile shopping edit';await nav(a,'shopping','Покупки');
  await btn(panel(a,'shopping'),'Редактировать товар: QA молоко').click();
+ const shoppingViewport=a.viewportSize();
+ await a.setViewportSize({width:320,height:400});
+ const shoppingEditor=a.getByTestId('terra-shopping-editor');
+ await shoppingEditor.waitFor({state:'visible'});
+ await a.waitForFunction(()=>{const e=document.querySelector('[data-testid="terra-shopping-editor"]');if(!e)return false;const f=e.querySelector('[data-terra-dialog-footer]'),b=e.querySelector('[data-terra-dialog-body]');if(!f||!b)return false;const r=f.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1&&b.scrollHeight>b.clientHeight;});
  await a.getByPlaceholder('Например: Сыр Российский').fill('QA молоко изменено');
+ await a.setViewportSize(shoppingViewport);
  await btn(a,'Сохранить изменения').click();
  await currentDoc(saved.ref,x=>x.exists&&x.data().title==='QA молоко изменено','shopping rename');
  phase='desktop quantity and complete';

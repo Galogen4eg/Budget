@@ -7,6 +7,7 @@ import { useData } from '../contexts/DataContext';
 import { buildCategoryBudgetRows, forecastUntilSalary, parseCategoryBudgetInput } from '../utils/budgetPlanning';
 import { formatBudgetMoney } from '../utils/budgetFinancialMath';
 import { overviewLimitState } from '../utils/overviewLimitState';
+import { CategoryShareRail } from './CategoryShareRail';
 import { formatBudgetMonthLabel } from '../utils/budgetUi';
 import { buildMonthlyBudgetReport } from '../utils/budgetMonthlyReport';
 
@@ -129,12 +130,12 @@ export default function BudgetPlanningPanel({
          {currency(row.spent)} / {currency(row.limit)}
         </span>
        </div>
-       {!settings.privacyMode&&<div data-testid="category-limit-progress" role="progressbar" aria-label={"Использование лимита: "+row.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={state.barWidth} aria-valuetext={percent+'%. '+statusText} className="h-2 w-full bg-[var(--terra-soft)] rounded-full overflow-hidden">
-        <div className={"h-full rounded-full transition-[width] duration-200 motion-reduce:transition-none "+(state.status==='over'?'bg-[var(--terra-danger-text)]':warning?'bg-[var(--terra-offline-text)]':'bg-[var(--terra-primary-solid)]')}
-         style={{width:state.barWidth+'%'}}/>
-       </div>}
-       <p className="flex flex-wrap justify-between gap-1 text-xs text-[var(--terra-muted)]">
-        {settings.privacyMode?'Суммы скрыты':<><span>{statusText}</span><span className="tabular-nums">{percent}%</span></>}
+       {!settings.privacyMode&&<CategoryShareRail percent={state.barWidth} label={percent+'%'} limit={{
+        accessibleName:'Использование лимита: '+row.label,valueText:percent+'%. '+statusText,
+        fillClass:state.status==='over'?'bg-[var(--terra-danger-text)]':warning?'bg-[var(--terra-offline-text)]':'bg-[var(--terra-primary-solid)]'
+       }}/>} 
+       <p className="text-xs text-[var(--terra-muted)]">
+        {settings.privacyMode?'Суммы скрыты':statusText}
        </p>
       </div>;
      })}

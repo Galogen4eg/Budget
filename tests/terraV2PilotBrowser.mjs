@@ -26,9 +26,70 @@ async function capture(page,name){
  }
  await page.screenshot({path:out+'/'+name+'.png',animations:'disabled'});
 }
+// VA-26: exercise actual pointer states inside existing modal journeys.
+// Never click a sampled action: the surrounding scenario owns all mutations.
+async function modalPointerSample(page,control,id,results){
+ await control.waitFor({state:'visible'});
+ await control.scrollIntoViewIfNeeded();
+ const fine=await page.evaluate(()=>matchMedia('(hover: hover) and (pointer: fine)').matches);
+ assert.ok(fine,id+' desktop hover requires fine pointer');
+ const settle=()=>new Promise(r=>setTimeout(r,220));
+ const state=()=>control.evaluate(e=>{
+  const r=e.getBoundingClientRect(),s=getComputedStyle(e);
+  return {x:r.x,y:r.y,w:r.width,h:r.height,background:s.backgroundColor,color:s.color,border:s.borderColor,radius:s.borderRadius,shadow:s.boxShadow,outline:s.outlineStyle,outlineWidth:s.outlineWidth,padding:s.padding,disabled:e.matches(':disabled')||e.getAttribute('aria-disabled')==='true',selected:e.getAttribute('aria-pressed')??e.getAttribute('aria-selected'),busy:e.getAttribute('aria-busy'),hovered:e.matches(':hover')};
+ });
+ const appearance=s=>[s.background,s.color,s.border,s.radius,s.shadow,s.outline,s.outlineWidth,s.padding].join('|');
+ const stable=(a,b)=>['x','y','w','h'].every(k=>Math.abs(a[k]-b[k])<=1)&&a.padding===b.padding&&a.radius===b.radius;
+ await page.mouse.move(0,0);await settle();
+ const idle=await state();
+ await capture(page,'pointer-'+id+'-idle');
+ await control.hover();await settle();
+ const hovered=await state();
+ await capture(page,'pointer-'+id+'-hover');
+ await page.mouse.move(0,0);await settle();
+ const exit=await state();
+ const problems=[];
+ if(!stable(idle,hovered)||!stable(idle,exit))problems.push('geometry changed');
+ if(appearance(idle)!==appearance(exit))problems.push('appearance not restored');
+ if(idle.disabled!==hovered.disabled||idle.selected!==hovered.selected||idle.busy!==hovered.busy)problems.push('semantic state changed on hover');
+ if(idle.hovered||!hovered.hovered||exit.hovered)problems.push('pointer transition not observed');
+ if(idle.disabled&&appearance(idle)!==appearance(hovered))problems.push('disabled appearance changes on hover');
+ if(/^(transaction-close|reserve-close)-/.test(id)&&appearance(idle)===appearance(hovered))problems.push('enabled close hover feedback missing');
+ const entry={id,status:problems.length?'FAIL':'MEASURED',idle,hovered,exit,problems};
+ results.push(entry);
+ console.log('TERRA MODAL POINTER '+JSON.stringify(entry));
+ assert.equal(problems.length,0,id+' pointer invariant '+JSON.stringify(entry));
+}
+
 async function noOverflow(locator,label){
  const bounds=await locator.evaluate(el=>({scrollWidth:el.scrollWidth,clientWidth:el.clientWidth}));
  assert.ok(bounds.scrollWidth<=bounds.clientWidth+2,label+' horizontal overflow '+JSON.stringify(bounds));
+}
+async function dialogPartsGeometry(dialog,label,withFooter=false){
+ const result=await dialog.evaluate((root,withFooter)=>{
+  const header=root.querySelector('[data-terra-dialog-header]'),body=root.querySelector('[data-terra-dialog-body]'),footer=root.querySelector('[data-terra-dialog-footer]');
+  if(!header||!body||Boolean(footer)!==withFooter)return {missing:true};
+  const h=header.getBoundingClientRect(),b=body.getBoundingClientRect(),f=footer?.getBoundingClientRect(),r=root.getBoundingClientRect();
+  const prior=body.scrollTop,max=Math.max(0,body.scrollHeight-body.clientHeight);
+  body.scrollTop=max;const reachable=body.scrollTop;body.scrollTop=prior;
+  return {bodyHeight:b.height,headerHeight:h.height,headerOverlap:h.bottom-b.top,footerOverlap:f?b.bottom-f.top:0,
+   footerHeight:f?.height??0,footerInside:f?f.top>=r.top-1&&f.bottom<=r.bottom+1:true,
+   horizontalOverflow:body.scrollWidth-body.clientWidth,scrollMax:max,scrollReached:reachable,overflowY:getComputedStyle(body).overflowY};
+ },withFooter);
+ assert.ok(!result.missing&&result.headerHeight>0&&result.bodyHeight>0&&result.headerOverlap<=1&&result.footerOverlap<=1&&result.horizontalOverflow<=2&&['auto','scroll'].includes(result.overflowY)&&result.scrollReached>=result.scrollMax-1&&(!withFooter||(result.footerHeight>0&&result.footerInside)),label+' shared dialog geometry '+JSON.stringify(result));
+}
+async function categoryShareGeometry(rows,label,limit=false){
+ const boxes=await rows.evaluateAll((els,limit)=>els.map(row=>{
+  const track=row.querySelector(limit?'[data-testid="category-limit-progress"]':'[data-category-share-track]'),share=row.querySelector(limit?'[data-category-limit-percent]':'[data-category-share]');
+  if(!track||!share)return null;
+  const a=track.getBoundingClientRect(),b=share.getBoundingClientRect(),r=row.getBoundingClientRect();
+  return {delta:Math.abs((a.top+a.bottom-b.top-b.bottom)/2),gap:b.left-a.right,trackWidth:a.width,shareWidth:b.width,overflow:row.scrollWidth-row.clientWidth,right:r.right-b.right,clipped:share.scrollWidth-share.clientWidth,percent:share.textContent};
+ }),limit);
+ assert.ok(boxes.length>0,label+' category rows absent');
+ for(const box of boxes){
+  assert.ok(box&&box.delta<=1&&box.gap>=0&&box.trackWidth>=24&&box.shareWidth>0&&box.overflow<=2&&box.clipped<=1&&box.right>=-1,label+' category bar and percentage must share one line '+JSON.stringify(box));
+  assert.match(box.percent.replace(/\s/g,''),limit?/^\d+(?:,\d{1,2})?%$/:/^(?:<1|>99|\d+(?:,\d)?)%$/);
+ }
 }
 async function axisFits(locator,label){
  try{await locator.locator('[data-terra-money-tick]').first().waitFor({state:'visible',timeout:10000});}
@@ -152,7 +213,10 @@ async function budgetGeometryCase(page,{theme,width,height}){
     assert.ok(lines.every(y=>Math.abs(y-lines[0])<=1),label+' all operations label wraps');
     await noOverflow(toolbar,label+' desktop toolbar');
    }
-   await capture(page,'budget-reaudit-main-'+theme+'-'+width);
+   await categoryShareGeometry(layout.locator('[data-budget-category-row]').filter({visible:true}),label+' budget categories');
+ const limitRails=layout.locator('[data-category-limit-rail]').filter({visible:true});
+ if(await limitRails.count())await categoryShareGeometry(limitRails,label+' category limits',true);
+ await capture(page,'budget-reaudit-main-'+theme+'-'+width);
    await history.scrollIntoViewIfNeeded();
    await capture(page,'budget-reaudit-history-'+theme+'-'+width);
    console.log('PASS TERRA BUDGET GEOMETRY '+label);
@@ -226,7 +290,8 @@ async function overviewGeometryCase(page,{theme,width,height}){
       const title=row.querySelector('[data-overview-'+kind+'-title]');
       const amount=row.querySelector('[data-overview-'+kind+'-amount]');
       const secondary=row.querySelector(kind==='history'?'[data-overview-history-meta]':'[data-overview-category-percent]');
-      return {row:rect(row),title:rect(title),amount:rect(amount),secondary:rect(secondary),icon:kind==='history'?rect(row.firstElementChild):null,titleGroup:kind==='history'?rect(title.parentElement):null,inline:kind==='category'&&getComputedStyle(amount.parentElement).display==='grid',overflow:row.scrollWidth-row.clientWidth,titleOverflow:title.scrollWidth-title.clientWidth,amountOverflow:amount.scrollWidth-amount.clientWidth};
+      const meta=kind==='history'?rect(row.querySelector('[data-terra-transaction-meta]')):null;
+      return {row:rect(row),title:rect(title),amount:rect(amount),secondary:rect(secondary),icon:kind==='history'?rect(row.querySelector('[data-terra-transaction-icon]')):null,titleGroup:meta?{top:rect(title).top,bottom:meta.bottom}:null,inline:kind==='category'&&getComputedStyle(amount.parentElement).display==='grid',overflow:row.scrollWidth-row.clientWidth,titleOverflow:title.scrollWidth-title.clientWidth,amountOverflow:amount.scrollWidth-amount.clientWidth};
     }),kind);
     const first=boxes[0];
     for(const box of boxes){
@@ -239,14 +304,12 @@ async function overviewGeometryCase(page,{theme,width,height}){
        assert.ok(Math.abs(box.secondary.left-box.title.left)<=1&&box.secondary.top>=box.title.bottom-1,label+' history author/date alignment');
        const center=r=>(r.top+r.bottom)/2;
        assert.ok(Math.abs(center(box.icon)-center(box.titleGroup))<=2,label+' history icon and title group vertical alignment '+JSON.stringify(box));
-       assert.ok(Math.abs(center(box.icon)-center(box.amount))<=2,label+' history icon and amount vertical alignment '+JSON.stringify(box));
+       assert.ok(Math.abs(box.title.top-box.amount.top)<=1,label+' history title and amount first-line alignment '+JSON.stringify(box));
+       assert.ok(box.icon.left-box.row.left>=7&&box.row.right-box.amount.right>=7,label+' history row inset '+JSON.stringify(box));
      }
-     else if(box.inline){
-       assert.ok(box.amount.right<=box.secondary.left+1,label+' inline percentage overlaps amount');
-       assert.ok(Math.abs(box.secondary.bottom-box.amount.bottom)<=4,label+' inline percentage baseline');
-       assert.ok(Math.abs((box.row.right-box.secondary.right)-(first.row.right-first.secondary.right))<=1,label+' inline share right axis');
-     }else assert.ok(Math.abs(box.secondary.right-box.amount.right)<=1&&box.secondary.top>=box.amount.bottom-1,label+' category percentage alignment');
+     else assert.ok(Math.abs(box.secondary.right-box.amount.right)<=1&&box.secondary.top>=box.amount.bottom-1,label+' category percentage alignment');
     }
+    if(kind==='category')await categoryShareGeometry(rows,label+' overview');
     const card=overview.getByTestId((kind==='category'?'overview-categories':'overview-history')+(width<768?'-mobile':'-desktop'));
     await card.scrollIntoViewIfNeeded();
     await capture(page,'overview-reaudit-'+kind+'-'+label);
@@ -428,7 +491,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')throw new Error('Pilot requires isolated emulator');
  await mkdir(out,{recursive:true});
  const ledger=async()=>JSON.stringify((await transactionsRef.get()).docs.map(doc=>[doc.id,doc.data()]));
- const before=await ledger();
+ const before=await ledger(),modalPointerResults=[];
  const overview=page.locator('[data-tab-panel="overview"]');
  try{
   for(const theme of ['light','dark']){
@@ -567,13 +630,16 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const notificationDialog=page.getByTestId('terra-notifications-dialog');
     await notificationDialog.waitFor({state:'visible'});
     await noOverflow(notificationDialog,label+' notifications');
+     await dialogPartsGeometry(notificationDialog,label+' notifications');
     const notificationFilters=notificationDialog.getByRole('group',{name:'Фильтр уведомлений'});
     const unreadFilter=button(notificationFilters,/^Новые/,false);
+    if(!mobile)await modalPointerSample(page,unreadFilter,'notifications-filter-'+label,modalPointerResults);
     const unreadCount=Number((await unreadFilter.innerText()).match(/\d+/)?.[0]);
     assert.ok(Number.isInteger(unreadCount)&&unreadCount>=0,label+' unread count absent');
     assert.equal(await describedText(notificationTrigger),unreadCount?'Непрочитанных уведомлений: '+unreadCount:null,label+' notification accessible count');
     await targetSize(unreadFilter,label+' unread filter');await unreadFilter.click();
     assert.equal(await unreadFilter.getAttribute('aria-pressed'),'true');
+    if(!mobile)await modalPointerSample(page,unreadFilter,'notifications-selected-'+label,modalPointerResults);
     await capture(page,'overview-notifications-'+label);
     await page.keyboard.press('Escape');await notificationDialog.waitFor({state:'hidden'});
     assert.equal(await notificationTrigger.evaluate(el=>document.activeElement===el),true,label+' notifications focus return');
@@ -685,6 +751,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const expectedDay=await page.evaluate(()=>{const date=new Date();return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-01';});
     assert.equal(await dayEditor.locator('[aria-label="Дата операции"]').inputValue(),expectedDay,label+' wrong date in day editor');
     await noOverflow(dayEditor,label+' day editor');await targetSize(dayEditor.getByRole('textbox',{name:'Сумма операции'}),label+' transaction amount');await capture(page,'overview-day-new-operation-'+label);
+    if(!mobile)await modalPointerSample(page,button(dayEditor,'Закрыть модальное окно'),'transaction-close-'+label,modalPointerResults);
     const assigneeTrigger=button(dayEditor,'Исполнитель');
     await targetSize(assigneeTrigger,label+' assignee trigger');await assigneeTrigger.click();
     const backFromAssignee=button(dayEditor,'Назад');await backFromAssignee.waitFor({state:'visible'});
@@ -702,7 +769,9 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await page.evaluate(()=>window.history.back());await bindingTrigger.waitFor({state:'visible'});
     assert.equal(await bindingTrigger.evaluate(el=>document.activeElement===el),true,label+' binding focus return');
     assert.equal(await dayEditor.locator('[aria-label="Дата операции"]').inputValue(),expectedDay,label+' date retained after nested views');
-    const pickerTrigger=button(dayEditor,'Выбрать категорию');await pickerTrigger.click();
+    const pickerTrigger=button(dayEditor,'Выбрать категорию');
+    if(!mobile)await modalPointerSample(page,pickerTrigger,'transaction-category-'+label,modalPointerResults);
+    await pickerTrigger.click();
     const nestedPicker=page.getByRole('dialog',{name:'Выбор категории',exact:true});
     await nestedPicker.waitFor({state:'visible'});await noOverflow(nestedPicker,label+' nested category picker');await capture(page,'overview-day-category-picker-'+label);
     await page.keyboard.press('Escape');await nestedPicker.waitFor({state:'hidden'});
@@ -724,6 +793,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await targetSize(overviewEventDialog.locator('#event-title-input'),label+' event title');
     await overviewEventDialog.locator('#event-title-input').fill('QA черновик события');
     await capture(page,'overview-event-draft-'+label);
+    if(!mobile)await modalPointerSample(page,button(overviewEventDialog,'Закрыть редактор события'),'event-close-'+label,modalPointerResults);
     if(mobile&&shortEventTemplateTitle){
      const titleInput=overviewEventDialog.locator('#event-title-input');
      const scroll=overviewEventDialog.getByTestId('terra-event-scroll');
@@ -767,7 +837,14 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await reserveDialog.waitFor({state:'visible'});await noOverflow(reserveDialog,label+' reserve');
     await targetSize(reserveDialog.getByRole('textbox',{name:'Сумма вручную'}),label+' manual reserve input');
     for(const action of await reserveDialog.getByRole('button').filter({visible:true}).all())await targetSize(action,label+' reserve action');
+    await dialogPartsGeometry(reserveDialog,label+' reserve',true);
     await capture(page,'overview-reserve-'+label);
+    if(!mobile){
+     await modalPointerSample(page,button(reserveDialog,'Закрыть'),'reserve-close-'+label,modalPointerResults);
+     const save=button(reserveDialog,'Сохранить ручной резерв');
+     assert.equal(await save.isDisabled(),true,label+' untouched reserve save');
+     await modalPointerSample(page,save,'reserve-disabled-'+label,modalPointerResults);
+    }
     const editReserveBill=button(reserveDialog,/^Редактировать обязательный платеж:/,false);
     await editReserveBill.click();
     const reserveBillEditor=page.getByTestId('terra-mandatory-dialog');
@@ -851,6 +928,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await targetSize(overviewCategorySearch,label+' category search');await overviewCategorySearch.fill('терра-нет-категории');
     await managementPicker.getByText('Категории не найдены',{exact:true}).waitFor({state:'visible'});
     await capture(page,'overview-category-picker-empty-'+label);
+    if(!mobile)await modalPointerSample(page,button(managementPicker,'Очистить поиск'),'category-clear-'+label,modalPointerResults);
     await targetSize(button(managementPicker,'Очистить поиск'),label+' clear category search');await button(managementPicker,'Очистить поиск').click();
     assert.equal(await overviewCategorySearch.inputValue(),'',label+' clear category search value');
     assert.equal(await overviewCategorySearch.evaluate(el=>document.activeElement===el),true,label+' clear category search focus');
@@ -884,7 +962,9 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await noOverflow(categoryDialog,label+' categories dialog');
     const shares=await categoryDialog.locator('[data-category-share]').allTextContents();
     assert.ok(shares.length>0&&shares.every(value=>/^(?:<1|>99|\d+(?:,\d)?)%$/.test(value)),label+' category share presentation '+JSON.stringify(shares));
-    await capture(page,'overview-all-categories-'+label);
+    await categoryShareGeometry(allRows,label+' overview full categories');
+    await dialogPartsGeometry(categoryDialog,label+' overview categories');
+     await capture(page,'overview-all-categories-'+label);
     await allRows.last().scrollIntoViewIfNeeded();
     await targetSize(allRows.last(),label+' last category');
     await page.keyboard.press('Escape');
@@ -923,12 +1003,14 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
      const rows=await registryRows.evaluateAll(items=>items.slice(0,20).map(el=>{
       const row=el.getBoundingClientRect(),title=el.querySelector('[data-drilldown-title]'),amount=el.querySelector('[data-drilldown-amount]');
       const a=amount.getBoundingClientRect(),t=title.getBoundingClientRect();
+      const icon=el.querySelector('[data-terra-transaction-icon]').getBoundingClientRect(),meta=el.querySelector('[data-terra-transaction-meta]').getBoundingClientRect();
+      const center=r=>(r.top+r.bottom)/2;
       return {id:el.getAttribute('data-drilldown-row'),button:el.tagName==='BUTTON',width:row.width,height:row.height,
        titleOverflow:title.scrollWidth>title.clientWidth+1,amountOverflow:amount.scrollWidth>amount.clientWidth+1,
-       overlap:t.right>a.left+1,right:a.right>row.right+1};
+       overlap:t.right>a.left+1||meta.right>a.left+1,right:a.right>row.right+1,centerDelta:Math.abs(center(icon)-(t.top+meta.bottom)/2),titleAmountDelta:Math.abs(t.top-a.top),leftInset:icon.left-row.left,rightInset:row.right-a.right};
      }));
      assert.ok(rows.length>0,name+' populated rows');
-     for(const row of rows)assert.ok(row.button&&row.width>=44&&row.height>=44&&!row.titleOverflow&&!row.amountOverflow&&!row.overlap&&!row.right,name+' row geometry '+JSON.stringify(row));
+     for(const row of rows)assert.ok(row.button&&row.width>=44&&row.height>=44&&!row.titleOverflow&&!row.amountOverflow&&!row.overlap&&!row.right&&row.centerDelta<=2&&row.titleAmountDelta<=1&&row.leftInset>=7&&row.rightInset>=7,name+' row geometry '+JSON.stringify(row));
     };
     const filters=dialog.getByTestId('drilldown-filters');
     const registrySearch=filters.getByRole('textbox',{name:'Поиск по операциям'});
@@ -1280,6 +1362,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await button(budget,mobile?'Операции за выбранный день':'Операции за день').click();
     const budgetDay=page.getByTestId('terra-day-detail');
     await budgetDay.waitFor({state:'visible'});
+    await dialogPartsGeometry(budgetDay,label+' day detail',true);
     await capture(page,'budget-day-details-'+label);
     await button(budgetDay,/Добавить операцию/,false).click();
     const budgetEditor=page.getByRole('dialog',{name:'Новая операция',exact:true});
@@ -1290,7 +1373,24 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const ruleSwitch=budgetEditor.getByRole('checkbox',{name:'Запомнить правило',exact:true});
     await targetSize(ruleSwitch.locator('..'),label+' transaction rule switch');
     await noOverflow(budgetEditor,label+' transaction editor');
+    await dialogPartsGeometry(budgetEditor,label+' transaction editor',true);
     await capture(page,'budget-day-editor-'+label);
+    if(mobile){
+     const nameField=budgetEditor.getByRole('textbox',{name:'Название в истории'}),oldName=await nameField.inputValue();
+     await nameField.fill('QA несохранённый черновик');
+     try{
+      await page.setViewportSize({width,height:520});
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      await dialogPartsGeometry(budgetEditor,label+' short transaction editor',true);
+      assert.equal(await nameField.inputValue(),'QA несохранённый черновик');
+      for(const action of ['Отмена','Добавить операцию']){
+       const control=budgetEditor.locator('[data-terra-dialog-footer]').getByRole('button',{name:action,exact:true});
+       await targetSize(control,label+' short editor '+action);
+       assert.ok(await control.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),label+' short editor covered '+action);
+      }
+      await capture(page,'budget-day-editor-short-'+label);
+     }finally{await page.setViewportSize({width,height});await nameField.fill(oldName);}
+    }
     await page.keyboard.press('Escape');
     await budgetEditor.waitFor({state:'hidden'});
     await budgetDay.waitFor({state:'visible'});
@@ -1324,11 +1424,14 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const totalText=await controls.getByRole('status').innerText();
     assert.ok(Number(totalText.split(' из ')[0])>=500,label+' month history dataset too small');
     const rowsGeometry=await budgetRows.evaluateAll(rows=>rows.map(row=>{
-      const a=row.firstElementChild.getBoundingClientRect(),b=row.lastElementChild.getBoundingClientRect(),r=row.getBoundingClientRect();
-      return {titleRight:a.right,amountLeft:b.left,amountRight:b.right,rowRight:r.right};
+      const a=row.querySelector('[data-terra-transaction-title]').getBoundingClientRect(),b=row.querySelector('[data-terra-transaction-amount]').getBoundingClientRect(),r=row.getBoundingClientRect();
+      const icon=row.querySelector('[data-terra-transaction-icon]').getBoundingClientRect(),meta=row.querySelector('[data-terra-transaction-meta]').getBoundingClientRect(),center=r=>(r.top+r.bottom)/2;
+      return {titleRight:Math.max(a.right,meta.right),amountLeft:b.left,amountRight:b.right,rowRight:r.right,centerDelta:Math.abs(center(icon)-(a.top+meta.bottom)/2),titleAmountDelta:Math.abs(a.top-b.top),leftInset:icon.left-r.left,rightInset:r.right-b.right};
     }));
     for(const row of rowsGeometry){
      assert.ok(row.titleRight<=row.amountLeft+1,label+' history content overlaps sum');
+     assert.ok(row.centerDelta<=2&&row.titleAmountDelta<=1,label+' history icon and title group / title and sum alignment '+JSON.stringify(row));
+     assert.ok(row.leftInset>=7&&row.rightInset>=7,label+' history row inset '+JSON.stringify(row));
      assert.ok(Math.abs(row.rowRight-row.amountRight-(rowsGeometry[0].rowRight-rowsGeometry[0].amountRight))<=1,label+' history sum alignment');
     }
     // Exercise the common row in the actual visible layout, not merely its source syntax.
@@ -1382,6 +1485,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
       const {verticalOverlap,horizontalOverlap}=geometry;
       assert.ok(!(verticalOverlap&&horizontalOverlap),label+' category name overlaps money');
     }
+    await categoryShareGeometry(previewRows,label+' budget preview');
     await capture(page,'budget-category-preview-'+label);
     await budgetAll.click();
     const budgetCategories=page.getByTestId('budget-all-categories');
@@ -1393,7 +1497,9 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const shares=await budgetCategories.locator('[data-category-share]').allTextContents();
     assert.ok(shares.length>0&&shares.every(value=>/^(?:<1|>99|\d+(?:,\d)?)%$/.test(value)),label+' category share presentation '+JSON.stringify(shares));
     }
-    await capture(page,'budget-all-categories-'+label);
+    await categoryShareGeometry(categoryItems,label+' budget full categories');
+    await dialogPartsGeometry(budgetCategories,label+' budget categories');
+     await capture(page,'budget-all-categories-'+label);
     await categoryItems.last().scrollIntoViewIfNeeded();
     await targetSize(categoryItems.last(),label+' budget last category');
     await page.keyboard.press('Escape');
@@ -1691,6 +1797,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await capture(page,'account-main-'+label);
     await login.fill('QA display name');
     assert.equal(await button(account,'Сохранить логин').isDisabled(),true);
+    if(!mobile)await modalPointerSample(page,button(account,'Сохранить логин'),'settings-disabled-'+label,modalPointerResults);
     await capture(page,'account-invalid-'+label);
     const newPassword=account.locator('#settings-password-new'),confirm=account.locator('#settings-password-confirm');
     await newPassword.fill('emulator-test-only');await confirm.fill('different');
@@ -1708,7 +1815,10 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
    }
   }
   assert.equal(await ledger(),before,'UI pilot changed transaction records');
+  assert.equal(modalPointerResults.length,18,'modal pointer samples incomplete');
+  assert.ok(modalPointerResults.every(x=>x.status==='MEASURED'),'modal pointer samples not accepted');
  }finally{
+  await writeFile(out+'/modal-pointer-report.json',JSON.stringify({checkout:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),expected:18,results:modalPointerResults,notRun:['all controls and permutations','physical touch taps','busy state hover','full mobile hover audit']},null,2));
   await page.emulateMedia({reducedMotion:'no-preference'});
   await settingsRef.set({theme:'light',privacyMode:false},{merge:true});
   await page.setViewportSize({width:1440,height:900});

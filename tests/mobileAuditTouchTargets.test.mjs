@@ -25,7 +25,20 @@ test('shopping checkbox and steppers have 44px targets and labelled amounts',()=
  assert.match(shopping,/min-w-\[44px\] min-h-\[44px\]/);
 });
 test('budget month select and day-details controls are touch sized',()=>{
- assert.match(budget,/aria-expanded=\{isMonthPickerOpen\}/);
+ assert.match(budget,/<TerraMobileMonthPicker\b/);
+ assert.match(read('TerraPeriodControls.tsx'),/aria-expanded=\{open\}/);
+ assert.match(read('TerraPeriodControls.tsx'),/<TerraPeriodStepButton\b/);
+ assert.match(read('filterUiTokens.ts'),/ICON_ACTION = '[^']*h-11 w-11/);
  assert.match(budget,/aria-label="Операции за выбранный день"/);
  assert.match(budget,/min-h-\[44px\]/);
+});
+
+test('plans date grid keeps seven aligned 44px columns in one horizontal scroll region',()=>{
+ assert.match(plansMobile,/data-testid="plans-month-grid-scroll"[^>]*overflow-x-auto/);
+ assert.match(plansMobile,/min-w-\[320px\]/);
+ assert.match(plansMobile,/data-testid="plans-weekday-heading" className="grid grid-cols-7 gap-0\.5/);
+ assert.match(plansMobile,/grid grid-cols-7 gap-0\.5" data-testid="plans-month-grid"/);
+ assert.equal((plansMobile.match(/min-w-\[44px\] min-h-\[48px\]/g)||[]).length,3);
+ assert.match(read('FamilyPlansDesktop.tsx'),/min-h-\[44px\] w-full py-3 rounded-2xl/);
+ assert.match(read('ShoppingListDesktop.tsx'),/min-h-\[44px\] min-w-\[44px\] flex-1 text-left/);
 });

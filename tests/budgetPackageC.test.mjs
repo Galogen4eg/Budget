@@ -12,6 +12,6 @@ const check=(budget,limits,widgets,editor,css)=>[
  ['payment editor reuses semantic actions',editor.includes('ICON_ACTION')&&editor.includes('TOOLBAR_ACTION_IDLE')&&editor.includes('terra-press')],
  ['short payment editor uses safe natural form height',css.includes('[data-testid="terra-mandatory-dialog"] > form')],
  ['retains six-block order and unfiltered family limits',budget.includes('budgetWidgetOrder(settings.widgets')&&(budget.match(/monthTransactions=\{familyMonthTransactions\}/g)||[]).length===2],
- ['privacy retains no category percentages or progress',budget.includes('!settings.privacyMode&&<span className="block text-xs text-[var(--terra-muted)]">{cat.share.label}')&&limits.includes('!settings.privacyMode&&<div data-testid="category-limit-progress"')]
+ ['privacy retains no category percentages or progress',budget.includes('!settings.privacyMode&&<CategoryShareRail percent={cat.share.percent} label={cat.share.label}')&&limits.includes("!settings.privacyMode&&<CategoryShareRail percent={state.barWidth} label={percent+'%'}")]
 ];
 for(const [name,pass] of check(...["components/TerraBudget.tsx","components/BudgetPlanningPanel.tsx","components/BudgetWidgetSettings.tsx","components/MandatoryExpenseModal.tsx","public/terra-ui.css"].map(read)))test(name,()=>assert.ok(pass));

@@ -6,7 +6,7 @@ test('shopping distinguishes an empty active list from a search miss',()=>{
  for(const name of ['ShoppingListMobile','ShoppingListDesktop']){
   const source=read(name);
   assert.ok(source.includes("searchQuery.trim() ? 'Активные товары не найдены' : 'Нет активных покупок'"));
-  assert.match(source,/aria-label="Поиск по товарам в семейном списке"/);
+  assert.match(source,/<TerraSearchField[^\n]*label="Поиск по товарам в семейном списке"/);
   assert.match(source,/onSubmit=\{handleQuickAddSubmit\}/);
   assert.match(source,/aria-label="Добавить товары в общий список"/);
  }

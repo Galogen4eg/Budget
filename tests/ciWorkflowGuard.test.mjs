@@ -107,7 +107,7 @@ test('quota exhaustion produces explicit HTTP 429 and client cooldown',()=>{
 
 test('visual geometry runs independently and incomplete evidence cannot pass release',()=>{
  const pilot=read('tests/terraV2PilotBrowser.mjs'),harness=read('tests/fullApplicationCrudBrowser.mjs');
- assert.match(crud,/name: Verify the independent responsive geometry matrix\s+if: always\(\) && !cancelled\(\)\s+run: [^\n]*--geometry-only --populated/);
+ assert.match(crud,/name: Verify the independent responsive geometry matrix\s+run: [^\n]*--geometry-only --populated/);
  assert.match(crud,/name: Require visual case manifest\s+if: always\(\) && !cancelled\(\)\s+run: test -s artifacts\/terra-v2-pilot\/geometry-results.json/);
  assert.match(crud,/if-no-files-found: error/);
  assert.doesNotMatch(crud,/continue-on-error:/);
@@ -117,4 +117,31 @@ test('visual geometry runs independently and incomplete evidence cannot pass rel
  assert.match(pilot,/await writeFile\(out\+'\/geometry-results.json'/);
  assert.match(pilot,/assertVisualCasesComplete\(cases,results\)/);
  assert.match(pilot,/assert.equal\(ledgerUnchanged,true/);
+});
+
+test('emulator suites execute independently and the aggregate fails closed',()=>{
+ const jobs=Object.fromEntries([...crud.matchAll(/^  ([\w-]+):\n([\s\S]*?)(?=^  [\w-]+:\n|(?![\s\S]))/gm)].map(m=>[m[1],m[2]]));
+ const expected={'persistence':'node artifacts/firestore-crud.mjs','transaction-crud':'node tests/transactionCrudBrowser.mjs','modules':'node tests/fullApplicationCrudBrowser.mjs"','navigation':'--navigation --populated','geometry':'--geometry-only --populated'};
+ for(const [id,command] of Object.entries(expected)){
+  assert.ok(jobs[id],id);
+  assert.match(jobs[id],/needs: scope\n/,id);
+  assert.ok(jobs[id].includes(command),id);
+  assert.match(jobs[id],/emulators:exec/,id);
+  if(id!=='geometry')assert.match(jobs[id],/if: needs\.scope\.outputs\.profile != 'fast'/,id);
+  else assert.doesNotMatch(jobs[id],/if: needs\.scope\.outputs\.profile/,id);
+ }
+ assert.match(jobs.navigation,/test -s artifacts\/terra-v2-pilot\/modal-pointer-report\.json/);
+ assert.match(jobs.geometry,/test -s artifacts\/terra-v2-pilot\/geometry-results\.json/);
+ const names=[...crud.matchAll(/^\s+name: (terra-v2-pilot-[\w-]+)$/gm)].map(m=>m[1]);
+ assert.equal(names.length,3);assert.equal(new Set(names).size,3);
+ const gate=jobs['crud-emulator'];
+ assert.match(gate,/needs: \[scope, persistence, transaction-crud, modules, navigation, geometry\]/);
+ assert.match(gate,/if: always\(\) && !cancelled\(\)/);
+ for(const id of ['persistence','transaction-crud','modules','navigation','geometry'])assert.ok(gate.includes('needs.'+id+'.result'),id);
+ assert.match(gate,/test "\$SCOPE_RESULT" = success/);
+ assert.match(gate,/test "\$GEOMETRY_RESULT" = success/);
+ assert.match(gate,/full\) expected=success/);
+ assert.match(gate,/fast\) expected=skipped/);
+ assert.match(gate,/test "\$outcome" = "\$expected"/);
+ assert.doesNotMatch(crud,/continue-on-error:/);
 });

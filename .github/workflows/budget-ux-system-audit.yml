@@ -5,6 +5,15 @@ on:
     branches: [main]
     paths:
       - 'docs/ui-design-contract.md'
+      - 'components/**'
+      - 'App.tsx'
+      - 'index.tsx'
+      - 'index.css'
+      - 'terra-tailwind.css'
+      - 'public/terra-splash.css'
+      - 'public/terra-ui.css'
+      - 'tests/fullApplicationCrudBrowser.mjs'
+      - 'tests/terraV2PilotBrowser.mjs'
       - 'scripts/auditUiSystem.mjs'
       - 'tests/uxSystemAuditBrowser.mjs'
       - 'tests/uxSystemRules.test.mjs'

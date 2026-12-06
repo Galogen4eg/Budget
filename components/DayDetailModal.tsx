@@ -1,3 +1,4 @@
+import {TerraTransactionRow} from './TerraTransactionRow';
 import {TerraCloseButton} from './TerraIconButton';
 import React from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
@@ -117,56 +118,9 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
                   const category = categories.find(c => c.id === tx.category);
                   const member = members.find(m => m.id === tx.memberId);
                   const displayTitle = tx.payee || tx.note || tx.rawNote || category?.label || 'Операция';
-                  const brandKey = getMerchantBrandKey(displayTitle);
-
-                  return (
-                    <button type="button"
-                      key={tx.id}
-                      onClick={() => onEditTransaction(tx)}
-                      aria-label={`Редактировать операцию: ${displayTitle}`} className="terra-overview-history-row min-h-[56px] w-full py-2 text-left items-center hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
-                    >
-                      <div className="contents">
-                        <div className="w-9 h-9 shrink-0">
-                          <BrandIcon name={displayTitle} brandKey={brandKey} category={category} size="sm" className="w-9 h-9"/>
-                        </div>
-                        <div className="flex flex-col min-w-0">
-                          <div className="flex flex-wrap items-center gap-1">
-                            <h5 className="text-sm font-medium text-[var(--terra-ink)] [overflow-wrap:anywhere]">
-                              {displayTitle}
-                            </h5>
-                            <span className={`text-xs font-medium px-1.5 py-0.5 rounded ${
-                              tx.type === 'income' 
-                                ? 'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)]' 
-                                : 'bg-[var(--terra-soft)] text-[var(--terra-muted)]'
-                            }`}>
-                              {tx.type === 'income' ? 'Доход' : 'Расход'}
-                            </span>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[var(--terra-muted)] mt-0.5">
-                            {member && (
-                              <span className="flex items-center gap-1 font-medium">
-                                <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: member.color }} />
-                                {member.name}
-                              </span>
-                            )}
-                            {category && <span>• {category.label}</span>}
-                            {tx.rawNote && tx.rawNote !== displayTitle && (
-                              <span className="truncate max-w-[120px]">({tx.rawNote})</span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="text-right min-w-0 [overflow-wrap:anywhere]">
-                        <div className={`text-sm font-bold font-headline tabular-nums ${
-                          tx.type === 'income' ? 'text-[var(--terra-primary-text)]' : 'text-[var(--terra-ink)]'
-                        }`}>
-                          {formatSignedBudgetMoney(tx.type === 'expense' ? -tx.amount : tx.amount,privacyMode,true)}
-                        </div>
-
-                      </div>
-                    </button>
-                  );
+                  return <TerraTransactionRow key={tx.id} tx={tx} category={category} title={displayTitle}
+                    detail={[tx.type==='income'?'Доход':'Расход',member?.name,category?.label].filter(Boolean).join(' · ')}
+                    rawNote={tx.rawNote!==displayTitle?tx.rawNote:undefined} privacy={Boolean(privacyMode)} onEdit={onEditTransaction}/>;
                 })}
               </div>
             )}

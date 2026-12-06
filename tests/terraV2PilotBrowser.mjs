@@ -277,12 +277,6 @@ export async function runTerraGeometryPilot(page,{settingsRef,transactionsRef}){
   await page.getByTestId('overview-scroll-container').filter({visible:true}).first().evaluate(el=>el.scrollTop=0);
  };
  try{
-  // Exercise recovery even when every actual geometry assertion passes.
-  // Start on Budget, recover to Overview, then prove a subsequent Budget navigation sticks.
-  await recoverGeometryPage();
-  await button(page.locator('nav'),'Бюджет').click();
-  await page.locator('[data-tab-panel="budget"] [data-terra-layout]').filter({visible:true}).first().waitFor({state:'visible',timeout:10000});
-  console.log('PASS geometry recovery in initialized browser session');
   const results=await runVisualCases(cases,{
    execute:async(c,{recover})=>{
     await page.setViewportSize({width:c.width,height:c.height});
@@ -305,6 +299,12 @@ export async function runTerraGeometryPilot(page,{settingsRef,transactionsRef}){
   await writeFile(out+'/geometry-results.json',JSON.stringify(report,null,2)+'\n');
   console.log('TERRA GEOMETRY SUMMARY '+JSON.stringify({checkoutSha,passed:results.filter(r=>r.status==='PASS').length,total:cases.length,failed:results.filter(r=>r.status!=='PASS').map(r=>r.id),ledgerUnchanged}));
   assert.equal(ledgerUnchanged,true,'Geometry pilot changed transaction records');
+  // Exercise recovery even when every actual geometry assertion passes.
+  // Start on Budget, recover to Overview, then prove a subsequent Budget navigation sticks.
+  await recoverGeometryPage();
+  await button(page.locator('nav'),'Бюджет').click();
+  await page.locator('[data-tab-panel="budget"] [data-terra-layout]').filter({visible:true}).first().waitFor({state:'visible',timeout:10000});
+  console.log('PASS geometry recovery in initialized browser session');
   assertVisualCasesComplete(cases,results);
  }finally{
   await settingsRef.set({theme:'light',privacyMode:false},{merge:true});

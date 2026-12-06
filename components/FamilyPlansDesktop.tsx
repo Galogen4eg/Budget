@@ -868,7 +868,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
           {/* Кнопка добавления события на выбранный день */}
           <button 
             onClick={() => onOpenEvent(null, { date: getLocalDateString(selectedDate) })}
-            className="w-full py-3 rounded-2xl border border-dashed border-[var(--terra-border)] dark:border-white/15 bg-[var(--terra-surface)] dark:bg-white/5 text-xs font-bold text-stone-600 dark:text-stone-300 hover:text-[var(--terra-primary)] hover:border-[var(--terra-primary)] flex items-center justify-center gap-1.5 transition cursor-pointer"
+            type="button" className="min-h-[44px] w-full py-3 rounded-2xl border border-dashed border-[var(--terra-border)] dark:border-white/15 bg-[var(--terra-surface)] dark:bg-white/5 text-xs font-bold text-stone-600 dark:text-stone-300 hover:text-[var(--terra-primary)] hover:border-[var(--terra-primary)] flex items-center justify-center gap-1.5 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
           >
             <Plus size={15} />
             <span>Добавить событие на {selectedDate.getDate()} {selectedDate.toLocaleDateString('ru-RU', { month: 'short' })}</span>

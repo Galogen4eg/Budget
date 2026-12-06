@@ -305,7 +305,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
             handleDateClick(prevDate.getFullYear(), prevDate.getMonth(), prevDayNumber);
             setCurrentDate(new Date(prevDate.getFullYear(), prevDate.getMonth(), 1));
           }}
-          className="min-h-[48px] sm:min-h-[56px] p-1.5 rounded-xl flex flex-col justify-between items-center cursor-pointer select-none opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="min-w-[44px] min-h-[48px] sm:min-h-[56px] px-0.5 py-1.5 rounded-xl flex flex-col justify-between items-center cursor-pointer select-none opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <span className="text-xs font-normal text-graphite-muted dark:text-gray-600 mt-1">
             {prevDayNumber}
@@ -345,7 +345,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
           aria-pressed={isSelected}
           key={`current-${day}`}
           onClick={() => handleDateClick(year, month, day)}
-          className={`min-h-[48px] sm:min-h-[56px] p-1.5 rounded-xl flex flex-col justify-between items-center cursor-pointer select-none relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary  motion-reduce:transform-none ${
+          className={`min-w-[44px] min-h-[48px] sm:min-h-[56px] px-0.5 py-1.5 rounded-xl flex flex-col justify-between items-center cursor-pointer select-none relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary  motion-reduce:transform-none ${
             isSelected
               ? 'ring-2 ring-[#4A7C59] bg-[#EEF5F0] dark:bg-[#4A7C59]/20 shadow-xs z-10'
               : 'bg-[var(--terra-soft)] dark:bg-white/5 hover:bg-[var(--terra-soft)] dark:hover:bg-white/10'
@@ -365,7 +365,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
           </span>
 
           {/* Participant Colored Dots */}
-          <div className="flex items-center justify-center gap-1 min-h-[6px] mb-1">
+          <div className="flex items-center justify-center gap-0.5 min-h-[6px] mb-1">
             {hasEvents ? (
               dayMemberColors.slice(0, 4).map((color, cIdx) => (
                 <span
@@ -397,7 +397,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
             handleDateClick(nextDate.getFullYear(), nextDate.getMonth(), nextDay);
             setCurrentDate(new Date(nextDate.getFullYear(), nextDate.getMonth(), 1));
           }}
-          className="min-h-[48px] sm:min-h-[56px] p-1.5 rounded-xl flex flex-col justify-between items-center cursor-pointer select-none opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="min-w-[44px] min-h-[48px] sm:min-h-[56px] px-0.5 py-1.5 rounded-xl flex flex-col justify-between items-center cursor-pointer select-none opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <span className="text-xs font-normal text-graphite-muted dark:text-gray-600 mt-1">
             {nextDay}
@@ -409,8 +409,11 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
 
     return (
       <div className={`${SURFACE_CARD} space-y-2.5`}>
+        {/* Keep all seven columns reachable without compressing date targets. */}
+        <div data-testid="plans-month-grid-scroll" role="region" aria-label="Календарь месяца" tabIndex={0} className="min-w-0 max-w-full overflow-x-auto overscroll-x-contain [touch-action:pan-x_pan-y_pinch-zoom] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)]">
+          <div className="min-w-[320px] space-y-1">
         {/* Weekday Header */}
-        <div data-testid="plans-weekday-heading" className="grid grid-cols-7 text-center text-xs font-bold text-[var(--terra-muted)] py-1">
+        <div data-testid="plans-weekday-heading" className="grid grid-cols-7 gap-0.5 text-center text-xs font-bold text-[var(--terra-muted)] py-1">
           <span>ПН</span>
           <span>ВТ</span>
           <span>СР</span>
@@ -421,8 +424,10 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
         </div>
 
         {/* 7-Column Month Grid */}
-        <div className="grid grid-cols-7 gap-1.5" data-testid="plans-month-grid">
+        <div className="grid grid-cols-7 gap-0.5" data-testid="plans-month-grid">
           {cells}
+        </div>
+          </div>
         </div>
         <button type="button" onClick={()=>{const target=document.getElementById('plans-selected-day-mobile');target?.scrollIntoView({block:'start',behavior:'auto'});target?.focus({preventScroll:true});}}
           className="min-h-[44px] w-full flex items-center justify-between gap-2 rounded-xl px-2 text-sm font-semibold text-[var(--terra-primary-text)] hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">

@@ -962,12 +962,12 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                               />
                             </label>
 
-                            <div className="flex flex-col min-w-0">
+                            <div className="flex flex-col min-w-0 flex-1">
                               <div className="flex items-center gap-2">
                                 <button type="button"
                                   onClick={(event) => { event.stopPropagation(); openEditModal(item); }}
                                   aria-label={`Редактировать товар: ${item.title}`}
-                                  className="min-h-[44px] min-w-0 text-left font-semibold text-sm text-[var(--terra-ink)] dark:text-white break-words rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
+                                  className="min-h-[44px] min-w-[44px] flex-1 text-left font-semibold text-sm text-[var(--terra-ink)] dark:text-white [overflow-wrap:anywhere] rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
                                   {item.title}
                                 </button>
                                 {item.priority === 'high' && (

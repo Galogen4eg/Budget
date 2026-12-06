@@ -35,7 +35,19 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
    const desc=e=>({tag:e.tagName.toLowerCase(),name:name(e),id:e.getAttribute('data-testid')||e.id||'',className:typeof e.className==='string'?e.className.slice(0,160):'',...rect(e)});
    const controlList=[...el.querySelectorAll('button,a[href],input,select,textarea,[role=button],[role=switch],[role=tab]')].filter(visible);
    const unnamed=controlList.filter(e=>!name(e)&&!e.getAttribute('aria-labelledby')).map(desc);
-   const undersized=controlList.filter(e=>{const r=e.getBoundingClientRect();return !e.disabled&&e.getAttribute('aria-disabled')!=='true'&&(r.width<minimum||r.height<minimum);}).map(desc);
+   // Native associated labels activate their control even outside the painted checkbox.
+   // Do not count generic ancestors, disabled labels or labels with competing controls.
+   const hitTargets=controlList.map(e=>{
+    const own=rect(e);
+    const label=e.matches('input[type="checkbox"],input[type="radio"]')?[...(e.labels||[])].find(l=>{
+     const r=rect(l),s=getComputedStyle(l);
+     return l.control===e&&visible(l)&&s.pointerEvents!=='none'&&r.w>=minimum&&r.h>=minimum&&
+      ![...l.querySelectorAll('button,a[href],input,select,textarea,[role=button],[role=switch]')].some(other=>other!==e);
+    }):undefined;
+    return {element:e,own,effective:label?rect(label):own,source:label?'associated-label':'control'};
+   });
+   const undersized=hitTargets.filter(({element:e,effective:r})=>!e.disabled&&e.getAttribute('aria-disabled')!=='true'&&(r.w<minimum||r.h<minimum)).map(({element:e,effective,source})=>({...desc(e),effective,source}));
+   const labelTargets=hitTargets.filter(x=>x.source==='associated-label').map(({element:e,effective})=>({...desc(e),effective}));
    const scrolls=[...el.querySelectorAll('*')].filter(e=>{if(!visible(e)||e.clientHeight<1)return false;const s=getComputedStyle(e);return ['auto','scroll'].includes(s.overflowY)&&e.scrollHeight-e.clientHeight>2;});
    const nested=scrolls.filter(e=>scrolls.some(p=>p!==e&&p.contains(e))).map(e=>({...desc(e),scrollHeight:e.scrollHeight,clientHeight:e.clientHeight,overscroll:getComputedStyle(e).overscrollBehaviorY,withinDialog:!!e.closest('[role=dialog]')}));
    const headers=[...el.querySelectorAll('[data-terra-mobile-header]')].filter(visible);
@@ -46,7 +58,7 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
     const a=rect(t),b=rect(p),fill=rect(f),limit=e.hasAttribute('data-category-limit-rail');
     return {name:p.textContent.trim(),limit,centerDelta:Math.abs(a.y+a.h/2-b.y-b.h/2),gap:b.x-a.right,trackWidth:a.w,fillWidth:fill.w,declaredPercent:parseFloat(f.style.width),shareWidth:b.w,clip:p.scrollWidth-p.clientWidth,overflow:e.scrollWidth-e.clientWidth,ariaValue:t.getAttribute('aria-valuenow')};
    });
-   return {mobile,privacy,hover:matchMedia('(hover: hover)').matches,coarse:matchMedia('(pointer: coarse)').matches,overflow:el.scrollWidth-el.clientWidth,controls:controlList.length,unnamed,undersized,nested,headerCount:headers.length,headerActions,rails};
+   return {mobile,privacy,hover:matchMedia('(hover: hover)').matches,coarse:matchMedia('(pointer: coarse)').matches,overflow:el.scrollWidth-el.clientWidth,controls:controlList.length,unnamed,undersized,labelTargets,nested,headerCount:headers.length,headerActions,rails};
   },{minimum:TOUCH_TARGET_MEASURED_MIN_PX,mobile,privacy});
   if(m.overflow>2)add(id,'VA-25','FAIL',{overflow:m.overflow});
   if(m.unnamed.length)add(id,'VA-22','REVIEW',{unnamed:m.unnamed});
@@ -77,6 +89,18 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
       const panel=await nav(page,section,name);
       const measured=await measure(panel,id,mobile);
       if(mobile&&measured.headerCount!==1)add(id,'VA-21','FAIL',{headerCount:measured.headerCount});
+      if(section==='plans'&&mobile){
+       const grid=panel.getByTestId('plans-month-grid').filter({visible:true});
+       if(await grid.count()){
+        const geometry=await grid.evaluate(el=>{
+         const scroll=el.closest('[data-testid="plans-month-grid-scroll"]'),header=scroll?.querySelector('[data-testid="plans-weekday-heading"]');
+         const dates=[...el.querySelectorAll('button')].map(b=>{const r=b.getBoundingClientRect();return {w:r.width,h:r.height,x:r.x};});
+         const headings=[...(header?.children||[])].map(h=>h.getBoundingClientRect().x);
+         return {count:dates.length,minW:Math.min(...dates.map(d=>d.w)),minH:Math.min(...dates.map(d=>d.h)),headingCount:headings.length,aligned:headings.length===7&&headings.every((x,i)=>Math.abs(x-dates[i]?.x)<=1),scrollOwner:Boolean(scroll),scrollWidth:scroll?.scrollWidth,clientWidth:scroll?.clientWidth};
+        });
+        if(!geometry.scrollOwner||geometry.count<28||geometry.minW<TOUCH_TARGET_MEASURED_MIN_PX||geometry.minH<TOUCH_TARGET_MEASURED_MIN_PX||!geometry.aligned)add(id,'VA-22','FAIL',{calendarGeometry:geometry});
+       }else add(id,'VA-22','NOT_VERIFIED',{missingMonthGrid:true});
+      }
       for(const action of measured.headerActions){
        if(!action.name)continue;
        if(action.w<TOUCH_TARGET_MEASURED_MIN_PX||action.h<TOUCH_TARGET_MEASURED_MIN_PX)add(id,'VA-21/22','FAIL',{headerAction:action});

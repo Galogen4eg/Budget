@@ -9,6 +9,15 @@ on:
       navigation_sections:
         description: Verified BL/QA navigation scope, or all
         value: ${{ jobs.scope.outputs.navigation_sections }}
+      release_size:
+        description: Validated release size or unknown
+        value: ${{ jobs.scope.outputs.release_size }}
+      qa_depth:
+        description: Effective navigation QA depth
+        value: ${{ jobs.scope.outputs.qa_depth }}
+      release_version:
+        description: Validated candidate SemVer or unclassified
+        value: ${{ jobs.scope.outputs.release_version }}
 
 permissions:
   contents: read
@@ -20,6 +29,9 @@ jobs:
     outputs:
       profile: ${{ steps.select.outputs.profile }}
       navigation_sections: ${{ steps.select.outputs.navigation_sections }}
+      release_size: ${{ steps.select.outputs.release_size }}
+      qa_depth: ${{ steps.select.outputs.qa_depth }}
+      release_version: ${{ steps.select.outputs.release_version }}
     steps:
       - uses: actions/checkout@v5
         with:

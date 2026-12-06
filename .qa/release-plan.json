@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "baseVersion": "0.0.1",
+  "nextVersion": "0.1.0",
+  "bl": {
+    "size": "minor",
+    "risk": "related",
+    "rationale": "New compatible release-size and impact-based QA capability; affects development acceptance workflow."
+  },
+  "arch": {
+    "size": "minor",
+    "risk": "systemic",
+    "rationale": "Changes CI scope and release gates; full navigation and all mandatory suites required."
+  },
+  "changedPaths": [
+    ".github/workflows/budget-ci-scope.yml",
+    ".github/workflows/budget-firestore-crud.yml",
+    ".github/workflows/budget-navigation-focused.yml",
+    "AGENTS.md",
+    "docs/ci-release-gates.md",
+    "scripts/budgetCiScope.mjs",
+    "scripts/navigationImpact.mjs",
+    "scripts/releasePolicy.mjs",
+    "tests/ciWorkflowGuard.test.mjs",
+    "tests/fullApplicationCrudBrowser.mjs",
+    "tests/navigationAudit.mjs",
+    "tests/navigationImpact.test.mjs",
+    "tests/releasePolicy.test.mjs",
+    "tests/terraV2PilotBrowser.mjs"
+  ]
+}

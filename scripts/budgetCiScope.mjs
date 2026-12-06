@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { navigationImpact, IMPACT_PATH } from './navigationImpact.mjs';
+import { classifyRelease, versionOnlyPackage, RELEASE_PLAN_PATH } from './releasePolicy.mjs';
 
 // Only known presentation assets get the fast profile. Unknown files, source
 // code, CI, tests, dependencies, and configuration always get full coverage.
@@ -35,11 +36,12 @@ export function getPullRequestPaths({ base, head, merge, cwd }) {
 function run() {
   const { GITHUB_EVENT_NAME: eventName, GITHUB_EVENT_PATH: eventPath,
     GITHUB_SHA: merge, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary } = process.env;
-  let paths = null;
+  let paths = null, basePackage=null, candidatePackage=null;
   if (eventName === 'pull_request') {
     try {
       const { pull_request: pr } = JSON.parse(readFileSync(eventPath, 'utf8'));
       paths = getPullRequestPaths({ base: pr.base.sha, head: pr.head.sha, merge });
+      if(paths){basePackage=JSON.parse(git(['show',pr.base.sha+':package.json']));candidatePackage=JSON.parse(readFileSync('package.json','utf8'));}
     } catch {
       // Invalid or unavailable event data selects full, never fast.
     }
@@ -47,9 +49,15 @@ function run() {
   const scope = selectBudgetCiScope({ eventName, paths });
   let handoff=null;
   if(paths?.includes(IMPACT_PATH)){try{handoff=JSON.parse(readFileSync(IMPACT_PATH,'utf8'));}catch{}}
-  const impact=navigationImpact({eventName,paths,handoff});
-  appendFileSync(output, `profile=${scope}\nnavigation_sections=${impact.selection}\n`);
-  if (summary) appendFileSync(summary, `Budget CI profile: **${scope}**\nNavigation sections: **${impact.selection}** (${impact.reason})\n`);
+  let plan=null;
+  if(paths?.includes(RELEASE_PLAN_PATH)){try{plan=JSON.parse(readFileSync(RELEASE_PLAN_PATH,'utf8'));}catch{}}
+  const versionOnly=versionOnlyPackage(basePackage,candidatePackage);
+  const releasePaths=paths?.filter(p=>p!==RELEASE_PLAN_PATH&&p!==IMPACT_PATH&&!(p==='package.json'&&versionOnly));
+  const release=classifyRelease({eventName,paths:releasePaths,plan,baseVersion:basePackage?.version,candidateVersion:candidatePackage?.version});
+  if(eventName==='pull_request'&&basePackage&&candidatePackage&&basePackage.version!==candidatePackage.version&&!release.valid)throw Error('Version bump requires a verified BL/ARCH release plan: '+release.reason);
+  const impact=navigationImpact({eventName,paths,handoff,release,versionOnly});
+  appendFileSync(output, `profile=${scope}\nnavigation_sections=${impact.selection}\nrelease_size=${release.size}\nqa_depth=${impact.selection==='all'?'full':release.depth}\nrelease_version=${release.version??'unclassified'}\n`);
+  if (summary) appendFileSync(summary, `Budget CI profile: **${scope}**\nRelease: **${release.version??'unclassified'}** (${release.size}); navigation QA depth: **${impact.selection==='all'?'full':release.depth}**\nNavigation sections: **${impact.selection}** (${impact.reason})\n`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) run();

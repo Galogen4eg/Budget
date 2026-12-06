@@ -507,10 +507,12 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await page.reload({waitUntil:'domcontentloaded'});
     await button(page.locator('nav'),'Обзор').waitFor({state:'visible',timeout:60000});
     await button(page.locator('nav'),'Обзор').click();
-    if(selected.has('overview')){
+    // FinancialDataState only exposes the real Overview when settingsReady and policyReady.
+    // Await it for every selection; late initialTabApplied must not overwrite Chat navigation.
     const chart=overview.getByTestId(mobile?'overview-chart-mobile':'overview-chart-desktop');
     await chart.waitFor({state:'visible',timeout:30000});
     await page.waitForFunction(theme=>document.documentElement.classList.contains('dark')===(theme==='dark'),theme);
+    if(selected.has('overview')){
     await noOverflow(overview,label+' overview');await noOverflow(chart,label+' chart');
     const plot=chart.getByTestId('overview-chart-plot');
     const beforeHeight=(await plot.boundingBox()).height;

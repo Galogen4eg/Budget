@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {IMPACT_PATH,navigationImpact,parseNavigationSections,navigationAuditSection,expectedModalPointerSamples} from '../scripts/navigationImpact.mjs';
-const decide=(changed,handoff,eventName='pull_request')=>navigationImpact({eventName,paths:[...changed,IMPACT_PATH],handoff});
+import {RELEASE_PLAN_PATH} from '../scripts/releasePolicy.mjs';
+const decide=(changed,handoff,eventName='pull_request',release={valid:true,depth:'focused'})=>navigationImpact({eventName,paths:[...changed,IMPACT_PATH,RELEASE_PLAN_PATH],handoff,release});
 const handoff=(changedPaths,directSections,regressionSections=[])=>({version:1,risk:'local-ui',changedPaths,directSections,regressionSections,rationale:'BL identified direct and related controls; QA verifies exact diff',acceptance:['Both themes and desktop/mobile controls']});
 test('chat local presentation selects chat and no unrelated navigation suites',()=>{
  const paths=['components/FamilyChat.tsx'];
@@ -37,4 +38,13 @@ test('QA can widen; scenario ids and pointer counts follow actual sections',()=>
  assert.equal(expectedModalPointerSamples(['settings']),2);
  for(const [id,section] of [['NAV-chat','chat'],['MATRIX-NAV-shopping','shopping'],['BUTTON-NAV-01-sidebar-toggle','global'],['BUTTON-CHT-01-create-topic-unavailable','chat'],['SVC-wallet','services'],['BUTTON-SRV-04-wallet-editor-cancel','services'],['GLOBAL-AI-open-close','overview'],['SET-telegram-dark','settings'],['OVR-periods','overview'],['BUD-months-and-editor-cancel','budget'],['PLN-views-calendar-and-editor','plans'],['SHP-quick-lists-and-repeat','shopping']])assert.equal(navigationAuditSection(id),section);
  assert.throws(()=>navigationAuditSection('UNKNOWN'),/Unmapped/);
+});
+
+test('release risk overrides an otherwise valid local navigation handoff',()=>{
+ const paths=['components/FamilyChat.tsx'],bl=handoff(paths,['chat']);
+ assert.equal(decide(paths,bl,'pull_request',{valid:true,depth:'full'}).selection,'all');
+ assert.equal(decide(paths,bl,'pull_request',{valid:false,depth:'focused'}).selection,'all');
+ assert.equal(decide(paths,bl,'pull_request',{valid:true,depth:'related'}).selection,'chat');
+ assert.equal(navigationImpact({eventName:'pull_request',paths:[...paths,IMPACT_PATH,RELEASE_PLAN_PATH,'package.json'],handoff:bl,release:{valid:true,depth:'focused'},versionOnly:true}).selection,'chat');
+ assert.equal(navigationImpact({eventName:'pull_request',paths:[...paths,IMPACT_PATH,RELEASE_PLAN_PATH,'package.json'],handoff:bl,release:{valid:true,depth:'focused'},versionOnly:false}).selection,'all');
 });

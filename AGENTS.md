@@ -11,3 +11,6 @@ Use varied deterministic synthetic data profiles, not just one large ledger, for
 ## BL → QA impact handoff (mandatory before DEV/QA)
 
 BL identifies direct behavior, affected user journeys, invariants and possible collateral regressions; DEV reconciles actual touched paths. QA reviews the handoff independently against the diff and expands scope where necessary. For narrowly scoped local UI PRs, generate `.qa/navigation-impact.json` using the contract in docs/ci-release-gates.md and the conservative map in scripts/navigationImpact.mjs. Never use focused coverage for unknown/shared dependencies or semantic/data/security changes. Record expected and actual scenario evidence. Full release validation remains mandatory; no production write for tests.
+
+## Version and release depth
+BL and ARCH each record size and risk in `.qa/release-plan.json` before implementation; DEV reconciles actual diff and updates package version. Use the higher size and risk, QA can widen. Focused patch/local, related minor/related, full major/systemic/unknown. See docs/ci-release-gates.md. Never treat version number alone as permission to skip tests. Verify exact version, merge SHA and live deployment before declaring release.

@@ -1,5 +1,6 @@
 // Conservative impact routing: BL declares the change, QA independently checks
 // the diff and may widen the selection. Shared/unknown paths fail closed.
+import {RELEASE_PLAN_PATH} from './releasePolicy.mjs';
 export const NAVIGATION_SECTIONS=Object.freeze(['overview','budget','plans','shopping','chat','services','settings']);
 export const IMPACT_PATH='.qa/navigation-impact.json';
 const coverage=Object.freeze({
@@ -25,10 +26,11 @@ export function parseNavigationSections(value='all'){
  if(!validSections(sections)||!sections.length||new Set(sections).size!==sections.length)throw Error('Invalid navigation section selection: '+value);
  return NAVIGATION_SECTIONS.filter(s=>sections.includes(s));
 }
-export function navigationImpact({eventName,paths,handoff}){
+export function navigationImpact({eventName,paths,handoff,release,versionOnly=false}){
  const all=reason=>({selection:'all',reason});
  if(eventName!=='pull_request'||!strings(paths)||!paths.includes(IMPACT_PATH))return all('no verified PR impact handoff');
- const changed=paths.filter(p=>p!==IMPACT_PATH);
+ if(!release?.valid||!['focused','related'].includes(release.depth)||!paths.includes(RELEASE_PLAN_PATH))return all('release classification requires full navigation');
+ const changed=paths.filter(p=>p!==IMPACT_PATH&&p!==RELEASE_PLAN_PATH&&!(p==='package.json'&&versionOnly));
  if(!changed.length||changed.some(p=>!Object.hasOwn(coverage,p)))return all('shared or unmapped path');
  if(!handoff||handoff.version!==1||handoff.risk!=='local-ui'||!strings(handoff.changedPaths)||JSON.stringify(sorted(changed))!==JSON.stringify(sorted(handoff.changedPaths)))return all('stale or invalid BL handoff');
  if(!validSections(handoff.directSections)||!handoff.directSections.length||!validSections(handoff.regressionSections)||!strings(handoff.acceptance)||!handoff.acceptance.length||typeof handoff.rationale!=='string'||!handoff.rationale.trim())return all('incomplete BL handoff');

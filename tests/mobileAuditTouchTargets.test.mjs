@@ -25,7 +25,10 @@ test('shopping checkbox and steppers have 44px targets and labelled amounts',()=
  assert.match(shopping,/min-w-\[44px\] min-h-\[44px\]/);
 });
 test('budget month select and day-details controls are touch sized',()=>{
- assert.match(budget,/aria-expanded=\{isMonthPickerOpen\}/);
+ assert.match(budget,/<TerraMobileMonthPicker\b/);
+ assert.match(read('TerraPeriodControls.tsx'),/aria-expanded=\{open\}/);
+ assert.match(read('TerraPeriodControls.tsx'),/<TerraPeriodStepButton\b/);
+ assert.match(read('filterUiTokens.ts'),/ICON_ACTION = '[^']*h-11 w-11/);
  assert.match(budget,/aria-label="Операции за выбранный день"/);
  assert.match(budget,/min-h-\[44px\]/);
 });

@@ -1,3 +1,4 @@
+import {TerraSearchField} from './TerraFields';
 import {TerraCloseButton} from './TerraIconButton';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -602,11 +603,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     if(viewport)viewport.scrollTop=0;
   },[activeSection]);
   const renderSettingsSearch=()=>(
-    <div className="relative min-w-0">
-      <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--terra-muted)] pointer-events-none"/>
-      <input type="search" value={searchQuery} onChange={event=>setSearchQuery(event.target.value)}
-        aria-label="Поиск настроек" placeholder="Поиск настроек" className="min-h-[44px] w-full min-w-0 rounded-xl border border-[var(--terra-border)] bg-[var(--terra-surface)] pl-9 pr-2 text-sm focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"/>
-    </div>
+    <TerraSearchField type="search" label="Поиск настроек" value={searchQuery} onValueChange={setSearchQuery} placeholder="Поиск настроек" clearLabel="Очистить поиск настроек" className="min-w-0"/>
   );
 
   const renderSectionContent = () => {

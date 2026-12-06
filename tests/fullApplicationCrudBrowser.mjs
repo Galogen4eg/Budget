@@ -565,7 +565,10 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  const reviewNotice=notificationsDialog.getByTestId('pending-review-notification');
  await reviewNotice.waitFor({state:'visible'});
  assert.match(await reviewNotice.innerText(),/На разбор: 1/);
- assert.match(await notificationsDialog.getByRole('button',{name:/Новые/}).innerText(),/Новые 1/,'Unread tab and bell use the same notification count');
+ const unreadReviewFilter=notificationsDialog.getByRole('button',{name:/^Новые/});
+ const unreadReviewText=(await unreadReviewFilter.innerText()).replace(/\s+/g,' ').trim();
+ assert.equal(unreadReviewText,'Новые 1','Unread tab and bell use the same notification count; normalize rendered flex whitespace only');
+ assert.equal(await notificationsDialog.getByRole('button',{name:'Новые 1',exact:true}).count(),1,'Unread count is also exposed in the accessible name');
  await a.screenshot({path:'artifacts/terra-v2-pilot/notifications-pending-review-390.png',animations:'disabled'});
  await notificationsDialog.getByTestId('notification-open-review').click();
  await notificationsDialog.waitFor({state:'hidden'});
@@ -651,7 +654,11 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  await search.fill('QA_NO_MATCH_98473201');
  assert.equal(await dialog.locator('[data-import-row]').count(),0);
  await dialog.getByText('Операций по выбранным фильтрам не найдено',{exact:true}).waitFor({state:'visible'});
- await search.fill('');
+ const clearSearch=dialog.getByRole('button',{name:'Очистить поиск по выписке',exact:true});
+ await clearSearch.click();
+ assert.equal(await search.inputValue(),'','Shared search clear resets only the query');
+ assert.equal(await search.evaluate(el=>document.activeElement===el),true,'Shared search restores focus');
+ assert.equal(await without.getAttribute('aria-pressed'),'true','Clearing search preserves selected category filter');
  assert.equal(await dialog.locator('[data-import-row]').count(),1);
  phase='keyboard category disclosures and focus restoration';
  const categoryButton=btn(dialog,'Выбрать категорию');

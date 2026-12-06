@@ -14,6 +14,7 @@
     "rationale": "Related UI changes, scoped common primitives and existing browser scenarios; no schema, business logic or security changes."
   },
   "changedPaths": [
+    "AGENTS.md",
     "components/DuplicatesModal.tsx",
     "components/EventModal.tsx",
     "components/GoalModal.tsx",
@@ -22,6 +23,9 @@
     "components/NotificationsModal.tsx",
     "components/TerraOverview.tsx",
     "public/terra-ui.css",
+    "tests/budgetPackageC.test.mjs",
+    "tests/duplicatesResponsiveReview.test.mjs",
+    "tests/fullApplicationCrudBrowser.mjs",
     "tests/terraModalContract.test.mjs",
     "tests/terraV2PilotBrowser.mjs",
     "tests/terraVisualAcceptance.test.mjs"

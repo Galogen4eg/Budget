@@ -34,11 +34,11 @@ async function dialogPartsGeometry(dialog,label,withFooter=false){
  const result=await dialog.evaluate((root,withFooter)=>{
   const header=root.querySelector('[data-terra-dialog-header]'),body=root.querySelector('[data-terra-dialog-body]'),footer=root.querySelector('[data-terra-dialog-footer]');
   if(!header||!body||Boolean(footer)!==withFooter)return {missing:true};
-  const h=header.getBoundingClientRect(),b=body.getBoundingClientRect(),f=footer?.getBoundingClientRect();
+  const h=header.getBoundingClientRect(),b=body.getBoundingClientRect(),f=footer?.getBoundingClientRect(),r=root.getBoundingClientRect();
   const prior=body.scrollTop,max=Math.max(0,body.scrollHeight-body.clientHeight);
   body.scrollTop=max;const reachable=body.scrollTop;body.scrollTop=prior;
   return {bodyHeight:b.height,headerHeight:h.height,headerOverlap:h.bottom-b.top,footerOverlap:f?b.bottom-f.top:0,
-   footerHeight:f?.height??0,footerInside:f?f.top>=-1&&f.bottom<=window.innerHeight+1:true,
+   footerHeight:f?.height??0,footerInside:f?f.top>=r.top-1&&f.bottom<=r.bottom+1:true,
    horizontalOverflow:body.scrollWidth-body.clientWidth,scrollMax:max,scrollReached:reachable,overflowY:getComputedStyle(body).overflowY};
  },withFooter);
  assert.ok(!result.missing&&result.headerHeight>0&&result.bodyHeight>0&&result.headerOverlap<=1&&result.footerOverlap<=1&&result.horizontalOverflow<=2&&['auto','scroll'].includes(result.overflowY)&&result.scrollReached>=result.scrollMax-1&&(!withFooter||(result.footerHeight>0&&result.footerInside)),label+' shared dialog geometry '+JSON.stringify(result));

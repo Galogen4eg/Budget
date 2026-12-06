@@ -1734,6 +1734,64 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
   await Promise.all(refs.map((ref,i)=>ref.update({[keys[i]]:before[i]===undefined?FieldValue.delete():before[i]})));
  }
 });
+await scenario('SAVINGS internal transfer editor, cash-flow invariants and shared reload',async()=>{
+ const shared=family.collection('config').doc('settings');
+ const before=(await shared.get()).data();
+ const title='QA внутренний перевод '+id;
+ const day=await a.evaluate(()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');});
+ const overview=p=>panel(p,'overview');
+ const savings=p=>visible(overview(p).getByTestId('overview-savings-account'));
+ const readMoney=async(locator)=>Number((await locator.innerText()).replace(/[^0-9,.-]/g,'').replace(',','.'));
+ const expectMoney=async(locator,amount)=>{
+  for(let i=0;i<80;i++){if(await locator.count()&&await readMoney(locator)===amount)return;await new Promise(r=>setTimeout(r,250));}
+  assert.equal(await readMoney(locator),amount);
+ };
+ const balance=()=>a.getByTestId('overview-balance-value-mobile');
+ const monthly=()=>visible(overview(a).locator('[data-overview-month-money]'));
+ const openEditor=async()=>{
+  await nav(a,'budget','Бюджет');await btn(panel(a,'budget'),'Добавить операцию').click();
+  await heading(a,'Новая операция').waitFor({state:'visible'});
+ };
+ try{
+  phase='seed opening and establish actual baseline';
+  await shared.update({initialBalance:45000,savingsAccountOpening:{amount:25000,date:day}});
+  await reset(a);await reset(b);await nav(a,'overview','Обзор');await nav(b,'overview','Обзор');
+  await expectMoney(savings(a).locator('strong'),25000);await expectMoney(savings(b).locator('strong'),25000);
+  const base=await readMoney(balance());const baseMonthly=await monthly().innerText();
+  const goalsBefore=JSON.stringify((await family.collection('goals').get()).docs.map(d=>[d.id,d.data()]));
+  phase='deposit through actual editor';
+  await openEditor();await btn(a,'Перевод между счетами').click();
+  await a.getByLabel('Направление перевода',{exact:true}).selectOption('expense');
+  await a.getByRole('textbox',{name:'Сумма операции'}).fill('5000');
+  await nameField(a).fill(title);
+  await a.screenshot({path:'artifacts/terra-v2-pilot/savings-transfer-editor-390.png',animations:'disabled'});
+  await save(a,false);
+  const row=await findOne('transactions','note',title);
+  assert.equal(row.data().amount,5000);assert.equal(row.data().savingsAccountScope,'shared');assert.equal(row.data().type,'expense');assert.equal(row.data().linkedGoalId,undefined);
+  await nav(a,'overview','Обзор');await expectMoney(savings(a).locator('strong'),30000);await expectMoney(balance(),base-5000);
+  assert.equal(await monthly().innerText(),baseMonthly);
+  await expectMoney(savings(b).locator('strong'),30000);
+  phase='withdrawal via edit on desktop';
+  await nav(b,'budget','Бюджет');await edit(b,title).click();
+  await b.getByLabel('Направление перевода',{exact:true}).selectOption('income');
+  await b.getByRole('textbox',{name:'Сумма операции'}).fill('1000');
+  await b.screenshot({path:'artifacts/terra-v2-pilot/savings-transfer-editor-1440.png',animations:'disabled'});
+  await save(b,true);
+  await currentDoc(row.ref,x=>x.data()?.type==='income'&&x.data()?.amount===1000,'edited transfer');
+  await reset(a);await nav(a,'overview','Обзор');
+  await expectMoney(savings(a).locator('strong'),24000);await expectMoney(balance(),base+1000);
+  assert.equal(await monthly().innerText(),baseMonthly);
+  assert.equal(JSON.stringify((await family.collection('goals').get()).docs.map(d=>[d.id,d.data()])),goalsBefore);
+  phase='delete and reconcile';
+  await nav(a,'budget','Бюджет');await edit(a,title).click();await btn(a,'Удалить операцию').click();await btn(a,'Подтвердить удаление').click();
+  await currentDoc(row.ref,x=>!x.exists,'deleted transfer');
+  await nav(a,'overview','Обзор');await expectMoney(savings(a).locator('strong'),25000);await expectMoney(balance(),base);
+  assert.equal(await monthly().innerText(),baseMonthly);
+ }finally{
+  const cleanup=await rows.where('note','==',title).get();await Promise.all(cleanup.docs.map(d=>d.ref.delete()));
+  await shared.update({initialBalance:before.initialBalance===undefined?FieldValue.delete():before.initialBalance,savingsAccountOpening:before.savingsAccountOpening===undefined?FieldValue.delete():before.savingsAccountOpening});
+ }
+});
 await scenario('SET-goals create, edit without overwriting concurrent balance, delete',async()=>{
  phase='open savings goals';await nav(b,'overview','Обзор');await btn(b,'Настройки').click();
  const settings=b.locator('[data-terra-settings]');

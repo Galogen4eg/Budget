@@ -751,7 +751,7 @@ export default function AddTransactionModal({
                       </button>}
 
                       {/* Detail 2: Исполнитель */}
-                      <button type="button" disabled={fixedTransfer||transferScope==='personal'} aria-label="Исполнитель" ref={node=>restoreSubviewFocus('assignee',node)}
+                      <button type="button" aria-label="Исполнитель" disabled={fixedTransfer||transferScope==='personal'} ref={node=>restoreSubviewFocus('assignee',node)}
                         onClick={() => openSubview('assignee')}
                         className="w-full min-h-[44px] text-left p-2.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors group"
                       >

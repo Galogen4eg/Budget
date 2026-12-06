@@ -45,14 +45,18 @@ test('iteration 67: closing bank preview is disabled during persistent save',()=
 });
 
 test('savings review requires explicit disposition before the first import write',()=>{
- assert.match(modal,/assertImportSavingsReady\(cleanItems,goals,globalMemberId\)/);
+ assert.match(modal,/assertImportSavingsReady\(cleanItems,goals,globalMemberId,internalSavings\)/);
  assert.match(modal,/Банковский перевод без цели/);
  assert.match(modal,/goals\.filter\(g=>g\.memberId===globalMemberId\)/);
- const guard=app.indexOf('assertImportSavingsReady(prepared,goals,importMemberId)');
+ const guard=app.indexOf('assertImportSavingsReady(prepared,goals,importMemberId,internalSavings)');
  const firstWrite=app.indexOf('await addAlfaItemsIdempotent(familyId,normalRows)');
  assert.ok(guard>=0&&firstWrite>guard);
  assert.doesNotMatch(app,/savings_import_default/);
- assert.match(app,/const normalRows = prepared\.filter\(t=>!isGoalSavingsTransfer\(t\)\)/);
+ assert.match(app,/const normalRows = prepared\.filter\(t=>!t.savingsAccountScope&&!isGoalSavingsTransfer\(t\)\)/);
+ assert.match(modal,/savingsAccountScope:choice==='internal'\?internalSavings\?\.scope:undefined/);
+ const internalWrite=app.indexOf('await saveTransactionWithGoal(familyId,row,false,undefined,true)');
+ assert.ok(internalWrite>guard);
+ assert.match(app,/const internalRows=prepared\.filter\(t=>t.savingsAccountScope!==undefined\)/);
 });
 
 test('large statement preview renders bounded pages but validates the complete selection',()=>{

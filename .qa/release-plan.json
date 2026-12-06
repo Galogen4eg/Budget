@@ -39,6 +39,7 @@
     "tests/firestore-emulator/rules.test.mjs",
     "tests/firstScreenEvidence.mjs",
     "tests/fullApplicationCrudBrowser.mjs",
+    "tests/importReviewUi.test.mjs",
     "tests/importSafety.test.mjs",
     "tests/savingsAccount.test.mjs",
     "tests/terraV2PilotBrowser.mjs",

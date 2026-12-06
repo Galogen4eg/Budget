@@ -1,4 +1,5 @@
-import { Bell, Settings, Search, ArrowDown, ArrowLeft, Send } from 'lucide-react';
+import { Search, ArrowDown, ArrowLeft, Send } from 'lucide-react';
+import {TerraNotificationButton,TerraSettingsButton} from './TerraIconButton';
 import { ICON_ACTION } from './filterUiTokens';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { useAuth } from '../contexts/AuthContext';
@@ -271,7 +272,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
               <span>{members.length} участников семьи</span>
             </p>
           </div>
-          <div className="flex items-center gap-1 shrink-0">{onOpenNotifications&&<button type="button" onClick={onOpenNotifications} aria-label="Уведомления" className="md:hidden w-11 h-11 shrink-0 flex items-center justify-center rounded-xl hover:bg-[var(--terra-soft)]"><Bell size={18} aria-hidden="true"/></button>}{onOpenSettings&&<button type="button" onClick={onOpenSettings} aria-label="Настройки и профиль" className="md:hidden w-11 h-11 shrink-0 flex items-center justify-center rounded-xl hover:bg-[var(--terra-soft)]"><Settings size={18} aria-hidden="true"/></button>}</div>
+          <div className="flex items-center gap-1 shrink-0">{onOpenNotifications&&<TerraNotificationButton onClick={onOpenNotifications} mobileOnly/>}{onOpenSettings&&<TerraSettingsButton onClick={onOpenSettings} mobileOnly/>}</div>
         </header>
 
         {/* Topics List */}
@@ -351,7 +352,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
                 <Search size={20} aria-hidden="true"/>
               </button>
 
-              {onOpenNotifications&&<button type="button" onClick={onOpenNotifications} aria-label="Уведомления" className="md:hidden w-11 h-11 shrink-0 flex items-center justify-center rounded-xl hover:bg-[var(--terra-soft)]"><Bell size={18} aria-hidden="true"/></button>}{onOpenSettings&&<button type="button" onClick={onOpenSettings} aria-label="Настройки и профиль" className="md:hidden w-11 h-11 shrink-0 flex items-center justify-center rounded-xl hover:bg-[var(--terra-soft)]"><Settings size={18} aria-hidden="true"/></button>}
+              {onOpenNotifications&&<TerraNotificationButton onClick={onOpenNotifications} mobileOnly/>}{onOpenSettings&&<TerraSettingsButton onClick={onOpenSettings} mobileOnly/>}
             </div>
 
           </div>

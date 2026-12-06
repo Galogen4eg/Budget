@@ -1,3 +1,4 @@
+import {TerraDialogHeader,TerraDialogBody} from '../TerraDialogParts';
 import {TerraCloseButton} from '../TerraIconButton';
 import React from 'react';
 import {createPortal} from 'react-dom';
@@ -25,15 +26,15 @@ export function OverviewCategoriesModal({items,total,period,privacyMode,onClose,
    <motion.div {...surface} role="dialog" aria-modal="true" aria-labelledby="overview-all-categories-title" data-testid={testId}
     initial={reduced?false:{opacity:0,y:6}} animate={{opacity:1,y:0}} transition={terraTransition(reduced,.20)}
     className="terra-editor-shell flex flex-col w-full max-w-xl h-full sm:h-auto max-h-full sm:max-h-[90dvh] overflow-hidden bg-[var(--terra-surface)] text-[var(--terra-ink)] sm:rounded-2xl border border-[var(--terra-border)] shadow-xl pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]" onClick={event=>event.stopPropagation()}>
-    <header className="terra-editor-header flex items-start justify-between gap-2 px-3 py-2 sm:px-4 border-b border-[var(--terra-border)] shrink-0">
+    <TerraDialogHeader align="start">
      <div className="min-w-0">
       <h2 id="overview-all-categories-title" className="font-headline text-lg font-semibold">Категории расходов</h2>
       <p className="text-sm text-[var(--terra-muted)]">{period} · Категорий: {items.length}</p>
       <p className="mt-1 text-sm tabular-nums [overflow-wrap:anywhere]">Всего: <strong data-testid="overview-all-categories-total">{amount(total)}</strong></p>
      </div>
      <TerraCloseButton label="Закрыть список категорий" onClick={onClose}/>
-    </header>
-    <div data-testid="overview-all-categories-scroll" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 sm:px-4 divide-y divide-[var(--terra-border)]">
+    </TerraDialogHeader>
+    <TerraDialogBody padding="list" data-testid="overview-all-categories-scroll" className="divide-y divide-[var(--terra-border)]">
      {items.map(item=><button type="button" key={item.id} data-category-id={item.id} aria-label={'Операции категории: '+item.name}
        onClick={()=>onSelect(item.id)} className="min-h-[52px] w-full flex flex-col gap-1 py-2 text-left rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
        <span className="flex w-full min-w-0 items-center gap-2">
@@ -47,7 +48,7 @@ export function OverviewCategoriesModal({items,total,period,privacyMode,onClose,
        {!privacyMode&&<span className="w-full"><CategoryShareRail percent={overviewCategoryShare(item.amount,total).percent} label={overviewCategoryShare(item.amount,total).label}/></span>}
      </button>)}
      {items.length===0&&<p className="py-6 text-sm text-[var(--terra-muted)]">За выбранный период расходов нет.</p>}
-    </div>
+    </TerraDialogBody>
    </motion.div>
   </div>,document.body);
 }

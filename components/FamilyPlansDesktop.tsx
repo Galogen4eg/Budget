@@ -23,6 +23,8 @@ interface FamilyPlansDesktopProps {
   
   currentDate: Date;
   setCurrentDate: (d: Date) => void;
+  filterMemberId:string;
+  setFilterMemberId:(value:string)=>void;
   selectedDate: Date;
   setSelectedDate: (d: Date) => void;
   
@@ -51,13 +53,13 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
   settings,
   currentDate, setCurrentDate,
   selectedDate, setSelectedDate,
+  filterMemberId,setFilterMemberId,
   viewMode, setViewMode,
   listTab, setListTab,
   calendarData, selectedDayEvents,
   onOpenEvent, onSendToTelegram, onUpdateEvent,
   isListening, isProcessingVoice, startListening
 }) => {
-  const [filterMemberId, setFilterMemberId] = useState<string | 'all'>('all');
   const [isConflictResolverOpen, setIsConflictResolverOpen] = useState(false);
   const [selectedConflictPair, setSelectedConflictPair] = useState<{ eventA: FamilyEvent; eventB: FamilyEvent } | null>(null);
 
@@ -289,7 +291,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
 
           {/* Common non-shrinking participant rail; avoid duplicate 'Общие' button that simply reset to all. */}
           <div role="group" aria-label="Участник планов" className={FILTER_RAIL}>
-            <button type="button" aria-pressed={filterMemberId === 'all'}
+            <button type="button" data-member-filter="all" aria-pressed={filterMemberId === 'all'}
               onClick={() => setFilterMemberId('all')}
               className={`${FILTER_CHIP} ${filterMemberId === 'all' ? FILTER_CHIP_ACTIVE : FILTER_CHIP_IDLE}`}>
               Все ({periodEvents.length})
@@ -298,7 +300,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
               const count = periodEvents.filter(e => matchesCalendarMember(e,m.id,memberIds)).length;
               const isSelected = filterMemberId === m.id;
               return (
-                <button key={m.id} type="button" aria-pressed={isSelected}
+                <button key={m.id} type="button" data-member-filter={m.id} aria-pressed={isSelected}
                   onClick={() => setFilterMemberId(m.id)}
                   className={`${FILTER_CHIP} ${isSelected ? FILTER_CHIP_ACTIVE : FILTER_CHIP_IDLE}`}>
                   <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: m.color || '#4A7C59' }} />
@@ -308,7 +310,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
               );
             })}
 
-            {members.length>1 && <button type="button" aria-pressed={filterMemberId==='common'}
+            {members.length>1 && <button type="button" data-member-filter="common" aria-pressed={filterMemberId==='common'}
               onClick={()=>setFilterMemberId('common')}
               className={`${FILTER_CHIP} ${filterMemberId==='common'?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE}`}>
               Общие ({periodEvents.filter(event=>matchesCalendarMember(event,'common',memberIds)).length})
@@ -408,7 +410,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
               </div>
 
               {/* Сетка дней (7 колонок, гибкие карточки с мягким скруглением) */}
-              <div data-testid="plans-month-grid" className="grid grid-cols-7 gap-2 min-w-0">
+              <div data-testid="plans-month-grid" className="terra-calendar-desktop-grid grid grid-cols-7 gap-2 min-w-0">
                 {calendarData.map((d, i) => {
                   const dateObj = new Date(d.year, d.month, d.day);
                   const dateStr = getLocalDateString(dateObj);
@@ -420,45 +422,14 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                   const isWeekend = dayOfWeek === 5 || dayOfWeek === 6;
 
                   return (
-                    <div
-                      key={i}
-                      role="button"
-                      tabIndex={0}
-                      aria-label={`Выбрать дату ${dateStr}`}
-                      aria-pressed={isSelected}
-                      onClick={() => {
-                        const newDate = new Date(d.year, d.month, d.day);
-                        setSelectedDate(newDate);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
-                        e.preventDefault();
-                        setSelectedDate(new Date(d.year, d.month, d.day));
-                      }}
-                      className={`focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary p-2.5 rounded-2xl transition-colors cursor-pointer relative flex flex-col justify-between min-h-[84px] ${
-                        d.current 
-                          ? isToday
-                            ? 'border-2 border-[var(--terra-primary)] ring-2 ring-[#2D5A46]/20 bg-white dark:bg-[var(--terra-surface)] z-10'
-                            : isSelected
-                            ? 'border-2 border-[#2D5A46]/80 bg-white dark:bg-[var(--terra-surface)] z-10'
-                            : 'bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] border border-[#ECE5DB]/80 dark:border-white/5 hover:border-[var(--terra-border)]'
-                          : 'bg-[var(--terra-soft)] border border-transparent'
-                      }`}
-                    >
-                      {/* Верхняя строка ячейки: Число */}
-                      <div className="flex justify-between items-center shrink-0 mb-1">
-                        {d.current ? (
-                          <span className={`text-xs ${isToday ? 'text-[var(--terra-primary)] dark:text-emerald-400 font-extrabold text-sm' : isSelected ? 'text-[var(--terra-primary)] font-bold' : 'text-stone-700 dark:text-stone-300 font-semibold'}`}>
-                            {d.day}
-                          </span>
-                        ) : (
-                          <span className="text-xs font-medium text-[var(--terra-muted)]">
-                            {d.day}
-                          </span>
-                        )}
-
-                        {d.current && getDayHeaderBadge(dayEvents, isWeekend)}
-                      </div>
+                    <div key={i} data-terra-calendar-day className="terra-calendar-day min-w-0"
+                      data-selected={isSelected} data-today={isToday} data-current-month={d.current}>
+                      <button type="button" aria-label={`Выбрать дату ${dateStr}`} aria-pressed={isSelected} aria-current={isToday?'date':undefined}
+                        onClick={()=>setSelectedDate(new Date(d.year,d.month,d.day))}
+                        className="terra-calendar-day-select w-full min-h-[44px] rounded-lg flex flex-wrap items-center justify-between gap-1 px-1 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] terra-press">
+                        <span className={d.current?'text-sm font-semibold':'text-xs font-medium text-[var(--terra-muted)]'}>{d.day}</span>
+                        {d.current&&getDayHeaderBadge(dayEvents,isWeekend)}
+                      </button>
 
                       {/* Список событий внутри дня */}
                       <div className="space-y-1 min-w-0">
@@ -474,14 +445,14 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                                 setSelectedDate(new Date(d.year, d.month, d.day));
                                 onOpenEvent(evt);
                               }}
-                              className={`w-full text-left min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-xs font-medium py-1 px-2 rounded-lg truncate transition-colors flex items-center gap-1.5 border-l-2 ${
+                              className={`terra-calendar-event w-full min-w-0 text-left min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] text-xs font-medium py-1 px-1.5 rounded-lg transition-colors motion-reduce:transition-none flex flex-col items-start justify-center gap-0.5 border-l-2 ${
                                 badgeStyle.badgeBg
                               } ${badgeStyle.badgeText} hover:opacity-90`}
                               style={{ borderLeftColor: badgeStyle.borderColor }}
                             >
                               <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: badgeStyle.dotColor }} />
-                              <span className="font-bold text-xs shrink-0 opacity-80">{evt.time || 'Весь день'}</span>
-                              <span className="truncate">{evt.title}</span>
+                              <span className="font-semibold text-xs min-w-0 [overflow-wrap:anywhere]">{evt.time || 'Весь день'}</span>
+                              <span className="min-w-0 max-w-full [overflow-wrap:anywhere] line-clamp-2">{evt.title}</span>
                             </button>
                           );
                         })}

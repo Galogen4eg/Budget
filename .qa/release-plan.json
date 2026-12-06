@@ -1,34 +1,30 @@
 {
   "schema": 1,
   "kind": "product",
-  "baseVersion": "0.1.0",
-  "nextVersion": "0.1.1",
+  "baseVersion": "0.1.1",
+  "nextVersion": "0.1.2",
   "bl": {
     "size": "patch",
     "risk": "related",
-    "rationale": "Approved Overview refinement and canonical Terra control migration across existing editors; preserve all finance and persistence."
+    "rationale": "Recover missing approved shopping row alignment, calendar responsive filter and day controls, canonical header actions from old UI branches; preserve newer product behavior."
   },
   "arch": {
     "size": "patch",
     "risk": "related",
-    "rationale": "Related UI changes, scoped common primitives and existing browser scenarios; no schema, business logic or security changes."
+    "rationale": "Current main only; shared presentational components and calendar local selection state. No finance, Firebase, dependencies or persistence changes; full release regression required."
   },
   "changedPaths": [
-    "AGENTS.md",
-    "components/DuplicatesModal.tsx",
-    "components/EventModal.tsx",
-    "components/GoalModal.tsx",
-    "components/ImportModal.tsx",
-    "components/MandatoryExpenseModal.tsx",
-    "components/NotificationsModal.tsx",
+    "components/FamilyPlans.tsx",
+    "components/FamilyPlansDesktop.tsx",
+    "components/FamilyPlansMobile.tsx",
+    "components/ShoppingListDesktop.tsx",
+    "components/ShoppingListMobile.tsx",
+    "components/TerraIconButton.tsx",
     "components/TerraOverview.tsx",
+    "components/TerraShoppingRowParts.tsx",
     "public/terra-ui.css",
-    "tests/budgetPackageC.test.mjs",
-    "tests/duplicatesResponsiveReview.test.mjs",
-    "tests/fullApplicationCrudBrowser.mjs",
-    "tests/terraModalContract.test.mjs",
-    "tests/terraV2PilotBrowser.mjs",
-    "tests/terraVisualAcceptance.test.mjs",
-    "tests/visualDataProfilesBrowser.mjs"
+    "tests/plansCalendarUi.test.mjs",
+    "tests/shoppingUiIteration99.test.mjs",
+    "tests/terraV2PilotBrowser.mjs"
   ]
 }

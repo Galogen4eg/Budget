@@ -1,3 +1,4 @@
+import {TerraIconButton} from './TerraIconButton';
 import { TerraEmptyState } from './TerraEmptyState';
 import {TerraTransactionRow} from './TerraTransactionRow';
 import {TerraMobileMonthPicker} from './TerraPeriodControls';
@@ -1069,11 +1070,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           onOpenSettings={onOpenSettings}
           onOpenNotifications={onOpenNotifications}
           rightExtra={
-            <button type="button" onClick={onOpenAIChat}
-              aria-label="AI Ассистент" title="AI Ассистент"
-              className={ICON_ACTION+" "+TOOLBAR_ACTION_IDLE+" terra-press"}>
-              <Sparkles size={18} />
-            </button>
+            <TerraIconButton label="AI Ассистент" onClick={onOpenAIChat} tone="idle"><Sparkles size={18} aria-hidden="true"/></TerraIconButton>
           }
         />
         <div data-overview-mobile-controls hidden={personalOnly} className="terra-overview-mobile-controls terra-layout-inset">

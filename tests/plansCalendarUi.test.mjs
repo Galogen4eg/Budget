@@ -41,3 +41,17 @@ test('desktop calendar muted labels retain semantic contrast without parent opac
  assert.match(desktop,/min-h-\[44px\] w-full[^\n]*text-\[var\(--terra-muted\)\][^\n]*hover:text-\[var\(--terra-primary\)\]/,'add event button remains readable');
  assert.match(desktop,/text-xs text-\[var\(--terra-muted\)\] font-normal.*Выходной/,'weekend label remains readable');
 });
+
+test('calendar participant selection survives a layout switch; day actions are native and separate from event actions',()=>{
+ const parent=readFileSync(new URL('../components/FamilyPlans.tsx',import.meta.url),'utf8');
+ assert.match(parent,/const \[filterMemberId,setFilterMemberId\]=useState<string>\('all'\)/);
+ assert.match(parent,/filterMemberId,setFilterMemberId,/);
+ for(const s of [desktop,mobile]){
+  assert.match(s,/filterMemberId:string/);
+  assert.match(s,/data-member-filter=/);
+  assert.doesNotMatch(s,/const \[filterMemberId, setFilterMemberId\]/);
+ }
+ assert.match(desktop,/<button type="button" aria-label=\{\x60Выбрать дату \$\{dateStr\}\x60\}/);
+ assert.doesNotMatch(desktop,/role="button"\s+tabIndex=/);
+ assert.match(mobile,/aria-current=\{isToday\?'date':undefined\}/);
+});

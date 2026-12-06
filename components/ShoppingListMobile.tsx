@@ -1,3 +1,5 @@
+import {TerraIconButton} from './TerraIconButton';
+import {TerraShoppingCopy,TerraShoppingQuantity} from './TerraShoppingRowParts';
 import { TerraEmptyState } from './TerraEmptyState';
 import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
 import {TerraSearchField} from './TerraFields';
@@ -461,20 +463,9 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
         onOpenSettings={onOpenSettings}
         onOpenNotifications={onOpenNotifications}
         rightExtra={
-          <button 
-            type="button"
-            onClick={handleTelegramSend}
-            disabled={isSendingTelegram}
-            title="Отправить список в Telegram"
-            aria-label="Отправить список в Telegram"
-            className="min-w-[44px] min-h-[44px] rounded-xl bg-[var(--terra-soft)] hover:bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] flex items-center justify-center transition-colors terra-press cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] disabled:opacity-50"
-          >
-            {isSendingTelegram ? (
-              <Loader2 size={18} className="animate-spin" />
-            ) : (
-              <Send size={18} className="translate-x-0.5" />
-            )}
-          </button>
+          <TerraIconButton label="Отправить список в Telegram" onClick={handleTelegramSend} disabled={isSendingTelegram} tone="idle">
+            {isSendingTelegram?<Loader2 size={18} className="animate-spin" aria-hidden="true"/>:<Send size={18} aria-hidden="true"/>}
+          </TerraIconButton>
         }
       />
       
@@ -923,10 +914,10 @@ const SwipeableShoppingItem: React.FC<SwipeableShoppingItemProps> = ({
             onOpenEdit(item);
           }
         }}
-        data-terra-shopping-item data-shopping-id={item.id} className="terra-active-shopping-row relative z-10 bg-[var(--terra-surface)] p-2 flex flex-wrap items-center justify-between gap-2 transition-colors cursor-pointer touch-pan-y"
+        data-terra-shopping-item data-shopping-id={item.id} className="terra-active-shopping-row relative z-10 bg-[var(--terra-surface)] p-2 transition-colors cursor-pointer touch-pan-y"
       >
         {/* Checkbox + Title */}
-        <div className="terra-shopping-name flex items-center gap-2 min-w-0 flex-1 basis-[180px]">
+        <div className="terra-shopping-name">
           <button 
             type="button"
             onClick={(e) => {
@@ -939,61 +930,11 @@ const SwipeableShoppingItem: React.FC<SwipeableShoppingItemProps> = ({
             <Check size={14} className="text-transparent" />
           </button>
 
-          <div className="min-w-0 flex-1">
-            <button type="button"
-              onClick={(e) => { e.stopPropagation(); onOpenEdit(item); }}
-              aria-label={`Редактировать товар: ${item.title}`}
-              className="min-h-[44px] w-full text-left text-sm font-semibold text-[var(--terra-ink)] dark:text-white break-words leading-snug focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
-              {item.title}
-            </button>
-            
-            <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
-              {isUrgent && (
-                <span className="inline-flex items-center gap-0.5 px-2 py-0.2 rounded-md bg-[#FEF3C7] dark:bg-[#3B301A] text-[var(--terra-offline-text)] text-xs font-semibold">
-                  <Zap size={10} className="fill-current" />
-                  <span>Срочно</span>
-                </span>
-              )}
-              {memberName&&<span className="text-xs text-[var(--terra-muted)] break-words">{memberName}</span>}
-              {item.note && (
-                <span className="text-xs text-[var(--terra-muted)] break-words [overflow-wrap:anywhere] max-w-full">
-                  {item.note}
-                </span>
-              )}
-            </div>
-          </div>
+          <TerraShoppingCopy item={item} memberName={memberName} onEdit={()=>onOpenEdit(item)}/>
         </div>
 
-        {/* Quantity Stepper Pill */}
-        <div 
-          className="terra-shopping-stepper flex items-center bg-[var(--terra-soft)] rounded-xl p-0.5 shrink-0 max-w-full" 
-          onClick={(e) => e.stopPropagation()}
-        >
-          <button 
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onAdjustAmount(item, -1);
-            }}
-            aria-label={`Уменьшить количество: ${item.title}`} title={`Уменьшить количество: ${item.title}`}
-            className="min-w-[44px] min-h-[44px] rounded-lg bg-white dark:bg-[var(--terra-soft)] text-[var(--terra-ink)] dark:text-white text-xs font-black flex items-center justify-center hover:bg-[var(--terra-surface)] transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
-          >
-            -
-          </button>
-          <span className="text-sm font-semibold text-[var(--terra-ink)] px-1.5 min-w-[34px] text-center tabular-nums [overflow-wrap:anywhere]">
-            {item.amount || '1'} {item.unit || 'шт'}
-          </span>
-          <button 
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onAdjustAmount(item, 1);
-            }}
-            aria-label={`Увеличить количество: ${item.title}`} title={`Увеличить количество: ${item.title}`}
-            className="min-w-[44px] min-h-[44px] rounded-lg bg-white dark:bg-[var(--terra-soft)] text-[var(--terra-ink)] dark:text-white text-xs font-black flex items-center justify-center hover:bg-[var(--terra-surface)] transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
-          >
-            +
-          </button>
+        <div className="terra-shopping-actions">
+          <TerraShoppingQuantity item={item} onAdjust={delta=>onAdjustAmount(item,delta)}/>
         </div>
       </motion.article>
     </div>

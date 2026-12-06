@@ -7,6 +7,16 @@ const failures=[],counts=[];
 const first=loc=>loc.filter({visible:true}).first();
 const button=(scope,name,exact=true)=>first(scope.getByRole('button',{name,exact}));
 const panel=id=>page.locator('[data-tab-panel="'+id+'"]');
+async function clearSharedSearch(input,label){
+ const field=input.locator('..'),clear=field.getByRole('button',{name:label,exact:true});
+ await clear.waitFor({state:'visible'});
+ const bounds=await input.boundingBox(),action=await clear.boundingBox();
+ if(!meetsTouchTarget(bounds)||!meetsTouchTarget(action)||Math.abs(bounds.y+bounds.height/2-action.y-action.height/2)>1||action.x+action.width>bounds.x+bounds.width+1)throw Error('Shared search geometry: '+label);
+ await clear.click();
+ if(await input.inputValue()!=='')throw Error('Shared search was not cleared: '+label);
+ if(!await input.evaluate(el=>document.activeElement===el))throw Error('Shared search did not restore focus: '+label);
+}
+
 let label='desktop-1440';
 let action='';
 const mobile=()=>label.startsWith('mobile');
@@ -287,6 +297,8 @@ async function checkSections(){
    await button(p,'Поиск').click();
    await expectVisible(p.getByPlaceholder('Поиск по сообщениям...'));
    await p.getByPlaceholder('Поиск по сообщениям...').fill('QA navigation search');
+   await clearSharedSearch(p.getByPlaceholder('Поиск по сообщениям...'),'Очистить поиск сообщений');
+   await p.getByPlaceholder('Поиск по сообщениям...').fill('QA navigation search');
    await button(p,'Закрыть').click();
    await p.getByPlaceholder('Поиск по сообщениям...').waitFor({state:'hidden'});
   }else throw new Error('No topic fixture: topic navigation not verified');
@@ -315,7 +327,7 @@ async function checkSections(){
   await expectVisible(button(dialog,/Профиль и безопасность/,false));
   await search.fill('qa-no-match-2026');
   await expectVisible(first(dialog.getByText('Настройки не найдены',{exact:true})));
-  await search.fill('');
+  await clearSharedSearch(search,'Очистить поиск настроек');
   await button(dialog,'Закрыть настройки').click();
   await dialog.waitFor({state:'hidden'});
  });
@@ -495,6 +507,11 @@ async function checkButtons(){
   check(await rows.count()===total,'Reset did not restore month rows');
   action='filter expense type';await type.selectOption('expense');
   check(await rows.evaluateAll(nodes=>nodes.every(row=>row.dataset.historyType==='expense')),'Wrong transaction type in filtered result');
+  await search.fill('QA_NO_MATCH_98473201');
+  await expectVisible(history.getByText('По заданным фильтрам операций нет.',{exact:true}));
+  await clearSharedSearch(search,'Очистить поиск по истории');
+  check(await type.inputValue()==='expense','Clearing search reset the selected type');
+  check(await rows.count()>0&&await rows.evaluateAll(nodes=>nodes.every(row=>row.dataset.historyType==='expense')),'Search clear did not preserve filtered results');
   await reset.click();
   const options=await category.locator('option').evaluateAll(nodes=>nodes.map(node=>node.value).filter(Boolean));
   if(options.length){
@@ -560,7 +577,8 @@ async function checkButtons(){
  await buttonScenario('SHP-06-search-clear',async()=>{
   await nav('shopping','Покупки');const p=panel('shopping');const input=p.getByRole('textbox',{name:'Поиск по товарам в семейном списке'});
   action='search products';await input.fill('QA no match button audit');check(await input.inputValue()==='QA no match button audit','Search input did not update');
-  action='clear product search';if(mobile())await button(p,'Очистить поиск товаров').click();else await input.fill('');
+  action='clear product search';await clearSharedSearch(input,'Очистить поиск товаров');
+  if(!mobile())await expectVisible(button(p,'Надиктовать список голосом'));
   check(await input.inputValue()==='','Shopping search not cleared');
  });
  await buttonScenario('SHP-02-editor-cancel',async()=>{

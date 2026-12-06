@@ -382,12 +382,6 @@ details.terra-settings-group>summary{min-height:44px;}
 /* Compact information hierarchy. Keep the hero numeral and page heading,
    but use the quieter end of the existing 16–18px section-heading scale. */
 [data-testid="overview-scroll-container"] .terra-overview-section-head h3{font-size:17px;font-weight:600;line-height:1.3;}
-[data-testid="overview-scroll-container"] [data-overview-category-row]{container-type:inline-size;}
-@container(min-width:460px){
- [data-overview-category-row][data-inline-money="true"] .terra-overview-category-row{grid-template-columns:24px minmax(0,1fr) minmax(0,clamp(196px,42%,250px));}
- [data-overview-category-row][data-inline-money="true"] .terra-overview-category-values{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:baseline;gap:8px;}
- [data-overview-category-row][data-inline-money="true"] [data-overview-category-percent]{white-space:nowrap;}
-}
 [data-testid="overview-scroll-container"] .terra-overview-chart-disclosure>p{margin-bottom:4px;}
 
 

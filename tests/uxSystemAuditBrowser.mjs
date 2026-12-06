@@ -2,6 +2,7 @@ import {mkdir,writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 import {TOUCH_TARGET_MEASURED_MIN_PX} from './touchTargetGeometry.mjs';
+import {measureOverviewDensity,overviewDensityIssues,measureDayDensity,dayDensityIssues} from './densityAcceptance.mjs';
 
 const out='artifacts/ux-system';
 const shown=loc=>loc.filter({visible:true}).first();
@@ -112,7 +113,11 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
     const a=rect(t),b=rect(p),fill=rect(f),limit=e.hasAttribute('data-category-limit-rail');
     return {name:p.textContent.trim(),limit,centerDelta:Math.abs(a.y+a.h/2-b.y-b.h/2),gap:b.x-a.right,trackWidth:a.w,fillWidth:fill.w,declaredPercent:parseFloat(f.style.width),shareWidth:b.w,clip:p.scrollWidth-p.clientWidth,overflow:e.scrollWidth-e.clientWidth,ariaValue:t.getAttribute('aria-valuenow')};
    });
-   return {mobile,privacy,hover:matchMedia('(hover: hover)').matches,coarse:matchMedia('(pointer: coarse)').matches,overflow:el.scrollWidth-el.clientWidth,controls:controlList.length,unnamed,undersized,labelTargets,nested,headerCount:headers.length,headerActions,rails};
+   // Inventory actual visible first-screen content and semantic sections for visual review.
+   const viewport={width:innerWidth,height:innerHeight};
+   const firstScreen=e=>{const r=rect(e);return r.y>=-1&&r.bottom<=viewport.height+1&&r.x>=-1&&r.right<=viewport.width+1;};
+   const densityInventory={viewport,visibleControls:controlList.filter(firstScreen).length,visibleHeadings:[...el.querySelectorAll('h1,h2,h3,h4')].filter(e=>visible(e)&&firstScreen(e)).map(desc),sections:[...el.querySelectorAll('section,[data-terra-dialog-header],[data-terra-dialog-footer]')].filter(visible).map(desc)};
+   return {densityInventory,mobile,privacy,hover:matchMedia('(hover: hover)').matches,coarse:matchMedia('(pointer: coarse)').matches,overflow:el.scrollWidth-el.clientWidth,controls:controlList.length,unnamed,undersized,labelTargets,nested,headerCount:headers.length,headerActions,rails};
   },{minimum:TOUCH_TARGET_MEASURED_MIN_PX,mobile,privacy});
   if(m.overflow>2)add(id,'VA-25','FAIL',{overflow:m.overflow});
   if(m.unnamed.length)add(id,'VA-22','REVIEW',{unnamed:m.unnamed});
@@ -142,6 +147,12 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
      await runCase(page,id,async()=>{
       const panel=await nav(page,section,name);
       const measured=await measure(panel,id,mobile);
+      let density=null;
+      if(section==='overview'&&!mobile){
+       await page.evaluate(()=>document.fonts.ready);
+       density=await measureOverviewDensity(panel.getByTestId('overview-metrics-desktop'));
+       for(const reason of overviewDensityIssues(density))add(id,'VA-28','FAIL',{reason,density});
+      }
       if(mobile&&measured.headerCount!==1)add(id,'VA-21','FAIL',{headerCount:measured.headerCount});
       if(section==='plans'&&mobile){
        const grid=panel.getByTestId('plans-month-grid').filter({visible:true});
@@ -193,7 +204,7 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
        await screenshot(page,id+'-all-categories');
        await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden',timeout:5000});
       }
-      return {measurements:measured,pointer};
+      return {measurements:measured,pointer,density};
      });
     }
     await runCase(page,prefix+'-day-detail',async()=>{
@@ -215,10 +226,12 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
       return {overflow:e.scrollWidth-e.clientWidth,labels:labels.map(x=>({x:x.x,y:x.y})),values:values.map(x=>({x:x.x,y:x.y}))};
      });
      if(metrics.overflow>1||metrics.labels.length!==3||metrics.values.length!==3||metrics.labels.some((x,i)=>Math.abs(x.x-metrics.values[i].x)>1)||(!mobile&&Math.max(...metrics.values.map(x=>x.y))-Math.min(...metrics.values.map(x=>x.y))>1))add(prefix+'-day-detail','VA-27','FAIL',{metrics});
+     const density=await measureDayDensity(dialog,mobile);
+     for(const reason of dayDensityIssues(density))add(prefix+'-day-detail','VA-28','FAIL',{reason,density});
      await screenshot(page,prefix+'-day-detail');
      const pointer=await inspectPointer(page,rows.first(),prefix+'-day-detail-row',true);
      await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden',timeout:5000});
-     return {measurements:measured,geometry,metrics,pointer};
+     return {measurements:measured,geometry,metrics,pointer,density};
     });
     await runCase(page,prefix+'-settings',async()=>{
      await nav(page,'overview','Обзор');
@@ -254,12 +267,13 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
   await mobileSettingsRef.set({theme:'light',privacyMode:false},{merge:true});
   await desktopSettingsRef.set({theme:'light',privacyMode:false},{merge:true});
   const ledgerUnchanged=(await ledger())===before;
-  const report={schema:1,checkout:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),fixture:'populated-emulator',ledgerUnchanged,expectedCases:sizes.length*2*(sections.length+2)+6,cases,findings,captureFailures,notRun:['full modal/state inventory beyond explicit day detail','exhaustive control hover/pressed/disabled/selected permutations','physical device gestures, touch tap and keyboard','200% zoom and landscape','actual contrast for all states','scroll transfer and selection continuity outside prior targeted regression tests','subjective density, terminology and visual review']};
+  const report={schema:1,checkout:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),fixture:'populated-emulator',ledgerUnchanged,expectedCases:sizes.length*2*(sections.length+2)+6,cases,findings,captureFailures,notRun:['full modal/state inventory beyond explicit day detail','exhaustive control hover/pressed/disabled/selected permutations','physical device gestures, touch tap and keyboard','200% zoom and landscape','actual contrast for all states','scroll transfer and selection continuity outside prior targeted regression tests','subjective density, terminology and visual review outside explicit VA-28 geometry checks; first-screen inventory is not automatic visual acceptance']};
   await writeFile(out+'/browser-report.json',JSON.stringify(report,null,2));
   console.log('UX AUDIT SUMMARY '+JSON.stringify({expected:report.expectedCases,measured:cases.filter(c=>c.status==='MEASURED').length,notVerified:cases.filter(c=>c.status==='NOT_VERIFIED').length,fail:findings.filter(f=>f.severity==='FAIL').length,review:findings.filter(f=>f.severity==='REVIEW').length,ledgerUnchanged}));
   assert.equal(ledgerUnchanged,true,'UX audit changed transaction records');
   assert.equal(cases.length,report.expectedCases,'UX audit incomplete');
   assert.ok(cases.every(c=>c.status==='MEASURED'),'UX audit contains unverified cases');
   assert.ok(!findings.some(f=>['VA-26','VA-27'].includes(f.rule)&&f.severity==='FAIL'),'Pointer or transaction geometry acceptance failed');
+  assert.ok(!findings.some(f=>f.rule==='VA-28'&&f.severity==='FAIL'),'Information density acceptance failed');
  }
 }

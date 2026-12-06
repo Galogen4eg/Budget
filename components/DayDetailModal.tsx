@@ -80,7 +80,7 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 6, opacity: 0 }}
           transition={terraTransition(reduced,.2)}
-          className="terra-overview-dialog terra-editor-shell bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-3xl rounded-none sm:rounded-2xl border border-[var(--terra-border)] shadow-lg flex flex-col min-h-0 h-full sm:h-auto max-h-full sm:max-h-[90dvh] overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
+          className="terra-overview-dialog terra-editor-shell bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-xl rounded-none sm:rounded-2xl border border-[var(--terra-border)] shadow-lg flex flex-col min-h-0 h-full sm:h-auto max-h-full sm:max-h-[90dvh] overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
           onClick={(e) => e.stopPropagation()}
         >
 
@@ -91,12 +91,12 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
             </div>
             <TerraCloseButton label="Закрыть детали дня" onClick={onClose}/>
           </TerraDialogHeader>
-          <TerraDialogBody className="space-y-3 touch-pan-y" data-testid="terra-day-detail-scroll">
-            <dl className="terra-day-metrics grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2 px-3 py-2.5 rounded-xl bg-[var(--terra-soft)] tabular-nums">
+          <TerraDialogBody className="space-y-2 touch-pan-y" data-testid="terra-day-detail-scroll">
+            <dl className="terra-day-metrics grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1 px-3 py-2 rounded-xl bg-[var(--terra-soft)] tabular-nums">
               <div className="col-span-2 sm:col-span-1 min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Результат дня</dt><dd data-testid="day-detail-net" className={`mt-1 text-base font-semibold leading-snug [overflow-wrap:anywhere] ${!privacyMode&&net<0?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]'}`}>{formatSignedBudgetMoney(net,privacyMode,true)}</dd></div>
               <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Доходы</dt><dd data-testid="day-detail-income" className="mt-1 text-base font-semibold leading-snug [overflow-wrap:anywhere] text-[var(--terra-primary-text)]">{formatSignedBudgetMoney(income,privacyMode,true)}</dd></div>
               <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Расходы</dt><dd data-testid="day-detail-expense" className="mt-1 text-base font-semibold leading-snug [overflow-wrap:anywhere]">{formatSignedBudgetMoney(-expense,privacyMode)}</dd></div>
-              {dailySafeLimit!==undefined&&<div className="col-span-full flex flex-wrap items-baseline justify-between gap-2 border-t border-[var(--terra-border)] pt-2 text-sm"><dt className="text-[var(--terra-muted)]">Дневной ориентир</dt><dd className="font-medium tabular-nums">{privacyMode?'•••':dailySafeLimit>0?formatBudgetMoney(dailySafeLimit)+' ₽/день':'Не задан'}</dd></div>}
+              {dailySafeLimit!==undefined&&<div className="col-span-full flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs" data-testid="day-detail-guide"><dt className="text-[var(--terra-muted)]">Дневной ориентир</dt><dd className="font-medium tabular-nums">{privacyMode?'•••':dailySafeLimit>0?formatBudgetMoney(dailySafeLimit)+' ₽/день':'Не задан'}</dd></div>}
             </dl>
         {/* Transactions list */}
         <section aria-labelledby="terra-day-operations-heading" className="min-w-0 space-y-1">
@@ -117,7 +117,7 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
                   const category = categories.find(c => c.id === tx.category);
                   const member = members.find(m => m.id === tx.memberId);
                   const displayTitle = tx.payee || tx.note || tx.rawNote || category?.label || 'Операция';
-                  return <TerraTransactionRow comfortable key={tx.id} tx={tx} category={category} title={displayTitle}
+                  return <TerraTransactionRow key={tx.id} tx={tx} category={category} title={displayTitle}
                     detail={[tx.type==='income'?'Доход':'Расход',member?.name,category?.label].filter(Boolean).join(' · ')}
                     rawNote={tx.rawNote!==displayTitle?tx.rawNote:undefined} privacy={Boolean(privacyMode)} onEdit={onEditTransaction}/>;
                 })}

@@ -224,3 +224,16 @@ test('shared toolbar hover is pointer-only and excludes disabled actions',()=>{
  assert.match(pilot,/enabled close hover feedback missing/);
  assert.match(pilot,/assert\.equal\(problems\.length,0/);
 });
+
+test('density acceptance measures rendered summary and dialog, and blocks release on known waste',()=>{
+ const audit=read('tests/uxSystemAuditBrowser.mjs'),geometry=read('tests/terraV2PilotBrowser.mjs'),profiles=read('tests/visualDataProfilesBrowser.mjs'),day=read('components/DayDetailModal.tsx'),css=read('public/terra-ui.css');
+ assert.match(audit,/measureOverviewDensity\(/);
+ assert.match(audit,/measureDayDensity\(/);
+ assert.match(audit,/densityInventory/);
+ assert.match(audit,/f\.rule==='VA-28'&&f\.severity==='FAIL'/);
+ assert.match(geometry,/await assertOverviewDensity\(summary,label\)/);
+ assert.match(profiles,/await assertOverviewDensity\(/);
+ assert.match(css,/\[data-current-period="true"\]>.terra-overview-summary-side\{grid-column:span 4/);
+ assert.match(day,/w-full max-w-xl/);
+ assert.doesNotMatch(day,/TerraTransactionRow comfortable/);
+});

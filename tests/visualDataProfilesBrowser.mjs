@@ -1,3 +1,4 @@
+import {assertOverviewDensity} from './densityAcceptance.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {makeVisualDataProfiles} from './fixtures/visualDataProfiles.mjs';
@@ -187,6 +188,7 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
         assert.ok(first.y+first.height<=height-56&&first.y>=header.y+header.height,label+' first operation outside initial viewport '+JSON.stringify(first));
        }
      }
+     if(width>=768)await assertOverviewDensity(overview.getByTestId('overview-metrics-desktop'),label+'-profile');
      await inspect(page,visible(overview.locator('[data-terra-layout="'+suffix+'"]')),label+'-overview');
      const category=overview.getByTestId('overview-categories-'+suffix);
      await category.scrollIntoViewIfNeeded();

@@ -87,3 +87,26 @@ test('search fields and history selects have a single styling owner',()=>{
  assert.equal((read('components/BudgetHistoryControls.tsx').match(/<TerraSelect\b/g)||[]).length,2);
  assert.equal((read('components/TransactionHistory.tsx').match(/<TerraSearchField\b/g)||[]).length,2);
 });
+
+
+test('financial lists use one row with a native edit action and canonical private money presentation',()=>{
+ const row=read('components/TerraTransactionRow.tsx');
+ assert.match(row,/<button type="button"/);
+ assert.match(row,/aria-label=\{\x60Редактировать операцию: \$\{title\}\x60\}/);
+ assert.match(row,/formatBudgetMoney\(tx.amount\)/);
+ assert.match(row,/privacy\?'•••':/);
+ assert.match(row,/data-terra-transaction-icon/);
+ assert.match(row,/data-terra-transaction-amount/);
+ assert.match(row,/min-h-\[48px\]/);
+ for(const path of ['components/TerraOverview.tsx','components/TerraBudget.tsx','components/DayDetailModal.tsx','components/drilldown/DrillDownRow.tsx','components/BudgetMobile.tsx','components/BudgetDesktop.tsx']){
+  const source=read(path);
+  assert.match(source,/<TerraTransactionRow\b/,path);
+  assert.doesNotMatch(source,/toLocaleTimeString\(/,path);
+ }
+ for(const path of ['components/BudgetMobile.tsx','components/BudgetDesktop.tsx']){
+  const source=read(path);
+  assert.match(source,/onCategoryChange\(tx.id,/);
+  assert.match(source,/<TerraSelect\b/);
+  assert.doesNotMatch(source,/role="button"\s+tabIndex/);
+ }
+});

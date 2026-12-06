@@ -80,6 +80,7 @@ function findSavingsLinkIssues(links){
  const goals=new Map(links.goals.map(g=>[g.id,g]));
  const rows=[];
  for(const t of links.transactions){
+   if(t.savingsAccountScope==='shared'||t.savingsAccountScope==='personal')continue;
    if(!isSavingsTransfer(t))continue;
    // A confirmed historical bank transfer is not a Terra goal contribution.
    if(t.externalSavingsConfirmed===true&&!t.linkedGoalId)continue;
@@ -119,6 +120,7 @@ function prepareTransition({family,actor,target,profiles,configs,shared,records,
  if(new Set(ids).size!==ids.length||ids.some(id=>!id))throw new Error('Invalid member IDs');
  if(records.some(row=>!ids.includes(row.memberId)))throw new Error('Financial record without linked owner');
  if(target==='personal'){
+   if(links?.transactions.some(t=>t.savingsAccountScope==='shared'))throw new Error('Shared savings transfers require reconciliation before changing budget policy');
    if(unsupported.length)throw new Error('Unsupported financial collections require migration: '+unsupported.join(', '));
    const removeShared=Object.keys(shared).filter(key=>!SHARED_SAFE.has(key));
    const userPatches=Object.create(null);

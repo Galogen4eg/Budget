@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseSavingsAccountOpening,projectSavingsAccount,validateSavingsAccountTransfer,assertSavingsAccountOpening,sameSavingsAccountOpening,savingsAccountOpeningKey} from '../utils/savingsAccount.ts';
+import {parseSavingsAccountOpening,projectSavingsAccount,validateSavingsAccountTransfer,assertSavingsAccountOpening,sameSavingsAccountOpening,savingsAccountOpeningKey,assertSavingsTransferWrite,assertSavingsTransferOpening} from '../utils/savingsAccount.ts';
 import {monthlyMoneyTotals,cashFlowTotals,ledgerBalance,mandatoryPaymentStates} from '../utils/budgetFinancialMath.ts';
 import {buildBudgetCategoryBreakdown,isUncategorizedBudgetExpense} from '../utils/budgetCategoryBreakdown.ts';
 import {buildCategoryBudgetRows} from '../utils/budgetPlanning.ts';
@@ -112,4 +112,20 @@ test('opening persistence rejects malformed and future baselines; compares whole
  assert.equal(sameSavingsAccountOpening(opening,{...opening,date:'2026-12-02'}),false);
  assert.equal(savingsAccountOpeningKey('personal'),'personalSavingsAccountOpening');
  assert.equal(savingsAccountOpeningKey('shared'),'savingsAccountOpening');
+});
+
+test('internal transfer writes preserve scope and owner; opening and local day are validated',()=>{
+ const row={id:'transfer1',memberId:'a',type:'expense',amount:12.34,date:'2026-12-03',savingsAccountScope:'shared'};
+ const opening={amount:25000,date:'2026-12-01'};
+ assert.doesNotThrow(()=>assertSavingsTransferWrite(null,row));
+ assert.doesNotThrow(()=>assertSavingsTransferWrite(row,{...row,amount:13.45,type:'income'}));
+ assert.throws(()=>assertSavingsTransferWrite(row,{...row,savingsAccountScope:undefined}));
+ assert.throws(()=>assertSavingsTransferWrite(row,{...row,savingsAccountScope:'personal'}));
+ assert.throws(()=>assertSavingsTransferWrite(row,{...row,memberId:'b'}));
+ assert.throws(()=>assertSavingsTransferWrite({...row,savingsAccountScope:undefined},row));
+ assert.throws(()=>assertSavingsTransferWrite(null,{...row,linkedGoalId:'g'}));
+ assert.doesNotThrow(()=>assertSavingsTransferOpening(row,opening,'2026-12-06'));
+ assert.throws(()=>assertSavingsTransferOpening(row,null,'2026-12-06'));
+ assert.throws(()=>assertSavingsTransferOpening({...row,date:'2026-11-30'},opening,'2026-12-06'));
+ assert.throws(()=>assertSavingsTransferOpening({...row,date:'2026-12-07'},opening,'2026-12-06'));
 });

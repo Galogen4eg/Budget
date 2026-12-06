@@ -43,6 +43,22 @@ export function validateSavingsAccountTransfer(row:Transfer):void {
  }
 }
 
+/** Existing transfer identity is immutable; reviewed conversion needs its own migration. */
+export function assertSavingsTransferWrite(previous:Transfer|null,next:Transfer):void {
+ if(previous&&previous.savingsAccountScope!==next.savingsAccountScope)
+  throw new Error('Нельзя изменить назначение существующего перевода без сверки');
+ if(next.savingsAccountScope===undefined)return;
+ validateSavingsAccountTransfer(next);
+ if(previous&&previous.memberId!==next.memberId)throw new Error('Нельзя изменить владельца перевода');
+}
+export function assertSavingsTransferOpening(row:Transfer,opening:SavingsAccountOpening|null|undefined,asOf:string):void {
+ validateSavingsAccountTransfer(row);
+ if(!opening)throw new Error('Сначала укажите начальный остаток накопительного счёта');
+ assertSavingsAccountOpening(opening,asOf);
+ const day=budgetTransactionDay(row.date)!;
+ if(day<opening.date||day>asOf)throw new Error('Дата перевода должна быть между датой начального остатка и сегодняшним днём');
+}
+
 /** Recompute from the authoritative ledger. No mutable running balance, no
  * accumulating deltas on retry/edit/delete, no historical guessing.
  * opening is the balance BEFORE operations of opening.date; asOf is inclusive.

@@ -191,3 +191,13 @@ test('transaction anatomy and pointer states have a dedicated browser acceptance
  assert.match(audit,/transactionGeometry\(rows/);
  assert.match(audit,/Pointer or transaction geometry acceptance failed/);
 });
+
+test('modal pointer checks reuse real pilot dialog journeys with explicit coverage',()=>{
+ const pilot=read('tests/terraV2PilotBrowser.mjs');
+ assert.match(pilot,/await control\.hover\(\)/);
+ assert.match(pilot,/await page\.mouse\.move\(0,0\)/);
+ assert.match(pilot,/appearance not restored/);
+ assert.match(pilot,/modalPointerResults\.length,18/);
+ assert.match(pilot,/modal-pointer-report\.json/);
+ for(const id of ['notifications-filter','notifications-selected','transaction-close','transaction-category','event-close','reserve-close','reserve-disabled','category-clear','settings-disabled'])assert.ok(pilot.includes("'"+id+"-'+label"),id);
+});

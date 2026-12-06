@@ -26,6 +26,39 @@ async function capture(page,name){
  }
  await page.screenshot({path:out+'/'+name+'.png',animations:'disabled'});
 }
+// VA-26: exercise actual pointer states inside existing modal journeys.
+// Never click a sampled action: the surrounding scenario owns all mutations.
+async function modalPointerSample(page,control,id,results){
+ await control.waitFor({state:'visible'});
+ await control.scrollIntoViewIfNeeded();
+ const fine=await page.evaluate(()=>matchMedia('(hover: hover) and (pointer: fine)').matches);
+ if(!fine){results.push({id,status:'NOT_APPLICABLE',reason:'coarse pointer; physical tap separately required'});return;}
+ const settle=()=>new Promise(r=>setTimeout(r,220));
+ const state=()=>control.evaluate(e=>{
+  const r=e.getBoundingClientRect(),s=getComputedStyle(e);
+  return {x:r.x,y:r.y,w:r.width,h:r.height,background:s.backgroundColor,color:s.color,border:s.borderColor,radius:s.borderRadius,shadow:s.boxShadow,outline:s.outlineStyle,outlineWidth:s.outlineWidth,padding:s.padding,disabled:e.matches(':disabled')||e.getAttribute('aria-disabled')==='true',selected:e.getAttribute('aria-pressed')??e.getAttribute('aria-selected'),busy:e.getAttribute('aria-busy')};
+ });
+ const appearance=s=>[s.background,s.color,s.border,s.radius,s.shadow,s.outline,s.outlineWidth,s.padding].join('|');
+ const stable=(a,b)=>['x','y','w','h'].every(k=>Math.abs(a[k]-b[k])<=1)&&a.padding===b.padding&&a.radius===b.radius;
+ await page.mouse.move(0,0);await settle();
+ const idle=await state();
+ await capture(page,'pointer-'+id+'-idle');
+ await control.hover();await settle();
+ const hovered=await state();
+ await capture(page,'pointer-'+id+'-hover');
+ await page.mouse.move(0,0);await settle();
+ const exit=await state();
+ const problems=[];
+ if(!stable(idle,hovered)||!stable(idle,exit))problems.push('geometry changed');
+ if(appearance(idle)!==appearance(exit))problems.push('appearance not restored');
+ if(idle.disabled!==hovered.disabled||idle.selected!==hovered.selected||idle.busy!==hovered.busy)problems.push('semantic state changed on hover');
+ if(idle.disabled&&appearance(idle)!==appearance(hovered))problems.push('disabled appearance changes on hover: visual review');
+ const entry={id,status:problems.length?'REVIEW':'MEASURED',idle,hovered,exit,problems};
+ results.push(entry);
+ console.log('TERRA MODAL POINTER '+JSON.stringify(entry));
+ assert.ok(!problems.some(p=>p==='geometry changed'||p==='appearance not restored'||p==='semantic state changed on hover'),id+' pointer invariant '+JSON.stringify(entry));
+}
+
 async function noOverflow(locator,label){
  const bounds=await locator.evaluate(el=>({scrollWidth:el.scrollWidth,clientWidth:el.clientWidth}));
  assert.ok(bounds.scrollWidth<=bounds.clientWidth+2,label+' horizontal overflow '+JSON.stringify(bounds));
@@ -454,7 +487,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')throw new Error('Pilot requires isolated emulator');
  await mkdir(out,{recursive:true});
  const ledger=async()=>JSON.stringify((await transactionsRef.get()).docs.map(doc=>[doc.id,doc.data()]));
- const before=await ledger();
+ const before=await ledger(),modalPointerResults=[];
  const overview=page.locator('[data-tab-panel="overview"]');
  try{
   for(const theme of ['light','dark']){
@@ -596,11 +629,13 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
      await dialogPartsGeometry(notificationDialog,label+' notifications');
     const notificationFilters=notificationDialog.getByRole('group',{name:'Фильтр уведомлений'});
     const unreadFilter=button(notificationFilters,/^Новые/,false);
+    if(!mobile)await modalPointerSample(page,unreadFilter,'notifications-filter-'+label,modalPointerResults);
     const unreadCount=Number((await unreadFilter.innerText()).match(/\d+/)?.[0]);
     assert.ok(Number.isInteger(unreadCount)&&unreadCount>=0,label+' unread count absent');
     assert.equal(await describedText(notificationTrigger),unreadCount?'Непрочитанных уведомлений: '+unreadCount:null,label+' notification accessible count');
     await targetSize(unreadFilter,label+' unread filter');await unreadFilter.click();
     assert.equal(await unreadFilter.getAttribute('aria-pressed'),'true');
+    if(!mobile)await modalPointerSample(page,unreadFilter,'notifications-selected-'+label,modalPointerResults);
     await capture(page,'overview-notifications-'+label);
     await page.keyboard.press('Escape');await notificationDialog.waitFor({state:'hidden'});
     assert.equal(await notificationTrigger.evaluate(el=>document.activeElement===el),true,label+' notifications focus return');
@@ -712,6 +747,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const expectedDay=await page.evaluate(()=>{const date=new Date();return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-01';});
     assert.equal(await dayEditor.locator('[aria-label="Дата операции"]').inputValue(),expectedDay,label+' wrong date in day editor');
     await noOverflow(dayEditor,label+' day editor');await targetSize(dayEditor.getByRole('textbox',{name:'Сумма операции'}),label+' transaction amount');await capture(page,'overview-day-new-operation-'+label);
+    if(!mobile)await modalPointerSample(page,button(dayEditor,'Закрыть модальное окно'),'transaction-close-'+label,modalPointerResults);
     const assigneeTrigger=button(dayEditor,'Исполнитель');
     await targetSize(assigneeTrigger,label+' assignee trigger');await assigneeTrigger.click();
     const backFromAssignee=button(dayEditor,'Назад');await backFromAssignee.waitFor({state:'visible'});
@@ -729,7 +765,9 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await page.evaluate(()=>window.history.back());await bindingTrigger.waitFor({state:'visible'});
     assert.equal(await bindingTrigger.evaluate(el=>document.activeElement===el),true,label+' binding focus return');
     assert.equal(await dayEditor.locator('[aria-label="Дата операции"]').inputValue(),expectedDay,label+' date retained after nested views');
-    const pickerTrigger=button(dayEditor,'Выбрать категорию');await pickerTrigger.click();
+    const pickerTrigger=button(dayEditor,'Выбрать категорию');
+    if(!mobile)await modalPointerSample(page,pickerTrigger,'transaction-category-'+label,modalPointerResults);
+    await pickerTrigger.click();
     const nestedPicker=page.getByRole('dialog',{name:'Выбор категории',exact:true});
     await nestedPicker.waitFor({state:'visible'});await noOverflow(nestedPicker,label+' nested category picker');await capture(page,'overview-day-category-picker-'+label);
     await page.keyboard.press('Escape');await nestedPicker.waitFor({state:'hidden'});
@@ -751,6 +789,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await targetSize(overviewEventDialog.locator('#event-title-input'),label+' event title');
     await overviewEventDialog.locator('#event-title-input').fill('QA черновик события');
     await capture(page,'overview-event-draft-'+label);
+    if(!mobile)await modalPointerSample(page,button(overviewEventDialog,'Закрыть редактор события'),'event-close-'+label,modalPointerResults);
     if(mobile&&shortEventTemplateTitle){
      const titleInput=overviewEventDialog.locator('#event-title-input');
      const scroll=overviewEventDialog.getByTestId('terra-event-scroll');
@@ -796,6 +835,12 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     for(const action of await reserveDialog.getByRole('button').filter({visible:true}).all())await targetSize(action,label+' reserve action');
     await dialogPartsGeometry(reserveDialog,label+' reserve',true);
     await capture(page,'overview-reserve-'+label);
+    if(!mobile){
+     await modalPointerSample(page,button(reserveDialog,'Закрыть'),'reserve-close-'+label,modalPointerResults);
+     const save=button(reserveDialog,'Сохранить ручной резерв');
+     assert.equal(await save.isDisabled(),true,label+' untouched reserve save');
+     await modalPointerSample(page,save,'reserve-disabled-'+label,modalPointerResults);
+    }
     const editReserveBill=button(reserveDialog,/^Редактировать обязательный платеж:/,false);
     await editReserveBill.click();
     const reserveBillEditor=page.getByTestId('terra-mandatory-dialog');
@@ -879,6 +924,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await targetSize(overviewCategorySearch,label+' category search');await overviewCategorySearch.fill('терра-нет-категории');
     await managementPicker.getByText('Категории не найдены',{exact:true}).waitFor({state:'visible'});
     await capture(page,'overview-category-picker-empty-'+label);
+    if(!mobile)await modalPointerSample(page,button(managementPicker,'Очистить поиск'),'category-clear-'+label,modalPointerResults);
     await targetSize(button(managementPicker,'Очистить поиск'),label+' clear category search');await button(managementPicker,'Очистить поиск').click();
     assert.equal(await overviewCategorySearch.inputValue(),'',label+' clear category search value');
     assert.equal(await overviewCategorySearch.evaluate(el=>document.activeElement===el),true,label+' clear category search focus');
@@ -1746,6 +1792,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await capture(page,'account-main-'+label);
     await login.fill('QA display name');
     assert.equal(await button(account,'Сохранить логин').isDisabled(),true);
+    if(!mobile)await modalPointerSample(page,button(account,'Сохранить логин'),'settings-disabled-'+label,modalPointerResults);
     await capture(page,'account-invalid-'+label);
     const newPassword=account.locator('#settings-password-new'),confirm=account.locator('#settings-password-confirm');
     await newPassword.fill('emulator-test-only');await confirm.fill('different');
@@ -1763,7 +1810,9 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
    }
   }
   assert.equal(await ledger(),before,'UI pilot changed transaction records');
+  assert.equal(modalPointerResults.length,18,'modal pointer samples incomplete');
  }finally{
+  await writeFile(out+'/modal-pointer-report.json',JSON.stringify({checkout:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),expected:18,results:modalPointerResults,notRun:['all controls and permutations','physical touch taps','busy state hover','full mobile hover audit']},null,2));
   await page.emulateMedia({reducedMotion:'no-preference'});
   await settingsRef.set({theme:'light',privacyMode:false},{merge:true});
   await page.setViewportSize({width:1440,height:900});

@@ -671,8 +671,8 @@ details.terra-settings-group>summary{min-height:44px;}
 [data-terra-editorial] .terra-budget-category-line{align-items:baseline;}
 [data-terra-editorial] .terra-budget-category-value{display:flex;align-items:baseline;justify-content:flex-end;gap:8px;flex-wrap:wrap;}
 [data-terra-editorial] .terra-budget-category-value>span:last-child:not(:first-child){min-width:44px;text-align:right;}
-[data-terra-editorial] [data-terra-mobile-header] button:not([aria-label="Добавить операцию"]){background:transparent;}
-[data-terra-editorial] [data-terra-mobile-header] button[aria-label="Добавить операцию"]{position:relative;isolation:isolate;background:transparent;}
+[data-terra-editorial] [data-terra-mobile-header] button:not([aria-label="Добавить операцию"]){background-color:transparent;}
+[data-terra-editorial] [data-terra-mobile-header] button[aria-label="Добавить операцию"]{position:relative;isolation:isolate;background-color:transparent;}
 [data-terra-editorial] [data-terra-mobile-header] button[aria-label="Добавить операцию"]::before{content:"";position:absolute;inset:4px;background:var(--terra-primary-solid);border-radius:8px;z-index:-1;}
 @media (min-width:768px) and (max-width:1199px){[data-terra-editorial] [data-terra-grid="workspace"]>[data-terra-stack]{grid-column:1/-1!important;}}
 @media (min-width:1200px){[data-terra-editorial] .terra-overview-main-amount:not([data-wide-money="true"]){font-size:40px;}}
@@ -701,11 +701,18 @@ details.terra-settings-group>summary{min-height:44px;}
 [data-terra-editorial] .terra-budget-mobile-grid .terra-budget-calendar-amount{font-size:10px;line-height:1.15;}
 [data-terra-editorial] .terra-budget-calendar-scroll-hint{display:none;}
 @container(width < 332px){[data-terra-editorial] .terra-budget-calendar-scroll-hint{display:block;}}
-[data-terra-editorial] [data-testid="budget-metrics-mobile"] .terra-budget-daily-label{flex:none;font-weight:500;}
-[data-terra-editorial] [data-testid="budget-metrics-mobile"] .terra-budget-daily-value{flex:none;margin-left:0;text-align:left;}
+/* Mobile financial summary: put the daily label and value on one rail; keep all amounts and full targets. */
+[data-terra-editorial] [data-testid="budget-metrics-mobile"] .terra-budget-daily-compact{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);align-items:baseline;gap:2px 8px;padding:8px;}
+[data-terra-editorial] [data-testid="budget-metrics-mobile"] .terra-budget-daily-label{min-width:0;font-weight:500;}
+[data-terra-editorial] [data-testid="budget-metrics-mobile"] .terra-budget-daily-value{min-width:0;margin-left:0;justify-self:end;text-align:right;}
 [data-terra-editorial] [data-testid="budget-metrics-mobile"] [data-testid="family-daily-limit-mobile"]{line-height:1.2;overflow-wrap:anywhere;}
-[data-terra-editorial] [data-testid="budget-metrics-mobile"] .terra-budget-daily-available{flex:none;line-height:1.4;}
-[data-terra-editorial] [data-testid="budget-metrics-mobile"] .terra-budget-today-compact,[data-terra-editorial] [data-testid="budget-metrics-mobile"] [data-testid="budget-month-totals"]{padding-top:8px;gap:6px;}
+[data-terra-editorial] [data-testid="budget-metrics-mobile"] .terra-budget-daily-available{grid-column:1/-1;line-height:1.4;}
+[data-terra-editorial] [data-testid="budget-metrics-mobile"] .terra-budget-today-compact,[data-terra-editorial] [data-testid="budget-metrics-mobile"] [data-testid="budget-month-totals"]{padding-top:4px;gap:4px;}
+/* No-limit/privacy states have no status badge or reserve text: use a single today row. */
+[data-terra-editorial] [data-testid="budget-metrics-mobile"] .terra-budget-today-compact:has(>div:first-child>span:only-child):has(>div:nth-child(2)>div:first-child>div:only-child){display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:4px 8px;}
+[data-terra-editorial] [data-testid="budget-metrics-mobile"] .terra-budget-today-compact:has(>div:first-child>span:only-child):has(>div:nth-child(2)>div:first-child>div:only-child)>div:nth-child(2){min-width:0;text-align:right;justify-self:end;}
+[data-terra-editorial] [data-testid="budget-metrics-mobile"] .terra-budget-today-compact:has(>div:first-child>span:only-child):has(>div:nth-child(2)>div:first-child>div:only-child)>div:last-child{grid-column:1/-1;padding-top:4px;}
+[data-terra-editorial] [data-testid="budget-metrics-mobile"] [data-testid="budget-month-totals"]>div:last-child{padding-top:4px;}
 [data-terra-editorial] [data-testid="budget-history-mobile"] [role="group"][aria-label="Период истории операций"]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;}
 [data-terra-editorial] [data-testid="budget-history-mobile"] [role="group"][aria-label="Период истории операций"]>button{min-width:44px;padding-inline:4px;white-space:normal;}
 [data-terra-editorial] [data-testid="budget-history-mobile"] .terra-budget-history-row{padding-block:7px;gap:8px;}

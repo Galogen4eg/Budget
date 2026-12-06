@@ -132,3 +132,12 @@ test('financial and notification dialogs share structural parts without moving t
  assert.match(read('components/AddTransactionModal.tsx'),/onClickCapture=\{e=>\{if\(mutationPending.current\)/);
  assert.match(read('components/ReserveDetailsModal.tsx'),/onClick=\{handlePay\}/);
 });
+test('shopping, plan and settings editors use shared dialog regions',()=>{
+ for(const name of ['ShoppingListMobile','ShoppingListDesktop','EventModal','GoalModal','SettingsModal']){
+  const source=read('components/'+name+'.tsx');
+  for(const part of ['Header','Body','Footer'])assert.ok(source.includes('<TerraDialog'+part),name+' missing '+part);
+ }
+ const mobile=read('components/ShoppingListMobile.tsx');
+ assert.match(mobile,/<form onSubmit=\{\(e\) => handleSaveModalItem\(e, false\)\}[\s\S]*?<TerraDialogBody[\s\S]*?<\/TerraDialogBody>[\s\S]*?<TerraDialogFooter[\s\S]*?type="submit"[\s\S]*?<\/TerraDialogFooter>[\s\S]*?<\/form>/);
+ assert.match(read('components/EventModal.tsx'),/<TerraDialogBody ref=\{eventScrollRef\}/);
+});

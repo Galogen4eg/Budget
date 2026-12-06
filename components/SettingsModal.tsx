@@ -1,3 +1,4 @@
+import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
 import {TerraSearchField} from './TerraFields';
 import {TerraCloseButton} from './TerraIconButton';
 import { useModalSurface } from '../hooks/useDialogFocus';
@@ -1517,12 +1518,14 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         {showInstallGuide && (
           <div className="fixed inset-0 z-[1100] flex items-center justify-center p-6">
             <motion.div initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={terraTransition(reduced)} onClick={() => setShowInstallGuide(false)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-            <motion.div initial={reduced ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={terraTransition(reduced)} {...guideSurface} role="dialog" aria-modal="true" aria-label="Установка приложения" className="relative bg-[var(--terra-surface)] p-6 rounded-2xl max-w-sm w-full max-h-[85dvh] overflow-y-auto space-y-4">
+            <motion.div initial={reduced ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={terraTransition(reduced)} {...guideSurface} role="dialog" aria-modal="true" aria-label="Установка приложения" className="relative bg-[var(--terra-surface)] rounded-2xl max-w-sm w-full max-h-[85dvh] min-h-0 flex flex-col overflow-hidden">
+              <TerraDialogHeader><h3 className="text-base font-bold text-gray-900 dark:text-white">Установка приложения</h3></TerraDialogHeader>
+              <TerraDialogBody className="space-y-4">
               <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900/30 text-blue-600 rounded-xl flex items-center justify-center mx-auto">
                 <Smartphone size={24} />
               </div>
               <div className="text-center">
-                <h3 className="text-base font-bold text-gray-900 dark:text-white">Установка приложения</h3>
+
                 <p className="text-xs text-gray-500 mt-1">Добавьте иконку Terra Hub на домашний экран мобильного устройства.</p>
               </div>
               <div className="space-y-2 text-xs text-gray-700 dark:text-gray-300">
@@ -1535,9 +1538,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   <span>Android: в Chrome откройте меню ⋮ и выберите «Установить приложение» или «Добавить на главный экран», если пункт доступен.</span>
                 </div>
               </div>
+              </TerraDialogBody>
+              <TerraDialogFooter layout="stack">
               <button type="button" onClick={() => setShowInstallGuide(false)} className="w-full min-h-[44px] bg-[#2D5A43] text-white py-2.5 rounded-xl font-bold text-xs cursor-pointer">
                 Понятно
               </button>
+              </TerraDialogFooter>
             </motion.div>
           </div>
         )}
@@ -1561,12 +1567,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
               transition={terraTransition(reduced)}
-              {...logoutSurface} role="alertdialog" aria-modal="true" aria-label="Выйти из профиля?" className="relative w-full max-w-lg bg-[var(--terra-surface)] rounded-2xl shadow-xl p-5 sm:p-6 flex flex-col gap-4 max-h-[90dvh] overflow-y-auto border border-[var(--terra-border)] z-10"
+              {...logoutSurface} role="alertdialog" aria-modal="true" aria-label="Выйти из профиля?" className="relative w-full max-w-lg bg-[var(--terra-surface)] rounded-2xl shadow-xl flex flex-col min-h-0 max-h-[90dvh] overflow-hidden border border-[var(--terra-border)] z-10"
             >
 
 
               {/* Modal Header */}
-              <div className="relative z-10 flex items-start justify-between">
+              <TerraDialogHeader align="start">
                 <div className="flex items-center gap-3.5">
                   <div className="w-12 h-12 rounded-xl bg-red-100/80 dark:bg-red-950/60 text-red-600 dark:text-red-400 flex items-center justify-center shadow-xs">
                     <LogOut size={24} />
@@ -1588,7 +1594,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 >
                   <X size={18} />
                 </button>
-              </div>
+              </TerraDialogHeader>
+              <TerraDialogBody className="space-y-4">
 
               {/* Main Content */}
               <div className="relative z-10 flex flex-col gap-2">
@@ -1634,7 +1641,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
 
               {/* Modal Buttons */}
-              <div className="relative z-10 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-3 pt-2">
+              </TerraDialogBody>
+              <TerraDialogFooter layout="stack">
+              <div className="relative z-10 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-3">
                 <button
                   type="button"
                   disabled={isLoggingOut}
@@ -1653,6 +1662,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   <span>{isLoggingOut ? 'Выход...' : 'Да, выйти'}</span>
                 </button>
               </div>
+              </TerraDialogFooter>
             </motion.div>
           </div>
         )}

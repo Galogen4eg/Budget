@@ -1,3 +1,4 @@
+import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
 import {TerraSearchField} from './TerraFields';
 import ShoppingPantryTransferButton from './ShoppingPantryTransferButton';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -1138,10 +1139,10 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
       {/* Interactive Add/Edit Item Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 ">
-          <div className="relative w-full max-w-xl bg-[var(--terra-canvas)] dark:bg-[var(--terra-surface)] rounded-3xl shadow-2xl border border-[var(--terra-border)] dark:border-white/10 overflow-hidden">
+          <div data-testid="terra-shopping-editor" className="relative w-full max-w-xl bg-[var(--terra-surface)] rounded-2xl shadow-2xl border border-[var(--terra-border)] overflow-hidden flex flex-col min-h-0 max-h-[calc(100dvh-2rem)]">
             
             {/* Modal Header */}
-            <div className="px-6 py-5 bg-[var(--terra-soft)] dark:bg-stone-900 flex items-center justify-between border-b border-[var(--terra-border)] dark:border-white/5">
+            <TerraDialogHeader>
               <div className="flex items-center gap-2.5">
                 <div className="w-9 h-9 rounded-xl bg-[#4A7C59] flex items-center justify-center text-white shadow-xs">
                   <ShoppingBag size={18} />
@@ -1161,10 +1162,10 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
               >
                 <X size={20} />
               </button>
-            </div>
+            </TerraDialogHeader>
 
             {/* Modal Body */}
-            <div className="p-6 flex flex-col gap-5 max-h-[75vh] overflow-y-auto no-scrollbar">
+            <TerraDialogBody className="space-y-5 no-scrollbar">
               
               {/* Item Name Input */}
               <div className="flex flex-col gap-1.5">
@@ -1345,10 +1346,10 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                 </label>
               </div>
 
-            </div>
+            </TerraDialogBody>
 
             {/* Modal Footer */}
-            <div className="px-6 py-4 bg-[var(--terra-soft)] dark:bg-stone-900 border-t border-[var(--terra-border)] dark:border-white/5 flex items-center justify-end gap-3">
+            <TerraDialogFooter>
               <button 
                 onClick={() => setIsModalOpen(false)}
                 className="px-4 py-2.5 rounded-xl bg-transparent hover:bg-[var(--terra-soft)] dark:hover:bg-stone-800 text-[var(--terra-muted)] dark:text-stone-300 text-sm font-semibold transition cursor-pointer"
@@ -1361,7 +1362,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
               >
                 {editingItem ? 'Сохранить изменения' : 'Добавить в список'}
               </button>
-            </div>
+            </TerraDialogFooter>
 
           </div>
         </div>

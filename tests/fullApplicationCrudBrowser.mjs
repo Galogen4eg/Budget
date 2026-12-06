@@ -784,7 +784,13 @@ await scenario('SHP-02/03 shopping create, mobile rename, quantity, bought/resto
  const saved=await findOne('shopping','title','QA молоко');
  phase='mobile shopping edit';await nav(a,'shopping','Покупки');
  await btn(panel(a,'shopping'),'Редактировать товар: QA молоко').click();
+ const shoppingViewport=a.viewportSize();
+ await a.setViewportSize({width:320,height:400});
+ const shoppingEditor=a.getByTestId('terra-shopping-editor');
+ await shoppingEditor.waitFor({state:'visible'});
+ await a.waitForFunction(()=>{const e=document.querySelector('[data-testid="terra-shopping-editor"]');if(!e)return false;const f=e.querySelector('[data-terra-dialog-footer]'),b=e.querySelector('[data-terra-dialog-body]');if(!f||!b)return false;const r=f.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1&&b.scrollHeight>b.clientHeight;});
  await a.getByPlaceholder('Например: Сыр Российский').fill('QA молоко изменено');
+ await a.setViewportSize(shoppingViewport);
  await btn(a,'Сохранить изменения').click();
  await currentDoc(saved.ref,x=>x.exists&&x.data().title==='QA молоко изменено','shopping rename');
  phase='desktop quantity and complete';

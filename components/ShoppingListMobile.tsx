@@ -1,3 +1,4 @@
+import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
 import {TerraSearchField} from './TerraFields';
 import ShoppingPantryTransferButton from './ShoppingPantryTransferButton';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
@@ -702,9 +703,9 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
               initial={{ y: 50, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 50, opacity: 0 }}
-              className="w-full max-w-md bg-[#FBF9F5] dark:bg-[var(--terra-surface)] rounded-t-[32px] sm:rounded-[32px] p-5 shadow-2xl border-0 sm:border border-[var(--terra-border)] dark:border-white/10 space-y-4 h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[90vh] overflow-y-auto no-scrollbar pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]"
+              data-testid="terra-shopping-editor" className="w-full max-w-md bg-[var(--terra-surface)] rounded-t-2xl sm:rounded-2xl shadow-2xl border-0 sm:border border-[var(--terra-border)] flex flex-col min-h-0 h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[90dvh] overflow-hidden pt-[env(safe-area-inset-top,0px)] sm:pt-0"
             >
-              <div className="flex items-center justify-between border-b border-[#EAE4D6]/60 dark:border-white/10 pb-3">
+              <TerraDialogHeader>
                 <div>
                   <h3 className="text-base font-bold text-[var(--terra-ink)] dark:text-white">
                     {editingItem ? 'Редактировать товар' : 'Новый товар в список'}
@@ -723,7 +724,9 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                 >
                   <X size={15} />
                 </button>
-              </div>
+              </TerraDialogHeader>
+              <form onSubmit={(e) => handleSaveModalItem(e, false)} className="flex-1 min-h-0 flex flex-col">
+                <TerraDialogBody className="space-y-3.5">
 
               {/* Just Added Success Banner */}
               {justAddedTitle && (
@@ -737,7 +740,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                 </motion.div>
               )}
 
-              <form onSubmit={(e) => handleSaveModalItem(e, false)} className="space-y-3.5">
+                <div className="space-y-3.5">
                 <div>
                   <label className="block text-xs font-bold text-[var(--terra-muted)] dark:text-stone-400 mb-1">
                     Название товара
@@ -809,7 +812,10 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                   />
                 </div>
 
-                <div className="pt-2 flex items-center gap-2">
+                </div>
+                </TerraDialogBody>
+                <TerraDialogFooter layout="stack" className="pb-[calc(12px+env(safe-area-inset-bottom,0px))]">
+                <div className="flex items-center gap-2">
                   {editingItem ? (
                     <>
                       <button 
@@ -846,6 +852,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                     </>
                   )}
                 </div>
+                </TerraDialogFooter>
               </form>
             </motion.div>
           </div>

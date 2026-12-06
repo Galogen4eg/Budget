@@ -54,10 +54,10 @@ function run() {
   const versionOnly=versionOnlyPackage(basePackage,candidatePackage);
   const releasePaths=paths?.filter(p=>p!==RELEASE_PLAN_PATH&&p!==IMPACT_PATH&&!(p==='package.json'&&versionOnly));
   const release=classifyRelease({eventName,paths:releasePaths,plan,baseVersion:basePackage?.version,candidateVersion:candidatePackage?.version});
-  if(eventName==='pull_request'&&basePackage&&candidatePackage&&basePackage.version!==candidatePackage.version&&!release.valid)throw Error('Version bump requires a verified BL/ARCH release plan: '+release.reason);
+  if(eventName==='pull_request'&&basePackage&&candidatePackage&&basePackage.version!==candidatePackage.version&&(!release.valid||!release.productRelease))throw Error('Version bump requires a verified BL/ARCH product release plan: '+release.reason);
   const impact=navigationImpact({eventName,paths,handoff,release,versionOnly});
-  appendFileSync(output, `profile=${scope}\nnavigation_sections=${impact.selection}\nrelease_size=${release.size}\nqa_depth=${impact.selection==='all'?'full':release.depth}\nrelease_version=${release.version??'unclassified'}\n`);
-  if (summary) appendFileSync(summary, `Budget CI profile: **${scope}**\nRelease: **${release.version??'unclassified'}** (${release.size}); navigation QA depth: **${impact.selection==='all'?'full':release.depth}**\nNavigation sections: **${impact.selection}** (${impact.reason})\n`);
+  appendFileSync(output, `profile=${scope}\nnavigation_sections=${impact.selection}\nrelease_size=${release.size}\nrelease_kind=${release.kind}\nproduct_release=${release.productRelease}\nqa_depth=${impact.selection==='all'?'full':release.depth}\nrelease_version=${release.version??'unclassified'}\n`);
+  if (summary) appendFileSync(summary, `Budget CI profile: **${scope}**\nProduct version: **${release.version??'unclassified'}**; change kind: **${release.kind}**; size assessment: **${release.size}**; product release: **${release.productRelease?'yes':'no'}**; navigation QA depth: **${impact.selection==='all'?'full':release.depth}**\nNavigation sections: **${impact.selection}** (${impact.reason})\n`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) run();

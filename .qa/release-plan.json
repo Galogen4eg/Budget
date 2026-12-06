@@ -1,16 +1,16 @@
 {
   "schema": 1,
   "baseVersion": "0.0.1",
-  "nextVersion": "0.1.0",
+  "nextVersion": "0.0.1",
   "bl": {
-    "size": "minor",
-    "risk": "related",
-    "rationale": "New compatible release-size and impact-based QA capability; affects development acceptance workflow."
+    "size": "none",
+    "risk": "local",
+    "rationale": "CI and acceptance workflow only; no new user-facing product behavior."
   },
   "arch": {
-    "size": "minor",
+    "size": "none",
     "risk": "systemic",
-    "rationale": "Changes CI scope and release gates; full navigation and all mandatory suites required."
+    "rationale": "Changes CI scope and release gates; require full navigation and all mandatory suites without changing product SemVer."
   },
   "changedPaths": [
     ".github/workflows/budget-ci-scope.yml",
@@ -27,5 +27,6 @@
     "tests/navigationImpact.test.mjs",
     "tests/releasePolicy.test.mjs",
     "tests/terraV2PilotBrowser.mjs"
-  ]
+  ],
+  "kind": "infrastructure"
 }

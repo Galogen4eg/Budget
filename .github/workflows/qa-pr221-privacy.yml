@@ -1,0 +1,48 @@
+name: Budget PR221 focused privacy acceptance
+on:
+  push:
+    branches: [qa/pr221-privacy-d54f6be]
+permissions:
+  contents: read
+jobs:
+  privacy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      QA_CANDIDATE: d54f6bee4579877715ad5eca35f30d40ba13e28a
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Check exact candidate
+        run: |
+          set -eu
+          git checkout --detach "$QA_CANDIDATE"
+          test "$(git rev-parse HEAD)" = "$QA_CANDIDATE"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm install --prefer-offline --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Add isolated acceptance probe to existing harness
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const p='tests/fullApplicationCrudBrowser.mjs';
+          const s=fs.readFileSync(p,'utf8');
+          if(s.split('if(geometryOnly){').length!==2)throw new Error('QA anchor changed');
+          fs.writeFileSync('tests/.pr221-privacy-run.mjs',s.replace('if(geometryOnly){',"if(process.argv.includes('--privacy-only')){\n const settingsRef=family.collection('members').doc(users[1].uid).collection('config').doc('settings');\n const ledger=async()=>JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()]));\n const before=await ledger(), results=[];\n const out='artifacts/pr221-privacy';\n await mkdir(out,{recursive:true});\n try{\n  for(const theme of ['light','dark']){\n   for(const [width,height] of [[320,568],[360,800],[390,844],[430,932]]){\n    await b.setViewportSize({width,height});\n    await settingsRef.set({theme,privacyMode:true},{merge:true});\n    const layout=visible(b.locator('[data-tab-panel=\"budget\"] [data-terra-layout=\"mobile\"]'));\n    await layout.waitFor({state:'visible',timeout:20000});\n    const metrics=layout.getByTestId('budget-metrics-mobile');\n    await b.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark')&&[...document.querySelectorAll('[data-testid=\"family-daily-limit-mobile\"]')].some(el=>el.getClientRects().length&&el.textContent.trim()==='•••'),theme,{timeout:20000});\n    await layout.evaluate(el=>el.scrollTop=0);\n    const summary=await metrics.boundingBox();\n    assert.ok(summary&&summary.height<=380,'Private mobile summary height '+JSON.stringify(summary));\n    const today=metrics.getByTestId('budget-today-metrics');\n    assert.match(await today.innerText(),/•••/);\n    assert.doesNotMatch(await today.innerText(),/₽/);\n    const totals=await metrics.getByTestId('budget-month-totals').locator('dd').allTextContents();\n    assert.equal(totals.length,3);assert.ok(totals.every(t=>t.trim()==='•••'),'Private month amount exposed');\n    assert.ok(await metrics.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Private summary horizontal overflow');\n    const file=out+'/'+theme+'-'+width+'.png';\n    await b.screenshot({path:file,animations:'disabled'});\n    results.push({theme,width,height,summaryHeight:summary.height,file,status:'PASS'});\n    console.log('PASS BUDGET PRIVACY '+JSON.stringify(results.at(-1)));\n   }\n  }\n  assert.equal(await ledger(),before,'Privacy probe changed ledger');\n  await import('node:fs/promises').then(fs=>fs.writeFile(out+'/results.json',JSON.stringify({candidate:process.env.QA_CANDIDATE,checkout:spawnSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).stdout.trim(),fixture:'populated-emulator',ledgerUnchanged:true,results},null,2)));\n }finally{await settingsRef.set({theme:'light',privacyMode:false},{merge:true});}\n}else if(geometryOnly){"));
+          JS
+          node --check tests/.pr221-privacy-run.mjs
+      - name: Test only private mobile Budget summary
+        run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "node tests/.pr221-privacy-run.mjs --privacy-only --populated"
+      - uses: actions/upload-artifact@v6
+        if: always() && !cancelled()
+        with:
+          name: pr221-budget-privacy
+          path: artifacts/pr221-privacy/
+          if-no-files-found: error

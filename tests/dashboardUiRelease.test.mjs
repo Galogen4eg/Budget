@@ -192,9 +192,12 @@ test('budget calendar, operations and category cards retain stable actions and p
  const mobile=budget.split('data-testid="budget-calendar-mobile"')[1]?.split('{/* Selected Day Details')[0];
  const desktop=budget.split('data-testid="budget-calendar-desktop"')[1]?.split('{/* Selected Day Detail Box')[0];
  assert.ok(mobile && desktop);
+ assert.match(budget,/const selectCalendarDay=[\s\S]*?setSelectedDay\(day\);[\s\S]*?setHistoryScope\('day'\)/);
+ assert.match(budget,/calendarAnchor\.current=\{cell,scroller,top:cell\.getBoundingClientRect\(\)\.top\}/);
+ assert.match(budget,/anchor\.scroller\.scrollTop\+=delta/);
  assert.match(mobile,/min-h-\[44px\] min-w-\[44px\]/);
  for(const calendar of [mobile,desktop]){
-  assert.match(calendar,/setSelectedDay\(dayNum\)/);
+  assert.match(calendar,/selectCalendarDay\(dayNum,event\.currentTarget\)/);
   assert.match(calendar,/focus-visible:ring-2/);
   assert.doesNotMatch(calendar,/active:scale|transition-all/);
  }

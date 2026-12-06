@@ -1,3 +1,4 @@
+import {TerraCloseButton} from './TerraIconButton';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {accountLoginFromEmail,normalizeAccountLogin} from '../utils/accountIdentity';
@@ -1363,14 +1364,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           <div className="flex items-center gap-3">
-            <button 
-              type="button" 
-              onClick={onClose}
-              aria-label="Закрыть настройки"
-              className="w-11 h-11 focus-visible:ring-2 focus-visible:ring-primary rounded-xl bg-gray-100 dark:bg-white/10 flex items-center justify-center text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer"
-            >
-              <X size={20} />
-            </button>
+            <TerraCloseButton label="Закрыть настройки" onClick={onClose}/>
           </div>
         </header>
 
@@ -1397,14 +1391,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
 
           <div className="flex items-center gap-2">
-            <button 
-              type="button" 
-              onClick={onClose}
-              aria-label="Закрыть настройки"
-              className="w-11 h-11 focus-visible:ring-2 focus-visible:ring-primary rounded-xl bg-gray-100 dark:bg-white/10 flex items-center justify-center text-gray-500 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer"
-            >
-              <X size={18} />
-            </button>
+            <TerraCloseButton label="Закрыть настройки" onClick={onClose}/>
           </div>
         </header>
 

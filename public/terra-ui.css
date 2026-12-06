@@ -648,7 +648,7 @@ details.terra-settings-group>summary{min-height:44px;}
 .terra-editorial-text-action[aria-pressed="true"]{text-decoration:underline;text-underline-offset:5px;}
 .terra-editorial-chart-mode{display:flex;justify-content:flex-end;gap:4px;}
 [data-terra-editorial] .terra-overview-history-row{align-items:center;grid-template-columns:36px minmax(0,1fr) minmax(0,clamp(88px,33%,144px));padding-inline:0;}
-[data-terra-editorial] .terra-overview-history-row>span:last-child{align-self:start;line-height:1.375;}
+[data-terra-editorial] .terra-overview-history-row>span:last-child{line-height:1.375;}
 [data-terra-editorial] .terra-overview-history-group>button+button,[data-terra-editorial] .terra-budget-history-group>button+button{border-top:0;}
 [data-terra-editorial] .terra-budget-history-row{align-items:start;}
 [data-terra-editorial] .terra-budget-history-row>span[data-history-amount]{align-self:flex-start;line-height:1.375;}
@@ -687,8 +687,8 @@ details.terra-settings-group>summary{min-height:44px;}
 [data-terra-editorial] .terra-editorial-chart-mode>button{padding-inline:6px;}
 [data-terra-editorial] .terra-editorial-chart-summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;}
 [data-terra-editorial] .terra-editorial-chart-summary>p{margin:0;flex:1 1 9rem;}
-[data-terra-editorial] .terra-overview-history-row>span:nth-child(2){align-self:start;}
-[data-terra-editorial] .terra-overview-history-row>:first-child{align-self:center;}
+/* Center the icon, complete title/metadata block and amount on one vertical axis. */
+[data-terra-editorial] .terra-overview-history-row>*{align-self:center;}
 [data-terra-editorial] .terra-overview-summary-period .terra-overview-month-group:not([data-wide-money="true"]) .terra-overview-month-result{gap:4px 8px;}
 
 /* Reconcile PR #219 mobile geometry with Editorial: fluid at usable widths,
@@ -727,3 +727,10 @@ details.terra-settings-group>summary{min-height:44px;}
 [data-terra-editorial] .terra-overview-summary-main{padding-block:8px;}
 [data-terra-editorial] .terra-overview-summary-side .terra-overview-daily-summary{grid-template-columns:minmax(0,1fr);align-items:start;gap:4px;}
 @container(min-width:1040px){[data-terra-editorial] .terra-overview-summary-side .terra-overview-daily-summary{grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:4px 16px;}[data-terra-editorial] .terra-overview-summary-side .terra-overview-daily-status{align-self:start;}[data-terra-editorial] .terra-overview-summary-side .terra-overview-daily-summary>div:not(.terra-overview-daily-status){grid-column:2;}[data-terra-editorial] .terra-overview-summary-side .terra-overview-daily-summary>p{grid-column:1/-1;}}
+
+/* Compact the wide summary through spacing only; preserve headings, readable values and touch targets. */
+@container(min-width:1040px){
+ [data-terra-editorial] .terra-layout-grid[data-terra-grid="summary"]{row-gap:8px;}
+ [data-terra-editorial] .terra-overview-summary-period{gap:4px;}
+ [data-terra-editorial] .terra-overview-summary-period [data-testid="overview-month-limit"]>*+*{margin-top:4px;}
+}

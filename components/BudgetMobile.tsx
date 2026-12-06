@@ -1,10 +1,10 @@
 import React, { useMemo } from 'react';
-import { motion } from 'framer-motion';
 import { Transaction, FamilyMember, Category } from '../types';
-import BrandIcon from './BrandIcon';
+import {TerraTransactionRow} from './TerraTransactionRow';
+import {TerraSelect} from './TerraFields';
 import { formatBudgetMoney } from '../utils/budgetFinancialMath';
 import { groupBudgetTransactions } from '../utils/budgetUi';
-import { getMerchantBrandKey, getTransferDetails } from '../utils/categorizer';
+import { getTransferDetails } from '../utils/categorizer';
 
 interface BudgetMobileProps {
   transactions: Transaction[];
@@ -55,83 +55,19 @@ const BudgetMobile: React.FC<BudgetMobileProps> = ({
                   const category = categories.find(c => c.id === tx.category);
                   const member = members.find(m => m.id === tx.memberId);
                   const displayTitle = tx.note || category?.label || 'Операция';
-                  const brandKey = getMerchantBrandKey(displayTitle);
-                  const transferDetails = getTransferDetails(tx.note, tx.rawNote, tx.category);
-
-                  return (
-                    <motion.div 
-                      key={tx.id}
-                      onClick={() => onEdit(tx)}
-                       role="button" tabIndex={0}
-                       aria-label={`Редактировать операцию ${displayTitle}`}
-                       onKeyDown={(e) => { if(e.target===e.currentTarget && (e.key==='Enter'||e.key===' ')){e.preventDefault();onEdit(tx);} }}
-                      whileTap={{ scale: 0.98 }}
-                      className="flex min-h-[56px] items-center justify-between p-3 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 border border-surface-border dark:border-white/5 bg-white dark:bg-[#252528] shadow-2xs cursor-pointer active:bg-gray-50 dark:active:bg-[#2C2C2E]"
-                    >
-                      <div className="flex items-center gap-3 overflow-hidden flex-1 min-w-0 pr-2">
-                        <div className="shrink-0">
-                          <BrandIcon name={displayTitle} brandKey={brandKey} category={category} size="sm" />
-                        </div>
-                        
-                        <div className="flex flex-col min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="block max-w-full font-semibold text-sm leading-snug text-graphite dark:text-white break-words">
-                              {displayTitle}
-                            </span>
-                            {transferDetails.isTransfer && (
-                              <span className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
-                                transferDetails.badgeType === 'self'
-                                  ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300'
-                                  : 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
-                              }`}>
-                                {transferDetails.badgeLabel}
-                              </span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2 mt-0.5 text-xs text-graphite-muted dark:text-gray-400 flex-wrap">
-                            {onCategoryChange ? (
-                              <div className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
-                                <select
-                                  value={tx.category}
-                                  onChange={(e) => onCategoryChange(tx.id, e.target.value)}
-                                  aria-label={`Категория операции: ${displayTitle}`}
-                                  className="bg-[#F5F1EA] dark:bg-[#353538] hover:bg-[#EBE6DC] dark:hover:bg-[#404044] text-graphite dark:text-white px-2 py-0.5 rounded-lg text-xs font-bold border border-surface-border/60 dark:border-white/10 outline-none cursor-pointer transition-colors shadow-xs"
-                                >
-                                  {categories.map(c => (
-                                    <option key={c.id} value={c.id} className="bg-white dark:bg-[#1C1C1E] text-graphite dark:text-white">
-                                      {c.label}
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-                            ) : (
-                              category?.label && <span>{category.label}</span>
-                            )}
-                            {member && (
-                              <span className="font-semibold text-xs truncate max-w-[90px]" style={{ color: member.color }}>
-                                {member.name}
-                              </span>
-                            )}
-                            {tx.rawNote && tx.rawNote !== displayTitle && (
-                              <span className="text-[10px] text-gray-400 truncate max-w-[140px]" title={tx.rawNote}>
-                                ({tx.rawNote})
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                      
-                      <div className="text-right whitespace-nowrap pl-2 shrink-0 max-w-[45%]">
-                        <span className={`block text-sm sm:text-base font-headline font-bold tabular-nums truncate ${
-                          tx.type === 'income' 
-                            ? 'text-[#4A7C59] dark:text-green-400' 
-                            : 'text-graphite dark:text-white'
-                        }`}>
-                          {privacyMode ? '•••' : `${tx.type === 'income' ? '+' : '-'}${formatBudgetMoney(tx.amount)}`}
-                        </span>
-                      </div>
-                    </motion.div>
-                  );
+                  const transferDetails=getTransferDetails(tx.note,tx.rawNote,tx.category);
+                  return <div key={tx.id} className="min-w-0">
+                    <TerraTransactionRow tx={tx} category={category} title={displayTitle}
+                      detail={[onCategoryChange?'':category?.label,member?.name].filter(Boolean).join(' · ')}
+                      rawNote={tx.rawNote!==displayTitle?tx.rawNote:undefined}
+                      annotation={transferDetails.isTransfer?<span className="self-start text-xs font-medium text-[var(--terra-muted)]">{transferDetails.badgeLabel}</span>:undefined}
+                      privacy={privacyMode} onEdit={onEdit}/>
+                    {onCategoryChange&&<div className="min-w-0 pl-11 pr-1 pb-2">
+                      <TerraSelect value={tx.category} onChange={event=>onCategoryChange(tx.id,event.target.value)} aria-label={`Категория операции: ${displayTitle}`}>
+                        {categories.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}
+                      </TerraSelect>
+                    </div>}
+                  </div>;
                 })}
               </div>
             </div>

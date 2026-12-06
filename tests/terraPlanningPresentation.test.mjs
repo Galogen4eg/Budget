@@ -23,6 +23,9 @@ test('reserve and linked obligation keep kopecks, and private limit and reserve 
  assert.doesNotMatch(r,/val.toFixed\(1\)/);
  assert.match(m,/setAmount\(String\(payment\)\)/);
  assert.doesNotMatch(m,/Math.round\(payment\)/);
- assert.match(p,/!settings.privacyMode&&<div[^>]*data-testid="category-limit-progress"/);
+ assert.match(p,/!settings\.privacyMode&&<CategoryShareRail percent=\{state.barWidth\}/);
+ const rail=read("components/CategoryShareRail.tsx");
+ assert.match(rail,/data-testid=\{limit\?\x27category-limit-progress\x27:undefined\}/);
+ assert.match(rail,/aria-valuetext=\{limit\?\.valueText\}/);
  assert.match(r,/privacyMode\?<span[^>]*>••••<\/span>:/);
 });

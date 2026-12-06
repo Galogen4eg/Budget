@@ -24,7 +24,7 @@ export function TerraSearchField({label,value,onValueChange,type='text',clearLab
   <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--terra-muted)]"/>
   <TerraInput {...inputProps} ref={input} type={type} inputMode="search" inset="search" aria-label={label} value={value}
    onChange={event=>onValueChange(event.target.value)} className="terra-search-input"/>
-  {value?<TerraIconButton label={clearLabel} onClick={clear} disabled={inputProps.disabled} className="absolute right-0 top-1/2 -translate-y-1/2"><X size={16} aria-hidden="true"/></TerraIconButton>:
-   onVoice?<TerraIconButton label={voiceLabel} onClick={onVoice} disabled={inputProps.disabled} className="absolute right-0 top-1/2 -translate-y-1/2"><Mic size={16} aria-hidden="true"/></TerraIconButton>:null}
+  {value?<TerraIconButton label={clearLabel} onClick={clear} disabled={inputProps.disabled} className="absolute right-0 top-0 bottom-0 my-auto"><X size={16} aria-hidden="true"/></TerraIconButton>:
+   onVoice?<TerraIconButton label={voiceLabel} onClick={onVoice} disabled={inputProps.disabled} className="absolute right-0 top-0 bottom-0 my-auto"><Mic size={16} aria-hidden="true"/></TerraIconButton>:null}
  </div>;
 }

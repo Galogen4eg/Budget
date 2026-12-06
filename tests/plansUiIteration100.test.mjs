@@ -27,5 +27,11 @@ test('agenda remains collapsible and editor retains bounded native scroll',()=>{
  assert.match(agenda,/const panelOpen=expanded/);
  assert.match(agenda,/aria-expanded=\{panelOpen\}/);
  assert.match(agenda,/onToggleTask\(event\)/);
- assert.match(read('EventModal'),/custom-scrollbar overscroll-y-contain touch-pan-y/);
+ const editor=read('EventModal');
+ assert.match(editor,/<TerraDialogBody\b[^>]*ref=\{eventScrollRef\}[^>]*className="[^"]*\bcustom-scrollbar\b[^"]*\btouch-pan-y\b[^"]*"/);
+ const parts=read('TerraDialogParts');
+ assert.match(parts,/React\.forwardRef<HTMLDivElement,BodyProps>/);
+ assert.match(parts,/<div\b[^>]*ref=\{ref\}[^>]*data-terra-dialog-body/);
+ assert.match(parts,/terra-dialog-body flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-y-contain/);
+ assert.match(parts,/\bclassName\]\.filter\(Boolean\)\.join\(' '\)/);
 });

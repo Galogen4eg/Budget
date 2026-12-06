@@ -110,3 +110,25 @@ test('financial lists use one row with a native edit action and canonical privat
   assert.doesNotMatch(source,/role="button"\s+tabIndex/);
  }
 });
+
+
+test('financial and notification dialogs share structural parts without moving their focus owners',()=>{
+ const parts=read('components/TerraDialogParts.tsx');
+ assert.match(parts,/<header\b/);
+ assert.match(parts,/<footer\b/);
+ assert.match(parts,/data-terra-dialog-body/);
+ assert.match(parts,/flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-y-contain/);
+ for(const path of ['components/DayDetailModal.tsx','components/ReserveDetailsModal.tsx','components/AddTransactionModal.tsx','components/overview/OverviewCategoriesModal.tsx','components/NotificationsModal.tsx']){
+  const source=read(path);
+  assert.match(source,/<TerraDialogHeader\b/,path);
+  assert.match(source,/<TerraDialogBody\b/,path);
+  assert.match(source,/role="dialog" aria-modal="true"/,path);
+  assert.match(source,/useModalSurface\(|useDialogFocus\(/,path);
+ }
+ for(const path of ['components/DayDetailModal.tsx','components/ReserveDetailsModal.tsx','components/AddTransactionModal.tsx']){
+  assert.match(read(path),/<TerraDialogFooter\b/,path);
+ }
+ assert.match(read('components/AddTransactionModal.tsx'),/onClick=\{handleSave\}/);
+ assert.match(read('components/AddTransactionModal.tsx'),/onClickCapture=\{e=>\{if\(mutationPending.current\)/);
+ assert.match(read('components/ReserveDetailsModal.tsx'),/onClick=\{handlePay\}/);
+});

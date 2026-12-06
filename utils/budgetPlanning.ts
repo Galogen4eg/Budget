@@ -1,8 +1,8 @@
-import { cents, money, sumMoney, parseBudgetTransactionDate } from './budgetFinancialMath.ts';
+import { cents, money, sumMoney, parseBudgetTransactionDate, isSavingsAccountTransfer } from './budgetFinancialMath.ts';
 import { isSavingsTransfer } from './savingsSync.ts';
 
 type CategoryLike={id:string;label:string;parentId?:string};
-type ExpenseLike={type:string;category:string;amount:number;date:string;id:string;note?:string;rawNote?:string;linkedGoalId?:string;linkedExpenseId?:string;linkedDebtId?:string};
+type ExpenseLike={type:string;category:string;amount:number;date:string;id:string;note?:string;rawNote?:string;linkedGoalId?:string;linkedExpenseId?:string;linkedDebtId?:string;savingsAccountScope?:'shared'|'personal'};
 
 export type CategoryBudgetRow={
  categoryId:string;label:string;spent:number;limit:number;remaining:number;percentage:number;overLimit:boolean;
@@ -44,7 +44,7 @@ export function buildCategoryBudgetRows(
        }
      }
    }
-   const spent=sumMoney(transactions.filter(tx=>tx.type==='expense'&&included.has(tx.category))
+   const spent=sumMoney(transactions.filter(tx=>tx.type==='expense'&&!isSavingsAccountTransfer(tx)&&included.has(tx.category))
      .map(tx=>Math.abs(tx.amount)));
    const rest=money(Math.max(0,cents(limit)-cents(spent)));
    result.push({

@@ -2,27 +2,40 @@
   "schema": 1,
   "kind": "product",
   "baseVersion": "0.0.2",
-  "nextVersion": "0.0.3",
+  "nextVersion": "0.1.0",
   "bl": {
-    "size": "patch",
-    "risk": "related",
-    "rationale": "Compatible compact chat and day detail; original banking text remains reachable, author/time/reaction and money semantics unchanged. UX-D01–D03."
+    "size": "minor",
+    "risk": "systemic",
+    "rationale": "Approved savings account without a goal, explicit internal transfers and consumption/cash-flow distinction; stage 1 calculation contract, remaining write/UI/import gates mandatory."
   },
   "arch": {
-    "size": "patch",
-    "risk": "related",
-    "rationale": "Chat layout and existing transaction edit path, audit scroll/capture changes. Full navigation fallback for unmapped editor/test/docs changes, existing CRUD and financial gates remain. Review exact screenshots and large-chat virtualization risk."
+    "size": "minor",
+    "risk": "systemic",
+    "rationale": "New account model and financial math, broad dependency audit before activation. Preserve legacy rows and permissions; no release with incomplete integration."
   },
   "changedPaths": [
     "components/AddTransactionModal.tsx",
     "components/DayDetailModal.tsx",
     "components/FamilyChat.tsx",
+    "docs/savings-account-contract.md",
     "docs/ui-design-contract.md",
     "tests/densityAcceptance.mjs",
     "tests/densityAcceptance.test.mjs",
     "tests/firstScreenEvidence.mjs",
     "tests/fullApplicationCrudBrowser.mjs",
+    "tests/savingsAccount.test.mjs",
     "tests/terraV2PilotBrowser.mjs",
-    "tests/uxSystemAuditBrowser.mjs"
+    "tests/uxSystemAuditBrowser.mjs",
+    "types.ts",
+    "utils/budgetCategoryBreakdown.ts",
+    "utils/budgetDayMoney.ts",
+    "utils/budgetFinancialMath.ts",
+    "utils/budgetMonthlyReport.ts",
+    "utils/budgetPlanning.ts",
+    "utils/familyBudgetProjection.ts",
+    "utils/overviewPresentation.ts",
+    "utils/savingsAccount.ts",
+    "utils/savingsSync.ts",
+    "utils/transactionSavingsConsistency.ts"
   ]
 }

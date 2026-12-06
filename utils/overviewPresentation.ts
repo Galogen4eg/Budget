@@ -1,4 +1,4 @@
-import { cents, money, parseBudgetTransactionDate, formatBudgetMoney } from './budgetFinancialMath.ts';
+import { cents, money, parseBudgetTransactionDate, formatBudgetMoney, isSavingsAccountTransfer } from './budgetFinancialMath.ts';
 
 /** Presentation only: keep the original proportion in the bar; never imply a nonzero expense is zero. */
 export function overviewCategoryShare(amount:number,total:number):{percent:number;label:string}{
@@ -18,7 +18,7 @@ export function overviewChartGuide(scale:'day'|'week'|'month',monthly:number|nul
 export function overviewMonthResult(income:number,expense:number){return money(cents(income)-cents(expense));}
 export function overviewRemainingToday(guide:number,spent:number,known:boolean){return known?money(Math.max(0,cents(guide)-cents(spent))):null;}
 type DateRow={date:string};
-type ExpenseRow=DateRow&{type:string;amount:number};
+type ExpenseRow=DateRow&{type:string;amount:number;savingsAccountScope?:'shared'|'personal'};
 function calendarKey(date:Date){return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');}
 /** Default to today only when the selected month is the current month; otherwise use its first local day. */
 export function overviewNewOperationDate(month:Date,now:Date):Date|null{
@@ -45,7 +45,7 @@ export function overviewPeriodComparison(rows:readonly ExpenseRow[],month:Date,n
  const prev=new Date(first.getFullYear(),first.getMonth()-1,1);
  const length=(date:Date)=>new Date(date.getFullYear(),date.getMonth()+1,0).getDate();
  const days=Math.min(first.getTime()===currentMonth.getTime()?now.getDate():length(first),length(first),length(prev));
- const sum=(start:Date)=>{const a=calendarKey(start),b=calendarKey(new Date(start.getFullYear(),start.getMonth(),days));return rows.reduce((total,row)=>{const d=parseBudgetTransactionDate(row.date);if(row.type!=='expense'||!Number.isFinite(d.getTime()))return total;const key=calendarKey(d);return key>=a&&key<=b?total+cents(row.amount):total;},0);};
+ const sum=(start:Date)=>{const a=calendarKey(start),b=calendarKey(new Date(start.getFullYear(),start.getMonth(),days));return rows.reduce((total,row)=>{const d=parseBudgetTransactionDate(row.date);if(row.type!=='expense'||isSavingsAccountTransfer(row)||!Number.isFinite(d.getTime()))return total;const key=calendarKey(d);return key>=a&&key<=b?total+cents(row.amount):total;},0);};
  const current=sum(first),previous=sum(prev);
  if(previous<=0)return null;
  return {current:money(current),previous:money(previous),percent:(current-previous)/previous*100,days};
@@ -64,7 +64,7 @@ export function overviewAttention(bills:readonly AttentionBill[],rows:readonly A
  const payments=bills.filter(b=>!b.isPaid&&cents(b.amountNeeded)>0&&Number.isInteger(b.day)&&b.day>=1&&b.day<=31)
   .map(b=>({...b,days:Math.min(b.day,last)-now.getDate()})).filter(b=>b.days<=3).sort((a,b)=>a.days-b.days||a.id.localeCompare(b.id));
  const known=new Set(categoryIds),today=calendarKey(now),first=today.slice(0,7)+'-01';
- const missingIds=rows.filter(t=>{const d=new Date(t.date);if(!Number.isFinite(d.getTime()))return false;const key=calendarKey(d);return key>=first&&key<=today&&(!t.category||!known.has(t.category)||t.category==='uncategorized');}).map(t=>t.id);
+ const missingIds=rows.filter(t=>{if(isSavingsAccountTransfer(t))return false;const d=new Date(t.date);if(!Number.isFinite(d.getTime()))return false;const key=calendarKey(d);return key>=first&&key<=today&&(!t.category||!known.has(t.category)||t.category==='uncategorized');}).map(t=>t.id);
  return {payments,missingIds,overage:money(Math.max(0,cents(overage)))};
 }
 

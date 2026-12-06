@@ -1,4 +1,5 @@
 import { isSavingsTransfer } from './savingsSync.ts';
+import { isSavingsAccountTransfer } from './budgetFinancialMath.ts';
 
 type SavingsLike = {
   id:string;
@@ -9,13 +10,14 @@ type SavingsLike = {
   rawNote?:string;
   linkedGoalId?:string;
   externalSavingsConfirmed?:boolean;
+  savingsAccountScope?:'shared'|'personal';
 };
 
 const kopecks=(value:number)=>Number.isFinite(value)?Math.round(value*100):0;
 
 // Keep financial classification intact; exclude reviewed external transfers only from goal accounting.
 export function isGoalSavingsTransfer(tx:SavingsLike|null|undefined):boolean{
-  return Boolean(tx&&isSavingsTransfer(tx)&&!(tx.externalSavingsConfirmed===true&&!tx.linkedGoalId));
+  return Boolean(tx&&!isSavingsAccountTransfer(tx)&&isSavingsTransfer(tx)&&!(tx.externalSavingsConfirmed===true&&!tx.linkedGoalId));
 }
 export function savingsContributionKopecks(tx:SavingsLike|null|undefined):number{
   if(!tx || !isGoalSavingsTransfer(tx))return 0;

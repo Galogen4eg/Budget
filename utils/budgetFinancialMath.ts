@@ -15,8 +15,14 @@ export function sumMoney(values: readonly number[]): number {
   return money(values.reduce((sum, value) => sum + cents(value), 0));
 }
 
-export function monthlyMoneyTotals(
-  transactions: readonly {type: string; amount: number}[]
+export type CashFlowRow = {type:string;amount:number;savingsAccountScope?:'shared'|'personal'};
+export function isSavingsAccountTransfer(row:{savingsAccountScope?:unknown}):boolean {
+  return row.savingsAccountScope==='shared'||row.savingsAccountScope==='personal';
+}
+
+/** Main-account cash flow includes the money moved out to / in from savings. */
+export function cashFlowTotals(
+  transactions: readonly CashFlowRow[]
 ): {income:number;expense:number;net:number} {
   let income = 0;
   let expense = 0;
@@ -25,6 +31,12 @@ export function monthlyMoneyTotals(
     if (tx.type === 'expense') expense += cents(tx.amount);
   }
   return {income:money(income),expense:money(expense),net:money(income-expense)};
+}
+
+/** Consumption/income report excludes only explicitly confirmed internal transfers.
+ * Never reinterpret old categories, imported text or historical goal records. */
+export function monthlyMoneyTotals(transactions:readonly CashFlowRow[]) {
+  return cashFlowTotals(transactions.filter(tx=>!isSavingsAccountTransfer(tx)));
 }
 
 /** Never allocate more than the available money; includes carried balance. */
@@ -50,6 +62,7 @@ export interface BudgetPayment {
   rawNote?: string;
   linkedExpenseId?: string;
   linkedDebtId?: string | null;
+  savingsAccountScope?: 'shared'|'personal';
 }
 
 export interface MandatoryPaymentState {
@@ -80,7 +93,7 @@ export function mandatoryPaymentStates(
 ): MandatoryPaymentState[] {
   const paid = new Map(bills.map(b=>[b.id,0]));
   for (const tx of transactions) {
-    if (tx.type !== 'expense') continue;
+    if (tx.type !== 'expense' || isSavingsAccountTransfer(tx)) continue;
     let target: BudgetBill|undefined;
     if (tx.linkedExpenseId || tx.linkedDebtId) {
       target = bills.find(b=>b.id===tx.linkedExpenseId);
@@ -130,7 +143,7 @@ export function budgetTransactionMonth(value: string): string|null {
 
 /** Balance from persisted expenses/income, including carried initial balance. */
 export function ledgerBalance(
-  transactions: readonly {date:string;type:string;amount:number}[],
+  transactions: readonly (CashFlowRow & {date:string})[],
   initialBalance: number,
   initialBalanceDate?: string
 ): number {
@@ -139,7 +152,7 @@ export function ledgerBalance(
     const day=budgetTransactionDay(tx.date);
     return day!==null&&(!since||day>=since);
   });
-  return money(cents(initialBalance)+cents(monthlyMoneyTotals(rows).net));
+  return money(cents(initialBalance)+cents(cashFlowTotals(rows).net));
 }
 
 /** Show kopecks when present and don't round individual operations to rubles. */

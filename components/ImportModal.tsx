@@ -862,7 +862,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                       <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-stone-500 dark:text-gray-400 font-medium">
                         <span>{dateFormatted}</span>
                         {item.accountMask && <><span>•</span><span>Счёт: {item.accountMask}</span></>}
-                        <span>•</span>
+                        {!item.savingsAccountScope&&<><span>•</span>
                         <label 
                           
                           className="min-h-[44px] inline-flex items-center gap-1.5 text-stone-500 dark:text-gray-300 cursor-pointer hover:text-stone-800 dark:hover:text-white text-[11px]"
@@ -874,7 +874,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                             className="terra-checkbox"
                           />
                           <span>Запомнить правило для будущих выписок</span>
-                        </label>
+                        </label></>}
                       </div>
                     </div>
                   </div>
@@ -883,7 +883,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                   <div className="flex flex-wrap items-center justify-between lg:justify-end gap-2 min-w-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-[var(--terra-border)]">
                     
                     {/* Выпадающее меню категорий */}
-                    <div ref={isDropdownOpen?dropdownRef:undefined} className={isDropdownOpen?'relative w-full min-w-0 max-w-full':'relative min-w-0 max-w-full'}>
+                    {item.savingsAccountScope?<span data-testid="import-internal-transfer" className="inline-flex min-h-[44px] items-center px-3 py-1.5 rounded-xl text-sm font-medium bg-[var(--terra-soft)] text-[var(--terra-ink)]">Внутренний перевод</span>:<div ref={isDropdownOpen?dropdownRef:undefined} className={isDropdownOpen?'relative w-full min-w-0 max-w-full':'relative min-w-0 max-w-full'}>
                       <button 
                         type="button"
                         onClick={(e) => {
@@ -901,7 +901,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                         }`}
                       >
                         <Tag size={14} className="shrink-0" aria-hidden="true" />
-                        <span className="min-w-0 [overflow-wrap:anywhere]">{isUnrecognized ? 'Выбрать категорию' : category!.label}</span>
+                        <span className="min-w-0 [overflow-wrap:anywhere]">{isUnrecognized ? 'Выбрать категорию' : category?.label || 'Выбрать категорию'}</span>
                         <ChevronDown size={14} strokeWidth={2.5} className="shrink-0" aria-hidden="true" />
                       </button>
 
@@ -919,7 +919,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
                           />
                         </div>
                       )}
-                    </div>
+                    </div>}
 
                     {/* Сумма операции */}
                     <div className="text-right min-w-0 max-w-full [overflow-wrap:anywhere] ml-auto">

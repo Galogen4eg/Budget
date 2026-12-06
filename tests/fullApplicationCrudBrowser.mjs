@@ -1833,6 +1833,10 @@ await scenario('SAVINGS Alfa explicit account disposition, persisted identity an
   assert.equal(await btn(dialog,'Импортировать все (1)').isDisabled(),true);
   assert.equal((await read()).size,0);
   await select.selectOption('internal');assert.equal(await select.inputValue(),'internal');
+  const transferRow=dialog.locator('[data-import-row]');
+  await transferRow.getByTestId('import-internal-transfer').waitFor({state:'visible'});
+  assert.equal(await transferRow.getByRole('checkbox',{name:'Запомнить правило для будущих выписок'}).count(),0);
+  assert.equal(await transferRow.getByRole('button',{name:'Выбрать категорию',exact:true}).count(),0);
   await mkdir('artifacts/terra-v2-pilot',{recursive:true});
   await a.screenshot({path:'artifacts/terra-v2-pilot/savings-bank-review-390.png',animations:'disabled'});
   await btn(dialog,'Импортировать все (1)').click();

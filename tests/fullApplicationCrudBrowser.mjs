@@ -5,6 +5,7 @@ import {runBudgetPersonalization} from './budgetPersonalizationBrowser.mjs';
 import {runVisualDataProfiles} from './visualDataProfilesBrowser.mjs';
 import {makeFamilyFixtures,fixtureSettings,fixtureCategories} from './fixtures/realisticFamily.mjs';
 import {runNavigationAudit} from './navigationAudit.mjs';
+import {runUxSystemAudit} from './uxSystemAuditBrowser.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {randomUUID,createHash} from 'node:crypto';
@@ -193,7 +194,12 @@ try{
  const a=await openUser(users[0],{width:390,height:844});
  const b=await openUser(users[1],{width:1440,height:900});
 
-if(geometryOnly){
+if(process.argv.includes('--ux-system-audit')){
+ if(!populated)throw new Error('UX system audit requires the populated fixture');
+ await a.emulateMedia({reducedMotion:'reduce'});
+ await b.emulateMedia({reducedMotion:'reduce'});
+ await runUxSystemAudit({mobilePage:a,desktopPage:b,mobileSettingsRef:family.collection('members').doc(users[0].uid).collection('config').doc('settings'),desktopSettingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows});
+}else if(geometryOnly){
  await runTerraGeometryPilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows});
 }else if(process.argv.includes('--navigation')){
  if(populated){

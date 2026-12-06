@@ -306,7 +306,7 @@ async function overviewGeometryCase(page,{theme,width,height}){
        assert.ok(Math.abs(box.secondary.left-box.title.left)<=1&&box.secondary.top>=box.title.bottom-1,label+' history author/date alignment');
        const center=r=>(r.top+r.bottom)/2;
        assert.ok(Math.abs(center(box.icon)-center(box.titleGroup))<=2,label+' history icon and title group vertical alignment '+JSON.stringify(box));
-       assert.ok(Math.abs(box.title.top-box.amount.top)<=1,label+' history title and amount first-line alignment '+JSON.stringify(box));
+       assert.ok(Math.abs(center(box.amount)-center(box.titleGroup))<=2,label+' history amount and title group vertical alignment '+JSON.stringify(box));
        assert.ok(box.icon.left-box.row.left>=7&&box.row.right-box.amount.right>=7,label+' history row inset '+JSON.stringify(box));
      }
      else assert.ok(Math.abs(box.secondary.right-box.amount.right)<=1&&box.secondary.top>=box.amount.bottom-1,label+' category percentage alignment');
@@ -1032,10 +1032,10 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
       const center=r=>(r.top+r.bottom)/2;
       return {id:el.getAttribute('data-drilldown-row'),button:el.tagName==='BUTTON',width:row.width,height:row.height,
        titleOverflow:title.scrollWidth>title.clientWidth+1,amountOverflow:amount.scrollWidth>amount.clientWidth+1,
-       overlap:t.right>a.left+1||meta.right>a.left+1,right:a.right>row.right+1,centerDelta:Math.abs(center(icon)-(t.top+meta.bottom)/2),titleAmountDelta:Math.abs(t.top-a.top),leftInset:icon.left-row.left,rightInset:row.right-a.right};
+       overlap:t.right>a.left+1||meta.right>a.left+1,right:a.right>row.right+1,centerDelta:Math.abs(center(icon)-(t.top+meta.bottom)/2),amountCenterDelta:Math.abs(center(a)-(t.top+meta.bottom)/2),leftInset:icon.left-row.left,rightInset:row.right-a.right};
      }));
      assert.ok(rows.length>0,name+' populated rows');
-     for(const row of rows)assert.ok(row.button&&row.width>=44&&row.height>=44&&!row.titleOverflow&&!row.amountOverflow&&!row.overlap&&!row.right&&row.centerDelta<=2&&row.titleAmountDelta<=1&&row.leftInset>=7&&row.rightInset>=7,name+' row geometry '+JSON.stringify(row));
+     for(const row of rows)assert.ok(row.button&&row.width>=44&&row.height>=44&&!row.titleOverflow&&!row.amountOverflow&&!row.overlap&&!row.right&&row.centerDelta<=2&&row.amountCenterDelta<=2&&row.leftInset>=7&&row.rightInset>=7,name+' row geometry '+JSON.stringify(row));
     };
     const filters=dialog.getByTestId('drilldown-filters');
     const registrySearch=filters.getByRole('textbox',{name:'Поиск по операциям'});
@@ -1454,11 +1454,11 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const rowsGeometry=await budgetRows.evaluateAll(rows=>rows.map(row=>{
       const a=row.querySelector('[data-terra-transaction-title]').getBoundingClientRect(),b=row.querySelector('[data-terra-transaction-amount]').getBoundingClientRect(),r=row.getBoundingClientRect();
       const icon=row.querySelector('[data-terra-transaction-icon]').getBoundingClientRect(),meta=row.querySelector('[data-terra-transaction-meta]').getBoundingClientRect(),center=r=>(r.top+r.bottom)/2;
-      return {titleRight:Math.max(a.right,meta.right),amountLeft:b.left,amountRight:b.right,rowRight:r.right,centerDelta:Math.abs(center(icon)-(a.top+meta.bottom)/2),titleAmountDelta:Math.abs(a.top-b.top),leftInset:icon.left-r.left,rightInset:r.right-b.right};
+      return {titleRight:Math.max(a.right,meta.right),amountLeft:b.left,amountRight:b.right,rowRight:r.right,centerDelta:Math.abs(center(icon)-(a.top+meta.bottom)/2),amountCenterDelta:Math.abs(center(b)-(a.top+meta.bottom)/2),leftInset:icon.left-r.left,rightInset:r.right-b.right};
     }));
     for(const row of rowsGeometry){
      assert.ok(row.titleRight<=row.amountLeft+1,label+' history content overlaps sum');
-     assert.ok(row.centerDelta<=2&&row.titleAmountDelta<=1,label+' history icon and title group / title and sum alignment '+JSON.stringify(row));
+     assert.ok(row.centerDelta<=2&&row.amountCenterDelta<=2,label+' history icon and amount centered on title group '+JSON.stringify(row));
      assert.ok(row.leftInset>=7&&row.rightInset>=7,label+' history row inset '+JSON.stringify(row));
      assert.ok(Math.abs(row.rowRight-row.amountRight-(rowsGeometry[0].rowRight-rowsGeometry[0].amountRight))<=1,label+' history sum alignment');
     }

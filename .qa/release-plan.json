@@ -1,38 +1,21 @@
 {
   "schema": 1,
   "kind": "product",
-  "baseVersion": "0.1.1",
-  "nextVersion": "0.1.2",
+  "baseVersion": "0.1.2",
+  "nextVersion": "0.1.3",
   "bl": {
     "size": "patch",
     "risk": "related",
-    "rationale": "Recover missing approved shopping row alignment, calendar responsive filter and day controls, canonical header actions from old UI branches; preserve newer product behavior. Recover hidden-menu access promised by existing settings, using current navigation."
+    "rationale": "Center icon, title/meta group and amount on one shared visual axis in all transaction histories. Bring chart total and label together. Preserve transaction actions and finance."
   },
   "arch": {
     "size": "patch",
     "risk": "related",
-    "rationale": "Current main only; shared presentational components and calendar local selection state. No finance, Firebase, dependencies or persistence changes; full release regression required."
+    "rationale": "Canonical shared row CSS and browser geometry contract; no data or financial changes. Full release regression."
   },
   "changedPaths": [
-    "App.tsx",
-    "components/FamilyPlans.tsx",
-    "components/FamilyPlansDesktop.tsx",
-    "components/FamilyPlansMobile.tsx",
-    "components/SettingsModal.tsx",
-    "components/ShoppingListDesktop.tsx",
-    "components/ShoppingListMobile.tsx",
-    "components/TerraIconButton.tsx",
-    "components/TerraOverview.tsx",
-    "components/TerraShoppingRowParts.tsx",
+    "components/overview/OverviewExpenseChart.tsx",
     "public/terra-ui.css",
-    "tests/calendarIteration78.test.mjs",
-    "tests/fullApplicationCrudBrowser.mjs",
-    "tests/menuIteration102.test.mjs",
-    "tests/mobileAuditTouchTargets.test.mjs",
-    "tests/plansCalendarUi.test.mjs",
-    "tests/shoppingIteration75.test.mjs",
-    "tests/shoppingUiIteration99.test.mjs",
-    "tests/terraV2PilotBrowser.mjs",
-    "utils/menuNavigation.ts"
+    "tests/terraV2PilotBrowser.mjs"
   ]
 }

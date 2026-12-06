@@ -735,3 +735,6 @@ details.terra-settings-group>summary{min-height:44px;}
  [data-terra-editorial] .terra-overview-summary-period{gap:4px;}
  [data-terra-editorial] .terra-overview-summary-period [data-testid="overview-month-limit"]>*+*{margin-top:4px;}
 }
+
+/* The canonical search field supplies a keyboard-accessible clear action. */
+.terra-search-input::-webkit-search-cancel-button{appearance:none;-webkit-appearance:none;display:none;}

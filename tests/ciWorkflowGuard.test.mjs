@@ -104,3 +104,17 @@ test('quota exhaustion produces explicit HTTP 429 and client cooldown',()=>{
  assert.match(db,/Date\.now\(\)<budgetPolicyRetryAt/);
  assert.match(db,/budgetPolicyRetryAt=Date\.now\(\)\+300_000/);
 });
+
+test('visual geometry runs independently and incomplete evidence cannot pass release',()=>{
+ const pilot=read('tests/terraV2PilotBrowser.mjs'),harness=read('tests/fullApplicationCrudBrowser.mjs');
+ assert.match(crud,/name: Verify the independent responsive geometry matrix\s+if: always\(\) && !cancelled\(\)\s+run: [^\n]*--geometry-only --populated/);
+ assert.match(crud,/name: Require visual case manifest\s+if: always\(\) && !cancelled\(\)\s+run: test -s artifacts\/terra-v2-pilot\/geometry-results.json/);
+ assert.match(crud,/if-no-files-found: error/);
+ assert.doesNotMatch(crud,/continue-on-error:/);
+ assert.match(harness,/if\(geometryOnly\)\{\s*await runTerraGeometryPilot\(/);
+ assert.match(pilot,/await runVisualCases\(cases,/);
+ assert.match(pilot,/visualReview:'NOT_REVIEWED'/);
+ assert.match(pilot,/await writeFile\(out\+'\/geometry-results.json'/);
+ assert.match(pilot,/assertVisualCasesComplete\(cases,results\)/);
+ assert.match(pilot,/assert.equal\(ledgerUnchanged,true/);
+});

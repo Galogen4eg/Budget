@@ -32,10 +32,10 @@ test('iteration 68: desktop history never silently shows monthly rows for an emp
  assert.match(src,/historyScope === 'day' \? selectedDayTransactions : monthTransactions/);
  const controls=readFileSync(new URL('../components/BudgetHistoryControls.tsx',import.meta.url),'utf8');
  assert.equal((src.match(/<BudgetHistoryControls\b/g)||[]).length,2);
- assert.match(controls,/aria-label="Поиск по истории операций"/);
+ assert.match(controls,/<TerraSearchField[^\n]*label="Поиск по истории операций"/);
  assert.match(controls,/aria-label="Период истории операций"/);
  assert.match(controls,/aria-pressed=\{historyScope===scope\}/);
- assert.match(src,/aria-label=\{\x60Редактировать операцию:/);
+ assert.match(src,/<TerraTransactionRow\b/);
 });
 test('iteration 68: quick add never assigns money to arbitrary first family member',()=>{
  const src=readFileSync(new URL('../components/TerraBudget.tsx',import.meta.url),'utf8');
@@ -54,15 +54,16 @@ test('iteration 68: transaction editor rejects malformed numeric text and rounds
 
 test('iteration 68: mobile day operations have labeled keyboard-accessible controls',()=>{
  const source=readFileSync(new URL('../components/TerraBudget.tsx',import.meta.url),'utf8');
- assert.match(source,/aria-label=\{\x60Редактировать операцию: \$\{displayTitle\}\x60\}/);
  const section=source.split('data-testid="budget-history-mobile"')[1]?.split('</section>')[0];
  assert.ok(section);
  assert.match(section,/\{renderBudgetHistoryRows\(\)\}/);
  const renderer=source.split('const renderBudgetHistoryRows=')[1]?.split('const renderMandatoryPayments=')[0];
- assert.ok(renderer,'shared history renderer must exist');
- assert.match(renderer,/<button type="button" key=\{tx\.id\} data-history-row=\{tx\.id\}/);
- assert.match(renderer,/onClick=\{\(\)=>onEditTransaction\(tx\)\} aria-label=\{\x60Редактировать операцию: \$\{title\}\x60\}/);
- const row=renderer.match(/className="(terra-budget-history-row [^"]+)"/)?.[1];
- assert.ok(row,'shared transaction button must retain accessible label and geometry');
- for(const token of ['min-h-[48px]','w-full','text-left','focus-visible:ring-2'])assert.ok(row.split(/\s+/).includes(token),token);
+ assert.match(renderer,/<TerraTransactionRow key=\{tx\.id\} tx=\{tx\}/);
+ assert.match(renderer,/onEdit=\{onEditTransaction\} variant="budget"/);
+ const row=readFileSync(new URL('../components/TerraTransactionRow.tsx',import.meta.url),'utf8');
+ assert.match(row,/<button type="button" onClick=\{\(\)=>onEdit\(tx\)\}/);
+ assert.match(row,/aria-label=\{\x60Редактировать операцию: \$\{title\}\x60\}/);
+ const classes=row.match(/className="(terra-transaction-row [^"]+)"/)?.[1];
+ assert.ok(classes);
+ for(const token of ['min-h-[48px]','w-full','text-left','focus-visible:ring-2'])assert.ok(classes.split(/\s+/).includes(token),token);
 });

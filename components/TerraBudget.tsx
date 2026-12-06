@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { 
   ChevronLeft, ChevronRight, Users, Plus, BrainCircuit, Upload, 
   PieChart, DollarSign, Check, History, Sparkles, Filter, ChevronDown, 
@@ -110,6 +110,24 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
   // Keep the selected day valid when switching from a 31-day month to February.
   const selectedDay = clampBudgetDay(currentMonth, requestedDay);
+  // History may be above the calendar and change height when its date changes.
+  // Preserve the actual clicked date's viewport position across that React commit.
+  const calendarAnchor=useRef<{cell:HTMLButtonElement;scroller:HTMLElement;top:number}|null>(null);
+  const selectCalendarDay=(day:number,cell:HTMLButtonElement)=>{
+    if(day===selectedDay&&historyScope==='day')return;
+    const scroller=cell.closest<HTMLElement>('[data-terra-layout]');
+    if(scroller)calendarAnchor.current={cell,scroller,top:cell.getBoundingClientRect().top};
+    setSelectedDay(day);
+    setHistoryScope('day');
+    setHistoryLimit(BUDGET_HISTORY_PAGE_SIZE);
+  };
+  useLayoutEffect(()=>{
+    const anchor=calendarAnchor.current;
+    calendarAnchor.current=null;
+    if(!anchor||!anchor.cell.isConnected||!anchor.scroller.isConnected)return;
+    const delta=anchor.cell.getBoundingClientRect().top-anchor.top;
+    if(Math.abs(delta)>0.5)anchor.scroller.scrollTop+=delta;
+  },[selectedDay,historyScope,historyLimit]);
 
   // Modals state
   const [isCatModalOpen, setIsCatModalOpen] = useState(false);
@@ -423,7 +441,6 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       const category=categories.find(c=>c.id===tx.category);
       const title=tx.note||tx.payee||category?.label||(tx.type==='income'?'Доход':'Расход');
       const income=tx.type==='income';
-      const time=parseBudgetTransactionDate(tx.date).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
       return <button type="button" key={tx.id} data-history-row={tx.id} data-history-category={tx.category} data-history-type={tx.type}
         onClick={()=>onEditTransaction(tx)} aria-label={`Редактировать операцию: ${title}`}
         className="terra-budget-history-row min-h-[48px] w-full flex items-center justify-between gap-2 py-1.5 text-left hover:bg-[var(--terra-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors motion-reduce:transition-none">
@@ -431,7 +448,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           <BrandIcon name={title} brandKey={getMerchantBrandKey(title)} category={category} quiet size="sm" className="w-9 h-9 rounded-xl shrink-0"/>
           <span className="min-w-0 flex-1">
             <span data-history-title className="block text-sm font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere] leading-snug">{title}</span>
-            <span className="block text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere] leading-snug">{!personalOnly&&selectedMember==='all'?(member?.name||'Семья')+' · ':''}{category?.label||'Неизвестная категория'} · {time}</span>
+            <span className="block text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere] leading-snug">{!personalOnly&&selectedMember==='all'?(member?.name||'Семья')+' · ':''}{category?.label||'Неизвестная категория'}</span>
           </span>
         </span>
         <span data-history-amount className={'text-sm font-semibold tabular-nums shrink-0 min-w-0 max-w-[46%] text-right [overflow-wrap:anywhere] '+(income?'text-[var(--terra-primary-text)]':'text-[var(--terra-ink)]')}>{settings.privacyMode?'•••':(income?'+':'−')+formatBudgetMoney(tx.amount)+'\u00a0₽'}</span>
@@ -749,7 +766,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                   return (
                     <button type="button" data-budget-date-button
                       key={`day-${dayNum}`}
-                      onClick={() => {setSelectedDay(dayNum);setHistoryScope('day');}}
+                      onClick={event=>selectCalendarDay(dayNum,event.currentTarget)}
                       aria-pressed={isSelected}
                       aria-label={`Выбрать ${dayNum} ${mobileMonthName}`} aria-current={isToday?"date":undefined}
                       title={settings.privacyMode ? undefined : `Доходы: ${formatBudgetMoney(stat.income)} ₽, расходы: ${formatBudgetMoney(stat.expense)} ₽, итог: ${formatBudgetMoney(stat.net)} ₽`}
@@ -1069,7 +1086,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                 return (
                   <button type="button" data-budget-date-button
                     key={dayNum}
-                    onClick={() => {setSelectedDay(dayNum);setHistoryScope('day');}}
+                    onClick={event=>selectCalendarDay(dayNum,event.currentTarget)}
                     aria-pressed={isSelected}
                     aria-label={`Выбрать ${dayNum} ${monthTitle}`}
                     aria-current={isCurrentToday ? "date" : undefined}

@@ -184,6 +184,8 @@ test('transaction anatomy and pointer states have a dedicated browser acceptance
  assert.match(audit,/await control\.hover\(\)/);
  assert.match(audit,/await page\.mouse\.down\(\)/);
  assert.match(audit,/await page\.mouse\.up\(\)/);
+ assert.match(audit,/pointer cancellation unexpectedly closed day detail/);
+ assert.match(audit,/safe\.x\+safe\.width\/2,safe\.y\+safe\.height\/2/);
  assert.match(audit,/await control\.focus\(\)/);
  assert.match(audit,/prefix\+'-day-detail'/);
  assert.match(audit,/transactionGeometry\(rows/);

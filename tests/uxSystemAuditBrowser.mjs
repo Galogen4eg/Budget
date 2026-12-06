@@ -47,9 +47,17 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
   if(fine)await screenshot(page,id+'-hover');
   let pressed=null,focused=null;
   if(strict&&fine){
+   // Release inside the same modal, away from the row and all action buttons.
+   // A release on the backdrop can synthesize a click on the backdrop's common ancestor.
+   const heading=page.getByTestId('terra-day-detail').locator('#terra-day-detail-heading');
+   await heading.waitFor({state:'visible'});
+   const safe=await heading.boundingBox();
+   assert.ok(safe,'missing noninteractive release target');
    await page.mouse.down();
    try{await settle();pressed=await state(control);await screenshot(page,id+'-pressed');}
-   finally{await page.mouse.move(0,0);await page.mouse.up();}
+   finally{await page.mouse.move(safe.x+safe.width/2,safe.y+safe.height/2);await page.mouse.up();}
+   assert.equal(await page.getByTestId('terra-day-detail').isVisible(),true,'pointer cancellation unexpectedly closed day detail');
+   assert.equal(await control.isVisible(),true,'pointer cancellation lost the transaction row');
    if(!stable(hovered,pressed)||pressed.bg===hovered.bg)add(id,'VA-26','FAIL',{reason:'pressed feedback missing or shifts row',hovered,pressed});
   }
   await page.mouse.move(0,0);await settle();

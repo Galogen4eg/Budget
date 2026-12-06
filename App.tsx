@@ -1277,6 +1277,7 @@ export default function App() {
               <ImportModal 
                 key="import-modal"
                 preview={importPreview} report={importReport} reviewMode={alfaReviewOpen}
+                internalSavings={financialDataStatus==='ready'&&displaySettings.savingsAccountOpening?{scope:householdPersonal||personalDisplayOnly?'personal':'shared',opening:displaySettings.savingsAccountOpening}:undefined}
                 onCancel={() => {setImportPreview(null);setAlfaReviewOpen(false);}} 
                 onConfirm={async (finalItems) => {
                   const originalFile=importFileRef.current;
@@ -1329,8 +1330,10 @@ export default function App() {
                     // goal balance updates and no extra post-import Firestore write.
                     if (!familyId) throw new Error('Семья не подключена. Импорт не выполнен.');
                     // Resolve every savings disposition before committing even ordinary rows.
-                    assertImportSavingsReady(prepared,goals,importMemberId);
-                    const normalRows = prepared.filter(t=>!isGoalSavingsTransfer(t));
+                    const internalSavings=financialDataStatus==='ready'&&displaySettings.savingsAccountOpening?{scope:(householdPersonal||personalDisplayOnly?'personal':'shared') as 'personal'|'shared',opening:displaySettings.savingsAccountOpening}:undefined;
+                    assertImportSavingsReady(prepared,goals,importMemberId,internalSavings);
+                    const internalRows=prepared.filter(t=>t.savingsAccountScope!==undefined);
+                    const normalRows = prepared.filter(t=>!t.savingsAccountScope&&!isGoalSavingsTransfer(t));
                     const savingsRows = prepared.filter(t=>isGoalSavingsTransfer(t));
                     const created: Transaction[] = [];
                     if(normalRows.length) {
@@ -1338,6 +1341,10 @@ export default function App() {
                         ? await addAlfaItemsIdempotent(familyId,normalRows)
                         : await addItemsBatch(familyId,'transactions',normalRows);
                       created.push(...ordinary);
+                    }
+                    for(const row of internalRows){
+                      if(!scopeStillCurrent())return false;
+                      if(await saveTransactionWithGoal(familyId,row,false,undefined,true))created.push(row);
                     }
                     for (const row of savingsRows) {
                       if(!scopeStillCurrent())return false;

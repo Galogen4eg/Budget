@@ -553,12 +553,18 @@ export async function updateSavingsGoalDetails(familyId:string,uid:string,origin
 }
 
 export const saveTransactionWithGoal = async (
-  familyId: string, transaction: Transaction, isEdit: boolean, goal?: SavingsGoal
+  familyId: string, transaction: Transaction, isEdit: boolean, goal?: SavingsGoal, idempotentInternalImport=false
 ) => {
   if (!familyId) throw new Error('No family ID');
   const txRef=doc(db,'families',familyId,'transactions',transaction.id);
-  await runTransaction(db,async tx=>{
+  if(idempotentInternalImport&&(isEdit||!transaction.savingsAccountScope||!/^alfa_[a-f0-9]{40}$/.test(transaction.id)))throw new Error('Некорректный внутренний импорт');
+  return runTransaction(db,async tx=>{
     const saved=await tx.get(txRef);
+    if(idempotentInternalImport&&saved.exists()){
+      assertAlfaSavedOwner(saved.data(),transaction.memberId);
+      if(saved.data().savingsAccountScope!==transaction.savingsAccountScope)throw new Error('Операция уже сохранена с другим назначением; требуется сверка');
+      return false;
+    }
     if(isEdit && !saved.exists())throw new Error('Операция была удалена другим пользователем');
     if(!isEdit && saved.exists())throw new Error('Операция уже существует');
     const previous=saved.exists()?saved.data() as Transaction:null;
@@ -608,6 +614,7 @@ export const saveTransactionWithGoal = async (
       const {id:_id,...updates}=transaction;
       tx.update(txRef,{...cleanForFirestore(updates),...(!transaction.linkedGoalId&&previous?.linkedGoalId?{linkedGoalId:deleteField()}:{}),...(transaction.externalSavingsConfirmed!==true&&previous?.externalSavingsConfirmed===true?{externalSavingsConfirmed:deleteField()}:{})});
     }else tx.set(txRef,cleanForFirestore(transaction));
+    return true;
   });
 };
 

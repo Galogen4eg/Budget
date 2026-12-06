@@ -1,11 +1,16 @@
 import { isSavingsTransfer } from './savingsSync.ts';
 
+import {assertSavingsTransferOpening} from './savingsAccount.ts';
+import {budgetTransactionDay} from './budgetFinancialMath.ts';
+import type {SavingsAccountOpening,SavingsAccountScope} from '../types.ts';
 import { isCategoryForType } from './categoryCatalog.ts';
 
 type ImportCategory={id:string;parentId?:string;transactionType?:'income'|'expense'};
-type ImportRow={id?:string;category:string;type:'income'|'expense';note?:string;rawNote?:string;linkedGoalId?:string};
+type ImportRow={id?:string;category:string;type:'income'|'expense';note?:string;rawNote?:string;linkedGoalId?:string;savingsAccountScope?:SavingsAccountScope;linkedExpenseId?:string;linkedDebtId?:string;externalSavingsConfirmed?:boolean;amount?:number;date?:string};
+export type InternalImportAccount={scope:SavingsAccountScope;opening:SavingsAccountOpening};
 
 export function isEligibleForImport(row:ImportRow,categories:readonly ImportCategory[]):boolean{
+  if(row.savingsAccountScope!==undefined)return row.savingsAccountScope==='shared'||row.savingsAccountScope==='personal';
   if(!row.category||row.category==='other')return false;
   return isCategoryForType(row.category,categories,row.type);
 }
@@ -45,11 +50,18 @@ export function assertImportBatchReady<T extends ImportRow & {
 /** All savings dispositions must be explicit and owner-compatible before any import write. */
 export function assertImportSavingsReady(
  rows:readonly (ImportRow & {memberId:string;externalSavingsConfirmed?:boolean})[],
- goals:readonly {id:string;memberId?:string}[],expectedMemberId:string
+ goals:readonly {id:string;memberId?:string}[],expectedMemberId:string,internal?:InternalImportAccount
 ):void{
  const byId=new Map(goals.map(goal=>[goal.id,goal]));
  for(const row of rows){
    if(!expectedMemberId||row.memberId!==expectedMemberId)throw new Error('Владелец операции не совпадает с владельцем выписки');
+   if(row.savingsAccountScope!==undefined){
+     if(!internal||internal.scope!==row.savingsAccountScope)throw new Error('Накопительный счёт недоступен');
+     const id=row.id??'';
+     if(!/^alfa_[a-f0-9]{40}$/.test(id))throw new Error('Внутренний перевод требует исходный идентификатор Альфа-Банка');
+     assertSavingsTransferOpening({...row,id,amount:row.amount??NaN,date:row.date??''},internal.opening,budgetTransactionDay(new Date().toISOString())??'');
+     continue;
+   }
    if(!isSavingsTransfer(row)){
      if(row.externalSavingsConfirmed===true)throw new Error('Уберите отметку внешнего перевода у обычной операции');
      continue;

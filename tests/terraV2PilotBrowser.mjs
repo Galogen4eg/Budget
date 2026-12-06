@@ -1623,6 +1623,17 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
      assert.ok(contrast>=4.5,label+' unreadable weekday '+await weekday.innerText()+' contrast '+contrast);
     }
     await capture(page,'plans-month-'+label);
+    if(!mobile){
+     const dayCells=plans.getByTestId('plans-month-grid').locator('.terra-calendar-day-select');
+     const previous=dayCells.filter({visible:true}).locator('xpath=self::button[@aria-pressed="true"]');
+     const next=plans.getByTestId('plans-month-grid').locator('[data-current-month="true"] .terra-calendar-day-select[aria-pressed="false"]').first();
+     assert.ok(await next.isVisible(),label+' native calendar date');
+     await targetSize(next,label+' native calendar date');
+     const oldLabel=await previous.count()===1?await previous.getAttribute('aria-label'):null;
+     await next.focus();await next.press('Enter');
+     assert.equal(await next.getAttribute('aria-pressed'),'true',label+' keyboard date selection');
+     if(oldLabel)await plans.getByRole('button',{name:oldLabel,exact:true}).click();
+    }
     const selectedDay=plans.getByTestId('plans-selected-day');
     if(mobile){
      const jump=button(plans,/^События дня \(/,false);

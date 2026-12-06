@@ -37,9 +37,11 @@ test('iteration 75: mobile actions and completed section are keyboard and touch 
 
 test('iteration 75: desktop completed items and steppers have accessible controls',()=>{
  const src=load('../components/ShoppingListDesktop.tsx');
- assert.match(src,/aria-label=\{\x60Редактировать товар:/);
- assert.match(src,/aria-label=\{\x60Уменьшить количество:/);
- assert.match(src,/aria-label=\{\x60Увеличить количество:/);
+ const shared=load('../components/TerraShoppingRowParts.tsx');
+ assert.match(src,/<TerraShoppingCopy\b/);assert.match(src,/<TerraShoppingQuantity\b/);
+ assert.match(shared,/aria-label=\{\x60Редактировать товар:/);
+ assert.match(shared,/label=\{\x60Уменьшить количество:/);
+ assert.match(shared,/label=\{\x60Увеличить количество:/);
  assert.match(src,/aria-label=\{\x60Вернуть в список:/);
  assert.match(src,/min-w-\[44px\] min-h-\[44px\]/);
 });

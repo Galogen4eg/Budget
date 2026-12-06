@@ -501,29 +501,13 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                 const isWeekend = i >= 5;
 
                 return (
-                  <div 
-                    key={dateStr}
-                    onClick={() => setSelectedDate(dayDate)} 
-                    className={`min-w-0 rounded-xl p-2 border transition-colors flex flex-col cursor-pointer ${
-                      isSelected 
-                        ? 'border-2 border-[var(--terra-primary)] bg-white dark:bg-[var(--terra-surface)] shadow-sm'
-                        : isToday
-                        ? 'bg-[#E8F2EC]/40 dark:bg-[#2D5A46]/20 border-[#2D5A46]/40'
-                        : 'bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] border-[var(--terra-border)] dark:border-white/5 hover:border-stone-400'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between pb-2 border-b border-stone-200/60 dark:border-white/10 mb-3">
-                      <span className={`text-xs font-bold uppercase tracking-wider ${
-                        isWeekend ? 'text-[var(--terra-ink)]' : 'text-[var(--terra-muted)]'
-                      }`}>
-                        {WEEK_DAYS[i]}
-                      </span>
-                      <span className={`text-base font-extrabold px-2 py-0.5 rounded-full leading-none ${
-                        isToday ? 'bg-[#2D5A46] text-white' : isSelected ? 'text-[var(--terra-primary)]' : 'text-stone-900 dark:text-white'
-                      }`}>
-                        {dayDate.getDate()}
-                      </span>
-                    </div>
+                  <div key={dateStr} data-terra-calendar-day className="terra-calendar-day min-w-0"
+                    data-selected={isSelected} data-today={isToday} data-current-month={true}>
+                    <button type="button" aria-label={`Выбрать дату ${dateStr}`} aria-pressed={isSelected} aria-current={isToday?'date':undefined}
+                      onClick={()=>setSelectedDate(dayDate)} className="terra-calendar-day-select w-full min-h-[44px] rounded-lg flex flex-wrap items-center justify-between gap-1 px-1 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] terra-press">
+                      <span className={isWeekend?'text-xs font-semibold':'text-xs text-[var(--terra-muted)]'}>{WEEK_DAYS[i]}</span>
+                      <span className="text-sm font-semibold">{dayDate.getDate()}</span>
+                    </button>
 
                     <div className="space-y-2 min-w-0">
                       {dayEvents.map(evt => {

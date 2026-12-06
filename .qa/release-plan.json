@@ -6,7 +6,7 @@
   "bl": {
     "size": "patch",
     "risk": "related",
-    "rationale": "Recover missing approved shopping row alignment, calendar responsive filter and day controls, canonical header actions from old UI branches; preserve newer product behavior."
+    "rationale": "Recover missing approved shopping row alignment, calendar responsive filter and day controls, canonical header actions from old UI branches; preserve newer product behavior. Recover hidden-menu access promised by existing settings, using current navigation."
   },
   "arch": {
     "size": "patch",
@@ -14,17 +14,24 @@
     "rationale": "Current main only; shared presentational components and calendar local selection state. No finance, Firebase, dependencies or persistence changes; full release regression required."
   },
   "changedPaths": [
+    "App.tsx",
     "components/FamilyPlans.tsx",
     "components/FamilyPlansDesktop.tsx",
     "components/FamilyPlansMobile.tsx",
+    "components/SettingsModal.tsx",
     "components/ShoppingListDesktop.tsx",
     "components/ShoppingListMobile.tsx",
     "components/TerraIconButton.tsx",
     "components/TerraOverview.tsx",
     "components/TerraShoppingRowParts.tsx",
     "public/terra-ui.css",
+    "tests/calendarIteration78.test.mjs",
+    "tests/fullApplicationCrudBrowser.mjs",
+    "tests/menuIteration102.test.mjs",
     "tests/plansCalendarUi.test.mjs",
+    "tests/shoppingIteration75.test.mjs",
     "tests/shoppingUiIteration99.test.mjs",
-    "tests/terraV2PilotBrowser.mjs"
+    "tests/terraV2PilotBrowser.mjs",
+    "utils/menuNavigation.ts"
   ]
 }

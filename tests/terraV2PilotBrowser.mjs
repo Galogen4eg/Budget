@@ -30,6 +30,19 @@ async function noOverflow(locator,label){
  const bounds=await locator.evaluate(el=>({scrollWidth:el.scrollWidth,clientWidth:el.clientWidth}));
  assert.ok(bounds.scrollWidth<=bounds.clientWidth+2,label+' horizontal overflow '+JSON.stringify(bounds));
 }
+async function dialogPartsGeometry(dialog,label,withFooter=false){
+ const result=await dialog.evaluate((root,withFooter)=>{
+  const header=root.querySelector('[data-terra-dialog-header]'),body=root.querySelector('[data-terra-dialog-body]'),footer=root.querySelector('[data-terra-dialog-footer]');
+  if(!header||!body||Boolean(footer)!==withFooter)return {missing:true};
+  const h=header.getBoundingClientRect(),b=body.getBoundingClientRect(),f=footer?.getBoundingClientRect();
+  const prior=body.scrollTop,max=Math.max(0,body.scrollHeight-body.clientHeight);
+  body.scrollTop=max;const reachable=body.scrollTop;body.scrollTop=prior;
+  return {bodyHeight:b.height,headerHeight:h.height,headerOverlap:h.bottom-b.top,footerOverlap:f?b.bottom-f.top:0,
+   footerHeight:f?.height??0,footerInside:f?f.top>=-1&&f.bottom<=window.innerHeight+1:true,
+   horizontalOverflow:body.scrollWidth-body.clientWidth,scrollMax:max,scrollReached:reachable,overflowY:getComputedStyle(body).overflowY};
+ },withFooter);
+ assert.ok(!result.missing&&result.headerHeight>0&&result.bodyHeight>0&&result.headerOverlap<=1&&result.footerOverlap<=1&&result.horizontalOverflow<=2&&['auto','scroll'].includes(result.overflowY)&&result.scrollReached>=result.scrollMax-1&&(!withFooter||(result.footerHeight>0&&result.footerInside)),label+' shared dialog geometry '+JSON.stringify(result));
+}
 async function categoryShareGeometry(rows,label,limit=false){
  const boxes=await rows.evaluateAll((els,limit)=>els.map(row=>{
   const track=row.querySelector(limit?'[data-testid="category-limit-progress"]':'[data-category-share-track]'),share=row.querySelector(limit?'[data-category-limit-percent]':'[data-category-share]');
@@ -580,6 +593,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const notificationDialog=page.getByTestId('terra-notifications-dialog');
     await notificationDialog.waitFor({state:'visible'});
     await noOverflow(notificationDialog,label+' notifications');
+     await dialogPartsGeometry(notificationDialog,label+' notifications');
     const notificationFilters=notificationDialog.getByRole('group',{name:'Фильтр уведомлений'});
     const unreadFilter=button(notificationFilters,/^Новые/,false);
     const unreadCount=Number((await unreadFilter.innerText()).match(/\d+/)?.[0]);
@@ -780,6 +794,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await reserveDialog.waitFor({state:'visible'});await noOverflow(reserveDialog,label+' reserve');
     await targetSize(reserveDialog.getByRole('textbox',{name:'Сумма вручную'}),label+' manual reserve input');
     for(const action of await reserveDialog.getByRole('button').filter({visible:true}).all())await targetSize(action,label+' reserve action');
+    await dialogPartsGeometry(reserveDialog,label+' reserve',true);
     await capture(page,'overview-reserve-'+label);
     const editReserveBill=button(reserveDialog,/^Редактировать обязательный платеж:/,false);
     await editReserveBill.click();
@@ -898,7 +913,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const shares=await categoryDialog.locator('[data-category-share]').allTextContents();
     assert.ok(shares.length>0&&shares.every(value=>/^(?:<1|>99|\d+(?:,\d)?)%$/.test(value)),label+' category share presentation '+JSON.stringify(shares));
     await categoryShareGeometry(allRows,label+' overview full categories');
-    await capture(page,'overview-all-categories-'+label);
+    await dialogPartsGeometry(categoryDialog,label+' overview categories');
+     await capture(page,'overview-all-categories-'+label);
     await allRows.last().scrollIntoViewIfNeeded();
     await targetSize(allRows.last(),label+' last category');
     await page.keyboard.press('Escape');
@@ -1296,6 +1312,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await button(budget,mobile?'Операции за выбранный день':'Операции за день').click();
     const budgetDay=page.getByTestId('terra-day-detail');
     await budgetDay.waitFor({state:'visible'});
+    await dialogPartsGeometry(budgetDay,label+' day detail',true);
     await capture(page,'budget-day-details-'+label);
     await button(budgetDay,/Добавить операцию/,false).click();
     const budgetEditor=page.getByRole('dialog',{name:'Новая операция',exact:true});
@@ -1306,7 +1323,24 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const ruleSwitch=budgetEditor.getByRole('checkbox',{name:'Запомнить правило',exact:true});
     await targetSize(ruleSwitch.locator('..'),label+' transaction rule switch');
     await noOverflow(budgetEditor,label+' transaction editor');
+    await dialogPartsGeometry(budgetEditor,label+' transaction editor',true);
     await capture(page,'budget-day-editor-'+label);
+    if(mobile){
+     const nameField=budgetEditor.getByRole('textbox',{name:'Название в истории'}),oldName=await nameField.inputValue();
+     await nameField.fill('QA несохранённый черновик');
+     try{
+      await page.setViewportSize({width,height:520});
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      await dialogPartsGeometry(budgetEditor,label+' short transaction editor',true);
+      assert.equal(await nameField.inputValue(),'QA несохранённый черновик');
+      for(const action of ['Отмена','Добавить операцию']){
+       const control=budgetEditor.locator('[data-terra-dialog-footer]').getByRole('button',{name:action,exact:true});
+       await targetSize(control,label+' short editor '+action);
+       assert.ok(await control.evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),label+' short editor covered '+action);
+      }
+      await capture(page,'budget-day-editor-short-'+label);
+     }finally{await page.setViewportSize({width,height});await nameField.fill(oldName);}
+    }
     await page.keyboard.press('Escape');
     await budgetEditor.waitFor({state:'hidden'});
     await budgetDay.waitFor({state:'visible'});
@@ -1413,7 +1447,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     assert.ok(shares.length>0&&shares.every(value=>/^(?:<1|>99|\d+(?:,\d)?)%$/.test(value)),label+' category share presentation '+JSON.stringify(shares));
     }
     await categoryShareGeometry(categoryItems,label+' budget full categories');
-    await capture(page,'budget-all-categories-'+label);
+    await dialogPartsGeometry(budgetCategories,label+' budget categories');
+     await capture(page,'budget-all-categories-'+label);
     await categoryItems.last().scrollIntoViewIfNeeded();
     await targetSize(categoryItems.last(),label+' budget last category');
     await page.keyboard.press('Escape');

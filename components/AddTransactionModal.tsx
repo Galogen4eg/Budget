@@ -1,3 +1,4 @@
+import {TerraCloseButton} from './TerraIconButton';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
@@ -372,14 +373,7 @@ export default function AddTransactionModal({
                   {initialTransaction ? 'Редактирование операции' : 'Новая операция'}
                 </h2>
 
-                <button 
-                  type="button"
-                  onClick={requestClose} disabled={isSubmitting} 
-                  className="w-11 h-11 shrink-0 rounded-lg bg-[var(--terra-soft)] text-[var(--terra-muted)] hover:text-[var(--terra-ink)] hover:bg-[var(--terra-primary-soft)] flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer"
-                  aria-label="Закрыть модальное окно"
-                >
-                  <X size={16} strokeWidth={2.2} />
-                </button>
+                <TerraCloseButton label="Закрыть модальное окно" onClick={requestClose} disabled={isSubmitting}/>
               </div>
 
               {/* Validation Alert */}

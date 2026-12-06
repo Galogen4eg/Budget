@@ -1,3 +1,4 @@
+import {TerraCloseButton} from './TerraIconButton';
 import React from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { createPortal } from 'react-dom';
@@ -85,7 +86,7 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
               <h3 id="terra-day-detail-heading" className="text-lg font-semibold font-headline text-[var(--terra-ink)] capitalize [overflow-wrap:anywhere]">{dayName}</h3>
               {isToday&&<p className="text-xs text-[var(--terra-muted)]">Сегодня</p>}
             </div>
-            <button type="button" onClick={onClose} aria-label="Закрыть детали дня" className={ICON_ACTION+' '+TOOLBAR_ACTION_IDLE}><X size={18}/></button>
+            <TerraCloseButton label="Закрыть детали дня" onClick={onClose}/>
           </header>
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y p-3 sm:p-4 space-y-3" data-testid="terra-day-detail-scroll">
             <dl className="terra-day-metrics grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-xl border border-[var(--terra-border)] tabular-nums">

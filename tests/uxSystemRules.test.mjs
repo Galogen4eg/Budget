@@ -171,3 +171,21 @@ test('empty data states share compact semantic presentation without mixing error
  assert.doesNotMatch(read('components/FinancialDataState.tsx'),/<TerraEmptyState/);
  for(const name of ['ShoppingListMobile','ShoppingListDesktop'])assert.match(read('components/'+name+'.tsx'),/SURFACE_SHELL\+' divide-y/);
 });
+
+test('transaction anatomy and pointer states have a dedicated browser acceptance contract',()=>{
+ const row=read('components/TerraTransactionRow.tsx'),css=read('public/terra-ui.css'),audit=read('tests/uxSystemAuditBrowser.mjs'),day=read('components/DayDetailModal.tsx');
+ assert.match(row,/data-terra-transaction-meta/);
+ assert.doesNotMatch(row,/hover:bg-/);
+ assert.match(css,/grid-template-areas:"icon title amount" "icon meta amount"/);
+ assert.match(css,/@media\(hover:hover\) and \(pointer:fine\)\{\s*\.terra-transaction-row:hover/);
+ assert.match(css,/\.terra-transaction-row:active/);
+ assert.match(css,/\.terra-day-operations>\.terra-transaction-row\{padding-inline:12px/);
+ assert.match(day,/data-testid="terra-day-operations"/);
+ assert.match(audit,/await control\.hover\(\)/);
+ assert.match(audit,/await page\.mouse\.down\(\)/);
+ assert.match(audit,/await page\.mouse\.up\(\)/);
+ assert.match(audit,/await control\.focus\(\)/);
+ assert.match(audit,/prefix\+'-day-detail'/);
+ assert.match(audit,/transactionGeometry\(rows/);
+ assert.match(audit,/Pointer or transaction geometry acceptance failed/);
+});

@@ -744,5 +744,14 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 .terra-search-input::-webkit-search-cancel-button{appearance:none;-webkit-appearance:none;display:none;}
 
 /* Canonical financial row: shared left content, right amount rail and centered axes. */
-.terra-transaction-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,clamp(88px,33%,180px));gap:8px;align-items:center;}
+.terra-transaction-row{display:grid;grid-template-columns:36px minmax(0,1fr) minmax(0,clamp(88px,33%,180px));grid-template-areas:"icon title amount" "icon meta amount";column-gap:8px;row-gap:0;align-items:start;align-content:center;padding-inline:8px;background-color:transparent;cursor:pointer;}
+.terra-transaction-row>[data-terra-transaction-icon]{grid-area:icon;align-self:center;}
+.terra-transaction-row>[data-terra-transaction-title]{grid-area:title;align-self:start;}
+.terra-transaction-row>[data-terra-transaction-meta]{grid-area:meta;}
+.terra-transaction-row>[data-terra-transaction-amount]{grid-area:amount;align-self:start;}
+.terra-day-operations>.terra-transaction-row{padding-inline:12px;}
+@media(hover:hover) and (pointer:fine){
+ .terra-transaction-row:hover{background-color:color-mix(in srgb,var(--terra-soft) 48%,transparent);}
+}
+.terra-transaction-row:active{background-color:color-mix(in srgb,var(--terra-soft) 72%,transparent);}
 .terra-transaction-row:focus-visible{outline:2px solid var(--terra-focus);outline-offset:-2px;box-shadow:none;}

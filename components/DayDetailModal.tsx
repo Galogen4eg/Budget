@@ -1,5 +1,6 @@
 import {TerraDialogHeader,TerraDialogBody,TerraDialogFooter} from './TerraDialogParts';
 import {TerraTransactionRow} from './TerraTransactionRow';
+import {TerraEmptyState} from './TerraEmptyState';
 import {TerraCloseButton} from './TerraIconButton';
 import React from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
@@ -85,36 +86,33 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
 
           <TerraDialogHeader>
             <div className="min-w-0">
-              <h3 id="terra-day-detail-heading" className="text-lg font-semibold font-headline text-[var(--terra-ink)] capitalize [overflow-wrap:anywhere]">{dayName}</h3>
+              <h3 id="terra-day-detail-heading" className="text-lg font-semibold font-headline text-[var(--terra-ink)] [overflow-wrap:anywhere]">{dayName.charAt(0).toUpperCase()+dayName.slice(1)}</h3>
               {isToday&&<p className="text-xs text-[var(--terra-muted)]">Сегодня</p>}
             </div>
             <TerraCloseButton label="Закрыть детали дня" onClick={onClose}/>
           </TerraDialogHeader>
           <TerraDialogBody className="space-y-3 touch-pan-y" data-testid="terra-day-detail-scroll">
-            <dl className="terra-day-metrics grid grid-cols-2 sm:grid-cols-3 gap-3 p-3 rounded-xl border border-[var(--terra-border)] tabular-nums">
-              <div className="col-span-2 sm:col-span-1 min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Результат дня</dt><dd data-testid="day-detail-net" className={`text-lg font-semibold [overflow-wrap:anywhere] ${!privacyMode&&net<0?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]'}`}>{formatSignedBudgetMoney(net,privacyMode,true)}</dd></div>
-              <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Доходы</dt><dd data-testid="day-detail-income" className="text-base font-semibold [overflow-wrap:anywhere] text-[var(--terra-primary-text)]">{formatSignedBudgetMoney(income,privacyMode,true)}</dd></div>
-              <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Расходы</dt><dd data-testid="day-detail-expense" className="text-base font-semibold [overflow-wrap:anywhere]">{formatSignedBudgetMoney(-expense,privacyMode)}</dd></div>
+            <dl className="terra-day-metrics grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2 px-3 py-2.5 rounded-xl bg-[var(--terra-soft)] tabular-nums">
+              <div className="col-span-2 sm:col-span-1 min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Результат дня</dt><dd data-testid="day-detail-net" className={`mt-1 text-base font-semibold leading-snug [overflow-wrap:anywhere] ${!privacyMode&&net<0?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]'}`}>{formatSignedBudgetMoney(net,privacyMode,true)}</dd></div>
+              <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Доходы</dt><dd data-testid="day-detail-income" className="mt-1 text-base font-semibold leading-snug [overflow-wrap:anywhere] text-[var(--terra-primary-text)]">{formatSignedBudgetMoney(income,privacyMode,true)}</dd></div>
+              <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Расходы</dt><dd data-testid="day-detail-expense" className="mt-1 text-base font-semibold leading-snug [overflow-wrap:anywhere]">{formatSignedBudgetMoney(-expense,privacyMode)}</dd></div>
               {dailySafeLimit!==undefined&&<div className="col-span-full flex flex-wrap items-baseline justify-between gap-2 border-t border-[var(--terra-border)] pt-2 text-sm"><dt className="text-[var(--terra-muted)]">Дневной ориентир</dt><dd className="font-medium tabular-nums">{privacyMode?'•••':dailySafeLimit>0?formatBudgetMoney(dailySafeLimit)+' ₽/день':'Не задан'}</dd></div>}
             </dl>
         {/* Transactions list */}
-        <div className="space-y-2">
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-semibold text-[var(--terra-ink)]">
+        <section aria-labelledby="terra-day-operations-heading" className="min-w-0 space-y-1">
+            <div className="flex items-baseline justify-between gap-2 px-3">
+              <h4 id="terra-day-operations-heading" className="text-sm font-semibold text-[var(--terra-ink)]">
                 Операции за {date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}
-              </span>
-              <span className="text-[11px] text-[var(--terra-muted)] font-medium">
+              </h4>
+              <span className="text-xs tabular-nums text-[var(--terra-muted)] font-medium">
                 {dayTransactions.length}
               </span>
             </div>
 
             {dayTransactions.length === 0 ? (
-              <div className="text-center py-6 text-[var(--terra-muted)] text-sm bg-[var(--terra-soft)] rounded-xl">
-                Трат и доходов в этот день не зафиксировано
-              </div>
+              <TerraEmptyState className="px-3" compact message="Трат и доходов в этот день не зафиксировано"/>
             ) : (
-              <div className="divide-y divide-[var(--terra-border)]">
+              <div data-testid="terra-day-operations" className="terra-day-operations space-y-0.5">
                 {dayTransactions.map(tx => {
                   const category = categories.find(c => c.id === tx.category);
                   const member = members.find(m => m.id === tx.memberId);
@@ -125,8 +123,7 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
                 })}
               </div>
             )}
-          </div>
-        </div>
+        </section>
 
           </TerraDialogBody>
         {/* Footer with Actions */}

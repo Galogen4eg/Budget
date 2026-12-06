@@ -693,7 +693,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                   const badgeText = formatBudgetCalendarNetBadge(stat.net, stat.count);
 
                   return (
-                    <button type="button" data-budget-date-button
+                    <button type="button" data-budget-date-button data-budget-date-count={stat.count}
                       key={`day-${dayNum}`}
                       onClick={event=>selectCalendarDay(dayNum,event.currentTarget)}
                       aria-pressed={isSelected}
@@ -999,7 +999,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                 const daySelectionClass=isSelected?'ring-2 ring-inset ring-[var(--terra-focus)]':'';
 
                 return (
-                  <button type="button" data-budget-date-button
+                  <button type="button" data-budget-date-button data-budget-date-count={dayCount}
                     key={dayNum}
                     onClick={event=>selectCalendarDay(dayNum,event.currentTarget)}
                     aria-pressed={isSelected}

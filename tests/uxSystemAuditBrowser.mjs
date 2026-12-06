@@ -27,6 +27,52 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
   await page.evaluate(()=>document.fonts.ready);
   await page.screenshot({path:out+'/'+id+'.png',animations:'disabled',timeout:15000});
  };
+ // Exercise real pointer transitions; media-query support alone is not a check.
+ const settle=()=>new Promise(r=>setTimeout(r,220));
+ const state=loc=>loc.evaluate(e=>{
+  const s=getComputedStyle(e),r=e.getBoundingClientRect();
+  return {x:r.x,y:r.y,w:r.width,h:r.height,bg:s.backgroundColor,color:s.color,border:s.borderColor,shadow:s.boxShadow,outline:s.outlineStyle,outlineWidth:parseFloat(s.outlineWidth),focus:e.matches(':focus-visible')};
+ });
+ const stable=(a,b)=>['x','y','w','h'].every(k=>Math.abs(a[k]-b[k])<=1);
+ const palette=s=>[s.bg,s.color,s.border,s.shadow].join('|');
+ async function inspectPointer(page,control,id,strict=false){
+  await control.scrollIntoViewIfNeeded();
+  await page.mouse.move(0,0);await settle();
+  const idle=await state(control),fine=await page.evaluate(()=>matchMedia('(hover: hover) and (pointer: fine)').matches);
+  await control.hover();await settle();
+  const hovered=await state(control);
+  if(!stable(idle,hovered))add(id,'VA-26',strict?'FAIL':'REVIEW',{reason:'hover shifts layout',idle,hovered});
+  if(strict&&fine&&idle.bg===hovered.bg)add(id,'VA-26','FAIL',{reason:'row lacks pointer feedback',idle,hovered});
+  if(strict&&!fine&&idle.bg!==hovered.bg)add(id,'VA-26','FAIL',{reason:'hover paints on coarse pointer',idle,hovered});
+  if(fine)await screenshot(page,id+'-hover');
+  let pressed=null,focused=null;
+  if(strict&&fine){
+   await page.mouse.down();
+   try{await settle();pressed=await state(control);await screenshot(page,id+'-pressed');}
+   finally{await page.mouse.move(0,0);await page.mouse.up();}
+   if(!stable(hovered,pressed)||pressed.bg===hovered.bg)add(id,'VA-26','FAIL',{reason:'pressed feedback missing or shifts row',hovered,pressed});
+  }
+  await page.mouse.move(0,0);await settle();
+  const exit=await state(control);
+  if(palette(idle)!==palette(exit)||!stable(idle,exit))add(id,'VA-26',strict?'FAIL':'REVIEW',{reason:'pointer exit does not restore appearance',idle,exit});
+  if(strict&&fine){
+   await page.keyboard.press('Tab');await control.focus();await settle();
+   focused=await state(control);
+   if(!focused.focus||focused.outline==='none'||focused.outlineWidth<1)add(id,'VA-26','FAIL',{reason:'keyboard focus not visible',focused});
+   await screenshot(page,id+'-focus');
+  }
+  return {fine,idle,hovered,pressed,exit,focused};
+ }
+ async function transactionGeometry(rows,id,minInset=8){
+  const values=await rows.evaluateAll(es=>es.map(e=>{
+   const rect=x=>{const r=x.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom};};
+   const row=rect(e),icon=rect(e.querySelector('[data-terra-transaction-icon]')),title=rect(e.querySelector('[data-terra-transaction-title]')),meta=rect(e.querySelector('[data-terra-transaction-meta]')),amount=rect(e.querySelector('[data-terra-transaction-amount]'));
+   return {id:e.getAttribute('data-terra-transaction-row'),row,icon,title,meta,amount,leftInset:icon.x-row.x,rightInset:row.right-amount.right,titleDelta:Math.abs(title.y-amount.y),iconDelta:Math.abs(icon.y+icon.h/2-(title.y+meta.bottom)/2),overlap:title.right>amount.x+1||meta.right>amount.x+1,clipped:e.scrollWidth-e.clientWidth};
+  }));
+  if(!values.length)add(id,'VA-27','FAIL',{reason:'no populated transaction rows'});
+  for(const v of values)if(v.leftInset<minInset-1||v.rightInset<minInset-1||v.titleDelta>1||v.iconDelta>2||v.overlap||v.clipped>1)add(id,'VA-27','FAIL',v);
+  return values;
+ }
  async function measure(root,id,mobile,privacy=false){
   const m=await root.evaluate((el,{minimum,mobile,privacy})=>{
    const visible=e=>!!e?.getClientRects().length&&getComputedStyle(e).visibility!=='hidden'&&!e.closest('[inert],[hidden]');
@@ -109,6 +155,12 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
        else if(!prior)headerGroups.set(action.name,{section,...action});
       }
       await screenshot(page,id);
+      let pointer=null;
+      if(!mobile){
+       const sample=shown(panel.locator('button:not(:disabled):not([aria-disabled="true"])'));
+       if(await sample.count())pointer=await inspectPointer(page,sample,id+'-control');
+       else add(id,'VA-26','REVIEW',{reason:'no enabled button sample'});
+      }
       if(['overview','budget'].includes(section)){
        const card=section==='overview'?shown(panel.getByTestId('overview-categories-'+(mobile?'mobile':'desktop'))):shown(panel.getByTestId('budget-category-rows'));
        await card.waitFor({state:'visible',timeout:10000});
@@ -133,9 +185,33 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
        await screenshot(page,id+'-all-categories');
        await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden',timeout:5000});
       }
-      return {measurements:measured};
+      return {measurements:measured,pointer};
      });
     }
+    await runCase(page,prefix+'-day-detail',async()=>{
+     const panel=await nav(page,'budget','Бюджет');
+     const day=shown(panel.locator('[data-budget-date-button][data-budget-date-count]:not([data-budget-date-count="0"])'));
+     await day.waitFor({state:'visible',timeout:10000});
+     await day.click();
+     const open=shown(panel.getByRole('button',{name:mobile?'Операции за выбранный день':'Операции за день',exact:true}));
+     await open.click();
+     const dialog=page.getByTestId('terra-day-detail');
+     await dialog.waitFor({state:'visible'});
+     const rows=dialog.locator('[data-terra-transaction-row]');
+     await rows.first().waitFor({state:'visible'});
+     await page.evaluate(()=>document.fonts.ready);await settle();
+     const measured=await measure(dialog,prefix+'-day-detail',mobile);
+     const geometry=await transactionGeometry(rows,prefix+'-day-detail',12);
+     const metrics=await dialog.locator('.terra-day-metrics').evaluate(e=>{
+      const labels=[...e.querySelectorAll('dt')].slice(0,3).map(x=>x.getBoundingClientRect()),values=[...e.querySelectorAll('dd')].slice(0,3).map(x=>x.getBoundingClientRect());
+      return {overflow:e.scrollWidth-e.clientWidth,labels:labels.map(x=>({x:x.x,y:x.y})),values:values.map(x=>({x:x.x,y:x.y}))};
+     });
+     if(metrics.overflow>1||metrics.labels.length!==3||metrics.values.length!==3||metrics.labels.some((x,i)=>Math.abs(x.x-metrics.values[i].x)>1)||(!mobile&&Math.max(...metrics.values.map(x=>x.y))-Math.min(...metrics.values.map(x=>x.y))>1))add(prefix+'-day-detail','VA-27','FAIL',{metrics});
+     await screenshot(page,prefix+'-day-detail');
+     const pointer=await inspectPointer(page,rows.first(),prefix+'-day-detail-row',true);
+     await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden',timeout:5000});
+     return {measurements:measured,geometry,metrics,pointer};
+    });
     await runCase(page,prefix+'-settings',async()=>{
      await nav(page,'overview','Обзор');
      await shown(page.getByRole('button',{name:mobile?'Настройки и профиль':'Настройки',exact:true})).click();
@@ -143,8 +219,9 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
      await dialog.waitFor({state:'visible'});
      const measured=await measure(dialog,prefix+'-settings',mobile);
      await screenshot(page,prefix+'-settings');
+     const pointer=!mobile?await inspectPointer(page,shown(dialog.locator('button:not(:disabled)')),prefix+'-settings-control'):null;
      await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden',timeout:5000});
-     return {measurements:measured};
+     return {measurements:measured,pointer};
     });
     if(width===320||width===390||width===1440){
      await runCase(page,prefix+'-privacy',async()=>{
@@ -169,11 +246,12 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
   await mobileSettingsRef.set({theme:'light',privacyMode:false},{merge:true});
   await desktopSettingsRef.set({theme:'light',privacyMode:false},{merge:true});
   const ledgerUnchanged=(await ledger())===before;
-  const report={schema:1,checkout:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),fixture:'populated-emulator',ledgerUnchanged,expectedCases:sizes.length*2*(sections.length+1)+6,cases,findings,captureFailures,notRun:['full modal/state inventory','physical device gestures and keyboard','200% zoom and landscape','actual contrast for all states','scroll transfer and selection continuity outside prior targeted regression tests','subjective density, terminology and visual review']};
+  const report={schema:1,checkout:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),fixture:'populated-emulator',ledgerUnchanged,expectedCases:sizes.length*2*(sections.length+2)+6,cases,findings,captureFailures,notRun:['full modal/state inventory beyond explicit day detail','exhaustive control hover/pressed/disabled/selected permutations','physical device gestures, touch tap and keyboard','200% zoom and landscape','actual contrast for all states','scroll transfer and selection continuity outside prior targeted regression tests','subjective density, terminology and visual review']};
   await writeFile(out+'/browser-report.json',JSON.stringify(report,null,2));
   console.log('UX AUDIT SUMMARY '+JSON.stringify({expected:report.expectedCases,measured:cases.filter(c=>c.status==='MEASURED').length,notVerified:cases.filter(c=>c.status==='NOT_VERIFIED').length,fail:findings.filter(f=>f.severity==='FAIL').length,review:findings.filter(f=>f.severity==='REVIEW').length,ledgerUnchanged}));
   assert.equal(ledgerUnchanged,true,'UX audit changed transaction records');
   assert.equal(cases.length,report.expectedCases,'UX audit incomplete');
   assert.ok(cases.every(c=>c.status==='MEASURED'),'UX audit contains unverified cases');
+  assert.ok(!findings.some(f=>['VA-26','VA-27'].includes(f.rule)&&f.severity==='FAIL'),'Pointer or transaction geometry acceptance failed');
  }
 }

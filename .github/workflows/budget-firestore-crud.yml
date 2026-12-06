@@ -16,11 +16,11 @@ concurrency:
 jobs:
   scope:
     uses: ./.github/workflows/budget-ci-scope.yml
-  crud-emulator:
+  persistence:
     needs: scope
     if: needs.scope.outputs.profile != 'fast'
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -39,30 +39,138 @@ jobs:
           FIRESTORE_EMULATOR_HOST: 127.0.0.1:8080
           CI: 'true'
         run: npx --yes firebase-tools@14.27.0 emulators:exec --project budg-1d5e0 --only firestore --config tests/firestore-crud.emulator.json "node artifacts/firestore-crud.mjs"
+  transaction-crud:
+    needs: scope
+    if: needs.scope.outputs.profile != 'fast'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install project dependencies
+        run: npm install --prefer-offline --no-audit --no-fund
       - name: Install Chromium for authenticated CRUD
         run: npx playwright install --with-deps chromium
       - name: Verify browser CRUD through actual Firestore rules and two authenticated users
         run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "node tests/transactionCrudBrowser.mjs"
+  modules:
+    needs: scope
+    if: needs.scope.outputs.profile != 'fast'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install project dependencies
+        run: npm install --prefer-offline --no-audit --no-fund
+      - name: Install Chromium for authenticated CRUD
+        run: npx playwright install --with-deps chromium
       - name: Verify all additional authenticated module scenarios independently
-        if: always() && !cancelled()
         run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "node tests/fullApplicationCrudBrowser.mjs"
-
+      - name: Upload terra-v2-pilot-modules evidence
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v6
+        with:
+          name: terra-v2-pilot-modules
+          path: artifacts/terra-v2-pilot/
+          if-no-files-found: warn
+  navigation:
+    needs: scope
+    if: needs.scope.outputs.profile != 'fast'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install project dependencies
+        run: npm install --prefer-offline --no-audit --no-fund
+      - name: Install Chromium for authenticated CRUD
+        run: npx playwright install --with-deps chromium
       - name: Verify authenticated navigation, controls and responsive states with populated family
-        if: always() && !cancelled()
         run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "node tests/fullApplicationCrudBrowser.mjs --navigation --populated"
-
-      - name: Verify the independent responsive geometry matrix
+      - name: Require modal pointer manifest
         if: always() && !cancelled()
+        run: test -s artifacts/terra-v2-pilot/modal-pointer-report.json
+      - name: Upload terra-v2-pilot-navigation evidence
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@v6
+        with:
+          name: terra-v2-pilot-navigation
+          path: artifacts/terra-v2-pilot/
+          if-no-files-found: error
+  geometry:
+    needs: scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install project dependencies
+        run: npm install --prefer-offline --no-audit --no-fund
+      - name: Install Chromium for authenticated CRUD
+        run: npx playwright install --with-deps chromium
+      - name: Verify the independent responsive geometry matrix
         run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "node tests/fullApplicationCrudBrowser.mjs --geometry-only --populated"
-
       - name: Require visual case manifest
         if: always() && !cancelled()
         run: test -s artifacts/terra-v2-pilot/geometry-results.json
-
-      - name: Upload Terra v2 populated pilot screenshots
+      - name: Upload terra-v2-pilot-screenshots evidence
         if: always() && !cancelled()
         uses: actions/upload-artifact@v6
         with:
           name: terra-v2-pilot-screenshots
           path: artifacts/terra-v2-pilot/
           if-no-files-found: error
+  # Retain the former aggregate check name; no suite can fail or vanish silently.
+  crud-emulator:
+    needs: [scope, persistence, transaction-crud, modules, navigation, geometry]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SCOPE_RESULT: ${{ needs.scope.result }}
+      PROFILE: ${{ needs.scope.outputs.profile }}
+      PERSISTENCE_RESULT: ${{ needs.persistence.result }}
+      TRANSACTION_RESULT: ${{ needs.transaction-crud.result }}
+      MODULES_RESULT: ${{ needs.modules.result }}
+      NAVIGATION_RESULT: ${{ needs.navigation.result }}
+      GEOMETRY_RESULT: ${{ needs.geometry.result }}
+    steps:
+      - name: Require all applicable independent suites
+        run: |
+          set -eu
+          test "$SCOPE_RESULT" = success
+          test "$GEOMETRY_RESULT" = success
+          case "$PROFILE" in
+            full) expected=success ;;
+            fast) expected=skipped ;;
+            *) echo "Invalid CI profile: $PROFILE"; exit 1 ;;
+          esac
+          for outcome in "$PERSISTENCE_RESULT" "$TRANSACTION_RESULT" "$MODULES_RESULT" "$NAVIGATION_RESULT"; do
+            test "$outcome" = "$expected"
+          done
+          printf 'Emulator suites: profile=%s; persistence=%s; transaction=%s; modules=%s; navigation=%s; geometry=%s\n' "$PROFILE" "$PERSISTENCE_RESULT" "$TRANSACTION_RESULT" "$MODULES_RESULT" "$NAVIGATION_RESULT" "$GEOMETRY_RESULT" >> "$GITHUB_STEP_SUMMARY"

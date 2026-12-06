@@ -1655,7 +1655,12 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
   const trigger=p.viewportSize().width<768?btn(panel(p,'overview'),'Настройки и профиль'):btn(p,'Настройки');
   await trigger.click();await modal(p).waitFor({state:'visible'});
  };
- const selectSection=async(p,name)=>btn(modal(p).getByRole('navigation',{name:'Разделы настроек'}),name,false).click();
+ const selectSection=async(p,name)=>{
+  // On mobile the section replaces the menu, so return through the actual Back control.
+  const back=modal(p).getByRole('button',{name:'Назад',exact:true}).filter({visible:true});
+  if(await back.count())await back.click();
+  await btn(modal(p).getByRole('navigation',{name:'Разделы настроек'}),name,false).click();
+ };
  const openBudget=async(p,scope)=>{
   await openSettings(p);await selectSection(p,/^Параметры бюджета/);
   await section(p).waitFor({state:'visible'});

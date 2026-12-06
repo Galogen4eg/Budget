@@ -233,7 +233,7 @@ async function overviewGeometryPilot(page,settingsRef){
       const title=row.querySelector('[data-overview-'+kind+'-title]');
       const amount=row.querySelector('[data-overview-'+kind+'-amount]');
       const secondary=row.querySelector(kind==='history'?'[data-overview-history-meta]':'[data-overview-category-percent]');
-      return {row:rect(row),title:rect(title),amount:rect(amount),secondary:rect(secondary),inline:kind==='category'&&getComputedStyle(amount.parentElement).display==='grid',overflow:row.scrollWidth-row.clientWidth,titleOverflow:title.scrollWidth-title.clientWidth,amountOverflow:amount.scrollWidth-amount.clientWidth};
+      return {row:rect(row),title:rect(title),amount:rect(amount),secondary:rect(secondary),icon:kind==='history'?rect(row.firstElementChild):null,titleGroup:kind==='history'?rect(title.parentElement):null,inline:kind==='category'&&getComputedStyle(amount.parentElement).display==='grid',overflow:row.scrollWidth-row.clientWidth,titleOverflow:title.scrollWidth-title.clientWidth,amountOverflow:amount.scrollWidth-amount.clientWidth};
     }),kind);
     const first=boxes[0];
     for(const box of boxes){
@@ -242,7 +242,12 @@ async function overviewGeometryPilot(page,settingsRef){
      if(kind==='history')assert.ok(box.amount.width<=Math.max(88,box.row.width*.34)+1,label+' history amount column too wide');
      assert.ok(Math.abs((box.row.right-box.amount.right)-(first.row.right-first.amount.right))<=1,label+' '+kind+' amount right axis');
      assert.ok(Math.abs((box.title.left-box.row.left)-(first.title.left-first.row.left))<=1,label+' '+kind+' title left axis');
-     if(kind==='history')assert.ok(Math.abs(box.secondary.left-box.title.left)<=1&&box.secondary.top>=box.title.bottom-1,label+' history author/date alignment');
+     if(kind==='history'){
+       assert.ok(Math.abs(box.secondary.left-box.title.left)<=1&&box.secondary.top>=box.title.bottom-1,label+' history author/date alignment');
+       const center=r=>(r.top+r.bottom)/2;
+       assert.ok(Math.abs(center(box.icon)-center(box.titleGroup))<=2,label+' history icon and title group vertical alignment '+JSON.stringify(box));
+       assert.ok(Math.abs(center(box.icon)-center(box.amount))<=2,label+' history icon and amount vertical alignment '+JSON.stringify(box));
+     }
      else if(box.inline){
        assert.ok(box.amount.right<=box.secondary.left+1,label+' inline percentage overlaps amount');
        assert.ok(Math.abs(box.secondary.bottom-box.amount.bottom)<=4,label+' inline percentage baseline');

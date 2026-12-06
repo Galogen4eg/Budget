@@ -647,9 +647,29 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await assistantComposer.fill('');
     await page.keyboard.press('Escape');await assistant.waitFor({state:'hidden'});
     assert.equal(await assistantTrigger.evaluate(el=>document.activeElement===el),true,label+' assistant focus return');
+    await button(periods,'День').click();
     const values=chart.getByRole('button',{name:'Таблица',exact:true});
     await values.waitFor({state:'visible'});await targetSize(values,label+' chart values');await values.click();
-    const point=chart.getByTestId('overview-chart-values').getByRole('button').first();
+    const valueTable=chart.getByTestId('overview-chart-values');
+    const expectedDates=await page.evaluate(()=>{const now=new Date();return Array.from({length:now.getDate()},(_,i)=>new Date(now.getFullYear(),now.getMonth(),i+1).toLocaleDateString('ru-RU',{day:'numeric',month:'long'}));});
+    const actualDates=await valueTable.getByRole('button').locator(':scope > span:first-child').allTextContents();
+    assert.deepEqual(actualDates,expectedDates,label+' only elapsed dates including today');
+    assert.doesNotMatch(await valueTable.innerText(),/Будущий период/);
+    const tableGeometry=await valueTable.evaluate(el=>({overflow:getComputedStyle(el).overflowY,client:el.clientHeight,scroll:el.scrollHeight}));
+    assert.equal(tableGeometry.overflow,'visible',label+' table captures vertical scrolling');
+    assert.ok(tableGeometry.scroll<=tableGeometry.client+1,label+' table content is internally clipped');
+    if(mobile){
+     const middle=valueTable.getByRole('button').nth(Math.floor(expectedDates.length/2));
+     await middle.scrollIntoViewIfNeeded();
+     const pageScroll=overview.getByTestId('overview-scroll-container').filter({visible:true}).first();
+     const beforeScroll=await pageScroll.evaluate(el=>el.scrollTop);
+     const box=await middle.boundingBox();
+     await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+     await page.mouse.wheel(0,140);
+     await page.waitForFunction(before=>[...document.querySelectorAll('[data-testid="overview-scroll-container"]')].some(el=>el.getClientRects().length&&el.scrollTop>before+10),beforeScroll);
+    }
+    await capture(page,'overview-elapsed-table-'+label);
+    const point=valueTable.getByRole('button').first();
     await point.waitFor({state:'visible'});await targetSize(point,label+' detail value');
     await point.click();
     const dayDialog=page.getByTestId('terra-day-detail');
@@ -1241,8 +1261,22 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     for(const badge of netBadges)assert.ok(badge.scrollWidth<=badge.width+1&&badge.scrollHeight<=badge.height+1,label+' clipped calendar amount '+JSON.stringify(badge));
     await calendar.scrollIntoViewIfNeeded();await capture(page,'budget-calendar-month-'+label);
     const dateChoice=calendar.locator('[aria-label^="Выбрать 1 "][aria-pressed]').first();
-    await dateChoice.click();
-    assert.equal(await dateChoice.getAttribute('aria-pressed'),'true');
+    const secondDate=calendar.locator('[aria-label^="Выбрать 2 "][aria-pressed]').first();
+    for(const choice of [dateChoice,secondDate,dateChoice]){
+     await choice.scrollIntoViewIfNeeded();
+     const before=await choice.evaluate(el=>el.getBoundingClientRect().top);
+     await choice.click();
+     assert.equal(await choice.getAttribute('aria-pressed'),'true');
+     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+     const after=await choice.evaluate(el=>el.getBoundingClientRect().top);
+     assert.ok(Math.abs(after-before)<=2,label+' calendar moved after selecting day: '+JSON.stringify({before,after}));
+    }
+    await capture(page,'budget-calendar-stable-'+label);
+    const history=budget.getByTestId(mobile?'budget-history-mobile':'budget-history-desktop');
+    for(const row of await history.locator('[data-history-row]').all()){
+     const metadata=await row.locator('[data-history-title]+span').innerText();
+     assert.doesNotMatch(metadata,/\b\d{2}:\d{2}\b/,label+' transaction time must not be shown');
+    }
     await button(budget,mobile?'Операции за выбранный день':'Операции за день').click();
     const budgetDay=page.getByTestId('terra-day-detail');
     await budgetDay.waitFor({state:'visible'});

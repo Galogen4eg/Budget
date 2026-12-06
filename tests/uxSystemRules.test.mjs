@@ -71,3 +71,19 @@ test('period stepping and compact month picker have canonical owners without sha
  assert.match(read('components/FamilyPlansDesktop.tsx'),/changeDate\(-1\)/);
  assert.match(read('components/TerraBudget.tsx'),/shiftCalendarMonth\(currentMonth, -1\)/);
 });
+
+
+test('search fields and history selects have a single styling owner',()=>{
+ const field=read('components/TerraFields.tsx'),tokens=read('components/filterUiTokens.ts');
+ assert.match(tokens,/FIELD_CONTROL = '[^']*min-h-\[44px\][^']*focus-visible:ring/);
+ assert.match(field,/React\.forwardRef<HTMLInputElement/);
+ assert.match(field,/React\.forwardRef<HTMLSelectElement/);
+ assert.match(field,/<TerraInput\b/);
+ assert.match(field,/<TerraIconButton\b/);
+ assert.match(field,/focus\(\{preventScroll:true\}\)/);
+ for(const path of ['components/BudgetHistoryControls.tsx','components/ShoppingListMobile.tsx','components/ShoppingListDesktop.tsx','components/FamilyChat.tsx','components/SettingsModal.tsx','components/TransactionHistory.tsx']){
+  assert.match(read(path),/<TerraSearchField\b/,path);
+ }
+ assert.equal((read('components/BudgetHistoryControls.tsx').match(/<TerraSelect\b/g)||[]).length,2);
+ assert.equal((read('components/TransactionHistory.tsx').match(/<TerraSearchField\b/g)||[]).length,2);
+});

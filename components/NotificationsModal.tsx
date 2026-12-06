@@ -1,3 +1,4 @@
+import {TerraCloseButton} from './TerraIconButton';
 import React, { useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion,useReducedMotion } from 'framer-motion';
@@ -34,7 +35,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({ onClose,
     className="relative w-full max-w-[480px] h-[100dvh] sm:h-auto sm:max-h-[85dvh] bg-[var(--terra-surface)] text-[var(--terra-ink)] sm:rounded-2xl sm:border border-[var(--terra-border)] flex flex-col overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
     <header className="px-3 sm:px-4 py-2 border-b border-[var(--terra-border)] flex flex-wrap items-center justify-between gap-2 shrink-0">
      <div className="flex items-center gap-2 min-w-0">
-      <button ref={closeRef} type="button" onClick={onClose} aria-label="Закрыть" className={control+' flex items-center justify-center hover:bg-[var(--terra-soft)]'}><X size={20} aria-hidden="true"/></button>
+      <TerraCloseButton ref={closeRef} label="Закрыть" onClick={onClose}/>
       <h2 id={headingId} className="text-lg font-semibold">Уведомления</h2>
      </div>
      <button type="button" onClick={()=>setNotifications(markNotificationsRead)} disabled={unread===0} className={control+' px-3 text-sm font-semibold hover:bg-[var(--terra-soft)] disabled:opacity-50'}>Прочитать все</button>

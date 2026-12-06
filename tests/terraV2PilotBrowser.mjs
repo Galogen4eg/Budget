@@ -1272,8 +1272,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
      assert.ok(Math.abs(after-before)<=2,label+' calendar moved after selecting day: '+JSON.stringify({before,after}));
     }
     await capture(page,'budget-calendar-stable-'+label);
-    const history=budget.getByTestId(mobile?'budget-history-mobile':'budget-history-desktop');
-    for(const row of await history.locator('[data-history-row]').all()){
+    const selectedDayHistory=budget.getByTestId(mobile?'budget-history-mobile':'budget-history-desktop');
+    for(const row of await selectedDayHistory.locator('[data-history-row]').all()){
      const metadata=await row.locator('[data-history-title]+span').innerText();
      assert.doesNotMatch(metadata,/\b\d{2}:\d{2}\b/,label+' transaction time must not be shown');
     }

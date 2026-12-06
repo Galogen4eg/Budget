@@ -179,9 +179,13 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
        const history=await overview.getByTestId('overview-history-mobile').boundingBox();
        const attention=overview.getByTestId('overview-attention').filter({visible:true}).first();
        const attentionRect=await attention.isVisible()?await attention.boundingBox():null;
-       if(attentionRect)assert.ok(Math.abs(attentionRect.y-summary.y-summary.height-12)<=1,label+' excessive gap before attention');
-       const previous=attentionRect??summary;
-       assert.ok(Math.abs(history.y-previous.y-previous.height-12)<=1,label+' excessive gap before recent operations');
+       // The accepted 0.1.1 layout puts compact attention before the balance.
+       // Preserve the same 12px gap and the balance/history/chart sequence.
+       if(attentionRect){
+        assert.ok(attentionRect.y+attentionRect.height<=summary.y,label+' attention must precede balance');
+        assert.ok(Math.abs(summary.y-attentionRect.y-attentionRect.height-12)<=1,label+' excessive gap between attention and balance');
+       }
+       assert.ok(Math.abs(history.y-summary.y-summary.height-12)<=1,label+' excessive gap before recent operations');
        if(width===390&&profile.id==='skewed'&&!attentionRect){
         const first=await overview.getByTestId('overview-history-mobile').locator('[data-overview-history-row]').first().boundingBox();
         const header=await overview.locator('[data-terra-mobile-header]').filter({visible:true}).first().boundingBox();

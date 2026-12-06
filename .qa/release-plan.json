@@ -28,6 +28,7 @@
     "tests/fullApplicationCrudBrowser.mjs",
     "tests/terraModalContract.test.mjs",
     "tests/terraV2PilotBrowser.mjs",
-    "tests/terraVisualAcceptance.test.mjs"
+    "tests/terraVisualAcceptance.test.mjs",
+    "tests/visualDataProfilesBrowser.mjs"
   ]
 }

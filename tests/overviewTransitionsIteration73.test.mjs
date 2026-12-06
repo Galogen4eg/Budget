@@ -27,9 +27,13 @@ test('iteration 73: hidden currency stays hidden in mobile graph and description
 
 test('iteration 73: desktop and mobile operation rows are buttons',()=>{
  const row=src.split('const renderHistoryRows=')[1].split('const renderCategoryRows=')[0];
- assert.match(row,/<button type="button"/);
- assert.match(row,/aria-label=\{\x60Редактировать операцию:/);
- assert.match(row,/data-overview-history-row[^>]*min-h-\[48px\]/);
+ const shared=readFileSync(new URL('../components/TerraTransactionRow.tsx',import.meta.url),'utf8');
+ assert.match(row,/<TerraTransactionRow\b/);
+ assert.match(row,/variant="overview"/);
+ assert.match(shared,/<button type="button"/);
+ assert.match(shared,/aria-label=\{\x60Редактировать операцию:/);
+ assert.match(shared,/data-overview-history-row/);
+ assert.match(shared,/min-h-\[48px\]/);
  assert.match(src,/\{renderHistoryRows\(recentMobileTransactions\)\}/);
  assert.match(src,/renderHistoryRows\(recentTransactions\)/);
 });

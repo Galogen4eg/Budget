@@ -71,18 +71,19 @@ test('empty month and week scope share presentation logic on mobile and desktop'
  assert.match(overview,/overviewDailyStatusText\(Boolean\(settings\.privacyMode\)/);
 });
 test('navigation preserves accessible names and exposes nonzero counts with resolvable descriptions',()=>{
- const app=read('App.tsx'),header=read('components/TerraMobileHeader.tsx');
- for(const id of ['terra-desktop-shopping-count','terra-mobile-shopping-count','terra-desktop-unread-count']){
+ const app=read('App.tsx'),header=read('components/TerraMobileHeader.tsx'),actions=read('components/TerraIconButton.tsx');
+ for(const id of ['terra-desktop-shopping-count','terra-mobile-shopping-count']){
   assert.ok(app.includes("'"+id+"'"),id);
   assert.ok(app.includes('id="'+id+'"'),id);
  }
  assert.equal((app.match(/activeShoppingCount>0\?'terra-(?:desktop|mobile)-shopping-count':undefined/g)||[]).length,2);
- assert.match(app,/headerNotificationCount>0\?'terra-desktop-unread-count':undefined/);
- assert.match(app,/headerNotificationCount = unreadNotificationsCount \+ \(pendingReviewCount > 0 \? 1 : 0\)/);
+ assert.match(app,/<TerraNotificationButton[^>]+descriptionId="terra-desktop-unread-count"/);
  assert.match(app,/pendingReviewCount=\{pendingReviewCount\}/);
- assert.match(header,/const unreadDescriptionId=React\.useId\(\)/);
- assert.match(header,/aria-describedby=\{notificationCount>0\?unreadDescriptionId:undefined\}/);
- assert.match(header,/notificationCount=unread\+\(pendingReviewCount>0\?1:0\)/);
- assert.match(header,/usePendingReviewCount\(\)/);
- assert.match(header,/id=\{unreadDescriptionId\}/);
+ assert.match(header,/<TerraNotificationButton onClick=\{onOpenNotifications\}/);
+ assert.match(actions,/const generatedId=React\.useId\(\)/);
+ assert.match(actions,/const unreadDescriptionId=descriptionId\?\?generatedId/);
+ assert.match(actions,/aria-describedby=\{notificationCount>0\?unreadDescriptionId:undefined\}/);
+ assert.match(actions,/notificationCount=unread\+\(pendingReviewCount>0\?1:0\)/);
+ assert.match(actions,/usePendingReviewCount\(\)/);
+ assert.match(actions,/id=\{unreadDescriptionId\}/);
 });

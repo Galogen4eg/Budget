@@ -61,16 +61,18 @@ test('iteration 70: desktop day operations and month history have keyboard acces
   }
   const renderer=src.split('const renderBudgetHistoryRows=')[1]?.split('const renderMandatoryPayments=')[0];
   assert.ok(renderer);
-  assert.match(renderer,/<button type="button" key=\{tx\.id\} data-history-row=\{tx\.id\}/);
-  assert.match(renderer,/onClick=\{\(\)=>onEditTransaction\(tx\)\} aria-label=\{\x60Редактировать операцию: \$\{title\}\x60\}/);
-  const sharedClass=renderer.match(/className="(terra-budget-history-row [^"]+)"/)?.[1]||'';
+  assert.match(renderer,/<TerraTransactionRow key=\{tx\.id\} tx=\{tx\}/);
+  assert.match(renderer,/onEdit=\{onEditTransaction\} variant="budget"/);
+  const row=read('../components/TerraTransactionRow.tsx');
+  assert.match(row,/<button type="button" onClick=\{\(\)=>onEdit\(tx\)\}/);
+  assert.match(row,/aria-label=\{\x60Редактировать операцию: \$\{title\}\x60\}/);
+  const sharedClass=row.match(/className="(terra-transaction-row [^"]+)"/)?.[1]||'';
   for(const token of ['min-h-[48px]','w-full','text-left','focus-visible:ring-2'])assert.ok(sharedClass.split(/\s+/).includes(token),token);
-  assert.match(src,/<button type="button"\s+key=\{tx\.id\}\s+onClick=\{\(\) => onEditTransaction\(tx\)\}\s+aria-label=\{\x60Редактировать операцию: \$\{displayTitle\}\x60\}/);
-  assert.ok(src.includes('min-h-[48px] w-full text-left flex items-center justify-between'));
+  assert.match(src,/<TerraTransactionRow[^>]*title=\{displayTitle\}/);
   const controls=read('../components/BudgetHistoryControls.tsx');
   assert.equal((src.match(/<BudgetHistoryControls\b/g)||[]).length,2);
-  assert.ok(controls.includes('aria-label="Поиск по истории операций"'));
-  assert.ok(controls.includes('min-h-[44px]'));
+  assert.match(controls,/<TerraSearchField[^\n]*label="Поиск по истории операций"/);
+  assert.match(read('../components/filterUiTokens.ts'),/FIELD_CONTROL = '[^']*min-h-\[44px\]/);
 });
 
 test('iteration 70: privacy mode hides monthly calendar money badges on both layouts',()=>{

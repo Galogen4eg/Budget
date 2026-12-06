@@ -273,9 +273,13 @@ export async function runTerraGeometryPilot(page,{settingsRef,transactionsRef}){
    execute:async(c,{recover})=>{
     await page.setViewportSize({width:c.width,height:c.height});
     if(recover){
+     // Geometry cases do not open dialogs or change the ledger. Recover in the
+     // initialized session: reload re-runs asynchronous startTab selection,
+     // which can override a subsequent click on Budget.
      await page.emulateMedia({reducedMotion:'no-preference'});
-     await page.reload({waitUntil:'domcontentloaded'});
-     await button(page.locator('nav'),'Обзор').waitFor({state:'visible',timeout:60000});
+     await button(page.locator('nav'),'Обзор').click();
+     await page.locator('[data-tab-panel="overview"] [data-terra-layout]').filter({visible:true}).first().waitFor({state:'visible',timeout:10000});
+     await page.getByTestId('overview-scroll-container').filter({visible:true}).first().evaluate(el=>el.scrollTop=0);
     }
     await settingsRef.set({theme:c.theme,privacyMode:false},{merge:true});
     await page.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),c.theme);

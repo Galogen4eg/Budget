@@ -6,20 +6,20 @@ import {formatBudgetMoney} from '../utils/budgetFinancialMath';
 
 type Props={
  tx:Transaction;category?:Category;title:string;detail:string;rawNote?:string;annotation?:React.ReactNode;
- privacy:boolean;onEdit:(tx:Transaction)=>void;variant?:'overview'|'budget'|'drilldown'|'plain';
+ comfortable?:boolean;privacy:boolean;onEdit:(tx:Transaction)=>void;variant?:'overview'|'budget'|'drilldown'|'plain';
 };
 
 /** One edit action, one amount formatter and one visual anatomy across financial lists.
  * The caller owns transaction scope and descriptive metadata; no financial state is written here.
  */
-export function TerraTransactionRow({tx,category,title,detail,rawNote,annotation,privacy,onEdit,variant='plain'}:Props){
+export function TerraTransactionRow({tx,category,title,detail,rawNote,annotation,comfortable=false,privacy,onEdit,variant='plain'}:Props){
  const overview=variant==='overview',budget=variant==='budget',drilldown=variant==='drilldown';
  const income=tx.type==='income';
  return <button type="button" onClick={()=>onEdit(tx)} aria-label={`Редактировать операцию: ${title}`}
   data-terra-transaction-row={tx.id} data-overview-history-row={overview?'':undefined}
   data-history-row={budget?tx.id:undefined} data-history-category={budget?tx.category:undefined} data-history-type={budget?tx.type:undefined}
   data-drilldown-row={drilldown?tx.id:undefined}
-  className="terra-transaction-row min-h-[48px] w-full min-w-0 px-1 py-2 rounded-lg text-left hover:bg-[var(--terra-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)] transition-colors motion-reduce:transition-none">
+  className={"terra-transaction-row w-full min-w-0 px-1 py-2 rounded-lg text-left hover:bg-[var(--terra-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)] transition-colors motion-reduce:transition-none "+(comfortable?"min-h-[56px]":"min-h-[48px]")}>
   <span className="flex items-center gap-2 min-w-0">
    <span data-terra-transaction-icon aria-hidden="true" className="w-9 h-9 shrink-0"><BrandIcon name={title} brandKey={getMerchantBrandKey(title)} category={category} quiet size="sm" className="w-9 h-9 rounded-xl"/></span>
    <span className="flex flex-col min-w-0 flex-1">

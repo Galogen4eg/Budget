@@ -1,3 +1,4 @@
+import {TerraPeriodStepButton} from './TerraPeriodControls';
 import React, { useState, useMemo } from 'react';
 import { 
   ChevronLeft, ChevronRight, Plus, 
@@ -280,22 +281,8 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
 
             {/* Быстрое переключение месяцев / недель */}
             <div className="flex items-center gap-0.5 ml-1">
-              <button 
-                onClick={() => viewMode === 'day' ? changeDay(-1) : viewMode === 'week' ? changeWeek(-1) : changeDate(-1)}
-                aria-label={viewMode === 'day' ? "Предыдущий день" : viewMode === 'week' ? "Предыдущая неделя" : "Предыдущий месяц"}
-                className="w-11 h-11 flex items-center justify-center rounded-xl hover:bg-stone-200/70 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-stone-500 hover:text-stone-800 dark:text-stone-400 transition cursor-pointer"
-                title={viewMode === 'day' ? "Предыдущий день" : viewMode === 'week' ? "Предыдущая неделя" : "Предыдущий месяц"}
-              >
-                <ChevronLeft size={18} />
-              </button>
-              <button 
-                onClick={() => viewMode === 'day' ? changeDay(1) : viewMode === 'week' ? changeWeek(1) : changeDate(1)}
-                aria-label={viewMode === 'day' ? "Следующий день" : viewMode === 'week' ? "Следующая неделя" : "Следующий месяц"}
-                className="w-11 h-11 flex items-center justify-center rounded-xl hover:bg-stone-200/70 dark:hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-stone-500 hover:text-stone-800 dark:text-stone-400 transition cursor-pointer"
-                title={viewMode === 'day' ? "Следующий день" : viewMode === 'week' ? "Следующая неделя" : "Следующий месяц"}
-              >
-                <ChevronRight size={18} />
-              </button>
+              <TerraPeriodStepButton direction={-1} label={viewMode==='day'?'Предыдущий день':viewMode==='week'?'Предыдущая неделя':'Предыдущий месяц'} onClick={()=>viewMode==='day'?changeDay(-1):viewMode==='week'?changeWeek(-1):changeDate(-1)}/>
+              <TerraPeriodStepButton direction={1} label={viewMode==='day'?'Следующий день':viewMode==='week'?'Следующая неделя':'Следующий месяц'} onClick={()=>viewMode==='day'?changeDay(1):viewMode==='week'?changeWeek(1):changeDate(1)}/>
             </div>
           </div>
 

@@ -51,3 +51,23 @@ test('mobile, chat and desktop notification and settings actions share one imple
  assert.match(read('components/ReserveDetailsModal.tsx'),/<TerraCloseButton[^>]+disabled=\{busy\}/);
  assert.match(read('components/AddTransactionModal.tsx'),/<TerraCloseButton[^>]+disabled=\{isSubmitting\}/);
 });
+
+
+test('period stepping and compact month picker have canonical owners without sharing data scope',()=>{
+ const controls=read('components/TerraPeriodControls.tsx');
+ assert.match(controls,/<TerraIconButton\b/);
+ assert.match(controls,/direction===-1\?/);
+ assert.match(controls,/aria-expanded=\{open\}/);
+ assert.match(controls,/aria-controls=\{controlsId\}/);
+ assert.match(controls,/aria-pressed=\{option.selected\}/);
+ assert.match(controls,/focus\(\{preventScroll:true\}\)/);
+ for(const path of ['components/TerraOverview.tsx','components/TerraBudget.tsx']){
+  assert.match(read(path),/<TerraMobileMonthPicker\b/,path);
+ }
+ for(const path of ['components/TerraBudget.tsx','components/overview/OverviewHeaderBar.tsx','components/FamilyPlansMobile.tsx','components/FamilyPlansDesktop.tsx']){
+  assert.ok((read(path).match(/<TerraPeriodStepButton\b/g)||[]).length>=2,path);
+ }
+ assert.match(read('components/FamilyPlansMobile.tsx'),/changeMonth\(-1\)/);
+ assert.match(read('components/FamilyPlansDesktop.tsx'),/changeDate\(-1\)/);
+ assert.match(read('components/TerraBudget.tsx'),/shiftCalendarMonth\(currentMonth, -1\)/);
+});

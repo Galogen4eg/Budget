@@ -149,7 +149,8 @@ test('desktop overview widgets retain actions and avoid decorative card clutter'
  const row=overview.split('const renderCategoryRows=')[1].split('return (')[0];
  assert.match(row,/onDrillDown\(cat.id\|\|'all'\)/);
  assert.match(row,/formatAmount\(cat.amount\)/);
- assert.match(row,/data-overview-category-percent/);
+ assert.match(row,/<CategoryShareRail percent=\{cat.percent\} label=\{cat.label\}/);
+ assert.match(read('components/CategoryShareRail.tsx'),/data-overview-category-percent/);
  assert.match(section,/aria-label="Управление категориями"/);
  assert.match(section,/min-h-\[44px\] min-w-\[44px\]/);
 });

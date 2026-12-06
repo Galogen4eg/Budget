@@ -1,3 +1,4 @@
+import {TerraSearchField} from './TerraFields';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Transaction, AppSettings, FamilyMember, LearnedRule, Category } from '../types';
@@ -397,22 +398,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({
               
               {/* Search Input */}
               {transactions.length > 0 && (
-                  <div className="relative mb-3.5 shrink-0">
-                      <input 
-                        type="text" 
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        aria-label="Поиск операций по названию, категории или сумме" placeholder="Поиск по названию или сумме..."
-                        className="w-full min-h-[44px] p-3 pl-10 rounded-2xl text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-primary text-graphite dark:text-white placeholder:text-gray-400 focus:border-primary transition-colors shadow-sm bg-white dark:bg-[#252528] border border-surface-border dark:border-white/10"
-                        autoFocus={false}
-                      />
-                      <Search size={16} className="absolute left-3.5 top-3.5 text-gray-400" />
-                      {searchQuery && (
-                          <button onClick={() => setSearchQuery('')} aria-label="Очистить поиск" className="absolute right-1 top-1 flex items-center justify-center w-11 h-11 rounded-xl text-gray-400 hover:text-red-500 focus-visible:ring-2 focus-visible:ring-primary transition-colors">
-                              <X size={16} />
-                          </button>
-                      )}
-                  </div>
+                  <TerraSearchField label="Поиск операций по названию, категории или сумме" value={searchQuery} onValueChange={setSearchQuery} placeholder="Поиск по названию или сумме..." className="mb-3.5 shrink-0"/>
               )}
 
               {/* Filters */}
@@ -456,22 +442,7 @@ const TransactionHistory: React.FC<TransactionHistoryProps> = ({
 
               {/* Search Input */}
               {transactions.length > 0 && (
-                  <div className="relative mb-2.5 shrink-0">
-                      <input 
-                        type="text" 
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        aria-label="Поиск операций по названию, категории или сумме" placeholder="Поиск по названию или сумме..."
-                        className="w-full min-h-[44px] p-3 pl-10 rounded-2xl text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-primary text-graphite dark:text-white placeholder:text-gray-400 focus:border-primary transition-colors shadow-sm bg-white dark:bg-[#252528] border border-surface-border dark:border-white/10"
-                        autoFocus={false}
-                      />
-                      <Search size={16} className="absolute left-3.5 top-3.5 text-gray-400" />
-                      {searchQuery && (
-                          <button onClick={() => setSearchQuery('')} aria-label="Очистить поиск" className="absolute right-1 top-1 flex items-center justify-center w-11 h-11 rounded-xl text-gray-400 hover:text-red-500 focus-visible:ring-2 focus-visible:ring-primary transition-colors">
-                              <X size={16} />
-                          </button>
-                      )}
-                  </div>
+                  <TerraSearchField label="Поиск операций по названию, категории или сумме" value={searchQuery} onValueChange={setSearchQuery} placeholder="Поиск по названию или сумме..." className="mb-2.5 shrink-0"/>
               )}
 
               {/* Period & Type Filters Mobile */}

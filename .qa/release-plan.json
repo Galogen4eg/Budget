@@ -6,16 +6,23 @@
   "bl": {
     "size": "patch",
     "risk": "related",
-    "rationale": "Approved Overview visual redesign only; preserve financial calculations, privacy, widget order and existing navigation."
+    "rationale": "Approved Overview refinement and canonical Terra control migration across existing editors; preserve all finance and persistence."
   },
   "arch": {
     "size": "patch",
     "risk": "related",
-    "rationale": "Overview-only composition and scoped CSS; actual browser regression for attention, geometry, chart and history; no data schema or Firestore changes."
+    "rationale": "Related UI changes, scoped common primitives and existing browser scenarios; no schema, business logic or security changes."
   },
   "changedPaths": [
+    "components/DuplicatesModal.tsx",
+    "components/EventModal.tsx",
+    "components/GoalModal.tsx",
+    "components/ImportModal.tsx",
+    "components/MandatoryExpenseModal.tsx",
+    "components/NotificationsModal.tsx",
     "components/TerraOverview.tsx",
     "public/terra-ui.css",
+    "tests/terraModalContract.test.mjs",
     "tests/terraV2PilotBrowser.mjs",
     "tests/terraVisualAcceptance.test.mjs"
   ]

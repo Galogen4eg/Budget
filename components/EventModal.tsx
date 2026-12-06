@@ -1,3 +1,5 @@
+import {TerraInput} from './TerraFields';
+import {TerraCloseButton} from './TerraIconButton';
 import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useModalSurface } from '../hooks/useDialogFocus';
@@ -436,14 +438,7 @@ export const EventModal: React.FC<EventModalProps> = ({
               >
                 {loading ? <Loader2 size={13} className="animate-spin" /> : sent ? <Check size={13} /> : <Send size={13} />}
               </button>
-              <button 
-                type="button"
-                onClick={()=>{if(!savePending.current)onClose();}} disabled={isSaving}
-                aria-label="Закрыть редактор события"
-                className="w-11 h-11 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4A7C59] bg-[#F5F2EB] dark:bg-white/10 border border-[#EAE5DB] dark:border-white/10 text-stone-500 hover:text-[#2C2723] dark:hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-              >
-                <X size={15} strokeWidth={2.5} />
-              </button>
+              <TerraCloseButton label="Закрыть редактор события" onClick={()=>{if(!savePending.current)onClose();}} disabled={isSaving}/>
             </div>
           </div>
 
@@ -547,21 +542,21 @@ export const EventModal: React.FC<EventModalProps> = ({
                     <span>Шаблон</span>
                   </label>
                 </div>
-                <input 
+                <TerraInput 
                   id="event-title-input"
                   type="text"
                   value={title}
                   onChange={e => setTitle(e.target.value)}
                   placeholder="Например: Семейная поездка и пикник"
-                  className="w-full min-w-0 min-h-[44px] px-3 py-2 bg-[var(--terra-surface)] text-sm text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] rounded-lg border border-[var(--terra-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] font-semibold"
+                  className="font-semibold"
                 />
-                <input 
+                <TerraInput 
                   type="text"
                   value={desc}
                   onChange={e => setDesc(e.target.value)}
                   placeholder="Заметка или место встречи (необязательно)..."
                   aria-label="Заметка или место встречи"
-                  className="w-full min-w-0 min-h-[44px] px-3 py-2 bg-[var(--terra-surface)] text-sm text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] rounded-lg border border-[var(--terra-border)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
+                  className=""
                 />
               </section>
 

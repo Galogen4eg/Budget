@@ -177,3 +177,18 @@ test('shared toaster retires passive successes on new modal or tab without dismi
  assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/Previous limit success remains over mobile category picker/);
  assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/Previous limit success survives tab change/);
 });
+
+test('canonical Terra controls are used by migrated editors without duplicating close styles',()=>{
+ for(const [name,label] of [["EventModal","Закрыть редактор события"],["ImportModal","Закрыть модальное окно"],["DuplicatesModal","Закрыть проверку дублей"],["GoalModal","Закрыть редактор цели"],["MandatoryExpenseModal","Закрыть"]]){
+  const s=read('components/'+name+'.tsx');
+  assert.match(s,/import \{TerraCloseButton\} from/);
+  assert.ok(s.includes('<TerraCloseButton')&&s.includes('label="'+label+'"'),name);
+ }
+ const imp=read('components/ImportModal.tsx'),du=read('components/DuplicatesModal.tsx');
+ assert.match(imp,/<TerraSearchField type="search" label="Поиск по выписке"/);
+ assert.match(imp,/<TerraSelect aria-label=\{'Цель перевода:/);
+ assert.match(imp,/<TerraDialogBody data-testid="import-scroll"/);
+ for(const part of ['Header','Body','Footer'])assert.ok(du.includes('<TerraDialog'+part),part);
+ assert.equal((read('components/GoalModal.tsx').match(/<TerraInput\b/g)||[]).length,3);
+ assert.match(read('components/EventModal.tsx'),/<TerraInput\s+id="event-title-input"/);
+});

@@ -1,3 +1,4 @@
+import {TerraCloseButton} from '../TerraIconButton';
 import React from 'react';
 import {createPortal} from 'react-dom';
 import {motion,useReducedMotion} from 'framer-motion';
@@ -30,7 +31,7 @@ export function OverviewCategoriesModal({items,total,period,privacyMode,onClose,
       <p className="text-sm text-[var(--terra-muted)]">{period} · Категорий: {items.length}</p>
       <p className="mt-1 text-sm tabular-nums [overflow-wrap:anywhere]">Всего: <strong data-testid="overview-all-categories-total">{amount(total)}</strong></p>
      </div>
-     <button type="button" className={ICON_ACTION+' '+TOOLBAR_ACTION_IDLE+' shrink-0'} aria-label="Закрыть список категорий" onClick={onClose}><X size={18} aria-hidden="true"/></button>
+     <TerraCloseButton label="Закрыть список категорий" onClick={onClose}/>
     </header>
     <div data-testid="overview-all-categories-scroll" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 sm:px-4 divide-y divide-[var(--terra-border)]">
      {items.map(item=><button type="button" key={item.id} data-category-id={item.id} aria-label={'Операции категории: '+item.name}

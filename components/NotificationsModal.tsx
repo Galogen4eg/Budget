@@ -1,3 +1,4 @@
+import {FILTER_CHIP,FILTER_CHIP_ACTIVE,FILTER_CHIP_IDLE} from './filterUiTokens';
 import { TerraEmptyState } from './TerraEmptyState';
 import {TerraDialogHeader,TerraDialogBody} from './TerraDialogParts';
 import {TerraCloseButton} from './TerraIconButton';
@@ -44,7 +45,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({ onClose,
     </TerraDialogHeader>
     <div role="group" aria-label="Фильтр уведомлений" className="flex gap-2 px-4 py-2 shrink-0">
      {([{id:'all',label:'Все',count:notifications.length+(hasReview?1:0)},{id:'unread',label:'Новые',count:unread+(hasReview?1:0)}] as const).map(option=>
-      <button key={option.id} type="button" aria-pressed={filter===option.id} onClick={()=>setFilter(option.id)} className={control+' px-3 text-sm font-medium '+(filter===option.id?'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] ring-1 ring-[var(--terra-primary-text)]':'bg-[var(--terra-soft)] text-[var(--terra-ink)]')}>{option.label} <span className="tabular-nums">{option.count}</span></button>
+      <button key={option.id} type="button" aria-pressed={filter===option.id} onClick={()=>setFilter(option.id)} className={FILTER_CHIP+' terra-press '+(filter===option.id?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE)}>{option.label} <span className="tabular-nums">{option.count}</span></button>
      )}
     </div>
     <TerraDialogBody padding="list" className="divide-y divide-[var(--terra-border)]">

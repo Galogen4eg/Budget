@@ -69,3 +69,14 @@ test('shared motion rules cover CSS loading and interaction feedback',()=>{
  }
  for(const name of ['PinScreen','SettingsModal','AIChat'])assert.doesNotMatch(read('components/'+name+'.tsx'),/\btransition-all\b/);
 });
+
+test('overview attention precedes money in both layouts and keeps native disclosure',()=>{
+ const s=read('components/TerraOverview.tsx');
+ const mobile=s.split('data-terra-layout="mobile"')[1].split('DESKTOP VIEW')[0];
+ const desktop=s.split('<OverviewHeaderBar')[1];
+ assert.ok(mobile.indexOf('{attentionCard}')>=0&&mobile.indexOf('{attentionCard}')<mobile.indexOf('data-testid="overview-balance-mobile"'));
+ assert.ok(desktop.indexOf('{attentionCard}')>=0&&desktop.indexOf('{attentionCard}')<desktop.indexOf('data-testid="overview-metrics-desktop"'));
+ assert.match(s,/<details data-testid="overview-attention"/);
+ assert.match(s,/<summary data-overview-attention-toggle/);
+ assert.match(s,/isCurrentCalendarMonth&&!settings\.privacyMode&&attentionCount>0/);
+});

@@ -44,7 +44,10 @@ test('iteration 67: mistaken duplicate selection can be cleared without deleting
 test('conditional cancel and clear actions transfer focus before unmounting',()=>{
  assert.match(source,/const closeButtonRef=React\.useRef<HTMLButtonElement>\(null\)/);
  assert.match(source,/const focusReviewClose=\(\)=>closeButtonRef\.current\?\.focus\(\{preventScroll:true\}\)/);
- assert.match(source,/ref=\{closeButtonRef\} aria-label="Закрыть проверку дублей"/);
+ assert.match(source,/<TerraCloseButton\b[^>]*ref=\{closeButtonRef\}[^>]*label="Закрыть проверку дублей"/);
+ const shared=readFileSync(new URL('../components/TerraIconButton.tsx',import.meta.url),'utf8');
+ assert.match(shared,/<TerraIconButton\s+\{\.\.\.props\}\s+ref=\{ref\}\s+label=\{label\}/);
+ assert.match(shared,/<button\s+\{\.\.\.props\}\s+ref=\{ref\}\s+type=\{type\}\s+title=\{title\}\s+aria-label=\{label\}/);
  assert.match(source,/onClick=\{\(\) => \{ focusReviewClose\(\); setSelectedToDelete\(new Set\(\)\); setIsConfirmingDelete\(false\); \}\}/);
  assert.match(source,/onClick=\{\(\) => \{ focusReviewClose\(\); setIsConfirmingDelete\(false\); \}\}/);
 });

@@ -9,7 +9,7 @@ const check=(budget,limits,widgets,editor,css)=>[
  ['mandatory payment row shows explicit payment status',budget.includes('data-budget-payment-status')&&budget.includes('Не оплачено')&&budget.includes('Отмечено вручную')],
  ['limit rows use adaptive amounts and existing state',limits.includes('terra-budget-limit-row')&&limits.includes('state.barWidth')&&limits.includes('parseCategoryBudgetInput(amount)')],
  ['widget settings block mutations while saving',widgets.includes('const controlsDisabled=disabled||saving;')&&!widgets.includes('disabled={disabled}')],
- ['payment editor reuses semantic actions',editor.includes('ICON_ACTION')&&editor.includes('TOOLBAR_ACTION_IDLE')&&editor.includes('terra-press')],
+ ['payment editor reuses semantic actions',editor.includes('<TerraCloseButton label="Закрыть" onClick={onClose} disabled={isSaving}/>')&&read('components/TerraIconButton.tsx').includes("tone='idle'")&&read('components/TerraIconButton.tsx').includes('TOOLBAR_ACTION_IDLE')&&read('components/TerraIconButton.tsx').includes("'terra-press'")],
  ['short payment editor uses safe natural form height',css.includes('[data-testid="terra-mandatory-dialog"] > form')],
  ['retains six-block order and unfiltered family limits',budget.includes('budgetWidgetOrder(settings.widgets')&&(budget.match(/monthTransactions=\{familyMonthTransactions\}/g)||[]).length===2],
  ['privacy retains no category percentages or progress',budget.includes('!settings.privacyMode&&<CategoryShareRail percent={cat.share.percent} label={cat.share.label}')&&limits.includes("!settings.privacyMode&&<CategoryShareRail percent={state.barWidth} label={percent+'%'}")]

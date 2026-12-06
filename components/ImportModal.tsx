@@ -1,3 +1,6 @@
+import {TerraSearchField,TerraSelect} from './TerraFields';
+import {TerraDialogBody} from './TerraDialogParts';
+import {TerraCloseButton} from './TerraIconButton';
 import {importPageWindow} from '../utils/alfaImportLimits';
 import { createPortal } from 'react-dom';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
@@ -680,8 +683,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               <h2 id="modal-headline" className="text-lg font-semibold font-headline text-[var(--terra-ink)]">{reviewMode?'Операции на разбор':'Проверка выписки'}</h2>
               <p className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">{items.length} {items.length===1?'операция':'операций'} · {dateRangeString}</p>
             </div>
-            <button type="button" onClick={requestClose} disabled={isConfirmingImport} aria-label="Закрыть модальное окно"
-              className="w-11 h-11 shrink-0 rounded-xl bg-[var(--terra-soft)] text-[var(--terra-ink)] flex items-center justify-center focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><X size={20}/></button>
+            <TerraCloseButton label="Закрыть модальное окно" onClick={requestClose} disabled={isConfirmingImport}/>
           </div>
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs min-w-0 text-[var(--terra-muted)]">
             <span className="min-w-0 [overflow-wrap:anywhere]">Владелец выписки: <strong className="text-[var(--terra-ink)]">{members.find(m=>m.id===globalMemberId)?.name||'Не указан'}</strong></span>
@@ -705,16 +707,9 @@ export const ImportModal: React.FC<ImportModalProps> = ({
 
             {/* Поиск */}
             <div className="flex items-center gap-2 w-full min-w-0 md:w-64 md:flex-[0_1_16rem] md:min-w-[192px]">
-              <div className="relative w-full min-w-0">
-                <Search size={14} className="text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input 
-                  type="search" aria-label="Поиск по выписке" disabled={isConfirmingImport}
-                  value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
-                  placeholder={settings.privacyMode?"Название или MCC":"Название, MCC, сумма"} 
-                  className="min-h-[44px] w-full pl-8 pr-3 py-2 bg-[var(--terra-soft)] border border-[var(--terra-control-border)] rounded-xl text-base md:text-sm text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] placeholder:opacity-100 focus:outline-none focus:ring-2 focus:ring-[var(--terra-focus)] focus:border-[var(--terra-focus)] transition-colors motion-reduce:transition-none"
-                />
-              </div>
+              <TerraSearchField type="search" label="Поиск по выписке" disabled={isConfirmingImport}
+                value={searchQuery} onValueChange={setSearchQuery}
+                placeholder={settings.privacyMode?"Название или MCC":"Название, MCC, сумма"} clearLabel="Очистить поиск по выписке"/>
             </div>
 
           </div>
@@ -722,7 +717,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         </div>
 
         {/* СПИСОК ОПЕРАЦИЙ */}
-        <div data-testid="import-scroll" className="overflow-y-auto overscroll-y-contain min-h-0 px-3 sm:px-4 py-3 space-y-2 flex-1 bg-[var(--terra-canvas)]">
+        <TerraDialogBody data-testid="import-scroll" padding="list" className="py-3 space-y-2 bg-[var(--terra-canvas)]">
           {unassignedCount>0&&<div ref={isBatchCategoryOpen?batchDropdownRef:undefined} data-testid="import-review-actions" className="min-w-0 space-y-1">
             <div role="group" aria-label="Действия с операциями без категории" className="terra-import-review-tools flex flex-wrap items-center gap-1.5 min-w-0">
               <button type="button" disabled={isConfirmingImport} onClick={()=>{setIsBatchCategoryOpen(false);setIsAnalyzerOpen(true);}}
@@ -759,15 +754,16 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               {savingsRows.slice(savingsWindow.start,savingsWindow.end).map(item=>(
                 <label key={item.tempId} className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
                   <span className="flex-1 min-w-0 text-sm break-words text-stone-800 dark:text-white">{item.note||'Перевод'} · {settings.privacyMode?'•••':formatBudgetMoney(item.amount)} ₽</span>
-                  <select aria-label={'Цель перевода: '+(item.note||'Перевод')+' '+item.date} disabled={isConfirmingImport} value={item.savingsAccountScope?'internal':item.externalSavingsConfirmed===true&&!item.linkedGoalId?'external':goals.some(g=>g.id===item.linkedGoalId&&g.memberId===globalMemberId)?'goal:'+item.linkedGoalId:''} onChange={event=>{
+                  <TerraSelect aria-label={'Цель перевода: '+(item.note||'Перевод')+' '+item.date} disabled={isConfirmingImport} value={item.savingsAccountScope?'internal':item.externalSavingsConfirmed===true&&!item.linkedGoalId?'external':goals.some(g=>g.id===item.linkedGoalId&&g.memberId===globalMemberId)?'goal:'+item.linkedGoalId:''} onChange={event=>{
                     const choice=event.target.value;
                     syncToParent(items.map(row=>row.tempId===item.tempId?{...row,linkedGoalId:choice.startsWith('goal:')?choice.slice(5):undefined,externalSavingsConfirmed:choice==='external'?true:undefined,savingsAccountScope:choice==='internal'?internalSavings?.scope:undefined,linkedExpenseId:choice==='internal'?undefined:row.linkedExpenseId,linkedDebtId:choice==='internal'?undefined:row.linkedDebtId,rememberRule:choice==='internal'?false:row.rememberRule}:row));
-                  }} className="w-full sm:w-64 min-w-0 min-h-[44px] rounded-xl border border-[#EBE4DC] dark:border-white/10 bg-[var(--terra-soft)] px-3 text-sm focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
+                  }} className="sm:!w-64">
                     <option value="">Выберите вариант</option>
-                    {internalSavings&&<option value="internal">{internalSavings.scope==='personal'?'Личный':'Общий'} накопительный счёт · {item.type==='expense'?'пополнение':'снятие'}</option>}
+                    {internalSavings&&<option value="internal">{internalSavings.scope==='personal'?'Личный':'Общий'} накопительный счёт</option>}
                     <option value="external">Банковский перевод без цели</option>
                     {goals.filter(g=>g.memberId===globalMemberId).map(g=><option key={g.id} value={'goal:'+g.id}>{g.title}</option>)}
-                  </select>
+                  </TerraSelect>
+                  {item.savingsAccountScope&&<span className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">{item.savingsAccountScope==='personal'?'Личный':'Общий'} накопительный счёт · {item.type==='expense'?'пополнение':'снятие'}</span>}
                 </label>
               ))}
             </fieldset>
@@ -969,7 +965,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
               );
             })
           )}
-        </div>
+        </TerraDialogBody>
 
         {/* ФУТЕР С ДЕЙСТВИЯМИ */}
         <footer data-testid="import-footer" className="px-3 sm:px-4 py-2 bg-[var(--terra-surface)] border-t border-[var(--terra-border)] flex flex-wrap items-center justify-between gap-x-2 gap-y-1 shrink-0 min-w-0">

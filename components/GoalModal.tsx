@@ -1,3 +1,5 @@
+import {TerraInput} from './TerraFields';
+import {TerraCloseButton} from './TerraIconButton';
 import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
 
 import React, { useState } from 'react';
@@ -32,7 +34,6 @@ const PRESET_ICONS = [
 
 const ICON_LABELS:Record<string,string>={Plane:'Самолёт',Car:'Автомобиль',Home:'Дом',ShoppingBag:'Покупки',Heart:'Сердце',Zap:'Молния',Briefcase:'Работа',PiggyBank:'Копилка',Coffee:'Кофе',Tv:'Телевизор',Shirt:'Одежда',Music:'Музыка',Gamepad2:'Игры',Baby:'Ребёнок',Dog:'Собака',Cat:'Кошка',Flower2:'Цветок',Hammer:'Молоток',Wrench:'Ремонт',BookOpen:'Книга',GraduationCap:'Образование',Palmtree:'Отдых',Gift:'Подарок',Smartphone:'Телефон',Wifi:'Интернет',Scissors:'Ножницы',Bike:'Велосипед'};
 const COLOR_LABELS=['Синий','Розовый','Зелёный','Фиолетовый','Оранжевый','Красный','Индиго','Бирюзовый','Жёлтый','Голубой'];
-const FIELD='block w-full min-w-0 min-h-[44px] rounded-xl border border-[var(--terra-control-border)] bg-[var(--terra-surface)] px-3 text-base text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)]';
 const PRESET_COLORS = [
   '#007AFF', '#FF2D55', '#34C759', '#AF52DE', '#FF9500', 
   '#FF3B30', '#5856D6', '#00C7BE', '#FFCC00', '#5AC8FA'
@@ -101,22 +102,22 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
       >
         <TerraDialogHeader>
           <h2 className="text-lg font-semibold">{goal?'Редактировать цель':'Новая цель'}</h2>
-          <button type="button" aria-label="Закрыть редактор цели" disabled={busy} onClick={requestClose} className={ICON_ACTION+' hover:bg-[var(--terra-soft)]'}><X size={20} aria-hidden="true"/></button>
+          <TerraCloseButton label="Закрыть редактор цели" disabled={busy} onClick={requestClose}/>
         </TerraDialogHeader>
         <form className="flex-1 min-h-0 flex flex-col" onSubmit={event=>{event.preventDefault();void handleSave();}} noValidate>
           <TerraDialogBody className="space-y-4">
             <label className="block space-y-1 text-sm font-medium">
               <span>Название цели</span>
-              <input type="text" aria-label="Название цели" placeholder="Например, отпуск" value={title} disabled={busy} onChange={event=>setTitle(event.target.value)} className={FIELD}/>
+              <TerraInput type="text" aria-label="Название цели" placeholder="Например, отпуск" value={title} disabled={busy} onChange={event=>setTitle(event.target.value)} className="!text-base"/>
             </label>
             <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
               <label className="block min-w-0 space-y-1 text-sm font-medium">
                 <span>Целевая сумма ({settings.currency})</span>
-                <input type="number" inputMode="decimal" min="0.01" step="0.01" aria-label="Целевая сумма" value={targetAmount} disabled={busy} onChange={event=>setTargetAmount(event.target.value)} className={FIELD}/>
+                <TerraInput type="number" inputMode="decimal" min="0.01" step="0.01" aria-label="Целевая сумма" value={targetAmount} disabled={busy} onChange={event=>setTargetAmount(event.target.value)} className="!text-base"/>
               </label>
               <label className="block min-w-0 space-y-1 text-sm font-medium">
                 <span>Накоплено ({settings.currency})</span>
-                <input type="number" inputMode="decimal" min="0" step="0.01" aria-label="Накоплено" value={currentAmount} disabled={busy} onChange={event=>setCurrentAmount(event.target.value)} className={FIELD}/>
+                <TerraInput type="number" inputMode="decimal" min="0" step="0.01" aria-label="Накоплено" value={currentAmount} disabled={busy} onChange={event=>setCurrentAmount(event.target.value)} className="!text-base"/>
               </label>
             </div>
             <fieldset className="min-w-0 space-y-2" disabled={busy}>

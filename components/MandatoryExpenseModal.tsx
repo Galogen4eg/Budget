@@ -1,3 +1,4 @@
+import {TerraCloseButton} from './TerraIconButton';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {useModalSurface} from '../hooks/useDialogFocus';
@@ -185,15 +186,7 @@ export const MandatoryExpenseModal: React.FC<MandatoryExpenseModalProps> = ({
           <h2 className="min-w-0 text-xl font-headline font-bold tracking-tight text-[var(--terra-ink)] [overflow-wrap:anywhere]">
             {expense ? 'Редактирование платежа' : 'Новый обязательный платёж'}
           </h2>
-          <button 
-            type="button"
-            onClick={onClose}
-            disabled={isSaving}
-            aria-label="Закрыть" 
-            className={ICON_ACTION+" "+TOOLBAR_ACTION_IDLE+" terra-press"}
-          >
-            <X size={18} />
-          </button>
+          <TerraCloseButton label="Закрыть" onClick={onClose} disabled={isSaving}/>
         </div>
 
         {/* Форма редактирования */}

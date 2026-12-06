@@ -1,3 +1,5 @@
+import {TerraDialogHeader,TerraDialogBody,TerraDialogFooter} from './TerraDialogParts';
+import {TerraCloseButton} from './TerraIconButton';
 
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -148,7 +150,7 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
         aria-labelledby="duplicate-review-heading"
         className="relative bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-xl md:rounded-[24px] rounded-t-[24px] shadow-2xl overflow-hidden flex flex-col h-[100dvh] md:h-auto max-h-[100dvh] md:max-h-[90dvh] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
       >
-        <div className="bg-[var(--terra-surface)] px-4 sm:px-6 py-4 flex justify-between items-center gap-3 border-b border-[var(--terra-border)]">
+        <TerraDialogHeader>
           <div className="flex items-center gap-3 min-w-0">
               <div className="p-2 shrink-0 bg-orange-50 dark:bg-orange-900/30 rounded-full text-[var(--terra-offline-text)]">
                   <Copy size={20} />
@@ -160,10 +162,10 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
                   </p>
               </div>
           </div>
-          <button type="button" ref={closeButtonRef} aria-label="Закрыть проверку дублей" disabled={deleting || isIgnoring} onClick={requestClose} className="w-11 h-11 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] bg-gray-100 dark:bg-[#2C2C2E] rounded-full flex items-center justify-center text-gray-500 dark:text-white hover:bg-gray-200 transition-colors"><X size={20}/></button>
-        </div>
+          <TerraCloseButton ref={closeButtonRef} label="Закрыть проверку дублей" disabled={deleting || isIgnoring} onClick={requestClose}/>
+        </TerraDialogHeader>
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-5 space-y-4 overscroll-contain">
+        <TerraDialogBody className="space-y-4">
             {duplicateGroups.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-6 text-[var(--terra-muted)]">
                     <CheckCircle2 size={48} className="mb-4 text-green-500 opacity-50" />
@@ -239,10 +241,10 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
                     </div>
                 ))
             )}
-        </div>
+        </TerraDialogBody>
         
         {duplicateGroups.length > 0 && (
-            <div className="p-3 sm:p-5 bg-[var(--terra-surface)] border-t border-[var(--terra-border)]">
+            <TerraDialogFooter layout="stack">
                 <p className="text-sm leading-relaxed text-[var(--terra-muted)] mb-3" role="status">
                     {isConfirmingDelete
                       ? `Будут окончательно удалены ${selectedToDelete.size} выбранных записей из общего бюджета. Это действие нельзя отменить.`
@@ -270,7 +272,7 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
                     <Trash2 size={16} />
                     {deleting ? 'Удаление…' : isConfirmingDelete ? `Подтвердить удаление (${selectedToDelete.size})` : `Удалить выбранные (${selectedToDelete.size})`}
                 </button>
-            </div>
+            </TerraDialogFooter>
         )}
       </motion.div>
     </div>,

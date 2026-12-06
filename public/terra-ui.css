@@ -769,3 +769,36 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
  .terra-action-quiet:not(:disabled):not([aria-disabled="true"]):hover{background-color:var(--terra-soft);color:var(--terra-ink);}
  .terra-action-primary:not(:disabled):not([aria-disabled="true"]):hover{background-color:var(--terra-primary-hover);}
 }
+
+/* Overview 0.1.1: editorial composition, scoped to this page. Keep all finance and widgets unchanged. */
+[data-terra-editorial="overview"] .terra-overview-stream{row-gap:12px;}
+[data-terra-editorial="overview"] .terra-overview-attention{min-width:0;background:var(--terra-offline-soft);color:var(--terra-ink);border-radius:8px;}
+[data-terra-editorial="overview"] .terra-overview-attention-toggle{display:flex;align-items:center;gap:8px;padding:4px 10px;list-style:none;}
+[data-terra-editorial="overview"] .terra-overview-attention-toggle::-webkit-details-marker{display:none;}
+[data-terra-editorial="overview"] .terra-attention-count{display:inline-block;margin-inline-start:5px;color:var(--terra-offline-text);font-weight:700;}
+[data-terra-editorial="overview"] .terra-overview-attention[open] .terra-attention-chevron{transform:rotate(180deg);}
+[data-terra-editorial="overview"] .terra-overview-attention-items{padding:0 10px 4px;}
+[data-terra-editorial="overview"] .terra-overview-attention-toggle:focus-visible{outline:2px solid var(--terra-focus);outline-offset:-2px;}
+[data-terra-editorial="overview"] .terra-overview-balance-card{display:flex;flex-direction:column;gap:6px;}
+[data-terra-editorial="overview"] .terra-overview-balance-card .terra-overview-balance-accent{padding:8px 12px;border-radius:12px;}
+[data-terra-editorial="overview"] .terra-overview-main-amount:not([data-wide-money="true"]){font-size:clamp(30px,9cqi,38px);font-weight:700;letter-spacing:-.025em;}
+[data-terra-editorial="overview"] .terra-overview-month-mobile{padding:2px 4px 0;}
+[data-terra-editorial="overview"] .terra-overview-month-mobile h3{margin-bottom:3px;}
+[data-terra-editorial="overview"] .terra-overview-balance-card>[data-testid="overview-month-limit"]{padding-inline:4px;}
+[data-terra-editorial="overview"] .terra-overview-balance-card [data-testid="overview-daily-mobile"]{padding:5px 4px 0;}
+[data-terra-editorial="overview"] .terra-overview-balance-card :is(.terra-overview-month-group,.terra-overview-money-pair,.terra-daily-pair){gap:2px!important;}
+[data-terra-editorial="overview"] .terra-overview-summary-value,[data-terra-editorial="overview"] .terra-overview-month-result strong{font-variant-numeric:tabular-nums;}
+[data-terra-editorial="overview"] .terra-overview-list-card{border:0;box-shadow:none;}
+[data-terra-editorial="overview"] .terra-overview-history-group>button+button{border-top:1px solid var(--terra-border);}
+[data-terra-editorial="overview"] .terra-overview-history-row{padding-inline:8px;grid-template-columns:36px minmax(0,1fr) minmax(0,clamp(88px,33%,144px));column-gap:8px;row-gap:0;align-items:start;align-content:center;}
+[data-terra-editorial="overview"] .terra-overview-history-row>[data-terra-transaction-icon]{align-self:center;}
+[data-terra-editorial="overview"] .terra-overview-history-row>:is([data-terra-transaction-title],[data-terra-transaction-meta],[data-terra-transaction-amount]){align-self:start;}
+[data-terra-editorial="overview"] .terra-overview-chart-plot{--terra-expense-chart-active:color-mix(in srgb,var(--terra-expense-chart) 62%,var(--terra-ink));}
+@media (hover:hover) and (pointer:fine){
+ [data-terra-editorial="overview"] .terra-overview-attention-toggle:hover,[data-terra-editorial="overview"] .terra-overview-attention-items button:hover{background:color-mix(in srgb,var(--terra-offline-soft) 65%,var(--terra-ink) 8%);}
+ [data-terra-editorial="overview"] .terra-overview-link:hover,[data-terra-editorial="overview"] .terra-overview-chart-budget:hover{background:var(--terra-soft);}
+}
+@media(min-width:1200px){
+ [data-terra-editorial="overview"] .terra-overview-main-amount:not([data-wide-money="true"]){font-size:42px;}
+ [data-terra-editorial="overview"] .terra-overview-summary-main{border-radius:12px;}
+}

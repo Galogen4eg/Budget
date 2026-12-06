@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { selectBudgetCiScope } from '../scripts/budgetCiScope.mjs';
 
-const select = (paths, eventName = 'pull_request') => selectBudgetCiScope({ eventName, paths });
+const select = (paths, eventName = 'pull_request') => selectBudgetCiScope({ eventName, paths, draft:true });
 
 test('only allowlisted styling assets qualify for fast CI', () => {
   assert.equal(select(['index.css', 'public/terra-ui.css']), 'fast');

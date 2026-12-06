@@ -1,3 +1,4 @@
+import {TerraTransactionRow} from './TerraTransactionRow';
 import {TerraMobileMonthPicker} from './TerraPeriodControls';
 import { overviewCategoryShare, overviewChartGuide, overviewMonthResult, overviewRemainingToday, overviewPeriodComparison, overviewAttention, overviewWidgetOrder, overviewHistoryGroups, overviewEventMembers, overviewNewOperationDate, overviewUpcomingWeek, overviewDailyStatusText, type OverviewWidgetId } from '../utils/overviewPresentation';
 import React, { useState, useMemo, useCallback } from 'react';
@@ -686,18 +687,9 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     const catLabel=cat?.label||'Без категории';
     const title=tx.note||tx.rawNote||catLabel;
     const member=members.find(m=>m.id===tx.memberId)?.name||'Участник';
-    const isExpense=tx.type==='expense';
-    return <button type="button" key={tx.id||idx} onClick={()=>onEditTransaction(tx)} aria-label={`Редактировать операцию: ${title}`}
-      data-overview-history-row className="terra-overview-history-row min-h-[48px] w-full text-left px-2 py-2 rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)]">
-      <BrandIcon name={title} brandKey={getMerchantBrandKey(title)} category={cat} quiet size="sm" className="w-9 h-9 rounded-xl"/>
-      <span className="min-w-0 flex flex-col gap-1">
-        <span data-overview-history-title className="text-sm font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere] leading-snug">{title}</span>
-        <span data-overview-history-meta className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">{catLabel}{!personalOnly&&budgetMode==='family'?' · '+member:''}</span>
-      </span>
-      <span className="min-w-0 flex flex-col gap-1 text-right">
-        <span data-overview-history-amount className={'text-sm font-semibold tabular-nums [overflow-wrap:anywhere] '+(isExpense?'text-[var(--terra-ink)]':'text-[var(--terra-primary-text)]')}>{settings.privacyMode?'•••':(isExpense?'-':'+')+formatAmount(tx.amount)+' ₽'}</span>
-      </span>
-    </button>;
+    return <TerraTransactionRow key={tx.id||idx} tx={tx} category={cat} title={title}
+      detail={catLabel+(!personalOnly&&budgetMode==='family'?' · '+member:'')} privacy={Boolean(settings.privacyMode)}
+      onEdit={onEditTransaction} variant="overview"/>;
   })}</div>);
   const renderCategoryRows=()=>mobileCategories.slice(0,OVERVIEW_CATEGORY_PREVIEW_LIMIT).map((cat,idx)=><button type="button" key={cat.id||idx} onClick={()=>onDrillDown(cat.id||'all')}
     aria-label={`Аналитика категории: ${cat.name}`} data-overview-category-row

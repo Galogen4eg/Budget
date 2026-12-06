@@ -196,7 +196,9 @@ test('budget calendar, operations and category cards retain stable actions and p
  assert.match(budget,/const selectCalendarDay=[\s\S]*?setSelectedDay\(day\);[\s\S]*?setHistoryScope\('day'\)/);
  assert.match(budget,/calendarAnchor\.current=\{cell,scroller,top:cell\.getBoundingClientRect\(\)\.top\}/);
  assert.match(budget,/anchor\.scroller\.scrollTop\+=delta/);
- assert.match(mobile,/min-h-\[44px\] min-w-\[44px\]/);
+ assert.equal((mobile.match(/<TerraPeriodStepButton\b/g)||[]).length,2);
+ assert.match(read('components/TerraPeriodControls.tsx'),/<TerraIconButton\b/);
+ assert.match(read('components/filterUiTokens.ts'),/ICON_ACTION = '[^']*h-11 w-11[^']*focus-visible:ring/);
  for(const calendar of [mobile,desktop]){
   assert.match(calendar,/selectCalendarDay\(dayNum,event\.currentTarget\)/);
   assert.match(calendar,/focus-visible:ring-2/);

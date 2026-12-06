@@ -1,3 +1,4 @@
+import {TerraMobileMonthPicker,TerraPeriodStepButton} from './TerraPeriodControls';
 import React, { useState, useMemo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { 
   ChevronLeft, ChevronRight, Users, Plus, BrainCircuit, Upload, 
@@ -602,56 +603,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         <div data-terra-grid="mobile" className="terra-layout-grid terra-layout-inset w-full pb-4 pt-2 max-w-3xl mx-auto">
           {/* KPI & Family Overview Card */}
           <section data-testid="budget-metrics-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-budget-summary-compact flex flex-col gap-1`}>
-            <div className="terra-editorial-budget-heading"><span className="text-sm font-semibold">Финансовая сводка</span><div className="terra-editorial-month-selector" data-testid="budget-month-selector" data-open={isMonthPickerOpen} onKeyDown={e=>{if(e.key==='Escape'&&isMonthPickerOpen){e.stopPropagation();setIsMonthPickerOpen(false);e.currentTarget.querySelector('button')?.focus();}}}>
-              <button 
-                type="button"
-                onClick={() => setIsMonthPickerOpen(!isMonthPickerOpen)}
-                aria-expanded={isMonthPickerOpen} aria-controls="budget-month-controls"
-                aria-label={`Выбрать месяц: ${mobileMonthName}`}
-                className={TOOLBAR_ACTION+' terra-editorial-quiet terra-press'}
-              >
-                <span className="capitalize">{mobileMonthName}</span>
-                <ChevronDown size={14} className="text-[var(--terra-muted)] dark:text-gray-400 shrink-0" />
-              </button>
-
-              {isMonthPickerOpen && (
-                <>
-                  
-                  <div className="terra-editorial-dismiss" onClick={()=>setIsMonthPickerOpen(false)} aria-hidden="true"/><div id="budget-month-controls" role="group" aria-label="Доступные месяцы" className="terra-editorial-month-menu bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-xl p-2 space-y-1">
-                    <span className="sr-only">Выбор месяца</span>
-                    <div className="flex items-center justify-between px-2 pb-1 border-b border-[#EAE6DE]/60 dark:border-white/5">
-                      <button
-                        type="button"
-                        onClick={handlePrevMonth}
-                        aria-label="Предыдущий месяц"
-                        className="w-11 h-11 flex items-center justify-center hover:bg-[var(--terra-soft)] dark:hover:bg-white/5 rounded-lg text-xs font-bold cursor-pointer"
-                      >
-                        <ChevronLeft size={16} />
-                      </button>
-                      <span className="text-xs font-bold font-headline capitalize">{mobileMonthName}</span>
-                      <button
-                        type="button"
-                        onClick={handleNextMonth}
-                        aria-label="Следующий месяц"
-                        className="w-11 h-11 flex items-center justify-center hover:bg-[var(--terra-soft)] dark:hover:bg-white/5 rounded-lg text-xs font-bold cursor-pointer"
-                      >
-                        <ChevronRight size={16} />
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onMonthChange(new Date());
-                        setIsMonthPickerOpen(false);
-                      }}
-                      className="min-h-[44px] w-full text-xs font-bold py-2 px-3 rounded-xl bg-primary/10 text-primary hover:bg-primary hover:text-white transition text-left flex items-center justify-between cursor-pointer"
-                    >
-                      <span>Текущий месяц</span>
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
+            <div className="terra-editorial-budget-heading"><span className="text-sm font-semibold">Финансовая сводка</span><TerraMobileMonthPicker label={mobileMonthName} testId="budget-month-selector" controlsId="budget-month-controls"
+ open={isMonthPickerOpen} setOpen={setIsMonthPickerOpen} onPrevious={handlePrevMonth} onNext={handleNextMonth} onCurrent={()=>onMonthChange(new Date())}/>
 
         </div>
             {renderMemberFilter()}
@@ -704,27 +657,13 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           <section id="budget-calendar-mobile" tabIndex={-1} data-testid="budget-calendar-mobile" data-budget-block="budget_calendar" className={`${SURFACE_CARD} terra-layout-surface flex flex-col min-w-0 gap-2.5`}>
             {/* Header with full-width controls */}
             <div className="w-full flex items-center justify-between gap-1">
-              <button 
-                type="button"
-                onClick={handlePrevMonth}
-                aria-label="Предыдущий месяц в календаре"
-                className="min-h-[44px] min-w-[44px] px-2 flex items-center justify-center rounded-lg text-[var(--terra-ink)] dark:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <ChevronLeft size={16} />
-              </button>
+              <TerraPeriodStepButton direction={-1} label="Предыдущий месяц в календаре" onClick={handlePrevMonth}/>
 
               <span className="text-sm font-headline font-bold text-[var(--terra-ink)] dark:text-white px-2 capitalize">
                 {mobileMonthName}
               </span>
 
-              <button 
-                type="button"
-                onClick={handleNextMonth}
-                aria-label="Следующий месяц в календаре"
-                className="min-h-[44px] min-w-[44px] px-2 flex items-center justify-center rounded-lg text-[var(--terra-ink)] dark:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <ChevronRight size={16} />
-              </button>
+              <TerraPeriodStepButton direction={1} label="Следующий месяц в календаре" onClick={handleNextMonth}/>
             </div>
 
             <p className="terra-budget-calendar-scroll-hint text-xs text-[var(--terra-muted)]">Прокрутите календарь по горизонтали</p>
@@ -894,25 +833,11 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
           {/* Month Selector */}
           <div className="flex items-center bg-white dark:bg-[var(--terra-surface)] border border-surface-border dark:border-white/10 rounded-xl px-2.5 py-1.5 gap-2">
-            <button 
-              onClick={handlePrevMonth}
-              aria-label="Предыдущий месяц" 
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-graphite-muted dark:text-gray-400 hover:text-graphite dark:hover:text-white rounded-xl transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" 
-              type="button"
-            >
-              <ChevronLeft size={16} />
-            </button>
+            <TerraPeriodStepButton direction={-1} label="Предыдущий месяц" onClick={handlePrevMonth}/>
             <div className="flex items-center text-xs font-bold text-graphite dark:text-white font-headline px-1 select-none">
               <span>{mobileMonthName}</span>
             </div>
-            <button 
-              onClick={handleNextMonth}
-              aria-label="Следующий месяц" 
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center text-graphite-muted dark:text-gray-400 hover:text-graphite dark:hover:text-white rounded-xl transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" 
-              type="button"
-            >
-              <ChevronRight size={16} />
-            </button>
+            <TerraPeriodStepButton direction={1} label="Следующий месяц" onClick={handleNextMonth}/>
           </div>
 
           {!isCurrentMonthView&&<button type="button" onClick={()=>onMonthChange(new Date())} className={FILTER_CHIP+' '+FILTER_CHIP_IDLE}>Текущий месяц</button>}

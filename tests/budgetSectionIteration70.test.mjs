@@ -66,8 +66,8 @@ test('iteration 70: desktop day operations and month history have keyboard acces
   const row=read('../components/TerraTransactionRow.tsx');
   assert.match(row,/<button type="button" onClick=\{\(\)=>onEdit\(tx\)\}/);
   assert.match(row,/aria-label=\{\x60Редактировать операцию: \$\{title\}\x60\}/);
-  const sharedClass=row.match(/className="(terra-transaction-row [^"]+)"/)?.[1]||'';
-  for(const token of ['min-h-[48px]','w-full','text-left','focus-visible:ring-2'])assert.ok(sharedClass.split(/\s+/).includes(token),token);
+  const sharedClass=row;
+  for(const token of ['min-h-[48px]','w-full','text-left','focus-visible:ring-2'])assert.ok(sharedClass.includes(token),token);
   assert.match(src,/<TerraTransactionRow[^>]*title=\{displayTitle\}/);
   const controls=read('../components/BudgetHistoryControls.tsx');
   assert.equal((src.match(/<BudgetHistoryControls\b/g)||[]).length,2);

@@ -1624,10 +1624,12 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     }
     await capture(page,'plans-month-'+label);
     if(!mobile){
-     const dayCells=plans.getByTestId('plans-month-grid').locator('.terra-calendar-day-select');
-     const previous=dayCells.filter({visible:true}).locator('xpath=self::button[@aria-pressed="true"]');
-     const next=plans.getByTestId('plans-month-grid').locator('[data-current-month="true"] .terra-calendar-day-select[aria-pressed="false"]').first();
-     assert.ok(await next.isVisible(),label+' native calendar date');
+     const previous=plans.getByTestId('plans-month-grid').locator('.terra-calendar-day-select[aria-pressed="true"]');
+     const unselected=plans.getByTestId('plans-month-grid').locator('[data-current-month="true"] .terra-calendar-day-select[aria-pressed="false"]').first();
+     assert.ok(await unselected.isVisible(),label+' native calendar date');
+     const nextLabel=await unselected.getAttribute('aria-label');
+     assert.ok(nextLabel);
+     const next=plans.getByTestId('plans-month-grid').getByRole('button',{name:nextLabel,exact:true});
      await targetSize(next,label+' native calendar date');
      const oldLabel=await previous.count()===1?await previous.getAttribute('aria-label'):null;
      await next.focus();await next.press('Enter');

@@ -18,6 +18,20 @@ export function parseSavingsAccountOpening(raw:string,date:string):SavingsAccoun
  return exactMoney(amount)&&amount>=0?{amount:money(cents(amount)),date}:null;
 }
 
+export function savingsAccountOpeningKey(scope:SavingsAccountScope):'savingsAccountOpening'|'personalSavingsAccountOpening' {
+ return scope==='personal'?'personalSavingsAccountOpening':'savingsAccountOpening';
+}
+export function sameSavingsAccountOpening(a:SavingsAccountOpening|null|undefined,b:SavingsAccountOpening|null|undefined):boolean {
+ return a==null?b==null:b!=null&&a.amount===b.amount&&a.date===b.date;
+}
+export function assertSavingsAccountOpening(value:SavingsAccountOpening,asOf:string):void {
+ if(!value||typeof value.amount!=='number'||typeof value.date!=='string'||
+    Object.keys(value).length!==2||!exactMoney(value.amount)||value.amount<0||
+    !validDay(value.date)||!validDay(asOf)||value.date>asOf){
+  throw new Error('Укажите неотрицательный остаток с точностью до копейки и дату не позже сегодняшней');
+ }
+}
+
 /** Direction remains the persisted main-account cash-flow direction.
  * One record, two opposite account movements. Never link it to a legacy goal,
  * mandatory payment or debt, or treat a fuzzy bank text match as confirmation. */

@@ -51,7 +51,7 @@ function merge(documents, memberIds) {
 // Shared balances and limits are independent from personal balances and limits.
 // Preserve the prior family configuration, never infer an opening balance from transactions.
 const SHARED_SAFE=new Set(['familyName','currency','geminiApiKey','autoSendEventsToTelegram','alfaMapping']);
-const SHARED_FINANCE=['initialBalance','initialBalanceDate','savingsRate','targetMonthlyBudget','manualReservedAmount','categoryBudgets','mandatoryExpenses','manualPaidExpenses','ignoredDuplicatePairs','enableSmartReserve','startOfMonthDay'];
+const SHARED_FINANCE=['initialBalance','initialBalanceDate','savingsAccountOpening','savingsRate','targetMonthlyBudget','manualReservedAmount','categoryBudgets','mandatoryExpenses','manualPaidExpenses','ignoredDuplicatePairs','enableSmartReserve','startOfMonthDay'];
 function findFinancialLinkIssues(links,expenses){
  if(!links)return [];
  const bills=new Map(expenses.map(e=>[e.id,e]));

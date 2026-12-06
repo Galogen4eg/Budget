@@ -158,3 +158,19 @@ test('SET-12 preview selects read-only transaction and batches initial membershi
  assert.deepEqual(options,[{readOnly:true},{maxAttempts:3}]);
  assert.deepEqual(reads,[['users/u1','families/f1'],['users/u1','families/f1']]);
 });
+
+test('savings opening follows shared archive without copying to private opening',()=>{
+ const f=fixture();
+ const sharedOpening={amount:25000.15,date:'2026-12-01'},privateOpening={amount:75.21,date:'2026-11-01'};
+ f.shared.savingsAccountOpening=sharedOpening;
+ f.configs.u1.personalSavingsAccountOpening=privateOpening;
+ const split=prepareTransition(f);
+ assert.ok(split.removeShared.includes('savingsAccountOpening'));
+ assert.deepEqual(split.archive.savingsAccountOpening,sharedOpening);
+ assert.equal(Object.hasOwn(split.userPatches.u1,'personalSavingsAccountOpening'),false);
+ assert.equal(Object.hasOwn(split.userPatches.u2,'personalSavingsAccountOpening'),false);
+ const returned=prepareTransition({...f,family:{...f.family,budgetPolicy:'personal'},target:'family',archive:split.archive,configs:{u1:{...f.configs.u1,...split.userPatches.u1},u2:{...f.configs.u2,...split.userPatches.u2}}});
+ assert.deepEqual(returned.sharedPatch.savingsAccountOpening,sharedOpening);
+ assert.equal(Object.hasOwn(returned.sharedPatch,'personalSavingsAccountOpening'),false);
+ assert.deepEqual(f.configs.u1.personalSavingsAccountOpening,privateOpening);
+});

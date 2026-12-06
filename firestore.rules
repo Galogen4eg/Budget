@@ -20,9 +20,135 @@ service cloud.firestore {
     }
     function personalKeys() {
       return ['theme','privacyMode','widgets','isPinEnabled','pinCode','enabledTabs','startTab','enabledServices','defaultBudgetMode',
-        'personalInitialBalance','personalInitialBalanceDate','personalSavingsRate','personalMonthlyBudget','personalManualReservedAmount',
+        'personalInitialBalance','personalInitialBalanceDate','personalSavingsRate','personalMonthlyBudget','personalManualReservedAmount','personalSavingsAccountOpening',
         'personalMandatoryExpenses','personalManualPaidExpenses','personalCategoryBudgets','personalIgnoredDuplicatePairs','personalEnableSmartReserve','personalStartOfMonthDay',
         'pushEnabled','fcmToken','showFeedbackTool','eventTemplate','shoppingTemplate','dayStartHour','dayEndHour','salaryDates','telegramBotToken','telegramChatId','telegramApiUrl','telegramState'];
+    }
+    function validSavingsOpening(value) {
+      return value == null || (value is map && value.keys().hasAll(['amount','date'])
+        && value.keys().hasOnly(['amount','date'])
+        && value.amount is number && value.amount >= 0 && value.amount <= 90071992547409.91
+        && value.date is string && value.date.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01]) { return ['familyName','currency','geminiApiKey','autoSendEventsToTelegram','alfaMapping']; }
+    match /users/{uid} {
+      allow get, create, update, delete: if signedIn() && request.auth.uid == uid;
+    }
+    match /families/{fid} {
+      // Initial family lookup may be for a document that does not yet exist.
+      allow get: if signedIn() && (request.auth.uid == fid || member(fid) || invited(fid));
+      allow create: if signedIn() && fid == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.members == [request.auth.uid]
+        && request.resource.data.get('budgetPolicy','family') == 'family';
+      // budgetPolicy and ownerId cannot be changed by ANY client.
+      allow update: if (owner(fid) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']))
+        || (member(fid) && request.resource.data == resource.data)
+        || (joint(fid) && invited(fid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+          && request.resource.data.members.toSet() == resource.data.members.toSet().union([request.auth.uid].toSet())
+          && request.resource.data.members.size() == request.resource.data.members.toSet().size()
+          && getAfter(profilePath(fid,get(invitationPath()).data.placeholderMemberId)).data.userId == request.auth.uid
+          && !existsAfter(invitationPath()));
+      match /members/{pid} {
+        allow get: if member(fid) || invitedProfile(fid,pid);
+        allow list: if member(fid);
+        allow create: if (owner(fid) && joint(fid) && request.resource.data.get('userId',null) == null && request.resource.data.get('isAdmin',false) == false)
+          || (signedIn() && fid == request.auth.uid && pid == request.auth.uid
+            && !exists(familyPath(fid)) && afterMember(fid)
+            && request.resource.data.userId == request.auth.uid && request.resource.data.isAdmin == true);
+        allow update: if (member(fid) && request.resource.data == resource.data)
+          || (member(fid) && (owner(fid) || resource.data.get('userId','') == request.auth.uid)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','email','avatar','color']))
+          || (member(fid) && joint(fid)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['userId'])
+            && ((resource.data.get('userId',null) == null && request.resource.data.userId == request.auth.uid && resource.data.get('isAdmin',false) == false)
+              || (resource.data.get('userId','') == request.auth.uid && request.resource.data.get('userId',null) == null)))
+          || (joint(fid) && invitedProfile(fid,pid) && afterMember(fid)
+            && (resource.data.get('userId',null) == null || resource.data.userId == request.auth.uid)
+            && request.resource.data.userId == request.auth.uid
+            && request.resource.data.get('isAdmin',false) == resource.data.get('isAdmin',false)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['id','userId','name','color','avatar','isAdmin'])
+            && !existsAfter(invitationPath()));
+        allow delete: if owner(fid) && joint(fid) && resource.data.get('userId',null) == null
+          && resource.data.get('isAdmin',false) == false && resource.data.get('email',null) == null;
+        // Bank review inbox is private to the authenticated account, in either budget policy.
+        // A queued operation can be removed only after its matching transaction is saved.
+        match /alfaReview/{operationId} {
+          allow read: if member(fid) && pid == request.auth.uid;
+          allow create: if member(fid) && pid == request.auth.uid
+            && operationId.matches('alfa_[a-f0-9]{40}')
+            && request.resource.data.keys().hasOnly(['id','row','reason','createdAt'])
+            && request.resource.data.id == operationId
+            && request.resource.data.row.id == operationId
+            && request.resource.data.reason in ['category','savings']
+            && request.resource.data.createdAt is string
+            && request.resource.data.row.keys().hasOnly(['id','memberId','type','amount','date','note','category','rawNote','payee','subcategory'])
+            && request.resource.data.row.type in ['income','expense']
+            && request.resource.data.row.amount is number && request.resource.data.row.amount > 0
+            && request.resource.data.row.date is string && request.resource.data.row.note is string
+            && request.resource.data.row.category is string
+            && owns(fid,request.resource.data.row);
+          allow delete: if member(fid) && pid == request.auth.uid
+            && owns(fid,resource.data.row)
+            && getAfter(/databases/$(database)/documents/families/$(fid)/transactions/$(operationId)).data.memberId == resource.data.row.memberId;
+        }
+        match /{privateKind}/{recordId} {
+          allow read, write: if member(fid) && pid == request.auth.uid && !joint(fid) && privateKind in ['rules','knowledge'];
+        }
+        match /config/{id} {
+          allow get: if member(fid) && pid == request.auth.uid && id == 'settings';
+          allow create: if member(fid) && pid == request.auth.uid && id == 'settings' && request.resource.data.keys().hasOnly(personalKeys())
+            && validSavingsOpening(request.resource.data.get('personalSavingsAccountOpening',null));
+          allow update: if member(fid) && pid == request.auth.uid && id == 'settings' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(personalKeys())
+            && validSavingsOpening(request.resource.data.get('personalSavingsAccountOpening',null));
+        }
+      }
+      // Quick lists and purchase history use this exact shared document.
+      match /config/shoppingLists {
+        allow get: if member(fid);
+        allow create, update: if member(fid)
+          && request.resource.data.keys().hasOnly(['templates','history'])
+          && request.resource.data.templates is list && request.resource.data.history is list;
+      }
+      match /config/{id} {
+        allow get: if member(fid) && id == 'settings' && (joint(fid) || resource.data.keys().hasOnly(safeSharedKeys()));
+        allow create: if id == 'settings' && afterMember(fid) && !request.resource.data.keys().hasAny(personalKeys())
+          && validSavingsOpening(request.resource.data.get('savingsAccountOpening',null))
+          && (getAfter(familyPath(fid)).data.get('budgetPolicy','family') == 'family'
+            || request.resource.data.keys().hasOnly(safeSharedKeys()));
+        allow update: if member(fid) && id == 'settings'
+          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(personalKeys())
+          && validSavingsOpening(request.resource.data.get('savingsAccountOpening',null))
+          && (joint(fid) || request.resource.data.keys().hasOnly(safeSharedKeys()));
+      }
+      match /{kind}/{id} {
+        allow get: if member(fid) && kind in ['transactions','goals','debts','subscriptions'] && (joint(fid) || !exists(/databases/$(database)/documents/families/$(fid)/$(kind)/$(id)) || owns(fid,resource.data));
+        allow list: if member(fid) && kind in ['transactions','goals','debts','subscriptions'] && (joint(fid) || owns(fid,resource.data));
+        allow create: if member(fid) && kind in ['transactions','goals','debts','subscriptions'] && (joint(fid) || owns(fid,request.resource.data));
+        allow update: if member(fid) && kind in ['transactions','goals','debts','subscriptions'] && (joint(fid) || (owns(fid,resource.data) && owns(fid,request.resource.data) && resource.data.memberId == request.resource.data.memberId));
+        allow delete: if member(fid) && kind in ['transactions','goals','debts','subscriptions'] && (joint(fid) || owns(fid,resource.data));
+        // Shared non-financial application areas are explicitly named.
+        allow read, write: if member(fid) && kind in ['shopping','pantry','events','projects','loyalty','wishlist','categories','chat','messages','shoppingLists','reminders'];
+        // Other financial/AI collections have not been partitioned; deny in personal mode.
+        allow read, write: if member(fid) && joint(fid) && kind in ['accounts','meterReadings','rules','knowledge'];
+      }
+      // serverBudgetArchive and pushDelivery are Admin SDK only.
+    }
+    match /invitations/{email} {
+      allow get: if verifiedEmail() && request.auth.token.email.lower() == email;
+      allow create: if signedIn() && owner(request.resource.data.familyId) && joint(request.resource.data.familyId)
+        && request.resource.data.email == email
+        && getAfter(profilePath(request.resource.data.familyId,request.resource.data.placeholderMemberId)).data.get('userId',null) == null;
+      allow update: if owner(resource.data.familyId) && joint(resource.data.familyId)
+        && request.resource.data.familyId == resource.data.familyId && request.resource.data.email == email
+        && getAfter(profilePath(resource.data.familyId,request.resource.data.placeholderMemberId)).data.get('userId',null) == null;
+      allow delete: if owner(resource.data.familyId)
+        || (verifiedEmail() && request.auth.token.email.lower() == email && afterMember(resource.data.familyId)
+          && getAfter(profilePath(resource.data.familyId,resource.data.placeholderMemberId)).data.userId == request.auth.uid);
+    }
+    // Keep all unknown paths denied, including server-only devices and global data.
+  }
+}
+));
     }
     function safeSharedKeys() { return ['familyName','currency','geminiApiKey','autoSendEventsToTelegram','alfaMapping']; }
     match /users/{uid} {

@@ -9,6 +9,9 @@ import { nextShoppingAmount } from './shoppingAmount';
 import { mergeOrRestoreShoppingItems, sameShoppingProduct } from './shoppingManager';
 import { planDebtExpenseLink, assertDebtLinkHistorySafe, assertDebtEditUnchanged, assertMandatoryPaymentUnchanged, projectDebtHistoryLinks, type MandatoryPaymentSnapshot } from './debtEdit';
 import { savingsGoalDetailsPatch } from './savingsGoalDetails';
+import {assertSavingsAccountOpening,sameSavingsAccountOpening,savingsAccountOpeningKey} from './savingsAccount';
+import {budgetTransactionDay} from './budgetFinancialMath';
+import type {SavingsAccountOpening,SavingsAccountScope} from '../types';
 import { savingsContributionKopecks, nextSavingsGoalAmount, assertGoalDeletionSafe } from './transactionSavingsConsistency';
 import { isSavingsTransfer as isSavingsTransferForRepair } from './savingsSync';
 import { assertCalendarVersion, markOccurrenceSkipped } from './familyPlanEngine';
@@ -73,6 +76,7 @@ const USER_SPECIFIC_KEYS: (keyof AppSettings)[] = [
     'defaultBudgetMode',
     'personalInitialBalance',
     'personalInitialBalanceDate',
+    'personalSavingsAccountOpening',
     'personalSavingsRate',
     'personalMonthlyBudget',
     'personalCategoryBudgets',
@@ -181,6 +185,28 @@ export const saveAppSettingsPatch = async (
   }
   if (Object.keys(sharedPart).length || Object.keys(userPart).length) await batch.commit();
 };
+
+/** Replace one coherent opening map; reject a stale draft. */
+export async function saveSavingsAccountOpening(
+ familyId:string,uid:string,scope:SavingsAccountScope,
+ expected:SavingsAccountOpening|null|undefined,next:SavingsAccountOpening
+):Promise<void>{
+ if(!familyId||!uid||auth.currentUser?.uid!==uid||!['shared','personal'].includes(scope))throw new Error('Аккаунт или область бюджета изменились');
+ assertSavingsAccountOpening(next,budgetTransactionDay(new Date().toISOString())??'');
+ const familyRef=doc(db,'families',familyId);
+ const key=savingsAccountOpeningKey(scope);
+ const ref=scope==='personal'?doc(db,'families',familyId,'members',uid,'config','settings'):doc(db,'families',familyId,'config','settings');
+ await runTransaction(db,async t=>{
+  const family=await t.get(familyRef);
+  if(auth.currentUser?.uid!==uid||!family.exists()||!family.data().members?.includes(uid)||
+     (scope==='shared'&&family.data().budgetPolicy==='personal'))throw new Error('Область бюджета изменилась');
+  const current=await t.get(ref);
+  const stored=current.data()?.[key] as SavingsAccountOpening|null|undefined;
+  if(!sameSavingsAccountOpening(stored,expected))throw new Error('Остаток изменён в другой сессии. Загрузите сохранённые значения и повторите.');
+  if(current.exists())t.update(ref,{[key]:next});
+  else t.set(ref,{[key]:next});
+ });
+}
 
 /**
  * Atomically store shared mandatory obligations and their linked debt state.

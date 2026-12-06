@@ -29,6 +29,8 @@ import {useMobileViewport} from '../hooks/useMobileViewport';
 import useAIKnowledgeBase from '../hooks/useAIKnowledgeBase';
 import CategoriesSettings from './CategoriesSettings';
 import BudgetSettingsSection from './BudgetSettingsSection';
+import SavingsAccountSettings from './SavingsAccountSettings';
+import {saveSavingsAccountOpening} from '../utils/db';
 import BudgetWidgetSettings from './BudgetWidgetSettings';
 import { overviewWidgetOrder, moveOverviewWidget, type OverviewWidgetId } from '../utils/overviewPresentation';
 import { MENU_TABS, visibleMenuTabs, menuPreferencePatch, settingsSearchMatches } from '../utils/menuNavigation';
@@ -1055,6 +1057,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         );
 
       case 'budget': {
+        const savingsScope=householdPersonal||hideSharedBudget?'personal':'shared';
+        const savingsOpening=savingsScope==='personal'?settings.personalSavingsAccountOpening:settings.savingsAccountOpening;
         const personalFields = (<section key="personal" data-finance-scope="personal" className="terra-settings-group">
             <h3 className="text-base font-semibold">Личные финансовые параметры</h3>
             <p className="text-sm text-gray-500 dark:text-gray-400">{householdPersonal?'Параметры текущего личного бюджета.':'Используются для личного отображения бюджета. Общие финансовые параметры не меняются.'}</p>
@@ -1090,7 +1094,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           />
           </div>
         );
-        return <div className="terra-settings-stack">{householdPersonal?[personalFields,commonFields]:[commonFields,personalFields]}
+        return <div className="terra-settings-stack">
+          <SavingsAccountSettings key={accountScope+':'+savingsScope} scope={savingsScope} opening={savingsOpening}
+            privacy={Boolean(settings.privacyMode)} disabled={!accountAvailable||!ownMember||!settingsReady||financialDataStatus!=='ready'}
+            onSave={(expected,next)=>saveSavingsAccountOpening(currentFamilyId||'',currentUser?.uid||'',savingsScope,expected,next)}/>
+          {householdPersonal?[personalFields,commonFields]:[commonFields,personalFields]}
           {onEditGoal&&<section aria-label="Накопительные цели" className="terra-settings-group space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-base font-semibold">Накопительные цели</h3>

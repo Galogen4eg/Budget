@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseSavingsAccountOpening,projectSavingsAccount,validateSavingsAccountTransfer} from '../utils/savingsAccount.ts';
+import {parseSavingsAccountOpening,projectSavingsAccount,validateSavingsAccountTransfer,assertSavingsAccountOpening,sameSavingsAccountOpening,savingsAccountOpeningKey} from '../utils/savingsAccount.ts';
 import {monthlyMoneyTotals,cashFlowTotals,ledgerBalance,mandatoryPaymentStates} from '../utils/budgetFinancialMath.ts';
 import {buildBudgetCategoryBreakdown,isUncategorizedBudgetExpense} from '../utils/budgetCategoryBreakdown.ts';
 import {buildCategoryBudgetRows} from '../utils/budgetPlanning.ts';
@@ -98,4 +98,18 @@ test('confirmed deposit fulfils savings target once, withdrawal is not salary an
  assert.equal(p.savingsReserve,4999.95);
  assert.equal(p.manualReserve,300.05);
  assert.equal(p.availableBalance,89699.95);
+});
+
+test('opening persistence rejects malformed and future baselines; compares whole expected value',()=>{
+ const opening={amount:0,date:'2026-12-01'};
+ assert.doesNotThrow(()=>assertSavingsAccountOpening(opening,'2026-12-06'));
+ for(const invalid of [{...opening,amount:-1},{...opening,amount:0.001},{...opening,date:'2026-12-07'},{...opening,date:'2026-02-30'},{amount:5},{...opening,extra:true}]){
+  assert.throws(()=>assertSavingsAccountOpening(invalid,'2026-12-06'));
+ }
+ assert.equal(sameSavingsAccountOpening(undefined,null),true);
+ assert.equal(sameSavingsAccountOpening(opening,{date:opening.date,amount:0}),true);
+ assert.equal(sameSavingsAccountOpening(opening,{...opening,amount:1}),false);
+ assert.equal(sameSavingsAccountOpening(opening,{...opening,date:'2026-12-02'}),false);
+ assert.equal(savingsAccountOpeningKey('personal'),'personalSavingsAccountOpening');
+ assert.equal(savingsAccountOpeningKey('shared'),'savingsAccountOpening');
 });

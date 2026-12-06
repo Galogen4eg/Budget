@@ -1022,6 +1022,34 @@ await scenario('SET-02 personal theme persistence and isolation',async()=>{
   await ref.set({theme:'light',privacyMode:false},{merge:true});await b.emulateMedia({colorScheme:null});
  }
 });
+await scenario('MENU restored hidden navigation on desktop and mobile',async()=>{
+ const ids=['overview','budget','plans','shopping','chat','services'];
+ const own=family.collection('members').doc(users[1].uid).collection('config').doc('settings');
+ const other=family.collection('members').doc(users[0].uid).collection('config').doc('settings');
+ const prior=(await own.get()).data(),otherBefore=(await other.get()).data();
+ try{
+  phase='hide navigation in isolated fixture';
+  await own.set({enabledTabs:['overview'],startTab:'chat'},{merge:true});
+  for(const [width,height] of [[1440,900],[390,844]]){
+   await b.setViewportSize({width,height});await b.reload({waitUntil:'domcontentloaded'});
+   await b.waitForFunction(()=>window.__budgetAlfaSyncProtocol===2,null,{timeout:60000});
+   await panel(b,'overview').waitFor({state:'visible',timeout:45000});
+   const hidden=panel(b,'overview').getByTestId('overview-hidden-sections').filter({visible:true}).first();
+   await hidden.waitFor({state:'visible',timeout:20000});
+   for(const [id,name] of [['budget','Бюджет'],['plans','Планы'],['shopping','Покупки'],['chat','Чат'],['services','Сервисы']]){
+    phase='open hidden '+name+' '+width;
+    assert.equal(await b.locator('nav').getByRole('button',{name,exact:true}).filter({visible:true}).count(),0);
+    const link=btn(hidden,name);assert.ok(meetsTouchTarget(await link.boundingBox()));
+    await link.click();await panel(b,id).waitFor({state:'visible'});
+    await nav(b,'overview','Обзор');
+   }
+  }
+  assert.deepEqual((await other.get()).data(),otherBefore,'other user preferences changed');
+ }finally{
+  await own.set({enabledTabs:prior?.enabledTabs??ids,startTab:prior?.startTab??'overview'},{merge:true});
+  await b.setViewportSize({width:1440,height:900});await reset(b);
+ }
+});
 await scenario('OVR-drilldown privacy on desktop and mobile',async()=>{
  const refs=users.map(u=>family.collection('members').doc(u.uid).collection('config').doc('settings'));
  const record=rows.doc('qa-privacy-amount');

@@ -1,3 +1,4 @@
+import {TerraIconButton} from './TerraIconButton';
 import { TerraEmptyState } from './TerraEmptyState';
 import {TerraPeriodStepButton} from './TerraPeriodControls';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
@@ -35,6 +36,8 @@ interface FamilyPlansMobileProps {
   
   currentDate: Date;
   setCurrentDate: (d: Date) => void;
+  filterMemberId:string;
+  setFilterMemberId:(value:string)=>void;
   selectedDate: Date;
   setSelectedDate: (d: Date) => void;
   
@@ -69,6 +72,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
   setCurrentDate,
   selectedDate,
   setSelectedDate,
+  filterMemberId,setFilterMemberId,
   viewMode,
   setViewMode,
   listTab,
@@ -83,7 +87,6 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
   onOpenNotifications,
   beforeContent
 }) => {
-  const [filterMemberId, setFilterMemberId] = useState<string | 'all' | 'common'>('all');
   const [isConflictResolverOpen, setIsConflictResolverOpen] = useState(false);
   const [selectedConflictPair, setSelectedConflictPair] = useState<{ eventA: FamilyEvent; eventB: FamilyEvent } | null>(null);
 
@@ -345,27 +348,19 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
           aria-pressed={isSelected}
           key={`current-${day}`}
           onClick={() => handleDateClick(year, month, day)}
-          className={`min-w-[44px] min-h-[48px] sm:min-h-[56px] px-0.5 py-1.5 rounded-xl flex flex-col justify-between items-center cursor-pointer select-none relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary  motion-reduce:transform-none ${
-            isSelected
-              ? 'ring-2 ring-[#4A7C59] bg-[#EEF5F0] dark:bg-[#4A7C59]/20 shadow-xs z-10'
-              : 'bg-[var(--terra-soft)] dark:bg-white/5 hover:bg-[var(--terra-soft)] dark:hover:bg-white/10'
-          }`}
+          aria-current={isToday?'date':undefined}
+          data-selected={isSelected} data-today={isToday}
+          className="terra-calendar-mobile-day min-w-[44px] min-h-[48px] sm:min-h-[56px] px-0.5 py-1.5 rounded-lg flex flex-col justify-center items-center gap-1 cursor-pointer select-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] terra-press"
         >
           {/* Day Number */}
           <span
-            className={`text-xs font-bold leading-none mt-1 ${
-              isSelected
-                ? 'text-[#2A6038] dark:text-green-300 font-extrabold'
-                : isToday
-                ? 'text-[var(--terra-primary)] dark:text-green-300 font-extrabold'
-                : 'text-[var(--terra-ink)] dark:text-gray-200'
-            }`}
+            className="text-xs font-bold leading-none"
           >
             {day}
           </span>
 
           {/* Participant Colored Dots */}
-          <div className="flex items-center justify-center gap-0.5 min-h-[6px] mb-1">
+          <div aria-hidden="true" className="flex items-center justify-center gap-0.5 min-h-[6px]">
             {hasEvents ? (
               dayMemberColors.slice(0, 4).map((color, cIdx) => (
                 <span
@@ -734,21 +729,10 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
         onOpenSettings={onOpenSettings}
         onOpenNotifications={onOpenNotifications}
         rightExtra={
-          <button
-            type="button"
-            onClick={startListening}
-            aria-label="Голосовой ввод"
-            className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl transition-colors focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer ${
-              isListening
-                ? 'bg-[var(--terra-danger-soft)] text-[var(--terra-danger-text)]'
-                : isProcessingVoice
-                ? 'bg-[var(--terra-pending-soft)] text-[var(--terra-pending-text)]'
-                : 'bg-[var(--terra-soft)] dark:bg-[var(--terra-soft)] text-[var(--terra-ink)] dark:text-white hover:text-[var(--terra-primary)] hover:bg-[#E0DBD0] dark:hover:bg-white/10 shadow-xs'
-            }`}
-            title="Голосовой ввод события"
-          >
-            {isProcessingVoice ? <Loader2 size={16} className="animate-spin" /> : <Mic size={18} />}
-          </button>
+          <TerraIconButton label="Голосовой ввод" title="Голосовой ввод события" onClick={startListening} aria-pressed={isListening}
+            tone={isListening?'danger':isProcessingVoice?'pending':'idle'}>
+            {isProcessingVoice?<Loader2 size={16} className="animate-spin" aria-hidden="true"/>:<Mic size={18} aria-hidden="true"/>}
+          </TerraIconButton>
         }
       />
 
@@ -864,7 +848,8 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
                 <button
                   key={stat.id}
                   type="button"
-                  onClick={() => setFilterMemberId(stat.id as any)}
+                  data-member-filter={stat.id}
+                  onClick={() => setFilterMemberId(stat.id)}
                   aria-pressed={isSelected}
                   className={`inline-flex min-h-[44px] min-w-[44px] max-w-full items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] ${isSelected?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE}`}
                 >

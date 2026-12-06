@@ -1,3 +1,5 @@
+import {hiddenMenuTabs,MENU_TABS} from '../utils/menuNavigation';
+import {TerraIconButton} from './TerraIconButton';
 import { TerraEmptyState } from './TerraEmptyState';
 import {TerraTransactionRow} from './TerraTransactionRow';
 import {TerraMobileMonthPicker} from './TerraPeriodControls';
@@ -98,6 +100,13 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   
   const { user: firebaseUser, familyId } = useAuth();
   const personalOnly=householdPersonal||personalDisplayOnly;
+  const hiddenTabs=hiddenMenuTabs(settings.enabledTabs);
+  const hiddenSections=hiddenTabs.length>0?<section aria-label="Другие разделы" data-testid="overview-hidden-sections" className="min-w-0 space-y-1">
+    <h2 className="text-sm font-semibold text-[var(--terra-ink)]">Другие разделы</h2>
+    <div className="flex flex-wrap gap-2 min-w-0">
+      {MENU_TABS.filter(tab=>hiddenTabs.includes(tab.id)).map(tab=><button key={tab.id} type="button" onClick={()=>onNavigateTab(tab.id)} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' max-w-full'}>{tab.label}<ChevronRight size={14} aria-hidden="true"/></button>)}
+    </div>
+  </section>:null;
   const showShopping=settings.widgets?.find(w=>w.id==='shopping')?.isVisible!==false;
   const showWeekEvents=settings.widgets?.find(w=>w.id==='week_events')?.isVisible!==false;
 
@@ -1069,11 +1078,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           onOpenSettings={onOpenSettings}
           onOpenNotifications={onOpenNotifications}
           rightExtra={
-            <button type="button" onClick={onOpenAIChat}
-              aria-label="AI Ассистент" title="AI Ассистент"
-              className={ICON_ACTION+" "+TOOLBAR_ACTION_IDLE+" terra-press"}>
-              <Sparkles size={18} />
-            </button>
+            <TerraIconButton label="AI Ассистент" onClick={onOpenAIChat} tone="idle"><Sparkles size={18} aria-hidden="true"/></TerraIconButton>
           }
         />
         <div data-overview-mobile-controls hidden={personalOnly} className="terra-overview-mobile-controls terra-layout-inset">
@@ -1140,6 +1145,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           </section>
 
           {renderWidgets(mobileWidgets)}
+          {hiddenSections}
 
 
         </div>
@@ -1205,6 +1211,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             {renderWidgets(desktopWidgets,['recent_transactions','shopping','week_events'])}
           </div>}
         </div>}
+        {hiddenSections}
       </div>
     </div>
 

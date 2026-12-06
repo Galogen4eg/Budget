@@ -72,7 +72,7 @@ import {
 import { useAuth } from './contexts/AuthContext';
 import { useData, DEFAULT_SETTINGS } from './contexts/DataContext';
 
-import { MENU_TABS, visibleMenuTabs } from './utils/menuNavigation';
+import { MENU_TABS, visibleMenuTabs, resolvedStartTab } from './utils/menuNavigation';
 import { ICON_ACTION, TOOLBAR_ACTION_QUIET } from './components/filterUiTokens';
 import {TerraNotificationButton,TerraSettingsButton} from './components/TerraIconButton';
 
@@ -238,7 +238,7 @@ export default function App() {
     if(initialTabApplied.current===key)return;
     if(familyId&&!settingsReady)return;
     initialTabApplied.current=key;
-    setActiveTab(visibleTabs.some(t=>t.id===settings.startTab)?settings.startTab!:'overview');
+    setActiveTab(resolvedStartTab(settings.enabledTabs,settings.startTab));
   },[isAuthLoading,user?.uid,familyId,settingsReady,settings.startTab,settings.enabledTabs]);
   // Hidden menu entries remain reachable through explicit overview shortcuts.
   // Visibility preferences do not control authorization.
@@ -1009,7 +1009,7 @@ export default function App() {
                     onOpenAIChat={() => setIsAIChatOpen(true)}
                     onOpenSettings={() => setIsSettingsOpen(true)}
                     onEditTransaction={handleEditTransaction}
-                    onNavigateTab={(tabId) => setActiveTab(tabId)}
+                    onNavigateTab={navigateMenu}
                     onDrillDown={(catId) => setDrillDownState({ categoryId: catId })}
                     onEditMandatoryExpense={(expense) => {
                         mandatoryEditSnapshot.current={settings:financialSettings,debts};

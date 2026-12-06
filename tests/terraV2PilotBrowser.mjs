@@ -1585,6 +1585,22 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const participants=plans.getByRole('group',{name:mobile?'Фильтр участников планов':'Участник планов'});
     await noOverflow(participants,label+' participants');
     for(const choice of await participants.getByRole('button').all())await targetSize(choice,label+' participant');
+    if(!mobile){
+     const choices=plans.locator('[data-member-filter]');
+     const chosen=choices.filter({visible:true}).nth(1);
+     if(await chosen.isVisible()){
+      const id=await chosen.getAttribute('data-member-filter'),original=page.viewportSize();
+      assert.ok(id&&id!=='all');await chosen.click();
+      const selector='[data-member-filter='+JSON.stringify(id)+']';
+      await page.setViewportSize({width:390,height:844});
+      await plans.getByRole('group',{name:'Фильтр участников планов'}).waitFor({state:'visible'});
+      assert.equal(await plans.locator(selector).getAttribute('aria-pressed'),'true',label+' participant retained on mobile');
+      await page.setViewportSize(original);
+      await participants.waitFor({state:'visible'});
+      assert.equal(await plans.locator(selector).getAttribute('aria-pressed'),'true',label+' participant retained on desktop');
+      await plans.locator('[data-member-filter="all"]').click();
+     }
+    }
     await scroll.evaluate(el=>{el.scrollTop=0;});
     const weekdayHeading=plans.getByTestId('plans-weekday-heading');
     const weekdayLabels=weekdayHeading.locator(':scope > *');
@@ -1607,6 +1623,19 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
      assert.ok(contrast>=4.5,label+' unreadable weekday '+await weekday.innerText()+' contrast '+contrast);
     }
     await capture(page,'plans-month-'+label);
+    if(!mobile){
+     const previous=plans.getByTestId('plans-month-grid').locator('.terra-calendar-day-select[aria-pressed="true"]');
+     const unselected=plans.getByTestId('plans-month-grid').locator('[data-current-month="true"] .terra-calendar-day-select[aria-pressed="false"]').first();
+     assert.ok(await unselected.isVisible(),label+' native calendar date');
+     const nextLabel=await unselected.getAttribute('aria-label');
+     assert.ok(nextLabel);
+     const next=plans.getByTestId('plans-month-grid').getByRole('button',{name:nextLabel,exact:true});
+     await targetSize(next,label+' native calendar date');
+     const oldLabel=await previous.count()===1?await previous.getAttribute('aria-label'):null;
+     await next.focus();await next.press('Enter');
+     assert.equal(await next.getAttribute('aria-pressed'),'true',label+' keyboard date selection');
+     if(oldLabel)await plans.getByRole('button',{name:oldLabel,exact:true}).click();
+    }
     const selectedDay=plans.getByTestId('plans-selected-day');
     if(mobile){
      const jump=button(plans,/^События дня \(/,false);
@@ -1672,6 +1701,22 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await noOverflow(shoppingScroll,label+' shopping');
     await shoppingScroll.evaluate(el=>{el.scrollTop=0;});
     await capture(page,'shopping-main-'+label);
+    const activeRows=shopping.locator('.terra-active-shopping-row[data-terra-shopping-item]').filter({visible:true});
+    assert.ok(await activeRows.count()>0,label+' populated shopping rows missing');
+    const alignment=await activeRows.evaluateAll(rows=>rows.map(row=>{
+      const rect=el=>el.getBoundingClientRect();
+      const title=row.querySelector('[data-shopping-title]'),author=row.querySelector('[data-shopping-author]'),controls=row.querySelector('[data-shopping-controls]');
+      const a=rect(title),b=author?rect(author):null,r=rect(row),q=rect(controls),name=rect(row.querySelector('.terra-shopping-name'));
+      return {id:row.getAttribute('data-shopping-id'),authorDelta:b?Math.abs(a.left-b.left):0,authorBelow:!b||b.top>=a.bottom-1,overflow:row.scrollWidth-row.clientWidth,titleOverflow:title.scrollWidth-title.clientWidth,controlsInside:q.left>=r.left-1&&q.right<=r.right+1&&q.bottom<=r.bottom+1,noOverlap:name.right<=q.left+1||name.bottom<=q.top+1,targets:[...controls.querySelectorAll('button')].map(btn=>({width:rect(btn).width,height:rect(btn).height}))};
+    }));
+    for(const row of alignment){
+     assert.ok(row.authorDelta<=1&&row.authorBelow&&row.overflow<=2&&row.titleOverflow<=2&&row.controlsInside&&row.noOverlap,label+' shopping alignment '+JSON.stringify(row));
+     assert.equal(row.targets.length,2);
+     for(const target of row.targets)assert.ok(target.width>=43.999&&target.height>=43.999,label+' shopping quantity target');
+    }
+    await activeRows.first().scrollIntoViewIfNeeded();
+    await capture(page,'shopping-alignment-'+label);
+    console.log('PASS SHOPPING ROW ALIGNMENT '+label+' '+alignment.length+' active rows');
     const repeat=button(library,'Повторить покупки');
     await targetSize(repeat,label+' repeat purchases');
     if(await repeat.getAttribute('aria-expanded')!=='true')await repeat.click();

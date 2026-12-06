@@ -137,7 +137,26 @@ html.dark {
 /* Archive has only month totals; current-day guidance is not an archive metric. */
 @container (min-width:620px){.terra-budget-metrics[data-current-period="false"] .terra-month-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;}.terra-budget-metrics[data-current-period="false"] .terra-month-totals>div{display:block;border-top:0;border-bottom:0;padding:4px 8px;}.terra-budget-metrics[data-current-period="false"] .terra-month-totals>div+div{border-left:1px solid var(--terra-border);}.terra-budget-metrics[data-current-period="false"] .terra-month-totals dd{text-align:left;font-size:20px;margin-top:4px;}}
 @media(min-width:1024px){.terra-menu-settings-grid>section:nth-child(2){grid-column:auto;}}
-@media(max-width:359px){.terra-active-shopping-row{column-gap:4px;}.terra-active-shopping-row .terra-shopping-name{flex-basis:118px;}.terra-active-shopping-row .terra-shopping-stepper{max-width:100%;}.terra-active-shopping-row .terra-shopping-stepper>span{max-width:64px;}}
+/* Restored PR #138 alignment using a single renderer for name and quantity. */
+.terra-active-shopping-row{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:8px;min-width:0;}
+.terra-shopping-name{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:6px;min-width:0;}
+.terra-shopping-copy{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:2px;min-width:0;width:100%;padding-block:3px;}
+.terra-shopping-copy :is([data-shopping-title],[data-shopping-author],[data-shopping-note]){min-width:0;max-width:100%;overflow-wrap:anywhere;text-align:left;}
+.terra-shopping-meta{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;min-width:0;width:100%;}
+.terra-shopping-priority{flex:none;white-space:nowrap;}
+.terra-shopping-actions{display:flex;align-items:center;justify-content:flex-end;gap:4px;min-width:0;max-width:100%;justify-self:end;}
+.terra-shopping-stepper{display:grid;grid-template-columns:44px minmax(48px,1fr) 44px;align-items:center;min-width:0;max-width:100%;border:1px solid var(--terra-border);border-radius:12px;background:var(--terra-soft);}
+.terra-shopping-measure{display:flex;flex-direction:column;justify-content:center;gap:1px;min-width:48px;width:56px;max-width:100%;padding:2px;line-height:1.2;overflow-wrap:anywhere;}
+.terra-shopping-measure>[data-shopping-unit]{line-height:1.2;}
+@media(max-width:359px){
+ .terra-active-shopping-row{grid-template-columns:minmax(0,1fr);row-gap:2px;}
+ .terra-active-shopping-row .terra-shopping-actions{justify-self:end;}
+}
+@media(min-width:360px) and (max-width:479px){
+ .terra-shopping-copy{min-width:44px;}
+}
+@media(hover:hover) and (pointer:fine){.terra-shopping-copy:hover{background:var(--terra-soft);}}
+
 
 /* Settings v3: actual workspace width, flat semantic groups and consistent field geometry. */
 .terra-settings-body {width:100%;max-width:900px;margin-inline:0;container-type:inline-size;min-width:0;}
@@ -802,3 +821,13 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
  [data-terra-editorial="overview"] .terra-overview-main-amount:not([data-wide-money="true"]){font-size:42px;}
  [data-terra-editorial="overview"] .terra-overview-summary-main{border-radius:12px;}
 }
+
+/* Restored PR #143 calendar semantics; keep the narrow seven-column scroll and 44px actions. */
+.terra-calendar-day{display:flex;flex-direction:column;gap:4px;padding:4px;min-width:0;border:1px solid var(--terra-border);border-radius:10px;background:var(--terra-surface);color:var(--terra-ink);}
+.terra-calendar-day[data-current-month=false]{background:var(--terra-soft);}
+.terra-calendar-day[data-today=true],.terra-calendar-mobile-day[data-today=true]{border-color:var(--terra-primary-text);}
+.terra-calendar-day[data-selected=true]{outline:2px solid var(--terra-primary-text);outline-offset:-2px;background:var(--terra-primary-soft);}
+.terra-calendar-mobile-day{background:var(--terra-soft);color:var(--terra-ink);border:1px solid transparent;}
+.terra-calendar-mobile-day[data-selected=true]{background:var(--terra-primary-solid);color:var(--terra-on-primary);}
+.terra-calendar-mobile-day[data-today=true][data-selected=true]{outline:2px solid var(--terra-primary-text);outline-offset:1px;}
+@media(hover:hover) and (pointer:fine){.terra-calendar-day-select:hover,.terra-calendar-mobile-day:not([data-selected=true]):hover{background:var(--terra-primary-soft);color:var(--terra-primary-text);}}

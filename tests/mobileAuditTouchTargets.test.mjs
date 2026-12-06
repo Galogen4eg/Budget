@@ -20,8 +20,15 @@ test('calendar participant filters are accessible 44px targets',()=>{
  assert.match(chipTokens,/shrink-0/);
 });
 test('shopping checkbox and steppers have 44px targets and labelled amounts',()=>{
- assert.match(shopping,/aria-label=\{\x60Уменьшить количество: \$\{item.title\}\x60\}/);
- assert.match(shopping,/aria-label=\{\x60Увеличить количество: \$\{item.title\}\x60\}/);
+ const shared=read('TerraShoppingRowParts.tsx'),icon=read('TerraIconButton.tsx');
+ for(const view of [shopping,read('ShoppingListDesktop.tsx')])assert.match(view,/<TerraShoppingQuantity\b[^>]*item=\{item\}/);
+ assert.match(shared,/<TerraIconButton label=\{\x60Уменьшить количество: \$\{item.title\}\x60\}/);
+ assert.match(shared,/<TerraIconButton label=\{\x60Увеличить количество: \$\{item.title\}\x60\}/);
+ assert.match(icon,/aria-label=\{label\}/);
+ assert.match(icon,/className=\{\[ICON_ACTION,/);
+ assert.match(read('filterUiTokens.ts'),/ICON_ACTION = '[^']*h-11 w-11/);
+ assert.match(shared,/data-shopping-quantity/);
+ assert.match(shared,/data-shopping-unit/);
  assert.match(shopping,/min-w-\[44px\] min-h-\[44px\]/);
 });
 test('budget month select and day-details controls are touch sized',()=>{
@@ -40,5 +47,6 @@ test('plans date grid keeps seven aligned 44px columns in one horizontal scroll 
  assert.match(plansMobile,/grid grid-cols-7 gap-0\.5" data-testid="plans-month-grid"/);
  assert.equal((plansMobile.match(/min-w-\[44px\] min-h-\[48px\]/g)||[]).length,3);
  assert.match(read('FamilyPlansDesktop.tsx'),/min-h-\[44px\] w-full py-3 rounded-2xl/);
- assert.match(read('ShoppingListDesktop.tsx'),/min-h-\[44px\] min-w-\[44px\] flex-1 text-left/);
+ assert.match(read('ShoppingListDesktop.tsx'),/<TerraShoppingCopy\b[^>]*item=\{item\}/);
+ assert.match(read('TerraShoppingRowParts.tsx'),/className="terra-shopping-copy min-h-\[44px\] min-w-\[44px\][^"]*text-left/);
 });

@@ -5,12 +5,12 @@ import {usePendingReviewCount} from '../contexts/PendingReviewCountContext';
 import {ICON_ACTION,TOOLBAR_ACTION_IDLE,TOOLBAR_ACTION_QUIET,TOOLBAR_ACTION_PRIMARY} from './filterUiTokens';
 
 type IconProps=Omit<React.ButtonHTMLAttributes<HTMLButtonElement>,'aria-label'> & {
- label:string; tone?:'quiet'|'idle'|'primary'; mobileOnly?:boolean;
+ label:string; tone?:'quiet'|'idle'|'primary'|'danger'|'pending'; mobileOnly?:boolean;
 };
 export const TerraIconButton=React.forwardRef<HTMLButtonElement,IconProps>(
  ({label,tone='quiet',mobileOnly=false,className='',type='button',title=label,...props},ref)=><button
  {...props} ref={ref} type={type} title={title} aria-label={label}
- className={[ICON_ACTION,tone==='primary'?TOOLBAR_ACTION_PRIMARY:tone==='idle'?TOOLBAR_ACTION_IDLE:TOOLBAR_ACTION_QUIET,'terra-press',mobileOnly?'md:hidden':'',className].filter(Boolean).join(' ')}
+ className={[ICON_ACTION,tone==='primary'?TOOLBAR_ACTION_PRIMARY:tone==='idle'?TOOLBAR_ACTION_IDLE:tone==='danger'?'bg-[var(--terra-danger-soft)] text-[var(--terra-danger-text)]':tone==='pending'?'bg-[var(--terra-pending-soft)] text-[var(--terra-pending-text)]':TOOLBAR_ACTION_QUIET,'terra-press',mobileOnly?'md:hidden':'',className].filter(Boolean).join(' ')}
  />);
 TerraIconButton.displayName='TerraIconButton';
 

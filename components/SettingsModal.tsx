@@ -1,5 +1,5 @@
 import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
-import {TerraSearchField} from './TerraFields';
+import {TerraSearchField,TerraSelect} from './TerraFields';
 import {TerraCloseButton} from './TerraIconButton';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -33,7 +33,7 @@ import SavingsAccountSettings from './SavingsAccountSettings';
 import {saveSavingsAccountOpening} from '../utils/db';
 import BudgetWidgetSettings from './BudgetWidgetSettings';
 import { overviewWidgetOrder, moveOverviewWidget, type OverviewWidgetId } from '../utils/overviewPresentation';
-import { MENU_TABS, visibleMenuTabs, menuPreferencePatch, settingsSearchMatches } from '../utils/menuNavigation';
+import { MENU_TABS, visibleMenuTabs, menuPreferencePatch, settingsSearchMatches, resolvedStartTab } from '../utils/menuNavigation';
 import MembersSettingsSection from './MembersSettingsSection';
 import type { BudgetOwnershipIssue, BudgetLinkIssue, SavingsLinkIssue } from '../utils/db';
 import { confirmExternalSavingsTransfer, restoreMissingSavingsLink, alignLinkedTransactionOwner, subscribeToHouseholdBudgetPolicy, assignLegacyFinancialOwner, previewHouseholdBudgetPolicy, saveHouseholdBudgetPolicy, subscribeToFamilySyncStatus, syncOwnMemberEmail } from '../utils/db';
@@ -643,7 +643,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="terra-appearance-grid terra-menu-settings-grid terra-settings-two-up">
             <section className="terra-settings-group">
               <h3 className="text-base font-semibold">Навигация</h3>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Скрытые вкладки не отображаются в меню, но доступны по ссылкам из обзора. Данные и права доступа не меняются.</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Скрытые вкладки доступны в блоке «Другие разделы» на обзоре. Данные и права доступа не меняются.</p>
               <div className="divide-y divide-[var(--terra-border)]">
                 {MENU_TABS.map(({id,label})=>{
                   const checked=visibleMenuTabs(settings.enabledTabs).includes(id);
@@ -658,9 +658,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
               <label className="block space-y-2 text-sm font-semibold">
                 <span>Стартовый раздел</span>
-                <select value={settings.startTab??'overview'} onChange={e=>handleChange('startTab',e.target.value)} className="w-full min-h-[44px] rounded-xl border border-gray-200 dark:border-white/10 bg-transparent p-2">
+                <TerraSelect aria-label="Стартовый раздел" value={resolvedStartTab(settings.enabledTabs,settings.startTab)} onChange={e=>handleChange('startTab',e.target.value)}>
                   {MENU_TABS.filter(({id})=>visibleMenuTabs(settings.enabledTabs).includes(id)).map(({id,label})=><option key={id} value={id}>{label}</option>)}
-                </select>
+                </TerraSelect>
               </label>
             </section>
             <section className="terra-settings-group">

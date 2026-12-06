@@ -158,9 +158,14 @@ details.terra-settings-group>summary{min-height:44px;}
 .terra-settings-two-up>section:nth-child(n){grid-column:auto;}
 .terra-settings-salary-grid{grid-template-columns:repeat(auto-fill,minmax(44px,1fr));}
 .terra-settings-switch-track{display:block;width:44px;height:24px;padding:4px;border-radius:20px;background:var(--terra-control-border);transition:background-color .15s;}
-.terra-settings-switch-track.is-on{background:var(--terra-primary-solid);}
+.terra-settings-switch-track.is-on,.terra-switch-input:checked+.terra-settings-switch-track{background:var(--terra-primary-solid);}
 .terra-settings-switch-track>span{display:block;width:16px;height:16px;border-radius:50%;background:white;transition:transform .15s;}
-.terra-settings-switch-track.is-on>span{transform:translateX(20px);}
+.terra-settings-switch-track.is-on>span,.terra-switch-input:checked+.terra-settings-switch-track>span{transform:translateX(20px);}
+.terra-switch-input:focus-visible+.terra-settings-switch-track{outline:2px solid var(--terra-focus);outline-offset:3px;}
+.terra-switch-input:disabled+.terra-settings-switch-track{opacity:.55;}
+input.terra-checkbox[type="checkbox"]{appearance:auto;width:20px;height:20px;flex:none;margin:0;padding:0;accent-color:var(--terra-primary-solid);cursor:pointer;}
+input.terra-checkbox:focus-visible{outline:2px solid var(--terra-focus);outline-offset:2px;}
+input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 .terra-members-workspace,.terra-categories-workspace{container-type:inline-size;min-width:0;}
 .terra-members-wide,.terra-categories-wide{display:none;}
 .terra-members-compact{display:block;}
@@ -382,12 +387,6 @@ details.terra-settings-group>summary{min-height:44px;}
 /* Compact information hierarchy. Keep the hero numeral and page heading,
    but use the quieter end of the existing 16–18px section-heading scale. */
 [data-testid="overview-scroll-container"] .terra-overview-section-head h3{font-size:17px;font-weight:600;line-height:1.3;}
-[data-testid="overview-scroll-container"] [data-overview-category-row]{container-type:inline-size;}
-@container(min-width:460px){
- [data-overview-category-row][data-inline-money="true"] .terra-overview-category-row{grid-template-columns:24px minmax(0,1fr) minmax(0,clamp(196px,42%,250px));}
- [data-overview-category-row][data-inline-money="true"] .terra-overview-category-values{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:baseline;gap:8px;}
- [data-overview-category-row][data-inline-money="true"] [data-overview-category-percent]{white-space:nowrap;}
-}
 [data-testid="overview-scroll-container"] .terra-overview-chart-disclosure>p{margin-bottom:4px;}
 
 
@@ -716,7 +715,6 @@ details.terra-settings-group>summary{min-height:44px;}
 [data-terra-editorial] [data-testid="budget-history-mobile"] [role="group"][aria-label="Период истории операций"]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;}
 [data-terra-editorial] [data-testid="budget-history-mobile"] [role="group"][aria-label="Период истории операций"]>button{min-width:44px;padding-inline:4px;white-space:normal;}
 [data-terra-editorial] [data-testid="budget-history-mobile"] .terra-budget-history-row{padding-block:7px;gap:8px;}
-[data-terra-editorial] [data-testid="budget-history-mobile"] [data-history-amount]{font-size:13px;line-height:1.35;}
 [data-terra-editorial] .terra-history-filter-toggle{justify-content:space-between;}
 [data-terra-editorial] .terra-history-filters{grid-column:1/-1;}
 [data-testid="overview-scroll-container"] .terra-overview-reserve-link{margin-top:4px;}
@@ -741,3 +739,10 @@ details.terra-settings-group>summary{min-height:44px;}
  [data-terra-editorial] .terra-overview-summary-period{gap:4px;}
  [data-terra-editorial] .terra-overview-summary-period [data-testid="overview-month-limit"]>*+*{margin-top:4px;}
 }
+
+/* The canonical search field supplies a keyboard-accessible clear action. */
+.terra-search-input::-webkit-search-cancel-button{appearance:none;-webkit-appearance:none;display:none;}
+
+/* Canonical financial row: shared left content, right amount rail and centered axes. */
+.terra-transaction-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,clamp(88px,33%,180px));gap:8px;align-items:center;}
+.terra-transaction-row:focus-visible{outline:2px solid var(--terra-focus);outline-offset:-2px;box-shadow:none;}

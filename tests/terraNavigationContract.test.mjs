@@ -2,10 +2,16 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-test('mobile month picker is an in-flow disclosure after the shared header',()=>{
- const s=read('components/TerraBudget.tsx');const p=s.indexOf('data-testid="budget-month-selector"');
- assert.ok(p>s.indexOf('<TerraMobileHeader'));const block=s.slice(p,s.indexOf('Mobile Page Content',p));
- assert.match(block,/aria-controls="budget-month-controls"/);assert.match(block,/id="budget-month-controls"/);assert.doesNotMatch(block,/fixed inset-0|absolute top-full/);
+test('mobile month picker is anchored in the summary after the shared header',()=>{
+ const s=read('components/TerraBudget.tsx'),picker=read('components/TerraPeriodControls.tsx');
+ const p=s.indexOf('testId="budget-month-selector"'),end=s.indexOf('{renderMemberFilter()}',p);
+ assert.ok(p>s.indexOf('<TerraMobileHeader')&&end>p);
+ const block=s.slice(p,end);
+ assert.match(block,/controlsId="budget-month-controls"/);
+ assert.match(picker,/aria-controls=\{controlsId\}/);
+ assert.match(picker,/id=\{controlsId\}/);
+ assert.match(picker,/terra-editorial-month-selector/);
+ assert.doesNotMatch(picker,/fixed inset-0|absolute top-full/);
 });
 test('reserve and service exit controls are named and real',()=>{
  assert.match(read('components/ReserveDetailsModal.tsx'),/role="dialog" aria-modal="true" aria-labelledby="terra-reserve-heading"/);

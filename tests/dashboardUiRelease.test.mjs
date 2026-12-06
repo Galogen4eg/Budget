@@ -125,14 +125,16 @@ test('overview transaction history uses compact rows and preserves edit actions'
   assert.doesNotMatch(section,/СЕГОДНЯ|whitespace-nowrap/);
  }
  const row=overview.split('const renderHistoryRows=')[1].split('const renderCategoryRows=')[0];
- assert.match(row,/min-h-\[48px\]/);
+ const shared=read('components/TerraTransactionRow.tsx');
+ assert.match(shared,/min-h-\[48px\]/);
  assert.match(row,/overviewHistoryGroups\(rows\)/);
  assert.match(read('public/terra-ui.css'),/\.terra-overview-history-group>button\+button\{border-top:/);
- assert.match(row,/<button type="button"/);
- assert.match(row,/onEditTransaction\(tx\)/);
- assert.match(row,/formatAmount\(tx.amount\)/);
- assert.match(row,/data-overview-history-meta/);
- assert.match(row,/data-overview-history-amount/);
+ assert.match(row,/<TerraTransactionRow\b/);
+ assert.match(row,/onEdit=\{onEditTransaction\} variant="overview"/);
+ assert.match(shared,/<button type="button" onClick=\{\(\)=>onEdit\(tx\)\}/);
+ assert.match(shared,/formatBudgetMoney\(tx.amount\)/);
+ assert.match(shared,/data-overview-history-meta/);
+ assert.match(shared,/data-overview-history-amount/);
 });
 
 
@@ -149,7 +151,8 @@ test('desktop overview widgets retain actions and avoid decorative card clutter'
  const row=overview.split('const renderCategoryRows=')[1].split('return (')[0];
  assert.match(row,/onDrillDown\(cat.id\|\|'all'\)/);
  assert.match(row,/formatAmount\(cat.amount\)/);
- assert.match(row,/data-overview-category-percent/);
+ assert.match(row,/<CategoryShareRail percent=\{cat.percent\} label=\{cat.label\}/);
+ assert.match(read('components/CategoryShareRail.tsx'),/data-overview-category-percent/);
  assert.match(section,/aria-label="Управление категориями"/);
  assert.match(section,/min-h-\[44px\] min-w-\[44px\]/);
 });
@@ -195,7 +198,9 @@ test('budget calendar, operations and category cards retain stable actions and p
  assert.match(budget,/const selectCalendarDay=[\s\S]*?setSelectedDay\(day\);[\s\S]*?setHistoryScope\('day'\)/);
  assert.match(budget,/calendarAnchor\.current=\{cell,scroller,top:cell\.getBoundingClientRect\(\)\.top\}/);
  assert.match(budget,/anchor\.scroller\.scrollTop\+=delta/);
- assert.match(mobile,/min-h-\[44px\] min-w-\[44px\]/);
+ assert.equal((mobile.match(/<TerraPeriodStepButton\b/g)||[]).length,2);
+ assert.match(read('components/TerraPeriodControls.tsx'),/<TerraIconButton\b/);
+ assert.match(read('components/filterUiTokens.ts'),/ICON_ACTION = '[^']*h-11 w-11[^']*focus-visible:ring/);
  for(const calendar of [mobile,desktop]){
   assert.match(calendar,/selectCalendarDay\(dayNum,event\.currentTarget\)/);
   assert.match(calendar,/focus-visible:ring-2/);
@@ -204,7 +209,7 @@ test('budget calendar, operations and category cards retain stable actions and p
  assert.match(desktop,/title=\{settings\.privacyMode \? undefined :/);
  const detail=budget.split('{/* Selected Day Detail Box')[1]?.split('{/* RIGHT: Analytics Sidebar')[0];
  assert.doesNotMatch(detail,/bg-gradient-to-b|↗ карточка/);
- assert.match(detail,/onEditTransaction\(tx\)/);
+ assert.match(detail,/onEdit=\{onEditTransaction\}/);
  assert.match(detail,/onClick=\{handleQuickAdd\}/);
  const sidebar=budget.split('{/* RIGHT: Analytics Sidebar')[1]?.split('{/* Modals */}')[0];
  assert.match(sidebar,/renderBudgetCategories\(\)/);
@@ -221,9 +226,11 @@ test('budget calendar, operations and category cards retain stable actions and p
  assert.match(history,/historyCategory=\{historyCategory\}/);
  assert.match(history,/renderBudgetHistoryRows\(\)/);
  const rows=budget.split('const renderBudgetHistoryRows=')[1]?.split('const renderMandatoryPayments=')[0];
- assert.match(rows,/onEditTransaction\(tx\)/);
- assert.match(rows,/data-history-row/);
- assert.match(rows,/formatBudgetMoney\(tx.amount\)/);
+ assert.match(rows,/<TerraTransactionRow\b/);
+ assert.match(rows,/onEdit=\{onEditTransaction\} variant="budget"/);
+ const shared=read('components/TerraTransactionRow.tsx');
+ assert.match(shared,/data-history-row=\{budget\?tx.id:undefined\}/);
+ assert.match(shared,/formatBudgetMoney\(tx.amount\)/);
  assert.match(mobile,/formatBudgetCalendarNetBadge\(stat.net, stat.count\)/);
  assert.match(budget,/const financialDays=buildBudgetDayMoney\(monthTransactions,currentMonth\)/);
  assert.match(desktop,/const \{income:dayIncome,expense:dayExpense,net:dayNet,count:dayCount\}=dayStatsMap\[dayNum\]/);

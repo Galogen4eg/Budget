@@ -7,7 +7,8 @@ export const FILTER_CHIP_ACTIVE = 'bg-[var(--terra-primary-solid)] text-[var(--t
 export const FILTER_CHIP_IDLE = 'bg-[var(--terra-soft)] text-[var(--terra-ink)] hover:bg-[var(--terra-primary-soft)]';
 
 /** Section cards: no gradient, large drop shadow or arbitrary radius. */
-export const SURFACE_CARD = 'rounded-2xl border border-[var(--terra-border)] bg-[var(--terra-surface)] p-4 sm:p-5';
+export const SURFACE_SHELL = 'rounded-2xl border border-[var(--terra-border)] bg-[var(--terra-surface)] min-w-0';
+export const SURFACE_CARD = SURFACE_SHELL + ' p-4 sm:p-5';
 export const PAGE_HEADING = 'font-headline text-xl sm:text-2xl font-bold tracking-tight text-[var(--terra-ink)]';
 export const SECTION_HEADING = 'font-headline text-lg font-bold leading-tight text-[var(--terra-ink)]';
 
@@ -23,3 +24,6 @@ export const CHART_READOUT = 'min-h-[44px] flex flex-wrap content-center items-b
 
 /** Native controls share geometry and semantic focus/feedback. */
 export const ICON_ACTION = 'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)] disabled:opacity-50 disabled:cursor-not-allowed';
+
+/** Shared native fields. Padding is supplied by the plain/search field variant. */
+export const FIELD_CONTROL = 'min-h-[44px] min-w-0 w-full rounded-xl border border-[var(--terra-control-border)] bg-[var(--terra-surface)] py-2 text-sm text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] disabled:opacity-50 disabled:cursor-not-allowed';

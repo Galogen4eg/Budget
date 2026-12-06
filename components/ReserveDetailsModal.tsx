@@ -1,3 +1,5 @@
+import {TerraDialogHeader,TerraDialogBody,TerraDialogFooter} from './TerraDialogParts';
+import {TerraCloseButton} from './TerraIconButton';
 import { useModalSurface } from '../hooks/useDialogFocus';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -161,11 +163,11 @@ export const ReserveDetailsModal: React.FC<ReserveDetailsModalProps> = ({
       <motion.div {...surface} role="dialog" aria-modal="true" aria-labelledby="terra-reserve-heading" data-testid="terra-reserve-dialog"
         initial={reduced?false:{opacity:0,y:6}} animate={{opacity:1,y:0}} transition={terraTransition(reduced,.20)}
         className="terra-overview-dialog terra-editor-shell w-full max-w-4xl bg-[var(--terra-surface)] text-[var(--terra-ink)] border border-[var(--terra-border)] sm:rounded-2xl shadow-lg flex flex-col min-h-0 h-full sm:h-auto max-h-full sm:max-h-[90dvh] overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]" onClick={e=>e.stopPropagation()}>
-        <header className="terra-editor-header flex items-center justify-between gap-2 px-3 py-2 sm:px-4 border-b border-[var(--terra-border)] shrink-0">
+        <TerraDialogHeader>
           <h2 id="terra-reserve-heading" className="text-lg font-headline font-semibold min-w-0">Структура резерва</h2>
-          <button type="button" onClick={requestClose} disabled={busy} aria-label="Закрыть" className={ICON_ACTION+' '+TOOLBAR_ACTION_IDLE}><X size={18}/></button>
-        </header>
-        <div data-testid="terra-reserve-scroll" className="terra-reserve-content flex-1 min-h-0 overflow-y-auto overscroll-y-contain touch-pan-y p-3 sm:p-4 space-y-3">
+          <TerraCloseButton label="Закрыть" onClick={requestClose} disabled={busy}/>
+        </TerraDialogHeader>
+        <TerraDialogBody data-testid="terra-reserve-scroll" className="terra-reserve-content touch-pan-y space-y-3">
           <section aria-label="Состав резерва" className="terra-reserve-composition space-y-3">
             <div className="rounded-xl bg-[var(--terra-primary-soft)] p-3">
               <h3 className="text-sm text-[var(--terra-muted)]">Всего в резерве</h3>
@@ -198,7 +200,7 @@ export const ReserveDetailsModal: React.FC<ReserveDetailsModalProps> = ({
                 const isDebt=item.expense.expenseType==='debt'||Boolean(item.expense.linkedDebtId);
                 return <div key={item.expense.id} data-reserve-bill className="terra-reserve-bill grid items-center gap-2 py-2 min-w-0">
                   {isPaid?<span className="w-11 h-11 flex items-center justify-center text-[var(--terra-primary-text)]"><Check size={18} aria-hidden="true"/></span>:
-                    <label className="w-11 h-11 flex items-center justify-center rounded-lg hover:bg-[var(--terra-soft)]"><input type="checkbox" checked={isChecked} disabled={busy} aria-label={`Выбрать платёж: ${item.expense.name}`} onChange={()=>handleToggleBill(item.expense.id)} className="w-5 h-5 accent-[var(--terra-primary-solid)]"/></label>}
+                    <label className="w-11 h-11 flex items-center justify-center rounded-lg hover:bg-[var(--terra-soft)]"><input type="checkbox" checked={isChecked} disabled={busy} aria-label={`Выбрать платёж: ${item.expense.name}`} onChange={()=>handleToggleBill(item.expense.id)} className="terra-checkbox"/></label>}
                   <div className="min-w-0"><p className="text-sm font-semibold [overflow-wrap:anywhere]">{item.expense.name}</p>
                     <p className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">{item.subtitle|| (isDebt?'Кредит / долг':'Бытовой счёт')}</p>
                     <p className={`text-xs ${isPaid?'text-[var(--terra-primary-text)]':item.isOverdue?'text-[var(--terra-danger-text)]':'text-[var(--terra-muted)]'}`}>{isPaid?(item.isManuallyPaid?'Отмечено вручную':'Оплачено операцией'):item.isOverdue?'Просрочено':`До ${item.expense.day} числа`}</p>
@@ -214,15 +216,15 @@ export const ReserveDetailsModal: React.FC<ReserveDetailsModalProps> = ({
               })}
             </div>
           </section>
-        </div>
-        <footer className="terra-overview-dialog-footer border-t border-[var(--terra-border)] p-3 sm:p-4 space-y-2 shrink-0">
+        </TerraDialogBody>
+        <TerraDialogFooter layout="stack">
           {actionError&&<p role="alert" className="text-sm text-[var(--terra-danger-text)]">{actionError}</p>}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0 text-xs text-[var(--terra-muted)]">Выбрано: {selectedCount}<p className="text-sm font-semibold text-[var(--terra-ink)] tabular-nums [overflow-wrap:anywhere]">Итого: {formatMoney(selectedTotal)} {!privacyMode&&currency}</p></div>
             <button type="button" onClick={handlePay} disabled={busy||selectedCount===0||!onPayExpenses} aria-busy={busy}
               className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY+' min-h-[44px] h-auto max-w-full whitespace-normal py-2 terra-press'}>{busy?'Сохранение…':'Отметить выбранные как оплаченные'}</button>
           </div>
-        </footer>
+        </TerraDialogFooter>
       </motion.div>
     </div>,document.body
   );

@@ -1,3 +1,5 @@
+import { TerraEmptyState } from './TerraEmptyState';
+import {TerraPeriodStepButton} from './TerraPeriodControls';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
   Plus, 
@@ -303,7 +305,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
             handleDateClick(prevDate.getFullYear(), prevDate.getMonth(), prevDayNumber);
             setCurrentDate(new Date(prevDate.getFullYear(), prevDate.getMonth(), 1));
           }}
-          className="min-h-[48px] sm:min-h-[56px] p-1.5 rounded-xl flex flex-col justify-between items-center cursor-pointer select-none opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="min-w-[44px] min-h-[48px] sm:min-h-[56px] px-0.5 py-1.5 rounded-xl flex flex-col justify-between items-center cursor-pointer select-none opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <span className="text-xs font-normal text-graphite-muted dark:text-gray-600 mt-1">
             {prevDayNumber}
@@ -343,7 +345,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
           aria-pressed={isSelected}
           key={`current-${day}`}
           onClick={() => handleDateClick(year, month, day)}
-          className={`min-h-[48px] sm:min-h-[56px] p-1.5 rounded-xl flex flex-col justify-between items-center cursor-pointer select-none relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary  motion-reduce:transform-none ${
+          className={`min-w-[44px] min-h-[48px] sm:min-h-[56px] px-0.5 py-1.5 rounded-xl flex flex-col justify-between items-center cursor-pointer select-none relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary  motion-reduce:transform-none ${
             isSelected
               ? 'ring-2 ring-[#4A7C59] bg-[#EEF5F0] dark:bg-[#4A7C59]/20 shadow-xs z-10'
               : 'bg-[var(--terra-soft)] dark:bg-white/5 hover:bg-[var(--terra-soft)] dark:hover:bg-white/10'
@@ -363,7 +365,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
           </span>
 
           {/* Participant Colored Dots */}
-          <div className="flex items-center justify-center gap-1 min-h-[6px] mb-1">
+          <div className="flex items-center justify-center gap-0.5 min-h-[6px] mb-1">
             {hasEvents ? (
               dayMemberColors.slice(0, 4).map((color, cIdx) => (
                 <span
@@ -395,7 +397,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
             handleDateClick(nextDate.getFullYear(), nextDate.getMonth(), nextDay);
             setCurrentDate(new Date(nextDate.getFullYear(), nextDate.getMonth(), 1));
           }}
-          className="min-h-[48px] sm:min-h-[56px] p-1.5 rounded-xl flex flex-col justify-between items-center cursor-pointer select-none opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="min-w-[44px] min-h-[48px] sm:min-h-[56px] px-0.5 py-1.5 rounded-xl flex flex-col justify-between items-center cursor-pointer select-none opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
           <span className="text-xs font-normal text-graphite-muted dark:text-gray-600 mt-1">
             {nextDay}
@@ -407,8 +409,11 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
 
     return (
       <div className={`${SURFACE_CARD} space-y-2.5`}>
+        {/* Keep all seven columns reachable without compressing date targets. */}
+        <div data-testid="plans-month-grid-scroll" role="region" aria-label="Календарь месяца" tabIndex={0} className="min-w-0 max-w-full overflow-x-auto overscroll-x-contain [touch-action:pan-x_pan-y_pinch-zoom] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)]">
+          <div className="min-w-[320px] space-y-1">
         {/* Weekday Header */}
-        <div data-testid="plans-weekday-heading" className="grid grid-cols-7 text-center text-xs font-bold text-[var(--terra-muted)] py-1">
+        <div data-testid="plans-weekday-heading" className="grid grid-cols-7 gap-0.5 text-center text-xs font-bold text-[var(--terra-muted)] py-1">
           <span>ПН</span>
           <span>ВТ</span>
           <span>СР</span>
@@ -419,8 +424,10 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
         </div>
 
         {/* 7-Column Month Grid */}
-        <div className="grid grid-cols-7 gap-1.5" data-testid="plans-month-grid">
+        <div className="grid grid-cols-7 gap-0.5" data-testid="plans-month-grid">
           {cells}
+        </div>
+          </div>
         </div>
         <button type="button" onClick={()=>{const target=document.getElementById('plans-selected-day-mobile');target?.scrollIntoView({block:'start',behavior:'auto'});target?.focus({preventScroll:true});}}
           className="min-h-[44px] w-full flex items-center justify-between gap-2 rounded-xl px-2 text-sm font-semibold text-[var(--terra-primary-text)] hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
@@ -582,11 +589,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
               })}
             </div>
           ) : (
-            <div className="text-center py-4 bg-[#F5F1EA]/50 dark:bg-white/5 rounded-2xl">
-              <p className="text-xs text-graphite-muted dark:text-gray-400 italic">
-                На этой неделе пока нет запланированных событий
-              </p>
-            </div>
+            <TerraEmptyState align="center" message="На этой неделе пока нет запланированных событий"/>
           )}
         </div>
       </div>
@@ -700,24 +703,20 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
               );
             })
           ) : (
-            <div className="py-10 text-center bg-[#F5F2EB]/50 dark:bg-white/5 rounded-2xl p-6">
-              <Check size={32} className="mx-auto text-graphite-muted/40 mb-2" />
-              <p className="text-xs font-bold text-[var(--terra-ink)] dark:text-white uppercase tracking-wider">
-                {listTab === 'upcoming' 
+            <TerraEmptyState align="center" message={listTab === 'upcoming' 
                   ? 'Нет запланированных событий за выбранный месяц' 
-                  : 'Нет прошедших событий за выбранный месяц'}
-              </p>
+                  : 'Нет прошедших событий за выбранный месяц'}>
               {listTab === 'upcoming' && (
                 <button
                   type="button"
                   onClick={() => onOpenEvent(null, { date: formatDateKey(new Date()) })}
-                  className="mt-3 px-4 py-2 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-xs font-bold inline-flex items-center gap-1.5 shadow-xs cursor-pointer  transition"
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--terra-primary-solid)] hover:bg-[var(--terra-primary-hover)] text-[var(--terra-on-primary)] text-sm font-semibold inline-flex items-center gap-1.5 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer"
                 >
                   <Plus size={14} />
                   <span>Запланировать событие</span>
                 </button>
               )}
-            </div>
+            </TerraEmptyState>
           )}
         </div>
       </div>
@@ -801,24 +800,8 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => viewMode === 'day' ? changeDay(-1) : viewMode === 'week' ? changeWeek(-1) : changeMonth(-1)}
-                aria-label={viewMode === 'day' ? "Предыдущий день" : viewMode === 'week' ? "Предыдущая неделя" : "Предыдущий месяц"}
-                className="w-11 h-11 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary bg-[var(--terra-soft)] dark:bg-white/10 flex items-center justify-center text-[var(--terra-ink)] dark:text-white hover:bg-[var(--terra-soft)]  transition-colors cursor-pointer"
-                title={viewMode === 'day' ? "Предыдущий день" : viewMode === 'week' ? "Предыдущая неделя" : "Предыдущий месяц"}
-              >
-                <ChevronLeft size={18} />
-              </button>
-              <button
-                type="button"
-                onClick={() => viewMode === 'day' ? changeDay(1) : viewMode === 'week' ? changeWeek(1) : changeMonth(1)}
-                aria-label={viewMode === 'day' ? "Следующий день" : viewMode === 'week' ? "Следующая неделя" : "Следующий месяц"}
-                className="w-11 h-11 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary bg-[var(--terra-soft)] dark:bg-white/10 flex items-center justify-center text-[var(--terra-ink)] dark:text-white hover:bg-[var(--terra-soft)]  transition-colors cursor-pointer"
-                title={viewMode === 'day' ? "Следующий день" : viewMode === 'week' ? "Следующая неделя" : "Следующий месяц"}
-              >
-                <ChevronRight size={18} />
-              </button>
+              <TerraPeriodStepButton direction={-1} label={viewMode==='day'?'Предыдущий день':viewMode==='week'?'Предыдущая неделя':'Предыдущий месяц'} onClick={()=>viewMode==='day'?changeDay(-1):viewMode==='week'?changeWeek(-1):changeMonth(-1)}/>
+              <TerraPeriodStepButton direction={1} label={viewMode==='day'?'Следующий день':viewMode==='week'?'Следующая неделя':'Следующий месяц'} onClick={()=>viewMode==='day'?changeDay(1):viewMode==='week'?changeWeek(1):changeMonth(1)}/>
             </div>
           </div>
 
@@ -1064,19 +1047,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
                 })}
               </div>
             ) : (
-              <div className="bg-[var(--terra-soft)] dark:bg-white/5 rounded-2xl p-4 flex items-center gap-3.5 transition-colors">
-                <div className="w-11 h-11 rounded-full bg-[#C8E8D0] dark:bg-[#4A7C59]/30 text-[#2A6038] dark:text-green-200 flex items-center justify-center shrink-0 shadow-xs">
-                  <Leaf size={22} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <h4 className="text-sm font-bold text-[var(--terra-ink)] dark:text-white leading-snug">
-                    Нет событий на этот день
-                  </h4>
-                  <p className="text-xs text-graphite-muted dark:text-gray-400 mt-0.5 leading-relaxed">
-                    Нажмите «+», чтобы запланировать задачу или семейное дело
-                  </p>
-                </div>
-              </div>
+              <TerraEmptyState compact message="Нет событий на этот день" detail="Нажмите «+», чтобы запланировать задачу или семейное дело"/>
             )}
 
             {/* Bottom Summary Bar (Image 1 Spec) */}

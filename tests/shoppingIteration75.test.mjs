@@ -30,7 +30,7 @@ test('iteration 75: mass deletion requires a separate explicit confirmation on b
 test('iteration 75: mobile actions and completed section are keyboard and touch accessible',()=>{
  const src=load('../components/ShoppingListMobile.tsx');
  assert.match(src,/aria-controls="mobile-completed-shopping-items"/);
- assert.match(src,/aria-label="Поиск по товарам в семейном списке"/);
+ assert.match(src,/<TerraSearchField[^\n]*label="Поиск по товарам в семейном списке"/);
  assert.match(src,/aria-label="Добавить товары в общий список"/);
  assert.match(src,/min-w-\[44px\] min-h-\[44px\]/);
 });

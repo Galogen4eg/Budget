@@ -7,7 +7,7 @@ import { Capacitor } from '@capacitor/core';
 import { isInstalledApp } from './utils/launchMode';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, Suspense } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Upload, Settings as SettingsIcon, Bell, LayoutGrid, ShoppingBag, PieChart, Calendar, AppWindow, Users, User, Settings2, Bot, Plus, Users2, BrainCircuit, WifiOff, Wifi, LayoutDashboard, Leaf, Wallet, Sparkles, MessageSquare, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Upload, LayoutGrid, ShoppingBag, PieChart, Calendar, AppWindow, Users, User, Settings2, Bot, Plus, Users2, BrainCircuit, WifiOff, Wifi, LayoutDashboard, Leaf, Wallet, Sparkles, MessageSquare, ChevronLeft, ChevronRight } from 'lucide-react';
 import { triggerHaptic } from './utils/haptics';
 import { 
   Transaction, SavingsGoal, ShoppingItem, FamilyMember, PantryItem, MandatoryExpense, Debt, Category, LearnedRule, WidgetConfig, AppNotification, FamilyEvent
@@ -74,6 +74,7 @@ import { useData, DEFAULT_SETTINGS } from './contexts/DataContext';
 
 import { MENU_TABS, visibleMenuTabs } from './utils/menuNavigation';
 import { ICON_ACTION, TOOLBAR_ACTION_QUIET } from './components/filterUiTokens';
+import {TerraNotificationButton,TerraSettingsButton} from './components/TerraIconButton';
 
 // Defer the spreadsheet engine until a statement is actually parsed. Both
 // the upload preview and its confirmation still use the same parser.
@@ -910,9 +911,7 @@ export default function App() {
       toast.success('Цель удалена');
   };
 
-  const unreadNotificationsCount = notifications.filter(n => !n.isRead).length;
   const pendingReviewCount = pendingAlfaReview.length;
-  const headerNotificationCount = unreadNotificationsCount + (pendingReviewCount > 0 ? 1 : 0);
   const reviewCanOpen = alfaReviewReady && importSourcesReady && !isImporting && !importPreview;
 
   const activeShoppingCount = useMemo(() => {
@@ -972,11 +971,8 @@ export default function App() {
           <div className={`w-full shrink-0 ${isSidebarExpanded?'px-3':'px-2'} pt-2 border-t border-[var(--terra-border)]`}>
             <div className={`flex items-center ${isSidebarExpanded?'justify-between':'flex-col gap-1'} w-full`}>
               <button type="button" onClick={()=>setIsAIChatOpen(true)} title="AI Ассистент (Gemini)" aria-label="AI Ассистент" className={ICON_ACTION+' '+TOOLBAR_ACTION_QUIET}><Sparkles size={18} aria-hidden="true"/></button>
-              <button type="button" onClick={()=>setShowNotifications(true)} title="Уведомления" aria-label="Уведомления" aria-describedby={headerNotificationCount>0?'terra-desktop-unread-count':undefined} className={'relative '+ICON_ACTION+' '+TOOLBAR_ACTION_QUIET}>
-                <Bell size={18} aria-hidden="true"/>
-                {headerNotificationCount>0&&<><span aria-hidden="true" className="absolute top-2 right-2 w-2 h-2 bg-[var(--terra-danger-text)] rounded-full"/><span id="terra-desktop-unread-count" className="sr-only">Уведомлений: {headerNotificationCount}, операций на разбор: {pendingReviewCount}</span></>}
-              </button>
-              <button type="button" onClick={()=>setIsSettingsOpen(true)} title="Настройки" aria-label="Настройки" className={ICON_ACTION+' '+TOOLBAR_ACTION_QUIET}><SettingsIcon size={18} aria-hidden="true"/></button>
+              <TerraNotificationButton onClick={()=>setShowNotifications(true)} descriptionId="terra-desktop-unread-count"/>
+              <TerraSettingsButton onClick={()=>setIsSettingsOpen(true)} desktop/>
             </div>
           </div>
         </div>

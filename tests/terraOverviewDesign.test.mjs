@@ -25,7 +25,10 @@ test('overview uses content-width layout and matching dashboard card surfaces',(
 test('mobile header uses shared icon action tokens with focus and 44px size',()=>{
  const t=read('components/filterUiTokens.ts'),h=read('components/TerraMobileHeader.tsx');
  assert.match(t,/ICON_ACTION = '[^']*h-11 w-11[^']*focus-visible:ring/);
- assert.ok((h.match(/\$\{ICON_ACTION\}/g)||[]).length>=4);
+ const actions=read('components/TerraIconButton.tsx');
+ assert.match(actions,/className=\{\[ICON_ACTION,/);
+ for(const component of ['TerraIconButton','TerraNotificationButton','TerraSettingsButton'])assert.ok(h.includes('<'+component),component);
+ assert.ok((h.match(/<TerraIconButton\b/g)||[]).length>=2);
 });
 
 test('overview presents only actionable scope switches and preserves important balance explanations',()=>{

@@ -28,6 +28,7 @@
     "tests/calendarIteration78.test.mjs",
     "tests/fullApplicationCrudBrowser.mjs",
     "tests/menuIteration102.test.mjs",
+    "tests/mobileAuditTouchTargets.test.mjs",
     "tests/plansCalendarUi.test.mjs",
     "tests/shoppingIteration75.test.mjs",
     "tests/shoppingUiIteration99.test.mjs",

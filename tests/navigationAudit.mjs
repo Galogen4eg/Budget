@@ -421,10 +421,18 @@ async function checkButtons(){
   action='open shopping via widget';await button(p,'Открыть все покупки').click();await expectVisible(panel('shopping'));check(await button(page.locator('nav'),'Покупки').getAttribute('aria-current')==='page','Shopping nav not selected');
  });
  await buttonScenario('BUD-02-member-filter',async()=>{
-  await nav('budget','Бюджет');const group=first(panel('budget').getByRole('group',{name:'Участник бюджета'}));await expectVisible(group);
-  const choices=group.getByRole('button');check(await choices.count()>=2,'No QA member option');
-  action='select member';await clickPressed(choices.nth(1));check(await button(group,'Все').getAttribute('aria-pressed')==='false','All filter remained selected');
-  action='restore all members';await clickPressed(button(group,'Все'));check(await choices.nth(1).getAttribute('aria-pressed')==='false','Member filter remained selected');
+  await nav('budget','Бюджет');
+  const select=first(panel('budget').getByRole('combobox',{name:'Участник бюджета'}));
+  action='locate member select';await expectVisible(select);
+  const options=await select.locator('option').evaluateAll(nodes=>nodes.map(el=>({value:el.value,label:el.textContent})));
+  check(options.length>=2&&options.some(o=>o.value==='all'),'No QA member option');
+  check(meetsTouchTarget(await select.boundingBox()),'Member filter too small');
+  const member=options.find(o=>o.value!=='all');
+  action='select member';await select.selectOption(member.value);check(await select.inputValue()===member.value,'All filter remained selected');
+  const scope=first(panel('budget').getByTestId('budget-month-scope'));
+  await expectVisible(scope);check(await scope.innerText()===member.label,'Budget scope did not update');
+  action='restore all members';await select.selectOption('all');check(await select.inputValue()==='all','Member filter remained selected');
+  check(await scope.innerText()==='Все участники','Family scope not restored');
  });
  await buttonScenario('BUD-04-select-calendar-day',async()=>{
   await nav('budget','Бюджет');const p=panel('budget');const calendar=first(p.getByTestId(mobile()?'budget-calendar-mobile':'budget-calendar-desktop'));
@@ -462,6 +470,12 @@ async function checkButtons(){
    check(await rows.count()===40,'More history did not reveal next page');
    check(JSON.stringify((await rows.evaluateAll(nodes=>nodes.map(row=>row.dataset.historyRow))).slice(0,20))===JSON.stringify(firstIds),'History order changed');
   }
+  action='expand history filters';
+  const toggle=button(controls,/^Фильтры/,false);
+  check(await toggle.getAttribute('aria-expanded')==='false','History filters must start collapsed');
+  await toggle.click();
+  check(await toggle.getAttribute('aria-expanded')==='true','History filters did not expand');
+  await expectVisible(type);await expectVisible(category);
   for(const control of [search,type,category,button(period,'Весь месяц')]){
    const rect=await control.boundingBox();check(meetsTouchTarget(rect),'History filter too small');
   }
@@ -481,6 +495,9 @@ async function checkButtons(){
    await reset.click();check(await rows.count()===total,'Category reset did not restore rows');
   }
   check(await reset.count()===0,'Reset visible when no filters active');
+  action='collapse history filters';await toggle.click();
+  check(await toggle.getAttribute('aria-expanded')==='false','History filters did not collapse');
+  await type.waitFor({state:'hidden'});await category.waitFor({state:'hidden'});
   action='preserve history context';await search.fill('QA_NO_MATCH_98473201');
   await nav('overview','Обзор');await nav('budget','Бюджет');
   check(await search.inputValue()==='QA_NO_MATCH_98473201','Search lost on tab return');

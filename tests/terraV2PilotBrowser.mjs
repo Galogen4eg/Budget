@@ -1,6 +1,8 @@
 import {meetsTouchTarget} from './touchTargetGeometry.mjs';
 import assert from 'node:assert/strict';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,readFile,stat,writeFile} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {geometryCases,runVisualCases,assertVisualCasesComplete} from './visualCaseRunner.mjs';
 
 // This function runs only against the existing populated, isolated emulator.
 const out='artifacts/terra-v2-pilot';
@@ -77,12 +79,8 @@ async function assertTerraLayoutGeometry(overview,label,width){
 }
 
 // Full-width visual acceptance of the overview, with actual populated emulator data.
-async function budgetGeometryPilot(page,settingsRef){
+async function budgetGeometryCase(page,{theme,width,height}){
  const budget=page.locator('[data-tab-panel="budget"]');
- for(const theme of ['light','dark']){
-  await settingsRef.set({theme,privacyMode:false},{merge:true});
-  await page.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),theme);
-  for(const [width,height] of [[320,568],[375,812],[390,844],[430,932],[768,1024],[1024,768],[1440,900],[1920,1080]]){
    const label='budget-'+theme+'-'+width,mobile=width<768,gap=mobile?12:16;
    await page.setViewportSize({width,height});
    await button(page.locator('nav'),'Бюджет').click();
@@ -158,17 +156,12 @@ async function budgetGeometryPilot(page,settingsRef){
    await history.scrollIntoViewIfNeeded();
    await capture(page,'budget-reaudit-history-'+theme+'-'+width);
    console.log('PASS TERRA BUDGET GEOMETRY '+label);
-  }
- }
+   return ['budget-reaudit-main-'+theme+'-'+width,'budget-reaudit-history-'+theme+'-'+width].map(name=>out+'/'+name+'.png');
 }
 
-async function overviewGeometryPilot(page,settingsRef){
+async function overviewGeometryCase(page,{theme,width,height}){
  const overview=page.locator('[data-tab-panel="overview"]');
  const visibleInOverview=selector=>overview.locator(selector).filter({visible:true});
- for(const theme of ['light','dark']){
-  await settingsRef.set({theme,privacyMode:false},{merge:true});
-  await page.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),theme);
-  for(const [width,height] of [[320,568],[375,812],[390,844],[430,932],[768,1024],[1024,768],[1440,900],[1920,1080]]){
    const label=theme+'-'+width;
    await page.setViewportSize({width,height});
    await button(page.locator('nav'),'Обзор').click();
@@ -233,7 +226,7 @@ async function overviewGeometryPilot(page,settingsRef){
       const title=row.querySelector('[data-overview-'+kind+'-title]');
       const amount=row.querySelector('[data-overview-'+kind+'-amount]');
       const secondary=row.querySelector(kind==='history'?'[data-overview-history-meta]':'[data-overview-category-percent]');
-      return {row:rect(row),title:rect(title),amount:rect(amount),secondary:rect(secondary),inline:kind==='category'&&getComputedStyle(amount.parentElement).display==='grid',overflow:row.scrollWidth-row.clientWidth,titleOverflow:title.scrollWidth-title.clientWidth,amountOverflow:amount.scrollWidth-amount.clientWidth};
+      return {row:rect(row),title:rect(title),amount:rect(amount),secondary:rect(secondary),icon:kind==='history'?rect(row.firstElementChild):null,titleGroup:kind==='history'?rect(title.parentElement):null,inline:kind==='category'&&getComputedStyle(amount.parentElement).display==='grid',overflow:row.scrollWidth-row.clientWidth,titleOverflow:title.scrollWidth-title.clientWidth,amountOverflow:amount.scrollWidth-amount.clientWidth};
     }),kind);
     const first=boxes[0];
     for(const box of boxes){
@@ -242,7 +235,12 @@ async function overviewGeometryPilot(page,settingsRef){
      if(kind==='history')assert.ok(box.amount.width<=Math.max(88,box.row.width*.34)+1,label+' history amount column too wide');
      assert.ok(Math.abs((box.row.right-box.amount.right)-(first.row.right-first.amount.right))<=1,label+' '+kind+' amount right axis');
      assert.ok(Math.abs((box.title.left-box.row.left)-(first.title.left-first.row.left))<=1,label+' '+kind+' title left axis');
-     if(kind==='history')assert.ok(Math.abs(box.secondary.left-box.title.left)<=1&&box.secondary.top>=box.title.bottom-1,label+' history author/date alignment');
+     if(kind==='history'){
+       assert.ok(Math.abs(box.secondary.left-box.title.left)<=1&&box.secondary.top>=box.title.bottom-1,label+' history author/date alignment');
+       const center=r=>(r.top+r.bottom)/2;
+       assert.ok(Math.abs(center(box.icon)-center(box.titleGroup))<=2,label+' history icon and title group vertical alignment '+JSON.stringify(box));
+       assert.ok(Math.abs(center(box.icon)-center(box.amount))<=2,label+' history icon and amount vertical alignment '+JSON.stringify(box));
+     }
      else if(box.inline){
        assert.ok(box.amount.right<=box.secondary.left+1,label+' inline percentage overlaps amount');
        assert.ok(Math.abs(box.secondary.bottom-box.amount.bottom)<=4,label+' inline percentage baseline');
@@ -257,10 +255,61 @@ async function overviewGeometryPilot(page,settingsRef){
     await capture(page,'overview-reaudit-'+kind+'-end-'+label);
    }
    console.log('PASS TERRA OVERVIEW GEOMETRY '+label+' limit, row axes, metadata and overflow');
-  }
+   return ['overview-reaudit-main-'+label,...['history','category'].flatMap(kind=>['overview-reaudit-'+kind+'-'+label,'overview-reaudit-card-'+kind+'-'+label,'overview-reaudit-'+kind+'-end-'+label])].map(name=>out+'/'+name+'.png');
+}
+
+// Isolated geometry matrix: a failure does not suppress later widths, themes or sections.
+// It remains a failed release check, with actual screenshot evidence and a complete case manifest.
+export async function runTerraGeometryPilot(page,{settingsRef,transactionsRef}){
+ if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')throw new Error('Geometry pilot requires isolated emulator');
+ await mkdir(out,{recursive:true});
+ const ledger=async()=>JSON.stringify((await transactionsRef.get()).docs.map(doc=>[doc.id,doc.data()]));
+ const before=await ledger();
+ const cases=['overview','budget'].flatMap(geometryCases);
+ const checkoutSha=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
+ const event=process.env.GITHUB_EVENT_PATH?JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH,'utf8')):null;
+ const recoverGeometryPage=async()=>{
+  // The initialized session has no dialogs or ledger mutations in this matrix.
+  // Never reload here: asynchronous startTab selection can override Budget navigation.
+  await page.emulateMedia({reducedMotion:'no-preference'});
+  await button(page.locator('nav'),'Обзор').click();
+  await page.locator('[data-tab-panel="overview"] [data-terra-layout]').filter({visible:true}).first().waitFor({state:'visible',timeout:10000});
+  await page.getByTestId('overview-scroll-container').filter({visible:true}).first().evaluate(el=>el.scrollTop=0);
+ };
+ try{
+  const results=await runVisualCases(cases,{
+   execute:async(c,{recover})=>{
+    await page.setViewportSize({width:c.width,height:c.height});
+    if(recover)await recoverGeometryPage();
+    await settingsRef.set({theme:c.theme,privacyMode:false},{merge:true});
+    await page.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),c.theme);
+    const files=await (c.section==='overview'?overviewGeometryCase:budgetGeometryCase)(page,c);
+    for(const file of files)assert.ok((await stat(file)).size>0,'empty screenshot '+file);
+    return files;
+   },
+   onFailure:async c=>{
+    const file=out+'/geometry-failure-'+c.id+'.png';
+    await page.screenshot({path:file,animations:'disabled',timeout:5000});
+    assert.ok((await stat(file)).size>0,'empty failure screenshot '+file);
+    return [file];
+   }
+  });
+  const ledgerUnchanged=await ledger()===before;
+  const report={schema:1,checkoutSha,prHeadSha:event?.pull_request?.head?.sha??null,runId:process.env.GITHUB_RUN_ID??null,fixture:'populated-emulator',visualReview:'NOT_REVIEWED',ledgerUnchanged,expectedCaseIds:cases.map(c=>c.id),results};
+  await writeFile(out+'/geometry-results.json',JSON.stringify(report,null,2)+'\n');
+  console.log('TERRA GEOMETRY SUMMARY '+JSON.stringify({checkoutSha,passed:results.filter(r=>r.status==='PASS').length,total:cases.length,failed:results.filter(r=>r.status!=='PASS').map(r=>r.id),ledgerUnchanged}));
+  assert.equal(ledgerUnchanged,true,'Geometry pilot changed transaction records');
+  // Exercise recovery even when every actual geometry assertion passes.
+  // Start on Budget, recover to Overview, then prove a subsequent Budget navigation sticks.
+  await recoverGeometryPage();
+  await button(page.locator('nav'),'Бюджет').click();
+  await page.locator('[data-tab-panel="budget"] [data-terra-layout]').filter({visible:true}).first().waitFor({state:'visible',timeout:10000});
+  console.log('PASS geometry recovery in initialized browser session');
+  assertVisualCasesComplete(cases,results);
+ }finally{
+  await settingsRef.set({theme:'light',privacyMode:false},{merge:true});
+  await page.setViewportSize({width:1440,height:900});
  }
- await settingsRef.set({theme:'light',privacyMode:false},{merge:true});
- await page.setViewportSize({width:1440,height:900});
 }
 
 // Reproduce a browser focus on an SVG group rather than only testing the active bar.
@@ -598,9 +647,29 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await assistantComposer.fill('');
     await page.keyboard.press('Escape');await assistant.waitFor({state:'hidden'});
     assert.equal(await assistantTrigger.evaluate(el=>document.activeElement===el),true,label+' assistant focus return');
+    await button(periods,'День').click();
     const values=chart.getByRole('button',{name:'Таблица',exact:true});
     await values.waitFor({state:'visible'});await targetSize(values,label+' chart values');await values.click();
-    const point=chart.getByTestId('overview-chart-values').getByRole('button').first();
+    const valueTable=chart.getByTestId('overview-chart-values');
+    const expectedDates=await page.evaluate(()=>{const now=new Date();return Array.from({length:now.getDate()},(_,i)=>new Date(now.getFullYear(),now.getMonth(),i+1).toLocaleDateString('ru-RU',{day:'numeric',month:'long'}));});
+    const actualDates=await valueTable.getByRole('button').locator(':scope > span:first-child').allTextContents();
+    assert.deepEqual(actualDates,expectedDates,label+' only elapsed dates including today');
+    assert.doesNotMatch(await valueTable.innerText(),/Будущий период/);
+    const tableGeometry=await valueTable.evaluate(el=>({overflow:getComputedStyle(el).overflowY,client:el.clientHeight,scroll:el.scrollHeight}));
+    assert.equal(tableGeometry.overflow,'visible',label+' table captures vertical scrolling');
+    assert.ok(tableGeometry.scroll<=tableGeometry.client+1,label+' table content is internally clipped');
+    if(mobile){
+     const middle=valueTable.getByRole('button').nth(Math.floor(expectedDates.length/2));
+     await middle.scrollIntoViewIfNeeded();
+     const pageScroll=overview.getByTestId('overview-scroll-container').filter({visible:true}).first();
+     const beforeScroll=await pageScroll.evaluate(el=>el.scrollTop);
+     const box=await middle.boundingBox();
+     await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+     await page.mouse.wheel(0,140);
+     await page.waitForFunction(before=>[...document.querySelectorAll('[data-testid="overview-scroll-container"]')].some(el=>el.getClientRects().length&&el.scrollTop>before+10),beforeScroll);
+    }
+    await capture(page,'overview-elapsed-table-'+label);
+    const point=valueTable.getByRole('button').first();
     await point.waitFor({state:'visible'});await targetSize(point,label+' detail value');
     await point.click();
     const dayDialog=page.getByTestId('terra-day-detail');
@@ -1192,8 +1261,22 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     for(const badge of netBadges)assert.ok(badge.scrollWidth<=badge.width+1&&badge.scrollHeight<=badge.height+1,label+' clipped calendar amount '+JSON.stringify(badge));
     await calendar.scrollIntoViewIfNeeded();await capture(page,'budget-calendar-month-'+label);
     const dateChoice=calendar.locator('[aria-label^="Выбрать 1 "][aria-pressed]').first();
-    await dateChoice.click();
-    assert.equal(await dateChoice.getAttribute('aria-pressed'),'true');
+    const secondDate=calendar.locator('[aria-label^="Выбрать 2 "][aria-pressed]').first();
+    for(const choice of [dateChoice,secondDate,dateChoice]){
+     await choice.scrollIntoViewIfNeeded();
+     const before=await choice.evaluate(el=>el.getBoundingClientRect().top);
+     await choice.click();
+     assert.equal(await choice.getAttribute('aria-pressed'),'true');
+     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+     const after=await choice.evaluate(el=>el.getBoundingClientRect().top);
+     assert.ok(Math.abs(after-before)<=2,label+' calendar moved after selecting day: '+JSON.stringify({before,after}));
+    }
+    await capture(page,'budget-calendar-stable-'+label);
+    const selectedDayHistory=budget.getByTestId(mobile?'budget-history-mobile':'budget-history-desktop');
+    for(const row of await selectedDayHistory.locator('[data-history-row]').all()){
+     const metadata=await row.locator('[data-history-title]+span').innerText();
+     assert.doesNotMatch(metadata,/\b\d{2}:\d{2}\b/,label+' transaction time must not be shown');
+    }
     await button(budget,mobile?'Операции за выбранный день':'Операции за день').click();
     const budgetDay=page.getByTestId('terra-day-detail');
     await budgetDay.waitFor({state:'visible'});
@@ -1624,8 +1707,6 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     console.log('PASS TERRA ACCOUNT PILOT '+label+' actual login, invalid input, masked password and responsive form');
    }
   }
-  await overviewGeometryPilot(page,settingsRef);
-  await budgetGeometryPilot(page,settingsRef);
   assert.equal(await ledger(),before,'UI pilot changed transaction records');
  }finally{
   await page.emulateMedia({reducedMotion:'no-preference'});

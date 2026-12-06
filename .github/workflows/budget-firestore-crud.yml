@@ -51,10 +51,18 @@ jobs:
         if: always() && !cancelled()
         run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "node tests/fullApplicationCrudBrowser.mjs --navigation --populated"
 
+      - name: Verify the independent responsive geometry matrix
+        if: always() && !cancelled()
+        run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "node tests/fullApplicationCrudBrowser.mjs --geometry-only --populated"
+
+      - name: Require visual case manifest
+        if: always() && !cancelled()
+        run: test -s artifacts/terra-v2-pilot/geometry-results.json
+
       - name: Upload Terra v2 populated pilot screenshots
         if: always() && !cancelled()
         uses: actions/upload-artifact@v6
         with:
           name: terra-v2-pilot-screenshots
           path: artifacts/terra-v2-pilot/
-          if-no-files-found: ignore
+          if-no-files-found: error

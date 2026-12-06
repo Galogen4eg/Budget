@@ -1,5 +1,5 @@
 import {meetsTouchTarget} from './touchTargetGeometry.mjs';
-import {runTerraV2Pilot} from './terraV2PilotBrowser.mjs';
+import {runTerraV2Pilot,runTerraGeometryPilot} from './terraV2PilotBrowser.mjs';
 import {runOverviewPersonalization} from './overviewPersonalizationBrowser.mjs';
 import {runBudgetPersonalization} from './budgetPersonalizationBrowser.mjs';
 import {runVisualDataProfiles} from './visualDataProfilesBrowser.mjs';
@@ -31,6 +31,8 @@ const rows=family.collection('transactions');
 // local days and weekly buckets. Keep fixture and browser clocks identical; ordinary
 // CRUD and calendar-boundary unit tests still use their own dates.
 const populated=process.argv.includes('--populated');
+const geometryOnly=process.argv.includes('--geometry-only');
+if(geometryOnly&&!populated)throw new Error('Geometry matrix requires the populated emulator fixture');
 const date=populated?'2026-11-26T12:00:00.000Z':new Date().toISOString();
 const original={id:'imported',amount:123.45,type:'expense',category:'food',memberId:'a',userId:users[0].uid,date,note:'QA исходная операция',payee:'QA исходная операция',rawNote:'BANK ORIGINAL QA'};
 await family.set({ownerId:users[0].uid,members:users.map(u=>u.uid),name:'CRUD QA',budgetPolicy:'family'});
@@ -191,7 +193,9 @@ try{
  const a=await openUser(users[0],{width:390,height:844});
  const b=await openUser(users[1],{width:1440,height:900});
 
-if(process.argv.includes('--navigation')){
+if(geometryOnly){
+ await runTerraGeometryPilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows});
+}else if(process.argv.includes('--navigation')){
  if(populated){
   // Edit a known imported transaction while both sessions have hundreds of records.
   const title='QA импорт в наполненной семье';

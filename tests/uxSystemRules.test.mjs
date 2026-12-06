@@ -31,3 +31,23 @@ test('UX contract and focused audit are present, separate from ordinary release 
  assert.match(workflow,/artifacts\/ux-system\//);
  assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/await runUxSystemAudit\(/);
 });
+
+test('mobile, chat and desktop notification and settings actions share one implementation',()=>{
+ const actions=read('components/TerraIconButton.tsx');
+ assert.match(actions,/const notificationCount=unread\+\(pendingReviewCount>0\?1:0\)/);
+ assert.match(actions,/aria-describedby=\{notificationCount>0\?unreadDescriptionId:undefined\}/);
+ assert.match(actions,/data-terra-unread-indicator/);
+ assert.match(actions,/React\.forwardRef<HTMLButtonElement/);
+ for(const path of ['components/TerraMobileHeader.tsx','components/FamilyChat.tsx','App.tsx']){
+  const s=read(path);
+  assert.match(s,/<TerraNotificationButton\b/,path);
+  assert.match(s,/<TerraSettingsButton\b/,path);
+  assert.doesNotMatch(s,/<Bell\b/,path);
+ }
+ for(const path of ['components/DayDetailModal.tsx','components/ReserveDetailsModal.tsx','components/overview/OverviewCategoriesModal.tsx','components/NotificationsModal.tsx','components/SettingsModal.tsx','components/AddTransactionModal.tsx']){
+  assert.match(read(path),/<TerraCloseButton\b/,path);
+ }
+ assert.match(read('components/NotificationsModal.tsx'),/<TerraCloseButton ref=\{closeRef\}/);
+ assert.match(read('components/ReserveDetailsModal.tsx'),/<TerraCloseButton[^>]+disabled=\{busy\}/);
+ assert.match(read('components/AddTransactionModal.tsx'),/<TerraCloseButton[^>]+disabled=\{isSubmitting\}/);
+});

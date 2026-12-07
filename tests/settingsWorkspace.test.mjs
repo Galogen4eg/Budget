@@ -41,3 +41,39 @@ test('mobile category editor and rule search use actual form and group data',()=
 test('integration configuration and diagnostic confirmation stay distinct',()=>{
  const s=read('components/SettingsModal.tsx');assert.match(s,/telegram-config-status/);assert.match(s,/gemini-config-status/);assert.match(s,/syncAttempt/);assert.match(s,/confirmedSync.pending\?/);
 });
+
+test('savings settings expose permitted scopes, show saved opening values and edit only on request',()=>{
+ const modal=read('components/SettingsModal.tsx'), savings=read('components/SavingsAccountSettings.tsx');
+ const finance=read('components/BudgetSettingsSection.tsx');
+ assert.ok(modal.includes("householdPersonal||hideSharedBudget?['personal']:['shared','personal']"));
+ assert.match(modal,/savingsScopes\.map\(savingsScope=>/);
+ assert.match(savings,/data-testid="savings-account-opening-summary"/);
+ assert.match(savings,/opening\?formatBudgetMoney\(opening.amount\)/);
+ assert.match(savings,/editing&&!privacy&&<form/);
+ assert.match(savings,/await onSave\(base,next!\)/);
+ assert.match(savings,/setEditing\(false\);setStatus\('Начальный остаток сохранён\.'\)/);
+ assert.match(savings,/stale\|\|!changed/);
+ assert.match(finance,/>Основной баланс</);
+ assert.match(finance,/>Резерв и отчисления</);
+});
+
+test('V6.1 groups all eleven destinations without decorative icon backplates',()=>{
+ const modal=read('components/SettingsModal.tsx'), css=read('public/terra-ui.css'), category=read('components/CategoriesSettings.tsx');
+ const nav=modal.slice(modal.indexOf('const SECTIONS:'),modal.indexOf('const ToggleSwitch'));
+ assert.deepEqual([...nav.matchAll(/\{ id:'([^']+)'/g)].map(m=>m[1]),['accounts','budget','goals','categories','account','family','appearance','navigation','integrations','data','diagnostics']);
+ assert.match(modal,/case 'accounts':\s*case 'budget':/);
+ assert.match(modal,/case 'goals':/);
+ assert.match(modal,/mode=\{isAccounts\?'accounts':'rules'\}/);
+ assert.match(css,/\.terra-settings-nav-row\[aria-current="page"\]\{background:transparent/);
+ assert.match(css,/\.terra-settings-glyph\{[\s\S]*?background:transparent;border:0;border-radius:0/);
+ assert.equal((category.match(/className="terra-settings-glyph w-8 h-8/g)||[]).length,4);
+});
+
+test('Settings profile and member glyphs stay unpainted; flat rows use inset focus',()=>{
+ const modal=read('components/SettingsModal.tsx'), css=read('public/terra-ui.css'), members=read('components/MembersSettingsSection.tsx');
+ assert.match(modal,/terra-settings-profile-icon[^>]*><User size=\{28\}/);
+ assert.match(css,/\.terra-settings-profile-icon\{[^}]*background:transparent;[^}]*border-radius:0;box-shadow:none/);
+ assert.match(css,/\.terra-member-row\[aria-pressed="true"\]\{color:var\(--terra-primary-text\);background:transparent/);
+ assert.match(css,/\.terra-member-row\):focus-visible\{[^}]*outline-offset:-2px/);
+ assert.equal((members.match(/terra-settings-glyph w-9 h-9/g)||[]).length,3);
+});

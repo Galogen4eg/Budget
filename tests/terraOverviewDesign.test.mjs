@@ -45,3 +45,23 @@ test('overview list actions use readable semantic colors and short shopping prev
  assert.doesNotMatch(s,/style=\{\{ color: txMember.color \}\}/);
  assert.match(q,/displayShoppingItems.slice\(0, 4\)/);assert.match(c,/width=\{mobile \? 62 : 80\}/);
 });
+
+test('B+ R2 keeps the daily guide with funds and the period in a separate editorial zone',()=>{
+ const s=read('components/TerraOverview.tsx'),css=read('public/terra-ui.css');
+ assert.match(s,/data-overview-composition="b-plus-r2"/);
+ for(const id of ['overview-daily-mobile','overview-daily-reserve-desktop']){
+  const daily=s.indexOf('data-testid="'+id+'"');
+  assert.ok(daily>=0,id);
+  const identity=s.lastIndexOf('terra-overview-funds-identity',daily);
+  const accounts=s.indexOf('terra-overview-funds-accounts',daily);
+  assert.ok(identity>=0&&accounts>daily,id+' must precede accounts within the funds zone');
+ }
+ assert.match(s,/const mainWidgets=\['recent_transactions','category_analysis'\]/);
+ assert.match(s,/const asideWidgets=\['month_chart','shopping','week_events'\]/);
+ assert.ok(s.includes('renderWidgets(desktopWidgets,mainWidgets)'));
+ assert.ok(s.includes('renderWidgets(desktopWidgets,asideWidgets)'));
+ assert.ok(s.includes('renderWidgets(mobileWidgets)'));
+ assert.match(s,/widgetOrder\s*\.filter\(id=>widgetVisible\(id\)/);
+ assert.ok(css.includes('[data-overview-composition="b-plus-r2"]'));
+ assert.match(css,/\[data-overview-composition="b-plus-r2"\][^\n]*\.terra-overview-columns\[data-single-column="false"\]\{\s*grid-template-columns:minmax\(0,1\.08fr\) minmax\(0,1fr\)/);
+});

@@ -1,7 +1,7 @@
 import {meetsTouchDimension,meetsTouchTarget,TOUCH_TARGET_MEASURED_MIN_PX} from './touchTargetGeometry.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
 // Smoke-only: verifies unauthenticated app rendering in an actual browser.
@@ -80,14 +80,112 @@ async function verifyMobileScroll(page,id,label,{requireOverflow=false,synthetic
    console.log('PASS',label,id,'native touch scroll',synthetic?'synthetic long content':'real content');
  }finally{if(synthetic)await loc.evaluate(el=>el.querySelector('[data-qa-scroll-probe]')?.remove());}
 }
+// Capture real populated local-demo overview before navigation to other sections.
+async function captureOverviewR2(page,label,width){
+  const root=page.getByTestId('overview-scroll-container');
+  await root.waitFor({state:'visible',timeout:15000});
+  const summary=page.locator('[data-overview-financial-summary]:visible');
+  await summary.waitFor({state:'visible'});
+  assert.equal(await summary.getAttribute('data-current-period'),'true',label+': screenshot must show current month');
+  await root.locator('[data-overview-history-row]:visible').first().waitFor({state:'visible'});
+  await root.locator('[data-overview-category-row]:visible').first().waitFor({state:'visible'});
+  const chart=root.getByTestId(width<768?'overview-chart-mobile':'overview-chart-desktop');
+  await chart.locator('[data-terra-chart-visual="true"]').waitFor({state:'visible'});
+  await chart.locator('.recharts-bar-rectangle:visible').first().waitFor({state:'visible'});
+  await page.evaluate(()=>document.fonts.ready);
+  await root.evaluate(el=>{el.scrollTop=0;});
+  const geometry=await summary.evaluate(el=>{
+    const funds=el.querySelector('.terra-overview-summary-main');
+    const core=funds.querySelector('.terra-overview-funds-core');
+    const accounts=funds.querySelector('.terra-overview-funds-accounts');
+    const style=getComputedStyle(funds);
+    const rect=funds.getBoundingClientRect();
+    const inner=core.getBoundingClientRect();
+    return {padding:parseFloat(style.paddingLeft),paddingTop:parseFloat(style.paddingTop),actualInset:inner.left-rect.left,
+      actualTop:inner.top-rect.top,accountOverflow:accounts.scrollWidth-accounts.clientWidth,
+      width:el.clientWidth,overflow:el.scrollWidth-el.clientWidth};
+  });
+  assert.ok(geometry.padding>=16&&geometry.paddingTop>=16&&geometry.actualInset>=15&&geometry.actualTop>=15,
+    label+': R2 financial card lost its inset '+JSON.stringify(geometry));
+  assert.ok(geometry.accountOverflow<=2&&geometry.overflow<=2,label+': R2 funds overflow '+JSON.stringify(geometry));
+  await page.screenshot({path:'artifacts/budget-browser/'+label+'-overview-r2-populated.png',animations:'disabled'});
+  if(width<768){
+    await root.locator('[data-overview-category-row]:visible').first().scrollIntoViewIfNeeded();
+    await page.screenshot({path:'artifacts/budget-browser/'+label+'-overview-r2-analytics.png',animations:'disabled'});
+    await root.evaluate(el=>{el.scrollTop=0;});
+  }
+  console.log('PASS',label,'populated Overview B+ R2 geometry',JSON.stringify(geometry));
+  return geometry;
+}
+
+
+const overviewOnly=process.env.BUDGET_SMOKE_SCOPE==='overview';
+// Explicit CI scope: local browser state only; no Firebase, accounts or real financial data.
+async function runFocusedOverview(page,label,width,theme){
+  const root=page.getByTestId('overview-scroll-container');
+  await page.addInitScript(({theme})=>{
+    const now=new Date();
+    const day=(offset)=>new Date(now.getFullYear(),now.getMonth(),Math.max(1,now.getDate()-offset),12).toISOString();
+    const rows=[
+      ['salary',142800,'income','salary','m1','Зарплата',6],
+      ['food1',2450.50,'expense','food','m1','Продукты',0],
+      ['transport1',650,'expense','transport','m2','Транспорт',1],
+      ['food2',3240.25,'expense','food','m2','Супермаркет',2],
+      ['food3',725.75,'expense','food','m1','Продукты',3],
+      ['transport2',1800,'expense','transport','m1','Такси',4],
+      ['food4',3125,'expense','food','m2','Покупки',5]
+    ].map(([id,amount,type,category,memberId,note,offset])=>({id:'qa-r2-'+id,amount,type,category,memberId,note,date:day(offset)}));
+    localStorage.setItem('local_transactions',JSON.stringify(rows));
+    localStorage.setItem('local_settings',JSON.stringify({defaultBudgetMode:'family',privacyMode:false,theme,initialBalance:35000,
+      savingsAccountOpening:{amount:125000,date:day(6).slice(0,10)}}));
+    localStorage.setItem('theme',theme);
+    const original=window.matchMedia.bind(window);
+    window.matchMedia=query=>{const result=original(query);return query==='(display-mode: standalone)'?new Proxy(result,{get(target,key){const value=key==='matches'?true:Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;}}):result;};
+  },{theme});
+  await page.goto(baseURL,{waitUntil:'domcontentloaded',timeout:45000});
+  await page.getByRole('button',{name:/Локальный демо-режим/}).click({timeout:30000});
+  await root.waitFor({state:'visible',timeout:15000});
+  await page.waitForFunction(dark=>document.documentElement.classList.contains('dark')===dark,theme==='dark',{timeout:15000});
+  const family=root.getByRole('button',{name:'Семейный',exact:true}).filter({visible:true});
+  await family.waitFor({state:'visible'});
+  if(await family.getAttribute('aria-pressed')!=='true')await family.click();
+  assert.equal(await family.getAttribute('aria-pressed'),'true',label+': family mode');
+  const geometry=await captureOverviewR2(page,label,width);
+  const chart=root.getByTestId(width<768?'overview-chart-mobile':'overview-chart-desktop');
+  const periods=chart.getByRole('group',{name:'Период динамики расходов'});
+  for(const name of ['Неделя','Месяц','День']){
+    const tab=periods.getByRole('button',{name,exact:true});
+    await tab.click();
+    assert.equal(await tab.getAttribute('aria-pressed'),'true',label+': chart period '+name);
+    assert.ok(meetsTouchTarget(await tab.boundingBox()),label+': small period control');
+  }
+  await root.evaluate(el=>{el.scrollTop=0;});
+  await writeFile('artifacts/budget-browser/'+label+'-overview-r2-geometry.json',JSON.stringify({
+    revision:process.env.CIRCLE_SHA1||process.env.GITHUB_SHA||null,label,width,theme,geometry,visualReview:'NOT_REVIEWED'
+  },null,2));
+}
+
 let browser;
 try{
   await waitForServer();
   await mkdir('artifacts/budget-browser',{recursive:true});
   browser=await chromium.launch({headless:true,args:['--no-sandbox']});
-  for(const [label,width,height] of [['phone-320',320,700],['phone-390',390,844],['tablet-768',768,1024],['laptop-1280',1280,800],['desktop-1440',1440,900],['desktop-1920',1920,1080]]){
+  const viewports=overviewOnly? [['phone-390-light',390,844],['desktop-1440-light',1440,900],['phone-390-dark',390,844],['desktop-1440-dark',1440,900]] : [['phone-320',320,700],['phone-390',390,844],['tablet-768',768,1024],['laptop-1280',1280,800],['desktop-1440',1440,900],['desktop-1920',1920,1080]];
+  for(const [label,width,height] of viewports){
     const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,hasTouch:width<1024,serviceWorkers:'block'});
     await isolate(page);
+    if(overviewOnly){
+      const errors=[];
+      page.on('pageerror',error=>errors.push(String(error)));
+      try{
+        await runFocusedOverview(page,label,width,label.endsWith('-dark')?'dark':'light');
+        assert.deepEqual(errors,[],label+': page errors');
+      }catch(error){
+        await page.screenshot({path:'artifacts/budget-browser/'+label+'-failure.png',animations:'disabled'}).catch(()=>{});
+        throw error;
+      }finally{await page.close();}
+      continue;
+    }
     if(width<1024)await page.addInitScript(()=>{
       if(!localStorage.getItem('local_shopping'))localStorage.setItem('local_shopping',JSON.stringify(Array.from({length:24},(_,i)=>({id:'qa-shopping-'+i,title:'QA товар '+i,amount:'1',unit:'шт',completed:false,memberId:'m1',priority:'medium',category:'dairy'}))));
     });
@@ -229,9 +327,9 @@ try{
       // Return to the current real calendar month before validating family
       // calculations and taking screenshots with demo transactions present.
       await picker.click();
-      // Desktop month picker has month options but no "Current month" button.
-      // The last option in this picker is the latest available period.
-      await page.getByRole('group',{name:'Доступные месяцы',exact:true}).getByRole('button').last().click();
+      const currentLabel=await page.evaluate(()=>new Date().toLocaleString('ru-RU',{month:'long',year:'numeric'}).replace(/\s+г\.?$/u,''));
+      const currentOption=page.getByRole('group',{name:'Доступные месяцы',exact:true}).getByRole('button',{name:new RegExp('^'+currentLabel+'$','i')});
+      await currentOption.click();
       assert.equal(await picker.getAttribute('aria-expanded'),'false','1920: latest month picker did not close');
       const personal=page.getByRole('button',{name:/^Личный/}).first();
       const family=page.getByRole('button',{name:/^Семейный$/}).first();
@@ -240,6 +338,7 @@ try{
       await family.click();
       assert.equal(await family.getAttribute('aria-pressed'),'true','1920: family mode not restored');
       assert.deepEqual(errors,[],'1920: Overview generated runtime errors');
+      await captureOverviewR2(page,label,width);
       await page.screenshot({path:'artifacts/budget-browser/desktop-1920-overview.png',fullPage:true,animations:'disabled'});
       console.log('PASS desktop-1920 Overview demo interactions');
 
@@ -361,6 +460,7 @@ try{
       // Other requested viewport widths: validate the newly added mandatory
       // entry point and full modal save/delete in isolated demo state.
       await page.getByRole('button',{name:/Локальный демо-режим/}).click();
+      if(label==='phone-390'||label==='desktop-1440')await captureOverviewR2(page,label,width);
       if(width<768)await verifyMobileScroll(page,'overview-scroll-container',label,{requireOverflow:true});
       await page.getByRole('button',{name:'Бюджет',exact:true}).first().click();
       if(width<768)await verifyMobileScroll(page,'budget-scroll-container',label,{requireOverflow:true});
@@ -561,7 +661,7 @@ try{
       await verifyMobileScroll(page,'categories-scroll-container',label,{requireOverflow:true});
       await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();
     }
-    await settingsDialog.getByRole('button',{name:/Оформление и приватность/}).filter({visible:true}).first().click();
+    await settingsDialog.getByRole('button',{name:/Внешний вид/}).filter({visible:true}).first().click();
     if(width===390||width===1920){
       const showShared=settingsDialog.getByRole('switch',{name:/Показывать совместный бюджет/});
       assert.equal(await showShared.getAttribute('aria-checked'),'true');
@@ -581,7 +681,7 @@ try{
       await nav.getByRole('button',{name:'Планы',exact:true}).click();
       await openSettings.click();
       await settingsDialog.waitFor({state:'visible'});
-      await settingsDialog.getByRole('button',{name:/Оформление и приватность/}).filter({visible:true}).first().click();
+      await settingsDialog.getByRole('button',{name:/Внешний вид/}).filter({visible:true}).first().click();
       assert.equal(await showShared.getAttribute('aria-checked'),'false');
       await showShared.click();
       assert.equal(await showShared.getAttribute('aria-checked'),'true');
@@ -597,11 +697,11 @@ try{
     await themes.getByRole('button',{name:'Тёмная',exact:true}).click();
     await page.waitForFunction(()=>document.documentElement.classList.contains('dark'));
     if(width<768)await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();
-    await settingsDialog.getByRole('button',{name:/^Меню и обзор/}).filter({visible:true}).first().click();
+    await settingsDialog.getByRole('button',{name:/^Персонализация/}).filter({visible:true}).first().click();
     assert.equal(await startupSelect.evaluate(el=>getComputedStyle(el).colorScheme),'dark',label+': native select color scheme');
     assert.equal(await startupSelect.locator('option').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(36, 37, 40)',label+': dark option background');
     if(width<768)await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();
-    await settingsDialog.getByRole('button',{name:/Оформление и приватность/}).filter({visible:true}).first().click();
+    await settingsDialog.getByRole('button',{name:/Внешний вид/}).filter({visible:true}).first().click();
     assert.equal(await page.evaluate(()=>localStorage.getItem('theme')),'dark',label+': startup theme not persisted');
     await themes.getByRole('button',{name:'Светлая',exact:true}).click();
     await page.waitForFunction(()=>!document.documentElement.classList.contains('dark'));
@@ -614,12 +714,12 @@ try{
     if(width<768)await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();
     const settingsSearch=settingsDialog.getByRole('searchbox',{name:'Поиск настроек'}).filter({visible:true});
     await settingsSearch.fill('пароль');
-    assert.equal(await settingsDialog.getByRole('button',{name:/Профиль и безопасность/}).filter({visible:true}).count(),1);
-    assert.equal(await settingsDialog.getByRole('button',{name:/^Меню и обзор/}).filter({visible:true}).count(),0);
+    assert.equal(await settingsDialog.getByRole('button',{name:/Мой профиль/}).filter({visible:true}).count(),1);
+    assert.equal(await settingsDialog.getByRole('button',{name:/^Персонализация/}).filter({visible:true}).count(),0);
     await settingsSearch.fill('несуществующая настройка');
     await settingsDialog.getByText('Настройки не найдены',{exact:true}).filter({visible:true}).waitFor({state:'visible'});
     await settingsSearch.fill('');
-    await settingsDialog.getByRole('button',{name:/^Меню и обзор/}).filter({visible:true}).first().click();
+    await settingsDialog.getByRole('button',{name:/^Персонализация/}).filter({visible:true}).first().click();
     assert.equal(await settingsDialog.getByRole('checkbox',{name:'Обзор',exact:true}).isDisabled(),true,label+': overview must remain reachable');
     const services=settingsDialog.getByRole('checkbox',{name:'Сервисы',exact:true});
     const startup=settingsDialog.getByRole('combobox',{name:'Стартовый раздел'});
@@ -643,7 +743,7 @@ try{
     // then inspect the PWA guide without opening a native installation dialog.
     await nav.getByRole('button',{name:'Планы',exact:true}).click();
     await openSettings.click();
-    await settingsDialog.getByRole('button',{name:/^Меню и обзор/}).filter({visible:true}).first().click();
+    await settingsDialog.getByRole('button',{name:/^Персонализация/}).filter({visible:true}).first().click();
     assert.equal(await shoppingWidget.isChecked(),false,label+': widget preference not retained');
     await shoppingWidget.check();
     if(width<768)await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();
@@ -663,7 +763,7 @@ try{
         await settingsDialog.getByText('Приложение открыто в отдельном окне.').isVisible());
     }
     // Capture every settings page at the real viewport, not a static mock.
-    const allSettings=['account','appearance','navigation','family','budget','categories','data','integrations','diagnostics'];
+    const allSettings=['accounts','budget','goals','categories','account','family','appearance','navigation','integrations','data','diagnostics'];
     const settingsNav=key=>settingsDialog.locator('[data-settings-nav="'+key+'"]').filter({visible:true}).first();
     const settingsBack=async()=>{if(width<768)await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();};
     await settingsBack();
@@ -676,7 +776,10 @@ try{
         await settingsNav(key).click();
         const body=settingsDialog.locator('[data-settings-section="'+key+'"]').filter({visible:true});
         await body.waitFor({state:'visible'});
-        const g=await body.evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth}));
+        const g=await body.evaluate(el=>{
+          const rect=el.getBoundingClientRect();
+          return {width:el.clientWidth,scroll:el.scrollWidth,offenders:[...el.querySelectorAll('*')].filter(n=>n.getClientRects().length&&n.getBoundingClientRect().right>rect.right+2).slice(0,8).map(n=>({tag:n.tagName,label:(n.getAttribute('aria-label')||n.textContent||'').trim().slice(0,100),right:n.getBoundingClientRect().right,bound:rect.right}))};
+        });
         assert.ok(g.scroll<=g.width+2,label+' settings '+key+' '+theme+' horizontal overflow '+JSON.stringify(g));
         if(key==='categories'&&await body.getByTestId('settings-category-actions').isVisible()){
           const bar=await body.getByTestId('settings-category-actions').boundingBox();

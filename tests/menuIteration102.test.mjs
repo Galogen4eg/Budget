@@ -23,7 +23,11 @@ test('settings separate budget parameters from history tools without removing ha
  const budget=readFileSync(new URL('../components/BudgetSettingsSection.tsx',import.meta.url),'utf8');
  assert.match(settings,/case 'navigation'/);
  assert.match(settings,/case 'data'/);
- assert.match(settings,/mode="finance"/);
+ assert.match(settings,/case 'accounts':\s*case 'budget':/);
+ assert.match(settings,/mode=\{isAccounts\?'accounts':'rules'\}/);
+ assert.match(budget,/mode !== 'history' && mode !== 'rules'/);
+ assert.match(budget,/mode !== 'history' && mode !== 'accounts'/);
+ assert.match(budget,/mode === 'history' \|\| mode === 'all'/);
  assert.match(settings,/mode="history"/);
  assert.match(budget,/onDeleteTransactionsByPeriod\(archiveStart, archiveEnd\)/);
  assert.match(budget,/onClick=\{onOpenDuplicates\}/);

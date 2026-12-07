@@ -28,7 +28,7 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
   }
   await trigger.click();
   await modal.waitFor({state:'visible'});
-  await visible(modal.getByRole('navigation',{name:'Разделы настроек'}).getByRole('button',{name:/^Меню и обзор/})).click();
+  await visible(modal.getByRole('navigation',{name:'Разделы настроек'}).getByRole('button',{name:/^Персонализация/})).click();
   await section.waitFor({state:'visible'});
  };
  const close=async()=>{await visible(modal.getByRole('button',{name:'Закрыть настройки',exact:true})).click();await modal.waitFor({state:'hidden'});};

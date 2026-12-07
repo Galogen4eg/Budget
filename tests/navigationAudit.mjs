@@ -97,7 +97,7 @@ async function inventory(id){
  console.log('INVENTORY '+label+' '+id+' '+JSON.stringify(result));
 }
 const sections=[['overview','Обзор'],['budget','Бюджет'],['plans','Планы'],['shopping','Покупки'],['chat','Чат'],['services','Сервисы']];
-const settings=['Профиль и безопасность','Оформление и приватность','Меню и обзор','Семья и доступ','Параметры бюджета','Категории и правила','История операций','Интеграции','Диагностика и установка'];
+const settings=['Счета и остатки','Параметры бюджета','Накопительные цели','Категории и правила','Мой профиль','Семья','Внешний вид','Персонализация','Интеграции','Управление данными','Диагностика и установка'];
 const expectVisible=loc=>loc.waitFor({state:'visible'});
 async function verifyTelegramSettings(content){
  // UI-only deterministic API fixture. All other API calls remain blocked by the caller.
@@ -332,7 +332,7 @@ async function checkSections(){
   action='settings search';
   const search=first(dialog.getByRole('searchbox',{name:'Поиск настроек'}));
   await search.fill('профиль');
-  await expectVisible(button(dialog,/Профиль и безопасность/,false));
+  await expectVisible(button(dialog,/Мой профиль/,false));
   await search.fill('qa-no-match-2026');
   await expectVisible(first(dialog.getByText('Настройки не найдены',{exact:true})));
   await clearSharedSearch(search,'Очистить поиск настроек');
@@ -614,7 +614,7 @@ async function checkButtons(){
   action='return to service menu';await button(p,'Все сервисы').click();await expectVisible(p.locator('[data-purpose="service-cards-grid"]'));
  });
  await buttonScenario('SET-01-logout-cancel',async()=>{
-  await nav('overview','Обзор');const d=await openSettings();action='select profile';await button(d.getByRole('navigation',{name:'Разделы настроек'}),/^Профиль и безопасность/,false).click();
+  await nav('overview','Обзор');const d=await openSettings();action='select profile';await button(d.getByRole('navigation',{name:'Разделы настроек'}),/^Мой профиль/,false).click();
   action='open logout confirmation without submitting';await button(d,'Выйти из профиля').click();
   const h=page.getByRole('heading',{name:'Выйти из профиля?',exact:true});await expectVisible(h);
   const logout=page.getByRole('alertdialog',{name:'Выйти из профиля?'});

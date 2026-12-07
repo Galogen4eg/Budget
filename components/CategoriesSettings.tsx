@@ -509,8 +509,8 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
                         const IconComponent = getCategoryIconComponent(cat.icon);
                         return (
                           <div 
-                            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-white"
-                            style={{ backgroundColor: cat.color || '#4A7C59' }}
+                            className="terra-settings-glyph w-8 h-8 flex items-center justify-center shrink-0"
+                            style={{'--settings-glyph-color':cat.color || '#4A7C59'} as React.CSSProperties}
                           >
                             <IconComponent size={20} />
                           </div>
@@ -585,8 +585,8 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
                       const IconComponent = getCategoryIconComponent(mainCat.icon);
                       return (
                         <div 
-                          className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 text-white"
-                          style={{ backgroundColor: mainCat.color || '#4A7C59' }}
+                          className="terra-settings-glyph w-8 h-8 flex items-center justify-center shrink-0"
+                            style={{'--settings-glyph-color':mainCat.color || '#4A7C59'} as React.CSSProperties}
                         >
                           <IconComponent size={20} />
                         </div>
@@ -802,8 +802,8 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
                           const IconComponent = getCategoryIconComponent(cat.icon);
                           return (
                             <div 
-                              className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white"
-                              style={{ backgroundColor: cat.color || '#4A7C59' }}
+                              className="terra-settings-glyph w-8 h-8 flex items-center justify-center shrink-0"
+                            style={{'--settings-glyph-color':cat.color || '#4A7C59'} as React.CSSProperties}
                             >
                               <IconComponent size={18} />
                             </div>
@@ -874,8 +874,8 @@ export const CategoriesSettings: React.FC<CategoriesSettingsProps> = ({
                         const IconComponent = getCategoryIconComponent(cat.icon);
                         return (
                           <div 
-                            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white"
-                            style={{ backgroundColor: cat.color || '#6B6358' }}
+                            className="terra-settings-glyph w-8 h-8 flex items-center justify-center shrink-0"
+                            style={{'--settings-glyph-color':cat.color || '#6B6358'} as React.CSSProperties}
                           >
                             <IconComponent size={18} />
                           </div>

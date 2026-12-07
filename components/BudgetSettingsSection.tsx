@@ -183,7 +183,7 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
       <h3>{dataAction==='export'?'Период экспорта':'Период удаления'}</h3>{rangeFields}
       <p role="status" className="text-sm">{validRange?`Операций за период: ${matchedCount}`:'Проверьте диапазон дат.'}</p>
       {dataAction==='export'?<button type="button" className="terra-v62-primary" onClick={handleArchiveExport} disabled={!validRange||isDeleting}>Экспортировать JSON</button>:isConfirmingDelete?<div className="space-y-2"><p role="alert" className="text-sm text-[var(--terra-danger-text)]">Будут удалены операции за выбранный период: {matchedCount}. Экспортируйте их перед удалением.</p><div className="terra-v62-actions"><button type="button" className="terra-v62-secondary" disabled={isDeleting} onClick={()=>setIsConfirmingDelete(false)}>Отмена</button><button type="button" className="terra-v62-danger-button" disabled={isDeleting||!validRange||matchedCount===0} onClick={()=>void handleDeletePeriod()}>{isDeleting?'Удаление…':`Удалить (${matchedCount})?`}</button></div></div>:<button type="button" className="terra-v62-danger-button" onClick={()=>setIsConfirmingDelete(true)} disabled={!validRange||matchedCount===0||!onDeleteTransactionsByPeriod}>Очистить историю за период</button>}
-    </section></SettingsEditorDialog>
+    </section></SettingsEditorDialog>}
     <p className="text-sm text-[var(--terra-muted)]">Перед удалением сохраните копию операций. Банковский импорт и его правила не изменяются.</p>
    </>}
   </div>;

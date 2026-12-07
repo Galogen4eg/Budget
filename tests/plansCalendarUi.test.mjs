@@ -66,3 +66,17 @@ test('restored calendar count and reminder editor contract',()=>{
  for(const name of ['Количество для напоминания','Единица времени напоминания','Закрыть настройку напоминания'])assert.ok(editor.includes('aria-label="'+name+'"'),name);
  assert.match(editor,/aria-label=\{\x60Удалить напоминание:/);
 });
+
+test('calendar day counts remain visible and accessible without changing date selection names',()=>{
+ for(const [source,prefix] of [[desktop,'desktop'],[mobile,'mobile']]){
+  for(const period of ['month','week']){
+   const id='plans-'+prefix+'-'+period+'-count-';
+   assert.ok(source.includes('aria-describedby={`'+id+'${dateStr}`}'),id+' description');
+   assert.ok(source.includes('id={`'+id+'${dateStr}`}'),id+' target');
+  }
+  assert.ok(source.includes('calendarEventCountLabel(dayEvents.length)'));
+ }
+ assert.match(mobile,/data-plans-day-count/);
+ assert.match(desktop,/onClick=\{\(\)=>openSelectedDay\(dateObj\)\}/);
+ assert.match(desktop,/id="plans-selected-day-desktop" tabIndex=\{-1\}/);
+});

@@ -1,34 +1,51 @@
 {
   "schema": 1,
   "kind": "product",
-  "baseVersion": "0.1.4",
-  "nextVersion": "0.1.5",
+  "baseVersion": "0.1.5",
+  "nextVersion": "0.1.6",
   "bl": {
     "size": "patch",
-    "risk": "systemic",
-    "rationale": "Deliver verified calendar fixes and recorded legacy reconciliation without restoring outdated features; patch release, no ledger or bank-import changes."
+    "risk": "related",
+    "rationale": "Finish approved Overview financial summary; presentation-only product behavior, plus user-authorized QA migration."
   },
   "arch": {
     "size": "patch",
     "risk": "systemic",
-    "rationale": "Preserve full gates for the already tested CI changes; no new runtime or CI modifications in release preparation. Deferred financial, Firebase and optional device work is tracked separately."
+    "rationale": "QA policy, workflow and shared test harness changes require one full qualification; future verified local releases use risk-based scope without a redundant full run."
   },
   "changedPaths": [
-    ".github/workflows/budget-browser-smoke.yml",
     ".github/workflows/budget-checks.yml",
+    ".github/workflows/budget-ci-scope.yml",
     ".github/workflows/budget-ci.yml",
     ".github/workflows/budget-firestore-crud.yml",
-    ".github/workflows/budget-release-validation.yml",
+    ".github/workflows/budget-firestore-rules.yml",
+    ".github/workflows/budget-navigation-focused.yml",
     ".github/workflows/budget-ux-system-audit.yml",
-    "components/FamilyPlansDesktop.tsx",
-    "components/FamilyPlansMobile.tsx",
+    "AGENTS.md",
+    "components/TerraOverview.tsx",
+    "components/overview/OverviewHeaderBar.tsx",
     "docs/ci-release-gates.md",
-    "docs/legacy-consolidation-2026-12-07.md",
+    "docs/ui-design-contract.md",
+    "public/terra-ui.css",
     "scripts/budgetCiScope.mjs",
     "scripts/ciDevelopmentScope.mjs",
+    "scripts/navigationImpact.mjs",
+    "scripts/qaPresentationImpact.mjs",
+    "scripts/releasePolicy.mjs",
+    "tests/budgetCiScope.test.mjs",
+    "tests/ci/budgetCiScopeGit.test.mjs",
+    "tests/ciDevelopmentScope.test.mjs",
     "tests/ciWorkflowGuard.test.mjs",
+    "tests/densityAcceptance.mjs",
+    "tests/densityAcceptance.test.mjs",
     "tests/fullApplicationCrudBrowser.mjs",
-    "tests/plansCalendarUi.test.mjs",
-    "tests/uiCiOptimization.test.mjs"
+    "tests/navigationAudit.mjs",
+    "tests/navigationImpact.test.mjs",
+    "tests/qaPresentationImpact.test.mjs",
+    "tests/terraV2OverviewPilot.test.mjs",
+    "tests/terraV2PilotBrowser.mjs",
+    "tests/uiCiOptimization.test.mjs",
+    "tests/uxSystemAuditBrowser.mjs",
+    "tests/visualDataProfilesBrowser.mjs"
   ]
 }

@@ -32,15 +32,17 @@ test('authoritative CI always typechecks before either build',()=>{
  assert.match(checks,/tests\/ciWorkflowGuard\.test\.mjs/);
 });
 
-test('only verified development profiles skip heavy suites; release runs all six',()=>{
+test('risk-based profiles skip only applicable suites; manual release runs all six',()=>{
  for (const workflow of [ci,rules,crud]) {
   assert.match(workflow,/uses: \.\/\.github\/workflows\/budget-ci-scope\.yml/);
   assert.match(workflow,/needs: scope/);
-  assert.match(workflow,/if: needs\.scope\.outputs\.profile == 'full'/);
+  assert.match(workflow,/needs: scope/);
   assert.doesNotMatch(workflow,/paths(?:-ignore)?:/);
  }
- assert.match(ci,/if: needs\.scope\.outputs\.profile == 'fast'/);
- assert.match(ci,/npx vite build/);
+ assert.match(ci,/if: needs\.scope\.outputs\.profile != 'unit-development'/);
+ assert.match(ci,/run: npm run build/);
+ for(const workflow of [rules,crud])assert.match(workflow,/if: needs\.scope\.outputs\.profile == 'full' \|\| needs\.scope\.outputs\.profile == 'ui-related'/);
+ assert.match(rules,/expectedRulesResult\(process\.env\.PROFILE\)/);
  assert.match(scope,/persist-credentials: false/);
  assert.match(checks,/tests\/ci\/budgetCiScopeGit\.test\.mjs/);
  assert.match(checks,/tests\/ciDevelopmentScope\.test\.mjs/);
@@ -114,7 +116,7 @@ test('quota exhaustion produces explicit HTTP 429 and client cooldown',()=>{
 
 test('visual geometry runs independently and incomplete evidence cannot pass release',()=>{
  const pilot=read('tests/terraV2PilotBrowser.mjs'),harness=read('tests/fullApplicationCrudBrowser.mjs');
- assert.match(crud,/name: Verify the independent responsive geometry matrix\s+run: [^\n]*--geometry-only --populated/);
+ assert.match(crud,/name: Verify the independent responsive geometry matrix[\s\S]*?BUDGET_CI_PROFILE:[^\n]+\s+run: [^\n]*--geometry-only --populated/);
  assert.match(crud,/name: Require visual case manifest\s+if: always\(\) && !cancelled\(\)\s+run: test -s artifacts\/terra-v2-pilot\/geometry-results.json/);
  assert.match(crud,/if-no-files-found: error/);
  assert.doesNotMatch(crud,/continue-on-error:/);
@@ -134,9 +136,9 @@ test('emulator suites execute independently and the aggregate fails closed',()=>
   assert.match(jobs[id],/needs: scope\n/,id);
   assert.ok(jobs[id].includes(command),id);
   assert.match(jobs[id],/emulators:exec/,id);
-  if(id==='geometry')assert.match(jobs[id],/if: needs\.scope\.outputs\.profile != 'unit-development'/,id);
-  else if(id==='navigation')assert.match(jobs[id],/if: needs\.scope\.outputs\.profile == 'full' \|\| needs\.scope\.outputs\.profile == 'ui-development'/,id);
-  else assert.match(jobs[id],/if: needs\.scope\.outputs\.profile == 'full'/,id);
+  if(id==='geometry')assert.match(jobs[id],/if: needs\.scope\.outputs\.geometry_sections != ''/,id);
+  else if(id==='navigation')assert.match(jobs[id],/if: needs\.scope\.outputs\.profile != 'unit-development'/,id);
+  else assert.match(jobs[id],/if: needs\.scope\.outputs\.profile == 'full' \|\| needs\.scope\.outputs\.profile == 'ui-related'/,id);
  }
  assert.match(jobs.navigation,/test -s artifacts\/terra-v2-pilot\/modal-pointer-report\.json/);
  assert.match(jobs.geometry,/test -s artifacts\/terra-v2-pilot\/geometry-results\.json/);
@@ -147,7 +149,7 @@ test('emulator suites execute independently and the aggregate fails closed',()=>
  assert.match(gate,/if: always\(\) && !cancelled\(\)/);
  for(const id of ['persistence','transaction-crud','modules','navigation','geometry'])assert.ok(gate.includes('needs.'+id+'.result'),id);
  assert.match(gate,/test "\$SCOPE_RESULT" = success/);
- assert.match(gate,/expectedEmulatorResults\(e\.PROFILE\)/);
+ assert.match(gate,/expectedEmulatorResults\(e\.PROFILE,e\.NAVIGATION_SECTIONS\)/);
  assert.match(gate,/assert\.deepEqual\(actual,expected/);
  for(const field of ['PERSISTENCE_RESULT','TRANSACTION_RESULT','MODULES_RESULT','NAVIGATION_RESULT','GEOMETRY_RESULT'])assert.ok(gate.includes('e.'+field),field);
  assert.doesNotMatch(crud,/continue-on-error:/);
@@ -165,10 +167,11 @@ test('navigation workflow consumes verified impact and full release remains fail
  assert.match(release,/workflow_dispatch:/);
 });
 
-test('scoped UI development runs mapped tests and retains authoritative full release',()=>{
- assert.match(ci,/name: Run all regression tests and compile Vite\s+if: needs\.scope\.outputs\.profile == 'full'\s+run: npm run build/);
- assert.match(ci,/name: Run mapped UI regressions and build Vite \(development only\)\s+if: needs\.scope\.outputs\.profile == 'ui-development'/);
- assert.match(ci,/UI_TESTS: \$\{\{ needs\.scope\.outputs\.unit_tests \}\}/);
+test('scoped UI uses real risk selection and retains the common unit/build gate',()=>{
+ assert.match(ci,/name: Run all regression tests and compile Vite\s+if: needs\.scope\.outputs\.profile != 'unit-development'\s+run: npm run build/);
+ assert.match(checks,/tests\/qaPresentationImpact\.test\.mjs/);
+ assert.match(scope,/geometry_sections: \$\{\{ steps\.select\.outputs\.geometry_sections \}\}/);
+ assert.match(read('scripts/budgetCiScope.mjs'),/getPresentationChanges\(\{base:prBase,head:prHead,merge\}\)/);
  assert.match(checks,/tests\/uiCiOptimization\.test\.mjs/);
  assert.match(crud,/BUDGET_CI_PROFILE: \$\{\{ needs\.scope\.outputs\.profile \}\}/);
  const harness=read('tests/fullApplicationCrudBrowser.mjs');
@@ -177,7 +180,10 @@ test('scoped UI development runs mapped tests and retains authoritative full rel
  assert.match(harness,/extraViewports:navigationOptions\.extraLightViewports/);
  assert.match(harness,/extraViewports:navigationOptions\.extraDarkViewports/);
  assert.match(ux,/needs: scope/);
- assert.match(ux,/if: success\(\) && \(needs\.scope\.outputs\.profile != 'ui-development' \|\| needs\.scope\.outputs\.navigation_sections == 'all'\)/);
+ assert.match(ux,/if: success\(\) && needs\.scope\.outputs\.profile != 'unit-development'/);
+ assert.match(ux,/BUDGET_NAVIGATION_SECTIONS: \$\{\{ needs\.scope\.outputs\.navigation_sections \}\}/);
+ assert.match(harness,/selectedSections:navigationSections/);
+ assert.match(harness,/sections:geometrySections\(/);
  assert.match(ux,/node scripts\/auditUiSystem\.mjs/);
  assert.match(release,/UX_RESULT: \$\{\{ needs\.ux\.result \}\}/);
  assert.match(release,/for outcome in [^\n]*"\$UX_RESULT"/);

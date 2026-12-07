@@ -4,21 +4,6 @@ on:
   workflow_call:
   pull_request:
     branches: [main]
-    paths:
-      - 'docs/ui-design-contract.md'
-      - 'components/**'
-      - 'App.tsx'
-      - 'index.tsx'
-      - 'index.css'
-      - 'terra-tailwind.css'
-      - 'public/terra-splash.css'
-      - 'public/terra-ui.css'
-      - 'tests/fullApplicationCrudBrowser.mjs'
-      - 'tests/terraV2PilotBrowser.mjs'
-      - 'scripts/auditUiSystem.mjs'
-      - 'tests/uxSystemAuditBrowser.mjs'
-      - 'tests/uxSystemRules.test.mjs'
-      - '.github/workflows/budget-ux-system-audit.yml'
 permissions:
   contents: read
 concurrency:
@@ -41,7 +26,7 @@ jobs:
             bun.lock
             package.json
       - uses: actions/setup-java@v5
-        if: needs.scope.outputs.profile != 'ui-development' || needs.scope.outputs.navigation_sections == 'all'
+        if: needs.scope.outputs.profile != 'unit-development'
         with:
           distribution: temurin
           java-version: '21'
@@ -51,15 +36,18 @@ jobs:
       - name: Check UX contract and existing targeted regressions
         run: node --experimental-strip-types --test tests/uxSystemRules.test.mjs tests/budgetPackageC.test.mjs tests/dashboardUiRelease.test.mjs tests/terraPlanningPresentation.test.mjs
       - name: Install Chromium
-        if: needs.scope.outputs.profile != 'ui-development' || needs.scope.outputs.navigation_sections == 'all'
+        if: needs.scope.outputs.profile != 'unit-development'
         run: npx playwright install --with-deps chromium
       - name: Measure UX invariants on actual authenticated sections
-        if: success() && (needs.scope.outputs.profile != 'ui-development' || needs.scope.outputs.navigation_sections == 'all')
+        if: success() && needs.scope.outputs.profile != 'unit-development'
+        env:
+          BUDGET_NAVIGATION_SECTIONS: ${{ needs.scope.outputs.navigation_sections }}
+          BUDGET_CI_PROFILE: ${{ needs.scope.outputs.profile }}
         run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "node tests/fullApplicationCrudBrowser.mjs --ux-system-audit --populated"
       - name: Record deferred system-wide browser audit
-        if: needs.scope.outputs.profile == 'ui-development' && needs.scope.outputs.navigation_sections != 'all'
+        if: needs.scope.outputs.profile == 'unit-development'
         run: |
-          echo "Development only: mapped navigation and geometry remain required; full UX browser audit deferred to release." >> "$GITHUB_STEP_SUMMARY"
+          echo "Development only: reviewed unit-test changes have no runtime UI; browser audit is not applicable." >> "$GITHUB_STEP_SUMMARY"
       - name: Upload source and browser audit evidence (diagnostic, not visual acceptance)
         if: always() && !cancelled()
         uses: actions/upload-artifact@v6

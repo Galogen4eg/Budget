@@ -8,10 +8,14 @@ import {measureOverviewDensity,overviewDensityIssues,measureDayDensity,dayDensit
 
 const out='artifacts/ux-system';
 const shown=loc=>loc.filter({visible:true}).first();
-const sections=[['overview','Обзор'],['budget','Бюджет'],['plans','Планы'],['shopping','Покупки'],['chat','Чат'],['services','Сервисы']];
+const allSections=[['overview','Обзор'],['budget','Бюджет'],['plans','Планы'],['shopping','Покупки'],['chat','Чат'],['services','Сервисы']];
 const sizes=[[320,568],[360,800],[390,844],[430,932],[1440,900]];
-export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef,desktopSettingsRef,transactionsRef}){
+export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef,desktopSettingsRef,transactionsRef,selectedSections=[...allSections.map(([id])=>id),'settings']}){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')throw Error('Requires isolated emulators');
+ const known=[...allSections.map(([id])=>id),'settings'];
+ assert.ok(Array.isArray(selectedSections)&&selectedSections.length>0&&new Set(selectedSections).size===selectedSections.length&&selectedSections.every(id=>known.includes(id)),'invalid UX audit scope');
+ const sections=allSections.filter(([id])=>selectedSections.includes(id));
+ const includeDay=selectedSections.includes('budget'),includeSettings=selectedSections.includes('settings'),includePrivacy=selectedSections.some(id=>id==='overview'||id==='budget');
  await mkdir(out,{recursive:true});
  const ledger=async()=>JSON.stringify((await transactionsRef.get()).docs.map(d=>[d.id,d.data()]));
  const before=await ledger(), cases=[], findings=[], captureFailures=[];
@@ -228,7 +232,7 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
       return {measurements:measured,pointer,density,chatDensity,firstScreen};
      });
     }
-    await runCase(page,prefix+'-day-detail',async()=>{
+    if(includeDay)await runCase(page,prefix+'-day-detail',async()=>{
      const panel=await nav(page,'budget','Бюджет');
      const day=shown(panel.locator('[data-budget-date-button][data-budget-date-count]:not([data-budget-date-count="0"])'));
      await day.waitFor({state:'visible',timeout:10000});
@@ -276,7 +280,7 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
      await dialog.waitFor({state:'hidden',timeout:5000});
      return {measurements:measured,geometry,metrics,pointer,density,bankOriginalVerified};
     });
-    await runCase(page,prefix+'-settings',async()=>{
+    if(includeSettings)await runCase(page,prefix+'-settings',async()=>{
      await nav(page,'overview','Обзор');
      await shown(page.getByRole('button',{name:mobile?'Настройки и профиль':'Настройки',exact:true})).click();
      const dialog=page.getByRole('dialog',{name:'Настройки',exact:true});
@@ -287,7 +291,7 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
      await page.keyboard.press('Escape');await dialog.waitFor({state:'hidden',timeout:5000});
      return {measurements:measured,pointer};
     });
-    if(width===320||width===390||width===1440){
+    if(includePrivacy&&(width===320||width===390||width===1440)){
      await runCase(page,prefix+'-privacy',async()=>{
       await settings.set({privacyMode:true},{merge:true});
       const overview=await nav(page,'overview','Обзор');
@@ -310,7 +314,7 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
   await mobileSettingsRef.set({theme:'light',privacyMode:false},{merge:true});
   await desktopSettingsRef.set({theme:'light',privacyMode:false},{merge:true});
   const ledgerUnchanged=(await ledger())===before;
-  const report={schema:1,checkout:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),fixture:'populated-emulator',ledgerUnchanged,expectedCases:sizes.length*2*(sections.length+2)+6,cases,findings,captureFailures,notRun:['full modal/state inventory beyond explicit day detail','exhaustive control hover/pressed/disabled/selected permutations','physical device gestures, touch tap and keyboard','200% zoom and landscape','actual contrast for all states','scroll transfer and selection continuity outside prior targeted regression tests','subjective density, terminology and visual review outside explicit VA-28 geometry checks; first-screen inventory is not automatic visual acceptance']};
+  const report={schema:1,checkout:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),fixture:'populated-emulator',ledgerUnchanged,selectedSections,expectedCases:sizes.length*2*(sections.length+Number(includeDay)+Number(includeSettings))+(includePrivacy?6:0),cases,findings,captureFailures,notRun:['full modal/state inventory beyond explicit day detail','exhaustive control hover/pressed/disabled/selected permutations','physical device gestures, touch tap and keyboard','200% zoom and landscape','actual contrast for all states','scroll transfer and selection continuity outside prior targeted regression tests','subjective density, terminology and visual review outside explicit VA-28 geometry checks; first-screen inventory is not automatic visual acceptance']};
   await writeFile(out+'/browser-report.json',JSON.stringify(report,null,2));
   console.log('UX AUDIT SUMMARY '+JSON.stringify({expected:report.expectedCases,measured:cases.filter(c=>c.status==='MEASURED').length,notVerified:cases.filter(c=>c.status==='NOT_VERIFIED').length,fail:findings.filter(f=>f.severity==='FAIL').length,review:findings.filter(f=>f.severity==='REVIEW').length,ledgerUnchanged}));
   assert.equal(ledgerUnchanged,true,'UX audit changed transaction records');

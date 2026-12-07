@@ -12,11 +12,13 @@ const coverage=Object.freeze({
  'components/ShoppingListMobile.tsx':['overview','shopping'],
  'components/ShoppingListDesktop.tsx':['overview','shopping'],
  'components/TerraOverview.tsx':['overview','budget'],
+ 'components/overview/OverviewHeaderBar.tsx':['overview','budget'],
  'components/TerraBudget.tsx':['overview','budget'],
  'components/DayDetailModal.tsx':['overview','budget'],
  'components/TerraTransactionRow.tsx':['overview','budget'],
  'components/ServicesHub.tsx':['services'],
  'tests/overviewResponsiveUi.test.mjs':['overview','budget'],
+ 'tests/terraV2OverviewPilot.test.mjs':['overview','budget'],
  'tests/budgetResponsiveUi.test.mjs':['overview','budget'],
  'tests/shoppingResponsiveUi.test.mjs':['overview','shopping'],
  'tests/plansCalendarUi.test.mjs':['overview','plans'],
@@ -30,15 +32,16 @@ export function parseNavigationSections(value='all'){
  if(!validSections(sections)||!sections.length||new Set(sections).size!==sections.length)throw Error('Invalid navigation section selection: '+value);
  return NAVIGATION_SECTIONS.filter(s=>sections.includes(s));
 }
-export function navigationImpact({eventName,paths,handoff,release,versionOnly=false}){
+export function navigationImpact({eventName,paths,handoff,release,versionOnly=false,presentation=null}){
  const all=reason=>({selection:'all',reason,verified:false});
  if(eventName!=='pull_request'||!strings(paths)||!paths.includes(IMPACT_PATH))return all('no verified PR impact handoff');
  if(!release?.valid||!['focused','related'].includes(release.depth)||!paths.includes(RELEASE_PLAN_PATH))return all('release classification requires full navigation');
  const changed=paths.filter(p=>p!==IMPACT_PATH&&p!==RELEASE_PLAN_PATH&&!(p==='package.json'&&versionOnly));
- if(!changed.length||changed.some(p=>!Object.hasOwn(coverage,p)))return all('shared or unmapped path');
+ const local=presentation?.verified===true&&validSections(presentation.sections)&&presentation.sections.length>0;
+ if(!changed.length||(!local&&changed.some(p=>!Object.hasOwn(coverage,p))))return all('shared or unmapped path');
  if(!handoff||handoff.version!==1||handoff.risk!=='local-ui'||!strings(handoff.changedPaths)||JSON.stringify(sorted(changed))!==JSON.stringify(sorted(handoff.changedPaths)))return all('stale or invalid BL handoff');
  if(!validSections(handoff.directSections)||!handoff.directSections.length||!validSections(handoff.regressionSections)||!strings(handoff.acceptance)||!handoff.acceptance.length||typeof handoff.rationale!=='string'||!handoff.rationale.trim())return all('incomplete BL handoff');
- const required=new Set(changed.flatMap(p=>coverage[p]));
+ const required=new Set(local?presentation.sections:changed.flatMap(p=>coverage[p]));
  const declared=new Set([...handoff.directSections,...handoff.regressionSections]);
  // QA can add scenarios but cannot narrow the dependency map.
  if([...required].some(s=>!declared.has(s)))return all('BL handoff omits a mapped regression');

@@ -4,7 +4,8 @@ import { pathToFileURL } from 'node:url';
 import { navigationImpact, IMPACT_PATH } from './navigationImpact.mjs';
 import { classifyRelease, versionOnlyPackage, RELEASE_PLAN_PATH } from './releasePolicy.mjs';
 
-import { selectBudgetCiScope, selectedUnitTests } from './ciDevelopmentScope.mjs';
+import { selectBudgetCiScope, selectedUnitTests, geometrySections } from './ciDevelopmentScope.mjs';
+import { verifyPresentationChanges } from './qaPresentationImpact.mjs';
 export { selectBudgetCiScope } from './ciDevelopmentScope.mjs';
 
 const sha = /^[a-f0-9]{40}$/;
@@ -25,14 +26,27 @@ export function getPullRequestPaths({ base, head, merge, cwd }) {
   }
 }
 
+// Read the actual merge diff independently. Never accept a caller-supplied subset.
+export function getPresentationChanges({base,head,merge,cwd}){
+ const paths=getPullRequestPaths({base,head,merge,cwd});
+ if(!paths)return {verified:false,sections:[],reason:'unverified merge parents'};
+ try{
+  const before=JSON.parse(git(['show',base+':package.json'],cwd));
+  const after=JSON.parse(git(['show',merge+':package.json'],cwd));
+  const onlyVersion=versionOnlyPackage(before,after);
+  const substantive=paths.filter(p=>p!==RELEASE_PLAN_PATH&&p!==IMPACT_PATH&&!(p==='package.json'&&onlyVersion));
+  return verifyPresentationChanges({paths:substantive,readPair:path=>[git(['show',base+':'+path],cwd),git(['show',merge+':'+path],cwd)]});
+ }catch{return {verified:false,sections:[],reason:'unavailable exact source or package metadata'};}
+}
+
 function run() {
   const { GITHUB_EVENT_NAME: eventName, GITHUB_EVENT_PATH: eventPath,
     GITHUB_SHA: merge, GITHUB_OUTPUT: output, GITHUB_STEP_SUMMARY: summary } = process.env;
-  let paths = null, basePackage=null, candidatePackage=null, draft=false;
+  let paths = null, basePackage=null, candidatePackage=null, draft=false, prBase=null, prHead=null;
   if (eventName === 'pull_request') {
     try {
       const { pull_request: pr } = JSON.parse(readFileSync(eventPath, 'utf8'));
-      draft=pr.draft===true;
+      draft=pr.draft===true;prBase=pr.base.sha;prHead=pr.head.sha;
       paths = getPullRequestPaths({ base: pr.base.sha, head: pr.head.sha, merge });
       if(paths){basePackage=JSON.parse(git(['show',pr.base.sha+':package.json']));candidatePackage=JSON.parse(readFileSync('package.json','utf8'));}
     } catch {
@@ -47,11 +61,16 @@ function run() {
   const releasePaths=paths?.filter(p=>p!==RELEASE_PLAN_PATH&&p!==IMPACT_PATH&&!(p==='package.json'&&versionOnly));
   const release=classifyRelease({eventName,paths:releasePaths,plan,baseVersion:basePackage?.version,candidateVersion:candidatePackage?.version});
   if(eventName==='pull_request'&&basePackage&&candidatePackage&&basePackage.version!==candidatePackage.version&&(!release.valid||!release.productRelease))throw Error('Version bump requires a verified BL/ARCH product release plan: '+release.reason);
-  const impact=navigationImpact({eventName,paths,handoff,release,versionOnly});
-  const scope=selectBudgetCiScope({eventName,paths,draft,release,impact});
-  const unitTests=selectedUnitTests(paths,scope,impact.selection);
-  appendFileSync(output, `profile=${scope}\nunit_tests=${unitTests.join(' ')}\nnavigation_sections=${impact.selection}\nrelease_size=${release.size}\nrelease_kind=${release.kind}\nproduct_release=${release.productRelease}\nqa_depth=${impact.selection==='all'?'full':release.depth}\nrelease_version=${release.version??'unclassified'}\n`);
-  if (summary) appendFileSync(summary, `Budget CI profile: **${scope}** (reduced profiles are development only)\nSelected unit tests: ${unitTests.join(', ')||'none'}\nProduct version: **${release.version??'unclassified'}**; change kind: **${release.kind}**; size assessment: **${release.size}**; product release: **${release.productRelease?'yes':'no'}**; navigation QA depth: **${impact.selection==='all'?'full':release.depth}**\nNavigation sections: **${impact.selection}** (${impact.reason})\n`);
+  const presentation=getPresentationChanges({base:prBase,head:prHead,merge});
+  const impact=navigationImpact({eventName,paths,handoff,release,versionOnly,presentation});
+  const scope=selectBudgetCiScope({eventName,paths,draft,release,impact,presentation});
+  const selection=scope==='ui-local'||scope==='ui-related'?impact.selection:'all';
+  const geometry=geometrySections(scope,selection).join(',');
+  const depth=scope==='full'?'full':scope==='unit-development'?'unit':scope==='ui-local'?'focused':'related';
+  const unitTests=selectedUnitTests(paths,scope,selection);
+  const fields={profile:scope,unit_tests:unitTests.join(' '),navigation_sections:selection,geometry_sections:geometry,release_size:release.size,release_kind:release.kind,product_release:release.productRelease,qa_depth:depth,release_version:release.version??'unclassified'};
+  appendFileSync(output,Object.entries(fields).map(([k,v])=>k+'='+v+'\n').join(''));
+  if(summary)appendFileSync(summary,'Budget QA profile: **'+scope+'**\nProduct version: **'+fields.release_version+'**; kind: '+release.kind+'; depth: '+depth+'\nNavigation sections: '+selection+'; geometry: '+(geometry||'not applicable')+'\nPresentation proof: '+presentation.reason+'\nImpact: '+impact.reason+'\nOnly actual applicable jobs are release evidence; skipped suites are not PASS.\n');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) run();

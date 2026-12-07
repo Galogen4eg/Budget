@@ -18,7 +18,7 @@ jobs:
     uses: ./.github/workflows/budget-ci-scope.yml
   persistence:
     needs: scope
-    if: needs.scope.outputs.profile == 'full'
+    if: needs.scope.outputs.profile == 'full' || needs.scope.outputs.profile == 'ui-related'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -45,7 +45,7 @@ jobs:
         run: npx --yes firebase-tools@14.27.0 emulators:exec --project budg-1d5e0 --only firestore --config tests/firestore-crud.emulator.json "node artifacts/firestore-crud.mjs"
   transaction-crud:
     needs: scope
-    if: needs.scope.outputs.profile == 'full'
+    if: needs.scope.outputs.profile == 'full' || needs.scope.outputs.profile == 'ui-related'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -69,7 +69,7 @@ jobs:
         run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "node tests/transactionCrudBrowser.mjs"
   modules:
     needs: scope
-    if: needs.scope.outputs.profile == 'full'
+    if: needs.scope.outputs.profile == 'full' || needs.scope.outputs.profile == 'ui-related'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -100,7 +100,7 @@ jobs:
           if-no-files-found: warn
   navigation:
     needs: scope
-    if: needs.scope.outputs.profile == 'full' || needs.scope.outputs.profile == 'ui-development'
+    if: needs.scope.outputs.profile != 'unit-development'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -137,7 +137,7 @@ jobs:
           if-no-files-found: error
   geometry:
     needs: scope
-    if: needs.scope.outputs.profile != 'unit-development'
+    if: needs.scope.outputs.geometry_sections != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -158,6 +158,9 @@ jobs:
       - name: Install Chromium for authenticated CRUD
         run: npx playwright install --with-deps chromium
       - name: Verify the independent responsive geometry matrix
+        env:
+          BUDGET_NAVIGATION_SECTIONS: ${{ needs.scope.outputs.navigation_sections }}
+          BUDGET_CI_PROFILE: ${{ needs.scope.outputs.profile }}
         run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "node tests/fullApplicationCrudBrowser.mjs --geometry-only --populated"
       - name: Require visual case manifest
         if: always() && !cancelled()
@@ -198,9 +201,9 @@ jobs:
           import assert from 'node:assert/strict';
           import {expectedEmulatorResults} from './scripts/ciDevelopmentScope.mjs';
           const e=process.env;
-          const expected=expectedEmulatorResults(e.PROFILE);
+          const expected=expectedEmulatorResults(e.PROFILE,e.NAVIGATION_SECTIONS);
           const actual={persistence:e.PERSISTENCE_RESULT,transaction:e.TRANSACTION_RESULT,modules:e.MODULES_RESULT,navigation:e.NAVIGATION_RESULT,geometry:e.GEOMETRY_RESULT};
-          assert.deepEqual(actual,expected,'Unexpected emulator outcomes; skips are only accepted for verified development profiles');
+          assert.deepEqual(actual,expected,'Unexpected emulator outcomes for the verified risk profile');
           JS
           printf 'Navigation selection: %s\n' "$NAVIGATION_SECTIONS" >> "$GITHUB_STEP_SUMMARY"
           printf 'Emulator suites: profile=%s; persistence=%s; transaction=%s; modules=%s; navigation=%s; geometry=%s\n' "$PROFILE" "$PERSISTENCE_RESULT" "$TRANSACTION_RESULT" "$MODULES_RESULT" "$NAVIGATION_RESULT" "$GEOMETRY_RESULT" >> "$GITHUB_STEP_SUMMARY"

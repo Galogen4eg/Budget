@@ -6,7 +6,7 @@ import {runVisualDataProfiles} from './visualDataProfilesBrowser.mjs';
 import {makeFamilyFixtures,fixtureSettings,fixtureCategories} from './fixtures/realisticFamily.mjs';
 import {runNavigationAudit} from './navigationAudit.mjs';
 import {parseNavigationSections} from '../scripts/navigationImpact.mjs';
-import {navigationDevelopmentOptions} from '../scripts/ciDevelopmentScope.mjs';
+import {navigationDevelopmentOptions,geometrySections} from '../scripts/ciDevelopmentScope.mjs';
 import {runUxSystemAudit} from './uxSystemAuditBrowser.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
@@ -204,9 +204,9 @@ if(process.argv.includes('--ux-system-audit')){
  if(!populated)throw new Error('UX system audit requires the populated fixture');
  await a.emulateMedia({reducedMotion:'reduce'});
  await b.emulateMedia({reducedMotion:'reduce'});
- await runUxSystemAudit({mobilePage:a,desktopPage:b,mobileSettingsRef:family.collection('members').doc(users[0].uid).collection('config').doc('settings'),desktopSettingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows});
+ await runUxSystemAudit({mobilePage:a,desktopPage:b,mobileSettingsRef:family.collection('members').doc(users[0].uid).collection('config').doc('settings'),desktopSettingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows,selectedSections:navigationSections});
 }else if(geometryOnly){
- await runTerraGeometryPilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows});
+ await runTerraGeometryPilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows,sections:geometrySections(process.env.BUDGET_CI_PROFILE??'full',navigationSelection)});
 }else if(process.argv.includes('--navigation')){
  console.log('NAVIGATION SELECTION '+JSON.stringify({selection:navigationSelection,sections:navigationSections,financialPrerequisites:financialNavigation,reducedDevelopment:navigationOptions.reduced}));
  if(populated&&financialNavigation){
@@ -442,7 +442,7 @@ if(process.argv.includes('--ux-system-audit')){
  await b.waitForFunction(()=>document.documentElement.classList.contains('dark'));
  const dark=await runNavigationAudit(b,{sections:navigationSections,captureScreens:true,includeInventoryDetails:true,inventoryOnly:true,extraViewports:navigationOptions.extraDarkViewports});
  if(dark.failures.length)process.exitCode=1;
- if(populated&&financialNavigation)await runVisualDataProfiles(b,{db,family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),members:users.map((u,i)=>({id:i?'b':'a',userId:u.uid})),now:new Date(date),sections:['overview','budget']});
+ if(populated&&navigationSections.some(s=>s==='overview'||s==='budget'))await runVisualDataProfiles(b,{db,family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),members:users.map((u,i)=>({id:i?'b':'a',userId:u.uid})),now:new Date(date),sections:process.env.BUDGET_CI_PROFILE==='ui-local'&&!navigationSections.includes('budget')?['overview']:['overview','budget']});
 }else{
 const failures=[];
 let scenarioCount=0;

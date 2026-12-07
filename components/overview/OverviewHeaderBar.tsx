@@ -14,13 +14,7 @@ interface OverviewHeaderBarProps {
   updateSettings: (newSettings: Partial<AppSettings>) => void;
   currentMemberName: string;
   memberInitial: string;
-  currentMonthName: string;
-  isMonthPickerOpen: boolean;
-  setIsMonthPickerOpen: (open: boolean | ((prev: boolean) => boolean)) => void;
-  monthOptions: { key: string; label: string; date: Date }[];
-  activeMonth: Date;
-  onMonthChange: (date: Date) => void;
-  onStepMonth: (step: number) => void;
+  attention?: React.ReactNode;
   onOpenAddModal: () => void;
 }
 
@@ -32,13 +26,7 @@ export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
   updateSettings,
   currentMemberName,
   memberInitial,
-  currentMonthName,
-  isMonthPickerOpen,
-  setIsMonthPickerOpen,
-  monthOptions,
-  activeMonth,
-  onMonthChange,
-  onStepMonth,
+  attention,
   onOpenAddModal
 }) => {
   return (
@@ -75,8 +63,53 @@ export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
 
       {/* Toolbar Controls Subgrid: Auto-flowing columns pinned to the right edge */}
       <div data-overview-toolbar-actions className="terra-overview-toolbar-actions flex flex-wrap items-center justify-end gap-2 min-w-0">
-        {/* Month Picker Dropdown */}
-        <div className="terra-overview-month-step flex items-center gap-1 min-w-0">
+        {/* Privacy Toggle */}
+        <button
+          type="button"
+          onClick={() => updateSettings({ privacyMode: !settings.privacyMode })}
+          className={`${TOOLBAR_ACTION} ${TOOLBAR_ACTION_IDLE} !w-11 !px-0 cursor-pointer`}
+          title={settings.privacyMode ? 'Показать суммы' : 'Скрыть суммы'}
+          aria-label={settings.privacyMode ? 'Показать суммы' : 'Скрыть суммы'}
+          aria-pressed={settings.privacyMode}
+        >
+          {settings.privacyMode ? <EyeOff size={16} /> : <Eye size={16} />}
+        </button>
+
+        {/* New Record Button */}
+        <button
+          type="button"
+          onClick={onOpenAddModal}
+          aria-label="Добавить операцию" className={`${TOOLBAR_ACTION} ${TOOLBAR_ACTION_PRIMARY} cursor-pointer terra-press`}
+        >
+          <Plus size={16} />
+          <span>Операция</span>
+        </button>
+      </div>
+      {attention}
+    </header>
+  );
+};
+
+/** Same desktop month interaction, placed with the financial summary. */
+interface OverviewDesktopMonthPickerProps {
+  currentMonthName: string;
+  isMonthPickerOpen: boolean;
+  setIsMonthPickerOpen: (open: boolean | ((prev: boolean) => boolean)) => void;
+  monthOptions: { key: string; label: string; date: Date }[];
+  activeMonth: Date;
+  onMonthChange: (date: Date) => void;
+  onStepMonth: (step: number) => void;
+}
+export const OverviewDesktopMonthPicker: React.FC<OverviewDesktopMonthPickerProps> = ({
+  currentMonthName,
+  isMonthPickerOpen,
+  setIsMonthPickerOpen,
+  monthOptions,
+  activeMonth,
+  onMonthChange,
+  onStepMonth
+}) => (
+        <div data-testid="overview-month-selector-desktop" className="terra-overview-month-step flex items-center gap-1 min-w-0">
           <TerraPeriodStepButton direction={-1} onClick={()=>onStepMonth(-1)}/>
           <div className="relative min-w-0" onKeyDown={e=>{if(e.key==="Escape"&&isMonthPickerOpen){e.stopPropagation();setIsMonthPickerOpen(false);e.currentTarget.querySelector("button")?.focus();}}}>
           <button
@@ -127,31 +160,6 @@ export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
 
           <TerraPeriodStepButton direction={1} onClick={()=>onStepMonth(1)}/>
         </div>
-
-        {/* Privacy Toggle */}
-        <button
-          type="button"
-          onClick={() => updateSettings({ privacyMode: !settings.privacyMode })}
-          className={`${TOOLBAR_ACTION} ${TOOLBAR_ACTION_IDLE} !w-11 !px-0 cursor-pointer`}
-          title={settings.privacyMode ? 'Показать суммы' : 'Скрыть суммы'}
-          aria-label={settings.privacyMode ? 'Показать суммы' : 'Скрыть суммы'}
-          aria-pressed={settings.privacyMode}
-        >
-          {settings.privacyMode ? <EyeOff size={16} /> : <Eye size={16} />}
-        </button>
-
-        {/* New Record Button */}
-        <button
-          type="button"
-          onClick={onOpenAddModal}
-          aria-label="Добавить операцию" className={`${TOOLBAR_ACTION} ${TOOLBAR_ACTION_PRIMARY} cursor-pointer terra-press`}
-        >
-          <Plus size={16} />
-          <span>Операция</span>
-        </button>
-      </div>
-    </header>
-  );
-};
+);
 
 export default OverviewHeaderBar;

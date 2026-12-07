@@ -4,8 +4,8 @@ import { selectBudgetCiScope } from '../scripts/budgetCiScope.mjs';
 
 const select = (paths, eventName = 'pull_request') => selectBudgetCiScope({ eventName, paths, draft:true });
 
-test('only allowlisted styling assets qualify for fast CI', () => {
-  assert.equal(select(['index.css', 'public/terra-ui.css']), 'fast');
+test('unverified styling and other unclassified paths fail closed', () => {
+  assert.equal(select(['index.css', 'public/terra-ui.css']), 'full');
   for (const path of ['components/FamilyPlansDesktop.tsx', 'utils/db.ts', 'firestore.rules',
     'contexts/AuthContext.tsx', 'api/budget-policy.js', 'package.json',
     '.github/workflows/budget-ci.yml', 'docs/ci-release-gates.md', 'some.css']) {

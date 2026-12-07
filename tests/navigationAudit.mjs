@@ -78,9 +78,11 @@ async function inventory(id){
    const balance=mobile?el.querySelector('[data-testid="overview-balance-mobile"]'):metrics;
    if(!chart||!balance)return null;
    const style=e=>{const s=getComputedStyle(e);return [s.backgroundColor,s.borderRadius,s.borderTopColor];};
-   return {sameSurface:JSON.stringify(style(chart))===JSON.stringify(style(balance)),chartFits:chart.scrollWidth<=chart.clientWidth+1,chartWidth:chart.clientWidth,metricsFit:mobile||Array.from(metrics.children).every(e=>e.scrollWidth<=e.clientWidth+1)};
+   // Editorial: the financial anchor intentionally has one surface; charts remain open.
+   const financialSurface=balance.hasAttribute('data-overview-financial-summary')&&style(balance)[0]!=='rgba(0, 0, 0, 0)'&&style(chart)[0]==='rgba(0, 0, 0, 0)'&&getComputedStyle(balance).boxShadow==='none';
+   return {financialSurface,chartFits:chart.scrollWidth<=chart.clientWidth+1,chartWidth:chart.clientWidth,metricsFit:mobile||Array.from(metrics.children).every(e=>e.scrollWidth<=e.clientWidth+1)};
   });
-  if(!result||!result.sameSurface||!result.chartFits||result.chartWidth<220||!result.metricsFit)throw new Error('Overview visual contract: '+JSON.stringify(result));
+  if(!result||!result.financialSurface||!result.chartFits||result.chartWidth<220||!result.metricsFit)throw new Error('Overview visual contract: '+JSON.stringify(result));
  }
  if(includeInventoryDetails){
   const controls=await panel(id).evaluate(el=>[...el.querySelectorAll('button,a[href],input,select,textarea,[role=button],[role=switch],[role=tab],[role=checkbox]')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden').map(e=>({tag:e.tagName.toLowerCase(),role:e.getAttribute('role'),name:(e.getAttribute('aria-label')||e.getAttribute('title')||e.getAttribute('placeholder')||e.textContent?.trim()||'').replace(/\s+/g,' ').slice(0,120),disabled:!!(e.disabled||e.getAttribute('aria-disabled')==='true'),pressed:e.getAttribute('aria-pressed'),expanded:e.getAttribute('aria-expanded')})));

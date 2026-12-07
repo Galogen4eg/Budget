@@ -3,7 +3,7 @@ name: Budget CI
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened]
   push:
     branches: [main]
   workflow_dispatch:
@@ -33,9 +33,10 @@ jobs:
       - name: Install dependencies
         run: npm install --prefer-offline --no-audit --no-fund
       - name: TypeScript diagnostics
+        if: needs.scope.outputs.profile != 'unit-development'
         run: npx tsc --noEmit
       - name: Verify financial date boundaries in four time zones
-        if: needs.scope.outputs.profile != 'fast'
+        if: needs.scope.outputs.profile == 'full' || needs.scope.outputs.profile == 'ui-development'
         run: |
           set -e
           for zone in Europe/Moscow Europe/Berlin America/Los_Angeles UTC; do
@@ -43,10 +44,20 @@ jobs:
             TZ="$zone" node --experimental-strip-types --test tests/budgetLocalDates.test.mjs tests/transactionEditorDate.test.mjs tests/drilldownLocalDates.test.mjs
           done
       - name: Run all regression tests and compile Vite
-        if: needs.scope.outputs.profile != 'fast'
+        if: needs.scope.outputs.profile == 'full' || needs.scope.outputs.profile == 'ui-development'
         run: npm run build
       - name: Check visual contracts and build Vite for CSS-only changes
         if: needs.scope.outputs.profile == 'fast'
         run: |
           node --experimental-strip-types --test tests/budgetResponsiveUi.test.mjs tests/overviewResponsiveUi.test.mjs tests/shoppingResponsiveUi.test.mjs tests/plansCalendarUi.test.mjs
           npx vite build
+
+      - name: Run exact changed unit tests (development only)
+        if: needs.scope.outputs.profile == 'unit-development'
+        env:
+          UNIT_TESTS: ${{ needs.scope.outputs.unit_tests }}
+        run: |
+          set -eu
+          read -r -a tests <<< "$UNIT_TESTS"
+          test "${#tests[@]}" -gt 0
+          node --experimental-strip-types --test "${tests[@]}"

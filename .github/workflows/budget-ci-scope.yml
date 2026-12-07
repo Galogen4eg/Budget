@@ -4,8 +4,11 @@ on:
   workflow_call:
     outputs:
       profile:
-        description: Fast only for known CSS files in a verified PR diff; otherwise full
+        description: Verified draft development profile or full release coverage
         value: ${{ jobs.scope.outputs.profile }}
+      unit_tests:
+        description: Exact allowlisted changed unit test entrypoints
+        value: ${{ jobs.scope.outputs.unit_tests }}
       navigation_sections:
         description: Verified BL/QA navigation scope, or all
         value: ${{ jobs.scope.outputs.navigation_sections }}
@@ -34,6 +37,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       profile: ${{ steps.select.outputs.profile }}
+      unit_tests: ${{ steps.select.outputs.unit_tests }}
       navigation_sections: ${{ steps.select.outputs.navigation_sections }}
       release_size: ${{ steps.select.outputs.release_size }}
       release_kind: ${{ steps.select.outputs.release_kind }}

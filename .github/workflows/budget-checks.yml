@@ -29,4 +29,4 @@ jobs:
       # Fast independent gate: critical finance invariants and CI configuration.
       # Budget CI/check owns the full test suite, TypeScript and Vite build.
       - name: Critical financial and CI regressions
-        run: node --experimental-strip-types --test tests/ciWorkflowGuard.test.mjs tests/budgetCiScope.test.mjs tests/ci/budgetCiScopeGit.test.mjs tests/budgetFinancialMath.test.mjs tests/familyBudgetProjection.test.mjs tests/calendarMonthNavigation.test.mjs
+        run: node --experimental-strip-types --test tests/ciWorkflowGuard.test.mjs tests/budgetCiScope.test.mjs tests/ciDevelopmentScope.test.mjs tests/ci/budgetCiScopeGit.test.mjs tests/budgetFinancialMath.test.mjs tests/familyBudgetProjection.test.mjs tests/calendarMonthNavigation.test.mjs

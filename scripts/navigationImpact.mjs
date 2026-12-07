@@ -16,6 +16,10 @@ const coverage=Object.freeze({
  'components/DayDetailModal.tsx':['overview','budget'],
  'components/TerraTransactionRow.tsx':['overview','budget'],
  'components/ServicesHub.tsx':['services'],
+ 'tests/overviewResponsiveUi.test.mjs':['overview','budget'],
+ 'tests/budgetResponsiveUi.test.mjs':['overview','budget'],
+ 'tests/shoppingResponsiveUi.test.mjs':['overview','shopping'],
+ 'tests/plansCalendarUi.test.mjs':['overview','plans'],
 });
 const strings=value=>Array.isArray(value)&&value.every(v=>typeof v==='string'&&v.trim().length>0);
 const sorted=values=>[...new Set(values)].sort();
@@ -27,7 +31,7 @@ export function parseNavigationSections(value='all'){
  return NAVIGATION_SECTIONS.filter(s=>sections.includes(s));
 }
 export function navigationImpact({eventName,paths,handoff,release,versionOnly=false}){
- const all=reason=>({selection:'all',reason});
+ const all=reason=>({selection:'all',reason,verified:false});
  if(eventName!=='pull_request'||!strings(paths)||!paths.includes(IMPACT_PATH))return all('no verified PR impact handoff');
  if(!release?.valid||!['focused','related'].includes(release.depth)||!paths.includes(RELEASE_PLAN_PATH))return all('release classification requires full navigation');
  const changed=paths.filter(p=>p!==IMPACT_PATH&&p!==RELEASE_PLAN_PATH&&!(p==='package.json'&&versionOnly));
@@ -39,7 +43,7 @@ export function navigationImpact({eventName,paths,handoff,release,versionOnly=fa
  // QA can add scenarios but cannot narrow the dependency map.
  if([...required].some(s=>!declared.has(s)))return all('BL handoff omits a mapped regression');
  const selected=NAVIGATION_SECTIONS.filter(s=>declared.has(s));
- return {selection:selected.length===NAVIGATION_SECTIONS.length?'all':selected.join(','),reason:'verified exact changed paths and BL impact coverage'};
+ return {selection:selected.length===NAVIGATION_SECTIONS.length?'all':selected.join(','),reason:'verified exact changed paths and BL impact coverage',verified:true};
 }
 export function navigationAuditSection(id){
  const name=id.replace(/^BUTTON-/,'').replace(/^MATRIX-/,'');

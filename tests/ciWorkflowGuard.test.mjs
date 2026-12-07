@@ -31,17 +31,22 @@ test('authoritative CI always typechecks before either build',()=>{
  assert.match(checks,/tests\/ciWorkflowGuard\.test\.mjs/);
 });
 
-test('only explicit fast scope skips the expensive checks; release runs all five',()=>{
+test('only verified development profiles skip heavy suites; release runs all five',()=>{
  for (const workflow of [ci,rules,crud]) {
   assert.match(workflow,/uses: \.\/\.github\/workflows\/budget-ci-scope\.yml/);
   assert.match(workflow,/needs: scope/);
-  assert.match(workflow,/if: needs\.scope\.outputs\.profile != 'fast'/);
+  assert.match(workflow,/if: needs\.scope\.outputs\.profile == 'full'/);
   assert.doesNotMatch(workflow,/paths(?:-ignore)?:/);
  }
  assert.match(ci,/if: needs\.scope\.outputs\.profile == 'fast'/);
  assert.match(ci,/npx vite build/);
  assert.match(scope,/persist-credentials: false/);
  assert.match(checks,/tests\/ci\/budgetCiScopeGit\.test\.mjs/);
+ assert.match(checks,/tests\/ciDevelopmentScope\.test\.mjs/);
+ assert.match(ci,/if: needs\.scope\.outputs\.profile == 'unit-development'/);
+ assert.match(ci,/UNIT_TESTS: \$\{\{ needs\.scope\.outputs\.unit_tests \}\}/);
+ assert.doesNotMatch(ci,/ready_for_review/);
+ assert.doesNotMatch(rules,/ready_for_review/);
  assert.match(release,/workflow_dispatch:/);
  assert.match(release,/needs: \[ci, checks, browser, rules, crud\]/);
  assert.match(release,/test "\$outcome" = success/);
@@ -58,11 +63,12 @@ test('browser smoke builds real preview without re-running full test suite',()=>
  assert.doesNotMatch(browser,/npm run build|npx tsc --noEmit/);
  assert.match(browser,/playwright install --with-deps --only-shell chromium/);
 });
-test('UI browser smoke runs for every PR, not only edits to smoke tests',()=>{
+test('UI browser smoke runs on every applicable profile, never a path filter',()=>{
  assert.match(browser,/pull_request:/);
  assert.match(browser,/push:/);
  assert.doesNotMatch(browser,/paths:\s*\n/);
  assert.match(browser,/tests\/budgetBrowserSmoke\.mjs/);
+ assert.match(browser,/if: needs\.scope\.outputs\.profile != 'unit-development'/);
 });
 test('GitHub Action runtimes use maintained Node24-based versions',()=>{
  for(const workflow of [ci,checks,browser]){
@@ -127,8 +133,9 @@ test('emulator suites execute independently and the aggregate fails closed',()=>
   assert.match(jobs[id],/needs: scope\n/,id);
   assert.ok(jobs[id].includes(command),id);
   assert.match(jobs[id],/emulators:exec/,id);
-  if(id!=='geometry')assert.match(jobs[id],/if: needs\.scope\.outputs\.profile != 'fast'/,id);
-  else assert.doesNotMatch(jobs[id],/if: needs\.scope\.outputs\.profile/,id);
+  if(id==='geometry')assert.match(jobs[id],/if: needs\.scope\.outputs\.profile != 'unit-development'/,id);
+  else if(id==='navigation')assert.match(jobs[id],/if: needs\.scope\.outputs\.profile == 'full' \|\| needs\.scope\.outputs\.profile == 'ui-development'/,id);
+  else assert.match(jobs[id],/if: needs\.scope\.outputs\.profile == 'full'/,id);
  }
  assert.match(jobs.navigation,/test -s artifacts\/terra-v2-pilot\/modal-pointer-report\.json/);
  assert.match(jobs.geometry,/test -s artifacts\/terra-v2-pilot\/geometry-results\.json/);
@@ -139,10 +146,9 @@ test('emulator suites execute independently and the aggregate fails closed',()=>
  assert.match(gate,/if: always\(\) && !cancelled\(\)/);
  for(const id of ['persistence','transaction-crud','modules','navigation','geometry'])assert.ok(gate.includes('needs.'+id+'.result'),id);
  assert.match(gate,/test "\$SCOPE_RESULT" = success/);
- assert.match(gate,/test "\$GEOMETRY_RESULT" = success/);
- assert.match(gate,/full\) expected=success/);
- assert.match(gate,/fast\) expected=skipped/);
- assert.match(gate,/test "\$outcome" = "\$expected"/);
+ assert.match(gate,/expectedEmulatorResults\(e\.PROFILE\)/);
+ assert.match(gate,/assert\.deepEqual\(actual,expected/);
+ for(const field of ['PERSISTENCE_RESULT','TRANSACTION_RESULT','MODULES_RESULT','NAVIGATION_RESULT','GEOMETRY_RESULT'])assert.ok(gate.includes('e.'+field),field);
  assert.doesNotMatch(crud,/continue-on-error:/);
 });
 

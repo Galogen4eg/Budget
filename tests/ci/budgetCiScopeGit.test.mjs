@@ -20,7 +20,7 @@ test('verified merge diff uses both exact parents and detects renames out of cri
   git('checkout', '-b', 'candidate');
   git('mv', 'firestore.rules', 'index.css'); git('commit', '-m', 'rename'); const head = git('rev-parse', 'HEAD');
   git('checkout', 'main'); git('merge', '--no-ff', 'candidate', '-m', 'merge'); const merge = git('rev-parse', 'HEAD');
-  const select = paths => selectBudgetCiScope({ eventName: 'pull_request', paths });
+  const select = paths => selectBudgetCiScope({ eventName: 'pull_request', paths, draft:true });
   const paths = getPullRequestPaths({ base, head, merge, cwd });
   assert.deepEqual(paths.sort(), ['firestore.rules', 'index.css']);
   assert.equal(select(paths), 'full');

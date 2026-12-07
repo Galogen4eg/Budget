@@ -1,38 +1,34 @@
 {
   "schema": 1,
-  "kind": "product",
-  "baseVersion": "0.1.1",
+  "kind": "infrastructure",
+  "baseVersion": "0.1.2",
   "nextVersion": "0.1.2",
   "bl": {
-    "size": "patch",
-    "risk": "related",
-    "rationale": "Recover missing approved shopping row alignment, calendar responsive filter and day controls, canonical header actions from old UI branches; preserve newer product behavior. Recover hidden-menu access promised by existing settings, using current navigation."
+    "size": "none",
+    "risk": "systemic",
+    "rationale": "CI development routing optimization only; final release gates remain full."
   },
   "arch": {
-    "size": "patch",
-    "risk": "related",
-    "rationale": "Current main only; shared presentational components and calendar local selection state. No finance, Firebase, dependencies or persistence changes; full release regression required."
+    "size": "none",
+    "risk": "systemic",
+    "rationale": "Acceptance infrastructure changes require full verification; no runtime change."
   },
   "changedPaths": [
-    "App.tsx",
-    "components/FamilyPlans.tsx",
-    "components/FamilyPlansDesktop.tsx",
-    "components/FamilyPlansMobile.tsx",
-    "components/SettingsModal.tsx",
-    "components/ShoppingListDesktop.tsx",
-    "components/ShoppingListMobile.tsx",
-    "components/TerraIconButton.tsx",
-    "components/TerraOverview.tsx",
-    "components/TerraShoppingRowParts.tsx",
-    "public/terra-ui.css",
-    "tests/calendarIteration78.test.mjs",
-    "tests/fullApplicationCrudBrowser.mjs",
-    "tests/menuIteration102.test.mjs",
-    "tests/mobileAuditTouchTargets.test.mjs",
-    "tests/plansCalendarUi.test.mjs",
-    "tests/shoppingIteration75.test.mjs",
-    "tests/shoppingUiIteration99.test.mjs",
-    "tests/terraV2PilotBrowser.mjs",
-    "utils/menuNavigation.ts"
+    ".github/workflows/budget-browser-smoke.yml",
+    ".github/workflows/budget-checks.yml",
+    ".github/workflows/budget-ci-scope.yml",
+    ".github/workflows/budget-ci.yml",
+    ".github/workflows/budget-firestore-crud.yml",
+    ".github/workflows/budget-firestore-rules.yml",
+    "docs/ci-release-gates.md",
+    "scripts/budgetCiScope.mjs",
+    "scripts/ciDevelopmentScope.mjs",
+    "scripts/navigationImpact.mjs",
+    "scripts/releasePolicy.mjs",
+    "tests/budgetCiScope.test.mjs",
+    "tests/ci/budgetCiScopeGit.test.mjs",
+    "tests/ciDevelopmentScope.test.mjs",
+    "tests/ciWorkflowGuard.test.mjs",
+    "tests/navigationImpact.test.mjs"
   ]
 }

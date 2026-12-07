@@ -5,7 +5,7 @@ import { navigationImpact, IMPACT_PATH } from './navigationImpact.mjs';
 import { classifyRelease, versionOnlyPackage, RELEASE_PLAN_PATH } from './releasePolicy.mjs';
 
 import { selectBudgetCiScope, selectedUnitTests, geometrySections } from './ciDevelopmentScope.mjs';
-import { verifyPresentationChanges } from './qaPresentationImpact.mjs';
+import { verifyPresentationChanges, verifyOverviewSectionChanges } from './qaPresentationImpact.mjs';
 export { selectBudgetCiScope } from './ciDevelopmentScope.mjs';
 
 const sha = /^[a-f0-9]{40}$/;
@@ -35,7 +35,9 @@ export function getPresentationChanges({base,head,merge,cwd}){
   const after=JSON.parse(git(['show',merge+':package.json'],cwd));
   const onlyVersion=versionOnlyPackage(before,after);
   const substantive=paths.filter(p=>p!==RELEASE_PLAN_PATH&&p!==IMPACT_PATH&&!(p==='package.json'&&onlyVersion));
-  return verifyPresentationChanges({paths:substantive,readPair:path=>[git(['show',base+':'+path],cwd),git(['show',merge+':'+path],cwd)]});
+  const args={paths:substantive,readPair:path=>[git(['show',base+':'+path],cwd),git(['show',merge+':'+path],cwd)]};
+  const local=verifyPresentationChanges(args);
+  return local.verified?local:verifyOverviewSectionChanges(args);
  }catch{return {verified:false,sections:[],reason:'unavailable exact source or package metadata'};}
 }
 

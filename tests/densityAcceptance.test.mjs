@@ -2,13 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {overviewDensityIssues,dayDensityIssues,chatDensityIssues,dailyPairGeometryIssues} from './densityAcceptance.mjs';
 import {scrollEvidenceIssues} from './firstScreenEvidence.mjs';
-test('detect reported wide desktop empty summary space and distant money labels',()=>{
- const old={width:1550,height:234,current:true,zones:[{left:0,right:638,top:0,height:146},{left:654,right:1550,top:0,height:112},{left:0,right:1550,top:154,height:80}],headings:[8,8,162],moneyRows:[{width:896,gap:680,sameLine:true}]};
- assert.ok(overviewDensityIssues(old).length>=3);
- const compact={width:1550,height:146,current:true,zones:[{left:0,right:506,top:0,height:146},{left:522,right:1028,top:0,height:110},{left:1044,right:1550,top:0,height:90}],headings:[8,8,8],moneyRows:[{width:400,gap:190,sameLine:true}]};
+test('funds and monthly statistics retain independent meaning and usable geometry',()=>{
+ const zone=(role,left,top,width,height)=>({role,left,top,right:left+width,bottom:top+height,width,height});
+ const compact={width:1550,height:190,current:true,zones:[zone('balance',0,0,904,190),zone('period',904,0,646,164)],headings:[20,24],monthPickerZone:'period',todayZone:'balance',periodTitleLines:1,moneyRows:[{width:400,gap:190,sameLine:true}]};
  assert.deepEqual(overviewDensityIssues(compact),[]);
- assert.deepEqual(overviewDensityIssues({...compact,current:false,zones:compact.zones.slice(0,2)}),[]);
- assert.deepEqual(overviewDensityIssues({...old,width:700,moneyRows:[]}),[]);
+ assert.deepEqual(overviewDensityIssues({...compact,current:false,todayZone:null}),[]);
+ const tablet={...compact,width:700,height:350,zones:[zone('balance',0,0,700,190),zone('period',0,190,700,160)],headings:[20,208]};
+ assert.deepEqual(overviewDensityIssues(tablet),[]);
+ assert.ok(overviewDensityIssues({...compact,zones:[...compact.zones,zone('today',0,200,1550,50)]}).length);
+ assert.ok(overviewDensityIssues({...compact,zones:[compact.zones[0],zone('period',800,0,750,164)]}).length);
+ assert.ok(overviewDensityIssues({...compact,zones:[compact.zones[0]]}).length);
+ assert.ok(overviewDensityIssues({...compact,height:240}).length);
+ assert.ok(overviewDensityIssues({...compact,monthPickerZone:'balance'}).length);
+ assert.ok(overviewDensityIssues({...compact,todayZone:'period'}).length);
+ assert.ok(overviewDensityIssues({...compact,periodTitleLines:2}).length);
+ assert.ok(overviewDensityIssues({...compact,moneyRows:[{width:550,gap:360,sameLine:true}]}).length);
+ assert.ok(overviewDensityIssues({...compact,moneyRows:[{width:300,gap:-8,sameLine:true}]}).length);
 });
 test('day density distinguishes actual text growth from empty row height',()=>{
  const compact={mobile:false,width:576,rows:[{height:52,content:36},{height:92,content:76}],visibleRows:2,guideGap:8};

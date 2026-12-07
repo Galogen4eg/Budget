@@ -2,50 +2,32 @@
   "version": 1,
   "risk": "local-ui",
   "changedPaths": [
-    ".github/workflows/budget-checks.yml",
-    ".github/workflows/budget-ci-scope.yml",
-    ".github/workflows/budget-ci.yml",
-    ".github/workflows/budget-firestore-crud.yml",
-    ".github/workflows/budget-firestore-rules.yml",
-    ".github/workflows/budget-navigation-focused.yml",
-    ".github/workflows/budget-ux-system-audit.yml",
     "AGENTS.md",
     "components/TerraOverview.tsx",
-    "components/overview/OverviewHeaderBar.tsx",
     "docs/ci-release-gates.md",
     "docs/ui-design-contract.md",
     "public/terra-ui.css",
     "scripts/budgetCiScope.mjs",
-    "scripts/ciDevelopmentScope.mjs",
-    "scripts/navigationImpact.mjs",
     "scripts/qaPresentationImpact.mjs",
-    "scripts/releasePolicy.mjs",
-    "tests/budgetCiScope.test.mjs",
     "tests/ci/budgetCiScopeGit.test.mjs",
-    "tests/ciDevelopmentScope.test.mjs",
-    "tests/ciWorkflowGuard.test.mjs",
+    "tests/dashboardUiRelease.test.mjs",
     "tests/densityAcceptance.mjs",
     "tests/densityAcceptance.test.mjs",
-    "tests/fullApplicationCrudBrowser.mjs",
-    "tests/navigationAudit.mjs",
-    "tests/navigationImpact.test.mjs",
     "tests/qaPresentationImpact.test.mjs",
     "tests/terraV2OverviewPilot.test.mjs",
-    "tests/terraV2PilotBrowser.mjs",
-    "tests/uiCiOptimization.test.mjs",
-    "tests/uxSystemAuditBrowser.mjs",
-    "tests/visualDataProfilesBrowser.mjs"
+    "tests/terraV2PilotBrowser.mjs"
   ],
   "directSections": [
     "overview"
   ],
   "regressionSections": [
-    "budget"
+    "settings"
   ],
   "acceptance": [
-    "Month controls are inside the summary on both layouts and retain exact behavior",
-    "One continuous financial surface, focal balance and compact adjacent daily metrics without overflow; long amounts readable",
-    "Header attention, privacy, savings and reserve unchanged; compare actual before/after screenshots in both themes"
+    "Two meaningful summary zones on desktop, no forced third zone or 100px heading; controls and amounts do not overlap",
+    "Mobile period control belongs to monthly statistics, accounts and reserve remain visible and reachable; touch targets >=44px",
+    "Both themes, long money, archive/empty, personal and family views; actual screenshots including personal scope; unchanged ledger and financial calculations",
+    "Unset savings account exposes Settings → Budget parameters, configured savings display and privacy retained"
   ],
-  "rationale": "Full qualification for QA policy migration; Overview financial summary remains the sole product UI change. No finance/import changes. Future exact verified local edits may use scoped acceptance."
+  "rationale": "Only Overview presentation and its savings setup settings entry point are directly affected. Reviewed visual helper changes are confined to Overview. Dedicated classifier regressions run independently; unchanged common financial unit, build and smoke checks remain mandatory."
 }

@@ -256,10 +256,15 @@ async function overviewGeometryCase(page,{theme,width,height}){
    await noOverflow(toolbar,label+' controls');
    const controlBoxes=await toolbar.locator('button').filter({visible:true}).evaluateAll(nodes=>nodes.map(el=>({label:el.getAttribute('aria-label')||el.textContent,height:el.getBoundingClientRect().height,width:el.getBoundingClientRect().width,top:el.getBoundingClientRect().top})));
    assert.ok(controlBoxes.length>=(width<768?2:3),label+' missing controls');
-   if(width<768){const month=overview.getByTestId('overview-month-selector').getByRole('button',{name:/Выбрать месяц/});await targetSize(month,label+' month in balance');assert.equal(await month.evaluate(el=>Boolean(el.closest('.terra-editorial-balance-heading'))),true);}
+   if(width<768){const month=overview.getByTestId('overview-month-selector').getByRole('button',{name:/Выбрать месяц/});await targetSize(month,label+' month in period');assert.equal(await month.evaluate(el=>el.closest('[data-overview-summary-zone]')?.dataset.overviewSummaryZone),'period');}
    const financialSummary=overview.getByTestId(width<768?'overview-balance-mobile':'overview-metrics-desktop');
    const monthPicker=financialSummary.getByRole('button',{name:/^Выбрать месяц/});
    await targetSize(monthPicker,label+' period belongs to financial summary');
+   assert.equal(await monthPicker.evaluate(el=>el.closest('[data-overview-summary-zone]')?.dataset.overviewSummaryZone),'period',label+' month control changes monthly operations, not balance');
+   const setup=financialSummary.getByTestId('overview-savings-setup'),savings=financialSummary.getByTestId('overview-savings-account');
+   assert.equal((await setup.count())+(await savings.count()),1,label+' savings state missing');
+   if(await setup.isVisible())await targetSize(setup,label+' savings setup');
+   if(await savings.isVisible())await noOverflow(savings,label+' savings row');
    assert.notEqual(await financialSummary.getAttribute('data-overview-financial-summary'),null);
    const summaryStyle=await financialSummary.evaluate(el=>({bg:getComputedStyle(el).backgroundColor,shadow:getComputedStyle(el).boxShadow}));
    assert.notEqual(summaryStyle.bg,'rgba(0, 0, 0, 0)',label+' missing continuous summary surface');
@@ -271,11 +276,8 @@ async function overviewGeometryCase(page,{theme,width,height}){
    if(width>=375&&width<768||width>=1024)assert.ok(Math.max(...controlBoxes.map(x=>x.top))-Math.min(...controlBoxes.map(x=>x.top))<=1,label+' controls not aligned');
    if(width>=768){
     const summary=overview.getByTestId('overview-metrics-desktop');
-    const headings=summary.locator('[data-overview-summary-heading]');
-    const axes=await headings.evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().top));
+    await assertOverviewDensity(summary,label);
     if(width>=1440){
-     assert.equal(axes.length,3,label+' missing summary zones');
-     assert.ok(Math.abs(axes[0]-axes[1])<=1,label+' balance and month headings not aligned');
      const bounds=await summary.boundingBox();
      assert.ok(bounds.height<=260,label+' financial summary unnecessarily tall '+bounds.height);
      const group=summary.locator('.terra-overview-month-group');
@@ -286,9 +288,9 @@ async function overviewGeometryCase(page,{theme,width,height}){
       assert.equal(labels.length,3,label+' missing monthly values');assert.equal(amounts.length,3);
       assert.ok(labels.every((x,i)=>Math.abs(x.left-labels[0].left)<=1&&x.right<=amounts[i].left+1&&Math.abs(amounts[i].right-amounts[0].right)<=1&&(!i||x.top>labels[i-1].top)),label+' monthly row axes');
      }
-     const zones=await summary.locator('[data-overview-summary-zone]').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
+     const zones=await summary.locator(':scope > [data-overview-summary-zone]').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
+     assert.equal(zones.length,2,label+' two primary summary zones');
      assert.ok(zones[0].right<=zones[1].left+1,label+' balance/month overlap');
-     await assertOverviewDensity(summary,label);
     }
     await noOverflow(summary,label+' financial summary');
     const chartCard=overview.getByTestId('overview-chart-desktop');
@@ -306,6 +308,41 @@ async function overviewGeometryCase(page,{theme,width,height}){
    }
    await overview.getByTestId('overview-scroll-container').evaluate(el=>{el.scrollTop=0;});
    await capture(page,'overview-reaudit-main-'+label);
+   const scopedEvidence=[];
+   if([390,1440,1920].includes(width)){
+    const scope=overview.getByTestId(width<768?'overview-scope-mobile':'overview-scope-desktop');
+    const personal=scope.getByRole('button',{name:'Личный',exact:true}),family=scope.getByRole('button',{name:'Семейный',exact:true});
+    const balance=financialSummary.locator('.terra-overview-main-amount');
+    const originalBalance=await balance.innerText();
+    try{
+     await personal.click();
+     await financialSummary.getByText('Личные доходы',{exact:true}).waitFor({state:'visible'});
+     assert.equal(await balance.innerText(),originalBalance,label+' shared balance changed by personal history filter');
+     assert.equal(await financialSummary.getByText('Семейный баланс',{exact:true}).isVisible(),true,label+' funds scope label');
+     assert.equal(await financialSummary.getByText('Личные расходы',{exact:true}).isVisible(),true,label+' personal period label');
+     assert.equal(await financialSummary.getByText('Сегодня · семья',{exact:true}).isVisible(),true,label+' daily scope label');
+     assert.equal(await financialSummary.getByTestId('overview-month-limit').count(),0,label+' family limit must not be shown as personal');
+     await noOverflow(financialSummary,label+' personal mode summary');
+     if(width>=768)await assertOverviewDensity(financialSummary,label+' personal');
+     await overview.getByTestId('overview-scroll-container').evaluate(el=>{el.scrollTop=0;});
+     await capture(page,'overview-reaudit-personal-'+label);
+     scopedEvidence.push(out+'/overview-reaudit-personal-'+label+'.png');
+    }finally{
+     await family.click();
+     await financialSummary.getByText('Доходы за месяц',{exact:true}).waitFor({state:'visible'});
+    }
+   }
+   if(width===390&&theme==='light'&&await setup.isVisible()){
+    await setup.click();
+    const settings=page.getByRole('dialog',{name:'Настройки',exact:true});
+    await settings.waitFor({state:'visible'});
+    await button(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Параметры бюджета/,false).click();
+    await settings.getByTestId('savings-account-settings').waitFor({state:'visible'});
+    await capture(page,'overview-reaudit-savings-setup-'+label);
+    scopedEvidence.push(out+'/overview-reaudit-savings-setup-'+label+'.png');
+    await button(settings,'Закрыть настройки').click();
+    await settings.waitFor({state:'hidden'});
+   }
    for(const kind of ['history','category']){
     const rows=visibleInOverview('[data-overview-'+kind+'-row]');
     assert.ok(await rows.count()>=4,label+' '+kind+' rows');
@@ -342,7 +379,7 @@ async function overviewGeometryCase(page,{theme,width,height}){
     await capture(page,'overview-reaudit-'+kind+'-end-'+label);
    }
    console.log('PASS TERRA OVERVIEW GEOMETRY '+label+' limit, row axes, metadata and overflow');
-   return ['overview-reaudit-main-'+label,...['history','category'].flatMap(kind=>['overview-reaudit-'+kind+'-'+label,'overview-reaudit-card-'+kind+'-'+label,'overview-reaudit-'+kind+'-end-'+label])].map(name=>out+'/'+name+'.png');
+   return [...['overview-reaudit-main-'+label,...['history','category'].flatMap(kind=>['overview-reaudit-'+kind+'-'+label,'overview-reaudit-card-'+kind+'-'+label,'overview-reaudit-'+kind+'-end-'+label])].map(name=>out+'/'+name+'.png'),...scopedEvidence];
 }
 
 // Isolated geometry matrix: a failure does not suppress later widths, themes or sections.

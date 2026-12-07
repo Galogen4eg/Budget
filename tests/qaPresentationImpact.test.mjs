@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {verifyPresentationChanges} from '../scripts/qaPresentationImpact.mjs';
+import {verifyPresentationChanges,verifyOverviewSectionChanges} from '../scripts/qaPresentationImpact.mjs';
 const css='public/terra-ui.css', overview='components/TerraOverview.tsx';
 const root='[data-terra-editorial="overview"]';
 const region=body=>'body{color:black}\n/* qa-scope:overview-summary:begin */\n'+body+'\n/* qa-scope:overview-summary:end */\n';
@@ -26,4 +26,20 @@ test('multiple isolated modules widen, critical or unknown changes always fail c
  assert.equal(proof({'tests/overviewResponsiveUi.test.mjs':['a','b']}).verified,false);
  assert.equal(proof({[overview]:[null,b]}).verified,false);
  assert.equal(verifyPresentationChanges({paths:[overview],readPair:()=>{throw Error('missing');}}).verified,false);
+});
+
+test('reviewed structural view and related visual checks do not require unrelated application suites',()=>{
+ const before='unchanged prefix\n  const savingsSummary=old;\n  const monthLimit=protected;\n  const dailySummary = (old);\n  const renderHistoryRows=protected;\n          <section data-testid="overview-balance-mobile" old>\n          {renderWidgets(mobileWidgets)}\n        <section data-testid="overview-metrics-desktop" old>\n        {/* 2. Основная рабочая область */}\nunchanged suffix';
+ const after=before.replaceAll('old','new');
+ const pilot='shared setup\nasync function overviewGeometryCase OLD\n// Isolated geometry matrix: shared runner';
+ const density='import assert from "node:assert";\nexport function overviewDensityIssues OLD\nexport function dayDensityIssues shared';
+ const files={[overview]:[before,after],[css]:[first,region(root+' .metric{gap:8px}')],'tests/terraV2PilotBrowser.mjs':[pilot,pilot.replace('OLD','NEW')],'tests/densityAcceptance.mjs':[density,density.replace('OLD','NEW')]};
+ const decide=changes=>verifyOverviewSectionChanges({paths:Object.keys(changes),readPair:path=>changes[path]});
+ assert.deepEqual(decide(files).sections,['overview']);
+ assert.equal(decide({...files,[overview]:[before,after.replace('savingsSummary=new;','savingsSummary=writeLedger();')]}).verified,false);
+ assert.equal(decide({...files,[overview]:[before,after.replace('savingsSummary=new;','savingsSummary=<button onClick={remove}>new</button>;')]}).verified,false);
+ assert.equal(decide({...files,[overview]:[before,after.replace('savingsSummary=new;','savingsSummary=<button onClick={onOpenSettings}>new</button>;')]}).verified,true);
+ for(const [path,value] of [[overview,[before,after.replace('monthLimit=protected','monthLimit=changed')]],['tests/terraV2PilotBrowser.mjs',[pilot,pilot.replace('shared runner','changed runner')]],['tests/densityAcceptance.mjs',[density,density.replace('dayDensityIssues shared','dayDensityIssues changed')]],['firestore.rules',['a','b']],['utils/budgetFinancialMath.ts',['a','b']],['.github/workflows/budget-ci.yml',['a','b']],['tests/fullApplicationCrudBrowser.mjs',['a','b']],['scripts/ciDevelopmentScope.mjs',['a','b']]])assert.equal(decide({...files,[path]:value}).verified,false,path);
+ assert.equal(decide({...files,'scripts/qaPresentationImpact.mjs':['a','b']}).verified,false);
+ assert.equal(decide({...files,'scripts/qaPresentationImpact.mjs':['a','b'],'tests/qaPresentationImpact.test.mjs':['a','b'],'tests/ci/budgetCiScopeGit.test.mjs':['a','b']}).verified,true);
 });

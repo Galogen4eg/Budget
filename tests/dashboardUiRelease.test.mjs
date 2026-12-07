@@ -83,10 +83,11 @@ test('desktop metric cards use shared surfaces and readable wrapping labels',()=
  assert.ok(section);
  assert.match(overview,/data-testid="overview-metrics-desktop" className=\{DASHBOARD_CARD\+/);
  assert.match(section,/terra-overview-summary-main/);
- assert.match(section,/terra-overview-summary-side/);
+ assert.match(section,/terra-overview-summary-today/);
  assert.match(section,/data-overview-summary-zone="balance"/);
  assert.match(section,/data-overview-summary-zone="period"/);
- assert.match(section,/data-overview-summary-zone="today"/);
+ assert.equal((section.match(/data-overview-summary-zone=/g)||[]).length,2);
+ assert.ok(section.indexOf('data-testid="overview-daily-desktop"')<section.indexOf('data-overview-summary-zone="period"'));
  assert.match(section,/\{monthMoneyGroup\}/);
  const mobileSummary=overview.split('data-testid="overview-balance-mobile"')[1]?.split('</section>')[0];
  assert.ok(mobileSummary);

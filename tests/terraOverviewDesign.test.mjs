@@ -34,7 +34,8 @@ test('mobile header uses shared icon action tokens with focus and 44px size',()=
 test('overview presents only actionable scope switches and preserves important balance explanations',()=>{
  const s=read('components/TerraOverview.tsx'),h=read('components/overview/OverviewHeaderBar.tsx');
  assert.match(s,/\{!personalOnly&&<div[^>]*data-testid="overview-scope-mobile"/);
- assert.match(h,/\{!householdPersonal&&<div[^>]*data-testid="overview-scope-desktop"/);
+ assert.match(s,/\{!personalOnly&&<div[^>]*data-testid="overview-scope-desktop"/);
+ assert.doesNotMatch(h,/data-testid="overview-scope-desktop"/);
  assert.match(s,/const balanceExplanation/);assert.match(s,/personalOpeningKnown \? null/);assert.match(s,/Баланс и дневной ориентир остаются семейными/);
  assert.match(s,/data-testid="overview-balance-value-mobile"/);
 });

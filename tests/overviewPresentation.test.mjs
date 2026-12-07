@@ -85,3 +85,40 @@ test('daily live status distinguishes remaining and excess amounts without annou
  assert.equal(overviewDailyStatusText(false,false,100,true,500,0),'');
  assert.equal(overviewDailyStatusText(false,true,0,false,0,0),'');
 });
+
+import {overviewWeekWindow,overviewVisibleChartPoints,overviewHistoryDetail} from '../utils/overviewPresentation.ts';
+const d=(y,m,day)=>new Date(y,m,day,12);
+const dateKey=d=>d?`${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`:null;
+test('current week and bounded week navigation across year boundary',()=>{
+ const month=d(2026,11,1),now=d(2026,11,7);
+ const current=overviewWeekWindow(month,now,null);
+ assert.equal(dateKey(current.start),'2026-12-7');
+ assert.equal(dateKey(current.previous),'2026-11-30');
+ assert.equal(dateKey(current.next),'2026-12-14');
+ const first=overviewWeekWindow(month,now,current.previous);
+ assert.equal(first.previous,null);
+ assert.equal(dateKey(first.start),'2026-11-30');
+ const last=overviewWeekWindow(month,now,d(2026,11,28));
+ assert.equal(last.next,null);
+ assert.equal(dateKey(last.end),'2027-1-3');
+ assert.equal(dateKey(overviewWeekWindow(d(2027,0,1),now,last.start).start),'2026-12-28');
+});
+test('archive defaults to first intersecting week; stale selection rejected',()=>{
+ assert.equal(dateKey(overviewWeekWindow(d(2026,10,1),d(2026,11,7),d(2026,11,7)).start),'2026-10-26');
+ assert.equal(dateKey(overviewWeekWindow(d(2026,10,1),d(2026,11,7),d(2026,10,12)).start),'2026-11-9');
+});
+test('only trailing empty future points are hidden; future money and elapsed zeros retained',()=>{
+ const points=[{amount:0,isFuture:false},{amount:100.01,isFuture:false},{amount:0,isFuture:true},{amount:5.02,futureAmount:5.02,isFuture:true},{amount:0,isFuture:true}];
+ const filtered=overviewVisibleChartPoints(points,'day');
+ assert.deepEqual(filtered,points.slice(0,4));
+ assert.equal(overviewVisibleChartPoints(points,'week').length,5);
+ assert.deepEqual(overviewVisibleChartPoints([{amount:0,isFuture:true}],'month'),[]);
+ assert.deepEqual(overviewVisibleChartPoints([{amount:0,isFuture:false},{amount:0,isFuture:true}],'day'),[{amount:0,isFuture:false}]);
+ assert.equal(filtered.reduce((s,p)=>s+Math.round(p.amount*100),0),10503);
+});
+test('history removes exact normalized duplicate category without discarding member or distinct metadata',()=>{
+ assert.equal(overviewHistoryDetail(' Магнит ','магнит'), '');
+ assert.equal(overviewHistoryDetail('Магнит','магнит','Анна'),'Анна');
+ assert.equal(overviewHistoryDetail('Магнит','Продукты','Анна'),'Продукты · Анна');
+ assert.equal(overviewHistoryDetail('Покупки к ужину','Продукты'),'Продукты');
+});

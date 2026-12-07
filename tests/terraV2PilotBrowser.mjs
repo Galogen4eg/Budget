@@ -255,7 +255,7 @@ async function overviewGeometryCase(page,{theme,width,height}){
    const toolbar=visibleInOverview(width<768?'[data-overview-mobile-controls]':'[data-overview-toolbar]').first();
    await noOverflow(toolbar,label+' controls');
    const controlBoxes=await toolbar.locator('button').filter({visible:true}).evaluateAll(nodes=>nodes.map(el=>({label:el.getAttribute('aria-label')||el.textContent,height:el.getBoundingClientRect().height,width:el.getBoundingClientRect().width,top:el.getBoundingClientRect().top})));
-   assert.ok(controlBoxes.length>=(width<768?2:3),label+' missing controls');
+   assert.ok(controlBoxes.length>=(width<768?3:2),label+' missing controls');
    if(width<768){const month=overview.getByTestId('overview-month-selector').getByRole('button',{name:/Выбрать месяц/});await targetSize(month,label+' month in period');assert.equal(await month.evaluate(el=>el.closest('[data-overview-summary-zone]')?.dataset.overviewSummaryZone),'period');}
    const financialSummary=overview.getByTestId(width<768?'overview-balance-mobile':'overview-metrics-desktop');
    const monthPicker=financialSummary.getByRole('button',{name:/^Выбрать месяц/});
@@ -267,16 +267,20 @@ async function overviewGeometryCase(page,{theme,width,height}){
    if(await savings.isVisible())await noOverflow(savings,label+' savings row');
    assert.notEqual(await financialSummary.getAttribute('data-overview-financial-summary'),null);
    const summaryStyle=await financialSummary.evaluate(el=>({bg:getComputedStyle(el).backgroundColor,shadow:getComputedStyle(el).boxShadow}));
-   assert.notEqual(summaryStyle.bg,'rgba(0, 0, 0, 0)',label+' missing continuous summary surface');
+   assert.notEqual(summaryStyle.bg,'rgba(0, 0, 0, 0)',label+' missing canvas-aligned financial rail');
    assert.equal(summaryStyle.shadow,'none',label+' decorative summary shadow');
    const dailyPair=financialSummary.locator('.terra-daily-pair');
    if(await dailyPair.isVisible())await assertDailyPairGeometry(dailyPair,label);
    await noOverflow(financialSummary,label+' unified summary');
    for(const box of controlBoxes)assert.ok(meetsTouchTarget(box),label+' too small control '+JSON.stringify(box));
-   if(width>=375&&width<768||width>=1024)assert.ok(Math.max(...controlBoxes.map(x=>x.top))-Math.min(...controlBoxes.map(x=>x.top))<=1,label+' controls not aligned');
+   const scopeControl=financialSummary.getByTestId(width<768?'overview-scope-mobile':'overview-scope-desktop');
+   assert.equal(await scopeControl.evaluate(el=>el.closest('[data-overview-summary-zone]')?.dataset.overviewSummaryZone),'period',label+' filter belongs to operations');
+   const scopeBoxes=await scopeControl.getByRole('button').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
+   assert.equal(scopeBoxes.length,2,label+' missing scope options');
+   assert.ok(scopeBoxes.every(b=>meetsTouchTarget(b))&&Math.abs(scopeBoxes[0].top-scopeBoxes[1].top)<=1,label+' scope controls misaligned');
+   await assertOverviewDensity(financialSummary,label);
    if(width>=768){
     const summary=overview.getByTestId('overview-metrics-desktop');
-    await assertOverviewDensity(summary,label);
     if(width>=1440){
      const bounds=await summary.boundingBox();
      assert.ok(bounds.height<=260,label+' financial summary unnecessarily tall '+bounds.height);
@@ -286,11 +290,11 @@ async function overviewGeometryCase(page,{theme,width,height}){
       const labels=await group.locator('dt,[data-testid="overview-month-result"]>span').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
       const amounts=await group.locator('dd,[data-testid="overview-month-result"]>strong').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
       assert.equal(labels.length,3,label+' missing monthly values');assert.equal(amounts.length,3);
-      assert.ok(labels.every((x,i)=>Math.abs(x.left-labels[0].left)<=1&&x.right<=amounts[i].left+1&&Math.abs(amounts[i].right-amounts[0].right)<=1&&(!i||x.top>labels[i-1].top)),label+' monthly row axes');
+      assert.ok(labels.every((x,i)=>Math.abs(x.top-labels[0].top)<=1&&amounts[i].top>=x.bottom-1&&Math.abs(amounts[i].left-x.left)<=1&&(!i||x.left>labels[i-1].right)),label+' monthly column axes');
      }
      const zones=await summary.locator(':scope > [data-overview-summary-zone]').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
      assert.equal(zones.length,2,label+' two primary summary zones');
-     assert.ok(zones[0].right<=zones[1].left+1,label+' balance/month overlap');
+     assert.ok(zones[0].bottom<=zones[1].top+1,label+' balance/month overlap');
     }
     await noOverflow(summary,label+' financial summary');
     const chartCard=overview.getByTestId('overview-chart-desktop');
@@ -323,7 +327,10 @@ async function overviewGeometryCase(page,{theme,width,height}){
      assert.equal(await financialSummary.getByText('Сегодня · семья',{exact:true}).isVisible(),true,label+' daily scope label');
      assert.equal(await financialSummary.getByTestId('overview-month-limit').count(),0,label+' family limit must not be shown as personal');
      await noOverflow(financialSummary,label+' personal mode summary');
-     if(width>=768)await assertOverviewDensity(financialSummary,label+' personal');
+     const history=overview.getByTestId(width<768?'overview-history-mobile':'overview-history-desktop');
+     const duplicates=await history.locator('[data-overview-history-row]').evaluateAll(rows=>rows.filter(row=>{const key=s=>s?.trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU');const title=key(row.querySelector('[data-overview-history-title]')?.textContent),meta=key(row.querySelector('[data-overview-history-meta]')?.textContent);return title&&meta===title;}).length);
+     assert.equal(duplicates,0,label+' duplicate personal transaction metadata');
+     await assertOverviewDensity(financialSummary,label+' personal');
      await overview.getByTestId('overview-scroll-container').evaluate(el=>{el.scrollTop=0;});
      await capture(page,'overview-reaudit-personal-'+label);
      scopedEvidence.push(out+'/overview-reaudit-personal-'+label+'.png');
@@ -331,6 +338,31 @@ async function overviewGeometryCase(page,{theme,width,height}){
      await family.click();
      await financialSummary.getByText('Доходы за месяц',{exact:true}).waitFor({state:'visible'});
     }
+   }
+   if((width===390||width===1440)&&theme==='light'){
+    const chart=overview.getByTestId(width<768?'overview-chart-mobile':'overview-chart-desktop');
+    const periods=chart.getByRole('group',{name:'Период динамики расходов'});
+    const week=button(periods,'Неделя');
+    await week.click();
+    const controls=chart.getByTestId('overview-chart-week-controls');
+    const range=controls.getByTestId('overview-chart-week-range');
+    await range.waitFor({state:'visible'});
+    const previous=button(controls,'Предыдущая неделя'),next=button(controls,'Следующая неделя');
+    const original=await range.innerText();
+    await targetSize(previous,label+' week previous');await targetSize(next,label+' week next');
+    if(await previous.isEnabled()){
+     await previous.click();assert.notEqual(await range.innerText(),original,label+' previous week unchanged');
+     await next.click();assert.equal(await range.innerText(),original,label+' week return');
+    }else if(await next.isEnabled()){
+     await next.click();assert.notEqual(await range.innerText(),original,label+' next week unchanged');
+     await previous.click();assert.equal(await range.innerText(),original,label+' week return');
+    }else assert.fail(label+' no week navigation in month');
+    await noOverflow(controls,label+' week controls');
+    await chart.scrollIntoViewIfNeeded();
+    await capture(page,'overview-reaudit-week-'+label);
+    scopedEvidence.push(out+'/overview-reaudit-week-'+label+'.png');
+    await button(periods,'День').click();
+    await controls.waitFor({state:'hidden'});
    }
    if(width===390&&theme==='light'&&await setup.isVisible()){
     await setup.click();
@@ -352,7 +384,7 @@ async function overviewGeometryCase(page,{theme,width,height}){
       const amount=row.querySelector('[data-overview-'+kind+'-amount]');
       const secondary=row.querySelector(kind==='history'?'[data-overview-history-meta]':'[data-overview-category-percent]');
       const meta=kind==='history'?rect(row.querySelector('[data-terra-transaction-meta]')):null;
-      return {row:rect(row),title:rect(title),amount:rect(amount),secondary:rect(secondary),icon:kind==='history'?rect(row.querySelector('[data-terra-transaction-icon]')):null,titleGroup:meta?{top:rect(title).top,bottom:meta.bottom}:null,inline:kind==='category'&&getComputedStyle(amount.parentElement).display==='grid',overflow:row.scrollWidth-row.clientWidth,titleOverflow:title.scrollWidth-title.clientWidth,amountOverflow:amount.scrollWidth-amount.clientWidth};
+      return {row:rect(row),title:rect(title),amount:rect(amount),secondary:secondary?rect(secondary):null,icon:kind==='history'?rect(row.querySelector('[data-terra-transaction-icon]')):null,titleGroup:meta?{top:rect(title).top,bottom:Math.max(rect(title).bottom,meta.bottom)}:null,inline:kind==='category'&&getComputedStyle(amount.parentElement).display==='grid',overflow:row.scrollWidth-row.clientWidth,titleOverflow:title.scrollWidth-title.clientWidth,amountOverflow:amount.scrollWidth-amount.clientWidth};
     }),kind);
     const first=boxes[0];
     for(const box of boxes){
@@ -362,13 +394,13 @@ async function overviewGeometryCase(page,{theme,width,height}){
      assert.ok(Math.abs((box.row.right-box.amount.right)-(first.row.right-first.amount.right))<=1,label+' '+kind+' amount right axis');
      assert.ok(Math.abs((box.title.left-box.row.left)-(first.title.left-first.row.left))<=1,label+' '+kind+' title left axis');
      if(kind==='history'){
-       assert.ok(Math.abs(box.secondary.left-box.title.left)<=1&&box.secondary.top>=box.title.bottom-1,label+' history author/date alignment');
+       if(box.secondary)assert.ok(Math.abs(box.secondary.left-box.title.left)<=1&&box.secondary.top>=box.title.bottom-1,label+' history author/date alignment');
        const center=r=>(r.top+r.bottom)/2;
        assert.ok(Math.abs(center(box.icon)-center(box.titleGroup))<=2,label+' history icon and title group vertical alignment '+JSON.stringify(box));
        assert.ok(Math.abs(center(box.amount)-center(box.titleGroup))<=2,label+' history amount and title group vertical alignment '+JSON.stringify(box));
        assert.ok(box.icon.left-box.row.left>=7&&box.row.right-box.amount.right>=7,label+' history row inset '+JSON.stringify(box));
      }
-     else assert.ok(Math.abs(box.secondary.right-box.amount.right)<=1&&box.secondary.top>=box.amount.bottom-1,label+' category percentage alignment');
+     else assert.ok(box.secondary&&Math.abs(box.secondary.right-box.amount.right)<=1&&box.secondary.top>=box.amount.bottom-1,label+' category percentage alignment');
     }
     if(kind==='category')await categoryShareGeometry(rows,label+' overview');
     const card=overview.getByTestId((kind==='category'?'overview-categories':'overview-history')+(width<768?'-mobile':'-desktop'));

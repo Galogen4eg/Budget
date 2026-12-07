@@ -10,7 +10,7 @@ import {budgetTransactionDay,formatBudgetMoney} from '../utils/budgetFinancialMa
 import {TOOLBAR_ACTION,TOOLBAR_ACTION_IDLE,TOOLBAR_ACTION_PRIMARY} from './filterUiTokens';
 
 export const SettingsEditButton=({label,onClick,disabled=false}: {label:string;onClick:()=>void;disabled?:boolean})=><button type="button" className="terra-v62-icon-button" aria-label={label} title={label} disabled={disabled} onClick={onClick}><Pencil size={17} aria-hidden="true"/></button>;
-export function SettingsTabs<T extends string>({label,value,items,onChange}:{label:string;value:T;items:readonly {id:T;label:string}[];onChange:(id:T)=>void}){
+export function SettingsTabs<T extends string>({label,value,items,onChange}:{label:string;value:T;items:readonly {id:NoInfer<T>;label:string}[];onChange:(id:NoInfer<T>)=>void}){
  return <div role="group" aria-label={label} className="terra-v62-tabs">{items.map(item=><button type="button" key={item.id} aria-pressed={value===item.id} onClick={()=>onChange(item.id)}>{item.label}</button>)}</div>;
 }
 

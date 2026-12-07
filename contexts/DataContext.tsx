@@ -92,6 +92,8 @@ interface DataContextType {
   shoppingReady: boolean;
   learnedRules: LearnedRule[];
   setLearnedRules: React.Dispatch<React.SetStateAction<LearnedRule[]>>;
+  localRuleIds: readonly string[];
+  deleteLearnedRule:(id:string)=>Promise<void>;
   aiKnowledge: AIKnowledgeItem[];
   addAIKnowledge: (text: string) => Promise<void>;
   deleteAIKnowledge: (id: string) => Promise<void>;
@@ -482,6 +484,18 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
       setLocalRules(updated);
   };
+  const deleteLearnedRule=async(id:string)=>{
+    if(!localRules.some(rule=>rule.id===id))throw new Error('Встроенное правило нельзя удалить');
+    if(familyId){
+      if(!policyReady||!user?.uid)throw new Error('Режим бюджета не подтверждён');
+      if(householdPersonal)await deletePersonalItem(familyId,user.uid,'rules',id);
+      else await deleteItem(familyId,'rules',id);
+    }else{
+      localStorage.setItem('local_rules',JSON.stringify(localRules.filter(rule=>rule.id!==id)));
+    }
+    setLocalRules(previous=>previous.filter(rule=>rule.id!==id));
+  };
+
   useEffect(()=>{
     if(!familyId||!user?.uid)return;
     setLocalRules([]);setAiKnowledge([]);
@@ -749,7 +763,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     importSourcesReady: transactionsReady && catalogReady && settingsReady && financialDataStatus==='ready',
     financialDataStatus,retryFinancialData,workspaceStatuses,retryWorkspace,
     settingsReady, familyCalendarReady, shoppingReady,
-    learnedRules, setLearnedRules: updateRules,
+    learnedRules, setLearnedRules: updateRules, localRuleIds:localRules.map(rule=>rule.id), deleteLearnedRule,
     aiKnowledge, addAIKnowledge, deleteAIKnowledge,
     settings:financialSettings, setSettings, updateSettings, updateMandatoryPaymentBundle, saveDebtEdit, // Expose scoped settings
     debts: visibleDebts, setDebts,

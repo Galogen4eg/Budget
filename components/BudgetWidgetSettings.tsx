@@ -37,7 +37,7 @@ export default function BudgetWidgetSettings({widgets,disabled,saving,onSave}:Pr
   <h3 className="text-base font-semibold">Блоки бюджета</h3>
   <p className="text-sm text-[var(--terra-muted)]">Видимость общая для телефона и ПК, порядок — отдельный. Изменения действуют только для вашего аккаунта.</p>
   <div className="min-h-[44px] flex items-center justify-between gap-2 text-sm border-b border-[var(--terra-border)]"><span>Финансовая сводка</span><span className="flex items-center gap-1 text-xs text-[var(--terra-muted)]"><Lock size={14} aria-hidden="true"/>Всегда видна</span></div>
-  <SettingsTabs label="Раскладка бюджета" value={layout} items={[{id:'mobile',label:'Телефон'},{id:'desktop',label:'ПК'}]} onChange={setLayout}/>
+  <SettingsTabs<BudgetWidgetLayout> label="Раскладка бюджета" value={layout} items={[{id:'mobile',label:'Телефон'},{id:'desktop',label:'ПК'}]} onChange={setLayout}/>
   {layout==='mobile'?renderGroup(order):<div className="terra-budget-widget-columns grid gap-3" data-testid="budget-widget-columns">{renderGroup(order.filter(id=>budgetWidgetColumn(widgets,id)==='main'),'main')}{renderGroup(order.filter(id=>budgetWidgetColumn(widgets,id)==='aside'),'aside')}</div>}
   <button type="button" disabled={controlsDisabled} className="min-h-[44px] text-sm font-medium text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" onClick={()=>void onSave(resetBudgetWidgets(widgets))}>Вернуть стандартные блоки</button>
  </section>;

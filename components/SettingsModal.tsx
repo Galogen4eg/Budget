@@ -60,7 +60,7 @@ interface SettingsModalProps {
   onUpdateCategories: (categories: Category[]) => void | Promise<void>;
   onDeleteCategory?: (id: string) => void;
   learnedRules: LearnedRule[];
-  onUpdateRules: (rules: LearnedRule[]) => void;
+  onUpdateRules: (rules: LearnedRule[]|((prev:LearnedRule[])=>LearnedRule[])) => void|Promise<void>;
   currentFamilyId: string | null;
   onJoinFamily: (id: string) => void | Promise<void>;
   onLogout: () => void;
@@ -297,7 +297,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const [telegramDeliveryResult, setTelegramDeliveryResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [isTestingDelivery, setIsTestingDelivery] = useState(false);
 
-  const { householdPersonal, settingsReady, hideSharedBudget, setHideSharedBudget, displayGoals, financialDataStatus } = useData();
+  const { householdPersonal, settingsReady, hideSharedBudget, setHideSharedBudget, displayGoals, financialDataStatus, localRuleIds, deleteLearnedRule } = useData();
 
   const handleTestTelegramConnection = async () => {
     if (isTestingTelegram || isTestingDelivery) return;
@@ -651,7 +651,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         return (
           <div className="terra-settings-stack terra-v62-personalization">
             <p className="terra-v62-lead">Выберите, что отображается в приложении и в каком порядке.</p>
-            <SettingsTabs label="Персонализация" value={personalizationTab} items={[{id:'menu',label:'Меню'},{id:'overview',label:'Обзор'},{id:'budget',label:'Бюджет'}]} onChange={setPersonalizationTab}/>
+            <SettingsTabs<'menu'|'overview'|'budget'> label="Персонализация" value={personalizationTab} items={[{id:'menu',label:'Меню'},{id:'overview',label:'Обзор'},{id:'budget',label:'Бюджет'}]} onChange={setPersonalizationTab}/>
             {personalizationTab==='menu'&&<section className="terra-settings-group">
               <div className="flex items-center justify-between gap-2"><h3>Разделы в меню</h3><span className="text-sm text-[var(--terra-muted)]">{visibleMenuTabs(settings.enabledTabs).length} из {MENU_TABS.length}</span></div>
               <p className="text-sm text-gray-500 dark:text-gray-400">Скрытые вкладки доступны в блоке «Другие разделы» на обзоре. Данные и права доступа не меняются.</p>
@@ -1085,7 +1085,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>;
         return <div className="terra-settings-stack terra-budget-settings">
           <p className="terra-v62-lead">{isAccounts?'Начальные остатки основного и накопительных счетов.':'Лимиты и правила расчёта доступных средств. Остатки счетов настраиваются отдельно.'}</p>
-          {!isAccounts&&sharedAllowed&&<SettingsTabs label="Область финансовых настроек" value={scope} items={[{id:'shared',label:'Общие'},{id:'personal',label:'Личные'}]} onChange={setFinanceTab}/>}
+          {!isAccounts&&sharedAllowed&&<SettingsTabs<'shared'|'personal'> label="Область финансовых настроек" value={scope} items={[{id:'shared',label:'Общие'},{id:'personal',label:'Личные'}]} onChange={setFinanceTab}/>}
           {isAccounts?<section className="terra-settings-group"><h3>Основной баланс</h3>{sharedAllowed&&commonFields}{personalFields}</section>:scope==='shared'?commonFields:personalFields}
           {!isAccounts&&scope==='personal'&&<BudgetSettingsSection key="personal-rules" settings={settings} onUpdateSetting={handleChange} onSavePatch={saveSettingsPatch}
            savingsRate={savingsRate} setSavingsRate={setSavingsRate} mode="rules" onlySalary={!householdPersonal} omitRate disabled={savingsDisabled}/>}
@@ -1142,6 +1142,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               onDeleteCategory={onDeleteCategory}
               learnedRules={learnedRules}
               onUpdateRules={onUpdateRules}
+              localRuleIds={localRuleIds} onDeleteRule={deleteLearnedRule} canDeleteCategory={financialDataStatus==='ready'&&accountAvailable}
               settings={settings}
               transactions={transactions}
               onUpdateTransactions={onUpdateTransactions}
@@ -1372,7 +1373,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       {/* Main Container */}
       <div 
         {...surface} role="dialog" aria-modal="true" aria-label="Настройки" data-terra-settings="true" data-settings-design="v6.2"
-        className="modal-animate-enter motion-reduce:animate-none relative bg-[var(--terra-surface)] text-gray-900 dark:text-gray-100 min-w-0 w-full max-w-full md:max-w-[min(94vw,1120px)] h-full max-h-full md:h-[min(88dvh,800px)] md:max-h-[800px] md:rounded-2xl rounded-none shadow-xl overflow-hidden pt-[env(safe-area-inset-top,0px)] md:pt-0 pb-[env(safe-area-inset-bottom,0px)] md:pb-0 flex flex-col border-0 md:border border-[var(--terra-border)] z-10"
+        className="modal-animate-enter motion-reduce:animate-none relative bg-[var(--terra-surface)] text-gray-900 dark:text-gray-100 min-w-0 w-full max-w-full md:max-w-[min(94vw,1120px)] h-full max-h-full md:h-[min(88dvh,780px)] md:max-h-[780px] md:rounded-2xl rounded-none shadow-xl overflow-hidden pt-[env(safe-area-inset-top,0px)] md:pt-0 pb-[env(safe-area-inset-bottom,0px)] md:pb-0 flex flex-col border-0 md:border border-[var(--terra-border)] z-10"
       >
         {/* DESKTOP Top Header Bar (md and up) */}
         <header className="hidden md:flex h-14 px-5 bg-[var(--terra-surface)] border-b border-gray-100 dark:border-white/10 items-center justify-between shrink-0">

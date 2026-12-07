@@ -3,12 +3,22 @@ import assert from 'node:assert/strict';
 // Intentional space in charts, touch targets, long content and empty states is not waste.
 export function overviewDensityIssues(m){
  const issues=[];
- if(m.width>=1040&&m.current){
-  if(m.zones.length!==3||m.zones.some((z,i)=>i>0&&(Math.abs(z.top-m.zones[0].top)>1||z.left<m.zones[i-1].right-1)))issues.push('wide current-month summary must use one row of three independent zones');
-  if(m.headings.length!==3||Math.max(...m.headings)-Math.min(...m.headings)>1)issues.push('summary headings not aligned');
-  if(m.zones.length===3&&m.height>Math.max(...m.zones.map(z=>z.height))+2)issues.push('unused vertical space below summary zones');
+ const [balance,period]=m.zones;
+ if(m.zones.length!==2||balance?.role!=='balance'||period?.role!=='period')issues.push('funds and monthly statistics must be two distinct zones');
+ if(m.monthPickerZone!=='period')issues.push('month control outside selected-period statistics');
+ if(m.todayZone!==(m.current?'balance':null))issues.push('daily metrics outside funds scope or visible in archive');
+ if(balance&&period){
+  const overlapX=Math.min(balance.right,period.right)-Math.max(balance.left,period.left);
+  const overlapY=Math.min(balance.bottom,period.bottom)-Math.max(balance.top,period.top);
+  if(overlapX>1&&overlapY>1)issues.push('summary zones overlap');
  }
- if(m.width>=1040&&m.moneyRows.some(r=>r.width>402||r.gap>300))issues.push('amounts unnecessarily detached from labels');
+ if(m.width>=1040){
+  if(!balance||!period||Math.abs(balance.top-period.top)>1||period.left<balance.right-1||Math.abs(period.right-balance.left-m.width)>2||period.left-balance.right>24)issues.push('wide summary zones do not share the content rails');
+  if(m.headings.length!==2||m.headings.some((top,i)=>!m.zones[i]||!Number.isFinite(top)||top-m.zones[i].top < -1||top-m.zones[i].top>32))issues.push('primary headings detached from their zones');
+  if(m.periodTitleLines!==1)issues.push('monthly heading unnecessarily wraps');
+  if(m.zones.length===2&&m.height>Math.max(...m.zones.map(z=>z.height))+2)issues.push('unused vertical space below summary zones');
+  if(m.moneyRows.some(r=>r.width>402||r.gap>300))issues.push('amounts unnecessarily detached from labels');
+ }
  if(m.moneyRows.some(r=>r.gap < -1&&r.sameLine))issues.push('label overlaps value');
  return issues;
 }
@@ -16,15 +26,20 @@ export async function measureOverviewDensity(summary){
  return summary.evaluate(el=>{
   const rect=x=>{const r=x.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
   const textRect=x=>{const range=document.createRange();range.selectNodeContents(x);return range.getBoundingClientRect();};
-  const zones=[...el.querySelectorAll('[data-overview-summary-zone]')].map(rect);
-  const headings=[...el.querySelectorAll('[data-overview-summary-heading]')].map(e=>e.getBoundingClientRect().top);
+  const areas=[...el.querySelectorAll(':scope > [data-overview-summary-zone]')];
+  const zones=areas.map(e=>({...rect(e),role:e.dataset.overviewSummaryZone}));
+  const headings=areas.map(e=>e.querySelector('[data-overview-summary-heading]')?.getBoundingClientRect().top??null);
+  const zoneOf=selector=>el.querySelector(selector)?.closest('[data-overview-summary-zone]')?.dataset.overviewSummaryZone??null;
+  const title=el.querySelector('[data-overview-summary-zone="period"] [data-overview-summary-heading]');
+  const titleRange=document.createRange();if(title)titleRange.selectNodeContents(title);
+  const periodTitleLines=title?new Set([...titleRange.getClientRects()].filter(r=>r.width>0).map(r=>Math.round(r.top))).size:0;
   const pairs=[...el.querySelectorAll('.terra-overview-money-pair>div,.terra-overview-month-result,.terra-daily-pair>div')].map(row=>{
    const label=row.querySelector('dt,span'),value=row.querySelector('dd,strong');
    if(!label||!value)return null;
    const a=textRect(label),b=textRect(value);
    return {width:row.getBoundingClientRect().width,gap:b.left-a.right,sameLine:Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1};
   }).filter(Boolean);
-  return {width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,current:el.dataset.currentPeriod==='true',zones,headings,moneyRows:pairs};
+  return {width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,current:el.dataset.currentPeriod==='true',zones,headings,monthPickerZone:zoneOf('[data-testid="overview-month-selector-desktop"]'),todayZone:zoneOf('[data-testid="overview-daily-desktop"]'),periodTitleLines,moneyRows:pairs};
  });
 }
 export async function assertOverviewDensity(summary,label){

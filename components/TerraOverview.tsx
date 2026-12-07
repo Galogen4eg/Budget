@@ -645,7 +645,10 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     <span className="text-[var(--terra-muted)]">Накопительный счёт</span>
     <strong className="tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{settings.privacyMode?'••••••':savingsProjection.balance===null?'Нужна сверка':formatBudgetMoney(savingsProjection.balance)+' ₽'}</strong>
     {!settings.privacyMode&&savingsProjection.status==='overdrawn'&&<p className="basis-full text-xs text-[var(--terra-danger-text)]">Проверьте начальный остаток и переводы</p>}
-  </div>:null;
+  </div>:<button type="button" data-testid="overview-savings-setup" onClick={onOpenSettings} aria-label="Настроить накопительный счёт" className="terra-overview-savings-setup min-h-[44px] w-full flex flex-wrap items-center justify-between gap-1 text-left rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
+    <span className="text-sm text-[var(--terra-muted)]">Накопительный счёт</span><span className="text-sm font-semibold text-[var(--terra-primary-text)] inline-flex items-center gap-1">Настроить<ChevronRight size={14} aria-hidden="true"/></span>
+  </button>;
+  const wideAccountMoney=!settings.privacyMode&&(formatAmount(reservedAmount).length>12||(savingsProjection.balance!==null&&formatBudgetMoney(savingsProjection.balance).length>12));
   const balanceExplanation = personalOnly
     ? (personalOpeningKnown ? null : 'Начальный остаток не задан. Это итог операций, а не остаток на счетах.')
     : budgetMode==='personal' ? 'Баланс и дневной ориентир остаются семейными.' : null;
@@ -704,7 +707,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         </div>
       </div>}
       {!personalOpeningKnown&&<p className="text-xs text-[var(--terra-muted)]">Укажите начальный остаток для расчёта ориентира.</p>}
-      {!settings.privacyMode&&personalOpeningKnown&&dailyLimit<=0&&<p className="text-xs text-[var(--terra-muted)]">Дневной ориентир сейчас равен нулю.</p>}
+      {!settings.privacyMode&&personalOpeningKnown&&dailyLimit<=0&&<p className="text-xs text-[var(--terra-muted)]">{availableBalance<=0?'Нет свободных средств после резерва.':'Дневной ориентир сейчас равен нулю.'}</p>}
       {!settings.privacyMode&&personalOpeningKnown&&isOverDailyLimit&&dailyLimit>0&&<button type="button" onClick={onOpenSettings} className="terra-overview-daily-settings min-h-[44px] justify-self-start text-sm font-semibold text-[var(--terra-primary-text)] rounded-lg hover:underline">Настройки бюджета</button>}
     </div>
   );
@@ -1119,13 +1122,11 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           {attentionCard}
           {/* Financial anchor; preserve the existing widget order below the summary. */}
           <section data-testid="overview-balance-mobile" className={`${DASHBOARD_CARD} terra-layout-surface terra-overview-balance-card`} data-overview-financial-summary>
-            <div className="terra-overview-balance-accent space-y-1.5">
+            <div className="terra-overview-balance-accent space-y-1.5" data-overview-summary-zone="balance">
             <div className="terra-editorial-balance-heading"><h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">
                   {personalOnly?(personalOpeningKnown?'Личный баланс':'Итог личных операций'):'Семейный баланс'}
                 </h2>
-<TerraMobileMonthPicker label={currentMonthName} testId="overview-month-selector" controlsId="overview-month-controls-mobile"
- open={isMonthPickerOpen} setOpen={setIsMonthPickerOpen} onPrevious={()=>handleStepMonth(-1)} onNext={()=>handleStepMonth(1)} onCurrent={()=>handleMonthChange(new Date())}
- options={monthOptions.map(item=>({key:item.key,label:item.label,selected:item.date.getMonth()===activeMonth.getMonth()&&item.date.getFullYear()===activeMonth.getFullYear(),onSelect:()=>handleMonthChange(item.date)}))}/>
+
         </div>
 <div className="terra-editorial-balance-value"><div data-testid="overview-balance-value-mobile" data-wide-money={wideBalance} className="mt-0.5 terra-overview-main-amount text-[30px] leading-tight font-headline font-bold text-[var(--terra-ink)] tabular-nums [overflow-wrap:anywhere]" data-negative={!settings.privacyMode&&sharedLedger<0}>
                   {settings.privacyMode?'••••••':formatAmount(sharedLedger)+' ₽'}
@@ -1134,14 +1135,24 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                 onClick={()=>updateSettings({privacyMode:!settings.privacyMode})} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' terra-press'}>
                 {settings.privacyMode?<EyeOff size={18}/>:<Eye size={18}/>}
               </button></div>
-            {savingsSummary}
             {balanceExplanation&&<p data-testid="overview-balance-explanation" className="text-xs text-[var(--terra-muted)]">{balanceExplanation}</p>}
+            <div className="terra-overview-funds-accounts" data-wide-money={wideAccountMoney}>
+            {savingsSummary}
             {isCurrentCalendarMonth&&<button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности личного резерва':'Открыть подробности семейного резерва'} className="terra-overview-reserve-link min-h-[44px] w-full flex flex-wrap items-center justify-between gap-2 text-left border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
-              <span className="text-sm text-[var(--terra-muted)]">{personalOnly?'Личный резерв':'Семейный резерв'}</span><span className="flex items-center gap-1 text-sm font-semibold tabular-nums text-[var(--terra-ink)]">{formatAmount(reservedAmount)}{!settings.privacyMode&&" ₽"}<ChevronRight size={16} aria-hidden="true"/></span>
+              <span className="text-sm text-[var(--terra-muted)]">{personalOnly?'Личный резерв':'Семейный резерв'}</span><span className="flex items-center gap-1 text-sm font-semibold tabular-nums text-[var(--terra-ink)] min-w-0 [overflow-wrap:anywhere]">{formatAmount(reservedAmount)}{!settings.privacyMode&&" ₽"}<ChevronRight size={16} aria-hidden="true"/></span>
             </button>}
             </div>
-            <div className="terra-overview-month-mobile"><h3 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">Итоги месяца</h3>{monthMoneyGroup}</div>
-            {monthlySummary}
+            </div>
+            <div className="terra-overview-month-mobile" data-overview-summary-zone="period">
+              <div className="terra-overview-period-heading" data-overview-period-heading>
+                <h3 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">За месяц</h3>
+                <TerraMobileMonthPicker label={currentMonthName} testId="overview-month-selector" controlsId="overview-month-controls-mobile"
+ open={isMonthPickerOpen} setOpen={setIsMonthPickerOpen} onPrevious={()=>handleStepMonth(-1)} onNext={()=>handleStepMonth(1)} onCurrent={()=>handleMonthChange(new Date())}
+ options={monthOptions.map(item=>({key:item.key,label:item.label,selected:item.date.getMonth()===activeMonth.getMonth()&&item.date.getFullYear()===activeMonth.getFullYear(),onSelect:()=>handleMonthChange(item.date)}))}/>
+              </div>
+              {monthMoneyGroup}
+              {monthlySummary}
+            </div>
             {isCurrentCalendarMonth&&<div className="pt-1.5 border-t border-[var(--terra-border)]" data-testid="overview-daily-mobile">{dailySummary}</div>}
           </section>
 
@@ -1170,21 +1181,31 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             attention={attentionCard}
             onOpenAddModal={onOpenAddModal}
           />
-        {/* Financial anchor and compact independent month/day zones */}
+        {/* Family/account funds and selected-period statistics */}
         <section data-testid="overview-metrics-desktop" className={DASHBOARD_CARD+' terra-layout-grid terra-overview-metrics terra-overview-summary terra-layout-surface'} data-terra-grid="summary" data-current-period={isCurrentCalendarMonth} data-overview-financial-summary>
-          <div className="terra-overview-summary-main terra-overview-summary-zone terra-overview-balance-accent min-w-0 flex flex-col gap-2" data-overview-summary-zone="balance">
+          <div className="terra-overview-summary-main terra-overview-summary-zone min-w-0" data-overview-summary-zone="balance">
+            <div className="terra-overview-funds-core">
+            <div className="terra-overview-funds-identity terra-overview-balance-accent">
             <h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">{personalOnly?(personalOpeningKnown?'Личный баланс':'Итог личных операций'):'Семейный баланс'}</h2>
             <div data-wide-money={wideBalance} className="terra-overview-balance terra-overview-main-amount font-headline font-bold text-[var(--terra-ink)] tracking-tight tabular-nums [overflow-wrap:anywhere] min-w-0" data-negative={!settings.privacyMode&&sharedLedger<0}>{formatAmount(sharedLedger)}{!settings.privacyMode&&" ₽"}</div>
-            {savingsSummary}
             {balanceExplanation&&<p className="text-xs text-[var(--terra-muted)]">{balanceExplanation}</p>}
+            </div>
+            <div className="terra-overview-funds-accounts">
+            {savingsSummary}
             <button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности личного резерва':'Открыть подробности семейного резерва'}
               className="terra-overview-reserve-link min-h-[44px] w-full text-left flex flex-wrap items-center justify-between gap-1 border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] hover:bg-[var(--terra-soft)]">
               <span className="text-xs text-[var(--terra-muted)] inline-flex items-center gap-1"><Lock size={14} aria-hidden="true"/>{personalOnly?'Личный резерв':'Семейный резерв'}</span>
               <span className="text-sm font-semibold text-[var(--terra-ink)] tabular-nums flex items-center gap-1 [overflow-wrap:anywhere]">{formatAmount(reservedAmount)}{!settings.privacyMode&&" ₽"}<ChevronRight size={16} aria-hidden="true"/></span>
             </button>
+            </div>
+            </div>
+            {isCurrentCalendarMonth&&<div className="terra-overview-summary-today min-w-0" data-testid="overview-daily-reserve-desktop">
+              <div data-testid="overview-daily-desktop">{dailySummary}</div>
+            </div>}
           </div>
           <div className="terra-overview-summary-period terra-overview-summary-zone min-w-0 flex flex-col gap-2" data-overview-summary-zone="period">
-            <h3 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">{!personalOnly&&budgetMode==='personal'?'Личные операции':'За месяц'}</h3>
+            <div className="terra-overview-period-heading" data-overview-period-heading>
+            <h3 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">За месяц</h3>
             <OverviewDesktopMonthPicker
               currentMonthName={currentMonthName}
               isMonthPickerOpen={isMonthPickerOpen}
@@ -1194,12 +1215,10 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               onMonthChange={handleMonthChange}
               onStepMonth={handleStepMonth}
             />
+            </div>
             {monthMoneyGroup}
             {monthlySummary&&<div className="border-t border-[var(--terra-border)] pt-2">{monthlySummary}</div>}
           </div>
-          {isCurrentCalendarMonth&&<div className="terra-overview-summary-side terra-overview-summary-zone min-w-0" data-overview-summary-zone="today" data-testid="overview-daily-reserve-desktop">
-            <div data-testid="overview-daily-desktop">{dailySummary}</div>
-          </div>}
         </section>
 
         {/* 2. Основная рабочая область (12 колонок: 8 слева + 4 справа, выровненных по нижнему краю) */}

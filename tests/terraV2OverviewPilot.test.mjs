@@ -13,10 +13,11 @@ test('active overview uses shared expense chart on both breakpoints, with exact 
  assert.match(chart,/data-testid="overview-chart-values"/);
  assert.match(chart,/onPointSelect\(point\)/);
 });
-test('mobile month selector lives in the balance heading and uses shared touch controls',()=>{
+test('mobile month selector belongs to monthly statistics and uses shared touch controls',()=>{
  const s=read('components/TerraOverview.tsx'),picker=read('components/TerraPeriodControls.tsx');
- const start=s.indexOf('testId="overview-month-selector"'),end=s.indexOf('terra-editorial-balance-value',start);
- assert.ok(s.indexOf('terra-editorial-balance-heading')<start&&s.indexOf('data-testid="overview-balance-mobile"')<start);
+ const start=s.indexOf('testId="overview-month-selector"'),end=s.indexOf('{monthMoneyGroup}',start);
+ const period=s.indexOf('className="terra-overview-month-mobile" data-overview-summary-zone="period"');
+ assert.ok(period>0&&period<start&&s.indexOf('data-testid="overview-balance-mobile"')<period);
  assert.ok(start>=0&&end>start);
  const block=s.slice(start,end);
  assert.match(block,/controlsId="overview-month-controls-mobile"/);
@@ -104,4 +105,18 @@ test('the financial summary owns the desktop month picker and the header owns at
  assert.match(s,/<dl className="terra-daily-pair" data-wide-money=\{wideDailyMoney\}>/);
  assert.match(header,/\{attention\}/);
  assert.match(css,/\[data-overview-financial-summary\] \.terra-daily-pair:not\(\[data-wide-money="true"\]\)\{\s*grid-template-columns:repeat\(auto-fit/);
+});
+
+test('two distinct financial zones keep the current funds and monthly controls separate',()=>{
+ const s=read('components/TerraOverview.tsx'),css=read('public/terra-ui.css');
+ const desktop=s.slice(s.indexOf('data-testid="overview-metrics-desktop"'),s.indexOf('{/* 2. Основная рабочая область'));
+ const balance=desktop.indexOf('data-overview-summary-zone="balance"'),period=desktop.indexOf('data-overview-summary-zone="period"');
+ assert.ok(balance>=0&&period>balance);
+ assert.equal((desktop.match(/data-overview-summary-zone=/g)||[]).length,2);
+ assert.ok(desktop.indexOf('data-testid="overview-daily-desktop"')<period);
+ assert.ok(desktop.indexOf('<OverviewDesktopMonthPicker')>period);
+ assert.match(s,/data-testid="overview-savings-setup" onClick=\{onOpenSettings\}/);
+ assert.match(s,/data-testid="overview-savings-account"/);
+ assert.match(s,/settings\.privacyMode\?'••••••':savingsProjection\.balance/);
+ assert.doesNotMatch(css.slice(css.indexOf('/* qa-scope:overview-summary:begin */')),/grid-template-columns:minmax\(0,100px\)|padding-bottom:8px/);
 });

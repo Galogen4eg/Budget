@@ -534,7 +534,7 @@ export const EventModal: React.FC<EventModalProps> = ({
                 </select>
               </label>
               <label className="text-xs font-semibold dark:text-white">Повторять
-                <select value={recurrence} onChange={e=>setRecurrence(e.target.value as NonNullable<FamilyEvent['recurrence']>)}
+                <select aria-label="Повторять" value={recurrence} onChange={e=>setRecurrence(e.target.value as NonNullable<FamilyEvent['recurrence']>)}
                   disabled={editScope==='single'&&Boolean(event)}
                   className="mt-1 w-full min-h-[44px] rounded-lg p-2 bg-[#F5F2EB] dark:bg-[#252528] dark:text-white">
                   <option value="none">Не повторять</option>

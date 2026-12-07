@@ -62,6 +62,7 @@ test('restored calendar count and reminder editor contract',()=>{
  assert.match(mobile,/calendarEventCountLabel\(weekAllEvents.length\)/);
  assert.match(mobile,/calendarEventCountLabel\(monthStats.total\)/);
  assert.ok(editor.indexOf('id="event-title-input"')<editor.indexOf('>Повторять'));
+ assert.match(editor, /<select aria-label="Повторять" value=\{recurrence\}/);
  for(const name of ['Количество для напоминания','Единица времени напоминания','Закрыть настройку напоминания'])assert.ok(editor.includes('aria-label="'+name+'"'),name);
  assert.match(editor,/aria-label=\{\x60Удалить напоминание:/);
 });

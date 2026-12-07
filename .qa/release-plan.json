@@ -11,9 +11,10 @@
   "arch": {
     "size": "patch",
     "risk": "related",
-    "rationale": "Current main only; preserve financial and Firebase behavior. Test changes require full candidate validation."
+    "rationale": "Current main only; preserve financial and Firebase behavior. Test changes require full candidate validation. Record the agreed single-release branch, evidence and IMPORT LOCK policy; no workflow gate changes."
   },
   "changedPaths": [
+    "AGENTS.md",
     "components/EventModal.tsx",
     "components/FamilyPlansMobile.tsx",
     "components/SettingsModal.tsx",

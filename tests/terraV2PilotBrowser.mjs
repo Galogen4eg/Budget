@@ -1671,6 +1671,25 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
      assert.ok(contrast(colors.bg,colors.fg)>=4.5,label+' unreadable editor text '+JSON.stringify(colors));
      assert.ok(contrast(colors.bg,colors.placeholder)>=4.5,label+' unreadable editor placeholder '+JSON.stringify(colors));
     }
+    const recurrenceInput=editor.getByLabel('Повторять',{exact:true});
+    const recurrenceHandle=await recurrenceInput.elementHandle();
+    const titleBeforeRecurrence=await titleInput.evaluate((el,recurrence)=>Boolean(el.compareDocumentPosition(recurrence)&Node.DOCUMENT_POSITION_FOLLOWING),recurrenceHandle);
+    await recurrenceHandle.dispose();
+    assert.ok(titleBeforeRecurrence,label+' title must precede recurrence controls');
+    await targetSize(recurrenceInput,label+' recurrence selector');
+    await button(editor,'+ Своё').click();
+    const reminderValue=editor.getByLabel('Количество для напоминания',{exact:true});
+    const reminderUnit=editor.getByLabel('Единица времени напоминания',{exact:true});
+    const reminderClose=button(editor,'Закрыть настройку напоминания');
+    for(const field of [reminderValue,reminderUnit,reminderClose])await targetSize(field,label+' reminder control');
+    await reminderValue.fill('17');await reminderUnit.selectOption('min');
+    await noOverflow(editor,label+' custom reminder editor');
+    await capture(page,'plans-custom-reminder-'+label);
+    await button(editor,'Добавить').click();
+    const removeCustom=button(editor,/^Удалить напоминание:/,false);
+    await targetSize(removeCustom,label+' remove custom reminder');
+    await capture(page,'plans-custom-reminder-added-'+label);
+    await removeCustom.click();await removeCustom.waitFor({state:'hidden'});
     const startTimeInput=editor.getByLabel('Время начала',{exact:true});
     const durationInput=editor.getByLabel('Длительность события',{exact:true});
     const endTimePreview=editor.getByTestId('event-end-time');

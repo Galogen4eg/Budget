@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {formatCalendarMonthTitle} from '../utils/calendarDates.ts';
+import {formatCalendarMonthTitle,calendarEventCountLabel} from '../utils/calendarDates.ts';
 
 const mobile=readFileSync(new URL('../components/FamilyPlansMobile.tsx',import.meta.url),'utf8');
 const desktop=readFileSync(new URL('../components/FamilyPlansDesktop.tsx',import.meta.url),'utf8');
@@ -54,4 +54,14 @@ test('calendar participant selection survives a layout switch; day actions are n
  assert.match(desktop,/<button type="button" aria-label=\{\x60Выбрать дату \$\{dateStr\}\x60\}/);
  assert.doesNotMatch(desktop,/role="button"\s+tabIndex=/);
  assert.match(mobile,/aria-current=\{isToday\?'date':undefined\}/);
+});
+
+
+test('restored calendar count and reminder editor contract',()=>{
+ for(const [n,label] of [[0,'0 событий'],[1,'1 событие'],[2,'2 события'],[5,'5 событий'],[11,'11 событий'],[21,'21 событие'],[24,'24 события']])assert.equal(calendarEventCountLabel(n),label);
+ assert.match(mobile,/calendarEventCountLabel\(weekAllEvents.length\)/);
+ assert.match(mobile,/calendarEventCountLabel\(monthStats.total\)/);
+ assert.ok(editor.indexOf('id="event-title-input"')<editor.indexOf('>Повторять'));
+ for(const name of ['Количество для напоминания','Единица времени напоминания','Закрыть настройку напоминания'])assert.ok(editor.includes('aria-label="'+name+'"'),name);
+ assert.match(editor,/aria-label=\{\x60Удалить напоминание:/);
 });

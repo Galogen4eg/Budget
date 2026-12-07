@@ -1,25 +1,27 @@
 {
   "schema": 1,
   "kind": "product",
-  "baseVersion": "0.1.2",
-  "nextVersion": "0.1.3",
+  "baseVersion": "0.1.3",
+  "nextVersion": "0.1.4",
   "bl": {
     "size": "patch",
     "risk": "related",
-    "rationale": "Center icon, title/meta group and amount on one shared visual axis in all transaction histories. Bring chart total and label together. Preserve transaction actions and finance."
+    "rationale": "Restore confirmed missing legacy calendar editor accessibility, Russian event count and truthful logout copy; restore import and transaction failure regression cases without changing persistence."
   },
   "arch": {
     "size": "patch",
     "risk": "related",
-    "rationale": "Canonical shared row CSS and browser geometry contract; no data or financial changes. Full release regression."
+    "rationale": "Current main only; preserve financial and Firebase behavior. Test changes require full candidate validation."
   },
   "changedPaths": [
-    "components/overview/OverviewExpenseChart.tsx",
-    "docs/ci-release-gates.md",
-    "docs/ui-design-contract.md",
-    "public/terra-ui.css",
+    "components/EventModal.tsx",
+    "components/FamilyPlansMobile.tsx",
+    "components/SettingsModal.tsx",
+    "tests/fullApplicationCrudBrowser.mjs",
+    "tests/navigationAudit.mjs",
+    "tests/plansCalendarUi.test.mjs",
     "tests/terraV2PilotBrowser.mjs",
-    "tests/uxSystemAuditBrowser.mjs",
-    "tests/uxSystemRules.test.mjs"
+    "tests/transactionSaveDiagnostics.test.mjs",
+    "utils/calendarDates.ts"
   ]
 }

@@ -23,7 +23,7 @@ import {
 import { FamilyEvent, AppSettings, FamilyMember } from '../types';
 import { findEventConflicts } from '../utils/eventConflicts';
 import { formatReminderLabel } from './EventModal';
-import { parseLocalCalendarDate, calendarEndTime, filterEventsForCalendarMonth, matchesCalendarMember, calendarViewPeriod, formatCalendarWeekRange, formatCalendarMonthTitle } from '../utils/calendarDates';
+import { parseLocalCalendarDate, calendarEndTime, filterEventsForCalendarMonth, matchesCalendarMember, calendarViewPeriod, formatCalendarWeekRange, formatCalendarMonthTitle, calendarEventCountLabel } from '../utils/calendarDates';
 import { shiftCalendarMonth, selectedDayInMonth } from '../utils/calendarMonthNavigation';
 import TerraMobileHeader from './TerraMobileHeader';
 import { FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, SURFACE_CARD, SECTION_HEADING } from './filterUiTokens';
@@ -524,7 +524,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
                 Всего на неделе
               </div>
               <div className="text-base font-headline font-bold text-[var(--terra-ink)] dark:text-white mt-0.5">
-                {weekAllEvents.length} {weekAllEvents.length === 1 ? 'событие' : weekAllEvents.length >= 2 && weekAllEvents.length <= 4 ? 'события' : 'событий'}
+                {calendarEventCountLabel(weekAllEvents.length)}
               </div>
             </div>
           </div>
@@ -1040,7 +1040,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
               <div className="flex items-center gap-2">
 
                 <span className="font-bold text-[var(--terra-ink)] dark:text-white">
-                  Планы на месяц: <strong className="text-[#3B6347] dark:text-emerald-400">{monthStats.total} событий</strong>
+                  Планы на месяц: <strong className="text-[#3B6347] dark:text-emerald-400">{calendarEventCountLabel(monthStats.total)}</strong>
                 </span>
               </div>
 

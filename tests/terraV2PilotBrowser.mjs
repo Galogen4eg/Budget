@@ -672,6 +672,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
      const picker=button(overview,/^Выбрать месяц:/,false);
      await picker.click();const monthGroup=overview.locator('#overview-month-controls-mobile');
      await monthGroup.waitFor({state:'visible'});
+     const menuBounds=await monthGroup.boundingBox();
+     assert.ok(menuBounds&&menuBounds.x>=-1&&menuBounds.x+menuBounds.width<=width+1,label+' month menu outside viewport '+JSON.stringify(menuBounds));
      const previous=button(monthGroup,'Предыдущий месяц'),next=button(monthGroup,'Следующий месяц');
      await targetSize(previous,label+' previous');await targetSize(next,label+' next');
      const prior=await picker.getAttribute('aria-label');await previous.click();assert.notEqual(await picker.getAttribute('aria-label'),prior);

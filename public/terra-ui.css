@@ -906,4 +906,53 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
  [data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-period,
  [data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-side{padding-block:12px;}
 }
+/* Compact editorial summary: preserve native hit areas and complete values. */
+[data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-main{
+ align-self:start;gap:4px;
+}
+[data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-side{
+ align-content:start;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary]{
+ gap:4px;padding-bottom:8px;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-balance-accent{
+ padding-block:6px;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-balance-accent>*{
+ margin-block:0;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-month-mobile h3{
+ margin-bottom:2px;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-month-group{
+ gap:2px;
+}
+[data-terra-editorial="overview"] [data-overview-financial-summary] [data-testid="overview-month-limit"]{
+ display:grid;gap:3px;
+}
+[data-terra-editorial="overview"] [data-overview-financial-summary] [data-testid="overview-month-limit"]>*{
+ margin-block:0;
+}
+[data-terra-editorial="overview"] [data-overview-financial-summary] [data-testid="overview-month-limit"]>[role="progressbar"]{
+ height:6px;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] [data-testid="overview-daily-mobile"]{
+ padding-top:4px;
+}
+@container(min-width:1040px){
+ [data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-period{
+  display:grid;grid-template-columns:minmax(0,100px) minmax(220px,294px);gap:4px 6px;align-content:start;align-items:start;
+ }
+ [data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-period>h3{
+  overflow-wrap:normal;min-width:0;
+ }
+ [data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-period>.terra-overview-month-step{
+  flex-wrap:nowrap;gap:0;min-width:0;
+ }
+ [data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-period>.terra-overview-month-group,
+ [data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-period>div:not(.terra-overview-month-step):not(.terra-overview-month-group){
+  grid-column:1/-1;min-width:0;max-width:400px;
+ }
+}
 /* qa-scope:overview-summary:end */

@@ -1,0 +1,64 @@
+version: 2.1
+parameters:
+  mode:
+    type: enum
+    enum: [off, checks, full-code]
+    default: off
+
+executors:
+  node24:
+    docker:
+      - image: cimg/node:24.16.0
+    resource_class: medium
+
+commands:
+  install_dependencies:
+    steps:
+      - restore_cache:
+          keys:
+            - budget-npm-v1-{{ checksum "bun.lock" }}-{{ checksum "package.json" }}
+            - budget-npm-v1-
+      - run: npm install --prefer-offline --no-audit --no-fund
+      - save_cache:
+          key: budget-npm-v1-{{ checksum "bun.lock" }}-{{ checksum "package.json" }}
+          paths:
+            - ~/.npm
+
+jobs:
+  critical_checks:
+    executor: node24
+    steps:
+      - checkout
+      - install_dependencies
+      - run:
+          name: Existing critical financial and CI regressions
+          command: |
+            node --experimental-strip-types --test tests/ciWorkflowGuard.test.mjs tests/budgetCiScope.test.mjs tests/ciDevelopmentScope.test.mjs tests/qaPresentationImpact.test.mjs tests/navigationImpact.test.mjs tests/releasePolicy.test.mjs tests/densityAcceptance.test.mjs tests/uiCiOptimization.test.mjs tests/ci/budgetCiScopeGit.test.mjs tests/budgetFinancialMath.test.mjs tests/familyBudgetProjection.test.mjs tests/calendarMonthNavigation.test.mjs
+  full_code:
+    executor: node24
+    steps:
+      - checkout
+      - install_dependencies
+      - run: npx tsc --noEmit
+      - run:
+          name: Existing date boundaries in four time zones
+          command: |
+            set -e
+            for zone in Europe/Moscow Europe/Berlin America/Los_Angeles UTC; do
+              TZ="$zone" node --experimental-strip-types --test tests/budgetLocalDates.test.mjs tests/transactionEditorDate.test.mjs tests/drilldownLocalDates.test.mjs
+            done
+      - run:
+          name: Existing regression and Vite build
+          command: npm run build
+
+workflows:
+  budget_checks:
+    when:
+      equal: [checks, << pipeline.parameters.mode >>]
+    jobs:
+      - critical_checks
+  budget_full_code:
+    when:
+      equal: [full-code, << pipeline.parameters.mode >>]
+    jobs:
+      - full_code

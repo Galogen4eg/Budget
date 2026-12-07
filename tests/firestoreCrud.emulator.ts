@@ -44,15 +44,16 @@ test('Firestore emulator: create, edit, delete and recompute family totals in ko
   assert.equal((await getDoc(transactionRef(family,'b'))).exists(),true);
 });
 
-test('Firestore emulator: duplicate create and stale edit/delete are rejected without mutation', async () => {
+test('Firestore emulator: duplicate create and stale edit rejected; repeated deletion is idempotent', async () => {
   const family=createFamily();
   const a=transaction('unique',125.25);
   await saveTransactionWithGoal(family,a,false);
   await assert.rejects(saveTransactionWithGoal(family,{...a,amount:999},false),/существует/);
   assert.equal((await getDoc(transactionRef(family,'unique'))).data()?.amount,125.25);
   await assert.rejects(saveTransactionWithGoal(family,transaction('missing',10),true),/удалена/);
-  await deleteTransactionWithGoal(family,'unique');
-  await assert.rejects(deleteTransactionWithGoal(family,'unique'),/удалена/);
+  assert.equal(await deleteTransactionWithGoal(family,'unique'),true);
+  assert.equal(await deleteTransactionWithGoal(family,'unique'),false);
+  assert.equal((await getDoc(transactionRef(family,'unique'))).exists(),false);
 });
 
 test('Firestore emulator: goal transfers move between goals with identical amount and undo on delete', async () => {
@@ -65,7 +66,9 @@ test('Firestore emulator: goal transfers move between goals with identical amoun
   await saveTransactionWithGoal(family,{...transfer,linkedGoalId:'g2'},true);
   assert.equal((await getDoc(goalRef(family,'g1'))).data()?.currentAmount,100);
   assert.equal((await getDoc(goalRef(family,'g2'))).data()?.currentAmount,220.15);
-  await deleteTransactionWithGoal(family,'transfer');
+  assert.equal(await deleteTransactionWithGoal(family,'transfer'),true);
+  assert.equal((await getDoc(goalRef(family,'g2'))).data()?.currentAmount,200);
+  assert.equal(await deleteTransactionWithGoal(family,'transfer'),false);
   assert.equal((await getDoc(goalRef(family,'g2'))).data()?.currentAmount,200);
   assert.equal((await getDoc(transactionRef(family,'transfer'))).exists(),false);
 });

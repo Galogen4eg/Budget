@@ -627,9 +627,10 @@ export const deleteTransactionWithGoal = async (
 ) => {
   if(!familyId)throw new Error('No family ID');
   const txRef=doc(db,'families',familyId,'transactions',transactionId);
-  await runTransaction(db,async tx=>{
+  return runTransaction(db,async tx=>{
     const saved=await tx.get(txRef);
-    if(!saved.exists())throw new Error('Операция уже удалена');
+    // An acknowledged absence is idempotent: never reverse a goal twice.
+    if(!saved.exists())return false;
     const previous=saved.data() as Transaction;
     const before=savingsContributionKopecks(previous);
     const goalId=previous.linkedGoalId||goal?.id;
@@ -642,6 +643,7 @@ export const deleteTransactionWithGoal = async (
       tx.update(goalRef,{currentAmount:nextSavingsGoalAmount(serverGoal.currentAmount,before,0)});
     }
     tx.delete(txRef);
+    return true;
   });
 };
 

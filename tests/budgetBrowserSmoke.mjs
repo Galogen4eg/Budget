@@ -1,7 +1,7 @@
 import {meetsTouchDimension,meetsTouchTarget,TOUCH_TARGET_MEASURED_MIN_PX} from './touchTargetGeometry.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
 // Smoke-only: verifies unauthenticated app rendering in an actual browser.
@@ -90,7 +90,8 @@ async function captureOverviewR2(page,label,width){
   await root.locator('[data-overview-history-row]:visible').first().waitFor({state:'visible'});
   await root.locator('[data-overview-category-row]:visible').first().waitFor({state:'visible'});
   const chart=root.getByTestId(width<768?'overview-chart-mobile':'overview-chart-desktop');
-  await chart.locator('.recharts-bar-rectangle').first().waitFor({state:'visible'});
+  await chart.locator('[data-terra-chart-visual="true"]').waitFor({state:'visible'});
+  await chart.locator('.recharts-bar-rectangle:visible').first().waitFor({state:'visible'});
   await page.evaluate(()=>document.fonts.ready);
   await root.evaluate(el=>{el.scrollTop=0;});
   const geometry=await summary.evaluate(el=>{
@@ -114,6 +115,54 @@ async function captureOverviewR2(page,label,width){
     await root.evaluate(el=>{el.scrollTop=0;});
   }
   console.log('PASS',label,'populated Overview B+ R2 geometry',JSON.stringify(geometry));
+  return geometry;
+}
+
+
+const overviewOnly=process.env.BUDGET_SMOKE_SCOPE==='overview';
+// Explicit CI scope: local browser state only; no Firebase, accounts or real financial data.
+async function runFocusedOverview(page,label,width,theme){
+  const root=page.getByTestId('overview-scroll-container');
+  await page.addInitScript(({theme})=>{
+    const now=new Date();
+    const day=(offset)=>new Date(now.getFullYear(),now.getMonth(),Math.max(1,now.getDate()-offset),12).toISOString();
+    const rows=[
+      ['salary',142800,'income','salary','m1','Зарплата',6],
+      ['food1',2450.50,'expense','food','m1','Продукты',0],
+      ['transport1',650,'expense','transport','m2','Транспорт',1],
+      ['food2',3240.25,'expense','food','m2','Супермаркет',2],
+      ['food3',725.75,'expense','food','m1','Продукты',3],
+      ['transport2',1800,'expense','transport','m1','Такси',4],
+      ['food4',3125,'expense','food','m2','Покупки',5]
+    ].map(([id,amount,type,category,memberId,note,offset])=>({id:'qa-r2-'+id,amount,type,category,memberId,note,date:day(offset)}));
+    localStorage.setItem('local_transactions',JSON.stringify(rows));
+    localStorage.setItem('local_settings',JSON.stringify({defaultBudgetMode:'family',privacyMode:false,theme,initialBalance:35000,
+      savingsAccountOpening:{amount:125000,date:day(6).slice(0,10)}}));
+    localStorage.setItem('theme',theme);
+    const original=window.matchMedia.bind(window);
+    window.matchMedia=query=>{const result=original(query);return query==='(display-mode: standalone)'?new Proxy(result,{get(target,key){const value=key==='matches'?true:Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;}}):result;};
+  },{theme});
+  await page.goto(baseURL,{waitUntil:'domcontentloaded',timeout:45000});
+  await page.getByRole('button',{name:/Локальный демо-режим/}).click({timeout:30000});
+  await root.waitFor({state:'visible',timeout:15000});
+  await page.waitForFunction(dark=>document.documentElement.classList.contains('dark')===dark,theme==='dark',{timeout:15000});
+  const family=root.getByRole('button',{name:'Семейный',exact:true}).filter({visible:true});
+  await family.waitFor({state:'visible'});
+  if(await family.getAttribute('aria-pressed')!=='true')await family.click();
+  assert.equal(await family.getAttribute('aria-pressed'),'true',label+': family mode');
+  const geometry=await captureOverviewR2(page,label,width);
+  const chart=root.getByTestId(width<768?'overview-chart-mobile':'overview-chart-desktop');
+  const periods=chart.getByRole('group',{name:'Период динамики расходов'});
+  for(const name of ['Неделя','Месяц','День']){
+    const tab=periods.getByRole('button',{name,exact:true});
+    await tab.click();
+    assert.equal(await tab.getAttribute('aria-pressed'),'true',label+': chart period '+name);
+    assert.ok(meetsTouchTarget(await tab.boundingBox()),label+': small period control');
+  }
+  await root.evaluate(el=>{el.scrollTop=0;});
+  await writeFile('artifacts/budget-browser/'+label+'-overview-r2-geometry.json',JSON.stringify({
+    revision:process.env.CIRCLE_SHA1||process.env.GITHUB_SHA||null,label,width,theme,geometry,visualReview:'NOT_REVIEWED'
+  },null,2));
 }
 
 let browser;
@@ -121,9 +170,22 @@ try{
   await waitForServer();
   await mkdir('artifacts/budget-browser',{recursive:true});
   browser=await chromium.launch({headless:true,args:['--no-sandbox']});
-  for(const [label,width,height] of [['phone-320',320,700],['phone-390',390,844],['tablet-768',768,1024],['laptop-1280',1280,800],['desktop-1440',1440,900],['desktop-1920',1920,1080]]){
+  const viewports=overviewOnly? [['phone-390-light',390,844],['desktop-1440-light',1440,900],['phone-390-dark',390,844],['desktop-1440-dark',1440,900]] : [['phone-320',320,700],['phone-390',390,844],['tablet-768',768,1024],['laptop-1280',1280,800],['desktop-1440',1440,900],['desktop-1920',1920,1080]];
+  for(const [label,width,height] of viewports){
     const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,hasTouch:width<1024,serviceWorkers:'block'});
     await isolate(page);
+    if(overviewOnly){
+      const errors=[];
+      page.on('pageerror',error=>errors.push(String(error)));
+      try{
+        await runFocusedOverview(page,label,width,label.endsWith('-dark')?'dark':'light');
+        assert.deepEqual(errors,[],label+': page errors');
+      }catch(error){
+        await page.screenshot({path:'artifacts/budget-browser/'+label+'-failure.png',animations:'disabled'}).catch(()=>{});
+        throw error;
+      }finally{await page.close();}
+      continue;
+    }
     if(width<1024)await page.addInitScript(()=>{
       if(!localStorage.getItem('local_shopping'))localStorage.setItem('local_shopping',JSON.stringify(Array.from({length:24},(_,i)=>({id:'qa-shopping-'+i,title:'QA товар '+i,amount:'1',unit:'шт',completed:false,memberId:'m1',priority:'medium',category:'dairy'}))));
     });

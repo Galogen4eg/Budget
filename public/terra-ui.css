@@ -1151,3 +1151,34 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
     border-inline-start:1px solid var(--terra-border);padding-inline-start:20px;
   }
 }
+
+/* Finance settings: quiet sections and compact, explicitly scoped savings editors. */
+.terra-settings-menu-list{border-block:1px solid var(--terra-border);}
+.terra-settings-body[data-settings-section="budget"] .terra-budget-settings{gap:16px;}
+.terra-settings-body[data-settings-section="budget"] .terra-budget-settings .terra-settings-group{
+  gap:10px;padding:0 0 16px;margin:0;border:0;border-bottom:1px solid var(--terra-border);border-radius:0;background:transparent;box-shadow:none;
+}
+.terra-settings-body[data-settings-section="budget"] .terra-budget-settings .terra-settings-group:last-child{padding-bottom:12px;}
+.terra-settings-body[data-settings-section="budget"] .terra-savings-list{background:var(--terra-surface);border:1px solid var(--terra-border);border-radius:12px;padding:0 12px;min-width:0;}
+.terra-savings-account{padding:10px 0;display:grid;gap:8px;}
+.terra-savings-account+.terra-savings-account{border-top:1px solid var(--terra-border);}
+.terra-savings-summary{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;align-items:center;}
+.terra-savings-value{display:flex;align-items:center;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;}
+.terra-savings-value>span{min-width:0;max-width:100%;}
+.terra-savings-value>button{flex-shrink:0;min-height:44px;}
+.terra-savings-editor{display:grid;gap:10px;border-top:1px solid var(--terra-border);padding-top:12px;}
+.terra-savings-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+.terra-savings-actions button{min-height:44px;max-width:100%;white-space:normal;}
+.terra-finance-reserve-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:center;}
+.terra-finance-rate{width:100%;max-width:240px;}
+@container(min-width:480px){
+ .terra-savings-summary{grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:12px;}
+ .terra-savings-value{justify-content:flex-end;text-align:right;}
+ .terra-finance-reserve-controls{grid-template-columns:minmax(0,1fr) minmax(0,240px);}
+ .terra-finance-reserve-controls>div:last-child{grid-column:1/-1;}
+}
+@media(max-width:767px){
+ .terra-settings-body[data-settings-section="budget"] .terra-budget-settings{gap:14px;}
+ .terra-settings-body[data-settings-section="budget"] .terra-savings-list{padding-inline:10px;}
+ .terra-savings-actions>button{flex:1 1 auto;}
+}

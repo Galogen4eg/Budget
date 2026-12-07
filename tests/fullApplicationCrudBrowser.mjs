@@ -467,7 +467,9 @@ async function reset(p){
  await p.waitForFunction(()=>window.__budgetAlfaSyncProtocol===2,null,{timeout:60000});
  await btn(p.locator('nav'),'Бюджет').waitFor({state:'visible',timeout:45000});
 }
+const savingsSettingsOnly=process.argv.includes('--savings-settings-only');
 async function scenario(name,fn){
+ if(savingsSettingsOnly&&!name.startsWith('SET-savings account opening UI'))return;
  scenarioCount++;
  try{phase='reset';await a.setViewportSize({width:390,height:844});await b.setViewportSize({width:1440,height:900});await reset(a);await reset(b);await fn();console.log('PASS FULL '+name);}
  catch(error){failures.push({name,phase});console.error('FAIL FULL '+name+' at '+phase+': '+String(error?.message??error).slice(0,800));}
@@ -1751,7 +1753,13 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
  const ledger=async()=>JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()]));
  const beforeLedger=await ledger();
  const modal=p=>p.getByRole('dialog',{name:'Настройки',exact:true});
- const section=p=>modal(p).getByTestId('savings-account-settings');
+ const selectedScope=new Map([[a,'shared'],[b,'shared']]);
+ const section=p=>modal(p).locator('[data-testid="savings-account-settings"][data-account-scope="'+selectedScope.get(p)+'"]');
+ const ensureEditor=async(p)=>{
+  await section(p).waitFor({state:'visible'});
+  if(!await section(p).locator('input[type="text"]').isVisible())await section(p).getByTestId('savings-account-edit').click({timeout:20000});
+  await section(p).locator('input[type="text"]:enabled').waitFor({state:'visible',timeout:20000});
+ };
  const amount=p=>section(p).getByRole('textbox',{name:'Начальный остаток накопительного счёта',exact:true});
  const day=p=>section(p).getByLabel('Дата начального остатка накопительного счёта',{exact:true});
  const saveOpening=p=>btn(section(p),'Сохранить остаток');
@@ -1768,10 +1776,10 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
  };
  const openBudget=async(p,scope)=>{
   await openSettings(p);await selectSection(p,/^Параметры бюджета/);
+  selectedScope.set(p,scope);
   await section(p).waitFor({state:'visible'});
-  await p.waitForFunction(scope=>document.querySelector('[data-testid="savings-account-settings"]')?.getAttribute('data-account-scope')===scope,scope);
-  await amount(p).waitFor({state:'visible'});
-  await p.waitForFunction(()=>{const el=document.querySelector('[data-testid="savings-account-settings"] input');return el&&!el.disabled;});
+  assert.equal(await modal(p).locator('[data-testid="savings-account-settings"] input:visible').count(),0,'Savings forms must be closed initially');
+  await ensureEditor(p);
  };
  const close=async(p)=>{await btn(modal(p),'Закрыть настройки').click();await modal(p).waitFor({state:'hidden'});};
  const setPrivate=async(p,value)=>{
@@ -1782,16 +1790,18 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
   assert.equal(await control.getAttribute('aria-checked'),value?'false':'true');
  };
  const expectAmount=async(p,value)=>{
-  await p.waitForFunction(value=>document.querySelector('[data-testid="savings-account-settings"] input[type="text"]')?.value===value,String(value));
+  await ensureEditor(p);
+  await p.waitForFunction(({scope,value})=>document.querySelector('[data-testid="savings-account-settings"][data-account-scope="'+scope+'"] input[type="text"]')?.value===value,{scope:selectedScope.get(p),value:String(value)});
  };
  const expectStored=async(ref,key,value)=>{
   await currentDoc(ref,x=>{const v=x.data()?.[key];return v?.amount===value.amount&&v?.date===value.date;},key);
   assert.deepEqual((await ref.get()).data()?.[key],value);
  };
  const write=async(p,raw,value)=>{
-  await amount(p).fill(raw);await day(p).fill(value.date);
+  await ensureEditor(p);await amount(p).fill(raw);await day(p).fill(value.date);
   await saveOpening(p).click();
   await section(p).getByText('Начальный остаток сохранён.',{exact:true}).waitFor({state:'visible',timeout:20000});
+  assert.equal(await amount(p).count(),0,'Editor must close after confirmed save');
  };
  let privateMode=false;
  try{
@@ -1817,11 +1827,10 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
   await section(a).getByRole('alert').filter({hasText:'Остаток изменён в другой сессии'}).waitFor({state:'visible',timeout:20000});
   assert.equal(await saveOpening(a).isDisabled(),true);
   await btn(section(a),'Загрузить сохранённое').click();await expectAmount(a,second.amount);
-  phase='personal opening zero and isolation';
-  await setPrivate(a,true);privateMode=true;
-  await selectSection(a,/^Параметры бюджета/);
-  await section(a).waitFor({state:'visible'});
-  await a.waitForFunction(()=>document.querySelector('[data-testid="savings-account-settings"]')?.getAttribute('data-account-scope')==='personal');
+  phase='personal opening zero and isolation without hiding family';
+  await btn(section(a),'Отмена').click();
+  assert.equal(await modal(a).getByTestId('savings-account-settings').count(),2,'Family settings expose both allowed account scopes');
+  selectedScope.set(a,'personal');
   await expectAmount(a,before[1]?.amount??'');
   const personal={amount:0,date:openingDate};
   await write(a,'0',personal);await expectStored(own,keys[1],personal);
@@ -1829,8 +1838,27 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
   assert.deepEqual((await shared.get()).data()?.[keys[0]],second);
   await close(a);await reset(a);await openBudget(a,'personal');await expectAmount(a,0);
   assert.equal(await day(a).inputValue(),openingDate);
-  await expectAmount(b,second.amount);
+  await btn(section(a),'Отмена').click();
+  await expectAmount(b,second.amount);await btn(section(b),'Отмена').click();
+  phase='compact settings geometry';
+  await mkdir('artifacts/settings-savings',{recursive:true});
+  for(const [p,label] of [[a,'phone-390'],[b,'desktop-1440']]){
+   const accounts=modal(p).getByTestId('savings-account-settings');
+   assert.equal(await accounts.count(),2);
+   for(const account of await accounts.all()){
+    const metrics=await account.evaluate(el=>({height:el.getBoundingClientRect().height,overflow:el.scrollWidth-el.clientWidth}));
+    assert.ok(metrics.overflow<=2&&metrics.height<=168,label+' compact account '+JSON.stringify(metrics));
+   }
+   await p.screenshot({path:'artifacts/settings-savings/'+label+'-collapsed.png',animations:'disabled'});
+  }
+  await setPrivate(a,true);privateMode=true;
+  await selectSection(a,/^Параметры бюджета/);
+  selectedScope.set(a,'personal');
+  await section(a).waitFor({state:'visible'});
+  assert.equal(await modal(a).locator('[data-testid="savings-account-settings"][data-account-scope="shared"]').count(),0,'Hidden family account must not render');
+  await expectAmount(a,0);await btn(section(a),'Отмена').click();
   await setPrivate(a,false);privateMode=false;await selectSection(a,/^Параметры бюджета/);
+  selectedScope.set(a,'shared');
   await expectAmount(a,second.amount);
   assert.equal(await ledger(),beforeLedger,'opening settings must not create or alter transactions');
   await close(a);await close(b);
@@ -2090,6 +2118,7 @@ await scenario('ACCOUNT actual login and password changes preserve family identi
  assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),beforeLedger);
  await btn(settings,'Закрыть настройки').click();
 });
+if(savingsSettingsOnly&&scenarioCount!==1)throw new Error('Expected exactly one focused savings settings scenario');
 console.log('FULL APPLICATION SUMMARY '+JSON.stringify({failures,scenarios:scenarioCount,passed:scenarioCount-failures.length}));
 if(failures.length)process.exitCode=1;
 }

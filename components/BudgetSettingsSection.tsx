@@ -1,8 +1,7 @@
 import React, { useState, useMemo, useCallback } from 'react';
 import { 
-  Wallet, Calendar, Lock, Savings, Remove, Add, 
-  Build, ContentCopy, SearchCheck, FolderZip, DeleteSweep,
-  EventAvailable
+  Calendar, Remove, Add, 
+  Build, ContentCopy, SearchCheck, FolderZip, DeleteSweep
 } from './BudgetIcons';
 import { AppSettings, Transaction } from '../types';
 import { toast } from 'sonner';
@@ -152,20 +151,11 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
   return (
     <div className="terra-settings-stack w-full min-w-0 pb-2 font-body text-[var(--terra-ink)]">
       {mode !== 'history' && <>
-      {/* Карточка 1: Базовый контур и копилка */}
+      {/* Основной баланс: не смешивать с отдельным накопительным счётом. */}
       <section className="terra-settings-group">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#f0ece4] dark:bg-[#282a2d] flex items-center justify-center text-[var(--terra-primary-text)] shrink-0">
-            <Wallet size={24} />
-          </div>
-          <div>
-            <h2 className="font-headline font-semibold text-base sm:text-lg text-[#2e3230] dark:text-white leading-tight">
-              Начальный остаток и накопления
-            </h2>
-            <p className="text-xs text-[#4a4e4a] dark:text-gray-400 font-medium mt-0.5">
-              Начальный остаток, дата учёта и резерв бюджета
-            </p>
-          </div>
+        <div>
+          <h2 className="text-base font-semibold text-[var(--terra-ink)]">Основной баланс</h2>
+          <p className="text-xs text-[var(--terra-muted)]">Отправная точка учёта обычных операций.</p>
         </div>
 
         <div className="terra-settings-field-grid grid gap-3">
@@ -183,27 +173,21 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
         </div>
         <p className="text-xs text-[var(--terra-muted)]">Укажите фактический остаток на выбранную дату начала учёта.</p>
 
-        {/* Управление процентом отчислений в копилку */}
-        <div className="space-y-3 pt-1">
-          <div className="flex items-start justify-between">
-            <div>
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#2e3230] dark:text-white">
-                <span className="text-[#705c30] dark:text-amber-400">
-                  <Savings size={16} />
-                </span>
-                <span>Процент отчислений в копилку</span>
-              </div>
-              <p className="text-xs text-[#4a4e4a] dark:text-gray-400 mt-0.5">
-                Учитывается при расчёте резерва с доходов
-              </p>
-            </div>
+      </section>
+      <section className="terra-settings-group">
+        <div>
+          <h2 className="text-base font-semibold text-[var(--terra-ink)]">Резерв и отчисления</h2>
+          <p className="text-xs text-[var(--terra-muted)]">Правила расчёта резерва, не остаток накопительного счёта.</p>
+        </div>
+        <div className="terra-finance-reserve-controls">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold">Процент отчислений в копилку</p>
+            <p className="text-xs text-[var(--terra-muted)]">Учитывается при расчёте резерва с доходов.</p>
           </div>
-
-          {/* Счетчик */}
-          <div className="flex items-center justify-between bg-[var(--terra-soft)] p-1 rounded-xl">
+          <div className="terra-finance-rate flex items-center justify-between bg-[var(--terra-soft)] p-1 rounded-lg">
             <button 
               type="button"
-              onClick={handleDecrementSavings}
+              onClick={handleDecrementSavings} disabled={savingsRate<=MIN_SAVINGS_PERCENT}
               className="w-11 h-11 rounded-lg bg-[var(--terra-surface)] text-[#2e3230] dark:text-white flex items-center justify-center hover:bg-[#e4e0d8] dark:hover:bg-white/10 transition-colors shadow-xs cursor-pointer"
               aria-label="Уменьшить процент"
             >
@@ -219,7 +203,7 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
             </div>
             <button 
               type="button"
-              onClick={handleIncrementSavings}
+              onClick={handleIncrementSavings} disabled={savingsRate>=MAX_SAVINGS_PERCENT}
               className="w-11 h-11 rounded-lg bg-[var(--terra-surface)] text-[#2e3230] dark:text-white flex items-center justify-center hover:bg-[#e4e0d8] dark:hover:bg-white/10 transition-colors shadow-xs cursor-pointer"
               aria-label="Увеличить процент"
             >
@@ -228,7 +212,7 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
           </div>
 
           {/* Быстрые пресеты */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 pt-0.5 no-scrollbar">
+          <div className="flex flex-wrap items-center gap-2">
             {PRESET_SAVINGS_CHIPS.map(chip => {
               const isActive = savingsRate === chip.val;
               return (
@@ -250,17 +234,14 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
         </div>
 
         {/* Переключатель Умного резерва */}
-        <div className="bg-[var(--terra-soft)] p-3 rounded-xl flex items-center justify-between gap-2 border border-[var(--terra-border)]">
+        <div className="border-t border-[var(--terra-border)] pt-3 flex items-center justify-between gap-2">
           <div className="flex items-start gap-3 min-w-0 flex-1">
-            <div className="w-9 h-9 rounded-lg bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] flex items-center justify-center shrink-0 mt-0.5">
-              <Lock size={18} />
-            </div>
             <div className="space-y-1 min-w-0 flex-1">
               <div className="text-sm font-semibold text-[#2e3230] dark:text-white leading-snug">
                 Авторезерв обязательных платежей
               </div>
               <p className="text-xs text-[#4a4e4a] dark:text-gray-400 leading-relaxed">
-                Блокирует сумму под регулярные счета, аренду и подписки перед расчетом свободного остатка
+                Учитывает регулярные счета, аренду и подписки при расчёте свободного остатка.
               </p>
             </div>
           </div>
@@ -282,7 +263,7 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
         <div className="flex items-center justify-between">
           <div className="space-y-0.5">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-headline font-semibold text-base sm:text-lg text-[#2e3230] dark:text-white">
+              <h2 className="text-base font-semibold text-[var(--terra-ink)]">
                 Календарь выплат
               </h2>
               <span className="px-2 py-0.5 rounded-full bg-[var(--terra-soft)] text-[var(--terra-muted)] text-[11px] font-semibold">
@@ -293,9 +274,7 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
               Дни месяца для пересчета доступного дневного лимита
             </p>
           </div>
-          <div className="w-9 h-9 rounded-xl bg-[#f0ece4] dark:bg-[#282a2d] flex items-center justify-center text-[var(--terra-primary-text)] shrink-0">
-            <EventAvailable size={20} />
-          </div>
+          
         </div>
 
         {/* Сетка календаря 1-31 */}

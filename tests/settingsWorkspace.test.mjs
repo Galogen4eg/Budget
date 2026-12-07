@@ -41,3 +41,18 @@ test('mobile category editor and rule search use actual form and group data',()=
 test('integration configuration and diagnostic confirmation stay distinct',()=>{
  const s=read('components/SettingsModal.tsx');assert.match(s,/telegram-config-status/);assert.match(s,/gemini-config-status/);assert.match(s,/syncAttempt/);assert.match(s,/confirmedSync.pending\?/);
 });
+
+test('savings settings expose permitted scopes, show saved opening values and edit only on request',()=>{
+ const modal=read('components/SettingsModal.tsx'), savings=read('components/SavingsAccountSettings.tsx');
+ const finance=read('components/BudgetSettingsSection.tsx');
+ assert.ok(modal.includes("householdPersonal||hideSharedBudget?['personal']:['shared','personal']"));
+ assert.match(modal,/savingsScopes\.map\(savingsScope=>/);
+ assert.match(savings,/data-testid="savings-account-opening-summary"/);
+ assert.match(savings,/opening\?formatBudgetMoney\(opening.amount\)/);
+ assert.match(savings,/editing&&!privacy&&<form/);
+ assert.match(savings,/await onSave\(base,next!\)/);
+ assert.match(savings,/setEditing\(false\);setStatus\('Начальный остаток сохранён\.'\)/);
+ assert.match(savings,/stale\|\|!changed/);
+ assert.match(finance,/>Основной баланс</);
+ assert.match(finance,/>Резерв и отчисления</);
+});

@@ -2,7 +2,7 @@ version: 2.1
 parameters:
   mode:
     type: enum
-    enum: ['off', checks, full-code, overview]
+    enum: ['off', checks, full-code, overview, settings]
     default: 'off'
 
 executors:
@@ -76,6 +76,33 @@ jobs:
           path: artifacts/budget-browser
           destination: overview-r2
 
+  settings_target:
+    executor: node24
+    environment:
+      CI: 'true'
+    steps:
+      - checkout
+      - install_dependencies
+      - run:
+          name: Settings and savings unit regressions
+          command: node --experimental-strip-types --test tests/settingsWorkspace.test.mjs tests/settingsIdentityUi.test.mjs tests/settingsIteration81.test.mjs tests/settingsIteration82.test.mjs tests/savingsAccount.test.mjs
+      - run:
+          name: TypeScript validation
+          command: npx tsc --noEmit
+      - run:
+          name: Java and Chromium for the isolated emulator
+          command: |
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends openjdk-21-jre-headless
+            java -version
+            npx playwright install --with-deps chromium
+      - run:
+          name: Actual savings opening persistence on phone and desktop
+          command: timeout 8m npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "node tests/fullApplicationCrudBrowser.mjs --savings-settings-only"
+      - store_artifacts:
+          path: artifacts/settings-savings
+          destination: settings-savings
+
 workflows:
   budget_checks:
     when:
@@ -110,3 +137,14 @@ workflows:
                 value: << pipeline.git.branch >>
     jobs:
       - overview_target
+  budget_settings:
+    when:
+      or:
+        - equal: [settings, << pipeline.parameters.mode >>]
+        - and:
+            - equal: ['off', << pipeline.parameters.mode >>]
+            - matches:
+                pattern: '^ci/run/settings-[A-Za-z0-9._-]+$'
+                value: << pipeline.git.branch >>
+    jobs:
+      - settings_target

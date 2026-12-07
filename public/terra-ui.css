@@ -1050,7 +1050,7 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 /* qa-scope:overview-summary:end */
 
 /* Terra Overview B+ R2 — presentation only; existing data, controls and motion are retained. */
-[data-overview-composition="b-plus-r2"][data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-main{
+[data-overview-composition="b-plus-r2"][data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-zone.terra-overview-summary-main{
   background:var(--terra-surface);border:0;border-radius:12px;padding:16px;gap:0;
 }
 [data-overview-composition="b-plus-r2"] [data-overview-financial-summary] .terra-overview-funds-core{
@@ -1096,8 +1096,8 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
   justify-content:flex-end;flex-wrap:wrap;font-size:16px;
 }
 [data-overview-composition="b-plus-r2"] [data-overview-financial-summary] [data-testid="overview-savings-account"]>strong{font-size:16px;padding-inline-end:20px;}
-[data-overview-composition="b-plus-r2"] [data-overview-financial-summary]>.terra-overview-summary-period,
-[data-overview-composition="b-plus-r2"] [data-overview-financial-summary]>.terra-overview-month-mobile{
+[data-overview-composition="b-plus-r2"][data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-zone.terra-overview-summary-period,
+[data-overview-composition="b-plus-r2"][data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-month-mobile{
   margin-top:16px;padding:0 0 12px;border-top:0;border-bottom:1px solid var(--terra-border);gap:8px;
 }
 [data-overview-composition="b-plus-r2"] [data-overview-financial-summary] .terra-overview-month-group{max-width:none;}
@@ -1127,7 +1127,7 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 }
 [data-overview-composition="b-plus-r2"] [data-overview-history-row].terra-transaction-row{padding-inline:0;}
 @container(min-width:520px){
-  [data-overview-composition="b-plus-r2"][data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-main{padding:20px 24px;}
+  [data-overview-composition="b-plus-r2"][data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-zone.terra-overview-summary-main{padding:20px 24px;}
   [data-overview-composition="b-plus-r2"] [data-overview-financial-summary][data-terra-grid="summary"] .terra-overview-funds-core{
     grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:24px;
   }

@@ -621,7 +621,7 @@ async function checkButtons(){
  });
  await buttonScenario('SET-01-logout-cancel',async()=>{
   await nav('overview','Обзор');const d=await openSettings();action='select profile';await button(d.getByRole('navigation',{name:'Разделы настроек'}),/^Мой профиль/,false).click();
-  action='open logout confirmation without submitting';await button(d,'Выйти из профиля').click();
+  action='open logout confirmation without submitting';await button(d,/^Выйти из профиля/,false).click();
   const h=page.getByRole('heading',{name:'Выйти из профиля?',exact:true});await expectVisible(h);
   const logout=page.getByRole('alertdialog',{name:'Выйти из профиля?'});
   const copy=await logout.innerText();
@@ -654,7 +654,11 @@ async function extraViewportInventory(){
     try{
      await button(dialog.getByRole('navigation',{name:'Разделы настроек'}),/^Интеграции/,false).click();
      const content=first(dialog.locator('[data-settings-section="integrations"]'));await expectVisible(content);
-     await verifyTelegramSettings(content);
+     await button(content,/^Входящие команды/,false).click();
+     const form=page.getByRole('dialog',{name:'Входящие команды',exact:true});
+     await expectVisible(form);
+     try{await verifyTelegramSettings(form);}
+     finally{await button(form,'Закрыть форму').click();await form.waitFor({state:'hidden'});}
     }finally{await button(dialog,'Закрыть настройки').click();await dialog.waitFor({state:'hidden'});}
    });
   }

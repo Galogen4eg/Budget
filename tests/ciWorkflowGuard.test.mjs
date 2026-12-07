@@ -13,6 +13,14 @@ const crud = read('.github/workflows/budget-firestore-crud.yml');
 const release = read('.github/workflows/budget-release-validation.yml');
 const ux = read('.github/workflows/budget-ux-system-audit.yml');
 
+const ciStep=id=>{
+ const block=ci.split(/^      - name: /m).find(part=>part.includes('\n        id: '+id+'\n'));
+ assert.ok(block,'Missing CI step: '+id);
+ return block;
+};
+const fullGuard=/if: always\(\) && !cancelled\(\) && steps\.install\.outcome == 'success' && needs\.scope\.outputs\.profile != 'unit-development'/;
+const focusedGuard=/if: always\(\) && !cancelled\(\) && steps\.install\.outcome == 'success' && needs\.scope\.outputs\.profile == 'unit-development'/;
+
 test('Telegram failure branch narrows discriminated result before accessing error',()=>{
  assert.match(settings,/['"]error['"] in result \? result\.error/);
  assert.doesNotMatch(settings,/toast\.error\(result\.error\)/);
@@ -39,14 +47,14 @@ test('risk-based profiles skip only applicable suites; manual release runs all s
   assert.match(workflow,/needs: scope/);
   assert.doesNotMatch(workflow,/paths(?:-ignore)?:/);
  }
- assert.match(ci,/if: needs\.scope\.outputs\.profile != 'unit-development'/);
- assert.match(ci,/run: npm run build/);
+ for(const id of ['typecheck','dates','regression'])assert.match(ciStep(id),fullGuard);
+ assert.match(ciStep('regression'),/if npm run build --ignore-scripts; then/);
  for(const workflow of [rules,crud])assert.match(workflow,/if: needs\.scope\.outputs\.profile == 'full' \|\| needs\.scope\.outputs\.profile == 'ui-related'/);
  assert.match(rules,/expectedRulesResult\(process\.env\.PROFILE\)/);
  assert.match(scope,/persist-credentials: false/);
  assert.match(checks,/tests\/ci\/budgetCiScopeGit\.test\.mjs/);
  assert.match(checks,/tests\/ciDevelopmentScope\.test\.mjs/);
- assert.match(ci,/if: needs\.scope\.outputs\.profile == 'unit-development'/);
+ assert.match(ciStep('focused'),focusedGuard);
  assert.match(ci,/UNIT_TESTS: \$\{\{ needs\.scope\.outputs\.unit_tests \}\}/);
  assert.doesNotMatch(ci,/ready_for_review/);
  assert.doesNotMatch(rules,/ready_for_review/);
@@ -168,7 +176,14 @@ test('navigation workflow consumes verified impact and full release remains fail
 });
 
 test('scoped UI uses real risk selection and retains the common unit/build gate',()=>{
- assert.match(ci,/name: Run all regression tests and compile Vite\s+if: needs\.scope\.outputs\.profile != 'unit-development'\s+run: npm run build/);
+ const regression=ciStep('regression');
+ assert.match(regression,fullGuard);
+ assert.match(regression,/if npm run prebuild; then/);
+ assert.match(regression,/if npm run build --ignore-scripts; then/);
+ assert.ok(regression.indexOf('npm run prebuild')<regression.indexOf('npm run build --ignore-scripts'));
+ assert.equal((regression.match(/failed=1/g)||[]).length,2,'Either test or build failure must fail the gate');
+ assert.match(regression,/exit "\$failed"/);
+ assert.doesNotMatch(ci,/continue-on-error:\s*true/);
  assert.match(checks,/tests\/qaPresentationImpact\.test\.mjs/);
  assert.match(scope,/geometry_sections: \$\{\{ steps\.select\.outputs\.geometry_sections \}\}/);
  assert.match(read('scripts/budgetCiScope.mjs'),/getPresentationChanges\(\{base:prBase,head:prHead,merge\}\)/);

@@ -376,7 +376,6 @@ try{
       await family.click();
       assert.equal(await family.getAttribute('aria-pressed'),'true','1920: family mode not restored');
       assert.deepEqual(errors,[],'1920: Overview generated runtime errors');
-      await qa.run(label+'/overview-populated',()=>captureOverviewR2(page,label,width),failureShot('overview-populated'));
       await page.screenshot({path:'artifacts/budget-browser/desktop-1920-overview.png',fullPage:true,animations:'disabled'});
       console.log('PASS desktop-1920 Overview demo interactions');
 
@@ -498,7 +497,6 @@ try{
       // Other requested viewport widths: validate the newly added mandatory
       // entry point and full modal save/delete in isolated demo state.
       await page.getByRole('button',{name:/Локальный демо-режим/}).click();
-      if(label==='phone-390'||label==='desktop-1440')await qa.run(label+'/overview-populated',()=>captureOverviewR2(page,label,width),failureShot('overview-populated'));
       if(width<768)await verifyMobileScroll(page,'overview-scroll-container',label,{requireOverflow:true});
       await page.getByRole('button',{name:'Бюджет',exact:true}).first().click();
       if(width<768)await verifyMobileScroll(page,'budget-scroll-container',label,{requireOverflow:true});
@@ -865,6 +863,27 @@ try{
     console.log('PASS',label,'login visible, no horizontal overflow or page errors');
 
       },{recover:async()=>{await page.getByRole('button',{name:'Обзор',exact:true}).filter({visible:true}).first().click();}});
+
+      // A populated geometry case must not depend on the default demo's historical dates.
+      // Reuse the focused overview's current-month fixture in a separate isolated context.
+      if(['phone-390','desktop-1440','desktop-1920'].includes(label)){
+        let populatedPage;
+        const populatedErrors=[];
+        try{
+          await qa.run(label+'/overview-populated',async()=>{
+            populatedPage=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,hasTouch:width<1024,serviceWorkers:'block'});
+            await isolate(populatedPage);
+            populatedPage.on('pageerror',error=>populatedErrors.push(String(error)));
+            await runFocusedOverview(populatedPage,label,width,'light');
+            assert.deepEqual(populatedErrors,[],label+': populated overview page errors');
+          },async()=>{
+            if(!populatedPage||populatedPage.isClosed())return [];
+            const path='artifacts/budget-browser/'+label+'-overview-populated-failure.png';
+            await populatedPage.screenshot({path,animations:'disabled',timeout:5000});
+            return [path];
+          });
+        }finally{if(populatedPage&&!populatedPage.isClosed())await qa.run(label+'/overview-populated-cleanup',()=>populatedPage.close());}
+      }
 
       // Every settings section is independent of startup, chart or CRUD assertions.
       // After a failure discard the entire demo context instead of using a half-open editor.

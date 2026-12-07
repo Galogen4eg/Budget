@@ -1079,7 +1079,8 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 [data-overview-composition="b-plus-r2"] [data-overview-financial-summary] .terra-overview-funds-accounts>[data-testid="overview-savings-account"]{
   display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);align-items:center;gap:4px 10px;padding:8px 0;min-height:44px;border-radius:0;
 }
-[data-overview-composition="b-plus-r2"] [data-overview-financial-summary] .terra-overview-funds-accounts>*+*{
+[data-overview-composition="b-plus-r2"] [data-overview-financial-summary] .terra-overview-funds-accounts>*+button,
+[data-overview-composition="b-plus-r2"] [data-overview-financial-summary] .terra-overview-funds-accounts>*+[data-testid="overview-savings-account"]{
   border-top:1px solid var(--terra-border);
 }
 [data-overview-composition="b-plus-r2"] [data-overview-financial-summary] .terra-overview-funds-accounts>*>:nth-child(2){
@@ -1094,7 +1095,7 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 [data-overview-composition="b-plus-r2"] [data-overview-financial-summary] .terra-overview-reserve-link>span:last-child{
   justify-content:flex-end;flex-wrap:wrap;font-size:16px;
 }
-[data-overview-composition="b-plus-r2"] [data-overview-financial-summary] [data-testid="overview-savings-account"]>strong{font-size:16px;}
+[data-overview-composition="b-plus-r2"] [data-overview-financial-summary] [data-testid="overview-savings-account"]>strong{font-size:16px;padding-inline-end:20px;}
 [data-overview-composition="b-plus-r2"] [data-overview-financial-summary]>.terra-overview-summary-period,
 [data-overview-composition="b-plus-r2"] [data-overview-financial-summary]>.terra-overview-month-mobile{
   margin-top:16px;padding:0 0 12px;border-top:0;border-bottom:1px solid var(--terra-border);gap:8px;

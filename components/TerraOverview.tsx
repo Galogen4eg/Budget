@@ -1064,8 +1064,8 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               </div>
             ))
   };
-  const mainWidgets=['month_chart','category_analysis'] as const;
-  const asideWidgets=['recent_transactions','shopping','week_events'] as const;
+  const mainWidgets=['recent_transactions','category_analysis'] as const;
+  const asideWidgets=['month_chart','shopping','week_events'] as const;
   const hasMain=mainWidgets.some(id=>widgetVisible(id)&&Boolean(desktopWidgets[id]));
   const hasAside=asideWidgets.some(id=>widgetVisible(id)&&Boolean(desktopWidgets[id]));
   const renderWidgets=(widgets:Record<OverviewWidgetId,React.ReactNode>,column?:readonly OverviewWidgetId[])=>widgetOrder
@@ -1073,7 +1073,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     .map(id=><React.Fragment key={id}>{widgets[id]}</React.Fragment>);
 
   return (
-    <div data-testid="overview-scroll-container" data-terra-editorial="overview" className="flex-1 min-h-0 flex flex-col min-w-0 bg-[var(--terra-canvas)] overflow-y-auto overscroll-y-contain no-scrollbar pb-4 md:pb-8 text-[var(--terra-ink)]">
+    <div data-testid="overview-scroll-container" data-terra-editorial="overview" data-overview-composition="b-plus-r2" className="flex-1 min-h-0 flex flex-col min-w-0 bg-[var(--terra-canvas)] overflow-y-auto overscroll-y-contain no-scrollbar pb-4 md:pb-8 text-[var(--terra-ink)]">
       {/* ========================================================= */}
       {/* MOBILE VIEW (strictly matches screenshot image.png on < md) */}
       {/* ========================================================= */}
@@ -1109,6 +1109,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                 {settings.privacyMode?<EyeOff size={18}/>:<Eye size={18}/>}
               </button></div>
             {balanceExplanation&&<p data-testid="overview-balance-explanation" className="text-xs text-[var(--terra-muted)]">{balanceExplanation}</p>}
+            {isCurrentCalendarMonth&&<div className="terra-overview-summary-today min-w-0" data-testid="overview-daily-mobile">{dailySummary}</div>}
             </div>
             <div className="terra-overview-funds-accounts" data-wide-money={wideAccountMoney}>
             {savingsSummary}
@@ -1117,7 +1118,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             </button>
             </div>
             </div>
-            {isCurrentCalendarMonth&&<div className="terra-overview-summary-today min-w-0" data-testid="overview-daily-mobile">{dailySummary}</div>}
+            
             </div>
             <div className="terra-overview-month-mobile" data-overview-summary-zone="period">
               <div className="terra-overview-period-heading terra-overview-mobile-controls" data-overview-period-heading data-overview-mobile-controls>
@@ -1189,6 +1190,9 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             <h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">{personalOnly?(personalOpeningKnown?'Личный баланс':'Итог личных операций'):'Семейный баланс'}</h2>
             <div data-wide-money={wideBalance} className="terra-overview-balance terra-overview-main-amount font-headline font-bold text-[var(--terra-ink)] tracking-tight tabular-nums [overflow-wrap:anywhere] min-w-0" data-negative={!settings.privacyMode&&sharedLedger<0}>{formatAmount(sharedLedger)}{!settings.privacyMode&&" ₽"}</div>
             {balanceExplanation&&<p className="text-xs text-[var(--terra-muted)]">{balanceExplanation}</p>}
+            {isCurrentCalendarMonth&&<div className="terra-overview-summary-today min-w-0" data-testid="overview-daily-reserve-desktop">
+              <div data-testid="overview-daily-desktop">{dailySummary}</div>
+            </div>}
             </div>
             <div className="terra-overview-funds-accounts" data-wide-money={wideAccountMoney}>
             {savingsSummary}
@@ -1199,9 +1203,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             </button>
             </div>
             </div>
-            {isCurrentCalendarMonth&&<div className="terra-overview-summary-today min-w-0" data-testid="overview-daily-reserve-desktop">
-              <div data-testid="overview-daily-desktop">{dailySummary}</div>
-            </div>}
+            
           </div>
           <div className="terra-overview-summary-period terra-overview-summary-zone min-w-0 flex flex-col gap-2" data-overview-summary-zone="period">
             <div className="terra-overview-period-heading" data-overview-period-heading>
@@ -1250,16 +1252,16 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           </div>
         </section>
 
-        {/* 2. Основная рабочая область (12 колонок: 8 слева + 4 справа, выровненных по нижнему краю) */}
+        {/* B+ R2: history and categories alongside spending dynamics and household widgets. */}
         {(hasMain||hasAside)&&<div data-terra-grid="workspace" data-single-column={!(hasMain&&hasAside)} className="terra-layout-grid terra-overview-columns">
-          {/* LEFT COLUMN: 8 columns */}
+          {/* Financial activity */}
           {hasMain&&<div data-terra-stack="main" className="terra-layout-stack min-w-0">
-            {renderWidgets(desktopWidgets,['month_chart','category_analysis'])}
+            {renderWidgets(desktopWidgets,mainWidgets)}
           </div>}
 
-          {/* RIGHT COLUMN: 4 columns */}
+          {/* Trend and household activity */}
           {hasAside&&<div data-terra-stack="aside" className="terra-layout-stack min-w-0">
-            {renderWidgets(desktopWidgets,['recent_transactions','shopping','week_events'])}
+            {renderWidgets(desktopWidgets,asideWidgets)}
           </div>}
         </div>}
         {hiddenSections}

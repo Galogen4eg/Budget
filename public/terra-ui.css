@@ -985,6 +985,49 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
  [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today .terra-overview-daily-settings{grid-column:1/-1;}
 }
 
+
+/* Compact financial rails: keep control hit areas, not redundant vertical rows. */
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-funds-accounts .terra-overview-reserve-link{margin-top:0;}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-funds-accounts .terra-overview-reserve-period{display:block;font-size:11px;line-height:1.2;}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today{padding:4px 8px;}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today .terra-overview-daily-summary{gap:2px;}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today .terra-daily-pair:not([data-wide-money="true"])>div{gap:0;}
+[data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-period,
+[data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-month-mobile{margin-top:6px;padding-top:4px;}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-month-group{max-width:400px;}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading{
+ position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:4px;align-items:center;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading>h3{
+ position:absolute;top:0;left:0;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading>[data-testid="overview-month-selector"]{
+ grid-column:auto;margin:0;width:100%;min-width:0;max-width:100%;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading>[data-testid="overview-month-selector"]>button{
+ width:100%;justify-content:space-between;padding-inline:0;gap:2px;font-size:12px;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading>[data-testid="overview-month-selector"]>button>span{
+ white-space:normal;overflow:visible;text-overflow:clip;line-height:1.25;text-align:left;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading>[data-testid="overview-month-selector"]>button>svg{flex-shrink:0;}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading>[data-testid="overview-scope-mobile"]{
+ grid-column:auto;min-width:0;width:100%;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading>[data-testid="overview-scope-mobile"] button{
+ font-size:12px;padding-inline:2px;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading:not(:has([data-testid="overview-scope-mobile"]))>[data-testid="overview-month-selector"]{grid-column:1/-1;width:max-content;}
+@container(min-width:520px){
+ [data-terra-editorial="overview"] [data-overview-financial-summary][data-terra-grid="summary"] .terra-overview-month-group:not([data-wide-money="true"]){max-width:none;}
+}
+@container(min-width:1040px){
+ [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today .terra-overview-daily-summary{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr);gap:2px 12px;}
+ [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today .terra-daily-pair:not([data-wide-money="true"])>div{display:grid;grid-template-columns:minmax(0,1fr);gap:0;}
+ [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-main-amount:not([data-wide-money="true"]){font-size:32px;}
+ [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-main{gap:4px;}
+}
+
 /* Overview analytics and history: shared values, compact semantic alignment. */
 [data-terra-editorial="overview"] .terra-overview-chart-card .terra-chart-toolbar{gap:4px 8px;}
 [data-terra-editorial="overview"] .terra-overview-chart-card .terra-editorial-chart-summary{gap:2px 8px;}

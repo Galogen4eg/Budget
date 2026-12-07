@@ -25,6 +25,7 @@
     "tests/terraOverviewDesign.test.mjs",
     "tests/terraV2OverviewPilot.test.mjs",
     "tests/terraV2PilotBrowser.mjs",
+    "tests/uxSystemRules.test.mjs",
     "utils/overviewPresentation.ts"
   ]
 }

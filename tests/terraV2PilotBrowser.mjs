@@ -278,7 +278,15 @@ async function overviewGeometryCase(page,{theme,width,height}){
    const scopeBoxes=await scopeControl.getByRole('button').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
    assert.equal(scopeBoxes.length,2,label+' missing scope options');
    assert.ok(scopeBoxes.every(b=>meetsTouchTarget(b))&&Math.abs(scopeBoxes[0].top-scopeBoxes[1].top)<=1,label+' scope controls misaligned');
+   await overview.getByTestId('overview-scroll-container').evaluate(el=>{el.scrollTop=0;});
    await assertOverviewDensity(financialSummary,label);
+   if(width<768){
+    const bounds=await financialSummary.boundingBox();
+    if(width===390)assert.ok(bounds.height<=430,label+' first-screen balance too tall '+bounds.height);
+    const period=financialSummary.locator('[data-overview-period-heading]');
+    const controls=await period.locator('[data-testid="overview-month-selector"],[data-testid="overview-scope-mobile"]').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
+    assert.ok(controls.length===2&&Math.abs(controls[0].top-controls[1].top)<=1&&controls[0].right<=controls[1].left+1,label+' compact period controls');
+   }
    if(width>=768){
     const summary=overview.getByTestId('overview-metrics-desktop');
     if(width>=1440){

@@ -52,7 +52,8 @@ test('overview active bar changes only fill and registered future values remain 
  assert.match(s,/На будущие даты: \{amount\(activePoint\.futureAmount!\)\}/);
  assert.match(s,/elapsedCount>0\?amount\(average\):'—'/);
  assert.match(s,/elapsedCount>0\?amount\(maximum\):'—'/);
- assert.match(s,/sumMoney\(points\.map\(point => point\.amount\)\)/);
+ assert.match(s,/sumMoney\(allPoints\.map\(point => point\.amount\)\)/);
+ assert.match(s,/overviewVisibleChartPoints\(allPoints,scale\)/);
  const overview=read('components/TerraOverview.tsx');
  for(const field of ['isFuture: d > currentDay','isFuture: !w.isPassedOrToday','isFuture: !isPassedOrCurrent'])assert.ok(overview.includes(field),field);
 });

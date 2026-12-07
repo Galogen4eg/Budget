@@ -232,9 +232,9 @@ test('density acceptance measures rendered summary and dialog, and blocks releas
  assert.match(audit,/measureDayDensity\(/);
  assert.match(audit,/densityInventory/);
  assert.match(audit,/f\.rule==='VA-28'&&f\.severity==='FAIL'/);
- assert.match(geometry,/await assertOverviewDensity\(summary,label\)/);
+ assert.match(geometry,/await assertOverviewDensity\(financialSummary,label\)/);
  assert.match(profiles,/await assertOverviewDensity\(/);
- assert.match(css,/\[data-current-period="true"\]>.terra-overview-summary-side\{grid-column:span 4/);
+ assert.match(css,/\[data-overview-financial-summary\]\[data-terra-grid="summary"\]\[data-current-period\]>.terra-overview-summary-zone\{\s*grid-column:1\/-1/);
  assert.match(day,/w-full max-w-xl/);
  assert.doesNotMatch(day,/TerraTransactionRow comfortable/);
 });

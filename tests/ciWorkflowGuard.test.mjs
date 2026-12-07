@@ -186,3 +186,7 @@ test('scoped UI development runs mapped tests and retains authoritative full rel
   assert.doesNotMatch(workflow,/path: node_modules/);
  }
 });
+
+test('UX audit summary uses a YAML block scalar for text containing a colon',()=>{
+ assert.match(ux,/name: Record deferred system-wide browser audit\n[^\n]*\n\s+run: \|\n\s+echo "Development only:/);
+});

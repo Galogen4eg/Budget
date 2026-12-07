@@ -1,31 +1,33 @@
 {
   "schema": 1,
   "kind": "product",
-  "baseVersion": "0.1.7",
-  "nextVersion": "0.1.8",
+  "baseVersion": "0.1.8",
+  "nextVersion": "0.1.9",
   "bl": {
     "size": "patch",
     "risk": "related",
-    "rationale": "Approved QUORUM: financial rail, selected period, mobile density, read-only week navigation, future chart placeholders, duplicate history metadata and category alignment in a single release. Keep all financial calculation and import behavior."
+    "rationale": "Approved iterative Overview and Settings refinement, separate account and goal screens, compact savings editors and flat icon/hover states. Preserve existing behavior and financial calculation/import contracts."
   },
   "arch": {
     "size": "patch",
-    "risk": "related",
-    "rationale": "Read-only Overview display and calendar selection changes; no persistence, shared financial projection, auth, dependencies, imports, QA router or workflow changes. Existing risk policy remains authoritative; unsupported behavioral scope must fail closed."
+    "risk": "systemic",
+    "rationale": "Shared stylesheet, settings navigation structure and common browser regression changes plus opt-in CircleCI configuration require full release coverage; no change to financial engine, Firestore rules, bank import, dependencies or API."
   },
   "changedPaths": [
+    ".circleci/README.md",
+    ".circleci/config.yml",
+    "components/BudgetSettingsSection.tsx",
+    "components/CategoriesSettings.tsx",
+    "components/MembersSettingsSection.tsx",
+    "components/SavingsAccountSettings.tsx",
+    "components/SettingsModal.tsx",
     "components/TerraOverview.tsx",
-    "components/overview/OverviewExpenseChart.tsx",
-    "components/overview/OverviewHeaderBar.tsx",
-    "docs/ui-design-contract.md",
     "public/terra-ui.css",
-    "tests/densityAcceptance.mjs",
-    "tests/densityAcceptance.test.mjs",
-    "tests/overviewPresentation.test.mjs",
-    "tests/terraOverviewDesign.test.mjs",
-    "tests/terraV2OverviewPilot.test.mjs",
-    "tests/terraV2PilotBrowser.mjs",
-    "tests/uxSystemRules.test.mjs",
-    "utils/overviewPresentation.ts"
+    "tests/budgetBrowserSmoke.mjs",
+    "tests/dashboardUiRelease.test.mjs",
+    "tests/fullApplicationCrudBrowser.mjs",
+    "tests/navigationAudit.mjs",
+    "tests/settingsWorkspace.test.mjs",
+    "tests/terraOverviewDesign.test.mjs"
   ]
 }

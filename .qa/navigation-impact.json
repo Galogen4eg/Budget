@@ -2,33 +2,38 @@
   "version": 1,
   "risk": "local-ui",
   "changedPaths": [
+    ".circleci/README.md",
+    ".circleci/config.yml",
+    "components/BudgetSettingsSection.tsx",
+    "components/CategoriesSettings.tsx",
+    "components/MembersSettingsSection.tsx",
+    "components/SavingsAccountSettings.tsx",
+    "components/SettingsModal.tsx",
     "components/TerraOverview.tsx",
-    "components/overview/OverviewExpenseChart.tsx",
-    "components/overview/OverviewHeaderBar.tsx",
-    "docs/ui-design-contract.md",
     "public/terra-ui.css",
-    "tests/densityAcceptance.mjs",
-    "tests/densityAcceptance.test.mjs",
-    "tests/overviewPresentation.test.mjs",
-    "tests/terraOverviewDesign.test.mjs",
-    "tests/terraV2OverviewPilot.test.mjs",
-    "tests/terraV2PilotBrowser.mjs",
-    "tests/uxSystemRules.test.mjs",
-    "utils/overviewPresentation.ts"
+    "tests/budgetBrowserSmoke.mjs",
+    "tests/dashboardUiRelease.test.mjs",
+    "tests/fullApplicationCrudBrowser.mjs",
+    "tests/navigationAudit.mjs",
+    "tests/settingsWorkspace.test.mjs",
+    "tests/terraOverviewDesign.test.mjs"
   ],
   "directSections": [
-    "overview"
+    "overview",
+    "settings"
   ],
   "regressionSections": [
     "budget",
-    "settings"
+    "plans",
+    "shopping",
+    "chat",
+    "services"
   ],
-  "rationale": "Only Overview runtime presentation and display helper additions; budget month drilldown and savings settings route remain connected. Existing classifier is not rewritten or bypassed. Unknown paths or unsupported behavior may require full verification.",
+  "rationale": "Full fallback required for shared CSS and settings navigation with changed common browser tests; no narrowing requested.",
   "acceptance": [
-    "Two sequential open bands, period scope and month picker, reserve month label, no giant summary tile; account data and daily guide remain readable on mobile and desktop.",
-    "Family balance unchanged by personal operations filter; privacy, archive, empty, long and negative data; preserve configured/missing savings and reserve actions.",
-    "Navigate week boundaries and month/year rollover; preserve recorded future amounts, table and bar click mapping, no trailing empty future placeholders.",
-    "History removes only duplicate category metadata, category rail aligned, all amounts and ledger preserved; no bank import changes.",
-    "Actual screenshots in both themes and real browser actions before visual acceptance."
+    "Overview scope, chart, history, mobile and desktop layout remain usable.",
+    "All eleven settings destinations reachable; no horizontal clipping, plain icons, stable hover and keyboard focus.",
+    "Savings opening persistence and stale-write protection for two accounts; financial and import regressions.",
+    "All required release workflows and actual visual review; deployment verified on production."
   ]
 }

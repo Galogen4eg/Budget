@@ -13,6 +13,18 @@ const button=(root,name,exact=true)=>visible(root.getByRole('button',{name,exact
 async function targetSize(locator,label){
  const rect=await locator.boundingBox();assert.ok(meetsTouchTarget(rect),label+' too small '+JSON.stringify(rect));
 }
+// Capture extra narrow sizes in the same open draft, not another full navigation matrix.
+async function captureNarrowStates(page,mobile,theme,inspect){
+ if(!mobile)return;
+ const original=page.viewportSize();
+ assert.ok(original);
+ try{
+  for(const [width,height] of [[320,568],[360,800],[430,932]]){
+   await page.setViewportSize({width,height});
+   await inspect(theme+'-'+width);
+  }
+ }finally{await page.setViewportSize(original);}
+}
 async function capture(page,name){
  await page.evaluate(async()=>{await document.fonts.ready;});
  // Playwright's animations:disabled completes CSS/Web Animations, not every
@@ -1685,10 +1697,22 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await reminderValue.fill('17');await reminderUnit.selectOption('min');
     await noOverflow(editor,label+' custom reminder editor');
     await capture(page,'plans-custom-reminder-'+label);
+    await captureNarrowStates(page,mobile,theme,async narrow=>{
+     for(const field of [reminderValue,reminderUnit,reminderClose,button(editor,'Добавить')])await targetSize(field,narrow+' reminder control');
+     await noOverflow(editor,narrow+' custom reminder editor');
+     await reminderValue.scrollIntoViewIfNeeded();
+     await capture(page,'plans-custom-reminder-'+narrow);
+    });
     await button(editor,'Добавить').click();
     const removeCustom=button(editor,/^Удалить напоминание:/,false);
     await targetSize(removeCustom,label+' remove custom reminder');
     await capture(page,'plans-custom-reminder-added-'+label);
+    await captureNarrowStates(page,mobile,theme,async narrow=>{
+     await targetSize(removeCustom,narrow+' remove custom reminder');
+     await noOverflow(editor,narrow+' added reminder editor');
+     await removeCustom.scrollIntoViewIfNeeded();
+     await capture(page,'plans-custom-reminder-added-'+narrow);
+    });
     await removeCustom.click();await removeCustom.waitFor({state:'hidden'});
     const startTimeInput=editor.getByLabel('Время начала',{exact:true});
     const durationInput=editor.getByLabel('Длительность события',{exact:true});
@@ -1921,6 +1945,25 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await button(account,'Скрыть новый пароль').click();
     await capture(page,'account-password-'+label);
     await newPassword.fill('');await confirm.fill('');
+    await button(settings,'Выйти из профиля').click();
+    const logout=page.getByRole('alertdialog',{name:'Выйти из профиля?',exact:true});
+    await logout.waitFor({state:'visible'});
+    const inspectLogout=async sizeLabel=>{
+     const copy=await logout.innerText();
+     assert.ok(copy.includes('Перед выходом убедитесь, что изменения сохранены.')&&!/Все записано|Синхронизировано|Локальные данные синхронизированы с облаком/.test(copy),sizeLabel+' truthful logout copy');
+     await noOverflow(logout,sizeLabel+' logout dialog');
+     const remain=button(logout,'Остаться'),confirmExit=button(logout,'Да, выйти');
+     for(const action of [remain,confirmExit]){
+      await action.scrollIntoViewIfNeeded();
+      const bounds=await action.boundingBox();
+      assert.ok(bounds&&bounds.width>0&&bounds.height>0&&bounds.x>=-1&&bounds.y>=-1&&bounds.x+bounds.width<=page.viewportSize().width+1&&bounds.y+bounds.height<=page.viewportSize().height+1,sizeLabel+' logout action not visible');
+     }
+     await capture(page,'settings-logout-'+sizeLabel);
+    };
+    await inspectLogout(label);
+    await captureNarrowStates(page,mobile,theme,inspectLogout);
+    await button(logout,'Остаться').click();
+    await logout.waitFor({state:'hidden'});
     await button(settings,'Закрыть настройки').click();
     await settings.waitFor({state:'hidden'});
     console.log('PASS TERRA ACCOUNT PILOT '+label+' actual login, invalid input, masked password and responsive form');

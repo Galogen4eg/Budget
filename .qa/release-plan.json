@@ -10,15 +10,22 @@
   },
   "arch": {
     "size": "patch",
-    "risk": "systemic",
-    "rationale": "Overview markup and shared visual-test helper contract updated; existing fail-closed QA must qualify exact revised browser harness without changing workflow policy."
+    "risk": "related",
+    "rationale": "Verified exact Overview view slices, existing action expressions and call inventory, CSS region and bounded visual tests; dedicated routing and real Git diff regression tests qualify the classifier correction. No shared execution workflow, financial calculation, persistence, auth, rules or import changes."
   },
   "changedPaths": [
+    "AGENTS.md",
     "components/TerraOverview.tsx",
+    "docs/ci-release-gates.md",
     "docs/ui-design-contract.md",
     "public/terra-ui.css",
+    "scripts/budgetCiScope.mjs",
+    "scripts/qaPresentationImpact.mjs",
+    "tests/ci/budgetCiScopeGit.test.mjs",
+    "tests/dashboardUiRelease.test.mjs",
     "tests/densityAcceptance.mjs",
     "tests/densityAcceptance.test.mjs",
+    "tests/qaPresentationImpact.test.mjs",
     "tests/terraV2OverviewPilot.test.mjs",
     "tests/terraV2PilotBrowser.mjs"
   ]

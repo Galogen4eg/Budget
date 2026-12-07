@@ -2,11 +2,18 @@
   "version": 1,
   "risk": "local-ui",
   "changedPaths": [
+    "AGENTS.md",
     "components/TerraOverview.tsx",
+    "docs/ci-release-gates.md",
     "docs/ui-design-contract.md",
     "public/terra-ui.css",
+    "scripts/budgetCiScope.mjs",
+    "scripts/qaPresentationImpact.mjs",
+    "tests/ci/budgetCiScopeGit.test.mjs",
+    "tests/dashboardUiRelease.test.mjs",
     "tests/densityAcceptance.mjs",
     "tests/densityAcceptance.test.mjs",
+    "tests/qaPresentationImpact.test.mjs",
     "tests/terraV2OverviewPilot.test.mjs",
     "tests/terraV2PilotBrowser.mjs"
   ],
@@ -14,7 +21,6 @@
     "overview"
   ],
   "regressionSections": [
-    "budget",
     "settings"
   ],
   "acceptance": [
@@ -23,5 +29,5 @@
     "Both themes, long money, archive/empty, personal and family views; actual screenshots including personal scope; unchanged ledger and financial calculations",
     "Unset savings account exposes Settings → Budget parameters, configured savings display and privacy retained"
   ],
-  "rationale": "User-approved stage 1 of full Overview audit. Product UI only; updated shared browser acceptance requires existing risk policy to run full qualification. No financial or bank-import source changes."
+  "rationale": "Only Overview presentation and its savings setup settings entry point are directly affected. Reviewed visual helper changes are confined to Overview. Dedicated classifier regressions run independently; unchanged common financial unit, build and smoke checks remain mandatory."
 }

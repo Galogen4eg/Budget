@@ -26,7 +26,7 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
    :visible(page.getByRole('button',{name:'Настройки',exact:true}));
   await trigger.click();
   await modal.waitFor({state:'visible'});
-  await visible(modal.getByRole('navigation',{name:'Разделы настроек'}).getByRole('button',{name:/^Меню и обзор/})).click();
+  await visible(modal.getByRole('navigation',{name:'Разделы настроек'}).getByRole('button',{name:/^Персонализация/})).click();
   await section.waitFor({state:'visible'});
  };
  const close=async()=>{await visible(modal.getByRole('button',{name:'Закрыть настройки',exact:true})).click();await modal.waitFor({state:'hidden'});};

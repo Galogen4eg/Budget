@@ -2095,7 +2095,7 @@ await scenario('SET-duplicates nested review focus, cancel and return',async()=>
   await nav(page,'overview','Обзор');
   await btn(page,page.viewportSize().width<768?'Настройки и профиль':'Настройки').click();
   const settings=page.locator('[data-terra-settings]');
-  await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^История операций/,false).click();
+  await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Управление данными/,false).click();
   const trigger=btn(settings,'Найти дубли');
   await trigger.click();
   const dialog=page.getByRole('dialog',{name:'Проверка возможных дублей',exact:true});

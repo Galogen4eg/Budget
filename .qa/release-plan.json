@@ -11,7 +11,7 @@
   "arch": {
     "size": "patch",
     "risk": "systemic",
-    "rationale": "Shared stylesheet, settings navigation structure and common browser regression changes plus opt-in CircleCI configuration require full release coverage; no change to financial engine, Firestore rules, bank import, dependencies or API."
+    "rationale": "Shared stylesheet, settings navigation structure and common browser regression changes plus opt-in CircleCI configuration require full release coverage; no change to financial engine, Firestore rules, bank import, dependencies or API. Release fixes update obsolete test routes and explicitly test R2 rails and responsive member actions."
   },
   "changedPaths": [
     ".circleci/README.md",
@@ -24,10 +24,14 @@
     "components/TerraOverview.tsx",
     "public/terra-ui.css",
     "tests/budgetBrowserSmoke.mjs",
+    "tests/budgetPersonalizationBrowser.mjs",
     "tests/dashboardUiRelease.test.mjs",
     "tests/fullApplicationCrudBrowser.mjs",
+    "tests/menuIteration102.test.mjs",
     "tests/navigationAudit.mjs",
+    "tests/overviewPersonalizationBrowser.mjs",
     "tests/settingsWorkspace.test.mjs",
-    "tests/terraOverviewDesign.test.mjs"
+    "tests/terraOverviewDesign.test.mjs",
+    "tests/terraV2PilotBrowser.mjs"
   ]
 }

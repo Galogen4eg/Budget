@@ -1223,3 +1223,5 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 [data-settings-design="v6.1"] .terra-settings-goal-progress>span{height:100%;display:block;background:var(--terra-primary-solid);}
 
 [data-settings-design="v6.1"] .terra-settings-profile-icon{color:var(--terra-primary-text);background:transparent;border:0;border-radius:0;box-shadow:none;}
+
+[data-settings-design="v6.1"] .terra-members-compact .terra-member-row .terra-settings-member-name{overflow-wrap:anywhere;}

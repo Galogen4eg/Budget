@@ -776,7 +776,10 @@ try{
         await settingsNav(key).click();
         const body=settingsDialog.locator('[data-settings-section="'+key+'"]').filter({visible:true});
         await body.waitFor({state:'visible'});
-        const g=await body.evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth}));
+        const g=await body.evaluate(el=>{
+          const rect=el.getBoundingClientRect();
+          return {width:el.clientWidth,scroll:el.scrollWidth,offenders:[...el.querySelectorAll('*')].filter(n=>n.getClientRects().length&&n.getBoundingClientRect().right>rect.right+2).slice(0,8).map(n=>({tag:n.tagName,label:(n.getAttribute('aria-label')||n.textContent||'').trim().slice(0,100),right:n.getBoundingClientRect().right,bound:rect.right}))};
+        });
         assert.ok(g.scroll<=g.width+2,label+' settings '+key+' '+theme+' horizontal overflow '+JSON.stringify(g));
         if(key==='categories'&&await body.getByTestId('settings-category-actions').isVisible()){
           const bar=await body.getByTestId('settings-category-actions').boundingBox();

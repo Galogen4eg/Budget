@@ -792,10 +792,10 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                   type="button"
                   onClick={handleSaveMemberDetails}
                          disabled={isSavingMember}
-                  className="min-h-[44px] px-4 py-2.5 bg-[#4A7C59] hover:bg-[#3d6749] text-white text-xs font-bold rounded-xl shadow-xs transition-colors whitespace-nowrap flex items-center justify-center gap-1.5 cursor-pointer active:scale-98"
+                  className="min-h-[44px] min-w-0 px-2 py-2.5 bg-[#4A7C59] hover:bg-[#3d6749] text-white text-xs font-bold rounded-xl transition-colors whitespace-normal break-words flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <Check size={14} />
-                  <span>Сохранить участника</span>
+                  <Check size={14} className="shrink-0"/>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">Сохранить участника</span>
                 </button>
               </div>
             </div>

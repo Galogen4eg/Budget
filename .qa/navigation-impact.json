@@ -12,11 +12,15 @@
     "components/TerraOverview.tsx",
     "public/terra-ui.css",
     "tests/budgetBrowserSmoke.mjs",
+    "tests/budgetPersonalizationBrowser.mjs",
     "tests/dashboardUiRelease.test.mjs",
     "tests/fullApplicationCrudBrowser.mjs",
+    "tests/menuIteration102.test.mjs",
     "tests/navigationAudit.mjs",
+    "tests/overviewPersonalizationBrowser.mjs",
     "tests/settingsWorkspace.test.mjs",
-    "tests/terraOverviewDesign.test.mjs"
+    "tests/terraOverviewDesign.test.mjs",
+    "tests/terraV2PilotBrowser.mjs"
   ],
   "directSections": [
     "overview",

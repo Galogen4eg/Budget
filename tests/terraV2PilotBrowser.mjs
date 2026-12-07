@@ -125,16 +125,18 @@ async function assertTerraLayoutGeometry(overview,label,width){
  const g=await layout.evaluate(root=>{
   const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
   const visible=e=>e&&e.getClientRects().length>0;
-  const grids=[...root.querySelectorAll('[data-terra-grid]')].filter(visible).map(e=>{const c=getComputedStyle(e);return {id:e.dataset.terraGrid,columns:c.gridTemplateColumns.trim().split(/\s+/).length,gap:parseFloat(c.columnGap),rect:rect(e),children:[...e.children].filter(visible).map(rect)};});
+  const grids=[...root.querySelectorAll('[data-terra-grid]')].filter(visible).map(e=>{const c=getComputedStyle(e);return {id:e.dataset.terraGrid,single:e.dataset.singleColumn==='true',columns:c.gridTemplateColumns.trim().split(/\s+/).length,gap:parseFloat(c.columnGap),rect:rect(e),children:[...e.children].filter(visible).map(rect)};});
   const cards=[...root.querySelectorAll('.terra-layout-surface')].filter(visible).map(e=>{const c=getComputedStyle(e),head=e.querySelector('[data-overview-section-head]');return {id:e.dataset.testid,rect:rect(e),padding:[c.paddingTop,c.paddingRight,c.paddingBottom,c.paddingLeft].map(parseFloat),head:visible(head)?rect(head):null,overflow:e.scrollWidth-e.clientWidth};});
   const stacks=[...root.querySelectorAll('[data-terra-stack]')].filter(visible).map(e=>({id:e.dataset.terraStack,rect:rect(e),children:[...e.children].filter(visible).map(rect)}));
-  return {grids,cards,stacks};
+  return {grids,cards,stacks,composition:root.closest('[data-overview-composition]')?.getAttribute('data-overview-composition'),containerWidth:root.clientWidth};
  });
- const near=(a,b)=>Math.abs(a-b)<=1.5,mobile=width<768,gap=mobile?12:16;
+ const near=(a,b)=>Math.abs(a-b)<=1.5,mobile=width<768,gap=mobile?12:16,r2=g.composition==='b-plus-r2';
  assert.ok(g.cards.length>=5,label+' missing cards');
  for(const card of g.cards){
   const expected=/^overview-(history|chart|categories|events|balance|metrics|attention|shopping)/.test(card.id||'')?0:gap;
-  assert.ok(card.padding.every(p=>near(p,expected)),label+' inconsistent section padding '+JSON.stringify(card));
+  const editorialRow=r2&&/^overview-(history-|chart-|categories-|events-|shopping-card$)/.test(card.id||'');
+  const expectedPadding=editorialRow?[0,0,12,0]:[expected,expected,expected,expected];
+  assert.ok(card.padding.every((p,i)=>near(p,expectedPadding[i])),label+' inconsistent section padding '+JSON.stringify(card));
   assert.ok(card.overflow<=2,label+' card overflow '+card.id);
   if(card.head)assert.ok(near(card.head.left-card.rect.left,expected?expected+1:0)&&near(card.rect.right-card.head.right,expected?expected+1:0),label+' card heading not on content rails '+card.id);
  }
@@ -144,11 +146,20 @@ async function assertTerraLayoutGeometry(overview,label,width){
   for(const [i,c] of grid.children.entries()){assert.ok(near(c.left,g.cards[0].rect.left)&&near(c.right,g.cards[0].rect.right),label+' mobile axes');if(i)assert.ok(near(c.top-grid.children[i-1].bottom,12),label+' mobile vertical gap');}
  }else{
   const grid=g.grids.find(x=>x.id==='workspace'),summary=g.grids.find(x=>x.id==='summary');
-  assert.ok([4,8,12].includes(grid.columns),label+' unexpected tracks');
-  assert.equal(grid.columns,summary.columns,label+' mismatched tracks');
-  assert.ok(near(grid.gap,16)&&near(grid.rect.left,summary.rect.left)&&near(grid.rect.right,summary.rect.right),label+' page axes');
-  for(const stack of g.stacks)for(const [i,c] of stack.children.entries()){assert.ok(near(c.left,stack.rect.left)&&near(c.right,stack.rect.right),label+' stack axes');if(i)assert.ok(near(c.top-stack.children[i-1].bottom,16),label+' stack gap');}
-  if(grid.columns===12&&width>=1200){const [main,aside]=g.stacks,track=(grid.rect.width-11*grid.gap)/12;assert.ok(near(main.rect.width,track*8+grid.gap*7)&&near(aside.rect.width,track*4+grid.gap*3),label+' wrong 8/4 spans');assert.ok(near(main.rect.top,aside.rect.top)&&near(aside.rect.left-main.rect.right,grid.gap),label+' workspace axes');}
+  const split=r2&&g.containerWidth>=1040&&!grid.single;
+  assert.ok([4,8,12].includes(summary.columns),label+' unexpected summary tracks');
+  assert.equal(grid.columns,split?2:summary.columns,label+' workspace track count');
+  assert.ok(near(grid.gap,split?24:16)&&near(grid.rect.left,summary.rect.left)&&near(grid.rect.right,summary.rect.right),label+' page axes');
+  for(const stack of g.stacks){
+   const inset=split&&stack.id==='aside'?21:0;
+   for(const [i,c] of stack.children.entries()){assert.ok(near(c.left,stack.rect.left+inset)&&near(c.right,stack.rect.right),label+' stack axes');if(i)assert.ok(near(c.top-stack.children[i-1].bottom,r2?12:16),label+' stack gap');}
+  }
+  if(split&&width>=1200){
+   const main=g.stacks.find(s=>s.id==='main'),aside=g.stacks.find(s=>s.id==='aside');
+   const usable=grid.rect.width-24;
+   assert.ok(main&&aside&&near(main.rect.width,usable*1.08/2.08)&&near(aside.rect.width,usable/2.08),label+' wrong editorial column proportions');
+   assert.ok(near(main.rect.top,aside.rect.top)&&near(aside.rect.left-main.rect.right,24),label+' editorial workspace axes');
+  }else if(!r2&&grid.columns===12&&width>=1200){const [main,aside]=g.stacks,track=(grid.rect.width-11*grid.gap)/12;assert.ok(near(main.rect.width,track*8+grid.gap*7)&&near(aside.rect.width,track*4+grid.gap*3),label+' wrong 8/4 spans');assert.ok(near(main.rect.top,aside.rect.top)&&near(aside.rect.left-main.rect.right,grid.gap),label+' workspace axes');}
  }
  console.log('TERRA LAYOUT GEOMETRY '+label+' '+JSON.stringify(g));
 }
@@ -376,7 +387,7 @@ async function overviewGeometryCase(page,{theme,width,height}){
     await setup.click();
     const settings=page.getByRole('dialog',{name:'Настройки',exact:true});
     await settings.waitFor({state:'visible'});
-    await button(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Параметры бюджета/,false).click();
+    await button(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Счета и остатки/,false).click();
     await settings.getByTestId('savings-account-settings').waitFor({state:'visible'});
     await capture(page,'overview-reaudit-savings-setup-'+label);
     scopedEvidence.push(out+'/overview-reaudit-savings-setup-'+label+'.png');
@@ -982,10 +993,14 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await overviewSettingsTrigger.click();
     const overviewSettings=page.getByRole('dialog',{name:'Настройки',exact:true});
     await overviewSettings.waitFor({state:'visible'});
+    await button(overviewSettings.getByRole('navigation',{name:'Разделы настроек'}),/^Счета и остатки/,false).click();
+    const accountSettings=overviewSettings.locator('[data-settings-section="accounts"]');
+    await accountSettings.waitFor({state:'visible'});await noOverflow(accountSettings,label+' account settings');
+    await targetSize(accountSettings.getByRole('spinbutton',{name:'Начальный баланс'}),label+' initial balance');
+    if(mobile)await button(overviewSettings,'Назад').click();
     await button(overviewSettings.getByRole('navigation',{name:'Разделы настроек'}),/^Параметры бюджета/,false).click();
     const financeSettings=overviewSettings.locator('[data-settings-section="budget"]');
     await financeSettings.waitFor({state:'visible'});await noOverflow(financeSettings,label+' finance settings');
-    await targetSize(financeSettings.getByRole('spinbutton',{name:'Начальный баланс'}),label+' initial balance');
     await targetSize(financeSettings.getByRole('switch',{name:'Включить авторезерв'}),label+' smart reserve');
     await capture(page,'overview-finance-settings-'+label);
     await button(overviewSettings,'Закрыть настройки').click();
@@ -2012,8 +2027,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await button(mobile?overview:page,mobile?'Настройки и профиль':'Настройки').click();
     const settings=page.getByRole('dialog',{name:'Настройки',exact:true});
     await settings.waitFor({state:'visible'});
-    if(mobile)await button(settings,'Открыть профиль').click();
-    else await button(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Профиль и безопасность/,false).click();
+    await button(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Мой профиль/,false).click();
     const account=settings.locator('[data-settings-section="account"]');
     const login=account.locator('#settings-account-login');
     await login.waitFor({state:'visible'});

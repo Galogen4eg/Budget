@@ -1,5 +1,10 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {ChevronRight,Pencil,X} from 'lucide-react';
+import {createPortal} from 'react-dom';
+import {motion,useReducedMotion} from 'framer-motion';
+import {useModalSurface} from '../hooks/useDialogFocus';
+import useModalBackHandler from '../hooks/useModalBackHandler';
+import {TerraDialogHeader,TerraDialogBody} from './TerraDialogParts';
 import {parseSettingAmount} from '../utils/settingsValueDraft';
 import {budgetTransactionDay,formatBudgetMoney} from '../utils/budgetFinancialMath';
 import {TOOLBAR_ACTION,TOOLBAR_ACTION_IDLE,TOOLBAR_ACTION_PRIMARY} from './filterUiTokens';
@@ -45,13 +50,26 @@ export function SettingsValue({label,description,value,suffix='₽',min=-Infinit
  </div>;
 }
 
-/** Collapsed rows preserve the real editor and its validation; no network action on opening. */
-export function SettingsDisclosure({title,description,children,icon,danger=false,disabled=false,testId}:{title:string;description?:React.ReactNode;children:React.ReactNode;icon?:React.ReactNode;danger?:boolean;disabled?:boolean;testId?:string}){
- const [open,setOpen]=useState(false),id=useId(),ref=useRef<HTMLButtonElement>(null);
+/** Existing focus stack and mobile Back handling, independent of the settings scroll area. */
+export function SettingsEditorDialog({title,children,onClose,busy=false}:{title:string;children:React.ReactNode;onClose:()=>void;busy?:boolean}){
+ const close=()=>{if(!busy)onClose();};
+ const surface=useModalSurface(close);
+ useModalBackHandler(true,close);
+ const reduced=Boolean(useReducedMotion());
+ return createPortal(<div data-terra-settings="editor" data-settings-design="v6.2" className="terra-v62-editor-overlay">
+ <div aria-hidden="true" className="terra-v62-editor-backdrop" onClick={close}/>
+ <motion.div {...surface} role="dialog" aria-modal="true" aria-label={title} aria-busy={busy} className="terra-v62-editor-dialog" initial={reduced?false:{opacity:0,y:6}} animate={{opacity:1,y:0}} transition={{duration:reduced?0:0.16,ease:'easeOut'}}>
+  <TerraDialogHeader><h3 className="font-headline text-lg font-semibold min-w-0 break-words">{title}</h3><button type="button" className="terra-v62-icon-button" aria-label="Закрыть форму" onClick={close} disabled={busy}><X size={20}/></button></TerraDialogHeader>
+  <TerraDialogBody className="terra-settings-editorial terra-v62-dialog-body">{children}</TerraDialogBody>
+ </motion.div></div>,document.body);
+}
+export function SettingsDisclosure({title,description,children,icon,danger=false,disabled=false,busy=false,testId,onClose}:{title:string;description?:React.ReactNode;children:React.ReactNode;icon?:React.ReactNode;danger?:boolean;disabled?:boolean;busy?:boolean;testId?:string;onClose?:()=>void}){
+ const [open,setOpen]=useState(false);
+ const close=()=>{if(!busy){setOpen(false);onClose?.();}};
  return <div className="terra-v62-disclosure" data-testid={testId}>
- <button ref={ref} type="button" className={'terra-v62-row terra-v62-action-row'+(danger?' terra-v62-danger':'')} aria-expanded={open} aria-controls={id} onClick={()=>setOpen(!open)} disabled={disabled}>
-  {icon&&<span className="terra-settings-glyph shrink-0" aria-hidden="true">{icon}</span>}<span className="min-w-0 flex-1 text-left"><strong>{title}</strong>{description&&<span className="terra-v62-description">{description}</span>}</span><ChevronRight size={17} className={open?'terra-v62-chevron is-open':'terra-v62-chevron'} aria-hidden="true"/>
+ <button type="button" className={'terra-v62-row terra-v62-action-row'+(danger?' terra-v62-danger':'')} aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)} disabled={disabled}>
+  {icon&&<span className="terra-settings-glyph shrink-0" aria-hidden="true">{icon}</span>}<span className="min-w-0 flex-1 text-left"><strong>{title}</strong>{description&&<span className="terra-v62-description">{description}</span>}</span><ChevronRight size={17} className="terra-v62-chevron" aria-hidden="true"/>
  </button>
- <div id={id} hidden={!open} className="terra-v62-disclosure-body">{children}</div>
+ {open&&<SettingsEditorDialog title={title} busy={busy} onClose={close}>{children}</SettingsEditorDialog>}
  </div>;
 }

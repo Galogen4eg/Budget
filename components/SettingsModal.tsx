@@ -621,12 +621,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     switch (activeSection) {
       case 'appearance':
         return (
-          <div className="terra-appearance-grid terra-settings-two-up">
+          <div className="terra-appearance-grid terra-settings-stack terra-v62-appearance">
+            <p className="terra-v62-lead">Оформление и отображение финансовых данных для вашего аккаунта.</p>
             <section className="terra-settings-group">
               <div><h3 className="text-base font-semibold">Тема приложения</h3><p className="text-sm text-gray-500 dark:text-gray-400">Личная настройка, не меняет оформление у другого участника семьи.</p></div>
-              <div role="group" aria-label="Тема приложения" className="terra-settings-theme grid grid-cols-3 gap-1 p-1 rounded-xl bg-[var(--terra-soft)]">
+              <div role="group" aria-label="Тема приложения" className="terra-v62-theme-options">
                 {(['light','dark','system'] as const).map(theme => <button key={theme} type="button" aria-pressed={settings.theme===theme} onClick={()=>handleChange('theme',theme)}
-                  className={`min-h-[44px] min-w-0 rounded-lg px-1 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors motion-reduce:transition-none ${settings.theme===theme?'bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)]':'text-[var(--terra-ink)]'}`}>{theme==='light'?'Светлая':theme==='dark'?'Тёмная':'Системная'}</button>)}
+                  className="terra-v62-theme-option"><span className={'terra-v62-theme-preview '+theme} aria-hidden="true"><i/><i/></span><span>{theme==='light'?'Светлая':theme==='dark'?'Тёмная':'Системная'}</span></button>)}
               </div>
             </section>
             <section className="terra-settings-group">
@@ -648,9 +649,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         );
       case 'navigation':
         return (
-          <div className="terra-appearance-grid terra-menu-settings-grid terra-settings-two-up">
-            <section className="terra-settings-group">
-              <h3 className="text-base font-semibold">Навигация</h3>
+          <div className="terra-settings-stack terra-v62-personalization">
+            <p className="terra-v62-lead">Выберите, что отображается в приложении и в каком порядке.</p>
+            <SettingsTabs label="Персонализация" value={personalizationTab} items={[{id:'menu',label:'Меню'},{id:'overview',label:'Обзор'},{id:'budget',label:'Бюджет'}]} onChange={setPersonalizationTab}/>
+            {personalizationTab==='menu'&&<section className="terra-settings-group">
+              <div className="flex items-center justify-between gap-2"><h3>Разделы в меню</h3><span className="text-sm text-[var(--terra-muted)]">{visibleMenuTabs(settings.enabledTabs).length} из {MENU_TABS.length}</span></div>
               <p className="text-sm text-gray-500 dark:text-gray-400">Скрытые вкладки доступны в блоке «Другие разделы» на обзоре. Данные и права доступа не меняются.</p>
               <div className="divide-y divide-[var(--terra-border)]">
                 {MENU_TABS.map(({id,label})=>{
@@ -670,9 +673,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   {MENU_TABS.filter(({id})=>visibleMenuTabs(settings.enabledTabs).includes(id)).map(({id,label})=><option key={id} value={id}>{label}</option>)}
                 </TerraSelect>
               </label>
-            </section>
-            <section className="terra-settings-group">
-              <h3 className="text-base font-semibold">Настроить Обзор</h3>
+            </section>}
+            {personalizationTab==='overview'&&<section className="terra-settings-group">
+              <h3 className="text-base font-semibold">Блоки обзора</h3>
               <p className="text-sm text-gray-500 dark:text-gray-400">Скрытие карточек не удаляет данные и не меняет основной раздел.</p>
               <p className="text-xs text-[var(--terra-muted)]">Финансовая сводка остаётся первой. На телефоне порядок общий; на ПК перестановки действуют внутри указанных колонок. Настройки сохраняются только для вашего аккаунта.</p>
               <div className="divide-y divide-[var(--terra-border)]" data-testid="overview-widget-settings" aria-busy={widgetsSaving}>
@@ -695,13 +698,14 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
               <button type="button" disabled={!settingsReady||widgetsSaving} className="min-h-[44px] text-sm font-medium text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" onClick={()=>void saveOverviewWidgets((settings.widgets??[]).map(({overviewOrder,...widget})=>widget))}>Восстановить порядок</button>
               <p className="text-xs text-[var(--terra-muted)]">Скрытые карточки останутся скрытыми.</p>
-            </section>
-            <BudgetWidgetSettings widgets={settings.widgets} disabled={!settingsReady||widgetsSaving} saving={widgetsSaving} onSave={saveOverviewWidgets}/>
+            </section>}
+            {personalizationTab==='budget'&&<BudgetWidgetSettings widgets={settings.widgets} disabled={!settingsReady||widgetsSaving} saving={widgetsSaving} onSave={saveOverviewWidgets}/>}
           </div>
         );
       case 'account':
         return (
           <div className="terra-settings-stack">
+            <p className="terra-v62-lead">Управление входом в приложение и своим профилем.</p>
             {/* CARD 1: Учетная запись */}
             <section className="terra-settings-group">
               <div className="flex items-start gap-3 min-w-0">
@@ -717,7 +721,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 {currentUser?.metadata?.creationTime&&<div><dt>Дата регистрации</dt><dd>{new Date(currentUser.metadata.creationTime).toLocaleDateString('ru-RU')}</dd></div>}
               </dl>}
 
-              {/* Login Input Block */}
+              </section>
+              <section className="terra-settings-group"><h3>Личные данные</h3>
+              <SettingsDisclosure title="Логин / email" description={currentEmail||'Email не указан'} icon={<AtSign size={19}/>} busy={isUpdatingLogin||isSyncingEmail} onClose={()=>{setAccountLogin(accountLoginFromEmail(currentEmail));setCurrentPasswordForLogin('');setRequiresLoginPassword(false);}}>
               <div className="space-y-2">
                 <label htmlFor="settings-account-login" className="block text-sm font-semibold text-[var(--terra-ink)]">
                   Логин для входа
@@ -746,7 +752,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   </button>
                 </div>
                 <p className="text-sm text-[var(--terra-muted)]">Логин используется для входа. Имя участника и его финансовые записи при смене логина сохраняются.</p>
-                {ownMember&&<button type="button" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE} onClick={()=>selectSection('family')}>Изменить имя участника</button>}
+
                 {accountLogin.trim()&&!normalizeAccountLogin(accountLogin)&&<p role="status" className="text-sm text-[var(--terra-danger-text)]">Введите корректный email или логин без пробелов.</p>}
                 {!accountAvailable&&<p role="status" className="text-sm text-[var(--terra-muted)]">Для изменений аккаунта требуется подключение и вход.</p>}
                 {ownMember&&currentEmail&&(emailSyncError||Boolean(ownMember.email&&ownMember.email!==currentEmail))&&<div role="status" className="space-y-2 border-t border-[var(--terra-border)] pt-3">
@@ -768,12 +774,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     />
                   </div>
                 )}
-              </div>
+              </div></SettingsDisclosure>
+              {ownMember&&<button type="button" className="terra-v62-row terra-v62-action-row" onClick={()=>selectSection('family')}><span className="min-w-0 flex-1"><strong>Имя участника</strong><span className="terra-v62-description">{ownMember.name}</span></span><ChevronRight size={17}/></button>}
             </section>
-
-            {/* CARD 2: Смена пароля */}
-            <section className="terra-settings-group">
-              <h3 className="text-base font-semibold">Смена пароля</h3>
+            <section className="terra-settings-group"><h3>Безопасность</h3>
+              <SettingsDisclosure title="Изменить пароль" description="Текущий пароль и новый пароль" icon={<Key size={18}/>} busy={isUpdatingPassword} onClose={()=>{setNewPassword('');setConfirmPassword('');setCurrentPasswordForPass('');setRequiresPassConfirm(false);setShowCurrentPass(false);setShowNewPass(false);setShowConfirmPass(false);}}>
               {requiresPassConfirm&&<p role="status" className="text-sm text-[var(--terra-offline-text)]">Введите текущий пароль для подтверждения.</p>}
 
               {/* 3 Fields Grid */}
@@ -861,8 +866,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               </div>
 
+              </SettingsDisclosure>
               {currentUser?.email && !currentUser.email.endsWith('@family.local') && (
-                <div className="pt-3 border-t border-[var(--terra-border)]">
+                <SettingsDisclosure title="Сбросить пароль" description="Восстановление по email" icon={<Mail size={18}/>} busy={isSendingResetEmail}>
+                  <p className="text-sm">Отправить ссылку для восстановления на {currentEmail}?</p>
                   <button
                     type="button"
                     onClick={handleSendResetEmail}
@@ -872,7 +879,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     <Mail size={14} />
                     <span>Сбросить пароль по электронной почте</span>
                   </button>
-                </div>
+                </SettingsDisclosure>
               )}
             </section>
 
@@ -893,18 +900,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </section>
 
-            {/* BOTTOM ACTIONS */}
-            <div className="flex justify-start pt-2 pb-2">
-              
-              <button
-                type="button"
-                onClick={() => setShowLogoutConfirm(true)}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-red-50 hover:bg-red-100/90 dark:bg-red-950/40 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 font-semibold text-sm transition-[color,background-color,border-color,box-shadow,transform] shadow-xs cursor-pointer border border-red-100 dark:border-red-900/30 active:scale-[0.98]"
-              >
-                <LogOut size={18} />
-                <span>Выйти из профиля</span>
-              </button>
-            </div>
+            <section className="terra-settings-group"><h3>Сессия</h3><button type="button" className="terra-v62-row terra-v62-action-row terra-v62-danger" onClick={()=>setShowLogoutConfirm(true)}><LogOut size={18}/><span className="min-w-0 flex-1"><strong>Выйти из профиля</strong><span className="terra-v62-description">Данные бюджета сохраняются</span></span><ChevronRight size={17}/></button></section>
           </div>
         );
 
@@ -922,7 +918,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             />
 
             {/* Family Space ID & Sync */}
-            <section className="terra-settings-group">
+            <section className="terra-settings-group"><h3>Семейное пространство</h3>
+            <SettingsDisclosure title="ID пространства" description="Показать и скопировать ID" icon={<Cloud size={18}/>}>
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-emerald-100 dark:bg-emerald-950/50 text-[#2D5A43] dark:text-emerald-400 flex items-center justify-center">
@@ -951,7 +948,9 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
               <div className="space-y-3">
                 <p className="text-sm font-mono break-all" data-testid="settings-family-id">{currentFamilyId||'Не подключено'}</p>
-                <div className="border-t border-[var(--terra-border)] pt-3 space-y-2"><label htmlFor="settings-join-family" className="block text-sm font-semibold">Подключиться к другому пространству</label>
+                </div></SettingsDisclosure>
+                <SettingsDisclosure title="Подключиться к другой семье" description="Нужно приглашение на подтверждённый email" busy={isJoining} icon={<Users size={18}/>}>
+                <div className="space-y-2"><label htmlFor="settings-join-family" className="block text-sm font-semibold">Подключиться к другому пространству</label>
                 <div className="flex flex-col sm:flex-row gap-2">
                   <input id="settings-join-family" 
                     type="text" 
@@ -976,11 +975,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 </p>
                 {currentUser?.email&&!currentUser.emailVerified&&<button type="button" className="min-h-[44px] rounded-xl border border-gray-200 dark:border-white/10 px-3 text-sm" onClick={async()=>{try{await sendEmailVerification(currentUser);toast.success('Письмо отправлено. После подтверждения войдите повторно.');}catch{toast.error('Не удалось отправить письмо подтверждения');}}}>Отправить письмо подтверждения email</button>}
                 </div>
-              </div>
-            </section>
+            </SettingsDisclosure></section>
             {/* Advanced access controls remain opt-in. */}
-            <details className="terra-settings-group">
-              <summary className="terra-settings-summary">Разграничение финансового доступа</summary>
+            <section className="terra-settings-group"><h3>Финансовый доступ</h3>
+              <SettingsDisclosure title="Разграничение финансового доступа" description={currentHouseholdPolicy?.policy==='personal'?'Личный бюджет':currentHouseholdPolicy?.policy==='family'?'Совместный бюджет':'Режим не подтверждён'} icon={<Shield size={18}/>} busy={policyBusy||readinessBusy||Boolean(ownershipBusy)}>
               <div className="pt-3 space-y-3">
               <p className="text-sm text-gray-500 dark:text-gray-400">Для простого скрытия совместного бюджета используйте «Внешний вид». Проверка и перенос нужны только для реального запрета доступа к чужим данным.</p>
               {householdPolicyError ? <p role="status" className="text-sm text-gray-500">Не удалось получить настройки семьи.</p> :
@@ -1042,7 +1040,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               </div>}
               </div>
-            </details>
+            </SettingsDisclosure></section>
             {isHouseholdOwner && currentHouseholdPolicy?.policy==='family' && <section className="terra-settings-group">
               <h3 className="text-base font-semibold">Записи без владельца</h3>
               <p className="text-sm text-gray-500 dark:text-gray-400">Нажмите проверку перехода выше, чтобы получить список. Назначайте только фактического владельца; суммы и история платежей не меняются.</p>
@@ -1137,7 +1135,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
       case 'categories':
         return (
-          <div className="h-full min-h-0 flex flex-col overflow-hidden">
+          <div className="min-w-0">
             <CategoriesSettings 
               categories={categories}
               onUpdateCategories={onUpdateCategories}
@@ -1153,7 +1151,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
       case 'diagnostics':
         return (
-          <div className="space-y-4 w-full min-w-0">
+          <div className="terra-settings-stack w-full min-w-0">
+            <p className="terra-v62-lead">Подключение, сохранение настроек и установка приложения.</p>
             <section className="terra-settings-group">
               <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base font-semibold">Подключение и данные</h3><button type="button" disabled={isOfflineMode||!currentFamilyId||!networkOnline} onClick={()=>setSyncAttempt(n=>n+1)} className="min-h-[44px] px-3 rounded-xl border border-[var(--terra-border)] text-sm font-medium flex items-center gap-2"><RefreshCcw size={16}/> Проверить снова</button></div>
               <dl data-testid="settings-sync-status" aria-live="polite" className="terra-settings-readout divide-y divide-[var(--terra-border)] text-sm">
@@ -1168,19 +1167,21 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               <p className="text-xs text-gray-500 dark:text-gray-400">Проверяется документ семейного пространства, а не доставка каждой финансовой операции. Ключи, токены и суммы не выводятся.</p>
             </section>
             <section className="terra-settings-group">
-              <h3 className="text-base font-semibold">Установка приложения</h3>
+              <h3>Приложение</h3>
+              <SettingsDisclosure title="Установка приложения" description={standalone?'Приложение установлено':'Инструкция для Android, iOS и ПК'} icon={<Smartphone size={18}/>} busy={installBusy}>
               <p className="text-sm text-gray-500 dark:text-gray-400">{standalone?'Приложение открыто в отдельном окне.':'Добавьте Terra на главный экран или установите через меню браузера.'}</p>
               {!standalone&&<button type="button" disabled={installBusy} onClick={()=>void handleInstall()} className="min-h-[44px] w-full sm:w-auto rounded-xl bg-[#2D5A43] text-white px-4 text-sm font-semibold disabled:opacity-50">{installBusy?'Ожидание браузера…':installPrompt?'Установить приложение':'Как установить'}</button>}
               <p role="status" className="text-sm">{installStatus}</p>
-            </section>
+            </SettingsDisclosure></section>
           </div>
         );
 
       case 'integrations':
         return (
           <div className="terra-settings-stack">
-            {/* Telegram Bot Settings */}
-            <section className="terra-settings-group">
+            <p className="terra-v62-lead">Подключения к внешним сервисам. Заполненные настройки не означают, что связь проверена.</p>
+            <section className="terra-settings-group"><h3>Уведомления</h3>
+            <SettingsDisclosure title="Telegram" description={settings.telegramBotToken?.trim()&&settings.telegramChatId?.trim()?'Токен и ID чата заданы · не проверены':settings.telegramBotToken?.trim()?'Токен задан · нужен ID чата':'Не настроен'} icon={<Send size={18}/>} busy={isTestingTelegram||isTestingDelivery}>
               <div className="flex items-center justify-between flex-wrap gap-2.5">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 shrink-0 rounded-xl bg-blue-100 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center">
@@ -1257,17 +1258,17 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 </div>
               )}
 
-              <div className="pt-4 border-t border-[var(--terra-border)] space-y-1">
+              </SettingsDisclosure>
+              <SettingsDisclosure title="Входящие команды" description="Привязка Telegram выполняется отдельно" icon={<MessageSquare size={18}/>}>
+              <div className="space-y-1">
                 <h4 className="text-sm font-semibold text-[var(--terra-ink)]">Входящие команды Telegram</h4>
                 <p role="status" className="text-sm text-[var(--terra-muted)]">Привязка входящих команд выполняется отдельно. Исходящие уведомления и фоновые напоминания не отключаются.</p>
                 {!isOfflineMode&&currentUser?.uid&&currentFamilyId?<TelegramInboundSettings key={JSON.stringify([currentUser.uid,currentFamilyId])} uid={currentUser.uid} familyId={currentFamilyId}/>:<p className="text-sm text-[var(--terra-muted)]">Войдите в семейное пространство для привязки Telegram.</p>}
               </div>
-            </section>
-
-            <GrokSettingsSection key={currentUser?.uid||'offline'}/>
-
-            {/* Gemini API Key */}
-            <section className="terra-settings-group">
+            </SettingsDisclosure></section>
+            <section className="terra-settings-group"><h3>Ассистент</h3>
+            <SettingsDisclosure title="Grok (xAI)" description="Личные ключи и проверка подключения" icon={<BrainCircuit size={18}/>}><GrokSettingsSection key={currentUser?.uid||'offline'}/></SettingsDisclosure>
+            <SettingsDisclosure title="Google Gemini" description={apiKey.trim()?'Ключ задан · не проверен':'Ключ не задан'} icon={<Sparkles size={18}/>} busy={aiTestStatus==='loading'} onClose={()=>setShowGeminiKey(false)}>
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="flex min-w-0 items-center gap-3">
                   <div className="w-10 h-10 shrink-0 rounded-xl bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
@@ -1325,16 +1326,15 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     </button>
                   </div>
               </div>
-            </section>
-
-            {/* AI Knowledge Base (Extracted Tab) */}
+            </SettingsDisclosure>
+            <SettingsDisclosure title="Память ассистента" description={'Сохранённых фактов: '+aiKnowledge.length} icon={<BrainCircuit size={18}/>}>
             <AIKnowledgeTab
               aiKnowledge={aiKnowledge}
               newFact={newFact}
               onNewFactChange={setNewFact}
               onAddFact={handleAddFact}
               onDeleteFact={setFactIdToDelete}
-            />
+            /></SettingsDisclosure></section>
 
             <ConfirmationModal
               isOpen={factIdToDelete !== null}
@@ -1371,7 +1371,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
       {/* Main Container */}
       <div 
-        {...surface} role="dialog" aria-modal="true" aria-label="Настройки" data-terra-settings="true" data-settings-design="v6.1"
+        {...surface} role="dialog" aria-modal="true" aria-label="Настройки" data-terra-settings="true" data-settings-design="v6.2"
         className="modal-animate-enter motion-reduce:animate-none relative bg-[var(--terra-surface)] text-gray-900 dark:text-gray-100 min-w-0 w-full max-w-full md:max-w-[min(94vw,1120px)] h-full max-h-full md:h-[min(88dvh,800px)] md:max-h-[800px] md:rounded-2xl rounded-none shadow-xl overflow-hidden pt-[env(safe-area-inset-top,0px)] md:pt-0 pb-[env(safe-area-inset-bottom,0px)] md:pb-0 flex flex-col border-0 md:border border-[var(--terra-border)] z-10"
       >
         {/* DESKTOP Top Header Bar (md and up) */}
@@ -1470,7 +1470,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             showMobileMenu ? 'hidden md:flex' : 'flex'
           }`}>
             {/* Desktop Section Header (hidden on mobile) */}
-            {currentSection.id !== 'categories' && (
+            {(
               <div className="hidden md:flex px-5 py-3 bg-[var(--terra-surface)] items-center justify-between shrink-0">
                 <div className="flex items-center gap-3">
                   <div>
@@ -1489,8 +1489,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             )}
 
             {/* Scrollable Section Content Canvas with prevent-clipping bottom padding */}
-            <div data-testid="settings-section-scroll-container" className={`flex-1 min-h-0 ${currentSection.id === 'categories' ? 'overflow-hidden p-0' : 'overflow-y-auto overscroll-y-contain p-3 md:p-5 pb-6 terra-settings-content'}`}>
-              <div data-settings-section={currentSection.id} className={currentSection.id === "categories" ? "h-full min-h-0 flex flex-col" : "terra-settings-body terra-settings-editorial"}>{renderSectionContent()}</div>
+            <div data-testid="settings-section-scroll-container" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-3 md:p-5 pb-6 terra-settings-content">
+              <div data-settings-section={currentSection.id} key={currentSection.id} className="terra-settings-body terra-settings-editorial">{renderSectionContent()}</div>
             </div>
           </main>
         </div>

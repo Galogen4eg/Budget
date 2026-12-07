@@ -98,43 +98,7 @@ jobs:
             fi
             mkdir -p artifacts/budget-browser
             if [ -s /tmp/budget-overview-tests.log ]; then
-              grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo) [0-9]+
-
-workflows:
-  budget_checks:
-    when:
-      or:
-        - equal: [checks, << pipeline.parameters.mode >>]
-        - and:
-            - equal: ['off', << pipeline.parameters.mode >>]
-            - matches:
-                pattern: '^ci/run/checks-[A-Za-z0-9._-]+$'
-                value: << pipeline.git.branch >>
-    jobs:
-      - critical_checks
-  budget_full_code:
-    when:
-      or:
-        - equal: [full-code, << pipeline.parameters.mode >>]
-        - and:
-            - equal: ['off', << pipeline.parameters.mode >>]
-            - matches:
-                pattern: '^ci/run/full-code-[A-Za-z0-9._-]+$'
-                value: << pipeline.git.branch >>
-    jobs:
-      - full_code
-  budget_overview:
-    when:
-      or:
-        - equal: [overview, << pipeline.parameters.mode >>]
-        - and:
-            - equal: ['off', << pipeline.parameters.mode >>]
-            - matches:
-                pattern: '^ci/run/overview-[A-Za-z0-9._-]+$'
-                value: << pipeline.git.branch >>
-    jobs:
-      - overview_target
- /tmp/budget-overview-tests.log > artifacts/budget-browser/overview-checks.txt || rm -f artifacts/budget-browser/overview-checks.txt
+              grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo) [0-9]+$' /tmp/budget-overview-tests.log > artifacts/budget-browser/overview-checks.txt || rm -f artifacts/budget-browser/overview-checks.txt
             fi
             node .circleci/evidence-bridge.mjs overview
       - store_artifacts:

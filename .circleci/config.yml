@@ -2,7 +2,7 @@ version: 2.1
 parameters:
   mode:
     type: enum
-    enum: ['off', checks, full-code, overview]
+    enum: ['off', checks, full-code, overview, evidence-probe]
     default: 'off'
 
 executors:
@@ -25,6 +25,21 @@ commands:
             - ~/.npm
 
 jobs:
+  evidence_probe:
+    executor: node24
+    steps:
+      - checkout
+      - run: node --test .circleci/evidence-bridge.test.mjs
+      - run:
+          name: Transfer synthetic PNG to private evidence repository
+          command: |
+            mkdir -p artifacts/evidence-probe
+            base64 -d .circleci/evidence-probe.png.b64 > artifacts/evidence-probe/probe.png
+            node .circleci/evidence-bridge.mjs probe
+      - store_artifacts:
+          path: artifacts/evidence-probe
+          destination: evidence-probe
+
   critical_checks:
     executor: node24
     steps:
@@ -62,7 +77,8 @@ jobs:
       - run:
           name: Targeted overview and financial invariants
           command: |
-            node --experimental-strip-types --test tests/dashboardUiRelease.test.mjs tests/terraOverviewDesign.test.mjs tests/overviewPresentation.test.mjs tests/budgetFinancialMath.test.mjs tests/familyBudgetProjection.test.mjs
+            set -o pipefail
+            node --experimental-strip-types --test --test-reporter=tap tests/dashboardUiRelease.test.mjs tests/terraOverviewDesign.test.mjs tests/overviewPresentation.test.mjs tests/budgetFinancialMath.test.mjs tests/familyBudgetProjection.test.mjs | tee /tmp/budget-overview-tests.log
       - run:
           name: Build preview without duplicate full regression
           command: timeout 5m npx vite build
@@ -72,6 +88,55 @@ jobs:
       - run:
           name: Populated overview desktop and phone, light and dark
           command: timeout 5m node tests/budgetBrowserSmoke.mjs
+      - run:
+          name: Publish whitelisted synthetic evidence
+          when: always
+          command: |
+            if [ -z "$CI_EVIDENCE_TOKEN" ]; then
+              echo 'EVIDENCE_NOT_PUBLISHED: CI_EVIDENCE_TOKEN missing'
+              exit 0
+            fi
+            mkdir -p artifacts/budget-browser
+            if [ -s /tmp/budget-overview-tests.log ]; then
+              grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo) [0-9]+
+
+workflows:
+  budget_checks:
+    when:
+      or:
+        - equal: [checks, << pipeline.parameters.mode >>]
+        - and:
+            - equal: ['off', << pipeline.parameters.mode >>]
+            - matches:
+                pattern: '^ci/run/checks-[A-Za-z0-9._-]+$'
+                value: << pipeline.git.branch >>
+    jobs:
+      - critical_checks
+  budget_full_code:
+    when:
+      or:
+        - equal: [full-code, << pipeline.parameters.mode >>]
+        - and:
+            - equal: ['off', << pipeline.parameters.mode >>]
+            - matches:
+                pattern: '^ci/run/full-code-[A-Za-z0-9._-]+$'
+                value: << pipeline.git.branch >>
+    jobs:
+      - full_code
+  budget_overview:
+    when:
+      or:
+        - equal: [overview, << pipeline.parameters.mode >>]
+        - and:
+            - equal: ['off', << pipeline.parameters.mode >>]
+            - matches:
+                pattern: '^ci/run/overview-[A-Za-z0-9._-]+$'
+                value: << pipeline.git.branch >>
+    jobs:
+      - overview_target
+ /tmp/budget-overview-tests.log > artifacts/budget-browser/overview-checks.txt || rm -f artifacts/budget-browser/overview-checks.txt
+            fi
+            node .circleci/evidence-bridge.mjs overview
       - store_artifacts:
           path: artifacts/budget-browser
           destination: overview-r2
@@ -110,3 +175,14 @@ workflows:
                 value: << pipeline.git.branch >>
     jobs:
       - overview_target
+  budget_evidence_probe:
+    when:
+      or:
+        - equal: [evidence-probe, << pipeline.parameters.mode >>]
+        - and:
+            - equal: ['off', << pipeline.parameters.mode >>]
+            - matches:
+                pattern: '^ci/run/evidence-probe-[A-Za-z0-9._-]+$'
+                value: << pipeline.git.branch >>
+    jobs:
+      - evidence_probe

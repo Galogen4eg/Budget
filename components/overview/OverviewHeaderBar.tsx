@@ -61,8 +61,6 @@ export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
         </button>
       </div>}
 
-      {attention}
-
       {/* Toolbar Controls Subgrid: Auto-flowing columns pinned to the right edge */}
       <div data-overview-toolbar-actions className="terra-overview-toolbar-actions flex flex-wrap items-center justify-end gap-2 min-w-0">
         {/* Privacy Toggle */}
@@ -87,6 +85,7 @@ export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
           <span>Операция</span>
         </button>
       </div>
+      {attention}
     </header>
   );
 };
@@ -110,7 +109,6 @@ export const OverviewDesktopMonthPicker: React.FC<OverviewDesktopMonthPickerProp
   onMonthChange,
   onStepMonth
 }) => (
-{/* Month Picker Dropdown */}
         <div data-testid="overview-month-selector-desktop" className="terra-overview-month-step flex items-center gap-1 min-w-0">
           <TerraPeriodStepButton direction={-1} onClick={()=>onStepMonth(-1)}/>
           <div className="relative min-w-0" onKeyDown={e=>{if(e.key==="Escape"&&isMonthPickerOpen){e.stopPropagation();setIsMonthPickerOpen(false);e.currentTarget.querySelector("button")?.focus();}}}>

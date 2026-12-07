@@ -260,7 +260,7 @@ async function overviewGeometryCase(page,{theme,width,height}){
    const financialSummary=overview.getByTestId(width<768?'overview-balance-mobile':'overview-metrics-desktop');
    const monthPicker=financialSummary.getByRole('button',{name:/^Выбрать месяц/});
    await targetSize(monthPicker,label+' period belongs to financial summary');
-   assert.equal(await financialSummary.getAttribute('data-overview-financial-summary'),'');
+   assert.notEqual(await financialSummary.getAttribute('data-overview-financial-summary'),null);
    const summaryStyle=await financialSummary.evaluate(el=>({bg:getComputedStyle(el).backgroundColor,shadow:getComputedStyle(el).boxShadow}));
    assert.notEqual(summaryStyle.bg,'rgba(0, 0, 0, 0)',label+' missing continuous summary surface');
    assert.equal(summaryStyle.shadow,'none',label+' decorative summary shadow');

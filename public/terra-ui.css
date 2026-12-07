@@ -1152,6 +1152,42 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
   }
 }
 
+/* B+ R2: keep the two financial bands and restore the responsive density contract. */
+[data-overview-composition="b-plus-r2"] [data-overview-financial-summary] .terra-overview-funds-core{gap:6px 16px;}
+[data-overview-composition="b-plus-r2"][data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-zone.terra-overview-summary-main{padding:8px 12px;}
+[data-overview-composition="b-plus-r2"][data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-zone.terra-overview-summary-period,
+[data-overview-composition="b-plus-r2"][data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-month-mobile{margin-top:8px;padding:0 0 4px;gap:4px;}
+[data-overview-composition="b-plus-r2"] [data-overview-history-row].terra-transaction-row{padding-inline:8px;}
+[data-overview-composition="b-plus-r2"] [data-overview-financial-summary] .terra-overview-month-group{max-width:400px;}
+@media(max-width:767px){
+ [data-overview-composition="b-plus-r2"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading{position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:4px;align-items:center;}
+ [data-overview-composition="b-plus-r2"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading>h3{position:absolute;top:0;left:0;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+ [data-overview-composition="b-plus-r2"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading>[data-testid="overview-month-selector"]{width:100%;margin:0;min-width:0;}
+ [data-overview-composition="b-plus-r2"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading>[data-testid="overview-scope-mobile"] button{font-size:12px;}
+ [data-overview-composition="b-plus-r2"] .terra-overview-balance-card[data-overview-financial-summary] [data-testid="overview-month-selector"]>.terra-editorial-month-menu{left:0;right:auto;}
+ [data-overview-composition="b-plus-r2"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-funds-accounts:not([data-wide-money="true"]){grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 12px;}
+ [data-overview-composition="b-plus-r2"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-funds-accounts:not([data-wide-money="true"])>*{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;padding:2px 0;border:0;}
+ [data-overview-composition="b-plus-r2"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-funds-accounts:not([data-wide-money="true"])>*>:nth-child(2){text-align:left;justify-self:start;max-width:100%;}
+ [data-overview-composition="b-plus-r2"] .terra-overview-balance-card[data-overview-financial-summary] [data-testid="overview-savings-account"]>strong{padding-inline-end:0;}
+}
+@media(min-width:375px) and (max-width:767px){
+ [data-overview-composition="b-plus-r2"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-month-group:not([data-wide-money="true"]){grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:8px;}
+ [data-overview-composition="b-plus-r2"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-month-group:not([data-wide-money="true"]) .terra-overview-money-pair{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:4px!important;}
+ [data-overview-composition="b-plus-r2"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-month-group:not([data-wide-money="true"]) :is(.terra-overview-money-pair>div,.terra-overview-month-result){flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:2px;border:0;padding:0;}
+ [data-overview-composition="b-plus-r2"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-month-group:not([data-wide-money="true"]) :is(dd,strong){max-width:100%;text-align:left;font-size:14px;}
+}
+@container(min-width:520px){
+ [data-overview-composition="b-plus-r2"] [data-overview-financial-summary] .terra-overview-month-group:not([data-wide-money="true"]){max-width:none;}
+}
+@container(min-width:1040px){
+ [data-overview-composition="b-plus-r2"] [data-overview-financial-summary][data-terra-grid="summary"] .terra-overview-funds-core{grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;}
+ [data-overview-composition="b-plus-r2"] [data-overview-financial-summary][data-terra-grid="summary"] .terra-overview-funds-identity{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);align-content:center;gap:2px 12px;}
+ [data-overview-composition="b-plus-r2"] [data-overview-financial-summary][data-terra-grid="summary"] .terra-overview-funds-identity>:not(.terra-overview-summary-today){grid-column:1;}
+ [data-overview-composition="b-plus-r2"] [data-overview-financial-summary][data-terra-grid="summary"] .terra-overview-summary-today{grid-column:2;grid-row:1/span 3;align-self:start;padding:0;}
+ [data-overview-composition="b-plus-r2"] [data-overview-financial-summary][data-terra-grid="summary"] .terra-overview-main-amount:not([data-wide-money="true"]){font-size:clamp(30px,3.2cqi,38px);}
+ [data-overview-composition="b-plus-r2"] [data-overview-financial-summary][data-terra-grid="summary"] .terra-overview-funds-accounts{padding-inline-start:12px;}
+}
+
 /* Finance settings: quiet sections and compact, explicitly scoped savings editors. */
 .terra-settings-menu-list{border-block:1px solid var(--terra-border);}
 .terra-settings-body[data-settings-section="budget"] .terra-budget-settings{gap:16px;}
@@ -1291,7 +1327,7 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 [data-settings-design="v6.2"] .terra-v62-form details{border:0;border-bottom:1px solid var(--terra-border);border-radius:0;}
 @media(max-width:767px){
  [data-settings-design="v6.2"].terra-v62-editor-overlay{padding:0;align-items:stretch;}
- [data-settings-design="v6.2"] .terra-v62-editor-dialog{width:100%;max-height:100dvh;border:0;border-radius:0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);}
+ [data-settings-design="v6.2"] .terra-v62-editor-dialog{width:100%;height:100%;min-height:0;max-height:100%;box-sizing:border-box;border:0;border-radius:0;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);}
 }
 @media(max-width:359px){[data-settings-design="v6.2"] .terra-v62-theme-options{gap:4px;}[data-settings-design="v6.2"] .terra-v62-theme-option{padding:5px;font-size:12px;}}
 

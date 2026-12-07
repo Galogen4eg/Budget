@@ -97,6 +97,7 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isDeleting,setIsDeleting]=useState(false);
   const deletePending=React.useRef(false);
+  const duplicatesDescriptionId=React.useId();
   const validRange=Boolean(archiveStart&&archiveEnd&&archiveStart<=archiveEnd);
 
   const [salaryEditing,setSalaryEditing]=useState(false);
@@ -176,7 +177,7 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
    </>}
    {(mode === 'history' || mode === 'all') && <>
     <p className="terra-v62-lead">Проверка истории и управление сохранёнными операциями.</p>
-    <section className="terra-settings-group"><h3>Проверка истории</h3><button type="button" className="terra-v62-row terra-v62-action-row" onClick={onOpenDuplicates} disabled={!onOpenDuplicates}><span className="min-w-0 flex-1 text-left"><strong>Найти дубли</strong><span className="terra-v62-description">Просмотр возможных повторов без автоматического удаления</span></span><SearchCheck size={18}/></button></section>
+    <section className="terra-settings-group"><h3>Проверка истории</h3><button type="button" className="terra-v62-row terra-v62-action-row" onClick={onOpenDuplicates} disabled={!onOpenDuplicates} aria-label="Найти дубли" aria-describedby={duplicatesDescriptionId}><span className="min-w-0 flex-1 text-left"><strong>Найти дубли</strong><span id={duplicatesDescriptionId} className="terra-v62-description">Просмотр возможных повторов без автоматического удаления</span></span><SearchCheck size={18}/></button></section>
     <section className="terra-settings-group"><h3>Экспорт</h3><button type="button" className="terra-v62-row terra-v62-action-row" aria-expanded={dataAction==='export'} onClick={()=>{if(!isDeleting){setDataAction(dataAction==='export'?null:'export');setIsConfirmingDelete(false);}}}><span className="min-w-0 flex-1 text-left"><strong>Экспорт операций</strong><span className="terra-v62-description">JSON-файл за выбранный период</span></span><FolderZip size={18}/></button></section>
     <section className="terra-settings-group"><h3>Удаление данных</h3><button type="button" className="terra-v62-row terra-v62-action-row terra-v62-danger" aria-expanded={dataAction==='delete'} disabled={isDeleting||!onDeleteTransactionsByPeriod} onClick={()=>{setDataAction(dataAction==='delete'?null:'delete');setIsConfirmingDelete(false);}}><span className="min-w-0 flex-1 text-left"><strong>Удалить операции за период</strong><span className="terra-v62-description">Выбор дат и отдельное подтверждение</span></span><DeleteSweep size={18}/></button></section>
     {dataAction&&<SettingsEditorDialog title={dataAction==='export'?'Период экспорта':'Период удаления'} busy={isDeleting} onClose={()=>{setDataAction(null);setIsConfirmingDelete(false);}}><section className="terra-settings-group terra-v62-inline-editor">

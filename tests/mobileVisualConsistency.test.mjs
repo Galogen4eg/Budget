@@ -64,7 +64,7 @@ test('chart does not add invented time points and budget reports real shortfall'
 });
 
 test('main mobile scroll viewports have explicit shrink bounds and no forced category minimum height',()=>{
- for(const [file,id] of [['TerraOverview.tsx','overview-scroll-container'],['TerraBudget.tsx','budget-scroll-container'],['ServicesHub.tsx','services-scroll-container'],['FamilyChat.tsx','chat-topics-scroll-container'],['FamilyChat.tsx','chat-messages-scroll-container'],['CategoriesSettings.tsx','categories-scroll-container'],['SettingsModal.tsx','settings-menu-scroll-container'],['LoginScreen.tsx','login-scroll-container']]){
+ for(const [file,id] of [['TerraOverview.tsx','overview-scroll-container'],['TerraBudget.tsx','budget-scroll-container'],['ServicesHub.tsx','services-scroll-container'],['FamilyChat.tsx','chat-topics-scroll-container'],['FamilyChat.tsx','chat-messages-scroll-container'],['SettingsModal.tsx','settings-section-scroll-container'],['SettingsModal.tsx','settings-menu-scroll-container'],['LoginScreen.tsx','login-scroll-container']]){
   const code=read(file);
   const marker=code.indexOf('data-testid="'+id+'"');
   assert.ok(marker>=0,file);
@@ -72,6 +72,11 @@ test('main mobile scroll viewports have explicit shrink bounds and no forced cat
   assert.match(tag,/min-h-0/,file);
   assert.match(tag,/overflow-y-auto/,file);
  }
+ // The catalog shares the settings section viewport; only its on-demand dialog scrolls separately.
+ const catalog=read('CategoriesSettings.tsx');
+ assert.match(catalog,/terra-categories-workspace terra-v62-catalog/);
+ assert.doesNotMatch(catalog,/categories-scroll-container|overflow-y-auto|min-h-\[500px\]/);
+ assert.match(read('SettingsEditors.tsx'),/<TerraDialogBody className="terra-settings-editorial terra-v62-dialog-body">/);
  assert.doesNotMatch(read('SettingsModal.tsx'),/h-full overflow-hidden min-h-\[500px\]/);
  assert.match(read('LoginScreen.tsx'),/my-auto shrink-0/);
 });

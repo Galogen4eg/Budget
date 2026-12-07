@@ -80,6 +80,42 @@ async function verifyMobileScroll(page,id,label,{requireOverflow=false,synthetic
    console.log('PASS',label,id,'native touch scroll',synthetic?'synthetic long content':'real content');
  }finally{if(synthetic)await loc.evaluate(el=>el.querySelector('[data-qa-scroll-probe]')?.remove());}
 }
+// Capture real populated local-demo overview before navigation to other sections.
+async function captureOverviewR2(page,label,width){
+  const root=page.getByTestId('overview-scroll-container');
+  await root.waitFor({state:'visible',timeout:15000});
+  const summary=page.locator('[data-overview-financial-summary]:visible');
+  await summary.waitFor({state:'visible'});
+  assert.equal(await summary.getAttribute('data-current-period'),'true',label+': screenshot must show current month');
+  await root.locator('[data-overview-history-row]:visible').first().waitFor({state:'visible'});
+  await root.locator('[data-overview-category-row]:visible').first().waitFor({state:'visible'});
+  const chart=root.getByTestId(width<768?'overview-chart-mobile':'overview-chart-desktop');
+  await chart.locator('.recharts-bar-rectangle').first().waitFor({state:'visible'});
+  await page.evaluate(()=>document.fonts.ready);
+  await root.evaluate(el=>{el.scrollTop=0;});
+  const geometry=await summary.evaluate(el=>{
+    const funds=el.querySelector('.terra-overview-summary-main');
+    const core=funds.querySelector('.terra-overview-funds-core');
+    const accounts=funds.querySelector('.terra-overview-funds-accounts');
+    const style=getComputedStyle(funds);
+    const rect=funds.getBoundingClientRect();
+    const inner=core.getBoundingClientRect();
+    return {padding:parseFloat(style.paddingLeft),paddingTop:parseFloat(style.paddingTop),actualInset:inner.left-rect.left,
+      actualTop:inner.top-rect.top,accountOverflow:accounts.scrollWidth-accounts.clientWidth,
+      width:el.clientWidth,overflow:el.scrollWidth-el.clientWidth};
+  });
+  assert.ok(geometry.padding>=16&&geometry.paddingTop>=16&&geometry.actualInset>=15&&geometry.actualTop>=15,
+    label+': R2 financial card lost its inset '+JSON.stringify(geometry));
+  assert.ok(geometry.accountOverflow<=2&&geometry.overflow<=2,label+': R2 funds overflow '+JSON.stringify(geometry));
+  await page.screenshot({path:'artifacts/budget-browser/'+label+'-overview-r2-populated.png',animations:'disabled'});
+  if(width<768){
+    await root.locator('[data-overview-category-row]:visible').first().scrollIntoViewIfNeeded();
+    await page.screenshot({path:'artifacts/budget-browser/'+label+'-overview-r2-analytics.png',animations:'disabled'});
+    await root.evaluate(el=>{el.scrollTop=0;});
+  }
+  console.log('PASS',label,'populated Overview B+ R2 geometry',JSON.stringify(geometry));
+}
+
 let browser;
 try{
   await waitForServer();
@@ -229,9 +265,9 @@ try{
       // Return to the current real calendar month before validating family
       // calculations and taking screenshots with demo transactions present.
       await picker.click();
-      // Desktop month picker has month options but no "Current month" button.
-      // The last option in this picker is the latest available period.
-      await page.getByRole('group',{name:'Доступные месяцы',exact:true}).getByRole('button').last().click();
+      const currentLabel=await page.evaluate(()=>new Date().toLocaleString('ru-RU',{month:'long',year:'numeric'}).replace(/\s+г\.?$/u,''));
+      const currentOption=page.getByRole('group',{name:'Доступные месяцы',exact:true}).getByRole('button',{name:new RegExp('^'+currentLabel+'$','i')});
+      await currentOption.click();
       assert.equal(await picker.getAttribute('aria-expanded'),'false','1920: latest month picker did not close');
       const personal=page.getByRole('button',{name:/^Личный/}).first();
       const family=page.getByRole('button',{name:/^Семейный$/}).first();
@@ -240,6 +276,7 @@ try{
       await family.click();
       assert.equal(await family.getAttribute('aria-pressed'),'true','1920: family mode not restored');
       assert.deepEqual(errors,[],'1920: Overview generated runtime errors');
+      await captureOverviewR2(page,label,width);
       await page.screenshot({path:'artifacts/budget-browser/desktop-1920-overview.png',fullPage:true,animations:'disabled'});
       console.log('PASS desktop-1920 Overview demo interactions');
 
@@ -361,6 +398,7 @@ try{
       // Other requested viewport widths: validate the newly added mandatory
       // entry point and full modal save/delete in isolated demo state.
       await page.getByRole('button',{name:/Локальный демо-режим/}).click();
+      if(label==='phone-390'||label==='desktop-1440')await captureOverviewR2(page,label,width);
       if(width<768)await verifyMobileScroll(page,'overview-scroll-container',label,{requireOverflow:true});
       await page.getByRole('button',{name:'Бюджет',exact:true}).first().click();
       if(width<768)await verifyMobileScroll(page,'budget-scroll-container',label,{requireOverflow:true});

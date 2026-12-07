@@ -5,17 +5,29 @@
   "nextVersion": "0.1.4",
   "bl": {
     "size": "patch",
-    "risk": "related",
-    "rationale": "Recover verified missing legacy calendar day counts and reachable remaining-event actions without changing data, recurrence, finances or import. Preserve date labels and participant filters."
+    "risk": "systemic",
+    "rationale": "Recover missing calendar day counts and navigation; optimize repeated development checks while preserving critical tests and all final acceptance gates."
   },
   "arch": {
     "size": "patch",
-    "risk": "related",
-    "rationale": "Scoped calendar UI and associated tests on current main; preserve existing architecture, data and financial rules."
+    "risk": "systemic",
+    "rationale": "CI policy and harness changes must use full validation on this mixed candidate. Verified future local UI drafts use mapped unit tests, scoped navigation inventory and defer duplicate full UX audit; full release unchanged/strengthened. No runtime financial/import changes."
   },
   "changedPaths": [
+    ".github/workflows/budget-browser-smoke.yml",
+    ".github/workflows/budget-checks.yml",
+    ".github/workflows/budget-ci.yml",
+    ".github/workflows/budget-firestore-crud.yml",
+    ".github/workflows/budget-release-validation.yml",
+    ".github/workflows/budget-ux-system-audit.yml",
     "components/FamilyPlansDesktop.tsx",
     "components/FamilyPlansMobile.tsx",
-    "tests/plansCalendarUi.test.mjs"
+    "docs/ci-release-gates.md",
+    "scripts/budgetCiScope.mjs",
+    "scripts/ciDevelopmentScope.mjs",
+    "tests/ciWorkflowGuard.test.mjs",
+    "tests/fullApplicationCrudBrowser.mjs",
+    "tests/plansCalendarUi.test.mjs",
+    "tests/uiCiOptimization.test.mjs"
   ]
 }

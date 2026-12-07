@@ -26,11 +26,39 @@ export function selectBudgetCiScope({eventName,paths,draft=false,release,impact}
   return 'full';
 }
 
-export function selectedUnitTests(paths,profile) {
+// Keep shared UI contracts and the verified section regressions in every scoped run.
+const commonUiTests=['terraModalContract','terraVisualAcceptance','dashboardUiRelease','unifiedTerraDesign','uxSystemRules'];
+const sectionUiTests={
+  overview:['overviewResponsiveUi'],
+  budget:['budgetResponsiveUi','budgetHistoryIteration68','budgetPackageC','duplicatesResponsiveReview','terraPlanningPresentation'],
+  plans:['plansCalendarUi'], shopping:['shoppingResponsiveUi'],
+  chat:[],services:[],settings:[],
+};
+export function selectedUnitTests(paths,profile,selection='all') {
+  if(profile==='ui-development'){
+    if(!validSelection(selection)||!Array.isArray(paths))throw Error('Unsafe UI development selection');
+    const chosen=selection==='all'?[...sections]:selection.split(',');
+    const tests=[...new Set([...commonUiTests,...chosen.flatMap(s=>sectionUiTests[s])].map(name=>'tests/'+name+'.test.mjs'))].sort();
+    if(paths.some(p=>p.startsWith('tests/')&&!tests.includes(p)))throw Error('Changed test missing from UI development selection');
+    return tests;
+  }
   if(profile!=='unit-development')return [];
   const selected=paths.filter(p=>p!==planPath);
   if(!selected.length||selected.some(p=>!unitTests.has(p)))throw Error('Unsafe unit-development selection');
   return [...new Set(selected)].sort();
+}
+
+// Only the workflow's verified UI-development profile may shorten inventory.
+// Direct changes to Overview/Budget map to budget as a required regression,
+// so keep financial prerequisites whenever that section is selected.
+export function navigationDevelopmentOptions(profile,selection){
+  const reduced=profile==='ui-development'&&validSelection(selection)&&selection!=='all';
+  return {
+    reduced,
+    financialPrerequisites:!reduced||selection.split(',').includes('budget'),
+    extraLightViewports:reduced?[[320,568],[360,800],[430,932],[1024,768]]:[[320,568],[360,800],[375,812],[768,1024],[1024,768],[1280,800],[1920,1080]],
+    extraDarkViewports:reduced?[[320,568],[360,800],[390,844],[430,932],[1024,768]]:[[360,800],[375,812],[390,844],[768,1024],[1024,768],[1280,800],[1920,1080]],
+  };
 }
 
 // The aggregate job must distinguish actual success from intentional skips.

@@ -59,6 +59,7 @@ import { planLinkedDebtPaymentChange, planMandatoryDebtChanges, resolveExpenseDe
 import { assertDebtLinkHistorySafe, assertMandatoryPaymentUnchanged, type MandatoryPaymentSnapshot, type DebtPaymentWrite } from './utils/debtEdit';
 import { auth } from './firebase';
 import { isSavingsTransfer, applySavingsTransferToGoals } from './utils/savingsSync';
+import {reconcileConfirmedTransaction,transactionDeleteError} from './utils/transactionMutation';
 import { assertBulkDeleteSafe, isGoalSavingsTransfer, savingsContributionKopecks, assertGoalDeletionSafe } from './utils/transactionSavingsConsistency';
 import { learnedRuleChangesSavings } from './utils/importSafety';
 import { resolveImportMemberId, assertImportRowsBelongToMember } from './utils/importMemberIdentity';
@@ -452,7 +453,7 @@ export default function App() {
       setTransactions(prev => prev.map(t => t.id === editing.id ? transaction : t));
       setSelectedTx(null);
     } else {
-      setTransactions(prev => [transaction, ...prev]);
+      setTransactions(prev => reconcileConfirmedTransaction(prev,transaction));
     }
   };
 
@@ -879,7 +880,7 @@ export default function App() {
         toast.success(`Удалено ${ids.length} записей`);
         return true;
       } catch(error) {
-        toast.error(error instanceof Error ? error.message : 'Удаление не выполнено');
+        toast.error(transactionDeleteError(error));
         return false;
       }
   };
@@ -1186,7 +1187,10 @@ export default function App() {
                 onAddCategory={handleAddCategory} 
                 transactions={transactions} 
                 onDelete={async (id) => { 
-                  const transactionToDelete = transactions.find(t => t.id === id);
+                  if (!familyId) throw new Error('Семейное пространство не загружено. Удаление не выполнено.');
+                  // A second family device may have already removed the selected row.
+                  // The selected editor is reset on a family/account/policy change.
+                  const transactionToDelete = transactions.find(t => t.id === id) || (selectedTx?.id===id?selectedTx:null);
                   if (!transactionToDelete) throw new Error('Операция недоступна');
                   let updatedSavings: ReturnType<typeof applySavingsTransferToGoals> | null = null;
                   if (transactionToDelete && isGoalSavingsTransfer(transactionToDelete) && goals.length > 0) {
@@ -1197,13 +1201,12 @@ export default function App() {
                       transactionToDelete.linkedGoalId
                     );
                   }
-                  if (!familyId) throw new Error('Family is not ready: transaction was not deleted');
-                  await deleteTransactionWithGoal(familyId, id, updatedSavings?.affectedGoal);
+                  const deleted=await deleteTransactionWithGoal(familyId, id, updatedSavings?.affectedGoal);
                   // Firestore snapshots reconcile goals after the delete.
                   setTransactions(prev => prev.filter(t => t.id !== id));
                   setIsAddModalOpen(false);
                   setSelectedTx(null);
-                  toast.success('Операция удалена');
+                  toast.success(deleted?'Операция удалена':'Операция уже удалена');
                 }} 
             />}
             {isSettingsOpen && <SettingsModal

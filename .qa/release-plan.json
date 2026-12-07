@@ -1,37 +1,25 @@
 {
   "schema": 1,
   "kind": "product",
-  "baseVersion": "0.1.8",
-  "nextVersion": "0.1.9",
+  "baseVersion": "0.1.9",
+  "nextVersion": "0.1.10",
   "bl": {
     "size": "patch",
     "risk": "related",
-    "rationale": "Approved iterative Overview and Settings refinement, separate account and goal screens, compact savings editors and flat icon/hover states. Preserve existing behavior and financial calculation/import contracts."
+    "rationale": "Critical user-reported expense deletion and duplicate-row incident; idempotent confirmed absence, same-ID reconciliation and safe diagnostics."
   },
   "arch": {
     "size": "patch",
     "risk": "systemic",
-    "rationale": "Shared stylesheet, settings navigation structure and common browser regression changes plus opt-in CircleCI configuration require full release coverage; no change to financial engine, Firestore rules, bank import, dependencies or API. Release fixes update obsolete test routes and explicitly test R2 rails and responsive member actions."
+    "rationale": "Transaction persistence and shared ledger require authenticated emulator CRUD and full financial regression. Keep Firestore rules, savings arithmetic and bank import unchanged."
   },
   "changedPaths": [
-    ".circleci/README.md",
-    ".circleci/config.yml",
-    "components/BudgetSettingsSection.tsx",
-    "components/CategoriesSettings.tsx",
-    "components/MembersSettingsSection.tsx",
-    "components/SavingsAccountSettings.tsx",
-    "components/SettingsModal.tsx",
-    "components/TerraOverview.tsx",
-    "public/terra-ui.css",
-    "tests/budgetBrowserSmoke.mjs",
-    "tests/budgetPersonalizationBrowser.mjs",
-    "tests/dashboardUiRelease.test.mjs",
-    "tests/fullApplicationCrudBrowser.mjs",
-    "tests/menuIteration102.test.mjs",
-    "tests/navigationAudit.mjs",
-    "tests/overviewPersonalizationBrowser.mjs",
-    "tests/settingsWorkspace.test.mjs",
-    "tests/terraOverviewDesign.test.mjs",
-    "tests/terraV2PilotBrowser.mjs"
+    "App.tsx",
+    "components/AddTransactionModal.tsx",
+    "tests/firestoreCrud.emulator.ts",
+    "tests/transactionCrudBrowser.mjs",
+    "tests/transactionMutation.test.mjs",
+    "utils/db.ts",
+    "utils/transactionMutation.ts"
   ]
 }

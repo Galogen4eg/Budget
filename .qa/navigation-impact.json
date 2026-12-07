@@ -1,43 +1,30 @@
 {
   "version": 1,
-  "risk": "local-ui",
+  "risk": "shared",
   "changedPaths": [
-    ".circleci/README.md",
-    ".circleci/config.yml",
-    "components/BudgetSettingsSection.tsx",
-    "components/CategoriesSettings.tsx",
-    "components/MembersSettingsSection.tsx",
-    "components/SavingsAccountSettings.tsx",
-    "components/SettingsModal.tsx",
-    "components/TerraOverview.tsx",
-    "public/terra-ui.css",
-    "tests/budgetBrowserSmoke.mjs",
-    "tests/budgetPersonalizationBrowser.mjs",
-    "tests/dashboardUiRelease.test.mjs",
-    "tests/fullApplicationCrudBrowser.mjs",
-    "tests/menuIteration102.test.mjs",
-    "tests/navigationAudit.mjs",
-    "tests/overviewPersonalizationBrowser.mjs",
-    "tests/settingsWorkspace.test.mjs",
-    "tests/terraOverviewDesign.test.mjs",
-    "tests/terraV2PilotBrowser.mjs"
+    "App.tsx",
+    "components/AddTransactionModal.tsx",
+    "tests/firestoreCrud.emulator.ts",
+    "tests/transactionCrudBrowser.mjs",
+    "tests/transactionMutation.test.mjs",
+    "utils/db.ts",
+    "utils/transactionMutation.ts"
   ],
   "directSections": [
     "overview",
+    "budget",
     "settings"
   ],
   "regressionSections": [
-    "budget",
     "plans",
     "shopping",
     "chat",
     "services"
   ],
-  "rationale": "Full fallback required for shared CSS and settings navigation with changed common browser tests; no narrowing requested.",
+  "rationale": "Transaction persistence and App.tsx require full fallback; no narrowed navigation scope.",
   "acceptance": [
-    "Overview scope, chart, history, mobile and desktop layout remain usable.",
-    "All eleven settings destinations reachable; no horizontal clipping, plain icons, stable hover and keyboard focus.",
-    "Savings opening persistence and stale-write protection for two accounts; financial and import regressions.",
-    "All required release workflows and actual visual review; deployment verified on production."
+    "Delete exact selected bank-like duplicate and preserve other document.",
+    "Concurrent repeated deletion is idempotent and savings contribution is reversed once.",
+    "Both independent family clients reconcile with server; distinguish quota and permission failures."
   ]
 }

@@ -319,6 +319,28 @@ try{
  await heading(a,'Редактирование операции').waitFor({state:'hidden'});
  assert.equal((await createdRef.get()).exists,false);
  await edit(b,'QA новая операция').waitFor({state:'hidden'});
+ // Real bank-like duplicates are distinct document IDs, never merged by fuzzy matching.
+ const originalBefore=(await rows.doc(original.id).get()).data();
+ const duplicateRef=rows.doc('alfa_'+'a'.repeat(40));
+ await duplicateRef.set({...originalBefore,id:duplicateRef.id,note:'QA дублированный расход',payee:'QA дублированный расход'});
+ await edit(a,'QA дублированный расход').waitFor({state:'visible',timeout:20000});
+ await edit(b,'QA дублированный расход').waitFor({state:'visible',timeout:20000});
+ // Leave a stale editor on the second account while the first deletes the selected copy.
+ await edit(b,'QA дублированный расход').click();
+ await heading(b,'Редактирование операции').waitFor({state:'visible'});
+ await edit(a,'QA дублированный расход').click();
+ await a.getByRole('button',{name:'Удалить операцию',exact:true}).click();
+ await a.getByRole('button',{name:'Подтвердить удаление',exact:true}).click();
+ await heading(a,'Редактирование операции').waitFor({state:'hidden',timeout:20000});
+ assert.equal((await duplicateRef.get()).exists,false);
+ assert.deepEqual((await rows.doc(original.id).get()).data(),originalBefore,'Deleting a duplicate must preserve the original document');
+ await b.getByRole('button',{name:'Удалить операцию',exact:true}).click();
+ await b.getByRole('button',{name:'Подтвердить удаление',exact:true}).click();
+ await heading(b,'Редактирование операции').waitFor({state:'hidden',timeout:20000});
+ assert.equal((await duplicateRef.get()).exists,false);
+ assert.deepEqual((await rows.doc(original.id).get()).data(),originalBefore);
+ await edit(b,'QA дублированный расход').waitFor({state:'hidden'});
+ console.log('PASS delete selected bank-like duplicate, preserve original, stale second-account editor reconciles server absence');
  // Persistence across reload is mandatory, not just optimistic React state.
  await b.reload({waitUntil:'domcontentloaded'});
  await visible(b.getByRole('button',{name:'Бюджет',exact:true})).waitFor({state:'visible',timeout:60000});

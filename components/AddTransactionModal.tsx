@@ -23,6 +23,7 @@ import {useMobileViewport} from '../hooks/useMobileViewport';
 import {terraTransition} from '../utils/uiMotion';
 import { isCategoryForType } from '../utils/categoryCatalog';
 import { transactionSaveError, type TransactionSavePhase } from '../utils/transactionSaveError';
+import {transactionDeleteError} from '../utils/transactionMutation';
 import { parseBudgetTransactionDate } from '../utils/budgetFinancialMath';
 import { transactionEditorDay, transactionEditorTimestamp } from '../utils/transactionEditorDate';
 
@@ -340,7 +341,7 @@ export default function AddTransactionModal({
       onClose();
     } catch (error) {
       console.error('Delete transaction error:', error);
-      setValidationError('Не удалось удалить операцию. Повторите попытку.');
+      setValidationError(transactionDeleteError(error));
       mutationPending.current=false;
       setIsSubmitting(false);
       setIsConfirmingDelete(false);

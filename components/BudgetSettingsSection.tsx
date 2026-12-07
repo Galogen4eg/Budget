@@ -5,6 +5,7 @@ import {
 } from './BudgetIcons';
 import { AppSettings, Transaction } from '../types';
 import { toast } from 'sonner';
+import {SettingsValue,SettingsDisclosure} from './SettingsEditors';
 
 /** Константы по умолчанию для параметров финансового контура */
 export const DEFAULT_INITIAL_BALANCE = 125000;
@@ -57,6 +58,10 @@ export interface BudgetSettingsSectionProps {
   savingsRate: number;
   setSavingsRate: (rate: number) => void;
   mode?: 'finance' | 'history' | 'all' | 'accounts' | 'rules';
+  onSavePatch:(patch:Partial<AppSettings>)=>Promise<boolean>;
+  disabled?:boolean;
+  onlySalary?:boolean;
+  omitRate?:boolean;
   transactions?: Transaction[];
   onOpenDuplicates?: () => void;
   onDeleteTransactionsByPeriod?: (start: string, end: string) => void | Promise<void>;
@@ -74,7 +79,7 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
   onUpdateSetting,
   savingsRate,
   setSavingsRate,
-  mode = 'all',
+  mode = 'all', onSavePatch, disabled=false, onlySalary=false, omitRate=false,
   transactions = [],
   onOpenDuplicates,
   onDeleteTransactionsByPeriod,
@@ -94,26 +99,21 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
   const deletePending=React.useRef(false);
   const validRange=Boolean(archiveStart&&archiveEnd&&archiveStart<=archiveEnd);
 
-  const handleDecrementSavings = useCallback(() => {
-    if (savingsRate > MIN_SAVINGS_PERCENT) {
-      setSavingsRate(savingsRate - SAVINGS_STEP);
-    }
-  }, [savingsRate, setSavingsRate]);
-
-  const handleIncrementSavings = useCallback(() => {
-    if (savingsRate < MAX_SAVINGS_PERCENT) {
-      setSavingsRate(savingsRate + SAVINGS_STEP);
-    }
-  }, [savingsRate, setSavingsRate]);
-
-  const toggleSalaryDay = useCallback((day: number) => {
-    const exists = salaryDates.includes(day);
-    const updated = exists 
-      ? salaryDates.filter(d => d !== day) 
-      : [...salaryDates, day].sort((a, b) => a - b);
-    onUpdateSetting('salaryDates', updated);
-  }, [salaryDates, onUpdateSetting]);
-
+  const [salaryEditing,setSalaryEditing]=useState(false);
+  const [salaryDraft,setSalaryDraft]=useState<number[]>([]);
+  const [salaryBusy,setSalaryBusy]=useState(false);
+  const [salaryError,setSalaryError]=useState('');
+  const [salaryBase,setSalaryBase]=useState('');
+  const salaryStale=salaryEditing&&salaryBase!==JSON.stringify(salaryDates);
+  const beginSalary=()=>{setSalaryDraft([...salaryDates]);setSalaryBase(JSON.stringify(salaryDates));setSalaryError('');setSalaryEditing(true);};
+  const toggleSalaryDay = (day:number)=>setSalaryDraft(prev=>prev.includes(day)?prev.filter(n=>n!==day):[...prev,day].sort((a,b)=>a-b));
+  const [dataAction,setDataAction]=useState<'export'|'delete'|null>(null);
+  const saveSalary=async()=>{
+    if(salaryBusy||disabled||salaryStale||!salaryDraft.length)return;
+    setSalaryBusy(true);setSalaryError('');
+    try{if(await onSavePatch({salaryDates:salaryDraft})){setSalaryEditing(false);}else setSalaryError('Не удалось сохранить дни выплаты.');}
+    finally{setSalaryBusy(false);}
+  };
   const matchedCount = useMemo(() => {
     return countTransactionsInRange(transactions, archiveStart, archiveEnd);
   }, [transactions, archiveStart, archiveEnd]);
@@ -148,299 +148,46 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
     finally {deletePending.current=false;setIsDeleting(false);}
   }, [archiveStart, archiveEnd, onDeleteTransactionsByPeriod]);
 
-  return (
-    <div className="terra-settings-stack w-full min-w-0 pb-2 font-body text-[var(--terra-ink)]">
-      {mode !== 'history' && mode !== 'rules' && <>
-      {/* Основной баланс: не смешивать с отдельным накопительным счётом. */}
-      <section className="terra-settings-group">
-        <div>
-          <h2 className="text-base font-semibold text-[var(--terra-ink)]">Основной баланс</h2>
-          <p className="text-xs text-[var(--terra-muted)]">Отправная точка учёта обычных операций.</p>
-        </div>
-
-        <div className="terra-settings-field-grid grid gap-3">
-          <label className="block space-y-1 text-sm font-medium">
-            <span>Начальный баланс, ₽</span>
-            <input type="number" step="0.01" inputMode="decimal" aria-label="Начальный баланс" value={initialBalance}
-              onChange={e=>{const n=e.target.value===''?0:e.target.valueAsNumber;if(Number.isFinite(n))onUpdateSetting('initialBalance',n);}}
-              className="w-full min-w-0 min-h-[44px] rounded-xl border border-[var(--terra-border)] bg-transparent px-3 tabular-nums"/>
-          </label>
-          <label className="block space-y-1 text-sm font-medium">
-            <span>Дата начала учёта</span>
-            <input type="date" aria-label="Дата начала учета" value={initialDate} onChange={e=>onUpdateSetting('initialBalanceDate',e.target.value)}
-              className="w-full min-w-0 min-h-[44px] rounded-xl border border-[var(--terra-border)] bg-transparent px-3"/>
-          </label>
-        </div>
-        <p className="text-xs text-[var(--terra-muted)]">Укажите фактический остаток на выбранную дату начала учёта.</p>
-
-      </section>
-      </>}
-      {mode !== 'history' && mode !== 'accounts' && <>
-      <section className="terra-settings-group">
-        <div>
-          <h2 className="text-base font-semibold text-[var(--terra-ink)]">Резерв и отчисления</h2>
-          <p className="text-xs text-[var(--terra-muted)]">Правила расчёта резерва, не остаток накопительного счёта.</p>
-        </div>
-        <div className="terra-finance-reserve-controls">
-          <div className="min-w-0">
-            <p className="text-sm font-semibold">Процент отчислений в копилку</p>
-            <p className="text-xs text-[var(--terra-muted)]">Учитывается при расчёте резерва с доходов.</p>
-          </div>
-          <div className="terra-finance-rate flex items-center justify-between bg-[var(--terra-soft)] p-1 rounded-lg">
-            <button 
-              type="button"
-              onClick={handleDecrementSavings} disabled={savingsRate<=MIN_SAVINGS_PERCENT}
-              className="w-11 h-11 rounded-lg bg-[var(--terra-surface)] text-[#2e3230] dark:text-white flex items-center justify-center hover:bg-[#e4e0d8] dark:hover:bg-white/10 transition-colors shadow-xs cursor-pointer"
-              aria-label="Уменьшить процент"
-            >
-              <Remove size={20} />
-            </button>
-            <div className="flex flex-col items-center">
-              <span className="font-headline font-bold text-xl text-[var(--terra-primary-text)]">
-                {savingsRate} %
-              </span>
-              <span className="text-[10px] text-[#4a4e4a] dark:text-gray-400 font-medium">
-                от приходящей суммы
-              </span>
-            </div>
-            <button 
-              type="button"
-              onClick={handleIncrementSavings} disabled={savingsRate>=MAX_SAVINGS_PERCENT}
-              className="w-11 h-11 rounded-lg bg-[var(--terra-surface)] text-[#2e3230] dark:text-white flex items-center justify-center hover:bg-[#e4e0d8] dark:hover:bg-white/10 transition-colors shadow-xs cursor-pointer"
-              aria-label="Увеличить процент"
-            >
-              <Add size={20} />
-            </button>
-          </div>
-
-          {/* Быстрые пресеты */}
-          <div className="flex flex-wrap items-center gap-2">
-            {PRESET_SAVINGS_CHIPS.map(chip => {
-              const isActive = savingsRate === chip.val;
-              return (
-                <button
-                  key={chip.val}
-                  type="button"
-                  onClick={() => setSavingsRate(chip.val)} aria-pressed={isActive}
-                  className={`min-h-[44px] shrink-0 px-3 py-1.5 rounded-lg text-sm transition-colors motion-reduce:transition-none cursor-pointer ${
-                    isActive
-                      ? 'font-semibold bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] ring-1 ring-inset ring-[var(--terra-primary-text)]'
-                      : 'font-medium bg-[var(--terra-soft)] text-[var(--terra-muted)] hover:text-[var(--terra-ink)]'
-                  }`}
-                >
-                  {chip.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Переключатель Умного резерва */}
-        <div className="border-t border-[var(--terra-border)] pt-3 flex items-center justify-between gap-2">
-          <div className="flex items-start gap-3 min-w-0 flex-1">
-            <div className="space-y-1 min-w-0 flex-1">
-              <div className="text-sm font-semibold text-[#2e3230] dark:text-white leading-snug">
-                Авторезерв обязательных платежей
-              </div>
-              <p className="text-xs text-[#4a4e4a] dark:text-gray-400 leading-relaxed">
-                Учитывает регулярные счета, аренду и подписки при расчёте свободного остатка.
-              </p>
-            </div>
-          </div>
-          <div className="flex justify-end shrink-0">
-            <button
-              type="button"
-              onClick={() => onUpdateSetting('enableSmartReserve', !smartReserve)}
-              className="terra-settings-switch min-w-[44px] min-h-[44px] flex items-center justify-center focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] rounded-xl" role="switch" aria-checked={smartReserve}
-              aria-label="Включить авторезерв"
-            >
-              <span aria-hidden="true" className={`terra-settings-switch-track ${smartReserve?'is-on':''}`}><span/></span>
-            </button>
-          </div>
-        </div>
-      </section>
-
-      {/* Карточка 2: Календарь выплат */}
-      <section className="terra-settings-group">
-        <div className="flex items-center justify-between">
-          <div className="space-y-0.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-base font-semibold text-[var(--terra-ink)]">
-                Календарь выплат
-              </h2>
-              <span className="px-2 py-0.5 rounded-full bg-[var(--terra-soft)] text-[var(--terra-muted)] text-[11px] font-semibold">
-                Выбрано: {salaryDates.length} {salaryDates.length === 1 ? 'день' : (salaryDates.length > 1 && salaryDates.length < 5 ? 'дня' : 'дней')}
-              </span>
-            </div>
-            <p className="text-xs text-[#4a4e4a] dark:text-gray-400 font-medium">
-              Дни месяца для пересчета доступного дневного лимита
-            </p>
-          </div>
-          
-        </div>
-
-        {/* Сетка календаря 1-31 */}
-        <div className="terra-settings-salary-grid grid gap-1 pt-1 text-center" role="group" aria-label="Дни выплаты зарплаты">
-          {Array.from({ length: TOTAL_MONTH_DAYS }).map((_, idx) => {
-            const dayNum = idx + 1;
-            const isSelected = salaryDates.includes(dayNum);
-            return (
-              <button
-                key={dayNum}
-                type="button"
-                onClick={() => toggleSalaryDay(dayNum)} aria-pressed={isSelected} aria-label={`День выплаты: ${dayNum}`}
-                className={`min-h-[44px] min-w-[44px] rounded-lg font-semibold text-xs flex items-center justify-center transition-colors cursor-pointer ${
-                  isSelected
-                    ? 'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] ring-1 ring-inset ring-[var(--terra-primary-text)]'
-                    : 'bg-[var(--terra-soft)] text-[var(--terra-ink)] hover:bg-[var(--terra-surface)]'
-                }`}
-              >
-                {dayNum}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Легенда */}
-        <div className="flex items-center gap-4 pt-1 text-xs text-[#4a4e4a] dark:text-gray-400 font-medium flex-wrap">
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#4a7c59] inline-block" />
-            <span>Дни начисления ({formatSalaryDaysText(salaryDates)})</span>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#f0ece4] dark:bg-white/10 inline-block" />
-            <span>Обычные дни</span>
-          </div>
-        </div>
-      </section>
-
-      </>}
-      {(mode === 'history' || mode === 'all') && <>
-      {/* Карточка 3: Инструменты и аудит данных */}
-      <section className="terra-settings-group">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#f0ece4] dark:bg-[#282a2d] flex items-center justify-center text-[var(--terra-primary-text)] shrink-0">
-            <Build size={22} />
-          </div>
-          <div>
-            <h2 className="font-headline font-semibold text-base sm:text-lg text-[#2e3230] dark:text-white leading-tight">
-              История операций
-            </h2>
-            <p className="text-xs text-[#4a4e4a] dark:text-gray-400 font-medium mt-0.5">
-              Поиск повторов, экспорт и удаление за период
-            </p>
-          </div>
-        </div>
-
-        {/* Поиск дублей */}
-        <div className="bg-[#f5f1ea] dark:bg-[#25282c] p-4 rounded-xl space-y-3 border border-transparent dark:border-white/5">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-lg bg-[#f8e0a8] dark:bg-amber-950/60 flex items-center justify-center text-[#705c30] dark:text-amber-400 shrink-0">
-                <ContentCopy size={18} />
-              </div>
-              <div>
-                <div className="text-sm font-semibold text-[#2e3230] dark:text-white">
-                  Поиск дублей
-                </div>
-                <p className="text-xs text-[#4a4e4a] dark:text-gray-400">
-                  Проверка повторяющихся записей
-                </p>
-              </div>
-            </div>
-
-          </div>
-          <button
-            type="button"
-            onClick={onOpenDuplicates}
-            className="min-h-[44px] w-full py-2.5 px-4 rounded-xl bg-[#e4e0d8] dark:bg-white/10 text-[#2e3230] dark:text-white font-semibold text-xs flex items-center justify-center gap-2 hover:bg-[#d4ccbf] dark:hover:bg-white/15 transition-colors cursor-pointer"
-          >
-            <SearchCheck size={18} className="text-[var(--terra-primary-text)]" />
-            <span>Найти дубли</span>
-          </button>
-        </div>
-
-        {/* Архивация и удаление по периодам */}
-        <div className="space-y-3">
-          <div className="text-xs font-semibold text-[#4a4e4a] dark:text-gray-400 flex items-center gap-1">
-            <FolderZip size={16} className="text-[#4a4e4a] dark:text-gray-400" />
-            <span>Экспорт и удаление операций</span>
-          </div>
-
-          <div className="terra-settings-field-grid grid gap-2">
-            <div className="bg-[#f5f1ea] dark:bg-[#25282c] p-3 rounded-xl flex items-center justify-between border border-transparent dark:border-white/5 relative cursor-pointer">
-              <div className="flex flex-col flex-1 mr-2">
-                <span className="text-[10px] text-[#4a4e4a] dark:text-gray-400 font-semibold">С</span>
-                <input
-                  type="date"
-                  aria-label="Начало периода" disabled={isDeleting} value={archiveStart}
-                  onChange={e => {setArchiveStart(e.target.value);setIsConfirmingDelete(false);}}
-                  className="w-full min-w-0 bg-transparent text-sm font-semibold text-[#2e3230] dark:text-white focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
-                />
-              </div>
-              <Calendar size={18} className="text-[#4a4e4a] dark:text-gray-400 shrink-0 pointer-events-none" />
-            </div>
-
-            <div className="bg-[#f5f1ea] dark:bg-[#25282c] p-3 rounded-xl flex items-center justify-between border border-transparent dark:border-white/5 relative cursor-pointer">
-              <div className="flex flex-col flex-1 mr-2">
-                <span className="text-[10px] text-[#4a4e4a] dark:text-gray-400 font-semibold">По</span>
-                <input
-                  type="date"
-                  aria-label="Конец периода" disabled={isDeleting} value={archiveEnd}
-                  onChange={e => {setArchiveEnd(e.target.value);setIsConfirmingDelete(false);}}
-                  className="w-full min-w-0 bg-transparent text-sm font-semibold text-[#2e3230] dark:text-white focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:w-full [&::-webkit-calendar-picker-indicator]:h-full [&::-webkit-calendar-picker-indicator]:opacity-0 [&::-webkit-calendar-picker-indicator]:cursor-pointer"
-                />
-              </div>
-              <Calendar size={18} className="text-[#4a4e4a] dark:text-gray-400 shrink-0 pointer-events-none" />
-            </div>
-          </div>
-
-          <p role="status" className={`text-sm ${validRange?'text-[var(--terra-muted)]':'text-[var(--terra-danger-text)]'}`}>{validRange?`Операций за период: ${matchedCount}`:'Проверьте диапазон дат.'}</p>
-          {/* Кнопки действий */}
-          <div className="space-y-2 pt-1">
-            <button
-              type="button"
-              onClick={handleArchiveExport} disabled={!validRange||isDeleting}
-              className="min-h-[44px] w-full py-3 px-4 rounded-xl bg-[#f0ece4] dark:bg-white/10 text-[var(--terra-primary-text)] font-semibold text-xs flex items-center justify-center gap-2 hover:bg-[#e4e0d8] dark:hover:bg-white/15 transition-colors cursor-pointer"
-            >
-              <FolderZip size={18} />
-              <span>Экспортировать JSON</span>
-            </button>
-
-            {isConfirmingDelete ? (
-              <div className="space-y-2 rounded-xl border border-[var(--terra-danger-text)] p-3"><p className="text-sm text-[var(--terra-danger-text)]">Будут удалены операции за выбранный период: {matchedCount}. Экспортируйте их перед удалением.</p><div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleDeletePeriod} disabled={isDeleting||!validRange||matchedCount===0}
-                  className="flex-1 py-3 px-4 rounded-xl bg-[#b83230] text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-sm"
-                >
-                  <DeleteSweep size={18} />
-                  <span>{isDeleting?'Удаление…':`Удалить (${matchedCount})?`}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsConfirmingDelete(false)} disabled={isDeleting}
-                  className="px-4 py-3 rounded-xl bg-gray-200 dark:bg-white/10 text-gray-700 dark:text-gray-300 font-semibold text-xs transition-colors cursor-pointer"
-                >
-                  Отмена
-                </button>
-              </div></div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setIsConfirmingDelete(true)} disabled={!validRange||matchedCount===0||!onDeleteTransactionsByPeriod}
-                className="min-h-[44px] w-full py-3 px-4 rounded-xl bg-[#ffdad8] dark:bg-red-950/40 text-[#b83230] dark:text-red-400 font-semibold text-xs flex items-center justify-center gap-2 hover:bg-[#ffdad8]/80 dark:hover:bg-red-900/50 transition-colors cursor-pointer"
-              >
-                <DeleteSweep size={18} />
-                <span>Очистить историю за период</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </section>
-      </>}
-    </div>
-  );
+  const rangeFields=<div className="terra-settings-field-grid grid gap-2">
+    <label className="terra-v62-field">С<input type="date" aria-label="Начало периода" disabled={isDeleting} value={archiveStart} onChange={e => {setArchiveStart(e.target.value);setIsConfirmingDelete(false);}}/></label>
+    <label className="terra-v62-field">По<input type="date" aria-label="Конец периода" disabled={isDeleting} value={archiveEnd} onChange={e => {setArchiveEnd(e.target.value);setIsConfirmingDelete(false);}}/></label>
+   </div>;
+  return <div className="terra-settings-stack w-full min-w-0 pb-2 font-body text-[var(--terra-ink)]">
+   {mode !== 'history' && mode !== 'rules' && <SettingsValue label="Начальный баланс" description="Общий основной счёт" value={initialBalance} date={initialDate} dateLabel="Дата начала учета" onSaveDate privacy={Boolean(settings.privacyMode)} disabled={disabled} onSave={(n,d)=>onSavePatch({initialBalance:n,initialBalanceDate:d})}/>}
+   {mode !== 'history' && mode !== 'accounts' && <>
+    {!onlySalary&&<section className="terra-settings-group"><h3>Резерв и отчисления</h3>
+      {!omitRate&&<SettingsValue label="Процент отчислений в копилку" description="Учитывается при расчёте резерва с доходов." value={savingsRate} suffix="%" min={MIN_SAVINGS_PERCENT} max={MAX_SAVINGS_PERCENT} disabled={disabled} onSave={n=>onSavePatch({savingsRate:n})}/>}
+      <div className="terra-v62-row"><div className="min-w-0 flex-1"><h4>Авторезерв обязательных платежей</h4><p>Учитывает регулярные счета при расчёте свободного остатка.</p></div>
+        <button type="button" onClick={()=>onUpdateSetting('enableSmartReserve',!smartReserve)} disabled={disabled} className="terra-settings-switch min-w-[44px] min-h-[44px] flex items-center justify-center" role="switch" aria-checked={smartReserve} aria-label="Включить авторезерв"><span aria-hidden="true" className={`terra-settings-switch-track ${smartReserve?'is-on':''}`}><span/></span></button>
+      </div>
+    </section>}
+    <section className="terra-settings-group"><h3>Календарь выплат</h3>
+     <div className="terra-v62-row"><div className="min-w-0 flex-1"><h4>Дни зарплаты</h4><p>Для расчёта дневного лимита.</p></div><strong className="text-sm tabular-nums">{formatSalaryDaysText(salaryDates)}</strong>
+      {!salaryEditing&&<button type="button" className="terra-v62-text-action" disabled={disabled} aria-label="Изменить дни зарплаты" onClick={beginSalary}>Изменить</button>}
+     </div>
+     {salaryEditing&&<div className="terra-v62-inline-editor" aria-busy={salaryBusy}>
+      <div className="terra-settings-salary-grid grid gap-1" role="group" aria-label="Дни выплаты зарплаты">{Array.from({length:TOTAL_MONTH_DAYS},(_,i)=>i+1).map(day=><button key={day} type="button" aria-label={'День выплаты: '+day} aria-pressed={salaryDraft.includes(day)} disabled={salaryBusy||disabled} className="terra-v62-day" onClick={()=>toggleSalaryDay(day)}>{day}</button>)}</div>
+      {salaryStale&&!salaryBusy&&<p role="alert">Дни изменились в другой сессии. Откройте редактор снова.</p>}
+      {salaryError&&<p role="alert">{salaryError}</p>}
+      {!salaryDraft.length&&<p role="status">Выберите хотя бы один день.</p>}
+      <div className="terra-v62-actions"><button type="button" className="terra-v62-secondary" onClick={()=>setSalaryEditing(false)} disabled={salaryBusy}>Отмена</button><button type="button" className="terra-v62-primary" disabled={salaryBusy||disabled||salaryStale||!salaryDraft.length} onClick={()=>void saveSalary()}>Сохранить дни</button></div>
+     </div>}
+    </section>
+   </>}
+   {(mode === 'history' || mode === 'all') && <>
+    <p className="terra-v62-lead">Проверка истории и управление сохранёнными операциями.</p>
+    <section className="terra-settings-group"><h3>Проверка истории</h3><button type="button" className="terra-v62-row terra-v62-action-row" onClick={onOpenDuplicates} disabled={!onOpenDuplicates}><span className="min-w-0 flex-1 text-left"><strong>Найти дубли</strong><span className="terra-v62-description">Просмотр возможных повторов без автоматического удаления</span></span><SearchCheck size={18}/></button></section>
+    <section className="terra-settings-group"><h3>Экспорт</h3><button type="button" className="terra-v62-row terra-v62-action-row" aria-expanded={dataAction==='export'} onClick={()=>{if(!isDeleting){setDataAction(dataAction==='export'?null:'export');setIsConfirmingDelete(false);}}}><span className="min-w-0 flex-1 text-left"><strong>Экспорт операций</strong><span className="terra-v62-description">JSON-файл за выбранный период</span></span><FolderZip size={18}/></button></section>
+    <section className="terra-settings-group"><h3>Удаление данных</h3><button type="button" className="terra-v62-row terra-v62-action-row terra-v62-danger" aria-expanded={dataAction==='delete'} disabled={isDeleting||!onDeleteTransactionsByPeriod} onClick={()=>{setDataAction(dataAction==='delete'?null:'delete');setIsConfirmingDelete(false);}}><span className="min-w-0 flex-1 text-left"><strong>Удалить операции за период</strong><span className="terra-v62-description">Выбор дат и отдельное подтверждение</span></span><DeleteSweep size={18}/></button></section>
+    {dataAction&&<section className="terra-settings-group terra-v62-inline-editor" aria-label={dataAction==='export'?'Период экспорта':'Период удаления'}>
+      <h3>{dataAction==='export'?'Период экспорта':'Период удаления'}</h3>{rangeFields}
+      <p role="status" className="text-sm">{validRange?`Операций за период: ${matchedCount}`:'Проверьте диапазон дат.'}</p>
+      {dataAction==='export'?<button type="button" className="terra-v62-primary" onClick={handleArchiveExport} disabled={!validRange||isDeleting}>Экспортировать JSON</button>:isConfirmingDelete?<div className="space-y-2"><p role="alert" className="text-sm text-[var(--terra-danger-text)]">Будут удалены операции за выбранный период: {matchedCount}. Экспортируйте их перед удалением.</p><div className="terra-v62-actions"><button type="button" className="terra-v62-secondary" disabled={isDeleting} onClick={()=>setIsConfirmingDelete(false)}>Отмена</button><button type="button" className="terra-v62-danger-button" disabled={isDeleting||!validRange||matchedCount===0} onClick={()=>void handleDeletePeriod()}>{isDeleting?'Удаление…':`Удалить (${matchedCount})?`}</button></div></div>:<button type="button" className="terra-v62-danger-button" onClick={()=>setIsConfirmingDelete(true)} disabled={!validRange||matchedCount===0||!onDeleteTransactionsByPeriod}>Очистить историю за период</button>}
+      <button type="button" className="terra-v62-text-action self-start" disabled={isDeleting} onClick={()=>{setDataAction(null);setIsConfirmingDelete(false);}}>Закрыть форму</button>
+    </section>}
+    <p className="text-sm text-[var(--terra-muted)]">Перед удалением сохраните копию операций. Банковский импорт и его правила не изменяются.</p>
+   </>}
+  </div>;
 };
 
 export default BudgetSettingsSection;

@@ -31,6 +31,7 @@ import useAIKnowledgeBase from '../hooks/useAIKnowledgeBase';
 import CategoriesSettings from './CategoriesSettings';
 import BudgetSettingsSection from './BudgetSettingsSection';
 import SavingsAccountSettings from './SavingsAccountSettings';
+import {SettingsValue,SettingsTabs,SettingsDisclosure} from './SettingsEditors';
 import {saveSavingsAccountOpening} from '../utils/db';
 import BudgetWidgetSettings from './BudgetWidgetSettings';
 import { overviewWidgetOrder, moveOverviewWidget, type OverviewWidgetId } from '../utils/overviewPresentation';
@@ -128,6 +129,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   onDeleteTransactionsByPeriod, onUpdateTransactions, onOpenDuplicates, onEditGoal 
 }) => {
   const [activeSection, setActiveSection] = useState<SectionType>('accounts');
+  const [financeTab,setFinanceTab]=useState<'shared'|'personal'>('shared');
+  const [personalizationTab,setPersonalizationTab]=useState<'menu'|'overview'|'budget'>('menu');
   const [showMobileMenu, setShowMobileMenu] = useState(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
   const [installBusy,setInstallBusy]=useState(false);
@@ -561,10 +564,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     try {
       await onUpdate(patch);
       setSettingsWriteFailed(false);
+      return true;
     } catch (error) {
       setSettingsWriteFailed(true);
       console.error('Settings save failed', error);
       toast.error('Не удалось сохранить настройку. Повторите попытку.');
+      return false;
     }
   }, [onUpdate]);
   const handleChange = useCallback((key: keyof AppSettings, value: any) => {
@@ -1063,53 +1068,35 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       case 'budget': {
         const isAccounts=activeSection==='accounts';
         const savingsScopes:('personal'|'shared')[]=householdPersonal||hideSharedBudget?['personal']:['shared','personal'];
+        const sharedAllowed=!householdPersonal&&!hideSharedBudget;
+        const scope=sharedAllowed?financeTab:'personal';
         const savingsDisabled=!accountAvailable||!ownMember||!settingsReady||financialDataStatus!=='ready';
-        const personalFields = (<section key="personal" data-finance-scope="personal" className="terra-settings-group">
-            <h3 className="text-base font-semibold">{isAccounts?'Личный начальный остаток':'Личные параметры'}</h3>
-            <p className="text-sm text-gray-500 dark:text-gray-400">{householdPersonal?'Параметры текущего личного бюджета.':'Используются для личного отображения бюджета. Общие финансовые параметры не меняются.'}</p>
-            <div className="terra-settings-field-grid grid gap-3">
-              {([
-                ['personalInitialBalance','Начальный остаток, ₽'],
-                ['personalSavingsRate','Процент накоплений, %'],
-                ['personalMonthlyBudget','Месячный лимит, ₽'],
-                ['personalManualReservedAmount','Резерв, ₽']
-              ] as const).filter(([key])=>isAccounts?key==='personalInitialBalance':key!=='personalInitialBalance').map(([key,label])=><label key={key} className="block space-y-1 text-sm font-medium">
-                <span>{label}</span>
-                <input type="number" inputMode="decimal" step="0.01" min={key==='personalInitialBalance'?undefined:0} max={key==='personalSavingsRate'?100:undefined}
-                  value={settings[key]??''} onChange={e=>{
-                    const n=e.target.value===''?0:e.target.valueAsNumber;
-                    if(Number.isFinite(n)&& (key==='personalInitialBalance'||n>=0) && (key!=='personalSavingsRate'||n<=100))handleChange(key,Math.round(n*100)/100);
-                  }} className="block w-full min-w-0 min-h-[44px] rounded-xl border border-gray-200 dark:border-white/10 bg-transparent px-3 text-sm"/>
-              </label>)}
-              {isAccounts&&<label className="block space-y-1 text-sm font-medium">
-                <span>Дата личного начального остатка</span>
-                <input type="date" value={settings.personalInitialBalanceDate??''} onChange={e=>handleChange('personalInitialBalanceDate',e.target.value)} className="block w-full min-w-0 min-h-[44px] rounded-xl border border-gray-200 dark:border-white/10 bg-transparent px-3 text-sm"/>
-              </label>}
-            </div>
-          </section>);
-        const commonFields = (
-          <div key="common-settings" data-finance-scope="common" className="terra-settings-stack">
-            <h3 className="text-sm font-semibold text-[var(--terra-muted)]">{householdPersonal?'Общие параметры учёта':'Общие параметры бюджета'}</h3>
-            <BudgetSettingsSection key="common"
-            settings={settings}
-            onUpdateSetting={handleChange}
-            savingsRate={savingsRate}
-            setSavingsRate={setSavingsRate}
-            mode={isAccounts?'accounts':'rules'}
-          />
-          </div>
-        );
+        const privacy=Boolean(settings.privacyMode);
+        const personalFields = <div key="personal" data-finance-scope="personal" className="terra-settings-stack">
+          {isAccounts?<SettingsValue label="Личный начальный остаток" description="Отправная точка личного учёта." value={settings.personalInitialBalance} date={settings.personalInitialBalanceDate} dateLabel="Дата личного начального остатка" onSaveDate privacy={privacy} disabled={savingsDisabled} onSave={(n,d)=>saveSettingsPatch({personalInitialBalance:n,personalInitialBalanceDate:d})}/>:<>
+            <section className="terra-settings-group"><h3>Лимиты</h3><SettingsValue label="Месячный лимит" value={settings.personalMonthlyBudget} min={0} privacy={privacy} disabled={savingsDisabled} onSave={n=>saveSettingsPatch({personalMonthlyBudget:n})}/></section>
+            <section className="terra-settings-group"><h3>Резерв и отчисления</h3>
+             <SettingsValue label="Процент накоплений" suffix="%" min={0} max={100} value={settings.personalSavingsRate} disabled={savingsDisabled} onSave={n=>saveSettingsPatch({personalSavingsRate:n})}/>
+             <SettingsValue label="Резерв" min={0} value={settings.personalManualReservedAmount} privacy={privacy} disabled={savingsDisabled} onSave={n=>saveSettingsPatch({personalManualReservedAmount:n})}/>
+            </section>
+          </>}
+        </div>;
+        const commonFields = <div key="common-settings" data-finance-scope="common" className="terra-settings-stack">
+          <BudgetSettingsSection key={scope+':'+activeSection} settings={settings} onUpdateSetting={handleChange} onSavePatch={saveSettingsPatch}
+           savingsRate={savingsRate} setSavingsRate={setSavingsRate} mode={isAccounts?'accounts':'rules'} disabled={savingsDisabled}/>
+        </div>;
         return <div className="terra-settings-stack terra-budget-settings">
-          {householdPersonal?[personalFields,commonFields]:[commonFields,personalFields]}
+          <p className="terra-v62-lead">{isAccounts?'Начальные остатки основного и накопительных счетов.':'Лимиты и правила расчёта доступных средств. Остатки счетов настраиваются отдельно.'}</p>
+          {!isAccounts&&sharedAllowed&&<SettingsTabs label="Область финансовых настроек" value={scope} items={[{id:'shared',label:'Общие'},{id:'personal',label:'Личные'}]} onChange={setFinanceTab}/>}
+          {isAccounts?<section className="terra-settings-group"><h3>Основной баланс</h3>{sharedAllowed&&commonFields}{personalFields}</section>:scope==='shared'?commonFields:personalFields}
+          {!isAccounts&&scope==='personal'&&<BudgetSettingsSection key="personal-rules" settings={settings} onUpdateSetting={handleChange} onSavePatch={saveSettingsPatch}
+           savingsRate={savingsRate} setSavingsRate={setSavingsRate} mode="rules" onlySalary={!householdPersonal} omitRate disabled={savingsDisabled}/>}
           {isAccounts&&<section aria-label="Накопительные счета" className="terra-settings-group terra-finance-group">
-            <div className="min-w-0">
-              <h3 className="text-base font-semibold">Накопительные счета</h3>
-              <p className="text-sm text-[var(--terra-muted)]">Деньги на отдельных счетах, без привязки к целям.</p>
-            </div>
+            <div className="min-w-0"><h3 className="text-base font-semibold">Накопительные счета</h3><p className="text-sm text-[var(--terra-muted)]">Деньги на отдельных счетах, без привязки к целям.</p></div>
             <div className="terra-savings-list">
               {savingsScopes.map(savingsScope=><SavingsAccountSettings key={accountScope+':'+savingsScope} scope={savingsScope}
                 opening={savingsScope==='personal'?settings.personalSavingsAccountOpening:settings.savingsAccountOpening}
-                privacy={Boolean(settings.privacyMode)} disabled={savingsDisabled}
+                privacy={privacy} disabled={savingsDisabled}
                 onSave={(expected,next)=>saveSavingsAccountOpening(currentFamilyId||'',currentUser?.uid||'',savingsScope,expected,next)}/>)}
             </div>
             {settings.privacyMode?<p role="status" className="text-sm text-[var(--terra-muted)]">Для редактирования отключите скрытие сумм.</p>:savingsDisabled?<p role="status" className="text-sm text-[var(--terra-muted)]">Для настройки нужны подключение и загруженный бюджет.</p>:null}
@@ -1121,26 +1108,29 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           <section aria-label="Накопительные цели" className="terra-settings-group">
             <p className="text-sm text-[var(--terra-muted)]">Накопления на конкретные цели. Они не заменяют накопительный счёт.</p>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-base font-semibold">Накопительные цели</h3>
+              <h3 className="text-base font-semibold">Мои и общие цели</h3>
               <button type="button" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY} disabled={!onEditGoal||!accountAvailable||!ownMember||financialDataStatus!=='ready'} onClick={()=>onEditGoal?.(null)}>Добавить цель</button>
             </div>
             {financialDataStatus!=='ready'?<p role="status" className="text-sm text-[var(--terra-muted)]">Дождитесь синхронизации бюджета.</p>:displayGoals.length===0?<p className="text-sm text-[var(--terra-muted)]">Нет накопительных целей.</p>:<div className="divide-y divide-[var(--terra-border)]">
-              {displayGoals.map(goal=><div key={goal.id} className="flex items-center justify-between gap-3 py-3">
+              {displayGoals.map(goal=><article key={goal.id} className="terra-v62-goal">
+                <div className="flex items-center justify-between gap-3">
                 <span aria-hidden="true" className="terra-settings-glyph shrink-0" style={{'--settings-glyph-color':goal.color||'#4A7C59'} as React.CSSProperties}>{getIconById(goal.icon,20)}</span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold break-words [overflow-wrap:anywhere]">{goal.title}</p>
                   <p className="text-xs text-[var(--terra-muted)] break-words">{goal.memberId?(members.find(m=>m.id===goal.memberId)?.name||'Участник'):'Общая цель без назначенного владельца'}</p>
-                  <p className="text-sm tabular-nums break-words [overflow-wrap:anywhere]">{settings.privacyMode?'•••':goal.currentAmount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' / '+goal.targetAmount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+settings.currency}</p>
-                  {!settings.privacyMode&&Number.isFinite(goal.targetAmount)&&goal.targetAmount>0&&Number.isFinite(goal.currentAmount)&&<div className="terra-settings-goal-progress" role="progressbar" aria-label={'Прогресс: '+goal.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0,Math.min(100,goal.currentAmount/goal.targetAmount*100))}><span style={{width:Math.max(0,Math.min(100,goal.currentAmount/goal.targetAmount*100))+'%'}}/></div>}
                 </div>
-                <button type="button" aria-label={'Редактировать цель: '+goal.title} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE} disabled={!onEditGoal||!accountAvailable||!ownMember||financialDataStatus!=='ready'} onClick={()=>onEditGoal?.(goal)}>Изменить</button>
-              </div>)}
+                {!settings.privacyMode&&<button type="button" aria-label={'Редактировать цель: '+goal.title} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE} disabled={!onEditGoal||!accountAvailable||!ownMember||financialDataStatus!=='ready'} onClick={()=>onEditGoal?.(goal)}>Изменить</button>}
+                </div>
+                <div className="terra-v62-goal-money"><span className="tabular-nums break-words [overflow-wrap:anywhere]"><strong>{settings.privacyMode?'•••':goal.currentAmount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+settings.currency}</strong> / {settings.privacyMode?'•••':goal.targetAmount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+settings.currency}</span>
+                {!settings.privacyMode&&goal.targetAmount>0&&<small>{Math.round(goal.currentAmount/goal.targetAmount*100)}%</small>}</div>
+                {!settings.privacyMode&&Number.isFinite(goal.targetAmount)&&goal.targetAmount>0&&Number.isFinite(goal.currentAmount)&&<div className="terra-settings-goal-progress" role="progressbar" aria-label={'Прогресс: '+goal.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0,Math.min(100,goal.currentAmount/goal.targetAmount*100))}><span style={{width:Math.max(0,Math.min(100,goal.currentAmount/goal.targetAmount*100))+'%'}}/></div>}
+              </article>)}
             </div>}
           </section>
         </div>;
 
       case 'data':
-        return <BudgetSettingsSection settings={settings} onUpdateSetting={handleChange}
+        return <BudgetSettingsSection settings={settings} onUpdateSetting={handleChange} onSavePatch={saveSettingsPatch}
           savingsRate={savingsRate} setSavingsRate={setSavingsRate} mode="history"
           transactions={transactions} onOpenDuplicates={onOpenDuplicates}
           onDeleteTransactionsByPeriod={onDeleteTransactionsByPeriod}/>;

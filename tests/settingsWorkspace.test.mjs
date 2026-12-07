@@ -68,3 +68,12 @@ test('V6.1 groups all eleven destinations without decorative icon backplates',()
  assert.match(css,/\.terra-settings-glyph\{[\s\S]*?background:transparent;border:0;border-radius:0/);
  assert.equal((category.match(/className="terra-settings-glyph w-8 h-8/g)||[]).length,4);
 });
+
+test('Settings profile and member glyphs stay unpainted; flat rows use inset focus',()=>{
+ const modal=read('components/SettingsModal.tsx'), css=read('public/terra-ui.css'), members=read('components/MembersSettingsSection.tsx');
+ assert.match(modal,/terra-settings-profile-icon[^>]*><User size=\{28\}/);
+ assert.match(css,/\.terra-settings-profile-icon\{[^}]*background:transparent;[^}]*border-radius:0;box-shadow:none/);
+ assert.match(css,/\.terra-member-row\[aria-pressed="true"\]\{color:var\(--terra-primary-text\);background:transparent/);
+ assert.match(css,/\.terra-member-row\):focus-visible\{[^}]*outline-offset:-2px/);
+ assert.equal((members.match(/terra-settings-glyph w-9 h-9/g)||[]).length,3);
+});

@@ -700,7 +700,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             {/* CARD 1: Учетная запись */}
             <section className="terra-settings-group">
               <div className="flex items-start gap-3 min-w-0">
-                <div className="w-12 h-12 rounded-full bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] font-semibold flex items-center justify-center shrink-0" aria-hidden="true">{profileName[0].toUpperCase()}</div>
+                <span className="terra-settings-glyph terra-settings-profile-icon w-9 h-9 flex items-center justify-center shrink-0" aria-hidden="true"><User size={28}/></span>
                 <div className="min-w-0 flex-1">
                   <h3 className="text-lg font-semibold text-[var(--terra-ink)] break-words">{profileName}</h3>
                   <p className="text-sm text-[var(--terra-muted)] [overflow-wrap:anywhere]">{currentUser?.email || 'Email не указан'}</p>

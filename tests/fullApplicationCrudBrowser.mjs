@@ -1811,13 +1811,25 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
    const navigation=modal(p).getByRole('navigation',{name:'Разделы настроек'}).filter({visible:true});
    const expected=['accounts','budget','goals','categories','account','family','appearance','navigation','integrations','data','diagnostics'];
    assert.deepEqual(await navigation.locator('[data-settings-nav]').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('data-settings-nav'))),expected);
-   for(const name of ['Счета и остатки','Параметры бюджета','Накопительные цели','Категории и правила']){
+   if(p===b){
+    for(const row of await navigation.locator('[data-settings-nav]').all()){
+     const before=await row.boundingBox();await row.hover();
+     const painted=await row.evaluate(el=>getComputedStyle(el).backgroundColor);
+     assert.equal(painted,'rgba(0, 0, 0, 0)','Settings nav hover must not paint a backplate');
+     assert.deepEqual(await row.boundingBox(),before,'Settings nav hover must not shift geometry');
+    }
+   }
+   for(const name of ['Счета и остатки','Параметры бюджета','Накопительные цели','Категории и правила','Мой профиль','Семья']){
     await selectSection(p,new RegExp('^'+name));
     const content=modal(p).locator('[data-settings-section]').filter({visible:true});
     await content.waitFor({state:'visible'});
     assert.ok(await content.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Settings content overflow '+name);
     const decorative=await modal(p).locator('.terra-settings-nav-icon,.terra-settings-glyph').evaluateAll(nodes=>nodes.filter(el=>el.getClientRects().length).map(el=>{const s=getComputedStyle(el);return [s.backgroundColor,s.borderLeftWidth,s.borderBottomWidth,s.borderRadius];}));
     assert.ok(decorative.every(([bg,left,bottom,radius])=>bg==='rgba(0, 0, 0, 0)'&&left==='0px'&&bottom==='0px'&&radius==='0px'),'Settings icon decoration '+JSON.stringify(decorative));
+    if(name==='Мой профиль'){
+     const glyph=content.locator('.terra-settings-profile-icon');await glyph.waitFor({state:'visible'});
+     assert.equal(await glyph.evaluate(el=>getComputedStyle(el).boxShadow),'none','Profile icon retains shadow');
+    }
    }
    await close(p);
   }

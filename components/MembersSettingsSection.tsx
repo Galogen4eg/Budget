@@ -373,23 +373,19 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                       triggerHaptic();
                       setEditingMemberId(m.id);
                     }}
-                    className={`terra-member-row w-full text-left min-h-[56px] p-3 cursor-pointer transition-colors motion-reduce:transition-none flex items-center justify-between border ${
-                      isSelected 
-                        ? 'bg-white dark:bg-[#1E2023] border-2 border-[#4A7C59] dark:border-emerald-500 shadow-xs' 
-                        : 'bg-white dark:bg-[#202225] border-gray-100 dark:border-white/5 hover:border-gray-300 dark:hover:border-white/10'
-                    }`}
+                    className="terra-member-row w-full text-left min-h-[56px] py-3 cursor-pointer transition-colors motion-reduce:transition-none flex items-center justify-between"
                   >
                     <div className="flex items-center gap-4 min-w-0">
                       <div 
-                        className="w-11 h-11 rounded-xl text-white font-bold text-lg flex items-center justify-center shadow-3xs shrink-0 transition-transform duration-200"
-                        style={{ backgroundColor: m.color || '#4A7C59' }}
+                        className="terra-settings-glyph w-9 h-9 font-semibold text-base flex items-center justify-center shrink-0" aria-hidden="true"
+                        style={{'--settings-glyph-color':m.color || '#4A7C59'} as React.CSSProperties}
                       >
                         {initials}
                       </div>
 
                       <div className="min-w-0">
                         <div className="flex items-center gap-2.5 flex-wrap">
-                          <span className="font-bold text-base text-gray-900 dark:text-white truncate">
+                          <span className="terra-settings-member-name font-semibold text-base truncate">
                             {m.name}
                           </span>
                           {mappedMember?.id === m.id && (
@@ -408,11 +404,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                     </div>
 
                     <div className="flex items-center gap-3 shrink-0 ml-3">
-                      <span 
-                        className="w-3.5 h-3.5 rounded-full inline-block ring-4 ring-gray-100 dark:ring-white/5 transition-all shadow-3xs"
-                        style={{ backgroundColor: m.color || '#4A7C59' }}
-                      />
-                      <ChevronRight size={16} className={`transition-transform duration-200 ${isSelected ? 'text-[#4A7C59] translate-x-1' : 'text-gray-400'}`} />
+                      <ChevronRight size={16} className="terra-settings-row-chevron text-[var(--terra-muted)]" aria-hidden="true" />
                     </div>
                   </button>
                 );
@@ -589,8 +581,8 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
         <section className="terra-settings-group">
           <div className="flex items-center gap-3">
             <div 
-              className="w-10 h-10 rounded-full flex items-center justify-center text-white font-black text-sm shrink-0"
-              style={{ backgroundColor: mappedMember?.color || '#4A7C59' }}
+              className="terra-settings-glyph w-9 h-9 flex items-center justify-center font-semibold text-base shrink-0" aria-hidden="true"
+              style={{'--settings-glyph-color':mappedMember?.color || '#4A7C59'} as React.CSSProperties}
             >
               {mappedMember ? mappedMember.name.slice(0, 2).toUpperCase() : 'Г'}
             </div>
@@ -657,23 +649,19 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                     triggerHaptic();
                     setEditingMemberId(m.id);
                   }}
-                  className={`terra-member-row w-full text-left min-h-[56px] p-3 cursor-pointer transition-colors motion-reduce:transition-none border ${
-                    isSelected 
-                      ? 'bg-[#4A7C59]/5 dark:bg-emerald-950/20 border-2 border-[#4A7C59] dark:border-emerald-500' 
-                      : 'bg-white dark:bg-[#202225] border-gray-100 dark:border-white/5 active:scale-[0.99]'
-                  }`}
+                  className="terra-member-row w-full text-left min-h-[56px] py-3 cursor-pointer transition-colors motion-reduce:transition-none"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div 
-                        className="w-11 h-11 rounded-xl text-white font-bold text-lg flex items-center justify-center shrink-0 shadow-3xs"
-                        style={{ backgroundColor: m.color || '#4A7C59' }}
+                        className="terra-settings-glyph w-9 h-9 font-semibold text-base flex items-center justify-center shrink-0" aria-hidden="true"
+                        style={{'--settings-glyph-color':m.color || '#4A7C59'} as React.CSSProperties}
                       >
                         {initials}
                       </div>
                       <div className="flex flex-col min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-base font-bold text-gray-900 dark:text-white">
+                          <span className="terra-settings-member-name text-base font-semibold">
                             {m.name}
                           </span>
                           {mappedMember?.id === m.id && (

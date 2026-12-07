@@ -464,41 +464,6 @@ export const EventModal: React.FC<EventModalProps> = ({
           )}
 
           
-          <section className="space-y-2 rounded-xl border border-[#EAE5DB] dark:border-white/10 p-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <label className="text-xs font-semibold dark:text-white">Тип
-                <select value={kind} onChange={e=>setKind(e.target.value as 'event'|'task')}
-                  className="mt-1 w-full min-h-[44px] rounded-lg p-2 bg-[#F5F2EB] dark:bg-[#252528] dark:text-white">
-                  <option value="event">Событие</option><option value="task">Совместная задача</option>
-                </select>
-              </label>
-              <label className="text-xs font-semibold dark:text-white">Повторять
-                <select value={recurrence} onChange={e=>setRecurrence(e.target.value as NonNullable<FamilyEvent['recurrence']>)}
-                  disabled={editScope==='single'&&Boolean(event)}
-                  className="mt-1 w-full min-h-[44px] rounded-lg p-2 bg-[#F5F2EB] dark:bg-[#252528] dark:text-white">
-                  <option value="none">Не повторять</option>
-                  <option value="daily">Ежедневно</option><option value="weekly">Еженедельно</option>
-                  <option value="monthly">Ежемесячно</option><option value="yearly">Ежегодно</option>
-                </select>
-              </label>
-            </div>
-            {recurrence!=='none'&&editScope!=='single'&&
-              <label className="block text-xs font-semibold dark:text-white">Повторять до (необязательно)
-                <input type="date" value={recurrenceUntil} onChange={e=>setRecurrenceUntil(e.target.value)}
-                  className="mt-1 w-full min-h-[44px] rounded-lg p-2 bg-[#F5F2EB] dark:bg-[#252528] dark:text-white"/>
-              </label>}
-            {event&&(Boolean(event.seriesId)||Boolean(event.recurrence&&event.recurrence!=='none'))&&
-              <fieldset className="flex flex-wrap gap-3 text-xs dark:text-white">
-                <legend className="font-semibold mb-1">Что изменить?</legend>
-                <label className="min-h-[44px] flex items-center gap-2 px-3 rounded-lg border border-[#EAE5DB] dark:border-white/10 cursor-pointer focus-within:ring-2 focus-within:ring-primary"><input type="radio" name="calendar-edit-scope" checked={editScope==='single'} onChange={()=>setEditScope('single')}/>Только этот раз</label>
-                <label className="min-h-[44px] flex items-center gap-2 px-3 rounded-lg border border-[#EAE5DB] dark:border-white/10 cursor-pointer focus-within:ring-2 focus-within:ring-primary"><input type="radio" name="calendar-edit-scope" checked={editScope==='series'} onChange={()=>setEditScope('series')}/>Всю серию</label>
-              </fieldset>}
-            {kind==='task'&&
-              <label className="flex min-h-[44px] items-center gap-2 text-xs font-medium dark:text-white cursor-pointer">
-                <input className="terra-checkbox" type="checkbox" checked={completed} onChange={e=>setCompleted(e.target.checked)}/>
-                Задача выполнена
-              </label>}
-          </section>
           {/* Conflict Warning Banner (if any) */}
           {conflict && (
             <div className="rounded-xl p-2.5 bg-[#FEF7EC] dark:bg-amber-950/40 border border-[#F3D5A5] dark:border-amber-800/40 flex items-center justify-between gap-2">
@@ -560,6 +525,41 @@ export const EventModal: React.FC<EventModalProps> = ({
                 />
               </section>
 
+          <section className="space-y-2 rounded-xl border border-[#EAE5DB] dark:border-white/10 p-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <label className="text-xs font-semibold dark:text-white">Тип
+                <select value={kind} onChange={e=>setKind(e.target.value as 'event'|'task')}
+                  className="mt-1 w-full min-h-[44px] rounded-lg p-2 bg-[#F5F2EB] dark:bg-[#252528] dark:text-white">
+                  <option value="event">Событие</option><option value="task">Совместная задача</option>
+                </select>
+              </label>
+              <label className="text-xs font-semibold dark:text-white">Повторять
+                <select aria-label="Повторять" value={recurrence} onChange={e=>setRecurrence(e.target.value as NonNullable<FamilyEvent['recurrence']>)}
+                  disabled={editScope==='single'&&Boolean(event)}
+                  className="mt-1 w-full min-h-[44px] rounded-lg p-2 bg-[#F5F2EB] dark:bg-[#252528] dark:text-white">
+                  <option value="none">Не повторять</option>
+                  <option value="daily">Ежедневно</option><option value="weekly">Еженедельно</option>
+                  <option value="monthly">Ежемесячно</option><option value="yearly">Ежегодно</option>
+                </select>
+              </label>
+            </div>
+            {recurrence!=='none'&&editScope!=='single'&&
+              <label className="block text-xs font-semibold dark:text-white">Повторять до (необязательно)
+                <input type="date" value={recurrenceUntil} onChange={e=>setRecurrenceUntil(e.target.value)}
+                  className="mt-1 w-full min-h-[44px] rounded-lg p-2 bg-[#F5F2EB] dark:bg-[#252528] dark:text-white"/>
+              </label>}
+            {event&&(Boolean(event.seriesId)||Boolean(event.recurrence&&event.recurrence!=='none'))&&
+              <fieldset className="flex flex-wrap gap-3 text-xs dark:text-white">
+                <legend className="font-semibold mb-1">Что изменить?</legend>
+                <label className="min-h-[44px] flex items-center gap-2 px-3 rounded-lg border border-[#EAE5DB] dark:border-white/10 cursor-pointer focus-within:ring-2 focus-within:ring-primary"><input type="radio" name="calendar-edit-scope" checked={editScope==='single'} onChange={()=>setEditScope('single')}/>Только этот раз</label>
+                <label className="min-h-[44px] flex items-center gap-2 px-3 rounded-lg border border-[#EAE5DB] dark:border-white/10 cursor-pointer focus-within:ring-2 focus-within:ring-primary"><input type="radio" name="calendar-edit-scope" checked={editScope==='series'} onChange={()=>setEditScope('series')}/>Всю серию</label>
+              </fieldset>}
+            {kind==='task'&&
+              <label className="flex min-h-[44px] items-center gap-2 text-xs font-medium dark:text-white cursor-pointer">
+                <input className="terra-checkbox" type="checkbox" checked={completed} onChange={e=>setCompleted(e.target.checked)}/>
+                Задача выполнена
+              </label>}
+          </section>
               {/* Timing Grid: All 3 components completely unified in icon, layout, click handling */}
               <section className="bg-[var(--terra-soft)] rounded-xl p-3 border border-[#EAE5DB] dark:border-white/10 space-y-2">
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-400 dark:text-gray-400 block">
@@ -706,7 +706,7 @@ export const EventModal: React.FC<EventModalProps> = ({
                     <button
                       type="button"
                       onClick={() => setReminders([])}
-                      className="text-[10px] font-bold text-stone-400 hover:text-[var(--terra-danger-text)] cursor-pointer"
+                      className="min-h-[44px] min-w-[44px] px-2 rounded-lg text-xs font-semibold text-[var(--terra-muted)] hover:text-[var(--terra-danger-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer"
                     >
                       Сбросить
                     </button>
@@ -744,29 +744,31 @@ export const EventModal: React.FC<EventModalProps> = ({
                 </div>
 
                 {isCustomReminderOpen && (
-                  <form onSubmit={handleAddCustomReminder} className="flex items-center gap-1.5 pt-1">
+                  <form onSubmit={handleAddCustomReminder} className="flex flex-wrap items-center gap-1.5 pt-1 min-w-0">
                     <input 
                       type="number"
                       min="1"
                       max="365"
+                      aria-label="Количество для напоминания"
                       value={customReminderVal}
                       onChange={e => setCustomReminderVal(e.target.value)}
-                      className="w-16 min-h-[44px] px-2 py-1 bg-[#F5F2EB] dark:bg-[#252528] rounded-md text-xs font-bold text-center outline-none border border-[#EAE5DB]"
+                      className="w-16 min-w-[44px] min-h-[44px] px-2 py-1 bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-md text-sm text-center border border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
                     />
                     <select
+                      aria-label="Единица времени напоминания"
                       value={customReminderUnit}
                       onChange={e => setCustomReminderUnit(e.target.value as any)}
-                      className="min-h-[44px] px-2 py-1 bg-[#F5F2EB] dark:bg-[#252528] rounded-md text-xs font-bold outline-none border border-[#EAE5DB] cursor-pointer"
+                      className="min-h-[44px] min-w-[44px] max-w-full px-2 py-1 bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-md text-sm border border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer"
                     >
                       <option value="min">минут</option>
                       <option value="hour">часов</option>
                       <option value="day">дней</option>
                     </select>
-                    <button type="submit" className="min-h-[44px] px-2.5 py-1 bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] rounded-md text-xs font-bold cursor-pointer">
-                      OK
+                    <button type="submit" className="min-h-[44px] min-w-[44px] px-2.5 py-1 bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] rounded-md text-xs font-bold focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer">
+                      Добавить
                     </button>
-                    <button type="button" onClick={() => setIsCustomReminderOpen(false)} className="text-stone-400 p-1 cursor-pointer">
-                      <X size={13} />
+                    <button type="button" aria-label="Закрыть настройку напоминания" onClick={() => setIsCustomReminderOpen(false)} className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-[var(--terra-muted)] hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer">
+                      <X size={16} aria-hidden="true"/>
                     </button>
                   </form>
                 )}
@@ -775,10 +777,10 @@ export const EventModal: React.FC<EventModalProps> = ({
                 {reminders.filter(r => !REMINDER_PRESETS.some(p => p.value === r)).length > 0 && (
                   <div className="flex items-center gap-1 flex-wrap pt-0.5">
                     {reminders.filter(r => !REMINDER_PRESETS.some(p => p.value === r)).map(m => (
-                      <span key={m} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#EAF2EC] text-[#2D5A46] text-[10px] font-bold">
+                      <span key={m} className="inline-flex items-center gap-1 pl-2 rounded-lg bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] text-xs font-semibold">
                         <span>за {formatReminderLabel(m)}</span>
-                        <button type="button" onClick={() => removeReminder(m)} className="cursor-pointer">
-                          <X size={10} />
+                        <button type="button" aria-label={`Удалить напоминание: ${formatReminderLabel(m)}`} onClick={() => removeReminder(m)} className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer">
+                          <X size={14} aria-hidden="true"/>
                         </button>
                       </span>
                     ))}

@@ -615,6 +615,9 @@ async function checkButtons(){
   await nav('overview','Обзор');const d=await openSettings();action='select profile';await button(d.getByRole('navigation',{name:'Разделы настроек'}),/^Профиль и безопасность/,false).click();
   action='open logout confirmation without submitting';await button(d,'Выйти из профиля').click();
   const h=page.getByRole('heading',{name:'Выйти из профиля?',exact:true});await expectVisible(h);
+  const logout=page.getByRole('alertdialog',{name:'Выйти из профиля?'});
+  const copy=await logout.innerText();
+  check(copy.includes('Перед выходом убедитесь, что изменения сохранены.')&&!/Все записано|Синхронизировано|Локальные данные синхронизированы с облаком/.test(copy),'Logout must not assert unverified synchronization');
   action='cancel logout';await button(page,'Остаться').click();await h.waitFor({state:'hidden'});await expectVisible(d);
   action='close settings';await button(d,'Закрыть настройки').click();await d.waitFor({state:'hidden'});
  });

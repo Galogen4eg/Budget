@@ -104,3 +104,10 @@ export function upcomingCalendarEvents<T extends Pick<FamilyEvent,'date'|'time'>
  }
  return upcoming.sort((a,b)=>a.start-b.start).map(item=>item.event);
 }
+
+/** Correct Russian event counts, including teens and compound numbers. */
+const eventPlural=new Intl.PluralRules('ru-RU');
+export function calendarEventCountLabel(count:number):string {
+ const form=eventPlural.select(count);
+ return count+' '+(form==='one'?'событие':form==='few'?'события':'событий');
+}

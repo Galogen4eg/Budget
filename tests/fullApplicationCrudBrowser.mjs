@@ -1,3 +1,4 @@
+import {createQaCollector} from './qaCaseCollector.mjs';
 import {meetsTouchTarget} from './touchTargetGeometry.mjs';
 import {runTerraV2Pilot,runTerraGeometryPilot} from './terraV2PilotBrowser.mjs';
 import {runOverviewPersonalization} from './overviewPersonalizationBrowser.mjs';
@@ -11,7 +12,7 @@ import {runUxSystemAudit} from './uxSystemAuditBrowser.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {randomUUID,createHash} from 'node:crypto';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,writeFile,appendFile} from 'node:fs/promises';
 import * as XLSX from 'xlsx';
 import {chromium} from 'playwright';
 import {initializeApp,deleteApp} from 'firebase-admin/app';
@@ -208,6 +209,7 @@ if(process.argv.includes('--ux-system-audit')){
 }else if(geometryOnly){
  await runTerraGeometryPilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows,sections:geometrySections(process.env.BUDGET_CI_PROFILE??'full',navigationSelection)});
 }else if(process.argv.includes('--navigation')){
+ const navigationQa=createQaCollector('Navigation workflow');
  console.log('NAVIGATION SELECTION '+JSON.stringify({selection:navigationSelection,sections:navigationSections,financialPrerequisites:financialNavigation,reducedDevelopment:navigationOptions.reduced}));
  if(populated&&financialNavigation){
   // Edit a known imported transaction while both sessions have hundreds of records.
@@ -374,14 +376,16 @@ if(process.argv.includes('--ux-system-audit')){
   const shortEventTemplateTitle='QA шаблон короткого окна';
   const shortEventTemplate=family.collection('events').doc();
   await shortEventTemplate.set({id:shortEventTemplate.id,title:shortEventTemplateTitle,description:'',date:'2020-01-01',time:'12:00',duration:1,memberIds:['b'],userId:users[1].uid,kind:'event',completed:false,isTemplate:true,recurrence:'none',checklist:[],reminders:[]});
-  try{
-   await runTerraV2Pilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows,shoppingRef:family.collection('shopping'),shortEventTemplateTitle,sections:navigationSections});
-  }finally{await shortEventTemplate.delete();}
+  await navigationQa.run('authenticated section matrix',async()=>{
+   try{
+    await runTerraV2Pilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows,shoppingRef:family.collection('shopping'),shortEventTemplateTitle,sections:navigationSections});
+   }finally{await shortEventTemplate.delete();}
+  });
  }
 
  // Exercise the remaining-event button on a deliberately crowded day. The normal
  // fixture has at most two events per date and therefore never exposes this action.
- if(populated&&navigationSections.includes('plans')){
+ if(populated&&navigationSections.includes('plans'))await navigationQa.run('crowded calendar day',async()=>{
   const settingsRef=family.collection('members').doc(users[1].uid).collection('config').doc('settings');
   const eventDate=new Date(Date.parse(date)-86400000).toISOString().slice(0,10);
   const todayDate=date.slice(0,10);
@@ -435,14 +439,33 @@ if(process.argv.includes('--ux-system-audit')){
    await cleanup.commit();
    await settingsRef.set({theme:'light',privacyMode:false},{merge:true});
   }
- }
- const result=await runNavigationAudit(b,{sections:navigationSections,captureScreens:true,includeInventoryDetails:true,extraViewports:navigationOptions.extraLightViewports});
- if(result.failures.length)process.exitCode=1;
- await family.collection('members').doc(users[1].uid).collection('config').doc('settings').set({theme:'dark'},{merge:true});
- await b.waitForFunction(()=>document.documentElement.classList.contains('dark'));
- const dark=await runNavigationAudit(b,{sections:navigationSections,captureScreens:true,includeInventoryDetails:true,inventoryOnly:true,extraViewports:navigationOptions.extraDarkViewports});
- if(dark.failures.length)process.exitCode=1;
- if(populated&&navigationSections.some(s=>s==='overview'||s==='budget'))await runVisualDataProfiles(b,{db,family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),members:users.map((u,i)=>({id:i?'b':'a',userId:u.uid})),now:new Date(date),sections:process.env.BUDGET_CI_PROFILE==='ui-local'&&!navigationSections.includes('budget')?['overview']:['overview','budget']});
+ });
+
+ const resetNavigation=async(theme)=>{
+  const settingsRef=family.collection('members').doc(users[1].uid).collection('config').doc('settings');
+  await settingsRef.set({theme,privacyMode:false},{merge:true});
+  await b.setViewportSize({width:1440,height:900});
+  await b.emulateMedia({reducedMotion:'no-preference'});
+  await b.reload({waitUntil:'domcontentloaded'});
+  await visible(b.locator('nav').getByRole('button',{name:'Обзор',exact:true})).waitFor({state:'visible',timeout:60000});
+  await b.waitForFunction(theme=>document.documentElement.classList.contains('dark')===(theme==='dark'),theme);
+ };
+ await navigationQa.run('navigation audit light',async()=>{
+  await resetNavigation('light');
+  const result=await runNavigationAudit(b,{sections:navigationSections,captureScreens:true,includeInventoryDetails:true,extraViewports:navigationOptions.extraLightViewports});
+  assert.equal(result.failures.length,0,JSON.stringify(result.failures));
+ });
+ await navigationQa.run('navigation audit dark',async()=>{
+  await resetNavigation('dark');
+  const dark=await runNavigationAudit(b,{sections:navigationSections,captureScreens:true,includeInventoryDetails:true,inventoryOnly:true,extraViewports:navigationOptions.extraDarkViewports});
+  assert.equal(dark.failures.length,0,JSON.stringify(dark.failures));
+ });
+ if(populated&&navigationSections.some(s=>s==='overview'||s==='budget'))await navigationQa.run('visual data profiles',async()=>{
+  await resetNavigation('dark');
+  await runVisualDataProfiles(b,{db,family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),members:users.map((u,i)=>({id:i?'b':'a',userId:u.uid})),now:new Date(date),sections:process.env.BUDGET_CI_PROFILE==='ui-local'&&!navigationSections.includes('budget')?['overview']:['overview','budget']});
+ });
+ await navigationQa.write('artifacts/terra-v2-pilot/navigation-workflow');
+ navigationQa.assertPassed();
 }else{
 const failures=[];
 let scenarioCount=0;
@@ -472,7 +495,7 @@ async function scenario(name,fn){
  if(savingsSettingsOnly&&!name.startsWith('SET-savings account opening UI'))return;
  scenarioCount++;
  try{phase='reset';await a.setViewportSize({width:390,height:844});await b.setViewportSize({width:1440,height:900});await reset(a);await reset(b);await fn();console.log('PASS FULL '+name);}
- catch(error){failures.push({name,phase});console.error('FAIL FULL '+name+' at '+phase+': '+String(error?.message??error).slice(0,800));}
+ catch(error){failures.push({name,phase,error:String(error?.message??error),stack:String(error?.stack??error)});console.error('FAIL FULL '+name+' at '+phase+': '+String(error?.message??error).slice(0,800));}
 }
 const eventDialog=p=>p.getByRole('dialog').filter({has:p.locator('#event-title-input')});
 const openEvent=async(p,title)=>{
@@ -2117,13 +2140,15 @@ await scenario('ACCOUNT actual login and password changes preserve family identi
  await btn(b,'Настройки').click();
  const settings=b.getByRole('dialog',{name:'Настройки',exact:true});
  await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Мой профиль/,false).click();
- const login=settings.locator('#settings-account-login');
+ await btn(settings,/^Логин \/ email/,false).click();
+ const loginForm=b.getByRole('dialog',{name:'Логин / email',exact:true});
+ const login=loginForm.locator('#settings-account-login');
  assert.equal(await login.inputValue(),users[1].email);
  await login.fill('QA B');
- assert.equal(await btn(settings,'Сохранить логин').isDisabled(),true);
+ assert.equal(await btn(loginForm,'Сохранить логин').isDisabled(),true);
  const newEmail='changed-'+id+'@example.test';
  await login.fill(newEmail);
- phase='change login on Auth emulator';await btn(settings,'Сохранить логин').click();
+ phase='change login on Auth emulator';await btn(loginForm,'Сохранить логин').click();
  await currentDoc(family.collection('members').doc('b'),snap=>snap.data()?.email===newEmail,'own member email confirmed');
  assert.equal((await auth.getUser(users[1].uid)).email,newEmail);
  assert.deepEqual((await family.collection('members').doc('b').get()).data(),{...beforeB,email:newEmail});
@@ -2131,11 +2156,13 @@ await scenario('ACCOUNT actual login and password changes preserve family identi
  assert.equal((await auth.getUser(users[1].uid)).displayName,users[1].displayName);
  phase='validate password mismatch';
  const nextPassword='emulator-new-password-'+id;
- const current=settings.locator('#settings-password-current'),newPass=settings.locator('#settings-password-new'),confirm=settings.locator('#settings-password-confirm');
+ await btn(loginForm,'Закрыть форму').click();await loginForm.waitFor({state:'hidden'});
+ await btn(settings,/^Изменить пароль/,false).click();const passForm=b.getByRole('dialog',{name:'Изменить пароль',exact:true});
+ const current=passForm.locator('#settings-password-current'),newPass=passForm.locator('#settings-password-new'),confirm=passForm.locator('#settings-password-confirm');
  await current.fill(password);await newPass.fill(nextPassword);await confirm.fill('mismatch');
- assert.equal(await btn(settings,'Обновить пароль').isDisabled(),true);
+ assert.equal(await btn(passForm,'Обновить пароль').isDisabled(),true);
  await confirm.fill(nextPassword);
- phase='save password on Auth emulator';await btn(settings,'Обновить пароль').click();
+ phase='save password on Auth emulator';await btn(passForm,'Обновить пароль').click();
  await b.waitForFunction(()=>document.querySelector('#settings-password-new')?.value==='',null,{timeout:20000});
  const signIn=async(email,pass)=>fetch('http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-api-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:pass,returnSecureToken:true})});
  const verified=await signIn(newEmail,nextPassword);assert.equal(verified.ok,true,'new login and password rejected');
@@ -2144,10 +2171,15 @@ await scenario('ACCOUNT actual login and password changes preserve family identi
  assert.equal((await signIn(users[0].email,password)).ok,true,'other account affected');
  assert.equal((await db.collection('users').doc(users[1].uid).get()).data().familyId,fid);
  assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),beforeLedger);
+ await btn(passForm,'Закрыть форму').click();await passForm.waitFor({state:'hidden'});
  await btn(settings,'Закрыть настройки').click();
 });
 if(savingsSettingsOnly&&scenarioCount!==1)throw new Error('Expected exactly one focused savings settings scenario');
-console.log('FULL APPLICATION SUMMARY '+JSON.stringify({failures,scenarios:scenarioCount,passed:scenarioCount-failures.length}));
+const moduleReport={failures,scenarios:scenarioCount,passed:scenarioCount-failures.length};
+console.log('FULL APPLICATION SUMMARY '+JSON.stringify(moduleReport));
+await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+await writeFile('artifacts/terra-v2-pilot/modules-results.json',JSON.stringify(moduleReport,null,2)+'\n');
+if(process.env.GITHUB_STEP_SUMMARY)await appendFile(process.env.GITHUB_STEP_SUMMARY,'## Modules: '+moduleReport.passed+' PASS / '+failures.length+' FAIL\n'+failures.map(f=>'- '+f.name+' ('+f.phase+'): '+f.error.replace(/\s+/g,' ').slice(0,1200)).join('\n')+'\n');
 if(failures.length)process.exitCode=1;
 }
 

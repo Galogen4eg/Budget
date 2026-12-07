@@ -1,3 +1,4 @@
+import {createQaCollector} from './qaCaseCollector.mjs';
 import {meetsTouchDimension,meetsTouchTarget,TOUCH_TARGET_MEASURED_MIN_PX} from './touchTargetGeometry.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -166,31 +167,65 @@ async function runFocusedOverview(page,label,width,theme){
 }
 
 let browser;
+const qa=createQaCollector('Browser smoke');
+const allSettings=['accounts','budget','goals','categories','account','family','appearance','navigation','integrations','data','diagnostics'];
 try{
-  await waitForServer();
-  await mkdir('artifacts/budget-browser',{recursive:true});
-  browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+  const ready=await qa.run('preview setup',async()=>{
+    await waitForServer();
+    await mkdir('artifacts/budget-browser',{recursive:true});
+    browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+  });
   const viewports=overviewOnly? [['phone-390-light',390,844],['desktop-1440-light',1440,900],['phone-390-dark',390,844],['desktop-1440-dark',1440,900]] : [['phone-320',320,700],['phone-390',390,844],['tablet-768',768,1024],['laptop-1280',1280,800],['desktop-1440',1440,900],['desktop-1920',1920,1080]];
+
   for(const [label,width,height] of viewports){
-    const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,hasTouch:width<1024,serviceWorkers:'block'});
-    await isolate(page);
-    if(overviewOnly){
-      const errors=[];
-      page.on('pageerror',error=>errors.push(String(error)));
-      try{
-        await runFocusedOverview(page,label,width,label.endsWith('-dark')?'dark':'light');
-        assert.deepEqual(errors,[],label+': page errors');
-      }catch(error){
-        await page.screenshot({path:'artifacts/budget-browser/'+label+'-failure.png',animations:'disabled'}).catch(()=>{});
-        throw error;
-      }finally{await page.close();}
-      continue;
-    }
+    if(!ready){qa.block(label,'Browser preview setup failed');continue;}
+    let page,errors=[],healthy=false;
+    const failureShot=name=>async()=>{
+      if(!page||page.isClosed())return [];
+      const path='artifacts/budget-browser/'+label+'-'+name+'-failure.png';
+      await page.screenshot({path,animations:'disabled',timeout:5000});
+      return [path];
+    };
+    const newPage=async({installed=false,enter=false}={})=>{
+      if(page&&!page.isClosed())await page.close();
+      page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,hasTouch:width<1024,serviceWorkers:'block'});
+      await isolate(page);
+      errors=[];const pageErrors=errors;
+      page.on('pageerror',error=>pageErrors.push(String(error)));
     if(width<1024)await page.addInitScript(()=>{
       if(!localStorage.getItem('local_shopping'))localStorage.setItem('local_shopping',JSON.stringify(Array.from({length:24},(_,i)=>({id:'qa-shopping-'+i,title:'QA товар '+i,amount:'1',unit:'шт',completed:false,memberId:'m1',priority:'medium',category:'dairy'}))));
     });
-    const errors=[];
-    page.on('pageerror',error=>errors.push(String(error)));
+
+      if(installed){
+    await page.addInitScript(()=>{
+      const original=window.matchMedia.bind(window);
+      window.matchMedia=query=>{const result=original(query);return query==='(display-mode: standalone)'?new Proxy(result,{get(target,key){const value=key==='matches'?true:Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;}}):result;};
+    });
+
+        await page.goto(baseURL,{waitUntil:'domcontentloaded',timeout:45000});
+        const demo=page.getByRole('button',{name:/Локальный демо-режим/});
+        await demo.waitFor({state:'visible',timeout:30000});
+        if(enter){await demo.click();await page.getByTestId(width<768?'overview-chart-mobile':'overview-chart-desktop').waitFor({state:'visible',timeout:30000});}
+      }
+    };
+    const phase=async(name,execute,{enter=true,recover}={})=>{
+      if(!healthy){
+        healthy=await qa.run(label+'/recover-'+name,async()=>{await newPage({installed:true,enter});if(recover)await recover();},failureShot('recover-'+name));
+        if(!healthy){qa.block(label+'/'+name,'Independent demo setup failed');return;}
+      }
+      healthy=await qa.run(label+'/'+name,execute,failureShot(name));
+    };
+    try{
+      if(overviewOnly){
+        await qa.run(label+'/focused-overview',async()=>{
+          await newPage();
+          await runFocusedOverview(page,label,width,label.endsWith('-dark')?'dark':'light');
+          assert.deepEqual(errors,[],label+': page errors');
+        },failureShot('focused-overview'));
+        continue;
+      }
+      healthy=await qa.run(label+'/startup',async()=>{
+        await newPage();
     if(label==='phone-390'){
       const dark=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,colorScheme:'light',reducedMotion:'reduce',serviceWorkers:'block'});
       await isolate(dark);
@@ -303,6 +338,9 @@ try{
     await page.reload({waitUntil:'domcontentloaded'});
     await page.getByRole('button',{name:/Локальный демо-режим/}).waitFor({state:'visible',timeout:30000});
     console.log('PASS',label,'local mode only in installed application');
+
+      },failureShot('startup'));
+      await phase('budget-and-overview',async()=>{
     if(label==='desktop-1920'){
       // The local demo is isolated from family Firestore; exercise the real
       // Overview UI on Full HD, not just the unauthenticated login page.
@@ -338,7 +376,6 @@ try{
       await family.click();
       assert.equal(await family.getAttribute('aria-pressed'),'true','1920: family mode not restored');
       assert.deepEqual(errors,[],'1920: Overview generated runtime errors');
-      await captureOverviewR2(page,label,width);
       await page.screenshot({path:'artifacts/budget-browser/desktop-1920-overview.png',fullPage:true,animations:'disabled'});
       console.log('PASS desktop-1920 Overview demo interactions');
 
@@ -460,7 +497,6 @@ try{
       // Other requested viewport widths: validate the newly added mandatory
       // entry point and full modal save/delete in isolated demo state.
       await page.getByRole('button',{name:/Локальный демо-режим/}).click();
-      if(label==='phone-390'||label==='desktop-1440')await captureOverviewR2(page,label,width);
       if(width<768)await verifyMobileScroll(page,'overview-scroll-container',label,{requireOverflow:true});
       await page.getByRole('button',{name:'Бюджет',exact:true}).first().click();
       if(width<768)await verifyMobileScroll(page,'budget-scroll-container',label,{requireOverflow:true});
@@ -484,6 +520,9 @@ try{
       assert.deepEqual(errors,[],label+': mandatory flow generated errors');
       console.log('PASS',label,'mandatory payment create/delete demo');
     }
+
+      },{enter:false});
+      await phase('shopping-and-plans',async()=>{
     // Shopping section smoke: verify real navigation and responsive quick-list
     // expansion on each viewport, without writing any family data.
     const shoppingPanel=page.locator('[data-tab-panel="shopping"]');
@@ -614,6 +653,9 @@ try{
     await plans.waitFor({state:'visible'});
     assert.deepEqual(errors,[],label+': plans navigation runtime errors');
     console.log('PASS',label,'Plans views / day navigation / unsaved editor / return');
+
+      });
+      await phase('mobile-shell',async()=>{
     // Chat has no cloud data in demo; test its viewport with temporary DOM-only
     // content, without sending messages or claiming message-sync verification.
     if(width<768){
@@ -644,6 +686,9 @@ try{
       }
       await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Планы',exact:true}).click();
     }
+
+      });
+      await phase('settings-interactions',async()=>{
     // Exercise the actual settings dialog at every viewport. Changes are local demo only.
     const nav=page.getByRole('navigation',{name:width<768?'Основная навигация':'Основное меню'});
     const openSettings=page.getByRole('button',{name:/^(Настройки|Настройки и профиль)$/}).filter({visible:true}).first();
@@ -658,7 +703,7 @@ try{
     if(width<768){
       await verifyMobileScroll(page,'settings-menu-scroll-container',label);
       await settingsDialog.getByRole('button',{name:/Категории и правила/}).filter({visible:true}).first().click();
-      await verifyMobileScroll(page,'categories-scroll-container',label,{requireOverflow:true});
+      await verifyMobileScroll(page,'settings-section-scroll-container',label,{requireOverflow:true});
       await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();
     }
     await settingsDialog.getByRole('button',{name:/Внешний вид/}).filter({visible:true}).first().click();
@@ -730,6 +775,7 @@ try{
     assert.equal(await startup.inputValue(),'overview',label+': invalid startup tab not reset');
     await services.check();
     await nav.getByRole('button',{name:'Сервисы',exact:true}).waitFor({state:'visible'});
+    await settingsDialog.getByRole('group',{name:'Персонализация',exact:true}).getByRole('button',{name:'Обзор',exact:true}).click();
     const shoppingWidget=settingsDialog.getByRole('checkbox',{name:'Список покупок',exact:true});
     await shoppingWidget.uncheck();
     const settingsOverflow=await settingsDialog.evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth}));
@@ -744,6 +790,7 @@ try{
     await nav.getByRole('button',{name:'Планы',exact:true}).click();
     await openSettings.click();
     await settingsDialog.getByRole('button',{name:/^Персонализация/}).filter({visible:true}).first().click();
+    await settingsDialog.getByRole('group',{name:'Персонализация',exact:true}).getByRole('button',{name:'Обзор',exact:true}).click();
     assert.equal(await shoppingWidget.isChecked(),false,label+': widget preference not retained');
     await shoppingWidget.check();
     if(width<768)await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();
@@ -762,66 +809,14 @@ try{
       assert.ok(await settingsDialog.getByRole('button',{name:'Установить приложение',exact:true}).isVisible() ||
         await settingsDialog.getByText('Приложение открыто в отдельном окне.').isVisible());
     }
-    // Capture every settings page at the real viewport, not a static mock.
-    const allSettings=['accounts','budget','goals','categories','account','family','appearance','navigation','integrations','data','diagnostics'];
-    const settingsNav=key=>settingsDialog.locator('[data-settings-nav="'+key+'"]').filter({visible:true}).first();
-    const settingsBack=async()=>{if(width<768)await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();};
-    await settingsBack();
-    for(const theme of ['light','dark']){
-      await settingsNav('appearance').click();
-      await settingsDialog.getByRole('group',{name:'Тема приложения'}).getByRole('button',{name:theme==='light'?'Светлая':'Тёмная',exact:true}).click();
-      await page.waitForFunction(theme=>document.documentElement.classList.contains('dark')===(theme==='dark'),theme);
-      await settingsBack();
-      for(const key of allSettings){
-        await settingsNav(key).click();
-        const body=settingsDialog.locator('[data-settings-section="'+key+'"]').filter({visible:true});
-        await body.waitFor({state:'visible'});
-        const g=await body.evaluate(el=>{
-          const rect=el.getBoundingClientRect();
-          return {width:el.clientWidth,scroll:el.scrollWidth,offenders:[...el.querySelectorAll('*')].filter(n=>n.getClientRects().length&&n.getBoundingClientRect().right>rect.right+2).slice(0,8).map(n=>({tag:n.tagName,label:(n.getAttribute('aria-label')||n.textContent||'').trim().slice(0,100),right:n.getBoundingClientRect().right,bound:rect.right}))};
-        });
-        assert.ok(g.scroll<=g.width+2,label+' settings '+key+' '+theme+' horizontal overflow '+JSON.stringify(g));
-        if(key==='categories'&&await body.getByTestId('settings-category-actions').isVisible()){
-          const bar=await body.getByTestId('settings-category-actions').boundingBox();
-          const dialog=await settingsDialog.boundingBox();
-          assert.ok(bar&&dialog&&bar.x>=dialog.x-1&&bar.x+bar.width<=dialog.x+dialog.width+1&&bar.y+bar.height<=dialog.y+dialog.height+1,label+' category footer escapes settings dialog');
-        }
-        if(key==='categories'&&await body.getByTestId('mobile-category-editor').isVisible()){
-          const name=body.getByTestId('mobile-category-editor').getByRole('textbox',{name:'Название категории',exact:true});
-          const original=await name.inputValue();
-          await name.fill('QA несохранённое название');assert.equal(await name.inputValue(),'QA несохранённое название');await name.fill(original);
-          await body.getByRole('button',{name:/^Правила \(/}).click();
-          const search=body.getByRole('textbox',{name:'Поиск правил',exact:true});await search.fill('QA_NO_RULE_98473201');
-          await body.getByText('Правила не найдены',{exact:true}).waitFor({state:'visible'});
-          assert.equal(await body.getByTestId('settings-category-actions').count(),0);
-          await search.fill('');await body.getByRole('button',{name:/^Категории \(/}).click();
-        }
-        if(key==='integrations'){
-          await body.getByTestId('telegram-config-status').waitFor({state:'visible'});
-          await body.getByTestId('gemini-config-status').waitFor({state:'visible'});
-          const keyInput=body.getByLabel('Ключ Google Gemini API',{exact:true});
-          if(!await keyInput.inputValue())assert.ok(await body.getByRole('button',{name:'Проверить ключ ИИ',exact:true}).isDisabled());
-        }
-        if(key==='diagnostics')await body.getByTestId('settings-sync-status').waitFor({state:'visible'});
-        if(key==='budget'){
-          const days=body.getByRole('group',{name:'Дни выплаты зарплаты'}).getByRole('button');
-          assert.equal(await days.count(),31);
-          assert.ok(await days.evaluateAll((nodes,min)=>nodes.every(e=>{const r=e.getBoundingClientRect();return r.width>=min&&r.height>=min;}),TOUCH_TARGET_MEASURED_MIN_PX),label+' salary targets');
-        }
-        if(key==='family')await body.getByRole('button',{name:'Пригласить участника',exact:true}).waitFor({state:'visible'});
-        await page.screenshot({path:'artifacts/budget-browser/'+label+'-settings-'+theme+'-'+key+'.png',animations:'disabled'});
-        await settingsBack();
-      }
-    }
-    await settingsNav('appearance').click();
-    await settingsDialog.getByRole('group',{name:'Тема приложения'}).getByRole('button',{name:'Светлая',exact:true}).click();
-    await page.waitForFunction(()=>!document.documentElement.classList.contains('dark'));
-    console.log('PASS '+label+' all nine settings blocks light/dark geometry');
     await settingsDialog.getByRole('button',{name:'Закрыть настройки'}).filter({visible:true}).click();
     await settingsDialog.waitFor({state:'hidden'});
     await nav.getByRole('button',{name:'Обзор',exact:true}).click();
     await page.getByRole('heading',{name:/^Список покупок$/i}).filter({visible:true}).first().waitFor({state:'visible'});
     assert.deepEqual(errors,[],label+': settings runtime errors');
+
+      },{recover:async()=>{await page.getByRole('button',{name:'Планы',exact:true}).filter({visible:true}).first().click();}});
+      await phase('chart-and-theme',async()=>{
     // Verify actual dashboard surface and interaction geometry at every width.
     const chart=page.getByTestId(width<768?'overview-chart-mobile':'overview-chart-desktop');
     await chart.waitFor({state:'visible'});
@@ -857,7 +852,6 @@ try{
     assert.equal(reduced,'0s',label+': reduced-motion width transition');
     await page.emulateMedia({reducedMotion:'no-preference'});
     console.log('PASS',label,'dashboard chart surface, controls and reduced motion');
-    console.log('PASS',label,'settings themes, navigation, widgets, diagnostics and PWA help');
     if(width===390){
       await page.evaluate(()=>localStorage.setItem('theme','dark'));
       await page.addInitScript(()=>{window.__themeTransitions=[];const observe=()=>{if(!document.documentElement)return;new MutationObserver(()=>window.__themeTransitions.push(document.documentElement.classList.contains('dark'))).observe(document.documentElement,{attributes:true,attributeFilter:['class']});};if(document.documentElement)observe();else document.addEventListener('readystatechange',observe,{once:true});});
@@ -867,9 +861,126 @@ try{
       assert.ok(await page.evaluate(()=>document.documentElement.classList.contains('dark')&&!window.__themeTransitions.includes(false)),label+': persisted dark theme flashes light during startup');
     }
     console.log('PASS',label,'login visible, no horizontal overflow or page errors');
-    await page.close();
+
+      },{recover:async()=>{await page.getByRole('button',{name:'Обзор',exact:true}).filter({visible:true}).first().click();}});
+
+      // A populated geometry case must not depend on the default demo's historical dates.
+      // Reuse the focused overview's current-month fixture in a separate isolated context.
+      if(['phone-390','desktop-1440','desktop-1920'].includes(label)){
+        let populatedPage;
+        const populatedErrors=[];
+        try{
+          await qa.run(label+'/overview-populated',async()=>{
+            populatedPage=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,hasTouch:width<1024,serviceWorkers:'block'});
+            await isolate(populatedPage);
+            populatedPage.on('pageerror',error=>populatedErrors.push(String(error)));
+            await runFocusedOverview(populatedPage,label,width,'light');
+            assert.deepEqual(populatedErrors,[],label+': populated overview page errors');
+          },async()=>{
+            if(!populatedPage||populatedPage.isClosed())return [];
+            const path='artifacts/budget-browser/'+label+'-overview-populated-failure.png';
+            await populatedPage.screenshot({path,animations:'disabled',timeout:5000});
+            return [path];
+          });
+        }finally{if(populatedPage&&!populatedPage.isClosed())await qa.run(label+'/overview-populated-cleanup',()=>populatedPage.close());}
+      }
+
+      // Every settings section is independent of startup, chart or CRUD assertions.
+      // After a failure discard the entire demo context instead of using a half-open editor.
+      for(const theme of ['light','dark']){
+        let settingsDialog;
+        const settingsNav=key=>settingsDialog.locator('[data-settings-nav="'+key+'"]').filter({visible:true}).first();
+        const settingsBack=async()=>{if(width<768)await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();};
+        const openMatrix=async()=>{
+          await newPage({installed:true,enter:true});
+          await page.getByRole('button',{name:/^(Настройки|Настройки и профиль)$/}).filter({visible:true}).first().click();
+          settingsDialog=page.getByRole('dialog',{name:'Настройки',exact:true});
+          await settingsDialog.waitFor({state:'visible'});
+          await settingsNav('appearance').click();
+          await settingsDialog.getByRole('group',{name:'Тема приложения'}).getByRole('button',{name:theme==='light'?'Светлая':'Тёмная',exact:true}).click();
+          await page.waitForFunction(theme=>document.documentElement.classList.contains('dark')===(theme==='dark'),theme);
+          await settingsBack();
+        };
+        let available=await qa.run(label+'/settings-'+theme+'-setup',openMatrix,failureShot('settings-'+theme+'-setup'));
+        for(const key of allSettings){
+          const name='settings-'+theme+'-'+key;
+          if(!available){qa.block(label+'/'+name,'Settings context could not be initialized');continue;}
+          const passed=await qa.run(label+'/'+name,async()=>{
+        await settingsNav(key).click();
+        const body=settingsDialog.locator('[data-settings-section="'+key+'"]').filter({visible:true});
+        await body.waitFor({state:'visible'});
+        const g=await body.evaluate(el=>{
+          const rect=el.getBoundingClientRect();
+          return {width:el.clientWidth,scroll:el.scrollWidth,offenders:[...el.querySelectorAll('*')].filter(n=>n.getClientRects().length&&n.getBoundingClientRect().right>rect.right+2).slice(0,8).map(n=>({tag:n.tagName,label:(n.getAttribute('aria-label')||n.textContent||'').trim().slice(0,100),right:n.getBoundingClientRect().right,bound:rect.right}))};
+        });
+        assert.ok(g.scroll<=g.width+2,label+' settings '+key+' '+theme+' horizontal overflow '+JSON.stringify(g));
+
+        if(key==='categories'){
+          assert.equal(await page.getByTestId('mobile-category-editor').count(),0,'Category editor must start closed');
+          const edit=body.getByRole('button',{name:/^Редактировать категорию:/}).first();await edit.click();
+          const editor=page.getByRole('dialog',{name:'Редактирование категории',exact:true});
+          await editor.waitFor({state:'visible'});
+          const name=editor.getByRole('textbox',{name:'Название категории',exact:true});
+          await name.fill('QA несохранённое название');assert.equal(await name.inputValue(),'QA несохранённое название');
+          const eg=await editor.evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,bottom:el.getBoundingClientRect().bottom,viewport:innerHeight}));
+          assert.ok(eg.scroll<=eg.width+2&&eg.bottom<=eg.viewport+2,label+' category editor overflow '+JSON.stringify(eg));
+          await page.screenshot({path:'artifacts/budget-browser/'+label+'-settings-'+theme+'-category-editor.png',animations:'disabled'});
+          await page.keyboard.press('Escape');await editor.waitFor({state:'hidden'});
+          assert.ok(await edit.evaluate(el=>document.activeElement===el),'Category editor focus not restored');
+          await body.getByRole('button',{name:/^Правила \(/}).click();
+          const search=body.getByRole('textbox',{name:'Поиск правил',exact:true});await search.fill('QA_NO_RULE_98473201');
+          await body.getByText('Правила не найдены',{exact:true}).waitFor({state:'visible'});
+          await search.fill('');await page.screenshot({path:'artifacts/budget-browser/'+label+'-settings-'+theme+'-rules.png',animations:'disabled'});
+          await body.getByRole('button',{name:/^Категории \(/}).click();
+        }
+        if(key==='integrations'){
+          await body.getByRole('button',{name:/^Telegram/}).click();
+          const telegram=page.getByRole('dialog',{name:'Telegram',exact:true});
+          await telegram.getByTestId('telegram-config-status').waitFor({state:'visible'});
+          await telegram.getByRole('button',{name:'Закрыть форму'}).click();await telegram.waitFor({state:'hidden'});
+          await body.getByRole('button',{name:/^Google Gemini/}).click();
+          const gemini=page.getByRole('dialog',{name:'Google Gemini',exact:true});
+          await gemini.getByTestId('gemini-config-status').waitFor({state:'visible'});
+          const keyInput=gemini.getByLabel('Ключ Google Gemini API',{exact:true});
+          if(!await keyInput.inputValue())assert.ok(await gemini.getByRole('button',{name:'Проверить ключ ИИ',exact:true}).isDisabled());
+          await gemini.getByRole('button',{name:'Закрыть форму'}).click();await gemini.waitFor({state:'hidden'});
+        }
+        if(key==='diagnostics')await body.getByTestId('settings-sync-status').waitFor({state:'visible'});
+        if(key==='budget'){
+          assert.equal(await body.getByRole('group',{name:'Дни выплаты зарплаты'}).count(),0,'Salary editor starts closed');
+          await body.getByRole('button',{name:'Изменить дни зарплаты',exact:true}).click();
+          const days=body.getByRole('group',{name:'Дни выплаты зарплаты'}).getByRole('button');
+          assert.equal(await days.count(),31);
+          assert.ok(await days.evaluateAll((nodes,min)=>nodes.every(e=>{const r=e.getBoundingClientRect();return r.width>=min&&r.height>=min;}),TOUCH_TARGET_MEASURED_MIN_PX),label+' salary targets');
+          await body.getByRole('button',{name:'Отмена',exact:true}).click();
+        }
+        if(key==='account'){
+          await body.getByRole('button',{name:/^Логин \/ email/}).click();
+          const login=page.getByRole('dialog',{name:'Логин / email',exact:true});await login.locator('#settings-account-login').waitFor({state:'visible'});
+          await login.getByRole('button',{name:'Закрыть форму'}).click();await login.waitFor({state:'hidden'});
+        }
+        if(key==='data'){
+          await body.getByRole('button',{name:/^Экспорт операций/}).click();
+          const range=page.getByRole('dialog',{name:'Период экспорта',exact:true});await range.getByLabel('Начало периода').waitFor({state:'visible'});await range.getByLabel('Конец периода').waitFor({state:'visible'});
+          await range.getByRole('button',{name:'Закрыть форму'}).click();await range.waitFor({state:'hidden'});
+        }
+        if(key==='family')await body.getByRole('button',{name:'Пригласить участника',exact:true}).waitFor({state:'visible'});
+        await page.screenshot({path:'artifacts/budget-browser/'+label+'-settings-'+theme+'-'+key+'.png',animations:'disabled'});
+        await settingsBack();
+
+            assert.deepEqual(errors,[],label+' '+name+': page errors');
+          },failureShot(name));
+          if(!passed&&key!==allSettings.at(-1))available=await qa.run(label+'/recover-'+name,openMatrix,failureShot('recover-'+name));
+        }
+      }
+    }finally{
+      if(page&&!page.isClosed())await qa.run(label+'/cleanup',()=>page.close());
+    }
   }
+}catch(error){
+  await qa.run('unexpected suite failure',()=>{throw error;});
 }finally{
-  await browser?.close();
-  child?.kill('SIGTERM');
+  try{await qa.run('browser cleanup',async()=>{await browser?.close();});}
+  finally{child?.kill('SIGTERM');await qa.write('artifacts/budget-browser');}
 }
+qa.assertPassed();

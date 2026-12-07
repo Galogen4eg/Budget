@@ -29,6 +29,7 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
   await trigger.click();
   await modal.waitFor({state:'visible'});
   await visible(modal.getByRole('navigation',{name:'Разделы настроек'}).getByRole('button',{name:/^Персонализация/})).click();
+  await modal.getByRole('group',{name:'Персонализация',exact:true}).getByRole('button',{name:'Обзор',exact:true}).click();
   await section.waitFor({state:'visible'});
  };
  const close=async()=>{await visible(modal.getByRole('button',{name:'Закрыть настройки',exact:true})).click();await modal.waitFor({state:'hidden'});};
@@ -76,7 +77,7 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
   await close();
   assert.equal(await overview.locator('[data-terra-grid="workspace"]').count(),0,'all hidden retains desktop workspace');
   assert.equal(await overview.locator('[data-terra-grid="mobile"]>section[data-testid^="overview-history-"],[data-terra-grid="mobile"]>section[data-testid^="overview-chart-"],[data-terra-grid="mobile"]>section[data-testid^="overview-categories-"],[data-terra-grid="mobile"]>section[data-testid="overview-shopping-card"],[data-terra-grid="mobile"]>section[data-testid^="overview-events-"]').count(),0,'all hidden retains mobile widgets');
-  await open();for(const id of ['recent_transactions','shopping','week_events'])await setVisible(id,true);await close();
+  await open();for(const id of ['shopping','week_events'])await setVisible(id,true);await close();
   await page.setViewportSize({width:1440,height:900});
   const workspace=overview.locator('[data-terra-grid="workspace"]').filter({visible:true});
   await workspace.waitFor({state:'visible'});

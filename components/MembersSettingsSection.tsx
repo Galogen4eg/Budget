@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import useModalBackHandler from '../hooks/useModalBackHandler';
+import {SettingsEditorDialog,SettingsDisclosure} from './SettingsEditors';
 import { 
   Users, UserPlus, Mail, Check, X, 
   Trash2, Copy, AlertCircle, ChevronRight, Link as LinkIcon, 
@@ -97,9 +98,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
   const currentUserId = user?.uid || null;
 
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
-  const [editingMemberId, setEditingMemberId] = useState<string | null>(() => {
-    return members[0]?.id || null;
-  });
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
 
   // State for invite modal inputs
   const [inviteName, setInviteName] = useState('');
@@ -201,6 +200,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
     try {
       await onUpdateMembers(updated);
       setIsSaveToastVisible(true);
+      setEditingMemberId(null);
       toast.success('Профиль участника успешно обновлен!');
       setTimeout(() => setIsSaveToastVisible(false), 2500);
     } catch (error) {
@@ -230,7 +230,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
       await deleteUnusedFamilyProfile(currentFamilyId,target.id);
       triggerHaptic();
       toast.success('Неиспользуемый профиль удалён');
-      setEditingMemberId(members.find(m=>m.id!==target.id)?.id||null);
+      setEditingMemberId(null);
     } catch(error){
       toast.error(error instanceof Error?error.message:'Не удалось удалить профиль');
     } finally {setIsDeletingMember(false);}
@@ -276,7 +276,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
       setIsInviteModalOpen(false);
       setInviteName('');
       setInviteEmail('');
-      setEditingMemberId(newId);
+      setEditingMemberId(null);
     } catch (err) {
       console.error('Failed to create family member invitation:', err);
       toast.error(err instanceof Error ? err.message : 'Не удалось сохранить участника и приглашение');
@@ -292,293 +292,10 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
       {/* ──────────────────────────────────────────────────────────── */}
       {/* DESKTOP PC LAYOUT (lg and up) */}
       {/* ──────────────────────────────────────────────────────────── */}
-      <div className="terra-members-wide items-start">
-        
-        {/* Left Column: Member List & current session mappings (lg:col-span-7) */}
-        <div className="min-w-0 space-y-3">
-          
-          {/* Top session box */}
-          <div className="terra-settings-group">
-            <div className="space-y-1">
-              <span className="text-xs font-bold tracking-wide uppercase text-gray-500 dark:text-gray-400">
-                Ваш профиль в семье
-              </span>
-              <span className="block text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">
-                {currentUserEmail}
-              </span>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <div className="text-sm font-medium text-gray-900 dark:text-white leading-snug">
-                  Профиль: {' '}
-                  <span className="font-bold text-[#4A7C59] dark:text-emerald-400">
-                    {mappedMember ? mappedMember.name : 'Гостевой режим'}
-                  </span>
-                </div>
-                <p className="text-xs text-gray-400 dark:text-gray-500 mt-2 leading-relaxed">
-                  Новые операции относятся к профилю, привязанному к вашему аккаунту. Профиль другого пользователя выбрать нельзя.
-                </p>
-              </div>
-
-              {/* Profile Selector */}
-              <div className="space-y-1.5">
-                <label className="block text-xs font-bold uppercase tracking-wider text-gray-600 dark:text-gray-400" htmlFor="session-profile-link-desktop">
-                  Профиль для новых операций
-                </label>
-                <div className="relative">
-                  <select 
-                    id="session-profile-link-desktop"
-                    value={mappedMember ? mappedMember.id : GUEST_MODE_ID}
-                    onChange={(e) => void handleBindProfile(e.target.value)}
-                    disabled={isBindingProfile||householdPersonal}
-                    className="w-full bg-[var(--terra-surface)] border border-gray-200 dark:border-white/10 text-gray-900 dark:text-white text-xs sm:text-sm font-bold rounded-xl px-3.5 py-3 pr-10 focus:ring-2 focus:ring-[#4A7C59] outline-none cursor-pointer appearance-none animate-none"
-                  >
-                    {members.map(m => (
-                      <option key={m.id} value={m.id} disabled={Boolean(m.userId && m.userId !== currentUserId)}>
-                        {m.name} {mappedMember?.id === m.id ? '(Текущий профиль)' : ''}
-                      </option>
-                    ))}
-                    <option value={GUEST_MODE_ID}>Гостевой режим без сопоставления</option>
-                  </select>
-                  <ChevronDown size={16} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Members List Box */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between pt-2 px-1">
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold text-gray-900 dark:text-white">Список участников</h3>
-                <span className="text-xs bg-gray-100 dark:bg-white/10 text-gray-700 dark:text-gray-300 px-2 py-0.5 rounded-full font-bold">
-                  {members.length}
-                </span>
-              </div>
-              
-            </div>
-
-            {/* List map */}
-            <div className="space-y-3">
-              {members.map(m => {
-                const stats = calculateMemberStats(m.id, transactions);
-                const isSelected = editingMemberId === m.id;
-                const initials = m.name ? m.name.charAt(0).toUpperCase() : 'У';
-
-                return (
-                  <button type="button" aria-pressed={isSelected} aria-label={`Редактировать участника: ${m.name}`}
-                    key={m.id}
-                    onClick={() => {
-                      triggerHaptic();
-                      setEditingMemberId(m.id);
-                    }}
-                    className="terra-member-row w-full text-left min-h-[56px] py-3 cursor-pointer transition-colors motion-reduce:transition-none flex items-center justify-between"
-                  >
-                    <div className="flex items-center gap-4 min-w-0">
-                      <div 
-                        className="terra-settings-glyph w-9 h-9 font-semibold text-base flex items-center justify-center shrink-0" aria-hidden="true"
-                        style={{'--settings-glyph-color':m.color || '#4A7C59'} as React.CSSProperties}
-                      >
-                        {initials}
-                      </div>
-
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2.5 flex-wrap">
-                          <span className="terra-settings-member-name font-semibold text-base truncate">
-                            {m.name}
-                          </span>
-                          {mappedMember?.id === m.id && (
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 dark:bg-emerald-950/40 text-[#4A7C59] dark:text-emerald-300 border border-emerald-100 dark:border-emerald-800/20">
-                              Это вы
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 flex items-center gap-3 flex-wrap">
-                          <span className="[overflow-wrap:anywhere]">{m.email || 'Локальный профиль'}</span>
-                          <span className="w-1 h-1 rounded-full bg-gray-300 dark:bg-white/10"></span>
-                          <span>Операций: {stats.transactionCount}</span>
-                          
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-3 shrink-0 ml-3">
-                      <ChevronRight size={16} className="terra-settings-row-chevron text-[var(--terra-muted)]" aria-hidden="true" />
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* Right Column: Unified Shared Editor Drawer on PC (lg:col-span-5) */}
-        <div className="min-w-0">
-          <AnimatePresence mode="wait">
-            {selectedMember ? (
-              <motion.div
-                key={editingMemberId}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 0.18, ease: 'easeOut' }}
-                className="terra-settings-group"
-              >
-                <div className="flex items-center justify-between pb-3 border-b border-gray-100 dark:border-white/5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-[#4A7C59] dark:text-emerald-400">
-                      Панель параметров
-                    </span>
-                    <span className="text-xs font-semibold text-gray-500 dark:text-gray-400">
-                      (Редактируется: {selectedMember.name})
-                    </span>
-                  </div>
-
-                  <AnimatePresence>
-                    {isSaveToastVisible && (
-                      <motion.span 
-                        initial={{ opacity: 0, scale: 0.9 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0, scale: 0.9 }}
-                        className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-800 bg-emerald-50 dark:bg-emerald-950/80 dark:text-emerald-300 border border-emerald-100 dark:border-emerald-900/30 px-2 py-0.5 rounded-full"
-                      >
-                        <Check size={11} strokeWidth={3} />
-                        <span>Изменения сохранены</span>
-                      </motion.span>
-                    )}
-                  </AnimatePresence>
-                </div>
-
-                <div className="space-y-4">
-                  {/* Name field */}
-                  <div className="space-y-1">
-                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider" htmlFor="member-name-input-desktop">
-                      Отображаемое имя
-                    </label>
-                    <input 
-                      type="text"
-                      id="member-name-input-desktop"
-                      value={editName}
-                      onChange={e => handleNameChange(e.target.value)}
-                      placeholder="Имя"
-                      className="w-full bg-gray-50 dark:bg-[#18191C] border border-gray-200 dark:border-white/10 text-xs sm:text-sm font-semibold rounded-xl px-3.5 py-2.5 text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-[#4A7C59]"
-                    />
-                    {errors.name && (
-                      <p className="text-[11px] text-red-500 flex items-center gap-1 pt-0.5">
-                        <AlertCircle size={12} />
-                        <span>{errors.name}</span>
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Email field */}
-                  <div className="space-y-1">
-                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider" htmlFor="member-email-input-desktop">
-                      Email для приглашения / входа
-                    </label>
-                    <input 
-                      type="email"
-                      id="member-email-input-desktop"
-                      value={editEmail}
-                      onChange={e => handleEmailChange(e.target.value)}
-                      placeholder="alexey@family-cloud.org"
-                      className="w-full bg-gray-50 dark:bg-[#18191C] border border-gray-200 dark:border-white/10 text-xs sm:text-sm rounded-xl px-3.5 py-2.5 text-gray-900 dark:text-white outline-none focus:ring-2 focus:ring-[#4A7C59]"
-                    />
-                    {errors.email && (
-                      <p className="text-[11px] text-red-500 flex items-center gap-1 pt-0.5">
-                        <AlertCircle size={12} />
-                        <span>{errors.email}</span>
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Swatches palette */}
-                  <div className="space-y-2">
-                    <label className="block text-xs font-bold text-gray-700 dark:text-gray-300 uppercase tracking-wider">
-                      Цветовой маркер профиля
-                    </label>
-                    <div className="grid grid-cols-4 gap-2.5 py-1">
-                      {MEMBER_PRESET_COLORS.map(c => {
-                        const isSelected = editColor.toLowerCase() === c.toLowerCase();
-                        return (
-                          <button
-                            key={c}
-                            type="button"
-                            onClick={() => handleColorChange(c)}
-                            className={`h-9 rounded-xl transition-all cursor-pointer flex items-center justify-center relative ${
-                              isSelected 
-                                ? 'ring-2 ring-offset-2 ring-[#4A7C59] scale-102 border-2 border-white dark:border-[#202225]' 
-                                : 'opacity-85 hover:opacity-100 hover:scale-[1.02]'
-                            }`}
-                            style={{ backgroundColor: c }}
-                            title={`Цвет ${c}`}
-                          >
-                            {isSelected && <Check size={16} className="text-white drop-shadow-sm font-bold" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Actions bar */}
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-4 border-t border-gray-100 dark:border-white/5">
-                    <button
-                      type="button"
-                      onClick={handleDeleteMember}
-                       disabled={isDeletingMember || isSavingMember || householdPersonal || !isHouseholdOwner}
-                      className="text-xs font-bold text-red-500 hover:text-red-700 transition-colors flex items-center gap-1 px-1 cursor-pointer"
-                    >
-                      <Trash2 size={15} />
-                      <span>Удалить профиль</span>
-                    </button>
-
-                    <div className="flex items-center gap-2 self-end sm:self-auto">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (selectedMember) {
-                            setName(selectedMember.name);
-                            setEmail(selectedMember.email || '');
-                            setColor(selectedMember.color || MEMBER_PRESET_COLORS[0]);
-                            setErrors({});
-                          }
-                        }}
-                        className="px-3.5 py-2 rounded-xl border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 bg-white dark:bg-transparent hover:bg-gray-50 text-xs font-bold transition-all cursor-pointer"
-                      >
-                        Сбросить
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleSaveMemberDetails}
-                         disabled={isSavingMember}
-                        className="px-4 py-2 rounded-xl bg-[#4A7C59] hover:bg-[#3D6649] text-white text-xs font-bold transition-all shadow-3xs flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Check size={13} />
-                        <span>Сохранить участника</span>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </motion.div>
-            ) : (
-              <div className="bg-gray-50/50 dark:bg-[#18191C]/50 border border-dashed border-gray-200 dark:border-white/10 rounded-2xl p-8 text-center text-xs text-gray-400">
-                <Users size={24} className="mx-auto mb-2 text-gray-300" />
-                Выберите участника слева для редактирования его профиля.
-              </div>
-            )}
-          </AnimatePresence>
-        </div>
-      </div>
-
-      {/* ──────────────────────────────────────────────────────────── */}
-      {/* MOBILE INTERACTIVE LAYOUT (< lg) - MATCHES DESIGN FILE PERFECTLY */}
-      {/* ──────────────────────────────────────────────────────────── */}
-      <div className="terra-members-compact space-y-3">
+      <div className="terra-members-compact terra-v62-members space-y-3">
         
         {/* Card: Ваш профиль в семье */}
-        <section className="terra-settings-group">
+        <SettingsDisclosure title="Профиль для новых операций" description={mappedMember?mappedMember.name:'Гостевой режим'} icon={<User size={18}/>} busy={isBindingProfile}>
           <div className="flex items-center gap-3">
             <div 
               className="terra-settings-glyph w-9 h-9 flex items-center justify-center font-semibold text-base shrink-0" aria-hidden="true"
@@ -605,7 +322,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
             </label>
             <div className="relative w-full">
               <select 
-                value={mappedMember ? mappedMember.id : GUEST_MODE_ID}
+                aria-label="Профиль для новых операций" value={mappedMember ? mappedMember.id : GUEST_MODE_ID}
                 onChange={(e) => void handleBindProfile(e.target.value)}
                     disabled={isBindingProfile||householdPersonal}
                 className="w-full min-h-[46px] appearance-none bg-gray-50 dark:bg-[#18191C] text-gray-900 dark:text-white border border-gray-200/50 dark:border-white/5 text-xs sm:text-sm font-bold rounded-xl px-3.5 pr-10 focus:outline-none focus:bg-gray-100 dark:focus:bg-[#1E2023] transition-colors cursor-pointer"
@@ -620,7 +337,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
               <ChevronDown size={18} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
             </div>
           </div>
-        </section>
+        </SettingsDisclosure>
 
         {/* Section: Список участников */}
         <section className="flex flex-col gap-2.5">
@@ -629,7 +346,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
               <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">
                 Список участников
               </h3>
-              <span className="px-2 py-0.5 rounded-full bg-gray-100 dark:bg-white/10 text-[10px] font-bold text-gray-500 dark:text-gray-400">
+              <span className="text-xs text-[var(--terra-muted)]">
                 {members.length}
               </span>
             </div>
@@ -665,7 +382,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                             {m.name}
                           </span>
                           {mappedMember?.id === m.id && (
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-[#4A7C59] dark:text-emerald-400 border border-emerald-100/30">
+                            <span className="text-xs font-medium text-[var(--terra-muted)]">
                               Это вы
                             </span>
                           )}
@@ -685,7 +402,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
 
         {/* Card: Панель параметров участника (Mobile version of the drawer) */}
         {selectedMember && (
-          <section className="terra-settings-group">
+          <SettingsEditorDialog title="Редактирование участника" busy={isSavingMember||isDeletingMember} onClose={()=>setEditingMemberId(null)}><div className="terra-settings-group">
             <div className="flex flex-col">
               <h3 className="text-base font-semibold text-[var(--terra-ink)]">Редактирование участника</h3>
               <span className="text-xs text-gray-400 dark:text-gray-500 font-semibold">
@@ -701,7 +418,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                 </label>
                 <input 
                   type="text"
-                  value={editName}
+                  aria-label="Отображаемое имя" value={editName}
                   onChange={e => handleNameChange(e.target.value)}
                   className="w-full min-h-[46px] px-3.5 bg-gray-50 dark:bg-[#18191C] text-gray-900 dark:text-white border border-gray-200 dark:border-white/5 text-xs sm:text-sm font-semibold rounded-xl focus:outline-none focus:bg-gray-100 dark:focus:bg-[#1E2023] transition-colors"
                 />
@@ -720,7 +437,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                 </label>
                 <input 
                   type="email"
-                  value={editEmail}
+                  aria-label="Email для приглашения" value={editEmail}
                   onChange={e => handleEmailChange(e.target.value)}
                   className="w-full min-h-[46px] px-3.5 bg-gray-50 dark:bg-[#18191C] text-gray-900 dark:text-white border border-gray-200 dark:border-white/5 text-xs sm:text-sm rounded-xl focus:outline-none focus:bg-gray-100 dark:focus:bg-[#1E2023] transition-colors"
                 />
@@ -777,12 +494,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                 <button 
                   type="button"
                   onClick={() => {
-                    if (selectedMember) {
-                      setName(selectedMember.name);
-                      setEmail(selectedMember.email || '');
-                      setColor(selectedMember.color || MEMBER_PRESET_COLORS[0]);
-                      setErrors({});
-                    }
+                    setEditingMemberId(null);setErrors({});
                   }}
                   className="min-h-[44px] px-4 py-2.5 bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 hover:bg-gray-100 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-xs font-bold rounded-xl transition-colors cursor-pointer"
                 >
@@ -799,7 +511,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                 </button>
               </div>
             </div>
-          </section>
+          </div></SettingsEditorDialog>
         )}
       </div>
 

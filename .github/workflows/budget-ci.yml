@@ -35,24 +35,52 @@ jobs:
             bun.lock
             package.json
       - name: Install dependencies
+        id: install
         run: npm install --prefer-offline --no-audit --no-fund
       - name: TypeScript diagnostics
-        if: needs.scope.outputs.profile != 'unit-development'
+        id: typecheck
+        if: always() && !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.profile != 'unit-development'
         run: npx tsc --noEmit
       - name: Verify financial date boundaries in four time zones
-        if: needs.scope.outputs.profile != 'unit-development'
+        id: dates
+        if: always() && !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.profile != 'unit-development'
         run: |
-          set -e
+          failed=0
+          echo '### Financial date boundaries' >> "$GITHUB_STEP_SUMMARY"
           for zone in Europe/Moscow Europe/Berlin America/Los_Angeles UTC; do
             echo "TZ=$zone"
-            TZ="$zone" node --experimental-strip-types --test tests/budgetLocalDates.test.mjs tests/transactionEditorDate.test.mjs tests/drilldownLocalDates.test.mjs
+            if TZ="$zone" node --experimental-strip-types --test tests/budgetLocalDates.test.mjs tests/transactionEditorDate.test.mjs tests/drilldownLocalDates.test.mjs; then
+              echo "- PASS $zone" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "- FAIL $zone" >> "$GITHUB_STEP_SUMMARY"
+              failed=1
+            fi
           done
+          exit "$failed"
       - name: Run all regression tests and compile Vite
-        if: needs.scope.outputs.profile != 'unit-development'
-        run: npm run build
+        id: regression
+        if: always() && !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.profile != 'unit-development'
+        run: |
+          failed=0
+          echo '### Regression tests and production build' >> "$GITHUB_STEP_SUMMARY"
+          if npm run prebuild; then
+            echo '- PASS regression tests' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '- FAIL regression tests' >> "$GITHUB_STEP_SUMMARY"
+            failed=1
+          fi
+          # The test suite has already run, so compile independently of prebuild.
+          if npm run build --ignore-scripts; then
+            echo '- PASS Vite build' >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '- FAIL Vite build' >> "$GITHUB_STEP_SUMMARY"
+            failed=1
+          fi
+          exit "$failed"
 
       - name: Run exact changed unit tests (development only)
-        if: needs.scope.outputs.profile == 'unit-development'
+        id: focused
+        if: always() && !cancelled() && steps.install.outcome == 'success' && needs.scope.outputs.profile == 'unit-development'
         env:
           UNIT_TESTS: ${{ needs.scope.outputs.unit_tests }}
         run: |
@@ -60,3 +88,15 @@ jobs:
           read -r -a tests <<< "$UNIT_TESTS"
           test "${#tests[@]}" -gt 0
           node --experimental-strip-types --test "${tests[@]}"
+
+      - name: Summarize all CI checks
+        if: always() && !cancelled()
+        run: |
+          {
+            echo '## Budget CI — complete check status'
+            echo '- Install: ${{ steps.install.outcome }}'
+            echo '- TypeScript: ${{ steps.typecheck.outcome }}'
+            echo '- Financial dates: ${{ steps.dates.outcome }}'
+            echo '- Regression and build: ${{ steps.regression.outcome }}'
+            echo '- Focused unit tests: ${{ steps.focused.outcome }}'
+          } >> "$GITHUB_STEP_SUMMARY"

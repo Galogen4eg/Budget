@@ -20,7 +20,7 @@ export const AIKnowledgeTab: React.FC<AIKnowledgeTabProps> = ({
   return (
     <section className="terra-settings-group">
       <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+        <div className="terra-settings-glyph w-8 h-8 flex items-center justify-center">
           <BrainCircuit size={20} />
         </div>
         <div>

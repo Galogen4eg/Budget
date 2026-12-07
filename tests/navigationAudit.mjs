@@ -351,10 +351,14 @@ async function checkSections(){
   if(!geometry.controls&&geometry.section!=='diagnostics')throw new Error('Settings section has no actions: '+geometry.section);
   if(geometry.section==='navigation'){
    const startup=content.getByRole('combobox',{name:'Стартовый раздел'});await expectVisible(startup);
-   for(const name of ['Обзор','Бюджет','Планы','Покупки','Чат','Сервисы','Список покупок','События недели'])await expectVisible(content.getByRole('checkbox',{name,exact:true}));
+   for(const name of ['Обзор','Бюджет','Планы','Покупки','Чат','Сервисы'])await expectVisible(content.getByRole('checkbox',{name,exact:true}));
    if(!(await content.getByRole('checkbox',{name:'Обзор',exact:true}).isDisabled()))throw new Error('Overview may be disabled');
+   await button(content.getByRole('group',{name:'Персонализация',exact:true}),'Обзор').click();
+   for(const name of ['Список покупок','События недели'])await expectVisible(content.getByRole('checkbox',{name,exact:true}));
   }
-  if(geometry.section==='account'&&await content.getByLabel('Новый пароль',{exact:true}).count()!==1)throw new Error('Password field label missing');
+  if(geometry.section==='account'){
+   await button(content,/^Изменить пароль/,false).click();const form=page.getByRole('dialog',{name:'Изменить пароль',exact:true});await expectVisible(form.getByLabel('Новый пароль',{exact:true}));await button(form,'Закрыть форму').click();await form.waitFor({state:'hidden'});
+  }
   if(geometry.section==='family'){
    const invite=first(content.getByRole('button',{name:'Пригласить участника',exact:true}));await expectVisible(invite);
    if(await invite.isEnabled()){
@@ -364,11 +368,13 @@ async function checkSections(){
    }
   }
   if(geometry.section==='budget'){
+   await button(content,'Изменить дни зарплаты').click();
    const days=content.getByRole('group',{name:'Дни выплаты зарплаты'}).getByRole('button');if(await days.count()!==31)throw new Error('Salary day controls missing');
    if(!(await days.evaluateAll((nodes,min)=>nodes.every(e=>{const r=e.getBoundingClientRect();return r.width>=min&&r.height>=min&&e.hasAttribute('aria-pressed');}),TOUCH_TARGET_MEASURED_MIN_PX)))throw new Error('Salary grid geometry or selection semantics');
+   await button(content,'Отмена').click();
   }
-  if(geometry.section==='data'){await expectVisible(content.getByLabel('Начало периода'));await expectVisible(content.getByLabel('Конец периода'));}
-  if(geometry.section==='integrations'&&includeInventoryDetails)await verifyTelegramSettings(content);
+  if(geometry.section==='data'){await button(content,/^Экспорт операций/,false).click();const form=page.getByRole('dialog',{name:'Период экспорта',exact:true});await expectVisible(form.getByLabel('Начало периода'));await expectVisible(form.getByLabel('Конец периода'));await button(form,'Закрыть форму').click();await form.waitFor({state:'hidden'});}
+  if(geometry.section==='integrations'&&includeInventoryDetails){await button(content,/^Входящие команды/,false).click();const form=page.getByRole('dialog',{name:'Входящие команды',exact:true});await verifyTelegramSettings(form);await button(form,'Закрыть форму').click();await form.waitFor({state:'hidden'});}
   if(includeInventoryDetails){await mkdir('artifacts/terra-v2-pilot/settings',{recursive:true});await page.screenshot({path:'artifacts/terra-v2-pilot/settings/'+label+'-'+geometry.section+'.png',animations:'disabled'});}
   if(label.startsWith('mobile')){
    action='check mobile subsection heading';await expectVisible(first(dialog.getByRole('heading',{name,exact:true})));
@@ -615,7 +621,7 @@ async function checkButtons(){
  });
  await buttonScenario('SET-01-logout-cancel',async()=>{
   await nav('overview','Обзор');const d=await openSettings();action='select profile';await button(d.getByRole('navigation',{name:'Разделы настроек'}),/^Мой профиль/,false).click();
-  action='open logout confirmation without submitting';await button(d,'Выйти из профиля').click();
+  action='open logout confirmation without submitting';await button(d,/^Выйти из профиля/,false).click();
   const h=page.getByRole('heading',{name:'Выйти из профиля?',exact:true});await expectVisible(h);
   const logout=page.getByRole('alertdialog',{name:'Выйти из профиля?'});
   const copy=await logout.innerText();
@@ -648,7 +654,11 @@ async function extraViewportInventory(){
     try{
      await button(dialog.getByRole('navigation',{name:'Разделы настроек'}),/^Интеграции/,false).click();
      const content=first(dialog.locator('[data-settings-section="integrations"]'));await expectVisible(content);
-     await verifyTelegramSettings(content);
+     await button(content,/^Входящие команды/,false).click();
+     const form=page.getByRole('dialog',{name:'Входящие команды',exact:true});
+     await expectVisible(form);
+     try{await verifyTelegramSettings(form);}
+     finally{await button(form,'Закрыть форму').click();await form.waitFor({state:'hidden'});}
     }finally{await button(dialog,'Закрыть настройки').click();await dialog.waitFor({state:'hidden'});}
    });
   }

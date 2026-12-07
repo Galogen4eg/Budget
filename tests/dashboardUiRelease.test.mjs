@@ -66,7 +66,8 @@ test('semantic palette and compact settings apply without removing keyboard focu
 
 test('settings keeps advanced controls accessible without making them the default view',()=>{
  const settings=read('components/SettingsModal.tsx');
- assert.match(settings,/<details[\s\S]*?<summary className="terra-settings-summary">Разграничение финансового доступа/);
+ assert.match(settings,/<SettingsDisclosure title="Разграничение финансового доступа"/);
+ assert.match(read('components/SettingsEditors.tsx'),/\{open&&<SettingsEditorDialog/);
  assert.match(settings,/terra-appearance-grid/);
  assert.match(settings,/visibleMenuTabs\(settings.enabledTabs\)/);
  assert.match(settings,/menuPreferencePatch\(settings.enabledTabs,settings.startTab,id,e.target.checked\)/);

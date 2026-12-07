@@ -79,10 +79,10 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
   const values=await rows.evaluateAll(es=>es.map(e=>{
    const rect=x=>{const r=x.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom};};
    const row=rect(e),icon=rect(e.querySelector('[data-terra-transaction-icon]')),title=rect(e.querySelector('[data-terra-transaction-title]')),meta=rect(e.querySelector('[data-terra-transaction-meta]')),amount=rect(e.querySelector('[data-terra-transaction-amount]'));
-   return {id:e.getAttribute('data-terra-transaction-row'),row,icon,title,meta,amount,leftInset:icon.x-row.x,rightInset:row.right-amount.right,titleDelta:Math.abs(title.y-amount.y),iconDelta:Math.abs(icon.y+icon.h/2-(title.y+meta.bottom)/2),overlap:title.right>amount.x+1||meta.right>amount.x+1,clipped:e.scrollWidth-e.clientWidth};
+   return {id:e.getAttribute('data-terra-transaction-row'),row,icon,title,meta,amount,leftInset:icon.x-row.x,rightInset:row.right-amount.right,amountCenterDelta:Math.abs(amount.y+amount.h/2-(title.y+meta.bottom)/2),iconDelta:Math.abs(icon.y+icon.h/2-(title.y+meta.bottom)/2),overlap:title.right>amount.x+1||meta.right>amount.x+1,clipped:e.scrollWidth-e.clientWidth};
   }));
   if(!values.length)add(id,'VA-27','FAIL',{reason:'no populated transaction rows'});
-  for(const v of values)if(v.leftInset<minInset-1||v.rightInset<minInset-1||v.titleDelta>1||v.iconDelta>2||v.overlap||v.clipped>1)add(id,'VA-27','FAIL',v);
+  for(const v of values)if(v.leftInset<minInset-1||v.rightInset<minInset-1||v.amountCenterDelta>2||v.iconDelta>2||v.overlap||v.clipped>1)add(id,'VA-27','FAIL',v);
   return values;
  }
  async function measure(root,id,mobile,privacy=false){

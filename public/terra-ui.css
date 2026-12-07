@@ -704,7 +704,7 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 [data-terra-editorial] .terra-editorial-chart-mode{flex-wrap:wrap;}
 [data-terra-editorial] .terra-editorial-chart-mode>button{padding-inline:6px;}
 [data-terra-editorial] .terra-editorial-chart-summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;}
-[data-terra-editorial] .terra-editorial-chart-summary>p{margin:0;flex:1 1 9rem;}
+[data-terra-editorial] .terra-editorial-chart-summary>p{margin:0;flex:1 1 9rem;justify-content:flex-start;column-gap:8px;}
 /* Center the icon, complete title/metadata block and amount on one vertical axis. */
 [data-terra-editorial] .terra-overview-history-row>*{align-self:center;}
 [data-terra-editorial] .terra-overview-summary-period .terra-overview-month-group:not([data-wide-money="true"]) .terra-overview-month-result{gap:4px 8px;}
@@ -774,7 +774,7 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 .terra-transaction-row>[data-terra-transaction-icon]{grid-area:icon;align-self:center;}
 .terra-transaction-row>[data-terra-transaction-title]{grid-area:title;align-self:start;}
 .terra-transaction-row>[data-terra-transaction-meta]{grid-area:meta;}
-.terra-transaction-row>[data-terra-transaction-amount]{grid-area:amount;align-self:start;}
+.terra-transaction-row>[data-terra-transaction-amount]{grid-area:amount;align-self:center;}
 .terra-day-operations>.terra-transaction-row{padding-inline:12px;}
 @media(hover:hover) and (pointer:fine){
  .terra-transaction-row:hover{background-color:color-mix(in srgb,var(--terra-soft) 48%,transparent);}
@@ -809,9 +809,9 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 [data-terra-editorial="overview"] .terra-overview-summary-value,[data-terra-editorial="overview"] .terra-overview-month-result strong{font-variant-numeric:tabular-nums;}
 [data-terra-editorial="overview"] .terra-overview-list-card{border:0;box-shadow:none;}
 [data-terra-editorial="overview"] .terra-overview-history-group>button+button{border-top:1px solid var(--terra-border);}
-[data-terra-editorial="overview"] .terra-overview-history-row{padding-inline:8px;grid-template-columns:36px minmax(0,1fr) minmax(0,clamp(88px,33%,144px));column-gap:8px;row-gap:0;align-items:start;align-content:center;}
-[data-terra-editorial="overview"] .terra-overview-history-row>[data-terra-transaction-icon]{align-self:center;}
-[data-terra-editorial="overview"] .terra-overview-history-row>:is([data-terra-transaction-title],[data-terra-transaction-meta],[data-terra-transaction-amount]){align-self:start;}
+/* The rendered canonical row has data-overview-history-row, not the legacy class. */
+[data-terra-editorial="overview"] [data-overview-history-row].terra-transaction-row{padding-inline:8px;grid-template-columns:36px minmax(0,1fr) minmax(0,clamp(88px,33%,144px));column-gap:8px;row-gap:0;align-content:center;}
+[data-terra-editorial="overview"] [data-overview-history-row]>:is([data-terra-transaction-icon],[data-terra-transaction-amount]){align-self:center;}
 [data-terra-editorial="overview"] .terra-overview-chart-plot{--terra-expense-chart-active:color-mix(in srgb,var(--terra-expense-chart) 62%,var(--terra-ink));}
 @media (hover:hover) and (pointer:fine){
  [data-terra-editorial="overview"] .terra-overview-attention-toggle:hover,[data-terra-editorial="overview"] .terra-overview-attention-items button:hover{background:color-mix(in srgb,var(--terra-offline-soft) 65%,var(--terra-ink) 8%);}

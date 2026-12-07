@@ -1,34 +1,25 @@
 {
   "schema": 1,
-  "kind": "infrastructure",
+  "kind": "product",
   "baseVersion": "0.1.2",
-  "nextVersion": "0.1.2",
+  "nextVersion": "0.1.3",
   "bl": {
-    "size": "none",
-    "risk": "systemic",
-    "rationale": "CI development routing optimization only; final release gates remain full."
+    "size": "patch",
+    "risk": "related",
+    "rationale": "Center icon, title/meta group and amount on one shared visual axis in all transaction histories. Bring chart total and label together. Preserve transaction actions and finance."
   },
   "arch": {
-    "size": "none",
-    "risk": "systemic",
-    "rationale": "Acceptance infrastructure changes require full verification; no runtime change."
+    "size": "patch",
+    "risk": "related",
+    "rationale": "Canonical shared row CSS and browser geometry contract; no data or financial changes. Full release regression."
   },
   "changedPaths": [
-    ".github/workflows/budget-browser-smoke.yml",
-    ".github/workflows/budget-checks.yml",
-    ".github/workflows/budget-ci-scope.yml",
-    ".github/workflows/budget-ci.yml",
-    ".github/workflows/budget-firestore-crud.yml",
-    ".github/workflows/budget-firestore-rules.yml",
+    "components/overview/OverviewExpenseChart.tsx",
     "docs/ci-release-gates.md",
-    "scripts/budgetCiScope.mjs",
-    "scripts/ciDevelopmentScope.mjs",
-    "scripts/navigationImpact.mjs",
-    "scripts/releasePolicy.mjs",
-    "tests/budgetCiScope.test.mjs",
-    "tests/ci/budgetCiScopeGit.test.mjs",
-    "tests/ciDevelopmentScope.test.mjs",
-    "tests/ciWorkflowGuard.test.mjs",
-    "tests/navigationImpact.test.mjs"
+    "docs/ui-design-contract.md",
+    "public/terra-ui.css",
+    "tests/terraV2PilotBrowser.mjs",
+    "tests/uxSystemAuditBrowser.mjs",
+    "tests/uxSystemRules.test.mjs"
   ]
 }

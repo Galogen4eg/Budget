@@ -18,7 +18,7 @@ jobs:
     uses: ./.github/workflows/budget-ci-scope.yml
   persistence:
     needs: scope
-    if: needs.scope.outputs.profile != 'fast'
+    if: needs.scope.outputs.profile == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -41,7 +41,7 @@ jobs:
         run: npx --yes firebase-tools@14.27.0 emulators:exec --project budg-1d5e0 --only firestore --config tests/firestore-crud.emulator.json "node artifacts/firestore-crud.mjs"
   transaction-crud:
     needs: scope
-    if: needs.scope.outputs.profile != 'fast'
+    if: needs.scope.outputs.profile == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -61,7 +61,7 @@ jobs:
         run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "node tests/transactionCrudBrowser.mjs"
   modules:
     needs: scope
-    if: needs.scope.outputs.profile != 'fast'
+    if: needs.scope.outputs.profile == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -88,7 +88,7 @@ jobs:
           if-no-files-found: warn
   navigation:
     needs: scope
-    if: needs.scope.outputs.profile != 'fast'
+    if: needs.scope.outputs.profile == 'full' || needs.scope.outputs.profile == 'ui-development'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -120,6 +120,7 @@ jobs:
           if-no-files-found: error
   geometry:
     needs: scope
+    if: needs.scope.outputs.profile != 'unit-development'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -163,19 +164,22 @@ jobs:
       NAVIGATION_SECTIONS: ${{ needs.scope.outputs.navigation_sections }}
       GEOMETRY_RESULT: ${{ needs.geometry.result }}
     steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
       - name: Require all applicable independent suites
         run: |
           set -eu
           test "$SCOPE_RESULT" = success
-          test "$GEOMETRY_RESULT" = success
           test -n "$NAVIGATION_SECTIONS"
-          case "$PROFILE" in
-            full) expected=success ;;
-            fast) expected=skipped ;;
-            *) echo "Invalid CI profile: $PROFILE"; exit 1 ;;
-          esac
-          for outcome in "$PERSISTENCE_RESULT" "$TRANSACTION_RESULT" "$MODULES_RESULT" "$NAVIGATION_RESULT"; do
-            test "$outcome" = "$expected"
-          done
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {expectedEmulatorResults} from './scripts/ciDevelopmentScope.mjs';
+          const e=process.env;
+          const expected=expectedEmulatorResults(e.PROFILE);
+          const actual={persistence:e.PERSISTENCE_RESULT,transaction:e.TRANSACTION_RESULT,modules:e.MODULES_RESULT,navigation:e.NAVIGATION_RESULT,geometry:e.GEOMETRY_RESULT};
+          assert.deepEqual(actual,expected,'Unexpected emulator outcomes; skips are only accepted for verified development profiles');
+          JS
           printf 'Navigation selection: %s\n' "$NAVIGATION_SECTIONS" >> "$GITHUB_STEP_SUMMARY"
           printf 'Emulator suites: profile=%s; persistence=%s; transaction=%s; modules=%s; navigation=%s; geometry=%s\n' "$PROFILE" "$PERSISTENCE_RESULT" "$TRANSACTION_RESULT" "$MODULES_RESULT" "$NAVIGATION_RESULT" "$GEOMETRY_RESULT" >> "$GITHUB_STEP_SUMMARY"

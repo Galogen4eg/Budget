@@ -7,10 +7,16 @@ The Node.js 20 deprecation warning was from older JavaScript action runtimes, no
 
 ## What runs while developing
 
-- **Fast profile:** a PR whose verified Git merge diff changes only the four allowlisted CSS files. Run TypeScript, targeted UI and financial/CI regressions, Vite, and ordinary Chromium smoke. The full unit suite, Firestore rules, persistence, transaction CRUD, module and populated navigation suites are intentionally not run on this profile. The independent visual geometry matrix runs even on CSS-only changes, and the UX audit runs on UI source and CSS changes. Full-profile release validation remains mandatory.
-- **Full profile:** any other path, any mixed or unverified diff, and any manual workflow run. This includes TS/TSX, financial logic, authorization, rules, persistence, synchronization, dependencies, and CI itself. The full PR profile retains all five workflows. The existing main-push triggers also retain full coverage for the workflows they already trigger.
-- Existing PR workflow names and the aggregate `Budget Firestore CRUD emulator / crud-emulator` check stay the same; individual suite jobs have independent runners. A skipped heavy job is **not** release evidence, even if GitHub shows that check as green. The selected profile is recorded in the scope job summary.
-- `tests/ciWorkflowGuard.test.mjs` and `tests/budgetCiScope.test.mjs` protect the routing and release gates.
+Only an exact, verified draft PR may use a reduced development profile. A product release, non-draft candidate, main push, manual release validation, unknown paths or incomplete classification uses full coverage. Reduced runs are never release authorization.
+
+| Profile | Applicable draft diff | Checks |
+|---|---|---|
+| fast | Four allowlisted CSS-only paths | TypeScript, targeted UI and critical financial tests, Vite, smoke, geometry and applicable UX audit |
+| ui-development | Valid development release plan and exact verified local navigation handoff, including reviewed associated unit tests | Full unit/build, TypeScript, smoke, scoped navigation, geometry, applicable UX audit, critical checks |
+| unit-development | Valid infrastructure plan containing only reviewed unit-test entrypoints; no runtime, shared helpers, browser harness, financial/security or CI-gate edits | Exact changed unit tests and critical independent checks |
+| full | Final product candidate and everything not explicitly eligible | Complete mandatory suite |
+
+The aggregate emulator gate validates exact expected outcomes, including geometry and intentional skips; skipped jobs are not release evidence. No product merge from a development profile. Batch development fixes on a draft branch using an unchanged version and a development plan. When complete, update the plan to product and increment SemVer once; that synchronize event runs the full suite. For test-only infrastructure drafts, use the existing manual full release validation if no exact full-profile run exists. Marking a PR ready does not itself rerun CI/rules; never mark ready or merge without the exact required full result and visual acceptance where applicable. If code or tests change after final validation, the new candidate must be checked. Unknown or shared dependencies remain full.
 
 `npm install` is retained because this repository has `bun.lock`, not `package-lock.json`; `npm ci` would fail without the npm lockfile. Do not silently switch package managers during a UI or release fix.
 

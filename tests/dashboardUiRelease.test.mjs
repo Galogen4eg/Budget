@@ -144,8 +144,10 @@ test('desktop overview widgets retain actions and avoid decorative card clutter'
  const overview=read('components/TerraOverview.tsx');
  const section=overview.split('const desktopWidgets:')[1]?.split('const renderWidgets=')[0];
  assert.ok(section);
- assert.match(overview,/renderWidgets\(desktopWidgets,\['month_chart','category_analysis'\]\)/);
- assert.match(overview,/renderWidgets\(desktopWidgets,\['recent_transactions','shopping','week_events'\]\)/);
+ assert.match(overview,/const mainWidgets=\['recent_transactions','category_analysis'\] as const/);
+ assert.match(overview,/renderWidgets\(desktopWidgets,mainWidgets\)/);
+ assert.match(overview,/const asideWidgets=\['month_chart','shopping','week_events'\] as const/);
+ assert.match(overview,/renderWidgets\(desktopWidgets,asideWidgets\)/);
  assert.doesNotMatch(section,/КАТЕГОРИИ РАСХОДОВ|СПИСОК ПОКУПОК|СОБЫТИЯ НА ЭТОЙ НЕДЕЛЕ|Все покупки сделаны!|whitespace-nowrap/);
  for(const action of ['renderCategoryRows()','handleToggleShopping={handleToggleShopping}','handleAddShoppingInline','onEditEvent(ev)'])assert.ok(section.includes(action),action);
  assert.match(section,/<QuickShoppingWidget/);

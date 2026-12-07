@@ -2,21 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {overviewDensityIssues,dayDensityIssues,chatDensityIssues,dailyPairGeometryIssues} from './densityAcceptance.mjs';
 import {scrollEvidenceIssues} from './firstScreenEvidence.mjs';
-test('funds and monthly statistics retain independent meaning and usable geometry',()=>{
+test('financial rail and period band have independent scope, common rails and no waste',()=>{
  const zone=(role,left,top,width,height)=>({role,left,top,right:left+width,bottom:top+height,width,height});
- const compact={width:1550,height:190,current:true,zones:[zone('balance',0,0,904,190),zone('period',904,0,646,164)],headings:[20,24],monthPickerZone:'period',todayZone:'balance',periodTitleLines:1,moneyRows:[{width:400,gap:190,sameLine:true}]};
+ const compact={width:1550,height:228,current:true,zones:[zone('balance',0,0,1550,112),zone('period',0,120,1550,108)],headings:[0,126],monthPickerZone:'period',scopeZone:'period',todayZone:'balance',reservePeriodVisible:true,periodTitleLines:1,moneyRows:[{width:400,gap:190,sameLine:true}]};
  assert.deepEqual(overviewDensityIssues(compact),[]);
- assert.deepEqual(overviewDensityIssues({...compact,current:false,todayZone:null}),[]);
- const tablet={...compact,width:700,height:350,zones:[zone('balance',0,0,700,190),zone('period',0,190,700,160)],headings:[20,208]};
- assert.deepEqual(overviewDensityIssues(tablet),[]);
- assert.ok(overviewDensityIssues({...compact,zones:[...compact.zones,zone('today',0,200,1550,50)]}).length);
- assert.ok(overviewDensityIssues({...compact,zones:[compact.zones[0],zone('period',800,0,750,164)]}).length);
+ assert.deepEqual(overviewDensityIssues({...compact,current:false,todayZone:null,scopeZone:null}),[]);
+ const phone={...compact,width:350,height:318,zones:[zone('balance',0,0,350,180),zone('period',0,188,350,130)],headings:[0,194]};
+ assert.deepEqual(overviewDensityIssues(phone),[]);
+ assert.ok(overviewDensityIssues({...compact,zones:[...compact.zones,zone('today',0,240,1550,50)]}).length);
+ assert.ok(overviewDensityIssues({...compact,zones:[compact.zones[0],zone('period',0,106,1550,108)]}).length);
+ assert.ok(overviewDensityIssues({...compact,zones:[zone('balance',0,0,904,190),zone('period',904,0,646,164)]}).length);
  assert.ok(overviewDensityIssues({...compact,zones:[compact.zones[0]]}).length);
- assert.ok(overviewDensityIssues({...compact,height:240}).length);
+ assert.ok(overviewDensityIssues({...compact,height:250}).length);
  assert.ok(overviewDensityIssues({...compact,monthPickerZone:'balance'}).length);
+ assert.ok(overviewDensityIssues({...compact,scopeZone:'balance'}).length);
  assert.ok(overviewDensityIssues({...compact,todayZone:'period'}).length);
+ assert.ok(overviewDensityIssues({...compact,reservePeriodVisible:false}).length);
  assert.ok(overviewDensityIssues({...compact,periodTitleLines:2}).length);
  assert.ok(overviewDensityIssues({...compact,moneyRows:[{width:550,gap:360,sameLine:true}]}).length);
+ assert.deepEqual(overviewDensityIssues({...compact,moneyRows:[{width:550,gap:-100,sameLine:false}]}),[]);
  assert.ok(overviewDensityIssues({...compact,moneyRows:[{width:300,gap:-8,sameLine:true}]}).length);
 });
 test('day density distinguishes actual text growth from empty row height',()=>{

@@ -1,32 +1,31 @@
 {
   "schema": 1,
   "kind": "product",
-  "baseVersion": "0.1.6",
-  "nextVersion": "0.1.7",
+  "baseVersion": "0.1.7",
+  "nextVersion": "0.1.8",
   "bl": {
     "size": "patch",
     "risk": "related",
-    "rationale": "Approved Overview audit stage 1: separate funds and selected-period statistics, compact desktop/mobile layout, explicit savings setup route; preserve all money formulas, import, state and access."
+    "rationale": "Approved QUORUM: financial rail, selected period, mobile density, read-only week navigation, future chart placeholders, duplicate history metadata and category alignment in a single release. Keep all financial calculation and import behavior."
   },
   "arch": {
     "size": "patch",
     "risk": "related",
-    "rationale": "Verified exact Overview view slices, existing action expressions and call inventory, CSS region and bounded visual tests; dedicated routing and real Git diff regression tests qualify the classifier correction. No shared execution workflow, financial calculation, persistence, auth, rules or import changes."
+    "rationale": "Read-only Overview display and calendar selection changes; no persistence, shared financial projection, auth, dependencies, imports, QA router or workflow changes. Existing risk policy remains authoritative; unsupported behavioral scope must fail closed."
   },
   "changedPaths": [
-    "AGENTS.md",
     "components/TerraOverview.tsx",
-    "docs/ci-release-gates.md",
+    "components/overview/OverviewExpenseChart.tsx",
+    "components/overview/OverviewHeaderBar.tsx",
     "docs/ui-design-contract.md",
     "public/terra-ui.css",
-    "scripts/budgetCiScope.mjs",
-    "scripts/qaPresentationImpact.mjs",
-    "tests/ci/budgetCiScopeGit.test.mjs",
-    "tests/dashboardUiRelease.test.mjs",
     "tests/densityAcceptance.mjs",
     "tests/densityAcceptance.test.mjs",
-    "tests/qaPresentationImpact.test.mjs",
+    "tests/overviewPresentation.test.mjs",
+    "tests/terraOverviewDesign.test.mjs",
     "tests/terraV2OverviewPilot.test.mjs",
-    "tests/terraV2PilotBrowser.mjs"
+    "tests/terraV2PilotBrowser.mjs",
+    "tests/uxSystemRules.test.mjs",
+    "utils/overviewPresentation.ts"
   ]
 }

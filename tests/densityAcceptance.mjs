@@ -6,20 +6,19 @@ export function overviewDensityIssues(m){
  const [balance,period]=m.zones;
  if(m.zones.length!==2||balance?.role!=='balance'||period?.role!=='period')issues.push('funds and monthly statistics must be two distinct zones');
  if(m.monthPickerZone!=='period')issues.push('month control outside selected-period statistics');
+ if(m.scopeZone!==null&&m.scopeZone!=='period')issues.push('operations scope outside selected-period statistics');
  if(m.todayZone!==(m.current?'balance':null))issues.push('daily metrics outside funds scope or visible in archive');
+ if(!m.reservePeriodVisible)issues.push('reserve lacks selected-month label');
  if(balance&&period){
-  const overlapX=Math.min(balance.right,period.right)-Math.max(balance.left,period.left);
-  const overlapY=Math.min(balance.bottom,period.bottom)-Math.max(balance.top,period.top);
-  if(overlapX>1&&overlapY>1)issues.push('summary zones overlap');
+  const gap=period.top-balance.bottom;
+  if(gap < -1||gap>16)issues.push('financial bands overlap or have excessive separation');
+  if(Math.abs(balance.left-period.left)>1||Math.abs(balance.right-period.right)>1||Math.abs(balance.width-m.width)>2||Math.abs(period.width-m.width)>2)issues.push('funds and period bands do not share the content rails');
+  if(m.height>balance.height+period.height+Math.max(0,gap)+2)issues.push('unused vertical space outside financial bands');
  }
- if(m.width>=1040){
-  if(!balance||!period||Math.abs(balance.top-period.top)>1||period.left<balance.right-1||Math.abs(period.right-balance.left-m.width)>2||period.left-balance.right>24)issues.push('wide summary zones do not share the content rails');
-  if(m.headings.length!==2||m.headings.some((top,i)=>!m.zones[i]||!Number.isFinite(top)||top-m.zones[i].top < -1||top-m.zones[i].top>32))issues.push('primary headings detached from their zones');
-  if(m.periodTitleLines!==1)issues.push('monthly heading unnecessarily wraps');
-  if(m.zones.length===2&&m.height>Math.max(...m.zones.map(z=>z.height))+2)issues.push('unused vertical space below summary zones');
-  if(m.moneyRows.some(r=>r.width>402||r.gap>300))issues.push('amounts unnecessarily detached from labels');
- }
- if(m.moneyRows.some(r=>r.gap < -1&&r.sameLine))issues.push('label overlaps value');
+ if(m.headings.length!==2||m.headings.some((top,i)=>!m.zones[i]||!Number.isFinite(top)||top-m.zones[i].top < -1||top-m.zones[i].top>32))issues.push('primary headings detached from their zones');
+ if(m.width>=1040&&m.periodTitleLines!==1)issues.push('monthly heading unnecessarily wraps');
+ if(m.moneyRows.some(r=>r.sameLine&&r.gap>300))issues.push('amounts unnecessarily detached from labels');
+ if(m.moneyRows.some(r=>r.sameLine&&r.gap < -1))issues.push('label overlaps value');
  return issues;
 }
 export async function measureOverviewDensity(summary){
@@ -39,7 +38,7 @@ export async function measureOverviewDensity(summary){
    const a=textRect(label),b=textRect(value);
    return {width:row.getBoundingClientRect().width,gap:b.left-a.right,sameLine:Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1};
   }).filter(Boolean);
-  return {width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,current:el.dataset.currentPeriod==='true',zones,headings,monthPickerZone:zoneOf('[data-testid="overview-month-selector-desktop"]'),todayZone:zoneOf('[data-testid="overview-daily-desktop"]'),periodTitleLines,moneyRows:pairs};
+  return {width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,current:el.dataset.currentPeriod==='true',zones,headings,monthPickerZone:zoneOf('[data-testid="overview-month-selector-desktop"],[data-testid="overview-month-selector"]'),scopeZone:zoneOf('[data-testid="overview-scope-desktop"],[data-testid="overview-scope-mobile"]'),todayZone:zoneOf('[data-testid="overview-daily-desktop"],[data-testid="overview-daily-mobile"]'),reservePeriodVisible:!!el.querySelector('.terra-overview-reserve-period')?.getClientRects().length,periodTitleLines,moneyRows:pairs};
  });
 }
 export async function assertOverviewDensity(summary,label){

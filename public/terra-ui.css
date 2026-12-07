@@ -833,39 +833,71 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 @media(hover:hover) and (pointer:fine){.terra-calendar-day-select:hover,.terra-calendar-mobile-day:not([data-selected=true]):hover{background:var(--terra-primary-soft);color:var(--terra-primary-text);}}
 
 /* qa-scope:overview-summary:begin */
-/* Overview: funds and selected-period statistics are distinct semantic zones. */
+
+/* QUORUM: open financial rail, followed by independent period statistics. */
 [data-terra-editorial="overview"] [data-overview-financial-summary].terra-layout-surface{
- background:var(--terra-surface)!important;border-radius:12px;padding:0;
+ background:var(--terra-canvas)!important;border-radius:0;padding:0;
 }
 [data-terra-editorial="overview"] [data-overview-financial-summary][data-terra-grid="summary"]{
  gap:0;align-items:start;
 }
-[data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-zone{
- grid-column:1/-1;padding:12px 16px;min-width:0;
+[data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-zone,
+[data-terra-editorial="overview"] [data-overview-financial-summary][data-terra-grid="summary"][data-current-period]>.terra-overview-summary-zone{
+ grid-column:1/-1;min-width:0;padding:0;
 }
 [data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-main{
- display:grid;gap:8px;
+ display:grid;gap:6px;min-width:0;
 }
 [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-funds-core{
- display:grid;gap:4px 12px;min-width:0;align-items:start;
+ display:grid;gap:6px 16px;min-width:0;align-items:center;
 }
 [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-funds-identity{
- display:grid;gap:4px;padding:8px 12px;border-radius:8px;
+ display:grid;gap:2px;min-width:0;background:transparent;padding:0;border-radius:0;
+}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-editorial-balance-value{
+ background:transparent;padding:0;border-radius:0;gap:6px;
+}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-main-amount:not([data-wide-money="true"]){
+ font-size:clamp(28px,6cqi,36px);line-height:1.15;
 }
 [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-funds-accounts{
- display:grid;gap:0;min-width:0;align-content:start;
+ display:grid;gap:4px 12px;align-items:stretch;min-width:0;
 }
-[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-funds-accounts>button{
- min-width:0;
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-funds-accounts:not([data-wide-money="true"]){
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr));
+}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-funds-accounts>button,
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-funds-accounts>[data-testid="overview-savings-account"]{
+ display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-width:0;min-height:44px;padding:2px 0;border:0;border-radius:6px;
+}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-funds-accounts>button:hover{
+ background:var(--terra-soft);
+}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-funds-accounts>button:focus-visible{
+ outline-offset:-2px;
+}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-funds-accounts .terra-overview-reserve-period{
+ font-size:11px;font-weight:400;
+}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-reserve-link>span:first-child{
+ display:block;line-height:1.35;
+}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-reserve-link>span:first-child>svg{
+ display:none;
+}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-reserve-link>span:last-child,
+[data-terra-editorial="overview"] [data-overview-financial-summary] [data-testid="overview-savings-account"]>strong{
+ font-size:17px;font-weight:600;line-height:1.35;
 }
 [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today{
- border-top:1px solid var(--terra-border);padding-top:8px;
+ background:var(--terra-primary-soft);padding:6px 10px;border:0;border-radius:8px;min-width:0;
 }
 [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today .terra-overview-daily-summary{
- gap:4px;max-width:400px;
+ gap:4px;max-width:none;min-width:0;
 }
-[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-period{
- display:grid;gap:6px;align-content:start;
+[data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-period,
+[data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-month-mobile{
+ border:0;border-top:1px solid var(--terra-border);padding:6px 0 0;margin-top:8px;display:grid;gap:4px;min-width:0;
 }
 [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-period-heading{
  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;min-width:0;
@@ -873,130 +905,146 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-period-heading>h3{
  margin:0;flex:0 0 auto;overflow-wrap:normal;
 }
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-period-heading>[data-testid="overview-scope-mobile"]{
+ flex:1 1 100%;width:100%;
+}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-period-heading>[data-testid="overview-scope-desktop"]{
+ flex:0 1 240px;min-width:0;
+}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-period-heading>[data-testid="overview-month-selector"]{
+ flex:0 1 auto;min-width:0;max-width:100%;
+}
 [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-month-step{
  justify-content:space-between;flex-wrap:nowrap;flex:0 1 270px;max-width:100%;min-width:0;gap:2px;
 }
-[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-month-step>div{
- flex:1 1 124px;min-width:0;
-}
-[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-month-step>div>button{
- width:100%;justify-content:space-between;white-space:normal;
-}
-[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-month-step>div>button>span{
- min-width:0;overflow-wrap:normal;
-}
-[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-month-step>div>button>svg{
- flex-shrink:0;
-}
-[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-month-group{
- gap:4px;max-width:400px;
-}
-[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-month-result{
- padding-top:4px;border-top:1px solid var(--terra-border);
-}
-[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-month-result strong{
- font-size:16px;line-height:1.35;
-}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-month-step>div{flex:1 1 124px;min-width:0;}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-month-step>div>button{width:100%;justify-content:space-between;white-space:normal;}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-month-step>div>button>span{min-width:0;overflow-wrap:normal;}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-month-step>div>button>svg{flex-shrink:0;}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-month-group{gap:4px;max-width:none;}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-month-result{padding-top:2px;border-top:1px solid var(--terra-border);}
 [data-terra-editorial="overview"] [data-overview-financial-summary] [data-testid="overview-month-limit"]{
- display:grid;gap:4px;max-width:400px;
+ display:grid;gap:3px;max-width:none;
 }
-[data-terra-editorial="overview"] [data-overview-financial-summary] [data-testid="overview-month-limit"]>*{
- margin-block:0;
-}
-[data-terra-editorial="overview"] [data-overview-financial-summary] [data-testid="overview-month-limit"]>[role="progressbar"]{
- height:6px;
-}
+[data-terra-editorial="overview"] [data-overview-financial-summary] [data-testid="overview-month-limit"]>*{margin-block:0;}
+[data-terra-editorial="overview"] [data-overview-financial-summary] [data-testid="overview-month-limit"]>[role="progressbar"]{height:5px;}
 [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-daily-pair:not([data-wide-money="true"]){
  grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr))!important;gap:8px!important;
 }
 [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-daily-pair:not([data-wide-money="true"])>div{
  display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:2px;min-width:0;
 }
-[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-daily-pair:not([data-wide-money="true"])>div>dd{
- max-width:100%;text-align:left;overflow-wrap:normal;
-}
-[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-daily-pair[data-wide-money="true"]>div{
- flex-wrap:wrap;
-}
-[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-daily-pair[data-wide-money="true"]>div>dd{
- max-width:100%;overflow-wrap:normal;
-}
-[data-terra-editorial="overview"] .terra-overview-toolbar>.terra-overview-attention{
- flex:none;max-width:100%;
-}
-[data-terra-editorial="overview"] .terra-overview-toolbar>.terra-overview-attention[open]{
- flex-basis:100%;order:1;
-}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-daily-pair:not([data-wide-money="true"])>div>dd{max-width:100%;text-align:left;overflow-wrap:normal;}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-daily-pair[data-wide-money="true"]>div{flex-wrap:wrap;}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-daily-pair[data-wide-money="true"]>div>dd{max-width:100%;overflow-wrap:normal;}
+[data-terra-editorial="overview"] .terra-overview-toolbar>.terra-overview-attention{flex:none;max-width:100%;}
+[data-terra-editorial="overview"] .terra-overview-toolbar>.terra-overview-attention[open]{flex-basis:100%;order:1;}
 [data-terra-editorial="overview"] .terra-overview-toolbar-actions{flex-basis:164px;}
 @container(max-width:899px){
  [data-terra-editorial="overview"] .terra-overview-toolbar>.terra-overview-attention{order:1;flex-basis:100%;}
 }
-[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary]{
- gap:0;
-}
-[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-balance-accent{
- background:transparent;padding:8px 12px;border-radius:12px 12px 0 0;
-}
-[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-balance-accent>*{
- margin-block:0;
-}
-[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-editorial-balance-value{
- background:var(--terra-primary-soft);padding:4px 8px;border-radius:8px;
-}
-[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-funds-accounts{
- gap:4px 8px;padding-top:4px;border-top:1px solid var(--terra-border);
-}
-[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-funds-accounts:not([data-wide-money="true"]){
- grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr));
-}
-[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-funds-accounts:not([data-wide-money="true"])>button,
-[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-funds-accounts:not([data-wide-money="true"])>[data-testid="overview-savings-account"]{
- flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;min-height:44px;
-}
-[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-funds-accounts .terra-overview-reserve-link{
- border-top:0;margin-top:0;
-}
-[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-funds-accounts>button:focus-visible{
- outline-offset:-2px;
-}
-[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-month-mobile{
- border-top:1px solid var(--terra-border);padding:4px 12px 8px;display:grid;gap:4px;min-width:0;
-}
-[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-month-group{
- gap:2px;
-}
-[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] [data-testid="overview-daily-mobile"]{
- margin-inline:12px;padding:4px 0 8px;
-}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary]{gap:0;}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-balance-accent{background:transparent;padding:0;border-radius:0;}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-balance-accent>*{margin-block:0;}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-month-group{gap:2px;}
 @container(min-width:520px){
- [data-terra-editorial="overview"] [data-overview-financial-summary][data-terra-grid="summary"][data-current-period]>.terra-overview-summary-main,
- [data-terra-editorial="overview"] [data-overview-financial-summary][data-terra-grid="summary"][data-current-period]>.terra-overview-summary-period{
-  grid-column:span 4;
+ [data-terra-editorial="overview"] [data-overview-financial-summary][data-terra-grid="summary"] .terra-overview-funds-core{
+  grid-template-columns:minmax(0,1.05fr) minmax(0,2fr);
  }
- [data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-period{
-  border-inline-start:1px solid var(--terra-border);
+ [data-terra-editorial="overview"] [data-overview-financial-summary][data-terra-grid="summary"] .terra-overview-funds-accounts{
+  gap:4px 20px;
  }
+ [data-terra-editorial="overview"] [data-overview-financial-summary][data-terra-grid="summary"] .terra-overview-summary-period .terra-overview-month-group:not([data-wide-money="true"]){
+  grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;
+ }
+ [data-terra-editorial="overview"] [data-overview-financial-summary][data-terra-grid="summary"] .terra-overview-month-group:not([data-wide-money="true"]) .terra-overview-money-pair{
+  grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:16px!important;
+ }
+ [data-terra-editorial="overview"] [data-overview-financial-summary][data-terra-grid="summary"] .terra-overview-month-group:not([data-wide-money="true"]) .terra-overview-money-pair>div,
+ [data-terra-editorial="overview"] [data-overview-financial-summary][data-terra-grid="summary"] .terra-overview-month-group:not([data-wide-money="true"]) .terra-overview-month-result{
+  display:flex;flex-direction:column;justify-content:start;align-items:flex-start;gap:2px;border:0;padding:0;
+ }
+ [data-terra-editorial="overview"] [data-overview-financial-summary][data-terra-grid="summary"] .terra-overview-month-group:not([data-wide-money="true"]) .terra-overview-money-pair>div>dd,
+ [data-terra-editorial="overview"] [data-overview-financial-summary][data-terra-grid="summary"] .terra-overview-month-group:not([data-wide-money="true"]) .terra-overview-month-result>strong{
+  font-size:clamp(16px,2.2cqi,22px);line-height:1.35;max-width:100%;text-align:left;
+ }
+ [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-month-group[data-wide-money="true"]{max-width:400px;}
 }
 @container(min-width:1040px){
- [data-terra-editorial="overview"] [data-overview-financial-summary][data-terra-grid="summary"][data-current-period]>.terra-overview-summary-main{
-  grid-column:span 7;
+ [data-terra-editorial="overview"] [data-overview-financial-summary] [data-testid="overview-month-limit"]{
+  grid-template-columns:minmax(0,1fr) minmax(100px,1fr) minmax(0,1.4fr);align-items:center;gap:8px;
  }
- [data-terra-editorial="overview"] [data-overview-financial-summary][data-terra-grid="summary"][data-current-period]>.terra-overview-summary-period{
-  grid-column:span 5;
- }
- [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-funds-core{
-  grid-template-columns:minmax(0,1fr) minmax(0,1fr);
- }
+ [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-funds-accounts:not([data-wide-money="true"]){grid-template-columns:repeat(2,minmax(0,1fr));}
+ [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-reserve-link>span:last-child,
+ [data-terra-editorial="overview"] [data-overview-financial-summary] [data-testid="overview-savings-account"]>strong{font-size:22px;}
  [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today .terra-overview-daily-summary{
-  grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:start;gap:4px 12px;max-width:none;
+  grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr);align-items:center;gap:4px 16px;
  }
- [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today .terra-daily-pair{
-  max-width:400px;
- }
- [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today .terra-overview-daily-summary>div:not(.terra-overview-daily-status),
- [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today .terra-overview-daily-summary>p,
- [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today .terra-overview-daily-summary>button{
-  grid-column:1/-1;
- }
+ [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today .terra-daily-pair{max-width:400px;}
+ [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today .terra-overview-daily-status{justify-content:flex-start;}
+ [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today .terra-overview-daily-settings{grid-column:1/-1;}
+}
+
+
+/* Compact financial rails: keep control hit areas, not redundant vertical rows. */
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-funds-accounts .terra-overview-reserve-link{margin-top:0;}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-funds-accounts .terra-overview-reserve-period{display:block;font-size:11px;line-height:1.2;}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today{padding:4px 8px;}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today .terra-overview-daily-summary{gap:2px;}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today .terra-daily-pair:not([data-wide-money="true"])>div{gap:0;}
+[data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-period,
+[data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-month-mobile{margin-top:6px;padding-top:4px;}
+[data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-month-group{max-width:400px;}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading{
+ position:relative;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:4px;align-items:center;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading>h3{
+ position:absolute;top:0;left:0;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading>[data-testid="overview-month-selector"]{
+ grid-column:auto;margin:0;width:100%;min-width:0;max-width:100%;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading>[data-testid="overview-month-selector"]>button{
+ width:100%;justify-content:space-between;padding-inline:0;gap:2px;font-size:12px;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading>[data-testid="overview-month-selector"]>button>span{
+ white-space:normal;overflow:visible;text-overflow:clip;line-height:1.25;text-align:left;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading>[data-testid="overview-month-selector"]>button>svg{flex-shrink:0;}
+/* The month trigger is now on the left of the mobile period band. */
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] [data-testid="overview-month-selector"]>.terra-editorial-month-menu{left:0;right:auto;}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading>[data-testid="overview-scope-mobile"]{
+ grid-column:auto;min-width:0;width:100%;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading>[data-testid="overview-scope-mobile"] button{
+ font-size:12px;padding-inline:2px;
+}
+[data-terra-editorial="overview"] .terra-overview-balance-card[data-overview-financial-summary] .terra-overview-period-heading:not(:has([data-testid="overview-scope-mobile"]))>[data-testid="overview-month-selector"]{grid-column:1/-1;width:max-content;}
+@container(min-width:520px){
+ [data-terra-editorial="overview"] [data-overview-financial-summary][data-terra-grid="summary"] .terra-overview-month-group:not([data-wide-money="true"]){max-width:none;}
+}
+@container(min-width:1040px){
+ [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today .terra-overview-daily-summary{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr);gap:2px 12px;}
+ [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-today .terra-daily-pair:not([data-wide-money="true"])>div{display:grid;grid-template-columns:minmax(0,1fr);gap:0;}
+ [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-main-amount:not([data-wide-money="true"]){font-size:32px;}
+ [data-terra-editorial="overview"] [data-overview-financial-summary] .terra-overview-summary-main{gap:4px;}
+ [data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-period{margin-top:4px;padding-top:3px;}
+}
+
+/* Overview analytics and history: shared values, compact semantic alignment. */
+[data-terra-editorial="overview"] .terra-overview-chart-card .terra-chart-toolbar{gap:4px 8px;}
+[data-terra-editorial="overview"] .terra-overview-chart-card .terra-editorial-chart-summary{gap:2px 8px;}
+[data-terra-editorial="overview"] .terra-overview-chart-card [data-testid="overview-chart-readout"]{margin-block:0;}
+[data-terra-editorial="overview"] .terra-overview-chart-card [data-testid="overview-chart-week-controls"]{max-width:320px;margin-inline:auto;width:100%;}
+[data-terra-editorial="overview"] .terra-overview-chart-card [data-testid="overview-chart-week-controls"] button:hover:not(:disabled){background:var(--terra-soft);}
+[data-terra-editorial="overview"] [data-overview-history-row]{border-radius:0;}
+[data-terra-editorial="overview"] [data-overview-history-row]:focus-visible{border-radius:6px;}
+[data-terra-editorial="overview"] [data-overview-category-row]{border-radius:0;}
+[data-terra-editorial="overview"] [data-overview-category-row]:focus-visible{border-radius:6px;}
+[data-terra-editorial="overview"] [data-overview-category-row] [data-category-share-rail]{margin-inline-start:32px;gap:6px;}
+[data-terra-editorial="overview"] [data-overview-category-row] [data-category-share]{min-width:3.2em;}
+[data-terra-editorial="overview"] [data-overview-category-row] .terra-overview-category-row{align-items:center;}
+@media(min-width:1024px){
+ [data-terra-editorial="overview"] .terra-overview-chart-plot{height:192px;}
 }
 /* qa-scope:overview-summary:end */

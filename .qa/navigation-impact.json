@@ -2,32 +2,33 @@
   "version": 1,
   "risk": "local-ui",
   "changedPaths": [
-    "AGENTS.md",
     "components/TerraOverview.tsx",
-    "docs/ci-release-gates.md",
+    "components/overview/OverviewExpenseChart.tsx",
+    "components/overview/OverviewHeaderBar.tsx",
     "docs/ui-design-contract.md",
     "public/terra-ui.css",
-    "scripts/budgetCiScope.mjs",
-    "scripts/qaPresentationImpact.mjs",
-    "tests/ci/budgetCiScopeGit.test.mjs",
-    "tests/dashboardUiRelease.test.mjs",
     "tests/densityAcceptance.mjs",
     "tests/densityAcceptance.test.mjs",
-    "tests/qaPresentationImpact.test.mjs",
+    "tests/overviewPresentation.test.mjs",
+    "tests/terraOverviewDesign.test.mjs",
     "tests/terraV2OverviewPilot.test.mjs",
-    "tests/terraV2PilotBrowser.mjs"
+    "tests/terraV2PilotBrowser.mjs",
+    "tests/uxSystemRules.test.mjs",
+    "utils/overviewPresentation.ts"
   ],
   "directSections": [
     "overview"
   ],
   "regressionSections": [
+    "budget",
     "settings"
   ],
+  "rationale": "Only Overview runtime presentation and display helper additions; budget month drilldown and savings settings route remain connected. Existing classifier is not rewritten or bypassed. Unknown paths or unsupported behavior may require full verification.",
   "acceptance": [
-    "Two meaningful summary zones on desktop, no forced third zone or 100px heading; controls and amounts do not overlap",
-    "Mobile period control belongs to monthly statistics, accounts and reserve remain visible and reachable; touch targets >=44px",
-    "Both themes, long money, archive/empty, personal and family views; actual screenshots including personal scope; unchanged ledger and financial calculations",
-    "Unset savings account exposes Settings → Budget parameters, configured savings display and privacy retained"
-  ],
-  "rationale": "Only Overview presentation and its savings setup settings entry point are directly affected. Reviewed visual helper changes are confined to Overview. Dedicated classifier regressions run independently; unchanged common financial unit, build and smoke checks remain mandatory."
+    "Two sequential open bands, period scope and month picker, reserve month label, no giant summary tile; account data and daily guide remain readable on mobile and desktop.",
+    "Family balance unchanged by personal operations filter; privacy, archive, empty, long and negative data; preserve configured/missing savings and reserve actions.",
+    "Navigate week boundaries and month/year rollover; preserve recorded future amounts, table and bar click mapping, no trailing empty future placeholders.",
+    "History removes only duplicate category metadata, category rail aligned, all amounts and ledger preserved; no bank import changes.",
+    "Actual screenshots in both themes and real browser actions before visual acceptance."
+  ]
 }

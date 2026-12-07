@@ -97,3 +97,27 @@ export function overviewHistoryGroups<T extends DateRow>(rows:readonly T[]){
  for(const row of rows){const date=new Date(row.date);const key=Number.isFinite(date.getTime())?calendarKey(date):'unknown';const last=groups[groups.length-1];if(last?.key===key)last.rows.push(row);else groups.push({key,rows:[row]});}
  return groups;
 }
+
+/** Read-only calendar navigation: weeks intersect the selected month, Monday–Sunday. */
+export function overviewWeekWindow(month:Date,now:Date,preferred:Date|null){
+ const monday=(d:Date)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()-(d.getDay()+6)%7,12);
+ const shift=(d:Date,days:number)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+days,12);
+ const first=monday(new Date(month.getFullYear(),month.getMonth(),1,12));
+ const last=monday(new Date(month.getFullYear(),month.getMonth()+1,0,12));
+ const current=month.getFullYear()===now.getFullYear()&&month.getMonth()===now.getMonth();
+ const requested=preferred?monday(preferred):null;
+ const start=requested&&requested>=first&&requested<=last?requested:current?monday(now):first;
+ return {start,end:shift(start,6),previous:start>first?shift(start,-7):null,next:start<last?shift(start,7):null};
+}
+/** Remove only unused trailing future placeholders. Never hide a recorded amount. */
+export function overviewVisibleChartPoints<T extends {amount:number;futureAmount?:number;isFuture?:boolean}>(points:T[],scale:'day'|'week'|'month'):T[]{
+ if(scale==='week')return points;
+ let end=points.length;
+ while(end>0&&points[end-1].isFuture===true&&points[end-1].amount===0&&!points[end-1].futureAmount)end--;
+ return end===points.length?points:points.slice(0,end);
+}
+/** Suppress redundant category text, preserving distinct categories and family attribution. */
+export function overviewHistoryDetail(title:string,category:string,member?:string):string{
+ const key=(value:string)=>value.trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU');
+ return [key(title)===key(category)?'':category,member].filter(Boolean).join(' · ');
+}

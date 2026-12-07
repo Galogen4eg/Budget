@@ -52,7 +52,8 @@ test('overview active bar changes only fill and registered future values remain 
  assert.match(s,/На будущие даты: \{amount\(activePoint\.futureAmount!\)\}/);
  assert.match(s,/elapsedCount>0\?amount\(average\):'—'/);
  assert.match(s,/elapsedCount>0\?amount\(maximum\):'—'/);
- assert.match(s,/sumMoney\(points\.map\(point => point\.amount\)\)/);
+ assert.match(s,/sumMoney\(allPoints\.map\(point => point\.amount\)\)/);
+ assert.match(s,/overviewVisibleChartPoints\(allPoints,scale\)/);
  const overview=read('components/TerraOverview.tsx');
  for(const field of ['isFuture: d > currentDay','isFuture: !w.isPassedOrToday','isFuture: !isPassedOrCurrent'])assert.ok(overview.includes(field),field);
 });
@@ -119,4 +120,32 @@ test('two distinct financial zones keep the current funds and monthly controls s
  assert.match(s,/data-testid="overview-savings-account"/);
  assert.match(s,/settings\.privacyMode\?'••••••':savingsProjection\.balance/);
  assert.doesNotMatch(css.slice(css.indexOf('/* qa-scope:overview-summary:begin */')),/grid-template-columns:minmax\(0,100px\)|padding-bottom:8px/);
+});
+
+test('chart view has explicit week navigation, retains recorded future values and original bar index mapping',()=>{
+ const source=read('components/TerraOverview.tsx'),chart=read('components/overview/OverviewExpenseChart.tsx');
+ assert.match(source,/const weekWindow=overviewWeekWindow\(/);
+ assert.match(source,/const monday = weekWindow.start;/);
+ assert.equal((source.match(/weekWindow=\{weekWindow\} onWeekSelect=\{selectChartWeek\}/g)||[]).length,2);
+ assert.match(chart,/overviewVisibleChartPoints\(allPoints,scale\)/);
+ assert.match(chart,/const point = points\[index\]/);
+ assert.match(chart,/BarChart data=\{points\}/);
+ assert.match(chart,/sumMoney\(allPoints.map/);
+ assert.match(chart,/aria-label="Предыдущая неделя" disabled=\{!weekWindow.previous\}/);
+ assert.match(chart,/aria-label="Следующая неделя" disabled=\{!weekWindow.next\}/);
+ assert.match(source,/detail=\{overviewHistoryDetail\(title,catLabel,/);
+});
+
+test('approved financial rail places scope and month in the period band and keeps reserve period explicit',()=>{
+ const source=read('components/TerraOverview.tsx'),header=read('components/overview/OverviewHeaderBar.tsx');
+ for(const [suffix,anchor] of [['mobile','overview-balance-mobile'],['desktop','overview-metrics-desktop']]){
+  const block=source.split('data-testid="'+anchor+'"')[1].split('</section>')[0];
+  const balance=block.indexOf('data-overview-summary-zone="balance"'),period=block.indexOf('data-overview-summary-zone="period"');
+  assert.ok(balance>=0&&period>balance);
+  assert.ok(block.indexOf('data-testid="overview-scope-'+suffix+'"')>period);
+  assert.ok(block.indexOf('terra-overview-reserve-period')<period);
+  assert.match(block,/terra-overview-reserve-period"> · \{currentMonthName\}/);
+  assert.ok(block.indexOf('data-testid="overview-daily-'+suffix+'"')<period);
+ }
+ assert.doesNotMatch(header,/data-testid="overview-scope-desktop"/);
 });

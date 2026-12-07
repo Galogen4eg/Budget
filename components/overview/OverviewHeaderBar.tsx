@@ -7,9 +7,6 @@ import { AppSettings, FamilyMember } from '../../types';
 import { TOOLBAR_ACTION, TOOLBAR_ACTION_IDLE, TOOLBAR_ACTION_PRIMARY, TOOLBAR_ACTION_QUIET, ICON_ACTION, PAGE_HEADING } from '../filterUiTokens';
 
 interface OverviewHeaderBarProps {
-  budgetMode: 'family' | 'personal';
-  householdPersonal?:boolean;
-  setBudgetMode: (mode: 'family' | 'personal') => void;
   settings: AppSettings;
   updateSettings: (newSettings: Partial<AppSettings>) => void;
   currentMemberName: string;
@@ -19,9 +16,6 @@ interface OverviewHeaderBarProps {
 }
 
 export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
-  budgetMode,
-  householdPersonal=false,
-  setBudgetMode,
   settings,
   updateSettings,
   currentMemberName,
@@ -32,35 +26,6 @@ export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
   return (
     <header data-overview-toolbar className="terra-overview-toolbar w-full min-w-0">
       <h1 className={PAGE_HEADING}>Обзор</h1>
-      {/* Mode Selector (Family / Personal) */}
-      {!householdPersonal&&<div data-testid="overview-scope-desktop" role="group" aria-label="Область бюджета" className="terra-overview-scope grid grid-cols-2 items-center gap-0.5 bg-[var(--terra-soft)] rounded-xl min-w-0">
-        <button
-          type="button"
-          onClick={() => setBudgetMode('family')}
-          aria-pressed={budgetMode === 'family'}
-          className={`h-11 min-w-0 flex items-center justify-center gap-1.5 px-3 rounded-xl text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer ${
-            budgetMode === 'family'
-              ? 'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)]'
-              : 'text-[var(--terra-ink)] hover:bg-[var(--terra-surface)]'
-          }`}
-        >
-          <span>Семейный</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setBudgetMode('personal')}
-          aria-pressed={budgetMode === 'personal'}
-          className={`h-11 min-w-0 flex items-center justify-center gap-1.5 px-3 rounded-xl text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer ${
-            budgetMode === 'personal'
-              ? 'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)]'
-              : 'text-[var(--terra-ink)] hover:bg-[var(--terra-surface)]'
-          }`}
-        >
-          <span>Личный</span>
-
-        </button>
-      </div>}
-
       {/* Toolbar Controls Subgrid: Auto-flowing columns pinned to the right edge */}
       <div data-overview-toolbar-actions className="terra-overview-toolbar-actions flex flex-wrap items-center justify-end gap-2 min-w-0">
         {/* Privacy Toggle */}

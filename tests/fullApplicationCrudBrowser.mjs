@@ -1813,7 +1813,7 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
    assert.deepEqual(await navigation.locator('[data-settings-nav]').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('data-settings-nav'))),expected);
    if(p===b){
     for(const row of await navigation.locator('[data-settings-nav]').all()){
-     const before=await row.boundingBox();await row.hover();
+     await row.scrollIntoViewIfNeeded();const before=await row.boundingBox();await row.hover();
      const painted=await row.evaluate(el=>getComputedStyle(el).backgroundColor);
      assert.equal(painted,'rgba(0, 0, 0, 0)','Settings nav hover must not paint a backplate');
      assert.deepEqual(await row.boundingBox(),before,'Settings nav hover must not shift geometry');

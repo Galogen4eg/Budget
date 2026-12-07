@@ -91,3 +91,17 @@ test('navigation preserves accessible names and exposes nonzero counts with reso
  assert.match(actions,/usePendingReviewCount\(\)/);
  assert.match(actions,/id=\{unreadDescriptionId\}/);
 });
+
+
+test('the financial summary owns the desktop month picker and the header owns attention',()=>{
+ const s=read('components/TerraOverview.tsx'),header=read('components/overview/OverviewHeaderBar.tsx'),css=read('public/terra-ui.css');
+ const desktop=s.slice(s.indexOf('<OverviewHeaderBar'),s.indexOf('{/* 2. Основная рабочая область'));
+ const summary=desktop.slice(desktop.indexOf('data-testid="overview-metrics-desktop"'));
+ assert.match(desktop,/attention=\{attentionCard\}/);
+ assert.doesNotMatch(desktop.slice(0,desktop.indexOf('data-testid="overview-metrics-desktop"')),/currentMonthName=\{currentMonthName\}/);
+ assert.match(summary,/<OverviewDesktopMonthPicker\b/);
+ assert.equal((s.match(/data-overview-financial-summary(?=[\s>])/g)||[]).length,2);
+ assert.match(s,/<dl className="terra-daily-pair" data-wide-money=\{wideDailyMoney\}>/);
+ assert.match(header,/\{attention\}/);
+ assert.match(css,/\[data-overview-financial-summary\] \.terra-daily-pair:not\(\[data-wide-money="true"\]\)\{\s*grid-template-columns:repeat\(auto-fit/);
+});

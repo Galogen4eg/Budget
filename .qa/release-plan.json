@@ -1,34 +1,25 @@
 {
   "schema": 1,
   "kind": "product",
-  "baseVersion": "0.1.4",
-  "nextVersion": "0.1.5",
+  "baseVersion": "0.1.5",
+  "nextVersion": "0.1.6",
   "bl": {
     "size": "patch",
-    "risk": "systemic",
-    "rationale": "Deliver verified calendar fixes and recorded legacy reconciliation without restoring outdated features; patch release, no ledger or bank-import changes."
+    "risk": "related",
+    "rationale": "Finish approved Overview financial summary; presentation-only, no new features."
   },
   "arch": {
     "size": "patch",
-    "risk": "systemic",
-    "rationale": "Preserve full gates for the already tested CI changes; no new runtime or CI modifications in release preparation. Deferred financial, Firebase and optional device work is tracked separately."
+    "risk": "related",
+    "rationale": "Scoped Overview components and CSS, preserve existing handlers, data and financial calculations. Full existing release checks; no changes to CI policy."
   },
   "changedPaths": [
-    ".github/workflows/budget-browser-smoke.yml",
-    ".github/workflows/budget-checks.yml",
-    ".github/workflows/budget-ci.yml",
-    ".github/workflows/budget-firestore-crud.yml",
-    ".github/workflows/budget-release-validation.yml",
-    ".github/workflows/budget-ux-system-audit.yml",
-    "components/FamilyPlansDesktop.tsx",
-    "components/FamilyPlansMobile.tsx",
-    "docs/ci-release-gates.md",
-    "docs/legacy-consolidation-2026-12-07.md",
-    "scripts/budgetCiScope.mjs",
-    "scripts/ciDevelopmentScope.mjs",
-    "tests/ciWorkflowGuard.test.mjs",
-    "tests/fullApplicationCrudBrowser.mjs",
-    "tests/plansCalendarUi.test.mjs",
-    "tests/uiCiOptimization.test.mjs"
+    "components/TerraOverview.tsx",
+    "components/overview/OverviewHeaderBar.tsx",
+    "docs/ui-design-contract.md",
+    "public/terra-ui.css",
+    "tests/navigationAudit.mjs",
+    "tests/terraV2OverviewPilot.test.mjs",
+    "tests/terraV2PilotBrowser.mjs"
   ]
 }

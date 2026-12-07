@@ -2,20 +2,24 @@
   "version": 1,
   "risk": "local-ui",
   "changedPaths": [
-    "components/FamilyPlansDesktop.tsx",
-    "components/FamilyPlansMobile.tsx",
-    "tests/plansCalendarUi.test.mjs"
+    "components/TerraOverview.tsx",
+    "components/overview/OverviewHeaderBar.tsx",
+    "docs/ui-design-contract.md",
+    "public/terra-ui.css",
+    "tests/navigationAudit.mjs",
+    "tests/terraV2OverviewPilot.test.mjs",
+    "tests/terraV2PilotBrowser.mjs"
   ],
   "directSections": [
-    "plans"
-  ],
-  "regressionSections": [
     "overview"
   ],
-  "acceptance": [
-    "Month and week counts match filtered events; accessible descriptions retain date names",
-    "More events opens selected day and moves focus; mobile week selected state retains geometry",
-    "No changes to event data or ledger; review 320/360/390/430/desktop both themes"
+  "regressionSections": [
+    "budget"
   ],
-  "rationale": "Recover verified missing legacy calendar day counts and reachable remaining-event actions without changing data, recurrence, finances or import. Preserve date labels and participant filters."
+  "acceptance": [
+    "Month controls are inside the summary on both layouts and retain exact behavior",
+    "One continuous financial surface, focal balance and compact adjacent daily metrics without overflow; long amounts readable",
+    "Header attention, privacy, savings and reserve unchanged; compare actual before/after screenshots in both themes"
+  ],
+  "rationale": "Complete existing Terra Editorial contract with no financial or import changes. Shared CSS and browser test paths conservatively require existing full CI."
 }

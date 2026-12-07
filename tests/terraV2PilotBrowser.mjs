@@ -257,6 +257,19 @@ async function overviewGeometryCase(page,{theme,width,height}){
    const controlBoxes=await toolbar.locator('button').filter({visible:true}).evaluateAll(nodes=>nodes.map(el=>({label:el.getAttribute('aria-label')||el.textContent,height:el.getBoundingClientRect().height,width:el.getBoundingClientRect().width,top:el.getBoundingClientRect().top})));
    assert.ok(controlBoxes.length>=(width<768?2:3),label+' missing controls');
    if(width<768){const month=overview.getByTestId('overview-month-selector').getByRole('button',{name:/Выбрать месяц/});await targetSize(month,label+' month in balance');assert.equal(await month.evaluate(el=>Boolean(el.closest('.terra-editorial-balance-heading'))),true);}
+   const financialSummary=overview.getByTestId(width<768?'overview-balance-mobile':'overview-metrics-desktop');
+   const monthPicker=financialSummary.getByRole('button',{name:/^Выбрать месяц/});
+   await targetSize(monthPicker,label+' period belongs to financial summary');
+   assert.equal(await financialSummary.getAttribute('data-overview-financial-summary'),'');
+   const summaryStyle=await financialSummary.evaluate(el=>({bg:getComputedStyle(el).backgroundColor,shadow:getComputedStyle(el).boxShadow}));
+   assert.notEqual(summaryStyle.bg,'rgba(0, 0, 0, 0)',label+' missing continuous summary surface');
+   assert.equal(summaryStyle.shadow,'none',label+' decorative summary shadow');
+   const dailyPair=financialSummary.locator('.terra-daily-pair');
+   if(await dailyPair.isVisible()&&await dailyPair.getAttribute('data-wide-money')==='false'){
+    const geometry=await dailyPair.evaluate(el=>({width:el.getBoundingClientRect().width,tops:[...el.children].map(c=>c.getBoundingClientRect().top)}));
+    if(geometry.width>=264)assert.ok(Math.abs(geometry.tops[0]-geometry.tops[1])<=1,label+' daily metrics must share one row');
+   }
+   await noOverflow(financialSummary,label+' unified summary');
    for(const box of controlBoxes)assert.ok(meetsTouchTarget(box),label+' too small control '+JSON.stringify(box));
    if(width>=375&&width<768||width>=1024)assert.ok(Math.max(...controlBoxes.map(x=>x.top))-Math.min(...controlBoxes.map(x=>x.top))<=1,label+' controls not aligned');
    if(width>=768){
@@ -907,6 +920,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const attentionBanner=overview.getByTestId('overview-attention').filter({visible:true}).first();
     if(await attentionBanner.isVisible()){
      const financial=overview.getByTestId(mobile?'overview-balance-mobile':'overview-metrics-desktop');
+     if(!mobile)assert.equal(await attentionBanner.evaluate(el=>Boolean(el.closest('[data-overview-toolbar]'))),true,label+' attention belongs to header');
      const bannerBox=await attentionBanner.boundingBox(),financialBox=await financial.boundingBox();
      assert.ok(bannerBox&&financialBox&&bannerBox.y+bannerBox.height<=financialBox.y+1,label+' attention must precede financial summary');
      const toggle=attentionBanner.locator('summary');

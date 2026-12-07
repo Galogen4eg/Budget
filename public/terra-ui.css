@@ -1182,3 +1182,26 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
  .terra-settings-body[data-settings-section="budget"] .terra-savings-list{padding-inline:10px;}
  .terra-savings-actions>button{flex:1 1 auto;}
 }
+
+/* Terra Settings V6.1: editorial workspace. Selection belongs to the text and glyph. */
+[data-settings-design="v6.1"] .terra-settings-nav-row{
+ color:var(--terra-ink);background:transparent;border-radius:0;box-shadow:none;
+}
+[data-settings-design="v6.1"] .terra-settings-nav-icon{color:var(--terra-muted);background:transparent;border:0;border-radius:0;box-shadow:none;display:inline-flex;}
+[data-settings-design="v6.1"] .terra-settings-nav-row[aria-current="page"]{background:transparent;color:var(--terra-primary-text);font-weight:700;}
+[data-settings-design="v6.1"] .terra-settings-nav-row[aria-current="page"]>span{color:inherit;font-weight:700;}
+[data-settings-design="v6.1"] .terra-settings-nav-row:not([aria-current="page"]):hover{color:var(--terra-primary-text);}
+[data-settings-design="v6.1"] .terra-settings-nav-row:focus-visible{outline:2px solid var(--terra-focus);outline-offset:2px;}
+[data-settings-design="v6.1"] .terra-settings-menu-list{border-block:0;}
+[data-settings-design="v6.1"] .terra-settings-glyph{
+ color:var(--terra-primary-text);color:color-mix(in srgb,var(--settings-glyph-color,var(--terra-primary-text)) 45%,var(--terra-ink));background:transparent;border:0;border-radius:0;box-shadow:none;
+}
+[data-settings-design="v6.1"] .terra-settings-editorial{max-width:820px;margin-inline:auto;}
+[data-settings-design="v6.1"] .terra-settings-editorial .terra-settings-group{
+ border:0;border-bottom:1px solid var(--terra-border);border-radius:0;box-shadow:none;background:transparent;padding:0 0 16px;gap:12px;margin:0;
+}
+[data-settings-design="v6.1"] .terra-settings-editorial .terra-settings-group:last-child{border-bottom:0;}
+[data-settings-design="v6.1"] .terra-settings-editorial .terra-settings-stack{gap:16px;}
+[data-settings-design="v6.1"] .terra-settings-editorial .terra-savings-list{border-block:1px solid var(--terra-border);border-inline:0;border-radius:0;padding:0;background:transparent;}
+[data-settings-design="v6.1"] .terra-settings-goal-progress{height:5px;border-radius:3px;background:var(--terra-soft);overflow:hidden;margin-top:8px;}
+[data-settings-design="v6.1"] .terra-settings-goal-progress>span{height:100%;display:block;background:var(--terra-primary-solid);}

@@ -661,7 +661,7 @@ try{
       await verifyMobileScroll(page,'categories-scroll-container',label,{requireOverflow:true});
       await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();
     }
-    await settingsDialog.getByRole('button',{name:/Оформление и приватность/}).filter({visible:true}).first().click();
+    await settingsDialog.getByRole('button',{name:/Внешний вид/}).filter({visible:true}).first().click();
     if(width===390||width===1920){
       const showShared=settingsDialog.getByRole('switch',{name:/Показывать совместный бюджет/});
       assert.equal(await showShared.getAttribute('aria-checked'),'true');
@@ -681,7 +681,7 @@ try{
       await nav.getByRole('button',{name:'Планы',exact:true}).click();
       await openSettings.click();
       await settingsDialog.waitFor({state:'visible'});
-      await settingsDialog.getByRole('button',{name:/Оформление и приватность/}).filter({visible:true}).first().click();
+      await settingsDialog.getByRole('button',{name:/Внешний вид/}).filter({visible:true}).first().click();
       assert.equal(await showShared.getAttribute('aria-checked'),'false');
       await showShared.click();
       assert.equal(await showShared.getAttribute('aria-checked'),'true');
@@ -697,11 +697,11 @@ try{
     await themes.getByRole('button',{name:'Тёмная',exact:true}).click();
     await page.waitForFunction(()=>document.documentElement.classList.contains('dark'));
     if(width<768)await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();
-    await settingsDialog.getByRole('button',{name:/^Меню и обзор/}).filter({visible:true}).first().click();
+    await settingsDialog.getByRole('button',{name:/^Персонализация/}).filter({visible:true}).first().click();
     assert.equal(await startupSelect.evaluate(el=>getComputedStyle(el).colorScheme),'dark',label+': native select color scheme');
     assert.equal(await startupSelect.locator('option').first().evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(36, 37, 40)',label+': dark option background');
     if(width<768)await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();
-    await settingsDialog.getByRole('button',{name:/Оформление и приватность/}).filter({visible:true}).first().click();
+    await settingsDialog.getByRole('button',{name:/Внешний вид/}).filter({visible:true}).first().click();
     assert.equal(await page.evaluate(()=>localStorage.getItem('theme')),'dark',label+': startup theme not persisted');
     await themes.getByRole('button',{name:'Светлая',exact:true}).click();
     await page.waitForFunction(()=>!document.documentElement.classList.contains('dark'));
@@ -714,12 +714,12 @@ try{
     if(width<768)await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();
     const settingsSearch=settingsDialog.getByRole('searchbox',{name:'Поиск настроек'}).filter({visible:true});
     await settingsSearch.fill('пароль');
-    assert.equal(await settingsDialog.getByRole('button',{name:/Профиль и безопасность/}).filter({visible:true}).count(),1);
-    assert.equal(await settingsDialog.getByRole('button',{name:/^Меню и обзор/}).filter({visible:true}).count(),0);
+    assert.equal(await settingsDialog.getByRole('button',{name:/Мой профиль/}).filter({visible:true}).count(),1);
+    assert.equal(await settingsDialog.getByRole('button',{name:/^Персонализация/}).filter({visible:true}).count(),0);
     await settingsSearch.fill('несуществующая настройка');
     await settingsDialog.getByText('Настройки не найдены',{exact:true}).filter({visible:true}).waitFor({state:'visible'});
     await settingsSearch.fill('');
-    await settingsDialog.getByRole('button',{name:/^Меню и обзор/}).filter({visible:true}).first().click();
+    await settingsDialog.getByRole('button',{name:/^Персонализация/}).filter({visible:true}).first().click();
     assert.equal(await settingsDialog.getByRole('checkbox',{name:'Обзор',exact:true}).isDisabled(),true,label+': overview must remain reachable');
     const services=settingsDialog.getByRole('checkbox',{name:'Сервисы',exact:true});
     const startup=settingsDialog.getByRole('combobox',{name:'Стартовый раздел'});
@@ -743,7 +743,7 @@ try{
     // then inspect the PWA guide without opening a native installation dialog.
     await nav.getByRole('button',{name:'Планы',exact:true}).click();
     await openSettings.click();
-    await settingsDialog.getByRole('button',{name:/^Меню и обзор/}).filter({visible:true}).first().click();
+    await settingsDialog.getByRole('button',{name:/^Персонализация/}).filter({visible:true}).first().click();
     assert.equal(await shoppingWidget.isChecked(),false,label+': widget preference not retained');
     await shoppingWidget.check();
     if(width<768)await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();
@@ -763,7 +763,7 @@ try{
         await settingsDialog.getByText('Приложение открыто в отдельном окне.').isVisible());
     }
     // Capture every settings page at the real viewport, not a static mock.
-    const allSettings=['account','appearance','navigation','family','budget','categories','data','integrations','diagnostics'];
+    const allSettings=['accounts','budget','goals','categories','account','family','appearance','navigation','integrations','data','diagnostics'];
     const settingsNav=key=>settingsDialog.locator('[data-settings-nav="'+key+'"]').filter({visible:true}).first();
     const settingsBack=async()=>{if(width<768)await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();};
     await settingsBack();

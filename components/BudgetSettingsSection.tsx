@@ -56,7 +56,7 @@ export interface BudgetSettingsSectionProps {
   onUpdateSetting: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void;
   savingsRate: number;
   setSavingsRate: (rate: number) => void;
-  mode?: 'finance' | 'history' | 'all';
+  mode?: 'finance' | 'history' | 'all' | 'accounts' | 'rules';
   transactions?: Transaction[];
   onOpenDuplicates?: () => void;
   onDeleteTransactionsByPeriod?: (start: string, end: string) => void | Promise<void>;
@@ -150,7 +150,7 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
 
   return (
     <div className="terra-settings-stack w-full min-w-0 pb-2 font-body text-[var(--terra-ink)]">
-      {mode !== 'history' && <>
+      {mode !== 'history' && mode !== 'rules' && <>
       {/* Основной баланс: не смешивать с отдельным накопительным счётом. */}
       <section className="terra-settings-group">
         <div>
@@ -174,6 +174,8 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
         <p className="text-xs text-[var(--terra-muted)]">Укажите фактический остаток на выбранную дату начала учёта.</p>
 
       </section>
+      </>}
+      {mode !== 'history' && mode !== 'accounts' && <>
       <section className="terra-settings-group">
         <div>
           <h2 className="text-base font-semibold text-[var(--terra-ink)]">Резерв и отчисления</h2>
@@ -313,7 +315,7 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
       </section>
 
       </>}
-      {mode !== 'finance' && <>
+      {(mode === 'history' || mode === 'all') && <>
       {/* Карточка 3: Инструменты и аудит данных */}
       <section className="terra-settings-group">
         <div className="flex items-center gap-3">

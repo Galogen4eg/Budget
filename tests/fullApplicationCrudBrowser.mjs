@@ -1069,7 +1069,7 @@ await scenario('CHAT topic drafts stay separate on desktop and mobile',async()=>
 await scenario('SET-02 personal theme persistence and isolation',async()=>{
  phase='open desktop settings';await btn(b,'Настройки').click();
  const d=b.getByRole('dialog',{name:'Настройки',exact:true});
- await btn(d,/^Оформление и приватность/,false).click();
+ await btn(d,/^Внешний вид/,false).click();
  const theme=d.getByRole('group',{name:'Тема приложения'});
  const ref=family.collection('members').doc(users[1].uid).collection('config').doc('settings');
  const other=family.collection('members').doc(users[0].uid).collection('config').doc('settings');
@@ -1078,7 +1078,7 @@ await scenario('SET-02 personal theme persistence and isolation',async()=>{
  assert.equal((await other.get()).data().theme,'light');
  await btn(d,'Закрыть настройки').click();
  phase='reload dark theme';await reset(b);await b.waitForFunction(()=>document.documentElement.classList.contains('dark'));
- phase='restore light theme';await btn(b,'Настройки').click();await btn(d,/^Оформление и приватность/,false).click();
+ phase='restore light theme';await btn(b,'Настройки').click();await btn(d,/^Внешний вид/,false).click();
  await btn(theme,'Системная').click();await currentDoc(ref,x=>x.exists&&x.data().theme==='system','personal system theme');
  await btn(d,'Закрыть настройки').click();
  try{
@@ -1775,7 +1775,7 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
   await btn(modal(p).getByRole('navigation',{name:'Разделы настроек'}),name,false).click();
  };
  const openBudget=async(p,scope)=>{
-  await openSettings(p);await selectSection(p,/^Параметры бюджета/);
+  await openSettings(p);await selectSection(p,/^Счета и остатки/);
   selectedScope.set(p,scope);
   await section(p).waitFor({state:'visible'});
   assert.equal(await modal(p).locator('[data-testid="savings-account-settings"] input:visible').count(),0,'Savings forms must be closed initially');
@@ -1783,7 +1783,7 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
  };
  const close=async(p)=>{await btn(modal(p),'Закрыть настройки').click();await modal(p).waitFor({state:'hidden'});};
  const setPrivate=async(p,value)=>{
-  await selectSection(p,/^Оформление и приватность/);
+  await selectSection(p,/^Внешний вид/);
   const control=modal(p).getByRole('switch',{name:/Показывать совместный бюджет/});
   await control.waitFor({state:'visible'});
   if(await control.getAttribute('aria-checked')!==(value?'false':'true'))await control.click();
@@ -1805,6 +1805,22 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
  };
  let privateMode=false;
  try{
+  phase='V6.1 settings navigation and plain icons';
+  for(const p of [a,b]){
+   await openSettings(p);
+   const navigation=modal(p).getByRole('navigation',{name:'Разделы настроек'}).filter({visible:true});
+   const expected=['accounts','budget','goals','categories','account','family','appearance','navigation','integrations','data','diagnostics'];
+   assert.deepEqual(await navigation.locator('[data-settings-nav]').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('data-settings-nav'))),expected);
+   for(const name of ['Счета и остатки','Параметры бюджета','Накопительные цели','Категории и правила']){
+    await selectSection(p,new RegExp('^'+name));
+    const content=modal(p).locator('[data-settings-section]').filter({visible:true});
+    await content.waitFor({state:'visible'});
+    assert.ok(await content.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Settings content overflow '+name);
+    const decorative=await modal(p).locator('.terra-settings-nav-icon,.terra-settings-glyph').evaluateAll(nodes=>nodes.filter(el=>el.getClientRects().length).map(el=>{const s=getComputedStyle(el);return [s.backgroundColor,s.borderLeftWidth,s.borderBottomWidth,s.borderRadius];}));
+    assert.ok(decorative.every(([bg,left,bottom,radius])=>bg==='rgba(0, 0, 0, 0)'&&left==='0px'&&bottom==='0px'&&radius==='0px'),'Settings icon decoration '+JSON.stringify(decorative));
+   }
+   await close(p);
+  }
   phase='shared opening form on mobile';
   await openBudget(a,'shared');
   const openingDate=await day(a).getAttribute('max');assert.match(openingDate??'',/^\d{4}-\d{2}-\d{2}$/);
@@ -1852,12 +1868,12 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
    await p.screenshot({path:'artifacts/settings-savings/'+label+'-collapsed.png',animations:'disabled'});
   }
   await setPrivate(a,true);privateMode=true;
-  await selectSection(a,/^Параметры бюджета/);
+  await selectSection(a,/^Счета и остатки/);
   selectedScope.set(a,'personal');
   await section(a).waitFor({state:'visible'});
   assert.equal(await modal(a).locator('[data-testid="savings-account-settings"][data-account-scope="shared"]').count(),0,'Hidden family account must not render');
   await expectAmount(a,0);await btn(section(a),'Отмена').click();
-  await setPrivate(a,false);privateMode=false;await selectSection(a,/^Параметры бюджета/);
+  await setPrivate(a,false);privateMode=false;await selectSection(a,/^Счета и остатки/);
   selectedScope.set(a,'shared');
   await expectAmount(a,second.amount);
   assert.equal(await ledger(),beforeLedger,'opening settings must not create or alter transactions');
@@ -2000,7 +2016,7 @@ await scenario('SAVINGS Alfa explicit account disposition, persisted identity an
 await scenario('SET-goals create, edit without overwriting concurrent balance, delete',async()=>{
  phase='open savings goals';await nav(b,'overview','Обзор');await btn(b,'Настройки').click();
  const settings=b.locator('[data-terra-settings]');
- await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Параметры бюджета/,false).click();
+ await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Накопительные цели/,false).click();
  const section=settings.getByRole('region',{name:'Накопительные цели'});
  const add=btn(section,'Добавить цель');await add.click();
  const create=b.getByRole('dialog',{name:'Новая цель',exact:true});
@@ -2088,7 +2104,7 @@ await scenario('ACCOUNT actual login and password changes preserve family identi
  await nav(b,'overview','Обзор');
  await btn(b,'Настройки').click();
  const settings=b.getByRole('dialog',{name:'Настройки',exact:true});
- await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Профиль и безопасность/,false).click();
+ await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Мой профиль/,false).click();
  const login=settings.locator('#settings-account-login');
  assert.equal(await login.inputValue(),users[1].email);
  await login.fill('QA B');

@@ -19,6 +19,7 @@ import {
   Database
 } from 'lucide-react';
 import { AppSettings, FamilyMember, Category, LearnedRule, Transaction, SavingsGoal } from '../types';
+import {getIconById} from '../constants';
 import { auth } from '../firebase';
 import { updatePassword, updateEmail, sendPasswordResetEmail, sendEmailVerification, reauthenticateWithCredential, EmailAuthProvider } from 'firebase/auth';
 import { GoogleGenAI } from "@google/genai";
@@ -73,8 +74,8 @@ interface SettingsModalProps {
 
 const OVERVIEW_WIDGET_LABELS:Record<OverviewWidgetId,string>={recent_transactions:'Последние операции',month_chart:'Динамика расходов',category_analysis:'Категории расходов',shopping:'Список покупок',week_events:'События недели'};
 
-type SectionType = 'account' | 'appearance' | 'navigation' | 'family' | 'budget' | 'categories' | 'data' | 'integrations' | 'diagnostics';
-type SettingsGroup='personal'|'family'|'tools';
+type SectionType = 'accounts' | 'budget' | 'goals' | 'categories' | 'account' | 'family' | 'appearance' | 'navigation' | 'integrations' | 'data' | 'diagnostics';
+type SettingsGroup='finance'|'personal'|'tools';
 
 interface SectionConfig {
   id: SectionType;
@@ -86,19 +87,21 @@ interface SectionConfig {
 }
 
 const SETTINGS_GROUPS: {id:SettingsGroup;label:string}[]=[
- {id:'personal',label:'Личные настройки'},
- {id:'family',label:'Семья и финансы'},
- {id:'tools',label:'Данные и приложение'}
+ {id:'finance',label:'Финансы'},
+ {id:'personal',label:'Личное и семья'},
+ {id:'tools',label:'Приложение'}
 ];
 const SECTIONS: SectionConfig[] = [
-  { id:'account', label:'Профиль и безопасность', subtitle:'Аккаунт, email, пароль', keywords:'логин вход выход учетная запись', group:'personal', icon:<User size={18}/> },
-  { id:'appearance', label:'Оформление и приватность', subtitle:'Тема, скрытие сумм', keywords:'темная светлая системная совместный личный бюджет видимость', group:'personal', icon:<Sun size={18}/> },
-  { id:'navigation', label:'Меню и обзор', subtitle:'Вкладки, стартовый экран, карточки обзора и бюджета', keywords:'навигация виджеты разделы блоки бюджет порядок покупки планы чат сервисы', group:'personal', icon:<LayoutGrid size={18}/> },
-  { id:'family', label:'Семья и доступ', subtitle:'Участники, приглашения, права', keywords:'id пространство синхронизация владелец set-12', group:'family', icon:<Users size={18}/> },
-  { id:'budget', label:'Параметры бюджета', subtitle:'Остатки, зарплата, накопления, резерв', keywords:'деньги баланс лимит финансовые личные семейные накопительный счет счёт копилка резерв', group:'family', icon:<Calculator size={18}/> },
-  { id:'categories', label:'Категории и правила', subtitle:'Категории расходов, авто-правила', keywords:'траты доходы классификация', group:'family', icon:<Tag size={18}/> },
-  { id:'data', label:'История операций', subtitle:'Дубли, экспорт, удаление', keywords:'архив очистка аудит транзакции резервная копия выписка', group:'tools', icon:<FolderOpen size={18}/> },
+  { id:'accounts', label:'Счета и остатки', subtitle:'Основной и накопительные счета', keywords:'начальный баланс деньги накопительный счёт счет копилка', group:'finance', icon:<Wallet size={18}/> },
+  { id:'budget', label:'Параметры бюджета', subtitle:'Лимиты, резерв, дни зарплаты', keywords:'деньги лимит финансовые личные семейные отчисления резерв', group:'finance', icon:<Calculator size={18}/> },
+  { id:'goals', label:'Накопительные цели', subtitle:'Создание и управление целями', keywords:'накопления цель сбережения', group:'finance', icon:<Award size={18}/> },
+  { id:'categories', label:'Категории и правила', subtitle:'Категории и автоматическая классификация', keywords:'траты доходы классификация', group:'finance', icon:<Tag size={18}/> },
+  { id:'account', label:'Мой профиль', subtitle:'Аккаунт, email, пароль', keywords:'логин вход выход учетная запись безопасность', group:'personal', icon:<User size={18}/> },
+  { id:'family', label:'Семья', subtitle:'Участники, приглашения, права', keywords:'id пространство синхронизация владелец доступ set-12', group:'personal', icon:<Users size={18}/> },
+  { id:'appearance', label:'Внешний вид', subtitle:'Тема и приватность', keywords:'оформление темная светлая системная совместный личный бюджет видимость скрытие сумм', group:'personal', icon:<Sun size={18}/> },
+  { id:'navigation', label:'Персонализация', subtitle:'Меню, обзор, блоки бюджета', keywords:'навигация виджеты разделы блоки бюджет порядок покупки планы чат сервисы стартовый экран', group:'personal', icon:<LayoutGrid size={18}/> },
   { id:'integrations', label:'Интеграции', subtitle:'Telegram, Grok и Gemini', keywords:'бот чат id ии api ассистент grok xai ключ', group:'tools', icon:<Send size={18}/> },
+  { id:'data', label:'Управление данными', subtitle:'История, дубли, экспорт, удаление', keywords:'архив очистка аудит транзакции резервная копия выписка', group:'tools', icon:<FolderOpen size={18}/> },
   { id:'diagnostics', label:'Диагностика и установка', subtitle:'Синхронизация, сеть, PWA', keywords:'сервер данные офлайн android ios safari установка', group:'tools', icon:<Database size={18}/> },
 ];
 
@@ -124,7 +127,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   onJoinFamily, onLogout, installPrompt, onInstallPromptConsumed, transactions = [], 
   onDeleteTransactionsByPeriod, onUpdateTransactions, onOpenDuplicates, onEditGoal 
 }) => {
-  const [activeSection, setActiveSection] = useState<SectionType>('account');
+  const [activeSection, setActiveSection] = useState<SectionType>('accounts');
   const [showMobileMenu, setShowMobileMenu] = useState(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
   const [installBusy,setInstallBusy]=useState(false);
@@ -974,7 +977,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             <details className="terra-settings-group">
               <summary className="terra-settings-summary">Разграничение финансового доступа</summary>
               <div className="pt-3 space-y-3">
-              <p className="text-sm text-gray-500 dark:text-gray-400">Для простого скрытия совместного бюджета используйте «Оформление и приватность». Проверка и перенос нужны только для реального запрета доступа к чужим данным.</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Для простого скрытия совместного бюджета используйте «Внешний вид». Проверка и перенос нужны только для реального запрета доступа к чужим данным.</p>
               {householdPolicyError ? <p role="status" className="text-sm text-gray-500">Не удалось получить настройки семьи.</p> :
                 !currentHouseholdPolicy ? <p role="status" className="text-sm text-gray-500">Режим семьи пока не подтверждён.</p> :
                 <p className="text-sm">Сохранённый режим: <strong>{currentHouseholdPolicy.policy==='personal'?'Личный бюджет':'Совместный бюджет'}</strong></p>}
@@ -1056,11 +1059,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
         );
 
+      case 'accounts':
       case 'budget': {
+        const isAccounts=activeSection==='accounts';
         const savingsScopes:('personal'|'shared')[]=householdPersonal||hideSharedBudget?['personal']:['shared','personal'];
         const savingsDisabled=!accountAvailable||!ownMember||!settingsReady||financialDataStatus!=='ready';
         const personalFields = (<section key="personal" data-finance-scope="personal" className="terra-settings-group">
-            <h3 className="text-base font-semibold">Личные параметры</h3>
+            <h3 className="text-base font-semibold">{isAccounts?'Личный начальный остаток':'Личные параметры'}</h3>
             <p className="text-sm text-gray-500 dark:text-gray-400">{householdPersonal?'Параметры текущего личного бюджета.':'Используются для личного отображения бюджета. Общие финансовые параметры не меняются.'}</p>
             <div className="terra-settings-field-grid grid gap-3">
               {([
@@ -1068,7 +1073,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 ['personalSavingsRate','Процент накоплений, %'],
                 ['personalMonthlyBudget','Месячный лимит, ₽'],
                 ['personalManualReservedAmount','Резерв, ₽']
-              ] as const).map(([key,label])=><label key={key} className="block space-y-1 text-sm font-medium">
+              ] as const).filter(([key])=>isAccounts?key==='personalInitialBalance':key!=='personalInitialBalance').map(([key,label])=><label key={key} className="block space-y-1 text-sm font-medium">
                 <span>{label}</span>
                 <input type="number" inputMode="decimal" step="0.01" min={key==='personalInitialBalance'?undefined:0} max={key==='personalSavingsRate'?100:undefined}
                   value={settings[key]??''} onChange={e=>{
@@ -1076,10 +1081,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     if(Number.isFinite(n)&& (key==='personalInitialBalance'||n>=0) && (key!=='personalSavingsRate'||n<=100))handleChange(key,Math.round(n*100)/100);
                   }} className="block w-full min-w-0 min-h-[44px] rounded-xl border border-gray-200 dark:border-white/10 bg-transparent px-3 text-sm"/>
               </label>)}
-              <label className="block space-y-1 text-sm font-medium">
+              {isAccounts&&<label className="block space-y-1 text-sm font-medium">
                 <span>Дата личного начального остатка</span>
                 <input type="date" value={settings.personalInitialBalanceDate??''} onChange={e=>handleChange('personalInitialBalanceDate',e.target.value)} className="block w-full min-w-0 min-h-[44px] rounded-xl border border-gray-200 dark:border-white/10 bg-transparent px-3 text-sm"/>
-              </label>
+              </label>}
             </div>
           </section>);
         const commonFields = (
@@ -1090,12 +1095,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             onUpdateSetting={handleChange}
             savingsRate={savingsRate}
             setSavingsRate={setSavingsRate}
-            mode="finance"
+            mode={isAccounts?'accounts':'rules'}
           />
           </div>
         );
         return <div className="terra-settings-stack terra-budget-settings">
-          <section aria-label="Накопительные счета" className="terra-settings-group terra-finance-group">
+          {householdPersonal?[personalFields,commonFields]:[commonFields,personalFields]}
+          {isAccounts&&<section aria-label="Накопительные счета" className="terra-settings-group terra-finance-group">
             <div className="min-w-0">
               <h3 className="text-base font-semibold">Накопительные счета</h3>
               <p className="text-sm text-[var(--terra-muted)]">Деньги на отдельных счетах, без привязки к целям.</p>
@@ -1107,26 +1113,31 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 onSave={(expected,next)=>saveSavingsAccountOpening(currentFamilyId||'',currentUser?.uid||'',savingsScope,expected,next)}/>)}
             </div>
             {settings.privacyMode?<p role="status" className="text-sm text-[var(--terra-muted)]">Для редактирования отключите скрытие сумм.</p>:savingsDisabled?<p role="status" className="text-sm text-[var(--terra-muted)]">Для настройки нужны подключение и загруженный бюджет.</p>:null}
-          </section>
-          {householdPersonal?[personalFields,commonFields]:[commonFields,personalFields]}
-          {onEditGoal&&<section aria-label="Накопительные цели" className="terra-settings-group">
+          </section>}
+        </div>;
+      }
+      case 'goals':
+        return <div className="terra-settings-stack">
+          <section aria-label="Накопительные цели" className="terra-settings-group">
+            <p className="text-sm text-[var(--terra-muted)]">Накопления на конкретные цели. Они не заменяют накопительный счёт.</p>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-base font-semibold">Накопительные цели</h3>
-              <button type="button" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY} disabled={!accountAvailable||!ownMember||financialDataStatus!=='ready'} onClick={()=>onEditGoal(null)}>Добавить цель</button>
+              <button type="button" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY} disabled={!onEditGoal||!accountAvailable||!ownMember||financialDataStatus!=='ready'} onClick={()=>onEditGoal?.(null)}>Добавить цель</button>
             </div>
             {financialDataStatus!=='ready'?<p role="status" className="text-sm text-[var(--terra-muted)]">Дождитесь синхронизации бюджета.</p>:displayGoals.length===0?<p className="text-sm text-[var(--terra-muted)]">Нет накопительных целей.</p>:<div className="divide-y divide-[var(--terra-border)]">
-              {displayGoals.map(goal=><div key={goal.id} className="flex items-center justify-between gap-2 py-2">
+              {displayGoals.map(goal=><div key={goal.id} className="flex items-center justify-between gap-3 py-3">
+                <span aria-hidden="true" className="terra-settings-glyph shrink-0" style={{'--settings-glyph-color':goal.color||'#4A7C59'} as React.CSSProperties}>{getIconById(goal.icon,20)}</span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold break-words [overflow-wrap:anywhere]">{goal.title}</p>
                   <p className="text-xs text-[var(--terra-muted)] break-words">{goal.memberId?(members.find(m=>m.id===goal.memberId)?.name||'Участник'):'Общая цель без назначенного владельца'}</p>
                   <p className="text-sm tabular-nums break-words [overflow-wrap:anywhere]">{settings.privacyMode?'•••':goal.currentAmount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' / '+goal.targetAmount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+settings.currency}</p>
+                  {!settings.privacyMode&&Number.isFinite(goal.targetAmount)&&goal.targetAmount>0&&Number.isFinite(goal.currentAmount)&&<div className="terra-settings-goal-progress" role="progressbar" aria-label={'Прогресс: '+goal.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0,Math.min(100,goal.currentAmount/goal.targetAmount*100))}><span style={{width:Math.max(0,Math.min(100,goal.currentAmount/goal.targetAmount*100))+'%'}}/></div>}
                 </div>
-                <button type="button" aria-label={'Редактировать цель: '+goal.title} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE} disabled={!accountAvailable||!ownMember} onClick={()=>onEditGoal(goal)}>Изменить</button>
+                <button type="button" aria-label={'Редактировать цель: '+goal.title} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE} disabled={!onEditGoal||!accountAvailable||!ownMember||financialDataStatus!=='ready'} onClick={()=>onEditGoal?.(goal)}>Изменить</button>
               </div>)}
             </div>}
-          </section>}
+          </section>
         </div>;
-      }
 
       case 'data':
         return <BudgetSettingsSection settings={settings} onUpdateSetting={handleChange}
@@ -1370,8 +1381,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
       {/* Main Container */}
       <div 
-        {...surface} role="dialog" aria-modal="true" aria-label="Настройки" data-terra-settings="true"
-        className="modal-animate-enter motion-reduce:animate-none relative bg-[var(--terra-surface)] text-gray-900 dark:text-gray-100 min-w-0 w-full max-w-full md:max-w-[min(94vw,1120px)] h-full max-h-full md:h-[min(88dvh,780px)] md:max-h-[780px] md:rounded-2xl rounded-none shadow-xl overflow-hidden pt-[env(safe-area-inset-top,0px)] md:pt-0 pb-[env(safe-area-inset-bottom,0px)] md:pb-0 flex flex-col border-0 md:border border-[var(--terra-border)] z-10"
+        {...surface} role="dialog" aria-modal="true" aria-label="Настройки" data-terra-settings="true" data-settings-design="v6.1"
+        className="modal-animate-enter motion-reduce:animate-none relative bg-[var(--terra-surface)] text-gray-900 dark:text-gray-100 min-w-0 w-full max-w-full md:max-w-[min(94vw,1120px)] h-full max-h-full md:h-[min(88dvh,800px)] md:max-h-[800px] md:rounded-2xl rounded-none shadow-xl overflow-hidden pt-[env(safe-area-inset-top,0px)] md:pt-0 pb-[env(safe-area-inset-bottom,0px)] md:pb-0 flex flex-col border-0 md:border border-[var(--terra-border)] z-10"
       >
         {/* DESKTOP Top Header Bar (md and up) */}
         <header className="hidden md:flex h-14 px-5 bg-[var(--terra-surface)] border-b border-gray-100 dark:border-white/10 items-center justify-between shrink-0">
@@ -1415,32 +1426,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="terra-settings-workspace flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
           {/* MOBILE MENU HUB (Only on screens < md when showMobileMenu is true) */}
           {showMobileMenu && (
-            <div data-testid="settings-menu-scroll-container" className="terra-settings-menu md:hidden flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-3 space-y-3 bg-[var(--terra-canvas)] pb-6">
-              {/* Profile Card */}
-              <button type="button"
-                onClick={()=>selectSection('account')}
-                aria-label="Открыть профиль"
-                className="w-full min-h-[56px] px-2 py-2 rounded-xl flex items-center justify-between text-left cursor-pointer hover:bg-[var(--terra-soft)] transition-colors motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-primary"
-              >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-9 h-9 rounded-full bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] font-semibold text-base flex items-center justify-center shrink-0">
-                    {(currentUser?.displayName || accountLogin || 'П')[0].toUpperCase()}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <h4 className="font-bold text-sm sm:text-base text-gray-900 dark:text-white truncate">
-                        {currentUser?.displayName || accountLogin || 'Пользователь'}
-                      </h4>
-
-                    </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400 truncate mt-0.5">
-                      {currentUser?.email || 'Email не указан'}
-                    </p>
-                  </div>
-                </div>
-                <ChevronRight size={20} className="text-gray-400 dark:text-gray-500 shrink-0 ml-2" />
-              </button>
-
+            <div data-testid="settings-menu-scroll-container" className="terra-settings-menu md:hidden flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-3 space-y-3 bg-[var(--terra-surface)] pb-6">
               {renderSettingsSearch()}
               <nav aria-label="Разделы настроек" className="space-y-3">
                 {SETTINGS_GROUPS.map(group=>{
@@ -1450,9 +1436,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     <h3 className="px-1 pb-2 text-xs font-semibold text-[var(--terra-muted)]">{group.label}</h3>
                     <div className="terra-settings-menu-list divide-y divide-[var(--terra-border)]">
                       {entries.map(item=><button key={item.id} type="button" data-settings-nav={item.id} onClick={()=>selectSection(item.id)}
-                        className="w-full min-h-[56px] px-3 py-2 flex items-center gap-3 text-left hover:bg-[var(--terra-soft)] rounded-xl focus-visible:ring-2 focus-visible:ring-primary transition-colors">
-                        <span className="shrink-0 text-[var(--terra-primary)]">{item.icon}</span>
-                        <span className="min-w-0 flex-1"><span className="block text-sm font-semibold break-words">{item.label}</span><span className="block text-xs text-[var(--terra-muted)] break-words">{item.subtitle}</span></span>
+                        aria-current={activeSection===item.id?'page':undefined}
+                        className="terra-settings-nav-row w-full min-h-[49px] px-0 py-2 flex items-center gap-3 text-left focus-visible:ring-2 focus-visible:ring-primary transition-colors motion-reduce:transition-none">
+                        <span className="terra-settings-nav-icon shrink-0" aria-hidden="true">{item.icon}</span>
+                        <span className="min-w-0 flex-1 text-sm font-semibold break-words">{item.label}</span>
                         <ChevronRight size={16} className="shrink-0 text-[var(--terra-muted)]"/>
                       </button>)}
                     </div>
@@ -1461,23 +1448,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 {!filteredSections.length&&<p role="status" className="text-sm text-[var(--terra-muted)] py-3">Настройки не найдены</p>}
               </nav>
 
-              {/* Logout Button */}
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowLogoutConfirm(true)}
-                  className="w-full p-4 rounded-2xl bg-white dark:bg-[#202225] border border-red-200 dark:border-red-900/40 text-red-600 dark:text-red-400 font-semibold text-sm flex items-center justify-center gap-2.5 transition-[color,background-color,border-color,box-shadow,transform] shadow-xs hover:bg-red-50 dark:hover:bg-red-950/20 active:scale-[0.99] cursor-pointer"
-                >
-                  <LogOut size={18} />
-                  <span>Выйти из профиля</span>
-                </button>
-              </div>
-
             </div>
           )}
 
           {/* DESKTOP Navigation Sidebar (always visible on md+) */}
-          <aside className="hidden md:flex terra-settings-sidebar w-[208px] lg:w-[232px] bg-[var(--terra-surface)] border-r border-[var(--terra-border)] p-3 flex-col shrink-0 overflow-y-auto">
+          <aside className="hidden md:flex terra-settings-sidebar w-[208px] lg:w-[248px] bg-[var(--terra-canvas)] border-r border-[var(--terra-border)] p-3 flex-col shrink-0 overflow-y-auto">
             {renderSettingsSearch()}
             <nav aria-label="Разделы настроек" className="space-y-3 flex-1 pt-3">
               {SETTINGS_GROUPS.map(group=>{
@@ -1489,8 +1464,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     const isActive=activeSection===section.id;
                     return <button key={section.id} type="button" data-settings-nav={section.id} onClick={()=>selectSection(section.id)}
                       aria-current={isActive?'page':undefined}
-                      className={`w-full min-h-[44px] flex items-center gap-2 px-2 py-2 rounded-xl text-left transition-colors focus-visible:ring-2 focus-visible:ring-primary ${isActive?'terra-settings-active':'hover:bg-[var(--terra-soft)]'}`}>
-                      <span className="shrink-0 text-[var(--terra-primary)]">{section.icon}</span>
+                      className={`terra-settings-nav-row w-full min-h-[44px] flex items-center gap-2 px-2 py-2 text-left transition-colors motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-primary ${isActive?'terra-settings-active':''}`}>
+                      <span className="terra-settings-nav-icon shrink-0" aria-hidden="true">{section.icon}</span>
                       <span className="min-w-0 flex-1 text-sm font-medium break-words">{section.label}</span>
                     </button>;
                   })}
@@ -1501,12 +1476,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           </aside>
 
           {/* Right Main Content Panel (visible on md+, or on mobile when showMobileMenu is false) */}
-          <main className={`flex-1 min-h-0 bg-[var(--terra-canvas)] flex-col min-w-0 overflow-hidden ${
+          <main className={`flex-1 min-h-0 bg-[var(--terra-surface)] flex-col min-w-0 overflow-hidden ${
             showMobileMenu ? 'hidden md:flex' : 'flex'
           }`}>
             {/* Desktop Section Header (hidden on mobile) */}
             {currentSection.id !== 'categories' && (
-              <div className="hidden md:flex px-5 py-3 bg-[var(--terra-surface)] border-b border-[var(--terra-border)] items-center justify-between shrink-0">
+              <div className="hidden md:flex px-5 py-3 bg-[var(--terra-surface)] items-center justify-between shrink-0">
                 <div className="flex items-center gap-3">
                   <div>
                     <div className="flex items-center gap-2">
@@ -1525,7 +1500,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* Scrollable Section Content Canvas with prevent-clipping bottom padding */}
             <div data-testid="settings-section-scroll-container" className={`flex-1 min-h-0 ${currentSection.id === 'categories' ? 'overflow-hidden p-0' : 'overflow-y-auto overscroll-y-contain p-3 md:p-5 pb-6 terra-settings-content'}`}>
-              <div data-settings-section={currentSection.id} className={currentSection.id === "categories" ? "h-full min-h-0 flex flex-col" : "terra-settings-body"}>{renderSectionContent()}</div>
+              <div data-settings-section={currentSection.id} className={currentSection.id === "categories" ? "h-full min-h-0 flex flex-col" : "terra-settings-body terra-settings-editorial"}>{renderSectionContent()}</div>
             </div>
           </main>
         </div>

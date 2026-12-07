@@ -56,3 +56,15 @@ test('savings settings expose permitted scopes, show saved opening values and ed
  assert.match(finance,/>Основной баланс</);
  assert.match(finance,/>Резерв и отчисления</);
 });
+
+test('V6.1 groups all eleven destinations without decorative icon backplates',()=>{
+ const modal=read('components/SettingsModal.tsx'), css=read('public/terra-ui.css'), category=read('components/CategoriesSettings.tsx');
+ const nav=modal.slice(modal.indexOf('const SECTIONS:'),modal.indexOf('const ToggleSwitch'));
+ assert.deepEqual([...nav.matchAll(/\{ id:'([^']+)'/g)].map(m=>m[1]),['accounts','budget','goals','categories','account','family','appearance','navigation','integrations','data','diagnostics']);
+ assert.match(modal,/case 'accounts':\s*case 'budget':/);
+ assert.match(modal,/case 'goals':/);
+ assert.match(modal,/mode=\{isAccounts\?'accounts':'rules'\}/);
+ assert.match(css,/\.terra-settings-nav-row\[aria-current="page"\]\{background:transparent/);
+ assert.match(css,/\.terra-settings-glyph\{[\s\S]*?background:transparent;border:0;border-radius:0/);
+ assert.equal((category.match(/className="terra-settings-glyph w-8 h-8/g)||[]).length,4);
+});

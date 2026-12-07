@@ -1,3 +1,4 @@
+import {createQaCollector} from './qaCaseCollector.mjs';
 import {NAVIGATION_SECTIONS,expectedModalPointerSamples} from '../scripts/navigationImpact.mjs';
 import {meetsTouchTarget} from './touchTargetGeometry.mjs';
 import {assertOverviewDensity,measureChatDensity,chatDensityIssues,assertDailyPairGeometry} from './densityAcceptance.mjs';
@@ -605,26 +606,41 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
  await mkdir(out,{recursive:true});
  const ledger=async()=>JSON.stringify((await transactionsRef.get()).docs.map(doc=>[doc.id,doc.data()]));
  const before=await ledger(),modalPointerResults=[],completed=[];
+ const qa=createQaCollector('Authenticated navigation pilot');
  const expected=expectedModalPointerSamples(sections);
  const selected=new Set(sections);
  if(!selected.size||selected.size!==sections.length||sections.some(s=>!NAVIGATION_SECTIONS.includes(s)))throw Error('Invalid pilot selection');
  const overview=page.locator('[data-tab-panel="overview"]');
  try{
   for(const theme of ['light','dark']){
-   await settingsRef.set({theme,privacyMode:false},{merge:true});
-   await page.waitForFunction(theme=>document.documentElement.classList.contains('dark')===(theme==='dark'),theme);
    for(const [width,height] of [[1440,900],[390,844]]){
     const mobile=width<768,label=theme+'-'+width;
-    await page.setViewportSize({width,height});
-    await page.reload({waitUntil:'domcontentloaded'});
-    await button(page.locator('nav'),'Обзор').waitFor({state:'visible',timeout:60000});
-    await button(page.locator('nav'),'Обзор').click();
-    // FinancialDataState only exposes the real Overview when settingsReady and policyReady.
-    // Await it for every selection; late initialTabApplied must not overwrite Chat navigation.
     const chart=overview.getByTestId(mobile?'overview-chart-mobile':'overview-chart-desktop');
-    await chart.waitFor({state:'visible',timeout:30000});
-    await page.waitForFunction(theme=>document.documentElement.classList.contains('dark')===(theme==='dark'),theme);
-    if(selected.has('overview')){
+    const prepare=async()=>{
+     await page.emulateMedia({reducedMotion:'no-preference'});
+     await settingsRef.set({theme,privacyMode:false},{merge:true});
+     await page.setViewportSize({width,height});
+     await page.reload({waitUntil:'domcontentloaded'});
+     await button(page.locator('nav'),'Обзор').waitFor({state:'visible',timeout:60000});
+     await button(page.locator('nav'),'Обзор').click();
+     // Wait for initialized real financial data before navigation.
+     await chart.waitFor({state:'visible',timeout:30000});
+     await page.waitForFunction(theme=>document.documentElement.classList.contains('dark')===(theme==='dark'),theme);
+    };
+    const evidence=section=>async()=>{
+     const path=out+'/failure-'+section+'-'+label+'.png';
+     await page.screenshot({path,animations:'disabled',timeout:5000});
+     return [path];
+    };
+    let healthy=await qa.run(label+'/setup',prepare,evidence('setup'));
+    const sectionCase=async(section,execute)=>{
+     if(!healthy){
+      healthy=await qa.run(label+'/recover-'+section,prepare,evidence('recover-'+section));
+      if(!healthy){qa.block(label+'/'+section,'Authenticated fixture or UI could not be restored');return;}
+     }
+     healthy=await qa.run(label+'/'+section,execute,evidence(section));
+    };
+    if(selected.has('overview'))await sectionCase('overview',async()=>{
     await noOverflow(overview,label+' overview');await noOverflow(chart,label+' chart');
     const plot=chart.getByTestId('overview-chart-plot');
     const beforeHeight=(await plot.boundingBox()).height;
@@ -1462,8 +1478,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     console.log('PASS TERRA V2 PILOT '+label+' overview/analytics, period, targets, chart geometry and privacy');
     // Budget uses the exact same populated family and selected month.
     completed.push({section:'overview',label});
-    }
-    if(selected.has('budget')){
+    });
+    if(selected.has('budget'))await sectionCase('budget',async()=>{
     await button(page.locator('nav'),'Бюджет').click();
     const budget=page.locator('[data-tab-panel="budget"]');
     const metrics=budget.getByTestId(mobile?'budget-metrics-mobile':'budget-metrics-desktop');
@@ -1692,8 +1708,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await button(page.locator('nav'),'Обзор').click();
     console.log('PASS TERRA BUDGET PILOT '+label+' summary, all shortcuts, month history 20/40, full categories, focus');
     completed.push({section:'budget',label});
-    }
-    if(selected.has('plans')){
+    });
+    if(selected.has('plans'))await sectionCase('plans',async()=>{
     await button(page.locator('nav'),'Планы').click();
     const plans=page.locator('[data-tab-panel="plans"]');
     const scroll=plans.getByTestId('plans-scroll-container');
@@ -1840,8 +1856,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await button(editor,'Закрыть редактор события').click();await editor.waitFor({state:'hidden'});
     console.log('PASS TERRA PLANS PILOT '+label+' selected day scroll, period views, event editor');
     completed.push({section:'plans',label});
-    }
-    if(selected.has('shopping')){
+    });
+    if(selected.has('shopping'))await sectionCase('shopping',async()=>{
     await button(page.locator('nav'),'Покупки').click();
     const shopping=page.locator('[data-tab-panel="shopping"]');
     const shoppingScroll=shopping.getByTestId('shopping-scroll-container');
@@ -1899,8 +1915,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await pantryToggle.click();
     console.log('PASS TERRA SHOPPING PILOT '+label+' actual family history, templates, pantry and editor');
     completed.push({section:'shopping',label});
-    }
-    if(selected.has('chat')){
+    });
+    if(selected.has('chat'))await sectionCase('chat',async()=>{
     await button(page.locator('nav'),'Чат').click();
     const chat=page.locator('[data-tab-panel="chat"]');
     const feed=chat.getByTestId('chat-messages-scroll-container');
@@ -1952,8 +1968,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await button(page.locator('nav'),'Обзор').click();
     console.log('PASS TERRA CHAT PILOT '+label+' history, search restore, latest, multiline and viewport');
     completed.push({section:'chat',label});
-    }
-    if(selected.has('services')){
+    });
+    if(selected.has('services'))await sectionCase('services',async()=>{
     await button(page.locator('nav'),'Сервисы').click();
     const services=page.locator('[data-tab-panel="services"]');
     const serviceScroll=services.getByTestId('services-scroll-container');
@@ -2023,8 +2039,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await button(page.locator('nav'),'Обзор').click();
     console.log('PASS TERRA SERVICES PILOT '+label+' real debt values, payoff, wallet and QR');
     completed.push({section:'services',label});
-    }
-    if(selected.has('settings')){
+    });
+    if(selected.has('settings'))await sectionCase('settings',async()=>{
     await button(page.locator('nav'),'Обзор').click();
     await button(mobile?overview:page,mobile?'Настройки и профиль':'Настройки').click();
     const settings=page.getByRole('dialog',{name:'Настройки',exact:true});
@@ -2078,19 +2094,28 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await settings.waitFor({state:'hidden'});
     console.log('PASS TERRA ACCOUNT PILOT '+label+' actual login, invalid input, masked password and responsive form');
     completed.push({section:'settings',label});
-    }
+    });
    }
   }
-  assert.equal(await ledger(),before,'UI pilot changed transaction records');
-  assert.equal(completed.length,sections.length*4,'selected pilot sections incomplete');
-  assert.equal(new Set(completed.map(x=>x.section+':'+x.label)).size,sections.length*4,'duplicate pilot sections');
-  if(sections.length===NAVIGATION_SECTIONS.length)assert.equal(modalPointerResults.length,18,'modal pointer samples incomplete');
-  assert.equal(modalPointerResults.length,expected,'selected modal pointer samples incomplete');
-  assert.ok(modalPointerResults.every(x=>x.status==='MEASURED'),'modal pointer samples not accepted');
- }finally{
+  await qa.run('ledger invariant',async()=>assert.equal(await ledger(),before,'UI pilot changed transaction records'));
+  await qa.run('section coverage',async()=>{
+   assert.equal(completed.length,sections.length*4,'selected pilot sections incomplete');
+   assert.equal(new Set(completed.map(x=>x.section+':'+x.label)).size,sections.length*4,'duplicate pilot sections');
+  });
+  await qa.run('modal pointer coverage',async()=>{
+   if(sections.length===NAVIGATION_SECTIONS.length)assert.equal(modalPointerResults.length,18,'modal pointer samples incomplete');
+   assert.equal(modalPointerResults.length,expected,'selected modal pointer samples incomplete');
+   assert.ok(modalPointerResults.every(x=>x.status==='MEASURED'),'modal pointer samples not accepted');
+  });
+ }catch(error){await qa.run('unexpected navigation failure',()=>{throw error;});}
+ finally{
   await writeFile(out+'/modal-pointer-report.json',JSON.stringify({checkout:execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),sections,completed,expected,results:modalPointerResults,notRun:['all controls and permutations','physical touch taps','busy state hover','full mobile hover audit']},null,2));
-  await page.emulateMedia({reducedMotion:'no-preference'});
-  await settingsRef.set({theme:'light',privacyMode:false},{merge:true});
-  await page.setViewportSize({width:1440,height:900});
+  await qa.run('restore pilot state',async()=>{
+   await page.emulateMedia({reducedMotion:'no-preference'});
+   await settingsRef.set({theme:'light',privacyMode:false},{merge:true});
+   await page.setViewportSize({width:1440,height:900});
+  });
+  await qa.write(out+'/navigation-cases');
  }
+ qa.assertPassed();
 }

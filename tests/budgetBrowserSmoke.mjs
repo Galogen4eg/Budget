@@ -1,3 +1,4 @@
+import {createQaCollector} from './qaCaseCollector.mjs';
 import {meetsTouchDimension,meetsTouchTarget,TOUCH_TARGET_MEASURED_MIN_PX} from './touchTargetGeometry.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -166,31 +167,65 @@ async function runFocusedOverview(page,label,width,theme){
 }
 
 let browser;
+const qa=createQaCollector('Browser smoke');
+const allSettings=['accounts','budget','goals','categories','account','family','appearance','navigation','integrations','data','diagnostics'];
 try{
-  await waitForServer();
-  await mkdir('artifacts/budget-browser',{recursive:true});
-  browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+  const ready=await qa.run('preview setup',async()=>{
+    await waitForServer();
+    await mkdir('artifacts/budget-browser',{recursive:true});
+    browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+  });
   const viewports=overviewOnly? [['phone-390-light',390,844],['desktop-1440-light',1440,900],['phone-390-dark',390,844],['desktop-1440-dark',1440,900]] : [['phone-320',320,700],['phone-390',390,844],['tablet-768',768,1024],['laptop-1280',1280,800],['desktop-1440',1440,900],['desktop-1920',1920,1080]];
+
   for(const [label,width,height] of viewports){
-    const page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,hasTouch:width<1024,serviceWorkers:'block'});
-    await isolate(page);
-    if(overviewOnly){
-      const errors=[];
-      page.on('pageerror',error=>errors.push(String(error)));
-      try{
-        await runFocusedOverview(page,label,width,label.endsWith('-dark')?'dark':'light');
-        assert.deepEqual(errors,[],label+': page errors');
-      }catch(error){
-        await page.screenshot({path:'artifacts/budget-browser/'+label+'-failure.png',animations:'disabled'}).catch(()=>{});
-        throw error;
-      }finally{await page.close();}
-      continue;
-    }
+    if(!ready){qa.block(label,'Browser preview setup failed');continue;}
+    let page,errors=[],healthy=false;
+    const failureShot=name=>async()=>{
+      if(!page||page.isClosed())return [];
+      const path='artifacts/budget-browser/'+label+'-'+name+'-failure.png';
+      await page.screenshot({path,animations:'disabled',timeout:5000});
+      return [path];
+    };
+    const newPage=async({installed=false,enter=false}={})=>{
+      if(page&&!page.isClosed())await page.close();
+      page=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,hasTouch:width<1024,serviceWorkers:'block'});
+      await isolate(page);
+      errors=[];const pageErrors=errors;
+      page.on('pageerror',error=>pageErrors.push(String(error)));
     if(width<1024)await page.addInitScript(()=>{
       if(!localStorage.getItem('local_shopping'))localStorage.setItem('local_shopping',JSON.stringify(Array.from({length:24},(_,i)=>({id:'qa-shopping-'+i,title:'QA товар '+i,amount:'1',unit:'шт',completed:false,memberId:'m1',priority:'medium',category:'dairy'}))));
     });
-    const errors=[];
-    page.on('pageerror',error=>errors.push(String(error)));
+
+      if(installed){
+    await page.addInitScript(()=>{
+      const original=window.matchMedia.bind(window);
+      window.matchMedia=query=>{const result=original(query);return query==='(display-mode: standalone)'?new Proxy(result,{get(target,key){const value=key==='matches'?true:Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;}}):result;};
+    });
+
+        await page.goto(baseURL,{waitUntil:'domcontentloaded',timeout:45000});
+        const demo=page.getByRole('button',{name:/Локальный демо-режим/});
+        await demo.waitFor({state:'visible',timeout:30000});
+        if(enter){await demo.click();await page.getByTestId(width<768?'overview-chart-mobile':'overview-chart-desktop').waitFor({state:'visible',timeout:30000});}
+      }
+    };
+    const phase=async(name,execute,{enter=true,recover}={})=>{
+      if(!healthy){
+        healthy=await qa.run(label+'/recover-'+name,async()=>{await newPage({installed:true,enter});if(recover)await recover();},failureShot('recover-'+name));
+        if(!healthy){qa.block(label+'/'+name,'Independent demo setup failed');return;}
+      }
+      healthy=await qa.run(label+'/'+name,execute,failureShot(name));
+    };
+    try{
+      if(overviewOnly){
+        await qa.run(label+'/focused-overview',async()=>{
+          await newPage();
+          await runFocusedOverview(page,label,width,label.endsWith('-dark')?'dark':'light');
+          assert.deepEqual(errors,[],label+': page errors');
+        },failureShot('focused-overview'));
+        continue;
+      }
+      healthy=await qa.run(label+'/startup',async()=>{
+        await newPage();
     if(label==='phone-390'){
       const dark=await browser.newPage({viewport:{width,height},deviceScaleFactor:1,colorScheme:'light',reducedMotion:'reduce',serviceWorkers:'block'});
       await isolate(dark);
@@ -303,6 +338,9 @@ try{
     await page.reload({waitUntil:'domcontentloaded'});
     await page.getByRole('button',{name:/Локальный демо-режим/}).waitFor({state:'visible',timeout:30000});
     console.log('PASS',label,'local mode only in installed application');
+
+      },failureShot('startup'));
+      await phase('budget-and-overview',async()=>{
     if(label==='desktop-1920'){
       // The local demo is isolated from family Firestore; exercise the real
       // Overview UI on Full HD, not just the unauthenticated login page.
@@ -338,7 +376,7 @@ try{
       await family.click();
       assert.equal(await family.getAttribute('aria-pressed'),'true','1920: family mode not restored');
       assert.deepEqual(errors,[],'1920: Overview generated runtime errors');
-      await captureOverviewR2(page,label,width);
+      await qa.run(label+'/overview-populated',()=>captureOverviewR2(page,label,width),failureShot('overview-populated'));
       await page.screenshot({path:'artifacts/budget-browser/desktop-1920-overview.png',fullPage:true,animations:'disabled'});
       console.log('PASS desktop-1920 Overview demo interactions');
 
@@ -460,7 +498,7 @@ try{
       // Other requested viewport widths: validate the newly added mandatory
       // entry point and full modal save/delete in isolated demo state.
       await page.getByRole('button',{name:/Локальный демо-режим/}).click();
-      if(label==='phone-390'||label==='desktop-1440')await captureOverviewR2(page,label,width);
+      if(label==='phone-390'||label==='desktop-1440')await qa.run(label+'/overview-populated',()=>captureOverviewR2(page,label,width),failureShot('overview-populated'));
       if(width<768)await verifyMobileScroll(page,'overview-scroll-container',label,{requireOverflow:true});
       await page.getByRole('button',{name:'Бюджет',exact:true}).first().click();
       if(width<768)await verifyMobileScroll(page,'budget-scroll-container',label,{requireOverflow:true});
@@ -484,6 +522,9 @@ try{
       assert.deepEqual(errors,[],label+': mandatory flow generated errors');
       console.log('PASS',label,'mandatory payment create/delete demo');
     }
+
+      },{enter:false});
+      await phase('shopping-and-plans',async()=>{
     // Shopping section smoke: verify real navigation and responsive quick-list
     // expansion on each viewport, without writing any family data.
     const shoppingPanel=page.locator('[data-tab-panel="shopping"]');
@@ -614,6 +655,9 @@ try{
     await plans.waitFor({state:'visible'});
     assert.deepEqual(errors,[],label+': plans navigation runtime errors');
     console.log('PASS',label,'Plans views / day navigation / unsaved editor / return');
+
+      });
+      await phase('mobile-shell',async()=>{
     // Chat has no cloud data in demo; test its viewport with temporary DOM-only
     // content, without sending messages or claiming message-sync verification.
     if(width<768){
@@ -644,6 +688,9 @@ try{
       }
       await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Планы',exact:true}).click();
     }
+
+      });
+      await phase('settings-interactions',async()=>{
     // Exercise the actual settings dialog at every viewport. Changes are local demo only.
     const nav=page.getByRole('navigation',{name:width<768?'Основная навигация':'Основное меню'});
     const openSettings=page.getByRole('button',{name:/^(Настройки|Настройки и профиль)$/}).filter({visible:true}).first();
@@ -764,17 +811,82 @@ try{
       assert.ok(await settingsDialog.getByRole('button',{name:'Установить приложение',exact:true}).isVisible() ||
         await settingsDialog.getByText('Приложение открыто в отдельном окне.').isVisible());
     }
-    // Capture every settings page at the real viewport, not a static mock.
-    const allSettings=['accounts','budget','goals','categories','account','family','appearance','navigation','integrations','data','diagnostics'];
-    const settingsNav=key=>settingsDialog.locator('[data-settings-nav="'+key+'"]').filter({visible:true}).first();
-    const settingsBack=async()=>{if(width<768)await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();};
-    await settingsBack();
-    for(const theme of ['light','dark']){
-      await settingsNav('appearance').click();
-      await settingsDialog.getByRole('group',{name:'Тема приложения'}).getByRole('button',{name:theme==='light'?'Светлая':'Тёмная',exact:true}).click();
-      await page.waitForFunction(theme=>document.documentElement.classList.contains('dark')===(theme==='dark'),theme);
-      await settingsBack();
-      for(const key of allSettings){
+    await settingsDialog.getByRole('button',{name:'Закрыть настройки'}).filter({visible:true}).click();
+    await settingsDialog.waitFor({state:'hidden'});
+    await nav.getByRole('button',{name:'Обзор',exact:true}).click();
+    await page.getByRole('heading',{name:/^Список покупок$/i}).filter({visible:true}).first().waitFor({state:'visible'});
+    assert.deepEqual(errors,[],label+': settings runtime errors');
+
+      },{recover:async()=>{await page.getByRole('button',{name:'Планы',exact:true}).filter({visible:true}).first().click();}});
+      await phase('chart-and-theme',async()=>{
+    // Verify actual dashboard surface and interaction geometry at every width.
+    const chart=page.getByTestId(width<768?'overview-chart-mobile':'overview-chart-desktop');
+    await chart.waitFor({state:'visible'});
+    const periods=chart.getByRole('group',{name:/Период динамики расходов/});
+    const baseHeight=await chart.boundingBox();
+    for(const name of ['Неделя','Месяц','День']){
+      const tab=periods.getByRole('button',{name,exact:true});
+      await tab.click();
+      assert.equal(await tab.getAttribute('aria-pressed'),'true',label+': chart period');
+      const size=await tab.boundingBox();
+      assert.ok(meetsTouchTarget(size),label+': chart control too small');
+    }
+    const endHeight=await chart.boundingBox();
+    assert.ok(baseHeight&&endHeight&&Math.abs(baseHeight.height-endHeight.height)<=2,label+': chart layout jumps after cycling periods');
+    const style=await chart.evaluate(el=>{const s=getComputedStyle(el);return {radius:s.borderTopLeftRadius,bg:s.backgroundColor,border:s.borderTopWidth,shadow:s.boxShadow,overflow:el.scrollWidth-el.clientWidth};});
+    assert.equal(style.radius,'0px',label+': Editorial chart must not have a rounded card frame');
+    assert.equal(style.bg,'rgba(0, 0, 0, 0)',label+': Editorial chart must use the page canvas');
+    assert.equal(style.border,'0px',label+': Editorial chart must not have a decorative border');
+    assert.equal(style.shadow,'none',label+': Editorial chart must not have a decorative shadow');
+    assert.ok(style.overflow<=2,label+': chart horizontal overflow');
+    const surface=chart.locator('.recharts-wrapper[tabindex], .recharts-surface[tabindex]').filter({visible:true}).first();
+    if(await surface.count()){
+      await surface.click({position:{x:8,y:8}});
+      const focus=await surface.evaluate(el=>({visible:el.matches(':focus-visible'),outline:getComputedStyle(el).outlineColor,style:getComputedStyle(el).outlineStyle}));
+      assert.ok(focus.style==='none'||focus.outline==='rgb(74, 124, 89)'||focus.outline==='rgb(139, 196, 155)',label+': unexpected chart focus '+JSON.stringify(focus));
+    }
+
+    await page.emulateMedia({reducedMotion:'reduce'});
+    const reduced=await page.evaluate(()=>{
+      const el=document.createElement('div');el.className='terra-progress';document.body.appendChild(el);
+      const duration=getComputedStyle(el).transitionDuration;el.remove();return duration;
+    });
+    assert.equal(reduced,'0s',label+': reduced-motion width transition');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    console.log('PASS',label,'dashboard chart surface, controls and reduced motion');
+    if(width===390){
+      await page.evaluate(()=>localStorage.setItem('theme','dark'));
+      await page.addInitScript(()=>{window.__themeTransitions=[];const observe=()=>{if(!document.documentElement)return;new MutationObserver(()=>window.__themeTransitions.push(document.documentElement.classList.contains('dark'))).observe(document.documentElement,{attributes:true,attributeFilter:['class']});};if(document.documentElement)observe();else document.addEventListener('readystatechange',observe,{once:true});});
+      await page.reload({waitUntil:'domcontentloaded'});
+      await page.waitForFunction(()=>document.documentElement.classList.contains('dark'));
+      await page.waitForTimeout(1200);
+      assert.ok(await page.evaluate(()=>document.documentElement.classList.contains('dark')&&!window.__themeTransitions.includes(false)),label+': persisted dark theme flashes light during startup');
+    }
+    console.log('PASS',label,'login visible, no horizontal overflow or page errors');
+
+      },{recover:async()=>{await page.getByRole('button',{name:'Обзор',exact:true}).filter({visible:true}).first().click();}});
+
+      // Every settings section is independent of startup, chart or CRUD assertions.
+      // After a failure discard the entire demo context instead of using a half-open editor.
+      for(const theme of ['light','dark']){
+        let settingsDialog;
+        const settingsNav=key=>settingsDialog.locator('[data-settings-nav="'+key+'"]').filter({visible:true}).first();
+        const settingsBack=async()=>{if(width<768)await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();};
+        const openMatrix=async()=>{
+          await newPage({installed:true,enter:true});
+          await page.getByRole('button',{name:/^(Настройки|Настройки и профиль)$/}).filter({visible:true}).first().click();
+          settingsDialog=page.getByRole('dialog',{name:'Настройки',exact:true});
+          await settingsDialog.waitFor({state:'visible'});
+          await settingsNav('appearance').click();
+          await settingsDialog.getByRole('group',{name:'Тема приложения'}).getByRole('button',{name:theme==='light'?'Светлая':'Тёмная',exact:true}).click();
+          await page.waitForFunction(theme=>document.documentElement.classList.contains('dark')===(theme==='dark'),theme);
+          await settingsBack();
+        };
+        let available=await qa.run(label+'/settings-'+theme+'-setup',openMatrix,failureShot('settings-'+theme+'-setup'));
+        for(const key of allSettings){
+          const name='settings-'+theme+'-'+key;
+          if(!available){qa.block(label+'/'+name,'Settings context could not be initialized');continue;}
+          const passed=await qa.run(label+'/'+name,async()=>{
         await settingsNav(key).click();
         const body=settingsDialog.locator('[data-settings-section="'+key+'"]').filter({visible:true});
         await body.waitFor({state:'visible'});
@@ -836,65 +948,20 @@ try{
         if(key==='family')await body.getByRole('button',{name:'Пригласить участника',exact:true}).waitFor({state:'visible'});
         await page.screenshot({path:'artifacts/budget-browser/'+label+'-settings-'+theme+'-'+key+'.png',animations:'disabled'});
         await settingsBack();
-      }
-    }
-    await settingsNav('appearance').click();
-    await settingsDialog.getByRole('group',{name:'Тема приложения'}).getByRole('button',{name:'Светлая',exact:true}).click();
-    await page.waitForFunction(()=>!document.documentElement.classList.contains('dark'));
-    console.log('PASS '+label+' all eleven settings blocks light/dark geometry');
-    await settingsDialog.getByRole('button',{name:'Закрыть настройки'}).filter({visible:true}).click();
-    await settingsDialog.waitFor({state:'hidden'});
-    await nav.getByRole('button',{name:'Обзор',exact:true}).click();
-    await page.getByRole('heading',{name:/^Список покупок$/i}).filter({visible:true}).first().waitFor({state:'visible'});
-    assert.deepEqual(errors,[],label+': settings runtime errors');
-    // Verify actual dashboard surface and interaction geometry at every width.
-    const chart=page.getByTestId(width<768?'overview-chart-mobile':'overview-chart-desktop');
-    await chart.waitFor({state:'visible'});
-    const periods=chart.getByRole('group',{name:/Период динамики расходов/});
-    const baseHeight=await chart.boundingBox();
-    for(const name of ['Неделя','Месяц','День']){
-      const tab=periods.getByRole('button',{name,exact:true});
-      await tab.click();
-      assert.equal(await tab.getAttribute('aria-pressed'),'true',label+': chart period');
-      const size=await tab.boundingBox();
-      assert.ok(meetsTouchTarget(size),label+': chart control too small');
-    }
-    const endHeight=await chart.boundingBox();
-    assert.ok(baseHeight&&endHeight&&Math.abs(baseHeight.height-endHeight.height)<=2,label+': chart layout jumps after cycling periods');
-    const style=await chart.evaluate(el=>{const s=getComputedStyle(el);return {radius:s.borderTopLeftRadius,bg:s.backgroundColor,border:s.borderTopWidth,shadow:s.boxShadow,overflow:el.scrollWidth-el.clientWidth};});
-    assert.equal(style.radius,'0px',label+': Editorial chart must not have a rounded card frame');
-    assert.equal(style.bg,'rgba(0, 0, 0, 0)',label+': Editorial chart must use the page canvas');
-    assert.equal(style.border,'0px',label+': Editorial chart must not have a decorative border');
-    assert.equal(style.shadow,'none',label+': Editorial chart must not have a decorative shadow');
-    assert.ok(style.overflow<=2,label+': chart horizontal overflow');
-    const surface=chart.locator('.recharts-wrapper[tabindex], .recharts-surface[tabindex]').filter({visible:true}).first();
-    if(await surface.count()){
-      await surface.click({position:{x:8,y:8}});
-      const focus=await surface.evaluate(el=>({visible:el.matches(':focus-visible'),outline:getComputedStyle(el).outlineColor,style:getComputedStyle(el).outlineStyle}));
-      assert.ok(focus.style==='none'||focus.outline==='rgb(74, 124, 89)'||focus.outline==='rgb(139, 196, 155)',label+': unexpected chart focus '+JSON.stringify(focus));
-    }
 
-    await page.emulateMedia({reducedMotion:'reduce'});
-    const reduced=await page.evaluate(()=>{
-      const el=document.createElement('div');el.className='terra-progress';document.body.appendChild(el);
-      const duration=getComputedStyle(el).transitionDuration;el.remove();return duration;
-    });
-    assert.equal(reduced,'0s',label+': reduced-motion width transition');
-    await page.emulateMedia({reducedMotion:'no-preference'});
-    console.log('PASS',label,'dashboard chart surface, controls and reduced motion');
-    console.log('PASS',label,'settings themes, navigation, widgets, diagnostics and PWA help');
-    if(width===390){
-      await page.evaluate(()=>localStorage.setItem('theme','dark'));
-      await page.addInitScript(()=>{window.__themeTransitions=[];const observe=()=>{if(!document.documentElement)return;new MutationObserver(()=>window.__themeTransitions.push(document.documentElement.classList.contains('dark'))).observe(document.documentElement,{attributes:true,attributeFilter:['class']});};if(document.documentElement)observe();else document.addEventListener('readystatechange',observe,{once:true});});
-      await page.reload({waitUntil:'domcontentloaded'});
-      await page.waitForFunction(()=>document.documentElement.classList.contains('dark'));
-      await page.waitForTimeout(1200);
-      assert.ok(await page.evaluate(()=>document.documentElement.classList.contains('dark')&&!window.__themeTransitions.includes(false)),label+': persisted dark theme flashes light during startup');
+            assert.deepEqual(errors,[],label+' '+name+': page errors');
+          },failureShot(name));
+          if(!passed&&key!==allSettings.at(-1))available=await qa.run(label+'/recover-'+name,openMatrix,failureShot('recover-'+name));
+        }
+      }
+    }finally{
+      if(page&&!page.isClosed())await qa.run(label+'/cleanup',()=>page.close());
     }
-    console.log('PASS',label,'login visible, no horizontal overflow or page errors');
-    await page.close();
   }
+}catch(error){
+  await qa.run('unexpected suite failure',()=>{throw error;});
 }finally{
-  await browser?.close();
-  child?.kill('SIGTERM');
+  try{await qa.run('browser cleanup',async()=>{await browser?.close();});}
+  finally{child?.kill('SIGTERM');await qa.write('artifacts/budget-browser');}
 }
+qa.assertPassed();

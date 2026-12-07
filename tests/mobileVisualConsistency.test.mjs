@@ -66,7 +66,8 @@ test('chart does not add invented time points and budget reports real shortfall'
 test('main mobile scroll viewports have explicit shrink bounds and no forced category minimum height',()=>{
  for(const [file,id] of [['TerraOverview.tsx','overview-scroll-container'],['TerraBudget.tsx','budget-scroll-container'],['ServicesHub.tsx','services-scroll-container'],['FamilyChat.tsx','chat-topics-scroll-container'],['FamilyChat.tsx','chat-messages-scroll-container'],['SettingsModal.tsx','settings-section-scroll-container'],['SettingsModal.tsx','settings-menu-scroll-container'],['LoginScreen.tsx','login-scroll-container']]){
   const code=read(file);
-  const marker=code.indexOf('data-testid="'+id+'"');
+  // Match a JSX attribute, not a quoted querySelector string ending in ].
+  const marker=code.search(new RegExp('data-testid="'+id+'"(?=\\s|>)'));
   assert.ok(marker>=0,file);
   const tag=code.slice(marker,code.indexOf('>',marker));
   assert.match(tag,/min-h-0/,file);

@@ -2,8 +2,8 @@ version: 2.1
 parameters:
   mode:
     type: enum
-    enum: [off, checks, full-code]
-    default: off
+    enum: ['off', checks, full-code]
+    default: 'off'
 
 executors:
   node24:

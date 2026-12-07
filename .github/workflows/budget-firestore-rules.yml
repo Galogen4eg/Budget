@@ -12,7 +12,7 @@ jobs:
     uses: ./.github/workflows/budget-ci-scope.yml
   firestore-rules:
     needs: scope
-    if: needs.scope.outputs.profile == 'full'
+    if: needs.scope.outputs.profile == 'full' || needs.scope.outputs.profile == 'ui-related'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -36,4 +36,27 @@ jobs:
         run: |
           printf 'BUDGET_SET12_ENABLED=true\n' > functions/.env.local
           tests/firestore-emulator/node_modules/.bin/firebase emulators:exec --config firebase.test.json --only auth,firestore,functions --project demo-budget "node --experimental-strip-types --test --test-concurrency=1 tests/firestore-emulator/rules.test.mjs tests/firestore-emulator/budgetPolicyCallable.test.mjs tests/firestore-emulator/telegramInbound.test.mjs"
-
+  rules-gate:
+    needs: [scope, firestore-rules]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SCOPE_RESULT: ${{ needs.scope.result }}
+      PROFILE: ${{ needs.scope.outputs.profile }}
+      RULES_RESULT: ${{ needs.firestore-rules.result }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Require actual rules outcome for the verified risk profile
+        run: |
+          set -eu
+          test "$SCOPE_RESULT" = success
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {expectedRulesResult} from './scripts/ciDevelopmentScope.mjs';
+          assert.equal(process.env.RULES_RESULT,expectedRulesResult(process.env.PROFILE));
+          JS
+          printf 'Rules profile=%s; result=%s\n' "$PROFILE" "$RULES_RESULT" >> "$GITHUB_STEP_SUMMARY"

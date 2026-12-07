@@ -6,20 +6,46 @@
   "bl": {
     "size": "patch",
     "risk": "related",
-    "rationale": "Finish approved Overview financial summary; presentation-only, no new features."
+    "rationale": "Finish approved Overview financial summary; presentation-only product behavior, plus user-authorized QA migration."
   },
   "arch": {
     "size": "patch",
-    "risk": "related",
-    "rationale": "Scoped Overview components and CSS, preserve existing handlers, data and financial calculations. Full existing release checks; no changes to CI policy."
+    "risk": "systemic",
+    "rationale": "QA policy, workflow and shared test harness changes require one full qualification; future verified local releases use risk-based scope without a redundant full run."
   },
   "changedPaths": [
+    ".github/workflows/budget-checks.yml",
+    ".github/workflows/budget-ci-scope.yml",
+    ".github/workflows/budget-ci.yml",
+    ".github/workflows/budget-firestore-crud.yml",
+    ".github/workflows/budget-firestore-rules.yml",
+    ".github/workflows/budget-navigation-focused.yml",
+    ".github/workflows/budget-ux-system-audit.yml",
+    "AGENTS.md",
     "components/TerraOverview.tsx",
     "components/overview/OverviewHeaderBar.tsx",
+    "docs/ci-release-gates.md",
     "docs/ui-design-contract.md",
     "public/terra-ui.css",
+    "scripts/budgetCiScope.mjs",
+    "scripts/ciDevelopmentScope.mjs",
+    "scripts/navigationImpact.mjs",
+    "scripts/qaPresentationImpact.mjs",
+    "scripts/releasePolicy.mjs",
+    "tests/budgetCiScope.test.mjs",
+    "tests/ci/budgetCiScopeGit.test.mjs",
+    "tests/ciDevelopmentScope.test.mjs",
+    "tests/ciWorkflowGuard.test.mjs",
+    "tests/densityAcceptance.mjs",
+    "tests/densityAcceptance.test.mjs",
+    "tests/fullApplicationCrudBrowser.mjs",
     "tests/navigationAudit.mjs",
+    "tests/navigationImpact.test.mjs",
+    "tests/qaPresentationImpact.test.mjs",
     "tests/terraV2OverviewPilot.test.mjs",
-    "tests/terraV2PilotBrowser.mjs"
+    "tests/terraV2PilotBrowser.mjs",
+    "tests/uiCiOptimization.test.mjs",
+    "tests/uxSystemAuditBrowser.mjs",
+    "tests/visualDataProfilesBrowser.mjs"
   ]
 }

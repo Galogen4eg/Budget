@@ -8,12 +8,6 @@ on:
         required: true
         default: 'chat'
         type: string
-  pull_request:
-    branches: [main]
-    paths:
-      - 'scripts/navigationImpact.mjs'
-      - 'tests/navigationImpact.test.mjs'
-      - '.github/workflows/budget-navigation-focused.yml'
 
 permissions:
   contents: read

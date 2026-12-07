@@ -832,6 +832,7 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 .terra-calendar-mobile-day[data-today=true][data-selected=true]{outline:2px solid var(--terra-primary-text);outline-offset:1px;}
 @media(hover:hover) and (pointer:fine){.terra-calendar-day-select:hover,.terra-calendar-mobile-day:not([data-selected=true]):hover{background:var(--terra-primary-soft);color:var(--terra-primary-text);}}
 
+/* qa-scope:overview-summary:begin */
 /* Editorial financial summary: one intentional surface, with a balance accent
    integrated into it. No change to financial values or shared Budget styles. */
 [data-terra-editorial="overview"] [data-overview-financial-summary].terra-layout-surface{
@@ -905,3 +906,4 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
  [data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-period,
  [data-terra-editorial="overview"] [data-overview-financial-summary]>.terra-overview-summary-side{padding-block:12px;}
 }
+/* qa-scope:overview-summary:end */

@@ -56,3 +56,13 @@ test('verified local presentation plus its reviewed unit tests remains scoped',(
  assert.equal(result.verified,true);
  assert.equal(decide([...paths,'tests/fullApplicationCrudBrowser.mjs'],handoff([...paths,'tests/fullApplicationCrudBrowser.mjs'],['overview'],['budget'])).verified,false);
 });
+
+test('independent exact presentation proof narrows shared CSS to its existing section',()=>{
+ const paths=['public/terra-ui.css',IMPACT_PATH,RELEASE_PLAN_PATH];
+ const bl=handoff(['public/terra-ui.css'],['overview']);
+ const args={eventName:'pull_request',paths,handoff:bl,release:{valid:true,depth:'focused'}};
+ assert.equal(navigationImpact(args).selection,'all');
+ assert.equal(navigationImpact({...args,presentation:{verified:true,sections:['overview']}}).selection,'overview');
+ assert.equal(navigationImpact({...args,presentation:{verified:true,sections:['budget']}}).selection,'all');
+ assert.equal(navigationImpact({...args,handoff:null,presentation:{verified:true,sections:['overview']}}).selection,'all');
+});

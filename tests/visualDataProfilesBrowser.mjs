@@ -295,6 +295,7 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
     }
    }
   }
+  if(sections.includes('budget')){
   // One future-only month, separate from the six established visual profiles.
   const nextMonth=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,5,12));
   const futureRow={...profiles.find(p=>p.id==='kopeck').transactions[0],id:'qa-visual-future-only',date:nextMonth.toISOString(),amount:123.45,note:'Будущая учебная операция',payee:'Будущая учебная операция'};
@@ -325,6 +326,7 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
   // Restore the original month after testing both responsive layouts.
   await toolbar.getByRole('button',{name:'Предыдущий месяц',exact:true}).click();
   await assertMoney(page,totals,[0,0,0],'return from future month',true);
+  }
  }finally{
   await replace(db,rows,originalRows);
   await replace(db,shopping,originalShopping);

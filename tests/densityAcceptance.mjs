@@ -79,3 +79,23 @@ export async function measureChatDensity(feed){
   return {received,totalMessages:messages.length,visibleMessages:messages.filter(e=>{const r=box(e);return r.y>=frame.y-1&&r.bottom<=frame.bottom+1;}).length,scrollTop:el.scrollTop,clientHeight:el.clientHeight,scrollHeight:el.scrollHeight};
  });
 }
+
+/** Daily metrics may share a row or stack; neither mode may overlap or clip. */
+export function dailyPairGeometryIssues({width,wide,rects,minColumn=128,gap=8}){
+ if(!Number.isFinite(width)||width<=0||!Array.isArray(rects)||rects.length!==2||rects.some(r=>!r||!['top','bottom','left','right','width','height','overflow'].every(k=>Number.isFinite(r[k]))||r.width<=0||r.height<=0))return ['missing daily geometry'];
+ const [a,b]=rects,issues=[];
+ if(!wide&&width>=2*minColumn+gap){
+  if(Math.abs(a.top-b.top)>1||a.right>b.left+1)issues.push('daily metrics must share a non-overlapping row');
+  if(Math.abs(a.width-b.width)>1)issues.push('daily columns not aligned');
+ }else{
+  if(a.bottom>b.top+1)issues.push('daily stacked rows overlap');
+  if(Math.abs(a.left-b.left)>1||Math.abs(a.right-b.right)>1)issues.push('daily stacked rows not aligned');
+ }
+ if(a.overflow>1||b.overflow>1)issues.push('daily metric text overflow');
+ return issues;
+}
+export async function assertDailyPairGeometry(pair,label){
+ const m=await pair.evaluate(el=>({width:el.getBoundingClientRect().width,wide:el.dataset.wideMoney==='true',minColumn:8*parseFloat(getComputedStyle(document.documentElement).fontSize),gap:parseFloat(getComputedStyle(el).columnGap)||0,rects:[...el.children].map(c=>({...c.getBoundingClientRect().toJSON(),overflow:c.scrollWidth-c.clientWidth}))}));
+ assert.deepEqual(dailyPairGeometryIssues(m),[],label+' '+JSON.stringify(m));
+ return m;
+}

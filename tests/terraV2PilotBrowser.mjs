@@ -1,6 +1,6 @@
 import {NAVIGATION_SECTIONS,expectedModalPointerSamples} from '../scripts/navigationImpact.mjs';
 import {meetsTouchTarget} from './touchTargetGeometry.mjs';
-import {assertOverviewDensity,measureChatDensity,chatDensityIssues} from './densityAcceptance.mjs';
+import {assertOverviewDensity,measureChatDensity,chatDensityIssues,assertDailyPairGeometry} from './densityAcceptance.mjs';
 import assert from 'node:assert/strict';
 import {mkdir,readFile,stat,writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
@@ -265,10 +265,7 @@ async function overviewGeometryCase(page,{theme,width,height}){
    assert.notEqual(summaryStyle.bg,'rgba(0, 0, 0, 0)',label+' missing continuous summary surface');
    assert.equal(summaryStyle.shadow,'none',label+' decorative summary shadow');
    const dailyPair=financialSummary.locator('.terra-daily-pair');
-   if(await dailyPair.isVisible()&&await dailyPair.getAttribute('data-wide-money')==='false'){
-    const geometry=await dailyPair.evaluate(el=>({width:el.getBoundingClientRect().width,tops:[...el.children].map(c=>c.getBoundingClientRect().top)}));
-    if(geometry.width>=264)assert.ok(Math.abs(geometry.tops[0]-geometry.tops[1])<=1,label+' daily metrics must share one row');
-   }
+   if(await dailyPair.isVisible())await assertDailyPairGeometry(dailyPair,label);
    await noOverflow(financialSummary,label+' unified summary');
    for(const box of controlBoxes)assert.ok(meetsTouchTarget(box),label+' too small control '+JSON.stringify(box));
    if(width>=375&&width<768||width>=1024)assert.ok(Math.max(...controlBoxes.map(x=>x.top))-Math.min(...controlBoxes.map(x=>x.top))<=1,label+' controls not aligned');
@@ -350,21 +347,21 @@ async function overviewGeometryCase(page,{theme,width,height}){
 
 // Isolated geometry matrix: a failure does not suppress later widths, themes or sections.
 // It remains a failed release check, with actual screenshot evidence and a complete case manifest.
-export async function runTerraGeometryPilot(page,{settingsRef,transactionsRef}){
+export async function runTerraGeometryPilot(page,{settingsRef,transactionsRef,sections=['overview','budget']}){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')throw new Error('Geometry pilot requires isolated emulator');
  await mkdir(out,{recursive:true});
  const ledger=async()=>JSON.stringify((await transactionsRef.get()).docs.map(doc=>[doc.id,doc.data()]));
  const before=await ledger();
- const cases=['overview','budget'].flatMap(geometryCases);
+ assert.ok(Array.isArray(sections)&&sections.length>0&&new Set(sections).size===sections.length&&sections.every(s=>['overview','budget'].includes(s)),'invalid geometry scope');
+ const cases=sections.flatMap(geometryCases);
  const checkoutSha=execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim();
  const event=process.env.GITHUB_EVENT_PATH?JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH,'utf8')):null;
  const recoverGeometryPage=async()=>{
-  // The initialized session has no dialogs or ledger mutations in this matrix.
-  // Never reload here: asynchronous startTab selection can override Budget navigation.
   await page.emulateMedia({reducedMotion:'no-preference'});
-  await button(page.locator('nav'),'Обзор').click();
-  await page.locator('[data-tab-panel="overview"] [data-terra-layout]').filter({visible:true}).first().waitFor({state:'visible',timeout:10000});
-  await page.getByTestId('overview-scroll-container').filter({visible:true}).first().evaluate(el=>el.scrollTop=0);
+  const section=sections[0],name=section==='overview'?'Обзор':'Бюджет';
+  await button(page.locator('nav'),name).click();
+  await page.locator('[data-tab-panel="'+section+'"] [data-terra-layout]').filter({visible:true}).first().waitFor({state:'visible',timeout:10000});
+  await page.getByTestId(section+'-scroll-container').filter({visible:true}).first().evaluate(el=>el.scrollTop=0);
  };
  try{
   const results=await runVisualCases(cases,{
@@ -385,15 +382,16 @@ export async function runTerraGeometryPilot(page,{settingsRef,transactionsRef}){
    }
   });
   const ledgerUnchanged=await ledger()===before;
-  const report={schema:1,checkoutSha,prHeadSha:event?.pull_request?.head?.sha??null,runId:process.env.GITHUB_RUN_ID??null,fixture:'populated-emulator',visualReview:'NOT_REVIEWED',ledgerUnchanged,expectedCaseIds:cases.map(c=>c.id),results};
+  const report={schema:1,checkoutSha,prHeadSha:event?.pull_request?.head?.sha??null,runId:process.env.GITHUB_RUN_ID??null,fixture:'populated-emulator',visualReview:'NOT_REVIEWED',sections,ledgerUnchanged,expectedCaseIds:cases.map(c=>c.id),results};
   await writeFile(out+'/geometry-results.json',JSON.stringify(report,null,2)+'\n');
   console.log('TERRA GEOMETRY SUMMARY '+JSON.stringify({checkoutSha,passed:results.filter(r=>r.status==='PASS').length,total:cases.length,failed:results.filter(r=>r.status!=='PASS').map(r=>r.id),ledgerUnchanged}));
   assert.equal(ledgerUnchanged,true,'Geometry pilot changed transaction records');
   // Exercise recovery even when every actual geometry assertion passes.
   // Start on Budget, recover to Overview, then prove a subsequent Budget navigation sticks.
   await recoverGeometryPage();
-  await button(page.locator('nav'),'Бюджет').click();
-  await page.locator('[data-tab-panel="budget"] [data-terra-layout]').filter({visible:true}).first().waitFor({state:'visible',timeout:10000});
+  const lastSection=sections.at(-1);
+  await button(page.locator('nav'),lastSection==='overview'?'Обзор':'Бюджет').click();
+  await page.locator('[data-tab-panel="'+lastSection+'"] [data-terra-layout]').filter({visible:true}).first().waitFor({state:'visible',timeout:10000});
   console.log('PASS geometry recovery in initialized browser session');
   assertVisualCasesComplete(cases,results);
  }finally{
@@ -653,9 +651,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
      const [guide,spent]=(await daily.locator('dl dd').allTextContents()).map(text=>Number(text.replace(/[^\d,.-]/g,'').replace(',','.')));
      if(guide>0)assert.match(await liveStatus.textContent(),spent>guide?/Превышение:/:/Осталось /,label+' daily threshold status');
      else assert.equal(await liveStatus.textContent(),'',label+' invalid or zero guide announced');
-     const pair=await daily.locator('dl').evaluate(el=>[...el.children].map(x=>x.getBoundingClientRect().toJSON()));
-     assert.ok(pair[0].bottom<=pair[1].top+1,label+' daily rows overlap');
-     assert.ok(Math.abs(pair[0].left-pair[1].left)<=1&&Math.abs(pair[0].right-pair[1].right)<=1,label+' daily rows not aligned');
+     await assertDailyPairGeometry(daily.locator('dl'),label);
     }
     // Exercise modal focus and real UI states without contacting AI providers or writing a ledger.
     const notificationTrigger=button(mobile?overview:page,'Уведомления');

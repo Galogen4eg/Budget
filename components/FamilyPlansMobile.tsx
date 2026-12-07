@@ -345,12 +345,13 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
         <button
           type="button"
           aria-label={`Выбрать ${day} число месяца`}
+          aria-describedby={`plans-mobile-month-count-${dateStr}`}
           aria-pressed={isSelected}
           key={`current-${day}`}
           onClick={() => handleDateClick(year, month, day)}
           aria-current={isToday?'date':undefined}
           data-selected={isSelected} data-today={isToday}
-          className="terra-calendar-mobile-day min-w-[44px] min-h-[48px] sm:min-h-[56px] px-0.5 py-1.5 rounded-lg flex flex-col justify-center items-center gap-1 cursor-pointer select-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] terra-press"
+          className="terra-calendar-mobile-day min-w-[44px] min-h-[48px] sm:min-h-[56px] px-0.5 py-1 rounded-lg flex flex-col justify-center items-center gap-0.5 cursor-pointer select-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] terra-press"
         >
           {/* Day Number */}
           <span
@@ -373,6 +374,8 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
               <span className="w-1.5 h-1.5 opacity-0" />
             )}
           </div>
+          <span aria-hidden="true" data-plans-day-count className="min-h-[12px] leading-none text-xs tabular-nums">{hasEvents?dayEvents.length:''}</span>
+          <span id={`plans-mobile-month-count-${dateStr}`} className="sr-only">{calendarEventCountLabel(dayEvents.length)}</span>
         </button>
       );
     }
@@ -476,10 +479,14 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
                 <button
                   key={dateStr}
                   type="button"
+                  aria-label={`Выбрать дату ${dateStr}`}
+                  aria-describedby={`plans-mobile-week-count-${dateStr}`}
+                  aria-pressed={isSelected}
+                  aria-current={isToday?'date':undefined}
                   onClick={() => setSelectedDate(new Date(dayDate))}
                   className={`flex flex-col items-center justify-between py-2.5 px-0.5 rounded-2xl transition-colors cursor-pointer relative  ${
                     isSelected
-                      ? 'bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] shadow-sm transform scale-[1.03]'
+                      ? 'bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] shadow-sm'
                       : 'bg-[var(--terra-soft)] dark:bg-white/5 hover:bg-[var(--terra-soft)] dark:hover:bg-white/10 text-[var(--terra-ink)] dark:text-gray-200'
                   }`}
                 >
@@ -510,6 +517,8 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
                         : 'opacity-0'
                     }`}
                   />
+                  <span aria-hidden="true" data-plans-day-count className="min-h-[12px] leading-none text-xs tabular-nums">{hasEvents?dayEvents.length:''}</span>
+                  <span id={`plans-mobile-week-count-${dateStr}`} className="sr-only">{calendarEventCountLabel(dayEvents.length)}</span>
                 </button>
               );
             })}

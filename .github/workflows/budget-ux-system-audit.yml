@@ -1,6 +1,7 @@
 name: Budget UX system audit
 on:
   workflow_dispatch:
+  workflow_call:
   pull_request:
     branches: [main]
     paths:
@@ -24,7 +25,10 @@ concurrency:
   group: ux-system-audit-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
+  scope:
+    uses: ./.github/workflows/budget-ci-scope.yml
   audit:
+    needs: scope
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -32,7 +36,12 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            bun.lock
+            package.json
       - uses: actions/setup-java@v5
+        if: needs.scope.outputs.profile != 'ui-development' || needs.scope.outputs.navigation_sections == 'all'
         with:
           distribution: temurin
           java-version: '21'
@@ -42,10 +51,15 @@ jobs:
       - name: Check UX contract and existing targeted regressions
         run: node --experimental-strip-types --test tests/uxSystemRules.test.mjs tests/budgetPackageC.test.mjs tests/dashboardUiRelease.test.mjs tests/terraPlanningPresentation.test.mjs
       - name: Install Chromium
+        if: needs.scope.outputs.profile != 'ui-development' || needs.scope.outputs.navigation_sections == 'all'
         run: npx playwright install --with-deps chromium
       - name: Measure UX invariants on actual authenticated sections
-        if: success()
+        if: success() && (needs.scope.outputs.profile != 'ui-development' || needs.scope.outputs.navigation_sections == 'all')
         run: npx --yes firebase-tools@14.27.0 emulators:exec --project demo-budget --only auth,firestore --config firebase.test.json "node tests/fullApplicationCrudBrowser.mjs --ux-system-audit --populated"
+      - name: Record deferred system-wide browser audit
+        if: needs.scope.outputs.profile == 'ui-development' && needs.scope.outputs.navigation_sections != 'all'
+        run: |
+          echo "Development only: mapped navigation and geometry remain required; full UX browser audit deferred to release." >> "$GITHUB_STEP_SUMMARY"
       - name: Upload source and browser audit evidence (diagnostic, not visual acceptance)
         if: always() && !cancelled()
         uses: actions/upload-artifact@v6

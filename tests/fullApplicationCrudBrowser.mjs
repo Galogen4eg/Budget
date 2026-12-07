@@ -6,6 +6,7 @@ import {runVisualDataProfiles} from './visualDataProfilesBrowser.mjs';
 import {makeFamilyFixtures,fixtureSettings,fixtureCategories} from './fixtures/realisticFamily.mjs';
 import {runNavigationAudit} from './navigationAudit.mjs';
 import {parseNavigationSections} from '../scripts/navigationImpact.mjs';
+import {navigationDevelopmentOptions} from '../scripts/ciDevelopmentScope.mjs';
 import {runUxSystemAudit} from './uxSystemAuditBrowser.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
@@ -36,7 +37,8 @@ const populated=process.argv.includes('--populated');
 const geometryOnly=process.argv.includes('--geometry-only');
 const navigationSelection=process.env.BUDGET_NAVIGATION_SECTIONS??'all';
 const navigationSections=parseNavigationSections(navigationSelection);
-const financialNavigation=navigationSections.some(s=>s==='overview'||s==='budget');
+const navigationOptions=navigationDevelopmentOptions(process.env.BUDGET_CI_PROFILE,navigationSelection);
+const financialNavigation=navigationOptions.financialPrerequisites&&navigationSections.some(s=>s==='overview'||s==='budget');
 if(geometryOnly&&!populated)throw new Error('Geometry matrix requires the populated emulator fixture');
 const date=populated?'2026-11-26T12:00:00.000Z':new Date().toISOString();
 const original={id:'imported',amount:123.45,type:'expense',category:'food',memberId:'a',userId:users[0].uid,date,note:'QA исходная операция',payee:'QA исходная операция',rawNote:'BANK ORIGINAL QA'};
@@ -206,7 +208,7 @@ if(process.argv.includes('--ux-system-audit')){
 }else if(geometryOnly){
  await runTerraGeometryPilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows});
 }else if(process.argv.includes('--navigation')){
- console.log('NAVIGATION SELECTION '+JSON.stringify({selection:navigationSelection,sections:navigationSections,financialPrerequisites:financialNavigation}));
+ console.log('NAVIGATION SELECTION '+JSON.stringify({selection:navigationSelection,sections:navigationSections,financialPrerequisites:financialNavigation,reducedDevelopment:navigationOptions.reduced}));
  if(populated&&financialNavigation){
   // Edit a known imported transaction while both sessions have hundreds of records.
   const title='QA импорт в наполненной семье';
@@ -376,11 +378,69 @@ if(process.argv.includes('--ux-system-audit')){
    await runTerraV2Pilot(b,{settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),transactionsRef:rows,shoppingRef:family.collection('shopping'),shortEventTemplateTitle,sections:navigationSections});
   }finally{await shortEventTemplate.delete();}
  }
- const result=await runNavigationAudit(b,{sections:navigationSections,captureScreens:true,includeInventoryDetails:true,extraViewports:[[320,568],[360,800],[375,812],[768,1024],[1024,768],[1280,800],[1920,1080]]});
+
+ // Exercise the remaining-event button on a deliberately crowded day. The normal
+ // fixture has at most two events per date and therefore never exposes this action.
+ if(populated&&navigationSections.includes('plans')){
+  const settingsRef=family.collection('members').doc(users[1].uid).collection('config').doc('settings');
+  const eventDate=new Date(Date.parse(date)-86400000).toISOString().slice(0,10);
+  const todayDate=date.slice(0,10);
+  const titles=['QA extra day — first','QA extra day — second','QA extra day — third'];
+  const eventRefs=titles.map((_,i)=>family.collection('events').doc('qa-more-events-'+id+'-'+i));
+  const setup=db.batch();
+  eventRefs.forEach((ref,i)=>setup.create(ref,{id:ref.id,title:titles[i],description:'',date:eventDate,time:['09:00','12:00','15:00'][i],duration:1,memberIds:['b'],userId:users[1].uid,kind:'event',completed:false,recurrence:'none',checklist:[],reminders:[]}));
+  await setup.commit();
+  try{
+   await b.setViewportSize({width:1440,height:900});
+   for(const theme of ['light','dark']){
+    await settingsRef.set({theme,privacyMode:false},{merge:true});
+    await b.reload({waitUntil:'domcontentloaded'});
+    await visible(b.locator('nav').getByRole('button',{name:'Обзор',exact:true})).waitFor({state:'visible',timeout:60000});
+    await visible(b.locator('nav').getByRole('button',{name:'Обзор',exact:true})).click();
+    await b.getByTestId('overview-chart-desktop').waitFor({state:'visible',timeout:30000});
+    await b.waitForFunction(theme=>document.documentElement.classList.contains('dark')===(theme==='dark'),theme);
+    await visible(b.locator('nav').getByRole('button',{name:'Планы',exact:true})).click();
+    const plans=b.locator('[data-tab-panel="plans"]');
+    const grid=plans.getByTestId('plans-month-grid');
+    await grid.waitFor({state:'visible',timeout:30000});
+    const dayButton=grid.getByRole('button',{name:'Выбрать дату '+eventDate,exact:true});
+    const todayButton=grid.getByRole('button',{name:'Выбрать дату '+todayDate,exact:true});
+    await todayButton.click();
+    assert.equal(await todayButton.getAttribute('aria-pressed'),'true');
+    assert.equal(await dayButton.getAttribute('aria-pressed'),'false');
+    const more=grid.getByRole('button',{name:'Показать все события на '+eventDate+', ещё 1 событие',exact:true});
+    await more.waitFor({state:'visible',timeout:30000});
+    assert.equal((await more.innerText()).trim(),'Ещё 1');
+    assert.ok(meetsTouchTarget(await more.boundingBox()),theme+' remaining-event button target');
+    const describedBy=await dayButton.getAttribute('aria-describedby');
+    assert.equal(describedBy,'plans-desktop-month-count-'+eventDate);
+    assert.equal((await grid.locator('[id="'+describedBy+'"]').textContent()).trim(),'3 события');
+    await more.scrollIntoViewIfNeeded();
+    await b.screenshot({path:'artifacts/terra-v2-pilot/plans-more-before-'+theme+'-1440.png',animations:'disabled'});
+    if(theme==='light')await more.click();
+    else{await more.focus();await more.press('Enter');}
+    const inspector=plans.getByTestId('plans-selected-day');
+    await b.waitForFunction(()=>document.activeElement?.id==='plans-selected-day-desktop');
+    assert.equal(await dayButton.getAttribute('aria-pressed'),'true');
+    assert.equal(await todayButton.getAttribute('aria-pressed'),'false');
+    assert.equal((await inspector.getByText('3 события',{exact:true}).innerText()).trim(),'3 события');
+    for(const title of titles)await inspector.getByRole('heading',{name:title,exact:true}).waitFor({state:'visible',timeout:10000});
+    assert.ok(await inspector.evaluate(el=>el.scrollWidth<=el.clientWidth+1),theme+' inspector horizontal overflow');
+    await b.screenshot({path:'artifacts/terra-v2-pilot/plans-more-after-'+theme+'-1440.png',animations:'disabled'});
+    console.log('PASS PLANS-MORE '+theme+' count, touch target, '+(theme==='light'?'pointer':'keyboard')+', selected date, focus, all three events');
+   }
+  }finally{
+   const cleanup=db.batch();
+   eventRefs.forEach(ref=>cleanup.delete(ref));
+   await cleanup.commit();
+   await settingsRef.set({theme:'light',privacyMode:false},{merge:true});
+  }
+ }
+ const result=await runNavigationAudit(b,{sections:navigationSections,captureScreens:true,includeInventoryDetails:true,extraViewports:navigationOptions.extraLightViewports});
  if(result.failures.length)process.exitCode=1;
  await family.collection('members').doc(users[1].uid).collection('config').doc('settings').set({theme:'dark'},{merge:true});
  await b.waitForFunction(()=>document.documentElement.classList.contains('dark'));
- const dark=await runNavigationAudit(b,{sections:navigationSections,captureScreens:true,includeInventoryDetails:true,inventoryOnly:true,extraViewports:[[360,800],[375,812],[390,844],[768,1024],[1024,768],[1280,800],[1920,1080]]});
+ const dark=await runNavigationAudit(b,{sections:navigationSections,captureScreens:true,includeInventoryDetails:true,inventoryOnly:true,extraViewports:navigationOptions.extraDarkViewports});
  if(dark.failures.length)process.exitCode=1;
  if(populated&&financialNavigation)await runVisualDataProfiles(b,{db,family,settingsRef:family.collection('members').doc(users[1].uid).collection('config').doc('settings'),members:users.map((u,i)=>({id:i?'b':'a',userId:u.uid})),now:new Date(date),sections:['overview','budget']});
 }else{

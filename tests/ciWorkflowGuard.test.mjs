@@ -11,6 +11,7 @@ const scope = read('.github/workflows/budget-ci-scope.yml');
 const rules = read('.github/workflows/budget-firestore-rules.yml');
 const crud = read('.github/workflows/budget-firestore-crud.yml');
 const release = read('.github/workflows/budget-release-validation.yml');
+const ux = read('.github/workflows/budget-ux-system-audit.yml');
 
 test('Telegram failure branch narrows discriminated result before accessing error',()=>{
  assert.match(settings,/['"]error['"] in result \? result\.error/);
@@ -31,7 +32,7 @@ test('authoritative CI always typechecks before either build',()=>{
  assert.match(checks,/tests\/ciWorkflowGuard\.test\.mjs/);
 });
 
-test('only verified development profiles skip heavy suites; release runs all five',()=>{
+test('only verified development profiles skip heavy suites; release runs all six',()=>{
  for (const workflow of [ci,rules,crud]) {
   assert.match(workflow,/uses: \.\/\.github\/workflows\/budget-ci-scope\.yml/);
   assert.match(workflow,/needs: scope/);
@@ -48,10 +49,10 @@ test('only verified development profiles skip heavy suites; release runs all fiv
  assert.doesNotMatch(ci,/ready_for_review/);
  assert.doesNotMatch(rules,/ready_for_review/);
  assert.match(release,/workflow_dispatch:/);
- assert.match(release,/needs: \[ci, checks, browser, rules, crud\]/);
+ assert.match(release,/needs: \[ci, checks, browser, rules, crud, ux\]/);
  assert.match(release,/test "\$outcome" = success/);
  for (const [file, workflow] of Object.entries({
-  ci, checks, 'browser-smoke': browser, 'firestore-rules': rules, 'firestore-crud': crud,
+  ci, checks, 'browser-smoke': browser, 'firestore-rules': rules, 'firestore-crud': crud, 'ux-system-audit': ux,
  })) {
   assert.match(workflow,/workflow_call:/);
   assert.ok(release.includes('./.github/workflows/budget-'+file+'.yml'));
@@ -162,4 +163,30 @@ test('navigation workflow consumes verified impact and full release remains fail
  assert.match(pilot,/completed\.length,sections\.length\*4/);
  assert.match(pilot,/modalPointerResults\.length,expected/);
  assert.match(release,/workflow_dispatch:/);
+});
+
+test('scoped UI development runs mapped tests and retains authoritative full release',()=>{
+ assert.match(ci,/name: Run all regression tests and compile Vite\s+if: needs\.scope\.outputs\.profile == 'full'\s+run: npm run build/);
+ assert.match(ci,/name: Run mapped UI regressions and build Vite \(development only\)\s+if: needs\.scope\.outputs\.profile == 'ui-development'/);
+ assert.match(ci,/UI_TESTS: \$\{\{ needs\.scope\.outputs\.unit_tests \}\}/);
+ assert.match(checks,/tests\/uiCiOptimization\.test\.mjs/);
+ assert.match(crud,/BUDGET_CI_PROFILE: \$\{\{ needs\.scope\.outputs\.profile \}\}/);
+ const harness=read('tests/fullApplicationCrudBrowser.mjs');
+ assert.match(harness,/navigationDevelopmentOptions\(process\.env\.BUDGET_CI_PROFILE,navigationSelection\)/);
+ assert.match(harness,/const financialNavigation=navigationOptions\.financialPrerequisites&&navigationSections\.some/);
+ assert.match(harness,/extraViewports:navigationOptions\.extraLightViewports/);
+ assert.match(harness,/extraViewports:navigationOptions\.extraDarkViewports/);
+ assert.match(ux,/needs: scope/);
+ assert.match(ux,/if: success\(\) && \(needs\.scope\.outputs\.profile != 'ui-development' \|\| needs\.scope\.outputs\.navigation_sections == 'all'\)/);
+ assert.match(ux,/node scripts\/auditUiSystem\.mjs/);
+ assert.match(release,/UX_RESULT: \$\{\{ needs\.ux\.result \}\}/);
+ assert.match(release,/for outcome in [^\n]*"\$UX_RESULT"/);
+ for(const workflow of [ci,checks,browser,crud,ux]){
+  assert.match(workflow,/cache: npm\s+cache-dependency-path: \|\s+bun\.lock\s+package\.json/);
+  assert.doesNotMatch(workflow,/path: node_modules/);
+ }
+});
+
+test('UX audit summary uses a YAML block scalar for text containing a colon',()=>{
+ assert.match(ux,/name: Record deferred system-wide browser audit\n[^\n]*\n\s+run: \|\n\s+echo "Development only:/);
 });

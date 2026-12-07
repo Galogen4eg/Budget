@@ -11,7 +11,7 @@ import {
 } from 'lucide-react';
 import { FamilyEvent, AppSettings, FamilyMember, ChecklistItem } from '../types';
 import { findEventConflicts } from '../utils/eventConflicts';
-import { parseLocalCalendarDate, calendarEndTime, filterEventsForCalendarMonth, matchesCalendarMember, calendarViewPeriod, formatCalendarWeekRange, formatCalendarMonthTitle, upcomingCalendarEvents } from '../utils/calendarDates';
+import { parseLocalCalendarDate, calendarEndTime, filterEventsForCalendarMonth, matchesCalendarMember, calendarViewPeriod, formatCalendarWeekRange, formatCalendarMonthTitle, upcomingCalendarEvents, calendarEventCountLabel } from '../utils/calendarDates';
 import { shiftCalendarMonth, selectedDayInMonth } from '../utils/calendarMonthNavigation';
 import { ConflictResolverModal } from './ConflictResolverModal';
 import { FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, SURFACE_CARD } from './filterUiTokens';
@@ -248,7 +248,15 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
     if (dayEvents.length === 0 && isWeekend) {
       return <span className="text-xs text-[var(--terra-muted)] font-normal">Выходной</span>;
     }
-    return null;
+    return dayEvents.length>0?<span aria-hidden="true" className="text-xs tabular-nums text-[var(--terra-muted)]">{dayEvents.length}</span>:null;
+  };
+  const openSelectedDay=(date:Date)=>{
+    setSelectedDate(date);
+    requestAnimationFrame(()=>{
+      const target=document.getElementById('plans-selected-day-desktop');
+      target?.scrollIntoView({block:'nearest',behavior:'auto'});
+      target?.focus({preventScroll:true});
+    });
   };
 
   return (
@@ -424,11 +432,12 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                   return (
                     <div key={i} data-terra-calendar-day className="terra-calendar-day min-w-0"
                       data-selected={isSelected} data-today={isToday} data-current-month={d.current}>
-                      <button type="button" aria-label={`Выбрать дату ${dateStr}`} aria-pressed={isSelected} aria-current={isToday?'date':undefined}
+                      <button type="button" aria-label={`Выбрать дату ${dateStr}`} aria-describedby={`plans-desktop-month-count-${dateStr}`} aria-pressed={isSelected} aria-current={isToday?'date':undefined}
                         onClick={()=>setSelectedDate(new Date(d.year,d.month,d.day))}
                         className="terra-calendar-day-select w-full min-h-[44px] rounded-lg flex flex-wrap items-center justify-between gap-1 px-1 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] terra-press">
                         <span className={d.current?'text-sm font-semibold':'text-xs font-medium text-[var(--terra-muted)]'}>{d.day}</span>
                         {d.current&&getDayHeaderBadge(dayEvents,isWeekend)}
+                        <span id={`plans-desktop-month-count-${dateStr}`} className="sr-only">{calendarEventCountLabel(dayEvents.length)}</span>
                       </button>
 
                       {/* Список событий внутри дня */}
@@ -472,9 +481,9 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                         )}
 
                         {dayEvents.length > 2 && (
-                          <div className="text-xs text-stone-500 font-semibold px-1">
-                            + еще {dayEvents.length - 2}
-                          </div>
+                          <button type="button" onClick={()=>openSelectedDay(dateObj)} aria-label={`Показать все события на ${dateStr}, ещё ${calendarEventCountLabel(dayEvents.length-2)}`} className="min-h-[44px] w-full rounded-lg text-left text-xs text-[var(--terra-primary-text)] font-semibold px-1 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] terra-press">
+                            Ещё {dayEvents.length-2}
+                          </button>
                         )}
                       </div>
 
@@ -503,10 +512,12 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                 return (
                   <div key={dateStr} data-terra-calendar-day className="terra-calendar-day min-w-0"
                     data-selected={isSelected} data-today={isToday} data-current-month={true}>
-                    <button type="button" aria-label={`Выбрать дату ${dateStr}`} aria-pressed={isSelected} aria-current={isToday?'date':undefined}
+                    <button type="button" aria-label={`Выбрать дату ${dateStr}`} aria-describedby={`plans-desktop-week-count-${dateStr}`} aria-pressed={isSelected} aria-current={isToday?'date':undefined}
                       onClick={()=>setSelectedDate(dayDate)} className="terra-calendar-day-select w-full min-h-[44px] rounded-lg flex flex-wrap items-center justify-between gap-1 px-1 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] terra-press">
                       <span className={isWeekend?'text-xs font-semibold':'text-xs text-[var(--terra-muted)]'}>{WEEK_DAYS[i]}</span>
                       <span className="text-sm font-semibold">{dayDate.getDate()}</span>
+                      {dayEvents.length>0&&<span aria-hidden="true" className="text-xs tabular-nums text-[var(--terra-muted)]">{dayEvents.length}</span>}
+                      <span id={`plans-desktop-week-count-${dateStr}`} className="sr-only">{calendarEventCountLabel(dayEvents.length)}</span>
                     </button>
 
                     <div className="space-y-2 min-w-0">
@@ -700,7 +711,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
       </main>
 
       {/* Правая колонка: Выбранный день */}
-      <aside data-testid="plans-selected-day" aria-label="События выбранного дня" className="min-w-0 bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-2xl flex flex-col p-4 space-y-3">
+      <aside id="plans-selected-day-desktop" tabIndex={-1} data-testid="plans-selected-day" aria-label="События выбранного дня" className="min-w-0 bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-2xl flex flex-col p-4 space-y-3">
         
         {/* Шапка инспектора */}
         <div className="space-y-3 shrink-0">
@@ -720,7 +731,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
               </h2>
             </div>
             <span className="text-xs font-bold px-3 py-1 rounded-full bg-[var(--terra-soft)] dark:bg-white/10 text-stone-700 dark:text-stone-300">
-              Событий: {filteredDayEvents.length}
+              {calendarEventCountLabel(filteredDayEvents.length)}
             </span>
           </div>
         </div>

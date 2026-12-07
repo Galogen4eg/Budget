@@ -49,7 +49,7 @@ function run() {
   if(eventName==='pull_request'&&basePackage&&candidatePackage&&basePackage.version!==candidatePackage.version&&(!release.valid||!release.productRelease))throw Error('Version bump requires a verified BL/ARCH product release plan: '+release.reason);
   const impact=navigationImpact({eventName,paths,handoff,release,versionOnly});
   const scope=selectBudgetCiScope({eventName,paths,draft,release,impact});
-  const unitTests=selectedUnitTests(paths,scope);
+  const unitTests=selectedUnitTests(paths,scope,impact.selection);
   appendFileSync(output, `profile=${scope}\nunit_tests=${unitTests.join(' ')}\nnavigation_sections=${impact.selection}\nrelease_size=${release.size}\nrelease_kind=${release.kind}\nproduct_release=${release.productRelease}\nqa_depth=${impact.selection==='all'?'full':release.depth}\nrelease_version=${release.version??'unclassified'}\n`);
   if (summary) appendFileSync(summary, `Budget CI profile: **${scope}** (reduced profiles are development only)\nSelected unit tests: ${unitTests.join(', ')||'none'}\nProduct version: **${release.version??'unclassified'}**; change kind: **${release.kind}**; size assessment: **${release.size}**; product release: **${release.productRelease?'yes':'no'}**; navigation QA depth: **${impact.selection==='all'?'full':release.depth}**\nNavigation sections: **${impact.selection}** (${impact.reason})\n`);
 }

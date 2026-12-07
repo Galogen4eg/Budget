@@ -21,8 +21,10 @@ jobs:
     uses: ./.github/workflows/budget-firestore-rules.yml
   crud:
     uses: ./.github/workflows/budget-firestore-crud.yml
+  ux:
+    uses: ./.github/workflows/budget-ux-system-audit.yml
   release-gate:
-    needs: [ci, checks, browser, rules, crud]
+    needs: [ci, checks, browser, rules, crud, ux]
     if: always() && !cancelled()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -32,11 +34,12 @@ jobs:
       BROWSER_RESULT: ${{ needs.browser.result }}
       RULES_RESULT: ${{ needs.rules.result }}
       CRUD_RESULT: ${{ needs.crud.result }}
+      UX_RESULT: ${{ needs.ux.result }}
     steps:
-      - name: Require all five workflows to pass on this candidate
+      - name: Require all six workflows to pass on this candidate
         run: |
           set -eu
-          for outcome in "$CI_RESULT" "$CHECKS_RESULT" "$BROWSER_RESULT" "$RULES_RESULT" "$CRUD_RESULT"; do
+          for outcome in "$CI_RESULT" "$CHECKS_RESULT" "$BROWSER_RESULT" "$RULES_RESULT" "$CRUD_RESULT" "$UX_RESULT"; do
             test "$outcome" = success
           done
           printf 'Full suite passed for `%s`. Visual acceptance is separate.\n' "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

@@ -30,6 +30,10 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            bun.lock
+            package.json
       - name: Install dependencies
         run: npm install --prefer-offline --no-audit --no-fund
       - name: TypeScript diagnostics
@@ -44,8 +48,18 @@ jobs:
             TZ="$zone" node --experimental-strip-types --test tests/budgetLocalDates.test.mjs tests/transactionEditorDate.test.mjs tests/drilldownLocalDates.test.mjs
           done
       - name: Run all regression tests and compile Vite
-        if: needs.scope.outputs.profile == 'full' || needs.scope.outputs.profile == 'ui-development'
+        if: needs.scope.outputs.profile == 'full'
         run: npm run build
+      - name: Run mapped UI regressions and build Vite (development only)
+        if: needs.scope.outputs.profile == 'ui-development'
+        env:
+          UI_TESTS: ${{ needs.scope.outputs.unit_tests }}
+        run: |
+          set -eu
+          read -r -a tests <<< "$UI_TESTS"
+          test "${#tests[@]}" -gt 0
+          node --experimental-strip-types --test "${tests[@]}"
+          npx vite build
       - name: Check visual contracts and build Vite for CSS-only changes
         if: needs.scope.outputs.profile == 'fast'
         run: |

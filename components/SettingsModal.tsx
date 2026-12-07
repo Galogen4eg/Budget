@@ -58,7 +58,7 @@ interface SettingsModalProps {
   onUpdateMembers: (members: FamilyMember[]) => void | Promise<void>;
   categories: Category[];
   onUpdateCategories: (categories: Category[]) => void | Promise<void>;
-  onDeleteCategory?: (id: string) => void;
+  onDeleteCategory?: (id: string) => void|Promise<void>;
   learnedRules: LearnedRule[];
   onUpdateRules: (rules: LearnedRule[]|((prev:LearnedRule[])=>LearnedRule[])) => void|Promise<void>;
   currentFamilyId: string | null;
@@ -67,7 +67,7 @@ interface SettingsModalProps {
   installPrompt?: {prompt:()=>Promise<void>;userChoice:Promise<{outcome:'accepted'|'dismissed'}>} | null;
   onInstallPromptConsumed?:()=>void;
   transactions?: Transaction[];
-  onDeleteTransactionsByPeriod?: (startDate: string, endDate: string) => void;
+  onDeleteTransactionsByPeriod?: (startDate: string, endDate: string) => void|Promise<void>;
   onUpdateTransactions?: (transactions: Transaction[]) => void;
   onOpenDuplicates?: () => void;
   onEditGoal?: (goal:SavingsGoal|null)=>void;
@@ -605,6 +605,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const filteredSections = SECTIONS.filter(item=>settingsSearchMatches(item,searchQuery));
   const selectSection=(id:SectionType)=>{
+    if(id==='navigation')setPersonalizationTab('menu');
     setActiveSection(id);
     setShowMobileMenu(false);
     setSearchQuery('');
@@ -1069,26 +1070,27 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         const sharedAllowed=!householdPersonal&&!hideSharedBudget;
         const scope=sharedAllowed?financeTab:'personal';
         const savingsDisabled=!accountAvailable||!ownMember||!settingsReady||financialDataStatus!=='ready';
+        const financeDisabled=!isOfflineMode&&savingsDisabled;
         const privacy=Boolean(settings.privacyMode);
         const personalFields = <div key="personal" data-finance-scope="personal" className="terra-settings-stack">
-          {isAccounts?<SettingsValue label="Личный начальный остаток" description="Отправная точка личного учёта." value={settings.personalInitialBalance} date={settings.personalInitialBalanceDate} dateLabel="Дата личного начального остатка" onSaveDate privacy={privacy} disabled={savingsDisabled} onSave={(n,d)=>saveSettingsPatch({personalInitialBalance:n,personalInitialBalanceDate:d})}/>:<>
-            <section className="terra-settings-group"><h3>Лимиты</h3><SettingsValue label="Месячный лимит" value={settings.personalMonthlyBudget} min={0} privacy={privacy} disabled={savingsDisabled} onSave={n=>saveSettingsPatch({personalMonthlyBudget:n})}/></section>
+          {isAccounts?<SettingsValue label="Личный начальный остаток" description="Отправная точка личного учёта." value={settings.personalInitialBalance} date={settings.personalInitialBalanceDate} dateLabel="Дата личного начального остатка" onSaveDate privacy={privacy} disabled={financeDisabled} onSave={(n,d)=>saveSettingsPatch({personalInitialBalance:n,personalInitialBalanceDate:d})}/>:<>
+            <section className="terra-settings-group"><h3>Лимиты</h3><SettingsValue label="Месячный лимит" value={settings.personalMonthlyBudget} min={0} privacy={privacy} disabled={financeDisabled} onSave={n=>saveSettingsPatch({personalMonthlyBudget:n})}/></section>
             <section className="terra-settings-group"><h3>Резерв и отчисления</h3>
-             <SettingsValue label="Процент накоплений" suffix="%" min={0} max={100} value={settings.personalSavingsRate} disabled={savingsDisabled} onSave={n=>saveSettingsPatch({personalSavingsRate:n})}/>
-             <SettingsValue label="Резерв" min={0} value={settings.personalManualReservedAmount} privacy={privacy} disabled={savingsDisabled} onSave={n=>saveSettingsPatch({personalManualReservedAmount:n})}/>
+             <SettingsValue label="Процент накоплений" suffix="%" min={0} max={100} value={settings.personalSavingsRate} disabled={financeDisabled} onSave={n=>saveSettingsPatch({personalSavingsRate:n})}/>
+             <SettingsValue label="Резерв" min={0} value={settings.personalManualReservedAmount} privacy={privacy} disabled={financeDisabled} onSave={n=>saveSettingsPatch({personalManualReservedAmount:n})}/>
             </section>
           </>}
         </div>;
         const commonFields = <div key="common-settings" data-finance-scope="common" className="terra-settings-stack">
           <BudgetSettingsSection key={scope+':'+activeSection} settings={settings} onUpdateSetting={handleChange} onSavePatch={saveSettingsPatch}
-           savingsRate={savingsRate} setSavingsRate={setSavingsRate} mode={isAccounts?'accounts':'rules'} disabled={savingsDisabled}/>
+           savingsRate={savingsRate} setSavingsRate={setSavingsRate} mode={isAccounts?'accounts':'rules'} disabled={financeDisabled}/>
         </div>;
         return <div className="terra-settings-stack terra-budget-settings">
           <p className="terra-v62-lead">{isAccounts?'Начальные остатки основного и накопительных счетов.':'Лимиты и правила расчёта доступных средств. Остатки счетов настраиваются отдельно.'}</p>
           {!isAccounts&&sharedAllowed&&<SettingsTabs<'shared'|'personal'> label="Область финансовых настроек" value={scope} items={[{id:'shared',label:'Общие'},{id:'personal',label:'Личные'}]} onChange={setFinanceTab}/>}
           {isAccounts?<section className="terra-settings-group"><h3>Основной баланс</h3>{sharedAllowed&&commonFields}{personalFields}</section>:scope==='shared'?commonFields:personalFields}
-          {!isAccounts&&scope==='personal'&&<BudgetSettingsSection key="personal-rules" settings={settings} onUpdateSetting={handleChange} onSavePatch={saveSettingsPatch}
-           savingsRate={savingsRate} setSavingsRate={setSavingsRate} mode="rules" onlySalary={!householdPersonal} omitRate disabled={savingsDisabled}/>}
+          {!isAccounts&&scope==='personal'&&householdPersonal&&<BudgetSettingsSection key="personal-rules" settings={settings} onUpdateSetting={handleChange} onSavePatch={saveSettingsPatch}
+           savingsRate={savingsRate} setSavingsRate={setSavingsRate} mode="rules" omitRate disabled={financeDisabled}/>}
           {isAccounts&&<section aria-label="Накопительные счета" className="terra-settings-group terra-finance-group">
             <div className="min-w-0"><h3 className="text-base font-semibold">Накопительные счета</h3><p className="text-sm text-[var(--terra-muted)]">Деньги на отдельных счетах, без привязки к целям.</p></div>
             <div className="terra-savings-list">
@@ -1169,11 +1171,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             </section>
             <section className="terra-settings-group">
               <h3>Приложение</h3>
-              <SettingsDisclosure title="Установка приложения" description={standalone?'Приложение установлено':'Инструкция для Android, iOS и ПК'} icon={<Smartphone size={18}/>} busy={installBusy}>
+              <h4 className="text-sm font-semibold">Установка приложения</h4>
               <p className="text-sm text-gray-500 dark:text-gray-400">{standalone?'Приложение открыто в отдельном окне.':'Добавьте Terra на главный экран или установите через меню браузера.'}</p>
               {!standalone&&<button type="button" disabled={installBusy} onClick={()=>void handleInstall()} className="min-h-[44px] w-full sm:w-auto rounded-xl bg-[#2D5A43] text-white px-4 text-sm font-semibold disabled:opacity-50">{installBusy?'Ожидание браузера…':installPrompt?'Установить приложение':'Как установить'}</button>}
               <p role="status" className="text-sm">{installStatus}</p>
-            </SettingsDisclosure></section>
+            </section>
           </div>
         );
 

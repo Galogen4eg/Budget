@@ -5,7 +5,7 @@ import {
 } from './BudgetIcons';
 import { AppSettings, Transaction } from '../types';
 import { toast } from 'sonner';
-import {SettingsValue,SettingsDisclosure} from './SettingsEditors';
+import {SettingsValue,SettingsEditorDialog} from './SettingsEditors';
 
 /** Константы по умолчанию для параметров финансового контура */
 export const DEFAULT_INITIAL_BALANCE = 125000;
@@ -143,7 +143,7 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
     deletePending.current=true;setIsDeleting(true);
     try {
       await onDeleteTransactionsByPeriod(archiveStart, archiveEnd);
-      setIsConfirmingDelete(false);
+      setIsConfirmingDelete(false);setDataAction(null);
     } catch(error) { toast.error(error instanceof Error?error.message:'Удаление не выполнено'); }
     finally {deletePending.current=false;setIsDeleting(false);}
   }, [archiveStart, archiveEnd, onDeleteTransactionsByPeriod]);
@@ -179,12 +179,11 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
     <section className="terra-settings-group"><h3>Проверка истории</h3><button type="button" className="terra-v62-row terra-v62-action-row" onClick={onOpenDuplicates} disabled={!onOpenDuplicates}><span className="min-w-0 flex-1 text-left"><strong>Найти дубли</strong><span className="terra-v62-description">Просмотр возможных повторов без автоматического удаления</span></span><SearchCheck size={18}/></button></section>
     <section className="terra-settings-group"><h3>Экспорт</h3><button type="button" className="terra-v62-row terra-v62-action-row" aria-expanded={dataAction==='export'} onClick={()=>{if(!isDeleting){setDataAction(dataAction==='export'?null:'export');setIsConfirmingDelete(false);}}}><span className="min-w-0 flex-1 text-left"><strong>Экспорт операций</strong><span className="terra-v62-description">JSON-файл за выбранный период</span></span><FolderZip size={18}/></button></section>
     <section className="terra-settings-group"><h3>Удаление данных</h3><button type="button" className="terra-v62-row terra-v62-action-row terra-v62-danger" aria-expanded={dataAction==='delete'} disabled={isDeleting||!onDeleteTransactionsByPeriod} onClick={()=>{setDataAction(dataAction==='delete'?null:'delete');setIsConfirmingDelete(false);}}><span className="min-w-0 flex-1 text-left"><strong>Удалить операции за период</strong><span className="terra-v62-description">Выбор дат и отдельное подтверждение</span></span><DeleteSweep size={18}/></button></section>
-    {dataAction&&<section className="terra-settings-group terra-v62-inline-editor" aria-label={dataAction==='export'?'Период экспорта':'Период удаления'}>
+    {dataAction&&<SettingsEditorDialog title={dataAction==='export'?'Период экспорта':'Период удаления'} busy={isDeleting} onClose={()=>{setDataAction(null);setIsConfirmingDelete(false);}}><section className="terra-settings-group terra-v62-inline-editor">
       <h3>{dataAction==='export'?'Период экспорта':'Период удаления'}</h3>{rangeFields}
       <p role="status" className="text-sm">{validRange?`Операций за период: ${matchedCount}`:'Проверьте диапазон дат.'}</p>
       {dataAction==='export'?<button type="button" className="terra-v62-primary" onClick={handleArchiveExport} disabled={!validRange||isDeleting}>Экспортировать JSON</button>:isConfirmingDelete?<div className="space-y-2"><p role="alert" className="text-sm text-[var(--terra-danger-text)]">Будут удалены операции за выбранный период: {matchedCount}. Экспортируйте их перед удалением.</p><div className="terra-v62-actions"><button type="button" className="terra-v62-secondary" disabled={isDeleting} onClick={()=>setIsConfirmingDelete(false)}>Отмена</button><button type="button" className="terra-v62-danger-button" disabled={isDeleting||!validRange||matchedCount===0} onClick={()=>void handleDeletePeriod()}>{isDeleting?'Удаление…':`Удалить (${matchedCount})?`}</button></div></div>:<button type="button" className="terra-v62-danger-button" onClick={()=>setIsConfirmingDelete(true)} disabled={!validRange||matchedCount===0||!onDeleteTransactionsByPeriod}>Очистить историю за период</button>}
-      <button type="button" className="terra-v62-text-action self-start" disabled={isDeleting} onClick={()=>{setDataAction(null);setIsConfirmingDelete(false);}}>Закрыть форму</button>
-    </section>}
+    </section></SettingsEditorDialog>
     <p className="text-sm text-[var(--terra-muted)]">Перед удалением сохраните копию операций. Банковский импорт и его правила не изменяются.</p>
    </>}
   </div>;

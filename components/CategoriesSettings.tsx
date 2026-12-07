@@ -145,7 +145,9 @@ export const CategoriesSettings:React.FC<CategoriesSettingsProps>=({categories,o
   }
   if(words.some(word=>rulePool.some(rule=>rule.id!==draft.id&&(rule.keywords?.length?rule.keywords:[rule.keyword]).some(existing=>existing.trim().toLowerCase()===word)))){setError('Такая ключевая фраза уже используется другим правилом.');return;}
   // Existing rule metadata, including exact matching and patterns, is preserved.
-  const next:LearnedRule={...draft.original,id:draft.id,keyword:words[0],keywords:words,categoryId:target.id,subCategoryId:target.parentId?target.id:'',confidence:draft.original?.confidence??1,...(draft.phone?{payee:draft.payee.trim()||'Перевод по СБП',cleanName:'Перевод: '+(draft.payee.trim()||'Перевод по СБП'),subcategory:target.label}:{})};
+  const previousTarget=draft.original?.subCategoryId||draft.original?.categoryId;
+  const targetPatch=previousTarget===target.id?{categoryId:draft.original!.categoryId,subCategoryId:draft.original!.subCategoryId??''}:{categoryId:target.id,subCategoryId:target.parentId?target.id:''};
+  const next:LearnedRule={...draft.original,id:draft.id,keyword:words[0],keywords:words,...targetPatch,confidence:draft.original?.confidence??1,...(draft.phone?{payee:draft.payee.trim()||'Перевод по СБП',cleanName:'Перевод: '+(draft.payee.trim()||'Перевод по СБП'),subcategory:target.label}:{})};
   savePending.current=true;setBusy(true);setError('');
   try{await onUpdateRules(previous=>[...previous.filter(rule=>rule.id!==next.id),next]);setRuleDraft(null);setStatus('Правило сохранено');}catch{setError('Не удалось сохранить правило.');}finally{savePending.current=false;setBusy(false);}
  };

@@ -490,6 +490,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if(!policyReady||!user?.uid)throw new Error('Режим бюджета не подтверждён');
       if(householdPersonal)await deletePersonalItem(familyId,user.uid,'rules',id);
       else await deleteItem(familyId,'rules',id);
+      return; // the scoped server listener publishes the deletion
     }else{
       localStorage.setItem('local_rules',JSON.stringify(localRules.filter(rule=>rule.id!==id)));
     }

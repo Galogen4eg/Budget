@@ -996,7 +996,9 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await button(overviewSettings.getByRole('navigation',{name:'Разделы настроек'}),/^Счета и остатки/,false).click();
     const accountSettings=overviewSettings.locator('[data-settings-section="accounts"]');
     await accountSettings.waitFor({state:'visible'});await noOverflow(accountSettings,label+' account settings');
-    await targetSize(accountSettings.getByRole('spinbutton',{name:'Начальный баланс'}),label+' initial balance');
+    await button(accountSettings,'Изменить: Начальный баланс').click();
+    await targetSize(accountSettings.getByRole('textbox',{name:'Начальный баланс'}),label+' initial balance');
+    await button(accountSettings,'Отмена').click();
     if(mobile)await button(overviewSettings,'Назад').click();
     await button(overviewSettings.getByRole('navigation',{name:'Разделы настроек'}),/^Параметры бюджета/,false).click();
     const financeSettings=overviewSettings.locator('[data-settings-section="budget"]');
@@ -2028,7 +2030,9 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const settings=page.getByRole('dialog',{name:'Настройки',exact:true});
     await settings.waitFor({state:'visible'});
     await button(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Мой профиль/,false).click();
-    const account=settings.locator('[data-settings-section="account"]');
+    const profile=settings.locator('[data-settings-section="account"]');await capture(page,'account-main-'+label);
+    await button(profile,/^Логин \/ email/,false).click();
+    let account=page.getByRole('dialog',{name:'Логин / email',exact:true});
     const login=account.locator('#settings-account-login');
     await login.waitFor({state:'visible'});
     assert.match(await login.inputValue(),/@example\.test$/);
@@ -2038,6 +2042,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     assert.equal(await button(account,'Сохранить логин').isDisabled(),true);
     if(!mobile)await modalPointerSample(page,button(account,'Сохранить логин'),'settings-disabled-'+label,modalPointerResults);
     await capture(page,'account-invalid-'+label);
+    await button(account,'Закрыть форму').click();await account.waitFor({state:'hidden'});
+    await button(profile,/^Изменить пароль/,false).click();account=page.getByRole('dialog',{name:'Изменить пароль',exact:true});
     const newPassword=account.locator('#settings-password-new'),confirm=account.locator('#settings-password-confirm');
     await newPassword.fill('emulator-test-only');await confirm.fill('different');
     assert.equal(await button(account,'Обновить пароль').isDisabled(),true);
@@ -2048,7 +2054,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await button(account,'Скрыть новый пароль').click();
     await capture(page,'account-password-'+label);
     await newPassword.fill('');await confirm.fill('');
-    await button(settings,'Выйти из профиля').click();
+    await button(account,'Закрыть форму').click();await account.waitFor({state:'hidden'});
+    await button(settings,/^Выйти из профиля/,false).click();
     const logout=page.getByRole('alertdialog',{name:'Выйти из профиля?',exact:true});
     await logout.waitFor({state:'visible'});
     const inspectLogout=async sizeLabel=>{

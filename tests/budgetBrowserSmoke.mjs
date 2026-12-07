@@ -658,7 +658,7 @@ try{
     if(width<768){
       await verifyMobileScroll(page,'settings-menu-scroll-container',label);
       await settingsDialog.getByRole('button',{name:/Категории и правила/}).filter({visible:true}).first().click();
-      await verifyMobileScroll(page,'categories-scroll-container',label,{requireOverflow:true});
+      await verifyMobileScroll(page,'settings-section-scroll-container',label,{requireOverflow:true});
       await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();
     }
     await settingsDialog.getByRole('button',{name:/Внешний вид/}).filter({visible:true}).first().click();
@@ -730,6 +730,7 @@ try{
     assert.equal(await startup.inputValue(),'overview',label+': invalid startup tab not reset');
     await services.check();
     await nav.getByRole('button',{name:'Сервисы',exact:true}).waitFor({state:'visible'});
+    await settingsDialog.getByRole('group',{name:'Персонализация',exact:true}).getByRole('button',{name:'Обзор',exact:true}).click();
     const shoppingWidget=settingsDialog.getByRole('checkbox',{name:'Список покупок',exact:true});
     await shoppingWidget.uncheck();
     const settingsOverflow=await settingsDialog.evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth}));
@@ -744,6 +745,7 @@ try{
     await nav.getByRole('button',{name:'Планы',exact:true}).click();
     await openSettings.click();
     await settingsDialog.getByRole('button',{name:/^Персонализация/}).filter({visible:true}).first().click();
+    await settingsDialog.getByRole('group',{name:'Персонализация',exact:true}).getByRole('button',{name:'Обзор',exact:true}).click();
     assert.equal(await shoppingWidget.isChecked(),false,label+': widget preference not retained');
     await shoppingWidget.check();
     if(width<768)await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();
@@ -781,32 +783,55 @@ try{
           return {width:el.clientWidth,scroll:el.scrollWidth,offenders:[...el.querySelectorAll('*')].filter(n=>n.getClientRects().length&&n.getBoundingClientRect().right>rect.right+2).slice(0,8).map(n=>({tag:n.tagName,label:(n.getAttribute('aria-label')||n.textContent||'').trim().slice(0,100),right:n.getBoundingClientRect().right,bound:rect.right}))};
         });
         assert.ok(g.scroll<=g.width+2,label+' settings '+key+' '+theme+' horizontal overflow '+JSON.stringify(g));
-        if(key==='categories'&&await body.getByTestId('settings-category-actions').isVisible()){
-          const bar=await body.getByTestId('settings-category-actions').boundingBox();
-          const dialog=await settingsDialog.boundingBox();
-          assert.ok(bar&&dialog&&bar.x>=dialog.x-1&&bar.x+bar.width<=dialog.x+dialog.width+1&&bar.y+bar.height<=dialog.y+dialog.height+1,label+' category footer escapes settings dialog');
-        }
-        if(key==='categories'&&await body.getByTestId('mobile-category-editor').isVisible()){
-          const name=body.getByTestId('mobile-category-editor').getByRole('textbox',{name:'Название категории',exact:true});
-          const original=await name.inputValue();
-          await name.fill('QA несохранённое название');assert.equal(await name.inputValue(),'QA несохранённое название');await name.fill(original);
+
+        if(key==='categories'){
+          assert.equal(await page.getByTestId('mobile-category-editor').count(),0,'Category editor must start closed');
+          const edit=body.getByRole('button',{name:/^Редактировать категорию:/}).first();await edit.click();
+          const editor=page.getByRole('dialog',{name:'Редактирование категории',exact:true});
+          await editor.waitFor({state:'visible'});
+          const name=editor.getByRole('textbox',{name:'Название категории',exact:true});
+          await name.fill('QA несохранённое название');assert.equal(await name.inputValue(),'QA несохранённое название');
+          const eg=await editor.evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,bottom:el.getBoundingClientRect().bottom,viewport:innerHeight}));
+          assert.ok(eg.scroll<=eg.width+2&&eg.bottom<=eg.viewport+2,label+' category editor overflow '+JSON.stringify(eg));
+          await page.screenshot({path:'artifacts/budget-browser/'+label+'-settings-'+theme+'-category-editor.png',animations:'disabled'});
+          await page.keyboard.press('Escape');await editor.waitFor({state:'hidden'});
+          assert.ok(await edit.evaluate(el=>document.activeElement===el),'Category editor focus not restored');
           await body.getByRole('button',{name:/^Правила \(/}).click();
           const search=body.getByRole('textbox',{name:'Поиск правил',exact:true});await search.fill('QA_NO_RULE_98473201');
           await body.getByText('Правила не найдены',{exact:true}).waitFor({state:'visible'});
-          assert.equal(await body.getByTestId('settings-category-actions').count(),0);
-          await search.fill('');await body.getByRole('button',{name:/^Категории \(/}).click();
+          await search.fill('');await page.screenshot({path:'artifacts/budget-browser/'+label+'-settings-'+theme+'-rules.png',animations:'disabled'});
+          await body.getByRole('button',{name:/^Категории \(/}).click();
         }
         if(key==='integrations'){
-          await body.getByTestId('telegram-config-status').waitFor({state:'visible'});
-          await body.getByTestId('gemini-config-status').waitFor({state:'visible'});
-          const keyInput=body.getByLabel('Ключ Google Gemini API',{exact:true});
-          if(!await keyInput.inputValue())assert.ok(await body.getByRole('button',{name:'Проверить ключ ИИ',exact:true}).isDisabled());
+          await body.getByRole('button',{name:/^Telegram/}).click();
+          const telegram=page.getByRole('dialog',{name:'Telegram',exact:true});
+          await telegram.getByTestId('telegram-config-status').waitFor({state:'visible'});
+          await telegram.getByRole('button',{name:'Закрыть форму'}).click();await telegram.waitFor({state:'hidden'});
+          await body.getByRole('button',{name:/^Google Gemini/}).click();
+          const gemini=page.getByRole('dialog',{name:'Google Gemini',exact:true});
+          await gemini.getByTestId('gemini-config-status').waitFor({state:'visible'});
+          const keyInput=gemini.getByLabel('Ключ Google Gemini API',{exact:true});
+          if(!await keyInput.inputValue())assert.ok(await gemini.getByRole('button',{name:'Проверить ключ ИИ',exact:true}).isDisabled());
+          await gemini.getByRole('button',{name:'Закрыть форму'}).click();await gemini.waitFor({state:'hidden'});
         }
         if(key==='diagnostics')await body.getByTestId('settings-sync-status').waitFor({state:'visible'});
         if(key==='budget'){
+          assert.equal(await body.getByRole('group',{name:'Дни выплаты зарплаты'}).count(),0,'Salary editor starts closed');
+          await body.getByRole('button',{name:'Изменить дни зарплаты',exact:true}).click();
           const days=body.getByRole('group',{name:'Дни выплаты зарплаты'}).getByRole('button');
           assert.equal(await days.count(),31);
           assert.ok(await days.evaluateAll((nodes,min)=>nodes.every(e=>{const r=e.getBoundingClientRect();return r.width>=min&&r.height>=min;}),TOUCH_TARGET_MEASURED_MIN_PX),label+' salary targets');
+          await body.getByRole('button',{name:'Отмена',exact:true}).click();
+        }
+        if(key==='account'){
+          await body.getByRole('button',{name:/^Логин \/ email/}).click();
+          const login=page.getByRole('dialog',{name:'Логин / email',exact:true});await login.locator('#settings-account-login').waitFor({state:'visible'});
+          await login.getByRole('button',{name:'Закрыть форму'}).click();await login.waitFor({state:'hidden'});
+        }
+        if(key==='data'){
+          await body.getByRole('button',{name:/^Экспорт операций/}).click();
+          const range=page.getByRole('dialog',{name:'Период экспорта',exact:true});await range.getByLabel('Начало периода').waitFor({state:'visible'});await range.getByLabel('Конец периода').waitFor({state:'visible'});
+          await range.getByRole('button',{name:'Закрыть форму'}).click();await range.waitFor({state:'hidden'});
         }
         if(key==='family')await body.getByRole('button',{name:'Пригласить участника',exact:true}).waitFor({state:'visible'});
         await page.screenshot({path:'artifacts/budget-browser/'+label+'-settings-'+theme+'-'+key+'.png',animations:'disabled'});
@@ -816,7 +841,7 @@ try{
     await settingsNav('appearance').click();
     await settingsDialog.getByRole('group',{name:'Тема приложения'}).getByRole('button',{name:'Светлая',exact:true}).click();
     await page.waitForFunction(()=>!document.documentElement.classList.contains('dark'));
-    console.log('PASS '+label+' all nine settings blocks light/dark geometry');
+    console.log('PASS '+label+' all eleven settings blocks light/dark geometry');
     await settingsDialog.getByRole('button',{name:'Закрыть настройки'}).filter({visible:true}).click();
     await settingsDialog.waitFor({state:'hidden'});
     await nav.getByRole('button',{name:'Обзор',exact:true}).click();

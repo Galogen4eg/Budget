@@ -2,29 +2,18 @@
   "version": 1,
   "risk": "shared",
   "changedPaths": [
-    "App.tsx",
-    "components/AddTransactionModal.tsx",
-    "tests/firestoreCrud.emulator.ts",
-    "tests/transactionCrudBrowser.mjs",
-    "tests/transactionMutation.test.mjs",
-    "utils/db.ts",
-    "utils/transactionMutation.ts"
+    "components/FnsReceiptScanner.tsx",
+    "components/WalletScanner.tsx",
+    "tests/receiptScannerBrowser.mjs"
   ],
   "directSections": [
-    "overview",
-    "budget",
-    "settings"
-  ],
-  "regressionSections": [
-    "plans",
-    "shopping",
-    "chat",
     "services"
   ],
-  "rationale": "Transaction persistence and App.tsx require full fallback; no narrowed navigation scope.",
+  "regressionSections": [],
+  "rationale": "Receipt and loyalty services share scanner logic. Do not narrow the existing qualification fallback. Bank import and ledger are out of scope.",
   "acceptance": [
-    "Delete exact selected bank-like duplicate and preserve other document.",
-    "Concurrent repeated deletion is idempotent and savings contribution is reversed once.",
-    "Both independent family clients reconcile with server; distinguish quota and permission failures."
+    "Decode synthetic receipt camera/frame and photo, with correct total and fiscal identifiers.",
+    "Camera denial and malformed or non-receipt QR allow retry and manual input.",
+    "No network receipt requests, persistence or changes to loyalty formats."
   ]
 }

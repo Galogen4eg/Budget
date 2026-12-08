@@ -1,25 +1,21 @@
 {
   "schema": 1,
-  "kind": "product",
-  "baseVersion": "0.1.9",
+  "kind": "development",
+  "baseVersion": "0.1.10",
   "nextVersion": "0.1.10",
   "bl": {
-    "size": "patch",
+    "size": "minor",
     "risk": "related",
-    "rationale": "Critical user-reported expense deletion and duplicate-row incident; idempotent confirmed absence, same-ID reconciliation and safe diagnostics."
+    "rationale": "Open the existing receipt reader to real QR images and camera while preserving the manual route and preventing writes."
   },
   "arch": {
-    "size": "patch",
-    "risk": "systemic",
-    "rationale": "Transaction persistence and shared ledger require authenticated emulator CRUD and full financial regression. Keep Firestore rules, savings arithmetic and bank import unchanged."
+    "size": "minor",
+    "risk": "related",
+    "rationale": "Reuse the existing local barcode pipeline. Verify camera lifecycle, both receipt inputs and the neighboring loyalty scanner."
   },
   "changedPaths": [
-    "App.tsx",
-    "components/AddTransactionModal.tsx",
-    "tests/firestoreCrud.emulator.ts",
-    "tests/transactionCrudBrowser.mjs",
-    "tests/transactionMutation.test.mjs",
-    "utils/db.ts",
-    "utils/transactionMutation.ts"
+    "components/FnsReceiptScanner.tsx",
+    "components/WalletScanner.tsx",
+    "tests/receiptScannerBrowser.mjs"
   ]
 }

@@ -100,6 +100,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   
   const { user: firebaseUser, familyId } = useAuth();
   const personalOnly=householdPersonal||personalDisplayOnly;
+  const canSwitchScope=!personalOnly&&members.length>1;
   const hiddenTabs=hiddenMenuTabs(settings.enabledTabs);
   const hiddenSections=hiddenTabs.length>0?<section aria-label="Другие разделы" data-testid="overview-hidden-sections" className="min-w-0 space-y-1">
     <h2 className="text-sm font-semibold text-[var(--terra-ink)]">Другие разделы</h2>
@@ -1086,9 +1087,29 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   const renderWidgets=(widgets:Record<OverviewWidgetId,React.ReactNode>,column?:readonly OverviewWidgetId[])=>widgetOrder
     .filter(id=>widgetVisible(id)&&(!column||column.includes(id)))
     .map(id=><React.Fragment key={id}>{widgets[id]}</React.Fragment>);
+  // Preserve the configured order. Pair only consecutive, enabled activity widgets;
+  // an intervening chart must retain its position. The container controls the
+  // responsive columns, so changes to the number of records never move widgets.
+  const renderAsideWidgets=()=>{
+    const visible=widgetOrder.filter(id=>widgetVisible(id)&&asideWidgets.some(candidate=>candidate===id));
+    const groups:OverviewWidgetId[][]=[];
+    for(const id of visible){
+      const previous=groups[groups.length-1];
+      if(id!=='month_chart'&&previous?.length===1&&previous[0]!=='month_chart'){
+        previous.push(id);
+      }else groups.push([id]);
+    }
+    return groups.map(ids=>ids[0]==='month_chart'
+      ? <React.Fragment key={ids[0]}>{desktopWidgets[ids[0]]}</React.Fragment>
+      : <div key={ids.join(':')} data-overview-activity-pair data-activity-count={ids.length} className="terra-overview-activity-pair min-w-0">
+          <div className="terra-overview-activity-grid">
+            {ids.map(id=><React.Fragment key={id}>{desktopWidgets[id]}</React.Fragment>)}
+          </div>
+        </div>);
+  };
 
   return (
-    <div data-testid="overview-scroll-container" data-finance-view={personalOnly?'personal-only':'shared-available'} data-terra-editorial="overview" data-overview-composition="b-plus-r2" className="flex-1 min-h-0 flex flex-col min-w-0 bg-[var(--terra-canvas)] overflow-y-auto overscroll-y-contain no-scrollbar pb-4 md:pb-8 text-[var(--terra-ink)]">
+    <div data-testid="overview-scroll-container" data-finance-view={personalOnly?'personal-only':'shared-available'} data-terra-editorial="overview" data-overview-composition="b-plus-r2" data-overview-revision="r3" className="flex-1 min-h-0 flex flex-col min-w-0 bg-[var(--terra-canvas)] overflow-y-auto overscroll-y-contain no-scrollbar pb-4 md:pb-8 text-[var(--terra-ink)]">
       {/* ========================================================= */}
       {/* MOBILE VIEW (strictly matches screenshot image.png on < md) */}
       {/* ========================================================= */}
@@ -1112,7 +1133,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             <div className="terra-overview-summary-main terra-overview-summary-zone min-w-0" data-overview-summary-zone="balance">
             <div className="terra-overview-funds-core"><div className="terra-overview-funds-identity terra-overview-balance-accent">
             <div className="terra-editorial-balance-heading"><h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">
-                  {personalOnly?(personalOpeningKnown?'Личный баланс':'Итог личных операций'):'Семейный баланс'}
+                  {personalOnly?(personalOpeningKnown?'Баланс':'Итог личных операций'):'Семейный баланс'}
                 </h2>
 
         </div>
@@ -1128,8 +1149,8 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             </div>
             <div className="terra-overview-funds-accounts" data-wide-money={wideAccountMoney}>
             {savingsSummary}
-            <button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности личного резерва':'Открыть подробности семейного резерва'} className="terra-overview-reserve-link min-h-[44px] w-full flex flex-wrap items-center justify-between gap-2 text-left border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
-              <span className="text-sm text-[var(--terra-muted)]">{personalOnly?'Личный резерв':'Семейный резерв'}<span className="terra-overview-reserve-period"> · {currentMonthName}</span></span><span className="flex items-center gap-1 text-sm font-semibold tabular-nums text-[var(--terra-ink)] min-w-0 [overflow-wrap:anywhere]">{formatAmount(reservedAmount)}{!settings.privacyMode&&" ₽"}<ChevronRight size={16} aria-hidden="true"/></span>
+            <button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности резерва':'Открыть подробности семейного резерва'} className="terra-overview-reserve-link min-h-[44px] w-full flex flex-wrap items-center justify-between gap-2 text-left border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
+              <span className="text-sm text-[var(--terra-muted)]">{personalOnly?'Резерв':'Семейный резерв'}<span className="terra-overview-reserve-period"> · {currentMonthName}</span></span><span className="flex items-center gap-1 text-sm font-semibold tabular-nums text-[var(--terra-ink)] min-w-0 [overflow-wrap:anywhere]">{formatAmount(reservedAmount)}{!settings.privacyMode&&" ₽"}<ChevronRight size={16} aria-hidden="true"/></span>
             </button>
             </div>
             </div>
@@ -1141,7 +1162,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                 <TerraMobileMonthPicker label={currentMonthName} testId="overview-month-selector" controlsId="overview-month-controls-mobile"
  open={isMonthPickerOpen} setOpen={setIsMonthPickerOpen} onPrevious={()=>handleStepMonth(-1)} onNext={()=>handleStepMonth(1)} onCurrent={()=>handleMonthChange(new Date())}
  options={monthOptions.map(item=>({key:item.key,label:item.label,selected:item.date.getMonth()===activeMonth.getMonth()&&item.date.getFullYear()===activeMonth.getFullYear(),onSelect:()=>handleMonthChange(item.date)}))}/>
-                {!personalOnly&&<div className="min-w-0 w-full" data-testid="overview-scope-mobile">
+                {canSwitchScope&&<div className="min-w-0 w-full" data-testid="overview-scope-mobile">
           <div role="group" aria-label="Область бюджета" className="terra-overview-scope w-full bg-[var(--terra-soft)] rounded-xl grid grid-cols-2 gap-0.5">
             <button
               type="button"
@@ -1203,7 +1224,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           const funds=(<div className="terra-overview-summary-main terra-overview-summary-zone min-w-0" data-overview-summary-zone="balance">
             <div className="terra-overview-funds-core">
             <div className="terra-overview-funds-identity terra-overview-balance-accent">
-            <h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">{personalOnly?(personalOpeningKnown?'Личный баланс':'Итог личных операций'):'Семейный баланс'}</h2>
+            <h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">{personalOnly?(personalOpeningKnown?'Баланс':'Итог личных операций'):'Семейный баланс'}</h2>
             <div data-wide-money={wideBalance} className="terra-overview-balance terra-overview-main-amount font-headline font-bold text-[var(--terra-ink)] tracking-tight tabular-nums [overflow-wrap:anywhere] min-w-0" data-negative={!settings.privacyMode&&sharedLedger<0}>{formatAmount(sharedLedger)}{!settings.privacyMode&&" ₽"}</div>
             {balanceExplanation&&<p className="text-xs text-[var(--terra-muted)]">{balanceExplanation}</p>}
             {isCurrentCalendarMonth&&<div className="terra-overview-summary-today min-w-0" data-testid="overview-daily-reserve-desktop">
@@ -1212,9 +1233,9 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             </div>
             <div className="terra-overview-funds-accounts" data-wide-money={wideAccountMoney}>
             {savingsSummary}
-            <button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности личного резерва':'Открыть подробности семейного резерва'}
+            <button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности резерва':'Открыть подробности семейного резерва'}
               className="terra-overview-reserve-link min-h-[44px] w-full text-left flex flex-wrap items-center justify-between gap-1 border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] hover:bg-[var(--terra-soft)]">
-              <span className="text-xs text-[var(--terra-muted)] inline-flex items-center gap-1"><Lock size={14} aria-hidden="true"/>{personalOnly?'Личный резерв':'Семейный резерв'}<span className="terra-overview-reserve-period"> · {currentMonthName}</span></span>
+              <span className="text-xs text-[var(--terra-muted)] inline-flex items-center gap-1"><Lock size={14} aria-hidden="true"/>{personalOnly?'Резерв':'Семейный резерв'}<span className="terra-overview-reserve-period"> · {currentMonthName}</span></span>
               <span className="text-sm font-semibold text-[var(--terra-ink)] tabular-nums flex items-center gap-1 [overflow-wrap:anywhere]">{formatAmount(reservedAmount)}{!settings.privacyMode&&" ₽"}<ChevronRight size={16} aria-hidden="true"/></span>
             </button>
             </div>
@@ -1224,7 +1245,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           const period=(<div className="terra-overview-summary-period terra-overview-summary-zone min-w-0 flex flex-col gap-2" data-overview-summary-zone="period">
             <div className="terra-overview-period-heading" data-overview-period-heading>
             <h3 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">Операции за месяц</h3>
-      {!personalOnly&&<div data-testid="overview-scope-desktop" role="group" aria-label="Область бюджета" className="terra-overview-scope grid grid-cols-2 items-center gap-0.5 bg-[var(--terra-soft)] rounded-xl min-w-0">
+      {canSwitchScope&&<div data-testid="overview-scope-desktop" role="group" aria-label="Область бюджета" className="terra-overview-scope grid grid-cols-2 items-center gap-0.5 bg-[var(--terra-soft)] rounded-xl min-w-0">
         <button
           type="button"
           onClick={() => setBudgetMode('family')}
@@ -1272,7 +1293,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             {renderWidgets(desktopWidgets,mainWidgets)}
           </div><div data-overview-lane="analytics" className="terra-overview-lane">
             {period}
-            {renderWidgets(desktopWidgets,asideWidgets)}
+            {renderAsideWidgets()}
           </div></>:<div data-overview-lane="stack" className="terra-overview-lane">
             {funds}{period}{renderWidgets(desktopWidgets,stackWidgets)}
           </div>;

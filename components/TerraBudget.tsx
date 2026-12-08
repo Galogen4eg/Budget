@@ -492,7 +492,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         <div data-testid="budget-today-metrics" className={embedded?'terra-budget-today-compact flex min-w-0 flex-col gap-1 pt-1.5 border-t border-[var(--terra-border)]':SURFACE_CARD+' terra-layout-surface flex min-w-0 flex-col justify-start gap-2'}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-semibold text-graphite-muted dark:text-gray-400">
-              {personalOnly?'Личные траты':'Траты семьи'} сегодня ({currentDayNum} {currentMonth.toLocaleDateString('ru-RU', { month: 'short' })})
+              {personalOnly?'Расходы':'Траты семьи'} сегодня ({currentDayNum} {currentMonth.toLocaleDateString('ru-RU', { month: 'short' })})
             </span>
             {(!embedded||(!settings.privacyMode&&safeDailyLimit>0))&&<span className={`text-xs font-bold px-1.5 py-0.5 rounded-md ${
               (settings.privacyMode || safeDailyLimit <= 0) ? 'bg-[var(--terra-soft)] text-[var(--terra-muted)]' : todayReserve >= 0 
@@ -522,7 +522,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           </div>
 
           <div className="pt-1.5 border-t border-surface-border/70 dark:border-white/5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--terra-muted)]">
-            <span>{personalOnly?'Вчера (личные)':'Вчера (семья)'}: {settings.privacyMode?'•••':formatBudgetMoney(yesterdaySpent)+' ₽'}</span>
+            <span>{personalOnly?'Вчера':'Вчера (семья)'}: {settings.privacyMode?'•••':formatBudgetMoney(yesterdaySpent)+' ₽'}</span>
             {!settings.privacyMode&&safeDailyLimit>0&&yesterdaySpent<safeDailyLimit&&<span className="text-[var(--terra-primary-text)] font-semibold">
               {!settings.privacyMode && safeDailyLimit > 0 && yesterdaySpent < safeDailyLimit ? `Ниже ориентира на ${formatBudgetMoney(safeDailyLimit - yesterdaySpent)} ₽` : ''}
             </span>}
@@ -603,7 +603,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             {/* Top Row: Daily Safe Limit & Pace Badge */}
             {isCurrentMonthView&&<div className="flex flex-wrap items-start justify-between gap-2">
               <div className="terra-budget-daily-compact flex flex-col min-w-0 w-full">
-                <span className="text-xs font-semibold text-[var(--terra-muted)] dark:text-gray-400 terra-budget-daily-label">{isCurrentMonthView ? (personalOnly?'Личный ориентир в день':'Семейный ориентир в день') : 'История бюджета'}</span>
+                <span className="text-xs font-semibold text-[var(--terra-muted)] dark:text-gray-400 terra-budget-daily-label">{isCurrentMonthView ? (personalOnly?'Ориентир на день':'Семейный ориентир в день') : 'История бюджета'}</span>
                 <div className="terra-budget-daily-value flex flex-wrap items-baseline gap-1.5">
                   <span data-testid="family-daily-limit-mobile" className="text-xl font-headline font-semibold text-[var(--terra-ink)] dark:text-white tabular-nums terra-budget-money min-w-0">
                     {!isCurrentMonthView||!personalOpeningKnown?'—':settings.privacyMode ? '•••' : `${formatBudgetMoney(safeDailyLimit)} ₽`}
@@ -611,7 +611,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                   
                 </div>
                 {isCurrentMonthView&&personalOpeningKnown&&<span className="terra-budget-daily-available text-xs text-[var(--terra-muted)]">
-                  {personalOnly?'Доступно лично до зарплаты':'Доступно семье до зарплаты'} ({remainingDays} дн.): <strong className="text-[var(--terra-ink)] font-semibold">{settings.privacyMode ? '•••' : `${formatBudgetMoney(availableBalance)} ₽`}</strong>
+                  {personalOnly?'Доступно до зарплаты':'Доступно семье до зарплаты'} ({remainingDays} дн.): <strong className="text-[var(--terra-ink)] font-semibold">{settings.privacyMode ? '•••' : `${formatBudgetMoney(availableBalance)} ₽`}</strong>
                 </span>}
               </div>
               {!personalOpeningKnown && (
@@ -879,7 +879,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center">
               <span className="text-sm font-semibold text-[var(--terra-muted)]">
-                {personalOnly?'Личный ориентир в день':'Семейный ориентир в день'}
+                {personalOnly?'Ориентир на день':'Семейный ориентир в день'}
               </span>
             </div>
             <span className="text-xs font-bold px-1.5 py-0.5 rounded-md bg-primary-light text-primary dark:bg-green-950/40 dark:text-green-400 border border-primary-border/60">

@@ -1396,3 +1396,47 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 [data-settings-design="v6.2"] .terra-v62-row .terra-settings-glyph{align-self:center;}
 [data-settings-design="v6.2"] .terra-settings-content input[type=date]{min-inline-size:0;max-width:100%;box-sizing:border-box;}
 @media(max-width:359px){[data-settings-design="v6.2"] .terra-v62-catalog-toolbar{flex-wrap:wrap;}[data-settings-design="v6.2"] .terra-v62-catalog-toolbar .terra-v62-field{flex-basis:100%;}}
+
+
+/* Overview R3: independent history and shopping previews, paired only when
+   both fit the analytics lane. No data-dependent height or desktop-only pixels. */
+[data-overview-revision="r3"] .terra-overview-activity-pair{
+ container:overview-activity / inline-size;min-width:0;
+}
+[data-overview-revision="r3"] .terra-overview-activity-grid{
+ display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start;min-width:0;
+}
+[data-overview-revision="r3"] .terra-overview-activity-grid>.terra-layout-surface{
+ min-width:0;min-height:0;align-self:start;padding:0 0 12px;border-bottom:1px solid var(--terra-border)!important;
+}
+@container overview-activity (min-width:640px){
+ [data-overview-revision="r3"] .terra-overview-activity-grid{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+ }
+}
+[data-overview-revision="r3"] .terra-overview-activity-grid [data-overview-section-head]{
+ min-height:44px;min-width:0;align-items:center;
+}
+[data-overview-revision="r3"] .terra-overview-activity-grid [data-overview-section-head] h3{
+ overflow-wrap:break-word;word-break:normal;
+}
+[data-overview-revision="r3"] .terra-overview-activity-grid .terra-overview-link{
+ flex-shrink:0;white-space:nowrap;
+}
+[data-overview-revision="r3"] .terra-overview-activity-grid [data-overview-history-row].terra-transaction-row{
+ grid-template-columns:36px minmax(0,1fr) minmax(0,clamp(88px,33%,144px));
+ grid-template-areas:"icon title amount" "icon meta amount";column-gap:8px;
+ align-items:start;padding-block:6px;min-height:48px;
+}
+[data-overview-revision="r3"] .terra-overview-activity-grid [data-overview-history-row]>[data-terra-transaction-title]{
+ align-self:start;
+}
+[data-overview-revision="r3"] .terra-overview-activity-grid [data-overview-history-row]>[data-terra-transaction-meta]{
+ align-self:start;
+}
+[data-overview-revision="r3"] .terra-overview-activity-grid [data-terra-transaction-amount]{
+ overflow-wrap:anywhere;
+}
+[data-overview-revision="r3"] .terra-overview-activity-grid .terra-overview-shopping-row{
+ grid-template-columns:44px minmax(0,1fr) minmax(0,28%);
+}

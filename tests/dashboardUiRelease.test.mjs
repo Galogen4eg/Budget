@@ -148,7 +148,9 @@ test('desktop overview widgets retain actions and avoid decorative card clutter'
  assert.match(overview,/const mainWidgets=\['category_analysis','week_events'\] as const/);
  assert.match(overview,/renderWidgets\(desktopWidgets,mainWidgets\)/);
  assert.match(overview,/const asideWidgetIds=\['month_chart','recent_transactions','shopping'\] as const/);
- assert.match(overview,/renderWidgets\(desktopWidgets,asideWidgets\)/);
+ assert.match(overview,/renderAsideWidgets\(\)/);
+ assert.match(overview,/widgetOrder\.filter\(id=>widgetVisible\(id\)&&asideWidgets\.some/);
+ assert.match(overview,/data-overview-activity-pair/);
  assert.doesNotMatch(section,/КАТЕГОРИИ РАСХОДОВ|СПИСОК ПОКУПОК|СОБЫТИЯ НА ЭТОЙ НЕДЕЛЕ|Все покупки сделаны!|whitespace-nowrap/);
  for(const action of ['renderCategoryRows()','handleToggleShopping={handleToggleShopping}','handleAddShoppingInline','onEditEvent(ev)'])assert.ok(section.includes(action),action);
  assert.match(section,/<QuickShoppingWidget/);

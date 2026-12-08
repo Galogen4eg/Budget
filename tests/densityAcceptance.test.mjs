@@ -34,6 +34,19 @@ test('Overview A accepts a natural 40/60 split and rejects stretching, overlap a
  const narrow={...m,containerWidth:700,width:700,height:432,zones:[zone('balance',0,0,700,220),zone('period',0,232,700,200)],headings:[16,232]};
  assert.deepEqual(overviewDensityIssues(narrow),[]);
 });
+test('A+ rejects the shared-row gap and accepts independent or hidden-widget lanes',()=>{
+ const zone=(role,left,top,width,height)=>({role,left,top,right:left+width,bottom:top+height,width,height});
+ const funds=zone('balance',0,0,400,220),period=zone('period',424,0,600,380),cats=zone('categories',0,236,400,120),history=zone('history',424,396,600,170);
+ const m={layout:'split-a-plus',containerWidth:1024,width:1024,height:566,current:true,zones:[funds,period],headings:[16,0],monthPickerZone:'period',scopeZone:'period',todayZone:'balance',reservePeriodVisible:true,periodTitleLines:1,moneyRows:[],balanceContentHeight:188,lanes:[{...zone('funds',0,0,400,356),children:[funds,cats]},{...zone('analytics',424,0,600,566),children:[period,history]}]};
+ assert.deepEqual(overviewDensityIssues(m),[]);
+ assert.ok(overviewDensityIssues({...m,lanes:[{...m.lanes[0],height:516,bottom:516,children:[funds,zone('categories',0,396,400,120)]},m.lanes[1]]}).includes('unused space or overlap between lane blocks'));
+ assert.deepEqual(overviewDensityIssues({...m,lanes:[{...funds,role:'funds',children:[funds]},m.lanes[1]]}),[]);
+ assert.ok(overviewDensityIssues({...m,lanes:[]}).includes('missing independent lanes'));
+ const narrowFunds=zone('balance',0,0,700,220),narrowPeriod=zone('period',0,236,700,200),narrowHistory=zone('history',0,452,700,170);
+ const narrow={...m,layout:'stack-a-plus',containerWidth:700,width:700,height:622,zones:[narrowFunds,narrowPeriod],headings:[16,236],lanes:[{...zone('stack',0,0,700,622),children:[narrowFunds,narrowPeriod,narrowHistory]}]};
+ assert.deepEqual(overviewDensityIssues(narrow),[]);
+ assert.ok(overviewDensityIssues({...narrow,layout:'split-a-plus'}).length);
+});
 test('day density distinguishes actual text growth from empty row height',()=>{
  const compact={mobile:false,width:576,rows:[{height:52,content:36},{height:92,content:76}],visibleRows:2,guideGap:8};
  assert.deepEqual(dayDensityIssues(compact),[]);

@@ -127,7 +127,7 @@ async function assertTerraLayoutGeometry(overview,label,width){
   const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
   const visible=e=>e&&e.getClientRects().length>0;
   const grids=[...root.querySelectorAll('[data-terra-grid]')].filter(visible).map(e=>{const c=getComputedStyle(e);return {id:e.dataset.terraGrid,single:e.dataset.singleColumn==='true',columns:c.gridTemplateColumns.trim().split(/\s+/).length,gap:parseFloat(c.columnGap),rect:rect(e),children:[...e.children].filter(visible).map(rect)};});
-  const cards=[...root.querySelectorAll('.terra-layout-surface')].filter(visible).map(e=>{const c=getComputedStyle(e),head=e.querySelector('[data-overview-section-head]');return {id:e.dataset.testid,inSummary:Boolean(e.closest('[data-overview-layout="split-a"]')),rect:rect(e),padding:[c.paddingTop,c.paddingRight,c.paddingBottom,c.paddingLeft].map(parseFloat),head:visible(head)?rect(head):null,overflow:e.scrollWidth-e.clientWidth};});
+  const cards=[...root.querySelectorAll('.terra-layout-surface')].filter(visible).map(e=>{const c=getComputedStyle(e),head=e.dataset.testid==='overview-metrics-desktop'?null:e.querySelector('[data-overview-section-head]');return {id:e.dataset.testid,inSummary:Boolean(e.closest('[data-overview-summary-zone="period"]')),rect:rect(e),padding:[c.paddingTop,c.paddingRight,c.paddingBottom,c.paddingLeft].map(parseFloat),head:visible(head)?rect(head):null,overflow:e.scrollWidth-e.clientWidth};});
   const stacks=[...root.querySelectorAll('[data-terra-stack]')].filter(visible).map(e=>({id:e.dataset.terraStack,rect:rect(e),children:[...e.children].filter(visible).map(rect)}));
   return {grids,cards,stacks,composition:root.closest('[data-overview-composition]')?.getAttribute('data-overview-composition'),containerWidth:root.clientWidth};
  });
@@ -136,7 +136,7 @@ async function assertTerraLayoutGeometry(overview,label,width){
  for(const card of g.cards){
   const expected=/^overview-(history|chart|categories|events|balance|metrics|attention|shopping)/.test(card.id||'')?0:gap;
   const editorialRow=r2&&/^overview-(history-|chart-|categories-|events-|shopping-card$)/.test(card.id||'');
-  const expectedPadding=card.inSummary&&card.id==='overview-chart-desktop'?[8,0,0,0]:editorialRow?[0,0,12,0]:[expected,expected,expected,expected];
+  const expectedPadding=card.inSummary&&card.id==='overview-chart-desktop'?[4,0,0,0]:editorialRow?[0,0,12,0]:[expected,expected,expected,expected];
   assert.ok(card.padding.every((p,i)=>near(p,expectedPadding[i])),label+' inconsistent section padding '+JSON.stringify(card));
   assert.ok(card.overflow<=2,label+' card overflow '+card.id);
   if(card.head)assert.ok(near(card.head.left-card.rect.left,expected?expected+1:0)&&near(card.rect.right-card.head.right,expected?expected+1:0),label+' card heading not on content rails '+card.id);
@@ -146,22 +146,15 @@ async function assertTerraLayoutGeometry(overview,label,width){
   assert.equal(grid.columns,4,label+' mobile grid');assert.ok(near(grid.gap,12),label+' mobile gap');
   for(const [i,c] of grid.children.entries()){assert.ok(near(c.left,g.cards[0].rect.left)&&near(c.right,g.cards[0].rect.right),label+' mobile axes');if(i)assert.ok(near(c.top-grid.children[i-1].bottom,12),label+' mobile vertical gap');}
  }else{
-  const grid=g.grids.find(x=>x.id==='workspace'),summary=g.grids.find(x=>x.id==='summary');
-  const split=r2&&g.containerWidth>=1040&&!grid.single;
-  const normalTracks=g.containerWidth>=1040?12:g.containerWidth>=520?8:4;
-  assert.ok([2,4,8,12].includes(summary.columns),label+' unexpected summary tracks');
-  assert.equal(grid.columns,split?2:normalTracks,label+' workspace track count');
-  assert.ok(near(grid.gap,split?24:16)&&near(grid.rect.left,summary.rect.left)&&near(grid.rect.right,summary.rect.right),label+' page axes');
-  for(const stack of g.stacks){
-   const inset=split&&stack.id==='aside'?21:0;
-   for(const [i,c] of stack.children.entries()){assert.ok(near(c.left,stack.rect.left+inset)&&near(c.right,stack.rect.right),label+' stack axes');if(i)assert.ok(near(c.top-stack.children[i-1].bottom,r2?12:16),label+' stack gap');}
-  }
-  if(split&&width>=1200){
-   const main=g.stacks.find(s=>s.id==='main'),aside=g.stacks.find(s=>s.id==='aside');
-   const usable=grid.rect.width-24;
-   assert.ok(main&&aside&&near(main.rect.width,usable*1.08/2.08)&&near(aside.rect.width,usable/2.08),label+' wrong editorial column proportions');
-   assert.ok(near(main.rect.top,aside.rect.top)&&near(aside.rect.left-main.rect.right,24),label+' editorial workspace axes');
-  }else if(!r2&&grid.columns===12&&width>=1200){const [main,aside]=g.stacks,track=(grid.rect.width-11*grid.gap)/12;assert.ok(near(main.rect.width,track*8+grid.gap*7)&&near(aside.rect.width,track*4+grid.gap*3),label+' wrong 8/4 spans');assert.ok(near(main.rect.top,aside.rect.top)&&near(aside.rect.left-main.rect.right,grid.gap),label+' workspace axes');}
+  const summary=g.grids.find(x=>x.id==='summary');
+  const wide=summary.rect.width>=880;
+  assert.equal(summary.columns,wide?2:1,label+' A+ track count');
+  assert.equal(summary.children.length,wide?2:1,label+' A+ lane count');
+  assert.ok(near(summary.children[0].left,summary.rect.left),label+' A+ left content rail');
+  if(wide){
+   const [left,right]=summary.children,usable=summary.rect.width-24;
+   assert.ok(near(left.width,usable*.4)&&near(right.width,usable*.6)&&near(right.left-left.right,24)&&near(left.top,right.top),label+' A+ lane axes');
+  }else assert.ok(near(summary.children[0].width,summary.rect.width),label+' A+ stacked width');
  }
  console.log('TERRA LAYOUT GEOMETRY '+label+' '+JSON.stringify(g));
 }
@@ -303,7 +296,7 @@ async function overviewGeometryCase(page,{theme,width,height}){
    if(width>=768){
     const summary=overview.getByTestId('overview-metrics-desktop');
     if(width>=1440){
-     const funds=summary.locator(':scope > [data-overview-summary-zone="balance"]');
+     const funds=summary.locator('[data-overview-summary-zone="balance"]');
      const fundsSize=await funds.boundingBox();
      assert.ok(fundsSize.height<=300,label+' compact funds card unnecessarily tall '+fundsSize.height);
      const group=summary.locator('.terra-overview-month-group');
@@ -314,7 +307,7 @@ async function overviewGeometryCase(page,{theme,width,height}){
       assert.equal(labels.length,3,label+' missing monthly values');assert.equal(amounts.length,3);
       assert.ok(labels.every((x,i)=>Math.abs(x.top-labels[0].top)<=1&&amounts[i].top>=x.bottom-1&&Math.abs(amounts[i].left-x.left)<=1&&(!i||x.left>labels[i-1].right)),label+' monthly column axes');
      }
-     const zones=await summary.locator(':scope > [data-overview-summary-zone]').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
+     const zones=await summary.locator('[data-overview-summary-zone]').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
      assert.equal(zones.length,2,label+' two primary summary zones');
      assert.ok(zones[0].right+22<=zones[1].left&&Math.abs(zones[0].top-zones[1].top)<=2,label+' funds and monthly analytics must sit beside each other');
     }
@@ -391,11 +384,13 @@ async function overviewGeometryCase(page,{theme,width,height}){
     const settings=page.getByRole('dialog',{name:'Настройки',exact:true});
     await settings.waitFor({state:'visible'});
     await button(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Счета и остатки/,false).click();
-    await settings.getByTestId('savings-account-settings').waitFor({state:'visible'});
-    await capture(page,'overview-reaudit-savings-setup-'+label);
-    scopedEvidence.push(out+'/overview-reaudit-savings-setup-'+label+'.png');
-    await button(settings,'Закрыть настройки').click();
-    await settings.waitFor({state:'hidden'});
+    try{
+     await settings.locator('[data-testid="savings-account-settings"][data-account-scope="shared"]').waitFor({state:'visible'});
+     await capture(page,'overview-reaudit-savings-setup-'+label);
+     scopedEvidence.push(out+'/overview-reaudit-savings-setup-'+label+'.png');
+    }finally{
+     if(await settings.isVisible()){await button(settings,'Закрыть настройки').click();await settings.waitFor({state:'hidden'});}
+    }
    }
    for(const kind of ['history','category']){
     const rows=visibleInOverview('[data-overview-'+kind+'-row]');
@@ -449,6 +444,10 @@ export async function runTerraGeometryPilot(page,{settingsRef,transactionsRef,se
  const event=process.env.GITHUB_EVENT_PATH?JSON.parse(await readFile(process.env.GITHUB_EVENT_PATH,'utf8')):null;
  const recoverGeometryPage=async()=>{
   await page.emulateMedia({reducedMotion:'no-preference'});
+  // A failed modal assertion must not leave the next independent case behind its overlay.
+  if(await page.getByRole('dialog').filter({visible:true}).count()){
+   await page.reload({waitUntil:'domcontentloaded'});
+  }
   const section=sections[0],name=section==='overview'?'Обзор':'Бюджет';
   await button(page.locator('nav'),name).click();
   await page.locator('[data-tab-panel="'+section+'"] [data-terra-layout]').filter({visible:true}).first().waitFor({state:'visible',timeout:10000});

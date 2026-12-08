@@ -563,6 +563,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
       </main>
 
       {/* Правая колонка: Выбранный день */}
+      <div className="terra-plans-inspector-lane min-w-0">
       <aside id="plans-selected-day-desktop" tabIndex={-1} data-testid="plans-selected-day" aria-label="События выбранного дня" className="terra-plans-inspector min-w-0 bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-xl flex flex-col p-3">
         
         <div className="terra-plans-inspector-heading flex flex-wrap items-baseline justify-between gap-2 shrink-0">
@@ -715,6 +716,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
           </div>
         </div>
       </aside>
+      </div>
 
       <ConflictResolverModal
         isOpen={isConflictResolverOpen}

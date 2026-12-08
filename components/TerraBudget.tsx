@@ -292,7 +292,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
     }
     // In family view, never silently assign the expense to the first member.
     const ownMember = members.find(member => member.userId && member.userId === user?.uid);
-    const memberId = selectedMember !== 'all' ? selectedMember : (quickMemberId || ownMember?.id);
+    const memberId = selectedMember !== 'all' ? selectedMember : (personalOnly?ownMember?.id:quickMemberId || ownMember?.id);
     if (!memberId || !members.some(member => member.id === memberId)) {
       setQuickAddError('Выберите участника бюджета для этой операции.');
       return;
@@ -313,7 +313,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
     } finally {
       setIsQuickSaving(false);
     }
-  }, [quickTitle, quickAmount, quickCategoryId, onQuickAddTransaction, selectedMember, quickMemberId, members, user?.uid, activeSelectedDate, isQuickSaving]);
+  }, [quickTitle, quickAmount, quickCategoryId, onQuickAddTransaction, selectedMember, quickMemberId, members, user?.uid, activeSelectedDate, isQuickSaving, personalOnly]);
 
   // Calendar grid calculations
   const firstDayOfMonth = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 1).getDay();
@@ -1086,7 +1086,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                   const member = members.find(m => m.id === tx.memberId);
                   const displayTitle = tx.note || category?.label || 'Операция';
                   return <TerraTransactionRow key={tx.id} tx={tx} category={category} title={displayTitle}
-                    detail={[member?.name,category?.label,tx.type==='income'?'Доход':'Расход'].filter(Boolean).join(' · ')}
+                    detail={[!personalOnly?member?.name:undefined,category?.label,tx.type==='income'?'Доход':'Расход'].filter(Boolean).join(' · ')}
                     privacy={Boolean(settings.privacyMode)} onEdit={onEditTransaction}/>;
                 })
               )}
@@ -1097,7 +1097,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               <div className="text-sm font-semibold text-graphite-muted dark:text-gray-400 mb-2">
                 Добавить расход за {selectedDay} {currentMonth.toLocaleDateString('ru-RU', { month: 'short' })}:
               </div>
-              {selectedMember === 'all' && (
+              {canSelectMember&&selectedMember === 'all' && (
                 <div className="mb-2">
                   <label htmlFor="budget-quick-member" className="block mb-1 text-[11px] font-semibold text-graphite-muted dark:text-gray-400">
                     Кто совершил покупку?

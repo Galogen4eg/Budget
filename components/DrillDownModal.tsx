@@ -704,7 +704,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                   </div>
 
                   {/* Family Members Breakdown */}
-                  <div className="p-3.5 rounded-2xl bg-white dark:bg-[#242428] border border-[#E4E0D8]/60 dark:border-white/10 shadow-2xs space-y-3">
+                  {members.length>1&&<div className="p-3.5 rounded-2xl bg-white dark:bg-[#242428] border border-[#E4E0D8]/60 dark:border-white/10 shadow-2xs space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-[#68726B] dark:text-stone-400">
                         Участники семьи
@@ -744,7 +744,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                         </div>
                       );
                     })}
-                  </div>
+                  </div>}
 
                 </div>
               </aside>
@@ -788,7 +788,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
               />}
 
               {/* Actual distribution by member */}
-              <div className="grid grid-cols-1 gap-5">
+              {members.length>1&&<div className="grid grid-cols-1 gap-5">
                 
                 {/* Left Column: Family Distribution */}
                 <div className={DASHBOARD_CARD+" space-y-3"}>
@@ -838,7 +838,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
 
                 </div>
 
-              </div>
+              </div>}
 
               {/* Modal Footer in Analytics */}
               <div className="pt-4 border-t border-[#E4E0D8] dark:border-white/10 flex flex-wrap items-center justify-between gap-4">

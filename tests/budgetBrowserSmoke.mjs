@@ -915,7 +915,40 @@ try{
       }
 
       // Every settings section is independent of startup, chart or CRUD assertions.
-      // After a failure discard the entire demo context instead of using a half-open editor.
+      if(['phone-390','desktop-1440'].includes(label)){
+        await qa.run(label+'/personal-display-only',async()=>{
+          await newPage({installed:true,enter:true});
+          const open=async()=>{await page.getByRole('button',{name:/^(Настройки|Настройки и профиль)$/}).filter({visible:true}).first().click();const dialog=page.getByRole('dialog',{name:'Настройки',exact:true});await dialog.waitFor({state:'visible'});return dialog;};
+          let dialog=await open();
+          const nav=key=>dialog.locator('[data-settings-nav="'+key+'"]').filter({visible:true}).first();
+          const back=async()=>{if(width<768)await dialog.getByRole('button',{name:'Назад',exact:true}).click();};
+          await nav('appearance').click();
+          const toggle=dialog.getByRole('switch',{name:'Показывать совместный бюджет',exact:true});
+          if(await toggle.getAttribute('aria-checked')==='true')await toggle.click();
+          assert.equal(await toggle.getAttribute('aria-checked'),'false');
+          assert.equal(await dialog.locator('#settings-budget-default').count(),0);
+          await back();
+          assert.equal(await dialog.locator('[data-settings-nav="family"]').count(),0);
+          await nav('goals').click();
+          assert.equal(await dialog.getByText('Мои и общие цели',{exact:true}).count(),0);
+          await dialog.getByRole('heading',{name:'Мои цели',exact:true}).waitFor({state:'visible'});
+          await back();
+          await nav('budget').click();
+          assert.equal(await dialog.getByRole('group',{name:'Область финансовых настроек'}).count(),0);
+          await back();
+          await nav('data').click();
+          assert.equal(await dialog.getByRole('button',{name:'Найти дубли',exact:true}).count(),0);
+          assert.equal(await dialog.getByRole('button',{name:/^Удалить операции за период/}).count(),0);
+          await dialog.getByRole('button',{name:/^Экспорт операций/}).waitFor({state:'visible'});
+          await back();
+          await nav('appearance').click();
+          await dialog.getByRole('switch',{name:'Показывать совместный бюджет',exact:true}).click();
+          await dialog.locator('#settings-budget-default').waitFor({state:'visible'});
+          await back();
+          await nav('family').waitFor({state:'visible'});
+        },failureShot('personal-display-only'));
+      }
+            // After a failure discard the entire demo context instead of using a half-open editor.
       for(const theme of ['light','dark']){
         let settingsDialog;
         const settingsNav=key=>settingsDialog.locator('[data-settings-nav="'+key+'"]').filter({visible:true}).first();

@@ -88,7 +88,7 @@ export const DrillDownTransactionList: React.FC<DrillDownTransactionListProps> =
                 </div>
 
                 <div className="divide-y divide-[var(--terra-border)]">
-                  {group.txs.map(tx=><DrillDownRow key={tx.id} tx={tx} category={categories.find(c=>c.id===tx.category)} member={members.find(m=>m.id===tx.memberId)} privacy={settings.privacyMode===true} onEdit={onEditTransaction}/>)}
+                  {group.txs.map(tx=><DrillDownRow key={tx.id} tx={tx} category={categories.find(c=>c.id===tx.category)} member={members.find(m=>m.id===tx.memberId)} showMember={members.length>1} privacy={settings.privacyMode===true} onEdit={onEditTransaction}/>)}
                 </div>
               </div>
             ))

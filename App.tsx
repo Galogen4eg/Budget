@@ -1177,15 +1177,15 @@ export default function App() {
                 key={selectedTx ? `edit-tx-${selectedTx.id}` : 'add-tx-modal'} 
                 onClose={() => { setIsAddModalOpen(false); setSelectedTx(null);setNewTransactionDate(null); }} 
                 onSubmit={handleTransactionSubmit} 
-                settings={financialSettings}
+                settings={personalDisplayOnly?{...financialSettings,mandatoryExpenses:displaySettings.mandatoryExpenses}:financialSettings}
                 savingsScope={financialDataStatus==='ready'&&displaySettings.savingsAccountOpening?(householdPersonal||personalDisplayOnly?'personal':'shared'):undefined}
-                members={householdPersonal ? members.filter(m=>m.userId && m.userId===user?.uid) : members} 
+                members={householdPersonal||personalDisplayOnly?displayMembers:members} 
                 categories={categories} 
                 learnedRules={learnedRules}
                 initialTransaction={selectedTx} initialDate={newTransactionDate??undefined} 
                 onLearnRule={handleLearnRule} 
                 onAddCategory={handleAddCategory} 
-                transactions={transactions} 
+                transactions={personalDisplayOnly?displayTransactions:transactions} 
                 onDelete={async (id) => { 
                   if (!familyId) throw new Error('Семейное пространство не загружено. Удаление не выполнено.');
                   // A second family device may have already removed the selected row.
@@ -1269,7 +1269,7 @@ export default function App() {
                 setTransactions={setTransactions} 
                 settings={personalDisplayOnly?displaySettings:financialSettings}
                 categoryBudgetScopeMatches={!drillDownState.budgetMemberId&&(householdPersonal||personalDisplayOnly||drillDownState.budgetMonthScope===true||budgetMode==='family')} 
-                members={members} 
+                members={householdPersonal||personalDisplayOnly?displayMembers:members} 
                 categories={categories} 
                 onLearnRule={handleLearnRule} 
                 onEditTransaction={handleEditTransaction}
@@ -1429,8 +1429,9 @@ export default function App() {
                 onClose={() => { setIsMandatoryModalOpen(false); setSelectedMandatoryExpense(null); }}
                 settings={financialSettings}
                 selectedMonth={currentMonth}
-                members={householdPersonal?members.filter(m=>m.userId===user?.uid):members}
+                members={householdPersonal||personalDisplayOnly?displayMembers:members}
                 onSave={async (e, manuallyPaid) => {
+                  if(personalDisplayOnly&&!displayMembers.some(member=>member.id===e.memberId))throw new Error('Не удалось определить владельца платежа. Проверьте профиль.');
                   const snapshot=mandatoryEditSnapshot.current;
                   if(!snapshot)throw new Error('Откройте редактор заново.');
                   const bills=financialSettings.mandatoryExpenses??[];

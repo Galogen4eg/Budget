@@ -211,7 +211,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
                 <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Доходы · {incomeCount}</dt><dd className="text-sm font-semibold tabular-nums text-[var(--terra-primary-text)] [overflow-wrap:anywhere]">{formatSignedBudgetMoney(totalIncome,privacyMode,true)}</dd></div>
                 <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Расходы · {expenseCount}</dt><dd className="text-sm font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{formatSignedBudgetMoney(-totalExpense,privacyMode)}</dd></div>
               </dl>
-              {!privacyMode&&memberBreakdown.length>0&&<div className="border-t border-[var(--terra-border)] pt-2 space-y-1.5">
+              {members.length>1&&!privacyMode&&memberBreakdown.length>0&&<div className="border-t border-[var(--terra-border)] pt-2 space-y-1.5">
                 <h3 className="text-xs font-medium text-[var(--terra-muted)]">Участники · доля оборота</h3>
                 {memberBreakdown.map((item,idx)=><div key={item.member?.id||idx} className="min-w-0 space-y-1">
                  <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-xs">
@@ -246,7 +246,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
                       <span className="tabular-nums font-medium text-[var(--terra-ink)] [overflow-wrap:anywhere]">{privacyMode?'•••':`Итого: ${formatSignedBudgetMoney(group.dayTotal,false,true)}`}</span>
                     </div>
                     <div className="divide-y divide-[var(--terra-border)]">
-                     {group.txs.map(tx=><DrillDownRow key={tx.id} tx={tx} category={categories.find(c=>c.id===tx.category)} member={members.find(m=>m.id===tx.memberId)} privacy={privacyMode} onEdit={onEditTransaction}/>)}
+                     {group.txs.map(tx=><DrillDownRow key={tx.id} tx={tx} category={categories.find(c=>c.id===tx.category)} member={members.find(m=>m.id===tx.memberId)} showMember={members.length>1} privacy={privacyMode} onEdit={onEditTransaction}/>)}
                     </div>
                   </div>
                 ))
@@ -277,7 +277,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
             />}
 
             {/* Family Breakdown */}
-            {!privacyMode&&memberBreakdown.length > 0 && (
+            {members.length>1&&!privacyMode&&memberBreakdown.length > 0 && (
               <div className={DASHBOARD_CARD+" space-y-3"}>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">

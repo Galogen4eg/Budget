@@ -211,7 +211,7 @@ export default function AddTransactionModal({
     if (mutationPending.current || savedMutation.current || isConfirmingDelete) return;
     setValidationError(null);
     if (!members.some(m => m.id === memberId)) {
-      setValidationError('Выберите участника семьи, для которого сохраняется операция.');
+      setValidationError(members.length>1?'Выберите участника, для которого сохраняется операция.':'Не удалось определить владельца операции. Проверьте профиль.');
       setIsSubmitting(false);
       return;
     }
@@ -752,7 +752,7 @@ export default function AddTransactionModal({
                       </button>}
 
                       {/* Detail 2: Исполнитель */}
-                      <button type="button" aria-label="Исполнитель" disabled={fixedTransfer||transferScope==='personal'} ref={node=>restoreSubviewFocus('assignee',node)}
+                      {members.length>1&&<button type="button" aria-label="Исполнитель" disabled={fixedTransfer||transferScope==='personal'} ref={node=>restoreSubviewFocus('assignee',node)}
                         onClick={() => openSubview('assignee')}
                         className="w-full min-h-[44px] text-left p-2.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors group"
                       >
@@ -769,7 +769,7 @@ export default function AddTransactionModal({
                           <span>{selectedMember.name}</span>
                           <ChevronRight size={14} className="text-graphite-muted" />
                         </div>
-                      </button>
+                      </button>}
 
                       {/* Detail 3: Дата */}
                       <div className="relative p-3 flex items-center justify-between cursor-pointer hover:bg-[#FAF9F6] dark:hover:bg-[#252528] transition group">

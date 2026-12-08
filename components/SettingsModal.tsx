@@ -297,7 +297,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const [telegramDeliveryResult, setTelegramDeliveryResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [isTestingDelivery, setIsTestingDelivery] = useState(false);
 
-  const { householdPersonal, settingsReady, hideSharedBudget, setHideSharedBudget, displayGoals, financialDataStatus, localRuleIds, deleteLearnedRule } = useData();
+  const { householdPersonal, settingsReady, hideSharedBudget, setHideSharedBudget, personalDisplayOnly, displayGoals, displayTransactions, financialDataStatus, localRuleIds, deleteLearnedRule } = useData();
+  const personalOnly=householdPersonal||hideSharedBudget;
 
   const handleTestTelegramConnection = async () => {
     if (isTestingTelegram || isTestingDelivery) return;
@@ -603,7 +604,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   };
 
-  const filteredSections = SECTIONS.filter(item=>settingsSearchMatches(item,searchQuery));
+  const filteredSections = SECTIONS.filter(item=>(!personalDisplayOnly||item.id!=='family')&&settingsSearchMatches(item,searchQuery));
+  useEffect(()=>{if(personalDisplayOnly&&activeSection==='family')setActiveSection('appearance');},[personalDisplayOnly,activeSection]);
   const selectSection=(id:SectionType)=>{
     if(id==='navigation')setPersonalizationTab('menu');
     setActiveSection(id);
@@ -625,7 +627,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           <div className="terra-appearance-grid terra-settings-stack terra-v62-appearance">
             <p className="terra-v62-lead">Оформление и отображение финансовых данных для вашего аккаунта.</p>
             <section className="terra-settings-group">
-              <div><h3 className="text-base font-semibold">Тема приложения</h3><p className="text-sm text-gray-500 dark:text-gray-400">Личная настройка, не меняет оформление у другого участника семьи.</p></div>
+              <div><h3 className="text-base font-semibold">Тема приложения</h3><p className="text-sm text-gray-500 dark:text-gray-400">{personalOnly?'Оформление на этом устройстве.':'Личная настройка, не меняет оформление у другого участника семьи.'}</p></div>
               <div role="group" aria-label="Тема приложения" className="terra-v62-theme-options">
                 {(['light','dark','system'] as const).map(theme => <button key={theme} type="button" aria-pressed={settings.theme===theme} onClick={()=>handleChange('theme',theme)}
                   className="terra-v62-theme-option"><span className={'terra-v62-theme-preview '+theme} aria-hidden="true"><i/><i/></span><span>{theme==='light'?'Светлая':theme==='dark'?'Тёмная':'Системная'}</span></button>)}
@@ -636,15 +638,15 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               <button type="button" role="switch" aria-checked={settings.privacyMode} onClick={()=>handleChange('privacyMode',!settings.privacyMode)} className="min-h-[44px] w-full flex items-center justify-between gap-3 text-left focus-visible:ring-2 focus-visible:ring-primary rounded-xl">
                 <span className="min-w-0"><span className="block text-sm font-semibold">Скрывать суммы</span><span className="block text-xs text-gray-500 dark:text-gray-400">Скрывает суммы и графики в финансовых сводках. В формах редактирования значения остаются доступны. Это не ограничение доступа к данным.</span></span><span aria-hidden="true" className={`terra-settings-switch-track shrink-0 ${settings.privacyMode?'is-on':''}`}><span/></span>
               </button>
-              <div className="border-t border-gray-200 dark:border-white/10 pt-4 space-y-2">
-                <button type="button" role="switch" aria-checked={!householdPersonal&&!hideSharedBudget} disabled={householdPersonal} onClick={()=>setHideSharedBudget(!hideSharedBudget)} className="min-h-[44px] w-full flex items-center justify-between gap-3 text-left rounded-xl focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60">
-                  <span className="min-w-0"><span className="block text-sm font-semibold">Показывать совместный бюджет</span><span className="block text-xs text-gray-500 dark:text-gray-400">Только на этом устройстве. Не меняет доступ участников, данные или семейные планы.</span></span><span aria-hidden="true" className={`terra-settings-switch-track shrink-0 ${!householdPersonal&&!hideSharedBudget?'is-on':''}`}><span/></span>
+              {!householdPersonal&&<div className="border-t border-gray-200 dark:border-white/10 pt-4 space-y-2">
+                <button type="button" role="switch" aria-label="Показывать совместный бюджет" aria-checked={!hideSharedBudget} onClick={()=>setHideSharedBudget(!hideSharedBudget)} className="min-h-[44px] w-full flex items-center justify-between gap-3 text-left rounded-xl focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-60">
+                  <span className="min-w-0"><span className="block text-sm font-semibold">Показывать совместный бюджет</span><span className="block text-xs text-gray-500 dark:text-gray-400">{personalOnly?'Настройка отображения на этом устройстве.':'Только на этом устройстве. Не меняет доступ участников, данные или семейные планы.'}</span></span><span aria-hidden="true" className={`terra-settings-switch-track shrink-0 ${!householdPersonal&&!hideSharedBudget?'is-on':''}`}><span/></span>
                 </button>
-                <label htmlFor="settings-budget-default" className="block text-sm font-semibold">Бюджет при открытии приложения</label>
-                <select id="settings-budget-default" disabled={householdPersonal||hideSharedBudget} value={householdPersonal||hideSharedBudget?'personal':settings.defaultBudgetMode} onChange={e=>handleChange('defaultBudgetMode',e.target.value)} className="w-full min-h-[44px] rounded-xl border border-gray-200 dark:border-white/10 bg-transparent p-2 text-sm">
-                  <option value="personal">Личный</option>{!householdPersonal&&<option value="family">Семейный</option>}
-                </select>
-              </div>
+                {!personalOnly&&<><label htmlFor="settings-budget-default" className="block text-sm font-semibold">Бюджет при открытии приложения</label>
+                <select id="settings-budget-default" value={settings.defaultBudgetMode} onChange={e=>handleChange('defaultBudgetMode',e.target.value)} className="w-full min-h-[44px] rounded-xl border border-gray-200 dark:border-white/10 bg-transparent p-2 text-sm">
+                  <option value="personal">Личный</option><option value="family">Семейный</option>
+                </select></>}
+              </div>}
             </section>
           </div>
         );
@@ -714,7 +716,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div className="min-w-0 flex-1">
                   <h3 className="text-lg font-semibold text-[var(--terra-ink)] break-words">{profileName}</h3>
                   <p className="text-sm text-[var(--terra-muted)] [overflow-wrap:anywhere]">{currentUser?.email || 'Email не указан'}</p>
-                  <p className="text-xs text-[var(--terra-muted)] mt-1">{isOfflineMode?'Демонстрационный режим':isHouseholdOwner?'Владелец семейного пространства':currentUser?'Учетная запись':'Нет активного аккаунта'}</p>
+                  <p className="text-xs text-[var(--terra-muted)] mt-1">{isOfflineMode?'Демонстрационный режим':isHouseholdOwner&&!personalOnly?'Владелец семейного пространства':currentUser?'Учетная запись':'Нет активного аккаунта'}</p>
                 </div>
               </div>
               {(currentUser?.phoneNumber||currentUser?.metadata?.creationTime)&&<dl className="terra-settings-readout divide-y divide-[var(--terra-border)]">
@@ -757,7 +759,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 {accountLogin.trim()&&!normalizeAccountLogin(accountLogin)&&<p role="status" className="text-sm text-[var(--terra-danger-text)]">Введите корректный email или логин без пробелов.</p>}
                 {!accountAvailable&&<p role="status" className="text-sm text-[var(--terra-muted)]">Для изменений аккаунта требуется подключение и вход.</p>}
                 {ownMember&&currentEmail&&(emailSyncError||Boolean(ownMember.email&&ownMember.email!==currentEmail))&&<div role="status" className="space-y-2 border-t border-[var(--terra-border)] pt-3">
-                  <p className="text-sm text-[var(--terra-offline-text)]">Email семейного профиля отличается от адреса входа.</p>
+                  <p className="text-sm text-[var(--terra-offline-text)]">{personalOnly?'Email профиля отличается от адреса входа.':'Email семейного профиля отличается от адреса входа.'}</p>
                   <button type="button" disabled={!accountAvailable||isUpdatingLogin||isUpdatingPassword||isSyncingEmail} onClick={()=>void retryProfileEmail()} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}>{isSyncingEmail?'Синхронизация…':'Синхронизировать email профиля'}</button>
                 </div>}
 
@@ -1108,7 +1110,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           <section aria-label="Накопительные цели" className="terra-settings-group">
             <p className="text-sm text-[var(--terra-muted)]">Накопления на конкретные цели. Они не заменяют накопительный счёт.</p>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-base font-semibold">Мои и общие цели</h3>
+              <h3 className="text-base font-semibold">{personalOnly?'Мои цели':'Мои и общие цели'}</h3>
               <button type="button" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY} disabled={!onEditGoal||!accountAvailable||!ownMember||financialDataStatus!=='ready'} onClick={()=>onEditGoal?.(null)}>Добавить цель</button>
             </div>
             {financialDataStatus!=='ready'?<p role="status" className="text-sm text-[var(--terra-muted)]">Дождитесь синхронизации бюджета.</p>:displayGoals.length===0?<p className="text-sm text-[var(--terra-muted)]">Нет накопительных целей.</p>:<div className="divide-y divide-[var(--terra-border)]">
@@ -1117,7 +1119,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 <span aria-hidden="true" className="terra-settings-glyph shrink-0" style={{'--settings-glyph-color':goal.color||'#4A7C59'} as React.CSSProperties}>{getIconById(goal.icon,20)}</span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold break-words [overflow-wrap:anywhere]">{goal.title}</p>
-                  <p className="text-xs text-[var(--terra-muted)] break-words">{goal.memberId?(members.find(m=>m.id===goal.memberId)?.name||'Участник'):'Общая цель без назначенного владельца'}</p>
+                  {!personalOnly&&<p className="text-xs text-[var(--terra-muted)] break-words">{goal.memberId?(members.find(m=>m.id===goal.memberId)?.name||'Участник'):'Общая цель без назначенного владельца'}</p>}
                 </div>
                 {!settings.privacyMode&&<button type="button" aria-label={'Редактировать цель: '+goal.title} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE} disabled={!onEditGoal||!accountAvailable||!ownMember||financialDataStatus!=='ready'} onClick={()=>onEditGoal?.(goal)}>Изменить</button>}
                 </div>
@@ -1132,8 +1134,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       case 'data':
         return <BudgetSettingsSection settings={settings} onUpdateSetting={handleChange} onSavePatch={saveSettingsPatch}
           savingsRate={savingsRate} setSavingsRate={setSavingsRate} mode="history"
-          transactions={transactions} onOpenDuplicates={onOpenDuplicates}
-          onDeleteTransactionsByPeriod={onDeleteTransactionsByPeriod}/>;
+          transactions={personalOnly?displayTransactions:transactions} onOpenDuplicates={personalDisplayOnly?undefined:onOpenDuplicates}
+          onDeleteTransactionsByPeriod={personalDisplayOnly?undefined:onDeleteTransactionsByPeriod} hideUnscopedHistoryActions={personalDisplayOnly}/>;
 
       case 'categories':
         return (
@@ -1160,14 +1162,14 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base font-semibold">Подключение и данные</h3><button type="button" disabled={isOfflineMode||!currentFamilyId||!networkOnline} onClick={()=>setSyncAttempt(n=>n+1)} className="min-h-[44px] px-3 rounded-xl border border-[var(--terra-border)] text-sm font-medium flex items-center gap-2"><RefreshCcw size={16}/> Проверить снова</button></div>
               <dl data-testid="settings-sync-status" aria-live="polite" className="terra-settings-readout divide-y divide-[var(--terra-border)] text-sm">
                 {[
-                  ['Режим приложения',isOfflineMode?'Демонстрационный':currentFamilyId?(householdPersonal?'Личный бюджет':'Семейный аккаунт'):'Без семейного аккаунта'],
+                  ['Режим приложения',isOfflineMode?'Демонстрационный':currentFamilyId?(personalOnly?'Личный бюджет':'Семейный аккаунт'):(personalOnly?'Личный бюджет':'Без семейного аккаунта')],
                   ['Сеть устройства',networkOnline?'Доступна по данным браузера':'Нет подключения'],
-                  ['Документ семьи',isOfflineMode?'Не проверяется':confirmedSync?.error??(!confirmedSync?'Ожидание ответа':confirmedSync.pending?'Ожидается подтверждение записи':confirmedSync.fromCache?'Локальный кэш':'Получен с сервера')],
+                  [personalOnly?'Документ настроек':'Документ семьи',isOfflineMode?'Не проверяется':confirmedSync?.error??(!confirmedSync?'Ожидание ответа':confirmedSync.pending?'Ожидается подтверждение записи':confirmedSync.fromCache?'Локальный кэш':'Получен с сервера')],
                   ['Последний ответ сервера',confirmedSync?.confirmedAt?new Date(confirmedSync.confirmedAt).toLocaleString('ru-RU'):'Не подтверждён в этой сессии'],
                   ['Сохранение настроек',settingsWriteFailed?'Последняя попытка завершилась ошибкой':'Нет зарегистрированной ошибки в этом окне']
                 ].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
               </dl>
-              <p className="text-xs text-gray-500 dark:text-gray-400">Проверяется документ семейного пространства, а не доставка каждой финансовой операции. Ключи, токены и суммы не выводятся.</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{personalOnly?'Проверяется подключение к хранилищу настроек, а не доставка каждой финансовой операции.':'Проверяется документ семейного пространства, а не доставка каждой финансовой операции.'} Ключи, токены и суммы не выводятся.</p>
             </section>
             <section className="terra-settings-group">
               <h3>Приложение</h3>
@@ -1183,7 +1185,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         return (
           <div className="terra-settings-stack">
             <p className="terra-v62-lead">Подключения к внешним сервисам. Заполненные настройки не означают, что связь проверена.</p>
-            <section className="terra-settings-group"><h3>Уведомления</h3>
+            {!personalDisplayOnly&&<section className="terra-settings-group"><h3>Уведомления</h3>
             <SettingsDisclosure title="Telegram" description={settings.telegramBotToken?.trim()&&settings.telegramChatId?.trim()?'Токен и ID чата заданы · не проверены':settings.telegramBotToken?.trim()?'Токен задан · нужен ID чата':'Не настроен'} icon={<Send size={18}/>} busy={isTestingTelegram||isTestingDelivery}>
               <div className="flex items-center justify-between flex-wrap gap-2.5">
                 <div className="flex items-center gap-3 min-w-0">
@@ -1268,7 +1270,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 <p role="status" className="text-sm text-[var(--terra-muted)]">Привязка входящих команд выполняется отдельно. Исходящие уведомления и фоновые напоминания не отключаются.</p>
                 {!isOfflineMode&&currentUser?.uid&&currentFamilyId?<TelegramInboundSettings key={JSON.stringify([currentUser.uid,currentFamilyId])} uid={currentUser.uid} familyId={currentFamilyId}/>:<p className="text-sm text-[var(--terra-muted)]">Войдите в семейное пространство для привязки Telegram.</p>}
               </div>
-            </SettingsDisclosure></section>
+            </SettingsDisclosure></section>}
             <section className="terra-settings-group"><h3>Ассистент</h3>
             <SettingsDisclosure title="Grok (xAI)" description="Личные ключи и проверка подключения" icon={<BrainCircuit size={18}/>}><GrokSettingsSection key={currentUser?.uid||'offline'}/></SettingsDisclosure>
             <SettingsDisclosure title="Google Gemini" description={apiKey.trim()?'Ключ задан · не проверен':'Ключ не задан'} icon={<Sparkles size={18}/>} busy={aiTestStatus==='loading'} onClose={()=>setShowGeminiKey(false)}>
@@ -1426,7 +1428,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   const entries=filteredSections.filter(item=>item.group===group.id);
                   if(!entries.length)return null;
                   return <section key={group.id}>
-                    <h3 className="px-1 pb-2 text-xs font-semibold text-[var(--terra-muted)]">{group.label}</h3>
+                    <h3 className="px-1 pb-2 text-xs font-semibold text-[var(--terra-muted)]">{personalOnly&&group.id==='personal'?'Личное':group.label}</h3>
                     <div className="terra-settings-menu-list divide-y divide-[var(--terra-border)]">
                       {entries.map(item=><button key={item.id} type="button" data-settings-nav={item.id} onClick={()=>selectSection(item.id)}
                         aria-current={activeSection===item.id?'page':undefined}
@@ -1452,7 +1454,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 const entries=filteredSections.filter(section=>section.group===group.id);
                 if(!entries.length)return null;
                 return <section key={group.id} className="space-y-1">
-                  <h3 className="px-2 text-xs font-semibold text-[var(--terra-muted)]">{group.label}</h3>
+                  <h3 className="px-2 text-xs font-semibold text-[var(--terra-muted)]">{personalOnly&&group.id==='personal'?'Личное':group.label}</h3>
                   {entries.map(section=>{
                     const isActive=activeSection===section.id;
                     return <button key={section.id} type="button" data-settings-nav={section.id} onClick={()=>selectSection(section.id)}

@@ -333,7 +333,7 @@ export const MandatoryExpenseModal: React.FC<MandatoryExpenseModalProps> = ({
           </div>
 
           {/* Секция: КТО ПЛАТИТ? */}
-          <div className="flex flex-col gap-2 pt-1">
+          {members.length>1&&<div className="flex flex-col gap-2 pt-1">
             <span className="text-xs font-semibold text-[var(--terra-muted)]">Кто платит?</span>
             <div role="group" aria-label="Кто платит?" className="grid grid-cols-2 gap-2 min-w-0">
               {members.map(m => {
@@ -350,7 +350,7 @@ export const MandatoryExpenseModal: React.FC<MandatoryExpenseModalProps> = ({
                 );
               })}
             </div>
-          </div>
+          </div>}
 
           {/* Переключатель 1: Напоминать в Telegram */}
           <button

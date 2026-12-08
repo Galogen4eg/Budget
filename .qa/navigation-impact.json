@@ -2,27 +2,17 @@
   "version": 1,
   "risk": "shared",
   "changedPaths": [
-    "components/FnsReceiptScanner.tsx",
-    "components/ReceiptPhotoItems.tsx",
-    "components/WalletScanner.tsx",
-    "lib/receiptOcrAssets.js",
-    "package.json",
-    "tests/receiptItems.test.mjs",
-    "tests/receiptScannerBrowser.mjs",
-    "utils/receiptItems.ts",
-    "utils/receiptPhotoOcr.ts",
-    "vite.config.ts"
+    "components/DebtSnowball.tsx",
+    "tests/debtTerraBrowser.mjs"
   ],
   "directSections": [
     "services"
   ],
   "regressionSections": [],
-  "rationale": "Receipt and loyalty services share scanner logic. Do not narrow the existing qualification fallback. Bank import and ledger are out of scope.",
+  "rationale": "Debt surface changes without touching financial contracts; preserve full fallback for unmapped QA paths.",
   "acceptance": [
-    "Decode synthetic receipt camera/frame and photo, with correct total and fiscal identifiers.",
-    "Camera denial and malformed or non-receipt QR allow retry and manual input.",
-    "No network receipt requests, persistence or changes to loyalty formats.",
-    "Recognize two printed item layouts from image pixels; surface total mismatch and no-text states.",
-    "OCR files served locally; no receipt image or content goes to an external service."
+    "Confirm sample outstanding balances and privacy, overdue visibility and active-first order.",
+    "Exercise history, edit, delete cancellation, calculators and tiny layouts with synthetic amounts.",
+    "No changes to ledger, persistence, debt calculation or imports."
   ]
 }

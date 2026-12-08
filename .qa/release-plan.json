@@ -6,23 +6,15 @@
   "bl": {
     "size": "minor",
     "risk": "related",
-    "rationale": "Recognize printed receipt item names and line totals with local camera/photo and OCR; keep ledger read-only."
+    "rationale": "Compact debt summary, distinct overdue state and active-first presentation; retain all finance actions."
   },
   "arch": {
     "size": "minor",
-    "risk": "systemic",
-    "rationale": "New on-demand browser worker and OCR dependencies require the unchanged full qualification path. No bank import or persistence changes."
+    "risk": "related",
+    "rationale": "Presentation only. Payment formulas, plans, Firebase and bank import unchanged; conservative existing CI applies."
   },
   "changedPaths": [
-    "components/FnsReceiptScanner.tsx",
-    "components/ReceiptPhotoItems.tsx",
-    "components/WalletScanner.tsx",
-    "lib/receiptOcrAssets.js",
-    "package.json",
-    "tests/receiptItems.test.mjs",
-    "tests/receiptScannerBrowser.mjs",
-    "utils/receiptItems.ts",
-    "utils/receiptPhotoOcr.ts",
-    "vite.config.ts"
+    "components/DebtSnowball.tsx",
+    "tests/debtTerraBrowser.mjs"
   ]
 }

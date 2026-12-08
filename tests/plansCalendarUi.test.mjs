@@ -16,9 +16,11 @@ test('month navigation uses safe date utility on both screen sizes',()=>{
 });
 test('mobile calendar has reachable navigation and view controls',()=>{
  assert.match(mobile, /min-h-\[44px\]/);
- assert.match(mobile, /aria-pressed=\{viewMode === 'month'\}/);
- assert.match(mobile, /aria-pressed=\{viewMode === 'week'\}/);
- assert.match(mobile, /aria-pressed=\{viewMode === 'list'\}/);
+ assert.match(mobile, /<select aria-label="Вид календаря" value=\{viewMode\}/);
+ for(const mode of ['month','week','day','list'])assert.ok(mobile.includes('<option value="'+mode+'">'),mode);
+ assert.match(mobile,/setViewMode\(value\)/);
+
+
 });
 test('event editor is usable on small screens with accessible actions',()=>{
  assert.match(editor, /aria-label="Закрыть редактор события"/);
@@ -37,9 +39,12 @@ test('all twelve calendar month titles preserve the Russian month name and year'
 test('desktop calendar muted labels retain semantic contrast without parent opacity',()=>{
  assert.doesNotMatch(desktop,/border border-transparent opacity-30/,'adjacent-month cell opacity dims text below accessible contrast');
  assert.match(desktop,/text-xs font-medium text-\[var\(--terra-muted\)\]/,'adjacent day number uses Terra muted token');
- assert.match(desktop,/text-xs text-\[var\(--terra-muted\)\] text-center block mt-auto capitalize/,'adjacent month label uses Terra muted token');
- assert.match(desktop,/min-h-\[44px\] w-full[^\n]*text-\[var\(--terra-muted\)\][^\n]*hover:text-\[var\(--terra-primary\)\]/,'add event button remains readable');
- assert.match(desktop,/text-xs text-\[var\(--terra-muted\)\] font-normal.*Выходной/,'weekend label remains readable');
+ const css=readFileSync(new URL('../public/terra-ui.css',import.meta.url),'utf8');
+ assert.match(css,/\.terra-calendar-day\[data-current-month="false"\] \.terra-calendar-day-select\{color:var\(--terra-muted\);\}/);
+ assert.match(desktop,/aria-label="Добавить событие" className="min-h-\[44px\][^"]*text-\[var\(--terra-on-primary\)\]/,'primary add event remains readable');
+ assert.match(desktop,/data-weekend=\{isWeekend\}/);
+ assert.match(css,/\.terra-calendar-day\[data-weekend="true"\][^{]*\{background:var\(--terra-soft\);\}/);
+ assert.doesNotMatch(desktop,/>Выходной<\/span>/,'do not repeat weekend labels');
 });
 
 test('calendar participant selection survives a layout switch; day actions are native and separate from event actions',()=>{
@@ -48,7 +53,7 @@ test('calendar participant selection survives a layout switch; day actions are n
  assert.match(parent,/filterMemberId,setFilterMemberId,/);
  for(const s of [desktop,mobile]){
   assert.match(s,/filterMemberId:string/);
-  assert.match(s,/data-member-filter=/);
+  assert.match(s,/<select aria-label="Участник планов" value=\{filterMemberId\} onChange=\{e=>setFilterMemberId\(e.target.value\)\}/);
   assert.doesNotMatch(s,/const \[filterMemberId, setFilterMemberId\]/);
  }
  assert.match(desktop,/<button type="button" aria-label=\{\x60Выбрать дату \$\{dateStr\}\x60\}/);

@@ -2,19 +2,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=name=>readFileSync(new URL('../components/'+name+'.tsx',import.meta.url),'utf8');
-test('plans use a single page scroll on desktop and phone',()=>{
+test('plans keep page scroll and bound only the desktop inspector',()=>{
  const root=read('FamilyPlans');
  const desktop=read('FamilyPlansDesktop');
  assert.match(root,/overflow-y-auto overscroll-y-contain touch-pan-y/);
  assert.doesNotMatch(root,/lg:overflow-hidden/);
- assert.doesNotMatch(desktop,/overflow-y-auto/);
+ assert.doesNotMatch(read('FamilyPlansMobile'),/overflow-y-auto/);
+ assert.match(desktop,/data-testid="plans-inspector-scroll"/);
+ const css=readFileSync(new URL('../public/terra-ui.css',import.meta.url),'utf8');
+ const bounded=css.slice(css.indexOf('@media(min-width:1200px){',css.indexOf('/* Terra P2 density contract')));
+ assert.match(bounded,/\.terra-plans-inspector-lane\{[^}]*contain:size/);
+ assert.match(bounded,/\.terra-plans-inspector-scroll\{[^}]*overflow-y:auto/);
  assert.match(desktop,/grid grid-cols-7 gap-2 min-w-0/);
 });
 test('plans retain event actions and distinguish selected day from today',()=>{
  const desktop=read('FamilyPlansDesktop');
  const mobile=read('FamilyPlansMobile');
  for(const source of [desktop,mobile]){
-  assert.match(source,/aria-pressed=\{viewMode === 'day'\}/);
+  assert.match(source,/<select aria-label="Вид календаря" value=\{viewMode\}/);
+  assert.match(source,/<option value="day">День<\/option>/);
   assert.match(source,/aria-label=\{\x60Открыть событие:/);
   assert.match(source,/onOpenEvent/);
   assert.match(source,/onSendToTelegram/);

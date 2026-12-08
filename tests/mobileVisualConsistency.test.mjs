@@ -20,7 +20,11 @@ test('mobile plans share one vertical scroll container, not two nested scroll pa
 });
 test('nearby agenda is collapsible on mobile and calendar does not include payments',()=>{
  assert.match(agenda,/aria-expanded=\{panelOpen\}/);
- assert.match(agenda,/md:hidden/);
+ assert.match(agenda,/<details data-testid="plans-agenda-actions"/);
+ assert.match(agenda,/aria-controls="family-agenda-content"/);
+ assert.match(agenda,/onClick=\{onEnableReminders\}/);
+ assert.match(agenda,/onClick=\{onToggleTelegramReminders\}/);
+ assert.match(agenda,/onClick=\{exportICS\}/);
  assert.doesNotMatch(agenda,/paymentAgenda\(/);
  assert.doesNotMatch(plans, /payments=\{settings\.mandatoryExpenses/);
 });

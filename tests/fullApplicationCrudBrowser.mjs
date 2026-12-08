@@ -389,10 +389,10 @@ if(process.argv.includes('--ux-system-audit')){
   const settingsRef=family.collection('members').doc(users[1].uid).collection('config').doc('settings');
   const eventDate=new Date(Date.parse(date)-86400000).toISOString().slice(0,10);
   const todayDate=date.slice(0,10);
-  const titles=['QA extra day — first','QA extra day — second','QA extra day — third'];
+  const titles=Array.from({length:12},(_,i)=>'QA extra day — '+String(i+1).padStart(2,'0'));
   const eventRefs=titles.map((_,i)=>family.collection('events').doc('qa-more-events-'+id+'-'+i));
   const setup=db.batch();
-  eventRefs.forEach((ref,i)=>setup.create(ref,{id:ref.id,title:titles[i],description:'',date:eventDate,time:['09:00','12:00','15:00'][i],duration:1,memberIds:['b'],userId:users[1].uid,kind:'event',completed:false,recurrence:'none',checklist:[],reminders:[]}));
+  eventRefs.forEach((ref,i)=>setup.create(ref,{id:ref.id,title:titles[i],description:'',date:eventDate,time:String(8+i).padStart(2,'0')+':00',duration:1,memberIds:['b'],userId:users[1].uid,kind:'event',completed:false,recurrence:'none',checklist:[],reminders:[]}));
   await setup.commit();
   try{
    await b.setViewportSize({width:1440,height:900});
@@ -412,13 +412,13 @@ if(process.argv.includes('--ux-system-audit')){
     await todayButton.click();
     assert.equal(await todayButton.getAttribute('aria-pressed'),'true');
     assert.equal(await dayButton.getAttribute('aria-pressed'),'false');
-    const more=grid.getByRole('button',{name:'Показать все события на '+eventDate+', ещё 1 событие',exact:true});
+    const more=grid.getByRole('button',{name:'Показать все события на '+eventDate+', ещё 11 событий',exact:true});
     await more.waitFor({state:'visible',timeout:30000});
-    assert.equal((await more.innerText()).trim(),'Ещё 1');
+    assert.match(await more.innerText(),/Ещё 11/);
     assert.ok(meetsTouchTarget(await more.boundingBox()),theme+' remaining-event button target');
     const describedBy=await dayButton.getAttribute('aria-describedby');
     assert.equal(describedBy,'plans-desktop-month-count-'+eventDate);
-    assert.equal((await grid.locator('[id="'+describedBy+'"]').textContent()).trim(),'3 события');
+    assert.equal((await grid.locator('[id="'+describedBy+'"]').textContent()).trim(),'12 событий');
     await more.scrollIntoViewIfNeeded();
     await b.screenshot({path:'artifacts/terra-v2-pilot/plans-more-before-'+theme+'-1440.png',animations:'disabled'});
     if(theme==='light')await more.click();
@@ -427,11 +427,22 @@ if(process.argv.includes('--ux-system-audit')){
     await b.waitForFunction(()=>document.activeElement?.id==='plans-selected-day-desktop');
     assert.equal(await dayButton.getAttribute('aria-pressed'),'true');
     assert.equal(await todayButton.getAttribute('aria-pressed'),'false');
-    assert.equal((await inspector.getByText('3 события',{exact:true}).innerText()).trim(),'3 события');
+    assert.equal((await inspector.getByText('12 событий',{exact:true}).innerText()).trim(),'12 событий');
     for(const title of titles)await inspector.getByRole('heading',{name:title,exact:true}).waitFor({state:'visible',timeout:10000});
     assert.ok(await inspector.evaluate(el=>el.scrollWidth<=el.clientWidth+1),theme+' inspector horizontal overflow');
+    const list=inspector.getByTestId('plans-inspector-scroll');
+    const geom=await list.evaluate(el=>({height:el.clientHeight,scrollHeight:el.scrollHeight,overflow:getComputedStyle(el).overflowY}));
+    assert.ok(geom.height>100&&geom.scrollHeight>geom.height&&geom.overflow==='auto',theme+' busy day must scroll internally '+JSON.stringify(geom));
+    const calendarBounds=await grid.locator('xpath=..').boundingBox(),inspectorBounds=await inspector.boundingBox();
+    assert.ok(calendarBounds&&inspectorBounds&&inspectorBounds.y+inspectorBounds.height<=calendarBounds.y+calendarBounds.height+2,theme+' day list extends below calendar');
+    await list.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+    assert.ok(await list.evaluate(el=>el.scrollTop>0),theme+' list cannot scroll');
+    await todayButton.click();
+    assert.equal(await list.evaluate(el=>el.scrollTop),0,theme+' day scroll not reset');
+    await more.click();
+    await list.evaluate(el=>{el.scrollTop=0;});
     await b.screenshot({path:'artifacts/terra-v2-pilot/plans-more-after-'+theme+'-1440.png',animations:'disabled'});
-    console.log('PASS PLANS-MORE '+theme+' count, touch target, '+(theme==='light'?'pointer':'keyboard')+', selected date, focus, all three events');
+    console.log('PASS PLANS-MORE '+theme+' count, touch target, '+(theme==='light'?'pointer':'keyboard')+', selected date, focus, all twelve events and bounded scroll');
    }
   }finally{
    const cleanup=db.batch();
@@ -500,7 +511,7 @@ async function scenario(name,fn){
 const eventDialog=p=>p.getByRole('dialog').filter({has:p.locator('#event-title-input')});
 const openEvent=async(p,title)=>{
  await nav(p,'plans','Планы');
- await btn(panel(p,'plans'),'День').click();
+ await panel(p,'plans').getByRole('combobox',{name:'Вид календаря',exact:true}).selectOption('day');
  const row=p.viewportSize().width<1024?btn(panel(p,'plans'),'Открыть событие: '+title):btn(panel(p,'plans'),new RegExp('^(?:Открыть событие: )?'+title+'(?:,|$|\\s)'),false);await row.click();
  await eventDialog(p).waitFor({state:'visible'});
 };
@@ -839,7 +850,7 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
 });
 await scenario('PLN-03/04/06 event create, cross-user edit, checklist, delete',async()=>{
  await nav(b,'plans','Планы');
- await btn(panel(b,'plans'),'День').click();
+ await panel(b,'plans').getByRole('combobox',{name:'Вид календаря',exact:true}).selectOption('day');
  phase='event create editor';await btn(panel(b,'plans'),'Добавить событие').click();
  const d=eventDialog(b);await d.waitFor({state:'visible'});
  await d.locator('#event-title-input').fill('QA событие');

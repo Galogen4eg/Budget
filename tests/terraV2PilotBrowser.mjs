@@ -1728,28 +1728,27 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await button(page.locator('nav'),'Планы').click();
     const plans=page.locator('[data-tab-panel="plans"]');
     const scroll=plans.getByTestId('plans-scroll-container');
-    const views=plans.getByRole('group',{name:'Вид календаря'});
+    const views=plans.getByRole('combobox',{name:'Вид календаря',exact:true});
     await views.waitFor({state:'visible'});
+    await targetSize(views,label+' calendar view');
     await noOverflow(scroll,label+' plans');
-    const participants=plans.getByRole('group',{name:mobile?'Фильтр участников планов':'Участник планов'});
-    await noOverflow(participants,label+' participants');
-    for(const choice of await participants.getByRole('button').all())await targetSize(choice,label+' participant');
-    if(!mobile){
-     const choices=plans.locator('[data-member-filter]');
-     const chosen=choices.filter({visible:true}).nth(1);
-     if(await chosen.isVisible()){
-      const id=await chosen.getAttribute('data-member-filter'),original=page.viewportSize();
-      assert.ok(id&&id!=='all');await chosen.click();
-      const selector='[data-member-filter='+JSON.stringify(id)+']';
+    const participants=plans.getByRole('combobox',{name:'Участник планов',exact:true});
+    await noOverflow(participants,label+' participants');await targetSize(participants,label+' participant');
+    const options=await participants.locator('option').evaluateAll(nodes=>nodes.map(n=>n.value));
+    if(!mobile&&options.length>1){
+      const id=options.find(id=>id!=='all'),original=page.viewportSize();
+      assert.ok(id);await participants.selectOption(id);
       await page.setViewportSize({width:390,height:844});
-      await plans.getByRole('group',{name:'Фильтр участников планов'}).waitFor({state:'visible'});
-      assert.equal(await plans.locator(selector).getAttribute('aria-pressed'),'true',label+' participant retained on mobile');
+      await participants.waitFor({state:'visible'});
+      assert.equal(await participants.inputValue(),id,label+' participant retained on mobile');
       await page.setViewportSize(original);
       await participants.waitFor({state:'visible'});
-      assert.equal(await plans.locator(selector).getAttribute('aria-pressed'),'true',label+' participant retained on desktop');
-      await plans.locator('[data-member-filter="all"]').click();
-     }
+      assert.equal(await participants.inputValue(),id,label+' participant retained on desktop');
+      await participants.selectOption('all');
     }
+    const toolbar=plans.getByTestId('plans-period-toolbar');
+    await noOverflow(toolbar,label+' compact period toolbar');
+    assert.equal(await toolbar.locator('select').count(),2,label+' compact calendar controls');
     await scroll.evaluate(el=>{el.scrollTop=0;});
     const weekdayHeading=plans.getByTestId('plans-weekday-heading');
     const weekdayLabels=weekdayHeading.locator(':scope > *');
@@ -1794,12 +1793,12 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     }else await selectedDay.scrollIntoViewIfNeeded();
     assert.ok(!(await selectedDay.innerText()).includes('(+2 дн.)')&&!(await selectedDay.innerText()).includes('(+4 дн.)'),label+' fixture duration leaked as multiple days');
     await capture(page,'plans-selected-day-'+label);
-    for(const mode of ['Неделя','День','Расписание']){
-     const choice=button(views,mode);await targetSize(choice,label+' '+mode);await choice.click();
-     assert.equal(await choice.getAttribute('aria-pressed'),'true');
-     await views.scrollIntoViewIfNeeded();await noOverflow(scroll,label+' '+mode);await capture(page,'plans-'+({Неделя:'week',День:'day',Расписание:'list'}[mode])+'-'+label);
+    for(const mode of ['week','day','list']){
+     await views.selectOption(mode);
+     assert.equal(await views.inputValue(),mode);
+     await views.scrollIntoViewIfNeeded();await noOverflow(scroll,label+' '+mode);await capture(page,'plans-'+mode+'-'+label);
     }
-    await button(views,'Месяц').click();
+    await views.selectOption('month');
     const add=button(plans,'Добавить событие');await add.click();
     const editor=page.getByRole('dialog',{name:'Новый план'});
     await editor.waitFor({state:'visible'});

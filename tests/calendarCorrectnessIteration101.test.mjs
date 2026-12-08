@@ -62,6 +62,6 @@ test('nearest events omit already started timed items, retain untimed today and 
 });
 test('desktop nearest-event cards are accessible buttons using shared upcoming selector',()=>{
  const source=readFileSync(new URL('../components/FamilyPlansDesktop.tsx',import.meta.url),'utf8');
- assert.match(source,/upcomingCalendarEvents\(events.filter\(matchesMember\)\).slice\(0,6\)/);
+ assert.match(source,/upcomingCalendarEvents\(events.filter\(matchesMember\)\).filter\(e=>e.date!==getLocalDateString\(selectedDate\)\).slice\(0,6\)/);
  assert.match(source,/<button\s+type="button"\s+aria-label=\{\x60Открыть ближайшее событие:/);
 });

@@ -13,11 +13,12 @@ test('plans retain native scroll across the 1024px desktop breakpoint',()=>{
  assert.doesNotMatch(plans,/lg:overflow-hidden|md:overflow-hidden/);
 });
 test('calendar participant filters are accessible 44px targets',()=>{
- assert.match(plansMobile,/aria-pressed=\{isSelected\}/);
- assert.match(plansMobile,/FILTER_CHIP/);
- const chipTokens=readFileSync(new URL('../components/filterUiTokens.ts',import.meta.url),'utf8');
- assert.match(chipTokens,/min-h-\[44px\]/);
- assert.match(chipTokens,/shrink-0/);
+ const css=readFileSync(new URL('../public/terra-ui.css',import.meta.url),'utf8');
+ for(const layout of [plansMobile,read('FamilyPlansDesktop.tsx')]){
+  assert.match(layout,/<select aria-label="Участник планов" value=\{filterMemberId\} onChange=\{e=>setFilterMemberId\(e.target.value\)\}/);
+  assert.match(layout,/className="terra-plans-select"/);
+ }
+ assert.match(css,/\.terra-plans-select\{min-height:44px;/);
 });
 test('shopping checkbox and steppers have 44px targets and labelled amounts',()=>{
  const shared=read('TerraShoppingRowParts.tsx'),icon=read('TerraIconButton.tsx');
@@ -45,8 +46,10 @@ test('plans date grid keeps seven aligned 44px columns in one horizontal scroll 
  assert.match(plansMobile,/min-w-\[320px\]/);
  assert.match(plansMobile,/data-testid="plans-weekday-heading" className="grid grid-cols-7 gap-0\.5/);
  assert.match(plansMobile,/grid grid-cols-7 gap-0\.5" data-testid="plans-month-grid"/);
- assert.equal((plansMobile.match(/min-w-\[44px\] min-h-\[48px\]/g)||[]).length,3);
- assert.match(read('FamilyPlansDesktop.tsx'),/min-h-\[44px\] w-full py-3 rounded-2xl/);
+ assert.equal((plansMobile.match(/min-w-\[44px\] min-h-\[44px\] px-0\.5/g)||[]).length,3);
+ assert.match(read('FamilyPlansDesktop.tsx'),/aria-label="Добавить событие" className="min-h-\[44px\]/);
+ const css=readFileSync(new URL('../public/terra-ui.css',import.meta.url),'utf8');
+ assert.match(css,/\.terra-plans-event-preview\{[^}]*min-height:44px;/);
  assert.match(read('ShoppingListDesktop.tsx'),/<TerraShoppingCopy\b[^>]*item=\{item\}/);
  assert.match(read('TerraShoppingRowParts.tsx'),/className="terra-shopping-copy min-h-\[44px\] min-w-\[44px\][^"]*text-left/);
 });

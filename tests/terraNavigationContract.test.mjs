@@ -22,5 +22,8 @@ test('shopping shortcut and task creation share accessible labels across layouts
  const overview=read('components/TerraOverview.tsx');
  assert.equal((overview.match(/<QuickShoppingWidget\b/g)||[]).length,2);
  assert.match(read('components/QuickShoppingWidget.tsx'),/aria-label="Открыть все покупки"/);
- assert.equal((read('components/FamilyAgendaPanel.tsx').match(/aria-label="Создать задачу"/g)||[]).length,2);
+ const agenda=read('components/FamilyAgendaPanel.tsx');
+ assert.equal((agenda.match(/aria-label="Создать задачу"/g)||[]).length,1);
+ assert.match(agenda,/<details data-testid="plans-agenda-actions"/);
+ assert.match(agenda,/onOpenEvent\(null,\{kind:'task',date:today\}\)/);
 });

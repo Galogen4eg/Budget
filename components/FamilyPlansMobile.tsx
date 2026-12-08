@@ -308,9 +308,9 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
             handleDateClick(prevDate.getFullYear(), prevDate.getMonth(), prevDayNumber);
             setCurrentDate(new Date(prevDate.getFullYear(), prevDate.getMonth(), 1));
           }}
-          className="min-w-[44px] min-h-[48px] sm:min-h-[56px] px-0.5 py-1.5 rounded-xl flex flex-col justify-between items-center cursor-pointer select-none opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="terra-plans-adjacent-day min-w-[44px] min-h-[44px] px-0.5 py-1 rounded-lg flex flex-col justify-center items-center cursor-pointer select-none text-[var(--terra-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
-          <span className="text-xs font-normal text-graphite-muted dark:text-gray-600 mt-1">
+          <span className="text-xs font-normal text-[var(--terra-muted)]">
             {prevDayNumber}
           </span>
           <div className="h-2" />
@@ -351,7 +351,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
           onClick={() => handleDateClick(year, month, day)}
           aria-current={isToday?'date':undefined}
           data-selected={isSelected} data-today={isToday}
-          className="terra-calendar-mobile-day min-w-[44px] min-h-[48px] sm:min-h-[56px] px-0.5 py-1 rounded-lg flex flex-col justify-center items-center gap-0.5 cursor-pointer select-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] terra-press"
+          className="terra-calendar-mobile-day min-w-[44px] min-h-[44px] px-0.5 py-1 rounded-lg flex flex-col justify-center items-center gap-0.5 cursor-pointer select-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] terra-press"
         >
           {/* Day Number */}
           <span
@@ -395,9 +395,9 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
             handleDateClick(nextDate.getFullYear(), nextDate.getMonth(), nextDay);
             setCurrentDate(new Date(nextDate.getFullYear(), nextDate.getMonth(), 1));
           }}
-          className="min-w-[44px] min-h-[48px] sm:min-h-[56px] px-0.5 py-1.5 rounded-xl flex flex-col justify-between items-center cursor-pointer select-none opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          className="terra-plans-adjacent-day min-w-[44px] min-h-[44px] px-0.5 py-1 rounded-lg flex flex-col justify-center items-center cursor-pointer select-none text-[var(--terra-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
         >
-          <span className="text-xs font-normal text-graphite-muted dark:text-gray-600 mt-1">
+          <span className="text-xs font-normal text-[var(--terra-muted)]">
             {nextDay}
           </span>
           <div className="h-2" />
@@ -406,7 +406,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
     }
 
     return (
-      <div className={`${SURFACE_CARD} space-y-2.5`}>
+      <div className={`${SURFACE_CARD} terra-plans-mobile-month space-y-1`}>
         {/* Keep all seven columns reachable without compressing date targets. */}
         <div data-testid="plans-month-grid-scroll" role="region" aria-label="Календарь месяца" tabIndex={0} className="min-w-0 max-w-full overflow-x-auto overscroll-x-contain [touch-action:pan-x_pan-y_pinch-zoom] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)]">
           <div className="min-w-[320px] space-y-1">
@@ -728,7 +728,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
   };
 
   return (
-    <div className="flex-none flex flex-col min-w-0 bg-[var(--terra-canvas)] dark:bg-[var(--terra-canvas)] overflow-visible text-[var(--terra-ink)] dark:text-gray-100 transition-colors">
+    <div data-plans-revision="p2" data-plans-view={viewMode} className="terra-plans-mobile flex-none flex flex-col min-w-0 bg-[var(--terra-canvas)] overflow-visible text-[var(--terra-ink)]">
       
       {/* 1. UNIFIED MOBILE HEADER */}
       <TerraMobileHeader
@@ -738,15 +738,19 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
         onOpenSettings={onOpenSettings}
         onOpenNotifications={onOpenNotifications}
         rightExtra={
-          <TerraIconButton label="Голосовой ввод" title="Голосовой ввод события" onClick={startListening} aria-pressed={isListening}
-            tone={isListening?'danger':isProcessingVoice?'pending':'idle'}>
-            {isProcessingVoice?<Loader2 size={16} className="animate-spin" aria-hidden="true"/>:<Mic size={18} aria-hidden="true"/>}
-          </TerraIconButton>
+          <details className="terra-plans-menu">
+            <summary aria-label="Дополнительные действия календаря" className="terra-plans-menu-trigger">•••</summary>
+            <div className="terra-plans-menu-content">
+              <button type="button" aria-label="Голосовой ввод события" onClick={startListening} aria-pressed={isListening} className="min-h-[44px] flex items-center gap-2 text-sm text-left px-2">
+                {isProcessingVoice?<Loader2 size={16} className="animate-spin"/>:<Mic size={16}/>} Голосовой ввод
+              </button>
+            </div>
+          </details>
         }
       />
 
       {/* Main scroll content */}
-      <div className="px-4 pt-3 pb-4 md:pb-6 space-y-3 max-w-3xl mx-auto w-full">
+      <div className="terra-plans-mobile-content px-3 pt-2 pb-4 space-y-3 max-w-3xl mx-auto w-full">
         
         {/* Banner: Conflict Warning if overlapping events exist */}
         {conflictPairs.length > 0 && (
@@ -780,114 +784,22 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
           </button>
         )}
         
-        {/* CARD 1: Month Title & Filter Card (Image 1 Spec) */}
-        <div className={`${SURFACE_CARD} space-y-3.5`}>
-          
-          {/* Row 1: Month Title & Arrows */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 min-w-0">
-              <h2 className="text-lg sm:text-2xl font-headline font-semibold text-[var(--terra-ink)] dark:text-white tracking-tight break-words">
-                {viewMode === 'day' ? selectedDayFormattedTitle : viewMode === 'week' ? weekPeriodTitle : currentMonthTitle}
-              </h2>
-
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <TerraPeriodStepButton direction={-1} label={viewMode==='day'?'Предыдущий день':viewMode==='week'?'Предыдущая неделя':'Предыдущий месяц'} onClick={()=>viewMode==='day'?changeDay(-1):viewMode==='week'?changeWeek(-1):changeMonth(-1)}/>
-              <TerraPeriodStepButton direction={1} label={viewMode==='day'?'Следующий день':viewMode==='week'?'Следующая неделя':'Следующий месяц'} onClick={()=>viewMode==='day'?changeDay(1):viewMode==='week'?changeWeek(1):changeMonth(1)}/>
-            </div>
+        <div data-testid="plans-period-toolbar" className="terra-plans-period-toolbar">
+          <div className="terra-plans-period-navigation">
+            <TerraPeriodStepButton direction={-1} label={viewMode==='day'?'Предыдущий день':viewMode==='week'?'Предыдущая неделя':'Предыдущий месяц'} onClick={()=>viewMode==='day'?changeDay(-1):viewMode==='week'?changeWeek(-1):changeMonth(-1)}/>
+            <h2 className="font-headline text-base font-semibold min-w-0 break-words">{viewMode==='day'?selectedDayFormattedTitle:viewMode==='week'?weekPeriodTitle:currentMonthTitle}</h2>
+            <TerraPeriodStepButton direction={1} label={viewMode==='day'?'Следующий день':viewMode==='week'?'Следующая неделя':'Следующий месяц'} onClick={()=>viewMode==='day'?changeDay(1):viewMode==='week'?changeWeek(1):changeMonth(1)}/>
+            <button type="button" onClick={()=>{const now=new Date();setCurrentDate(new Date(now.getFullYear(),now.getMonth(),1));setSelectedDate(now);}} className="min-h-[44px] px-1 text-xs font-semibold text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">Сегодня</button>
           </div>
-
-          {/* Row 2: Segmented Switcher (Месяц / Неделя / Расписание) */}
-          <div role="group" aria-label="Вид календаря" className="terra-calendar-views grid grid-cols-4 bg-[var(--terra-soft)] p-1 rounded-xl gap-1 w-full">
-            <button
-              type="button"
-              onClick={() => setViewMode('month')}
-              aria-pressed={viewMode === 'month'}
-              className={`min-h-[44px] py-2 px-1 rounded-xl text-xs flex items-center justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer ${
-                viewMode === 'month'
-                  ? 'bg-white dark:bg-[var(--terra-surface)] text-[#3B6347] dark:text-emerald-400 font-bold shadow-xs'
-                  : 'text-[var(--terra-muted)] dark:text-gray-400 font-medium hover:text-[var(--terra-ink)]'
-              }`}
-            >
-              <LayoutGrid size={15} />
-              <span>Месяц</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {setViewMode('week');setCurrentDate(new Date(selectedDate.getFullYear(),selectedDate.getMonth(),1));}}
-              aria-pressed={viewMode === 'week'}
-              className={`min-h-[44px] py-2 px-1 rounded-xl text-xs flex items-center justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer ${
-                viewMode === 'week'
-                  ? 'bg-white dark:bg-[var(--terra-surface)] text-[#3B6347] dark:text-emerald-400 font-bold shadow-xs'
-                  : 'text-[var(--terra-muted)] dark:text-gray-400 font-medium hover:text-[var(--terra-ink)]'
-              }`}
-            >
-              <Columns size={15} />
-              <span>Неделя</span>
-            </button>
-
-            <button type="button" onClick={() => {setViewMode('day');setCurrentDate(new Date(selectedDate.getFullYear(),selectedDate.getMonth(),1));}} aria-pressed={viewMode === 'day'}
-              className={`min-h-[44px] px-2 rounded-xl text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors motion-reduce:transition-none ${viewMode === 'day' ? 'bg-white dark:bg-[var(--terra-surface)] text-[#3B6347] dark:text-emerald-400 shadow-xs' : 'text-[var(--terra-muted)] dark:text-gray-400'}`}>
-              День
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode('list')}
-              aria-label="Расписание"
-              aria-pressed={viewMode === 'list'}
-              className={`min-h-[44px] py-2 px-1 rounded-xl text-xs flex items-center justify-center gap-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors cursor-pointer ${
-                viewMode === 'list'
-                  ? 'bg-white dark:bg-[var(--terra-surface)] text-[#3B6347] dark:text-emerald-400 font-bold shadow-xs'
-                  : 'text-[var(--terra-muted)] dark:text-gray-400 font-medium hover:text-[var(--terra-ink)]'
-              }`}
-            >
-              <ListTodo size={15} />
-              <span>Список</span>
-            </button>
-          </div>
-
-          {/* Row 3: Chip Filters (Все, Папа, Мама, Пересечения) */}
-          <div role="group" aria-label="Фильтр участников планов" className="flex flex-wrap items-center gap-1.5 min-w-0 w-full">
-            {memberFilterStats.map(stat => {
-              const isSelected = filterMemberId === stat.id;
-
-              return (
-                <button
-                  key={stat.id}
-                  type="button"
-                  data-member-filter={stat.id}
-                  onClick={() => setFilterMemberId(stat.id)}
-                  aria-pressed={isSelected}
-                  className={`inline-flex min-h-[44px] min-w-[44px] max-w-full items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] ${isSelected?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE}`}
-                >
-                  {stat.id !== 'all' && (
-                    stat.isConflict ? (
-                      <span className="flex items-center gap-0.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-600" />
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-800" />
-                      </span>
-                    ) : (
-                      <span
-                        className="w-2 h-2 rounded-full shrink-0"
-                        style={{ backgroundColor: stat.color }}
-                      />
-                    )
-                  )}
-                  <span className="max-w-[7rem] truncate" title={stat.label}>{stat.label}</span>
-                  <span
-                    className={`px-1.5 py-0.2 rounded-full text-xs ${
-                      isSelected
-                        ? 'bg-white/20 text-white font-bold'
-                        : 'bg-black/5 dark:bg-white/10 text-graphite-muted dark:text-gray-300'
-                    }`}
-                  >
-                    {stat.count}
-                  </span>
-                </button>
-              );
-            })}
+          <div className="terra-plans-period-filters">
+            <select aria-label="Вид календаря" value={viewMode} onChange={e=>{
+              const value=e.target.value as typeof viewMode;setViewMode(value);
+              if(value==='week'||value==='day')setCurrentDate(new Date(selectedDate.getFullYear(),selectedDate.getMonth(),1));
+              if(value==='list')setListTab('upcoming');
+            }} className="terra-plans-select"><option value="month">Месяц</option><option value="week">Неделя</option><option value="day">День</option><option value="list">Расписание</option></select>
+            <select aria-label="Участник планов" value={filterMemberId} onChange={e=>setFilterMemberId(e.target.value)} className="terra-plans-select">
+              {memberFilterStats.map(stat=><option key={stat.id} value={stat.id}>{stat.label} ({stat.count})</option>)}
+            </select>
           </div>
         </div>
 
@@ -898,47 +810,15 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
 
         {/* Selected day immediately follows the calendar, before the general agenda. */}
         {viewMode !== 'list' && (
-          <section id="plans-selected-day-mobile" data-testid="plans-selected-day" tabIndex={-1} aria-label="События выбранного дня" className={`${SURFACE_CARD} space-y-3 scroll-mt-2`}>
+          <section id="plans-selected-day-mobile" data-testid="plans-selected-day" tabIndex={-1} aria-label="События выбранного дня" className={`${SURFACE_CARD} terra-plans-mobile-inspector space-y-2 scroll-mt-2`}>
             
-            {/* Header: Circle Day Badge, Title, Today Badge & Add Button */}
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="w-11 h-11 rounded-full bg-[#C8E8D0] dark:bg-[#4A7C59]/30 text-[#2A6038] dark:text-green-200 font-headline font-bold text-lg flex items-center justify-center shrink-0 shadow-xs">
-                  {selectedDate.getDate()}
-                </div>
-
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-headline font-bold text-base sm:text-lg text-[var(--terra-ink)] dark:text-white leading-tight">
-                      {selectedDayFormattedTitle}
-                    </h3>
-                    {isSelectedDateToday && (
-                      <span className="px-2.5 py-0.5 rounded-full bg-[#3B6347] text-white text-xs font-bold shrink-0">
-                        Сегодня
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-graphite-muted dark:text-gray-400 mt-0.5">
-                    Событий: {eventsForSelectedDay.length}
-                  </p>
-                </div>
-              </div>
-
-              {/* Add Button (+) */}
-              <button
-                type="button"
-                onClick={() => onOpenEvent(null, { date: selectedDateStr })}
-                className="w-11 h-11 rounded-xl bg-primary hover:bg-primary-dark text-white flex items-center justify-center transition-colors focus-visible:ring-2 focus-visible:ring-primary shrink-0 cursor-pointer"
-                aria-label="Добавить событие"
-                title="Добавить событие"
-              >
-                <Plus size={22} strokeWidth={2.4} />
-              </button>
+            <div className="flex items-baseline flex-wrap justify-between gap-2">
+              <h3 className="font-headline font-semibold text-lg text-[var(--terra-ink)]">{selectedDayFormattedTitle}</h3>
+              <span className="text-xs text-[var(--terra-muted)]">{isSelectedDateToday?'Сегодня · ':''}{calendarEventCountLabel(eventsForSelectedDay.length)}</span>
             </div>
-
             {/* Selected Day Events List */}
             {eventsForSelectedDay.length > 0 ? (
-              <div className="space-y-3">
+              <div className="divide-y divide-[var(--terra-border)]">
                 {eventsForSelectedDay.map(ev => {
                   const primaryMemberId = ev.memberIds && ev.memberIds[0];
                   const memberMeta = primaryMemberId ? getMemberMeta(primaryMemberId) : null;
@@ -949,10 +829,10 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
                     <div
                       key={ev.id}
                       onClick={() => onOpenEvent(ev)}
-                      className={`p-4 rounded-2xl bg-[var(--terra-soft)] dark:bg-white/5 border transition cursor-pointer space-y-2.5 ${
+                      className={`terra-plans-mobile-event py-2 transition cursor-pointer space-y-1 ${
                         isConflict
-                          ? 'border-amber-400/80 dark:border-amber-600/60'
-                          : 'border-[#EAE5DB]/70 dark:border-white/10'
+                          ? 'border-l-2 border-amber-400 pl-2'
+                          : ''
                       }`}
                     >
                       {/* Top Row: Color Dot + Time + Status Badge */}
@@ -981,7 +861,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
                       </div>
 
                       {/* Event Title */}
-                      <button type="button" onClick={(event)=>{event.stopPropagation();onOpenEvent(ev);}} aria-label={`Открыть событие: ${ev.title}`} className="min-h-[44px] w-full text-left text-base font-semibold text-[var(--terra-ink)] break-words focus-visible:ring-2 focus-visible:ring-primary">{ev.title}</button>
+                      <button type="button" onClick={(event)=>{event.stopPropagation();onOpenEvent(ev);}} aria-label={`Открыть событие: ${ev.title}`} className="min-h-[44px] w-full text-left text-sm font-semibold text-[var(--terra-ink)] break-words focus-visible:ring-2 focus-visible:ring-primary">{ev.title}</button>
 
                       {/* Description / Note */}
                       {ev.description && (

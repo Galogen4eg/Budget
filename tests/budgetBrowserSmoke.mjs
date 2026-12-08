@@ -737,14 +737,14 @@ try{
     await plans.waitFor({state:'visible'});
     assert.ok(await shoppingPanel.locator('button').count()>0,label+': previously visited shopping state was discarded');
     assert.equal(await shoppingPanel.isVisible(),false,label+': hidden shopping remains visible');
-    for(const name of ['Месяц','Неделя','День','Расписание']){
-      const tab=plans.getByRole('button',{name,exact:true}).filter({visible:true}).first();
-      await tab.click();
-      assert.equal(await tab.getAttribute('aria-pressed'),'true',label+': calendar view '+name);
-      const bounds=await tab.boundingBox();
-      assert.ok(bounds && bounds.height>=43.95,label+': calendar view target '+name);
+    const calendarView=plans.getByRole('combobox',{name:'Вид календаря',exact:true}).filter({visible:true}).first();
+    for(const value of ['month','week','day','list']){
+      await calendarView.selectOption(value);
+      assert.equal(await calendarView.inputValue(),value,label+': calendar view '+value);
+      const bounds=await calendarView.boundingBox();
+      assert.ok(bounds && bounds.height>=43.95,label+': calendar view target '+value);
     }
-    await plans.getByRole('button',{name:'День',exact:true}).click();
+    await calendarView.selectOption('day');
     await plans.getByRole('button',{name:'Следующий день',exact:true}).filter({visible:true}).first().click();
     await plans.getByRole('button',{name:'Предыдущий день',exact:true}).filter({visible:true}).first().click();
     const addEvent=plans.getByRole('button',{name:'Добавить событие',exact:true}).filter({visible:true}).first();
@@ -754,7 +754,7 @@ try{
     await eventDialog.locator('#event-title-input').fill('QA календарь '+label);
     await eventDialog.getByRole('button',{name:'Закрыть редактор события'}).click();
     await eventDialog.waitFor({state:'hidden'});
-    await plans.getByRole('button',{name:'Месяц',exact:true}).click();
+    await calendarView.selectOption('month');
     // A selected mid-month date must follow the visible month, not stay in
     // the previous month while the user opens the day details.
     const midMonthDay=plans.getByRole('button',{name:/^Выбрать (?:дату \d{4}-\d{2}-15|15 число месяца)$/,exact:true}).filter({visible:true}).first();

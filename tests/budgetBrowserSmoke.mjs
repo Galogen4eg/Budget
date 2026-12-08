@@ -159,6 +159,52 @@ async function captureOverviewR2(page,label,width){
 }
 
 
+async function assertR3Activity(page,label,width,expectedRows,expectedShopping){
+ const root=page.getByTestId('overview-scroll-container');
+ const history=root.getByTestId(width<768?'overview-history-mobile':'overview-history-desktop');
+ const shopping=root.getByTestId('overview-shopping-card').filter({visible:true});
+ await history.waitFor({state:'visible'});await shopping.waitFor({state:'visible'});
+ await page.waitForFunction(({rows,shop})=>{
+  const root=document.querySelector('[data-testid="overview-scroll-container"]');
+  const visible=e=>e.getBoundingClientRect().width>0&&e.getBoundingClientRect().height>0;
+  return [...root.querySelectorAll('[data-overview-history-row]')].filter(visible).length===rows
+   && [...root.querySelectorAll('.terra-overview-shopping-row')].filter(visible).length===shop;
+ },{rows:expectedRows,shop:expectedShopping});
+ const geometry=await history.evaluate(el=>{
+  const root=el.closest('[data-testid="overview-scroll-container"]');
+  const shopping=[...root.querySelectorAll('[data-testid="overview-shopping-card"]')].find(e=>e.getBoundingClientRect().width>0);
+  const pair=el.closest('[data-overview-activity-pair]');
+  const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,overflow:e.scrollWidth-e.clientWidth};};
+  const h=rect(el),s=rect(shopping);
+  const grid=pair?.querySelector('.terra-overview-activity-grid');
+  return {history:h,shopping:s,pair:pair?rect(pair):null,grid: grid?rect(grid):null,
+   pairChildren:grid?.children.length??0,historyHead:rect(el.querySelector('[data-overview-section-head]')),
+   shoppingHead:rect(shopping.querySelector('[data-overview-section-head]')),
+   rootOverflow:root.scrollWidth-root.clientWidth};
+ });
+ assert.ok(Math.max(geometry.history.overflow,geometry.shopping.overflow,geometry.rootOverflow)<=2,label+' R3 overflow '+JSON.stringify(geometry));
+ if(geometry.pair){
+  assert.equal(geometry.pairChildren,2,label+' default visible widgets must be paired');
+  if(geometry.pair.width>=640){
+   assert.ok(Math.abs(geometry.history.width-geometry.shopping.width)<=2,label+' equal columns');
+   assert.ok(Math.abs(geometry.history.top-geometry.shopping.top)<=2,label+' aligned section starts');
+   assert.ok(Math.abs(geometry.historyHead.top-geometry.shoppingHead.top)<=2,label+' aligned section headings');
+   assert.ok(Math.abs(geometry.shopping.left-geometry.history.right-16)<=2,label+' activity gap');
+   assert.ok(Math.abs(geometry.grid.height-Math.max(geometry.history.height,geometry.shopping.height))<=2,label+' artificial grid height');
+  }else assert.ok(geometry.history.bottom<=geometry.shopping.top+1,label+' narrow activity layout must stack');
+ }else if(width>=1440)assert.fail(label+' missing wide desktop activity pair');
+ assert.equal(await history.locator('[data-overview-history-row]').count(),expectedRows);
+ assert.equal(await shopping.locator('.terra-overview-shopping-row').count(),expectedShopping);
+ if(expectedRows===0)await history.getByText('Операций за выбранный период нет.',{exact:true}).waitFor({state:'visible'});
+ if(expectedShopping===0)await shopping.getByText('Список пуст',{exact:true}).waitFor({state:'visible'});
+ if(expectedRows===1||expectedRows===0)assert.ok(geometry.history.height<240,label+' sparse history stretched '+JSON.stringify(geometry));
+ if(expectedShopping===0)assert.ok(geometry.shopping.height<240,label+' empty shopping stretched');
+ await history.scrollIntoViewIfNeeded();
+ await page.screenshot({path:'artifacts/budget-browser/'+label+'-overview-r3.png',animations:'disabled'});
+ console.log('PASS OVERVIEW R3 '+label+' '+JSON.stringify(geometry));
+ return geometry;
+}
+
 const overviewOnly=process.env.BUDGET_SMOKE_SCOPE==='overview';
 // Explicit CI scope: local browser state only; no Firebase, accounts or real financial data.
 async function runFocusedOverview(page,label,width,theme){
@@ -175,7 +221,11 @@ async function runFocusedOverview(page,label,width,theme){
       ['transport2',1800,'expense','transport','m1','Такси',4],
       ['food4',3125,'expense','food','m2','Покупки',5]
     ].map(([id,amount,type,category,memberId,note,offset])=>({id:'qa-r2-'+id,amount,type,category,memberId,note,date:day(offset)}));
-    localStorage.setItem('local_transactions',JSON.stringify(rows));
+    const state=sessionStorage.getItem('qa-overview-r3-state')||'populated';
+    const archived={...rows[1],date:new Date(now.getFullYear(),now.getMonth()-1,15,12).toISOString()};
+    localStorage.setItem('local_transactions',JSON.stringify(state==='empty'?[archived]:state==='few'?[rows[1]]:rows));
+    const purchases=Array.from({length:6},(_,i)=>({id:'qa-r3-shop-'+i,title:i===0?'Средство для мытья посуды':i===1?'Молоко':'Покупка '+i,amount:i===0?'2':'1',unit:'шт',completed:state==='empty',memberId:'m1',priority:'medium',category:'other'}));
+    localStorage.setItem('local_shopping',JSON.stringify(state==='few'?purchases.slice(0,1):purchases));
     localStorage.setItem('local_settings',JSON.stringify({defaultBudgetMode:'family',privacyMode:false,theme,initialBalance:35000,
       savingsAccountOpening:{amount:125000,date:day(6).slice(0,10)}}));
     localStorage.setItem('theme',theme);
@@ -191,6 +241,7 @@ async function runFocusedOverview(page,label,width,theme){
   if(await family.getAttribute('aria-pressed')!=='true')await family.click();
   assert.equal(await family.getAttribute('aria-pressed'),'true',label+': family mode');
   const geometry=await captureOverviewR2(page,label,width);
+  await assertR3Activity(page,label+'-populated',width,4,4);
   const chart=root.getByTestId(width<768?'overview-chart-mobile':'overview-chart-desktop');
   const periods=chart.getByRole('group',{name:'Период динамики расходов'});
   for(const name of ['Неделя','Месяц','День']){
@@ -198,6 +249,21 @@ async function runFocusedOverview(page,label,width,theme){
     await tab.click();
     assert.equal(await tab.getAttribute('aria-pressed'),'true',label+': chart period '+name);
     assert.ok(meetsTouchTarget(await tab.boundingBox()),label+': small period control');
+  }
+  // Exercise sparse and empty states on both themes in the existing focused
+  // workflow; full smoke retains the populated regression without extra reloads.
+  if(overviewOnly){
+   for(const [state,count] of [['few',1],['empty',0]]){
+    await page.evaluate(state=>sessionStorage.setItem('qa-overview-r3-state',state),state);
+    await page.reload({waitUntil:'domcontentloaded'});
+    const demo=page.getByRole('button',{name:/Локальный демо-режим/});
+    await Promise.race([demo.waitFor({state:'visible',timeout:30000}),root.waitFor({state:'visible',timeout:30000})]);
+    if(await demo.isVisible())await demo.click();
+    await root.waitFor({state:'visible'});
+    await family.waitFor({state:'visible'});
+    if(await family.getAttribute('aria-pressed')!=='true')await family.click();
+    await assertR3Activity(page,label+'-'+state,width,count,count);
+   }
   }
   await root.evaluate(el=>{el.scrollTop=0;});
   await writeFile('artifacts/budget-browser/'+label+'-overview-r2-geometry.json',JSON.stringify({

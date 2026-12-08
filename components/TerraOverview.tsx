@@ -1065,7 +1065,12 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             ))
   };
   const mainWidgets=['recent_transactions','category_analysis'] as const;
-  const asideWidgets=['month_chart','shopping','week_events'] as const;
+  const asideWidgetIds=['month_chart','shopping','week_events'] as const;
+  const firstAsideWidget=widgetOrder.find(id=>widgetVisible(id)&&asideWidgetIds.some(candidate=>candidate===id));
+  // Promote the chart only if it is first in its visible desktop lane.
+  // Reordering it below another widget restores its ordinary workspace placement.
+  const chartInSummary=firstAsideWidget==='month_chart';
+  const asideWidgets=asideWidgetIds.filter(id=>!chartInSummary||id!=='month_chart');
   const hasMain=mainWidgets.some(id=>widgetVisible(id)&&Boolean(desktopWidgets[id]));
   const hasAside=asideWidgets.some(id=>widgetVisible(id)&&Boolean(desktopWidgets[id]));
   const renderWidgets=(widgets:Record<OverviewWidgetId,React.ReactNode>,column?:readonly OverviewWidgetId[])=>widgetOrder
@@ -1183,7 +1188,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             onOpenAddModal={onOpenAddModal}
           />
         {/* Family/account funds and selected-period statistics */}
-        <section data-testid="overview-metrics-desktop" className={DASHBOARD_CARD+' terra-layout-grid terra-overview-metrics terra-overview-summary terra-layout-surface'} data-terra-grid="summary" data-current-period={isCurrentCalendarMonth} data-overview-financial-summary>
+        <section data-testid="overview-metrics-desktop" className={DASHBOARD_CARD+' terra-layout-grid terra-overview-metrics terra-overview-summary terra-layout-surface'} data-terra-grid="summary" data-current-period={isCurrentCalendarMonth} data-overview-layout="split-a" data-chart-in-summary={chartInSummary} data-overview-financial-summary>
           <div className="terra-overview-summary-main terra-overview-summary-zone min-w-0" data-overview-summary-zone="balance">
             <div className="terra-overview-funds-core">
             <div className="terra-overview-funds-identity terra-overview-balance-accent">
@@ -1249,10 +1254,11 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             </div>
             {monthMoneyGroup}
             {monthlySummary}
+            {chartInSummary&&desktopWidgets.month_chart}
           </div>
         </section>
 
-        {/* B+ R2: history and categories alongside spending dynamics and household widgets. */}
+        {/* Independent lower workspace; hidden widgets never reserve a column. */}
         {(hasMain||hasAside)&&<div data-terra-grid="workspace" data-single-column={!(hasMain&&hasAside)} className="terra-layout-grid terra-overview-columns">
           {/* Financial activity */}
           {hasMain&&<div data-terra-stack="main" className="terra-layout-stack min-w-0">

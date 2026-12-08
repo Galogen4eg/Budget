@@ -46,7 +46,7 @@ test('overview list actions use readable semantic colors and short shopping prev
  assert.match(q,/displayShoppingItems.slice\(0, 4\)/);assert.match(c,/width=\{mobile \? 62 : 80\}/);
 });
 
-test('B+ R2 keeps the daily guide with funds and the period in a separate editorial zone',()=>{
+test('Overview A keeps daily guidance with funds and places period analytics beside them',()=>{
  const s=read('components/TerraOverview.tsx'),css=read('public/terra-ui.css');
  assert.match(s,/data-overview-composition="b-plus-r2"/);
  for(const id of ['overview-daily-mobile','overview-daily-reserve-desktop']){
@@ -57,7 +57,13 @@ test('B+ R2 keeps the daily guide with funds and the period in a separate editor
   assert.ok(identity>=0&&accounts>daily,id+' must precede accounts within the funds zone');
  }
  assert.match(s,/const mainWidgets=\['recent_transactions','category_analysis'\]/);
- assert.match(s,/const asideWidgets=\['month_chart','shopping','week_events'\]/);
+ assert.match(s,/const asideWidgetIds=\['month_chart','shopping','week_events'\]/);
+ assert.match(s,/const chartInSummary=firstAsideWidget==='month_chart'/);
+ assert.match(s,/const asideWidgets=asideWidgetIds\.filter\(id=>!chartInSummary\|\|id!=='month_chart'\)/);
+ assert.match(s,/data-overview-layout="split-a"/);
+ assert.match(s,/\{chartInSummary&&desktopWidgets\.month_chart\}/);
+ assert.match(css,/@container\(min-width:880px\)\{[\s\S]*?grid-template-columns:minmax\(0,2fr\) minmax\(0,3fr\)/);
+ assert.match(css,/\[data-overview-layout="split-a"\]>\.terra-overview-summary-zone\.terra-overview-summary-main\{[^}]*align-self:start/);
  assert.ok(s.includes('renderWidgets(desktopWidgets,mainWidgets)'));
  assert.ok(s.includes('renderWidgets(desktopWidgets,asideWidgets)'));
  assert.ok(s.includes('renderWidgets(mobileWidgets)'));

@@ -23,6 +23,17 @@ test('financial rail and period band have independent scope, common rails and no
  assert.deepEqual(overviewDensityIssues({...compact,moneyRows:[{width:550,gap:-100,sameLine:false}]}),[]);
  assert.ok(overviewDensityIssues({...compact,moneyRows:[{width:300,gap:-8,sameLine:true}]}).length);
 });
+test('Overview A accepts a natural 40/60 split and rejects stretching, overlap and wasted rails',()=>{
+ const zone=(role,left,top,width,height)=>({role,left,top,right:left+width,bottom:top+height,width,height});
+ const m={layout:'split-a',containerWidth:1024,width:1024,height:380,current:true,zones:[zone('balance',0,0,400,220),zone('period',424,0,600,380)],headings:[16,0],monthPickerZone:'period',scopeZone:'period',todayZone:'balance',reservePeriodVisible:true,periodTitleLines:1,moneyRows:[],balanceContentHeight:188};
+ assert.deepEqual(overviewDensityIssues(m),[]);
+ assert.ok(overviewDensityIssues({...m,zones:[zone('balance',0,0,400,380),m.zones[1]]}).includes('funds card is stretched beyond its content'));
+ assert.ok(overviewDensityIssues({...m,zones:[m.zones[0],zone('period',390,0,634,380)]}).length);
+ assert.ok(overviewDensityIssues({...m,zones:[zone('balance',0,0,500,220),zone('period',524,0,500,380)]}).length);
+ assert.ok(overviewDensityIssues({...m,height:420}).length);
+ const narrow={...m,containerWidth:700,width:700,height:432,zones:[zone('balance',0,0,700,220),zone('period',0,232,700,200)],headings:[16,232]};
+ assert.deepEqual(overviewDensityIssues(narrow),[]);
+});
 test('day density distinguishes actual text growth from empty row height',()=>{
  const compact={mobile:false,width:576,rows:[{height:52,content:36},{height:92,content:76}],visibleRows:2,guideGap:8};
  assert.deepEqual(dayDensityIssues(compact),[]);

@@ -65,6 +65,12 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
   await page.reload({waitUntil:'domcontentloaded'});await nav(page).waitFor({state:'visible',timeout:60000});await nav(page).click();
   await overview.getByTestId('overview-chart-mobile').waitFor({state:'visible'});
   assert.ok((await actualOrder()).indexOf('overview-chart-mobile')<(await actualOrder()).indexOf('overview-history-mobile'),'order lost after reload');
+  await page.setViewportSize({width:1440,height:900});
+  const summary=overview.getByTestId('overview-metrics-desktop');
+  await summary.getByTestId('overview-chart-desktop').waitFor({state:'visible'});
+  assert.equal(await overview.getByTestId('overview-chart-desktop').count(),1,'promoted chart must not be duplicated');
+  assert.equal(await summary.getAttribute('data-chart-in-summary'),'true');
+  await page.setViewportSize({width:390,height:844});
   await open();await setVisible('month_chart',false);await setVisible('category_analysis',false);
   // Reset belongs to the enclosing settings section, not the widget list.
   const resetOrder=section.locator('..').getByRole('button',{name:'Восстановить порядок',exact:true});
@@ -79,6 +85,8 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
   assert.equal(await overview.locator('[data-terra-grid="mobile"]>section[data-testid^="overview-history-"],[data-terra-grid="mobile"]>section[data-testid^="overview-chart-"],[data-terra-grid="mobile"]>section[data-testid^="overview-categories-"],[data-terra-grid="mobile"]>section[data-testid="overview-shopping-card"],[data-terra-grid="mobile"]>section[data-testid^="overview-events-"]').count(),0,'all hidden retains mobile widgets');
   await open();for(const id of ['shopping','week_events'])await setVisible(id,true);await close();
   await page.setViewportSize({width:1440,height:900});
+  assert.equal(await overview.getByTestId('overview-chart-desktop').count(),0,'hidden chart must not reserve a placeholder');
+  assert.equal(await summary.getAttribute('data-chart-in-summary'),'false');
   const workspace=overview.locator('[data-terra-grid="workspace"]').filter({visible:true});
   await workspace.waitFor({state:'visible'});
   assert.equal(await workspace.getAttribute('data-single-column'),'true');

@@ -47,7 +47,8 @@ test('iteration 70: quick add permits explicit payer without filtering family hi
   assert.ok(src.includes('const [quickMemberId, setQuickMemberId]'));
   assert.ok(src.includes('id="budget-quick-member"'));
   assert.ok(src.includes('Кто совершил покупку?'));
-  assert.ok(src.includes("selectedMember !== 'all' ? selectedMember : (quickMemberId || ownMember?.id)"));
+  assert.ok(src.includes("selectedMember !== 'all' ? selectedMember : (personalOnly?ownMember?.id:quickMemberId || ownMember?.id)"));
+  assert.ok(src.includes("canSelectMember&&selectedMember === 'all'"));
   assert.ok(src.includes('onChange={event=>{setQuickMemberId(event.target.value);setQuickAddError'));
   assert.ok(!src.includes("members[0]?.id || '1'"));
 });

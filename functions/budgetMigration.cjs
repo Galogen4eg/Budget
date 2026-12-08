@@ -66,6 +66,25 @@ function findFinancialLinkIssues(links,expenses){
  }
  return rows;
 }
+// Read-only diagnostics for live obligation/debt links. Keep migration validation unchanged.
+function findObligationDebtIssues(links,expenses){
+ if(!links)return [];
+ const debts=new Map(links.debts.map(d=>[d.id,d]));
+ const bills=new Map(expenses.map(e=>[e.id,e]));
+ const rows=[];
+ const inspect=(kind,record,field,targets)=>{
+   const targetId=record[field];if(!targetId)return;
+   const target=targets.get(targetId);
+   if(target&&target.memberId===record.memberId)return;
+   rows.push({kind,id:record.id,targetId,reason:target?'owner':'missing',
+    owner:record.memberId??null,targetOwner:target?.memberId??null,
+    title:String(record.name||record.title||record.id).slice(0,180),
+    targetTitle:target?String(target.name||target.title||target.id).slice(0,180):null});
+ };
+ for(const e of expenses)inspect('obligation',e,'linkedDebtId',debts);
+ for(const d of links.debts)inspect('debt',d,'linkedExpenseId',bills);
+ return rows;
+}
 function countHistoricalLinks(links,expenses){
  if(!links)return 0;
  const bills=new Set(expenses.map(e=>e.id)),debts=new Set(links.debts.map(d=>d.id));
@@ -164,4 +183,4 @@ function findUnownedFinancialRecords({family,profiles,links,shared}){
  }
  return rows;
 }
-module.exports={partition,merge,prepareTransition,SHARED_FINANCE,findUnownedFinancialRecords,findFinancialLinkIssues,findSavingsLinkIssues};
+module.exports={partition,merge,prepareTransition,SHARED_FINANCE,findUnownedFinancialRecords,findFinancialLinkIssues,findSavingsLinkIssues,findObligationDebtIssues};

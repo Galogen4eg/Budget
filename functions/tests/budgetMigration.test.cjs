@@ -174,3 +174,20 @@ test('savings opening follows shared archive without copying to private opening'
  assert.equal(Object.hasOwn(returned.sharedPatch,'personalSavingsAccountOpening'),false);
  assert.deepEqual(f.configs.u1.personalSavingsAccountOpening,privateOpening);
 });
+
+
+test('personal migration reports the actual broken live obligation and debt, without mutating data',()=>{
+ const {findObligationDebtIssues}=require('../budgetMigration.cjs');
+ const f=fixture();
+ f.shared.mandatoryExpenses=[{id:'x',memberId:'a',name:'Интернет',amount:10,linkedDebtId:'missing'},{id:'y',memberId:'b',name:'Кредит',amount:20,linkedDebtId:'d1'}];
+ f.links={transactions:[],goals:[],debts:[{id:'d1',memberId:'a',name:'Банк',linkedExpenseId:'y'},{id:'d2',memberId:'a',name:'Старый долг',linkedExpenseId:'missing-bill'}]};
+ const before=structuredClone(f);
+ const issues=findObligationDebtIssues(f.links,f.shared.mandatoryExpenses);
+ assert.deepEqual(issues.map(x=>[x.kind,x.id,x.targetId,x.reason]),[
+  ['obligation','x','missing','missing'],['obligation','y','d1','owner'],['debt','d1','y','owner'],['debt','d2','missing-bill','missing']
+ ]);
+ assert.equal(issues[1].title,'Кредит');assert.equal(issues[1].targetTitle,'Банк');
+ assert.throws(()=>prepareTransition(f),/Obligation debt/);
+ assert.deepEqual(f,before);
+ assert.deepEqual(findObligationDebtIssues({transactions:[],goals:[],debts:[{id:'d',memberId:'a',linkedExpenseId:'x'}]},[{id:'x',memberId:'a',linkedDebtId:'d'}]),[]);
+});

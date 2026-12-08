@@ -369,7 +369,9 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   }, [paddingDays, totalDaysInMonth]);
 
   // Display mandatory expenses
-  const displayMandatoryExpenses = mandatoryExpenses;
+  const displayMandatoryExpenses = [...mandatoryExpenses].sort((a,b)=>
+    Number(checkMandatoryPaid(a))-Number(checkMandatoryPaid(b))||
+    (a.day??(a as any).dayOfMonth??1)-(b.day??(b as any).dayOfMonth??1));
 
   // Top spending categories
   const displayTopCategories = useMemo(() => {
@@ -408,14 +410,14 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         className="min-h-[44px] w-full min-w-0 text-left space-y-1.5 px-1 py-2 rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors motion-reduce:transition-none">
         <span className="terra-budget-category-line flex flex-wrap items-start gap-2 min-w-0 text-sm">
           <span className="flex items-start gap-1.5 flex-1 min-w-0">
-            <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full shrink-0 mt-1.5" style={{backgroundColor:'var(--terra-primary-text)'}}/>
+            <span aria-hidden="true" className="w-2.5 h-2.5 rounded-full shrink-0 mt-1.5" style={{backgroundColor: /^#[\\da-f]{3}([\\da-f]{3})?$/i.test(cat.color||'') ? `color-mix(in srgb, ${cat.color} 65%, var(--terra-ink))` : 'var(--terra-primary-text)'}}/>
             <span data-budget-category-name className="font-semibold text-[var(--terra-ink)] min-w-0 [overflow-wrap:anywhere]">{cat.label}</span>
           </span>
           <span data-budget-category-money className="terra-budget-category-value shrink-0 min-w-0 text-right tabular-nums">
             <span className="block font-semibold text-[var(--terra-ink)]">{settings.privacyMode?'•••':formatBudgetMoney(cat.sum)+' ₽'}</span>
           </span>
         </span>
-        {!settings.privacyMode&&<CategoryShareRail percent={cat.share.percent} label={cat.share.label}/>}
+        {!settings.privacyMode&&<CategoryShareRail percent={cat.share.percent} label={cat.share.label} tint={cat.color}/>}
       </button>)}
     </div>
   );
@@ -451,7 +453,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
     <header className="flex flex-wrap items-center justify-between gap-2">
       <div className="min-w-0">
         <h3 className="font-headline text-base font-semibold text-[var(--terra-ink)]">Обязательные платежи</h3>
-        <p className="text-xs text-[var(--terra-muted)]">{mobileMonthName} · {personalOnly?'Личный бюджет':'Общие платежи семьи'}</p>
+        <p className="text-xs text-[var(--terra-muted)]">{mobileMonthName}{personalOnly?'':' · Общие платежи семьи'}</p>
       </div>
       {onAddMandatoryExpense&&<button type="button" onClick={onAddMandatoryExpense} aria-label="Добавить обязательный платёж" className="min-h-[44px] px-3 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">Добавить</button>}
     </header>
@@ -576,7 +578,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   };
 
   return (
-    <div data-terra-editorial="budget" data-editorial-private={Boolean(settings.privacyMode)} className="flex flex-col min-h-0 min-w-0 w-full h-full flex-1 overflow-hidden">
+    <div data-terra-editorial="budget" data-budget-revision="b1" data-editorial-private={Boolean(settings.privacyMode)} className="flex flex-col min-h-0 min-w-0 w-full h-full flex-1 overflow-hidden">
       {/* ========================================================= */}
       {/* MOBILE VIEW (Strictly matching user HTML mockup on < md)  */}
       {/* ========================================================= */}
@@ -631,7 +633,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           <section id="budget-history-mobile" tabIndex={-1} aria-label="История операций бюджета" data-testid="budget-history-mobile" data-budget-block="budget_history" className={SURFACE_CARD+' terra-layout-surface space-y-2'}>
             <BudgetHistoryControls historyScope={historyScope} setHistoryScope={setHistoryScope}
               historyType={historyType} setHistoryType={setHistoryType} historySearch={historySearch} setHistorySearch={setHistorySearch}
-              historyCategory={historyCategory} setHistoryCategory={setHistoryCategory} categoryOptions={historyCategoryOptions}
+              historyCategory={historyCategory} setHistoryCategory={setHistoryCategory} categoryOptions={historyCategoryOptions} personalOnly={!canSelectMember}
               selectedDay={selectedDay} selectedDateLabel={activeSelectedDate.toLocaleDateString("ru-RU",{day:"numeric",month:"short"})} count={visibleHistory.length} total={historyScope==='day'?selectedDayTransactions.length:monthTransactions.length}/>
             {/* Transactions List */}
             <div className="terra-budget-history-list min-w-0">
@@ -805,7 +807,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             {renderCategoryActions()}
           </section>
           <div id="budget-limits-mobile" tabIndex={-1} data-budget-block="budget_limits"><BudgetPlanningPanel settings={settings} categories={categories}
-            transactions={transactions} monthTransactions={familyMonthTransactions}
+            transactions={transactions} monthTransactions={familyMonthTransactions} showScopeTotals={canSelectMember&&selectedMember!=='all'}
             currentMonth={currentMonth} isCurrentMonth={isCurrentMonthView}
             totalBalance={ledger} reservedAmount={reservedAmount} daysToSalary={remainingDays}/></div>
           </>)}
@@ -875,7 +877,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       {/* 2. TOP KPI CARDS: «Темп расходов и дневной лимит» */}
       <section data-testid="budget-metrics-desktop" className="terra-layout-grid terra-budget-metrics" data-terra-grid="summary" data-current-period={isCurrentMonthView}>
         {/* Card 1: Дневной безопасный лимит */}
-        {isCurrentMonthView&&<div className={`${SURFACE_CARD} terra-layout-surface flex min-w-0 flex-col justify-start gap-1.5`}>
+        {isCurrentMonthView&&<div data-budget-daily-zone className="terra-budget-daily-zone min-w-0"><div className={`${SURFACE_CARD} terra-layout-surface flex min-w-0 flex-col justify-start gap-1.5`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center">
               <span className="text-sm font-semibold text-[var(--terra-muted)]">
@@ -904,9 +906,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               {!isCurrentMonthView ? 'Лимит не рассчитывается' : !personalOpeningKnown ? 'Укажите личный начальный остаток' : 'Нет доступного остатка'}
             </p>
           )}
-        </div>}
-
-        {renderTodayMetrics(false)}
+        </div>
+        {renderTodayMetrics(false)}</div>}
         {renderMonthTotals(false)}
       </section>
 
@@ -918,7 +919,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             aria-label="История операций бюджета" data-testid="budget-history-desktop" data-budget-block="budget_history">
             <BudgetHistoryControls historyScope={historyScope} setHistoryScope={setHistoryScope}
               historyType={historyType} setHistoryType={setHistoryType} historySearch={historySearch} setHistorySearch={setHistorySearch}
-              historyCategory={historyCategory} setHistoryCategory={setHistoryCategory} categoryOptions={historyCategoryOptions}
+              historyCategory={historyCategory} setHistoryCategory={setHistoryCategory} categoryOptions={historyCategoryOptions} personalOnly={!canSelectMember}
               selectedDay={selectedDay} selectedDateLabel={activeSelectedDate.toLocaleDateString("ru-RU",{day:"numeric",month:"short"})} count={visibleHistory.length} total={historyScope==='day'?selectedDayTransactions.length:monthTransactions.length}/>
             <div className="terra-budget-history-list min-w-0 max-h-[420px] overflow-y-auto overscroll-contain">
               {visibleHistory.length===0&&<TerraEmptyState compact message={historyEmptyText}/>}
@@ -1042,7 +1043,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           </div>
 
           {/* Selected Day Detail Box + Quick Add Form (выровнен по нижнему краю с правой колонкой) */}
-          <div data-budget-block="budget_day" className={`${SURFACE_CARD} terra-layout-surface min-w-0 flex-1 flex flex-col justify-between`}>
+          <div data-budget-block="budget_day" className={`${SURFACE_CARD} terra-layout-surface min-w-0 flex flex-col gap-2`}>
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-surface-border/70 dark:border-white/10 shrink-0">
               <div className="flex items-center gap-2.5">
                 <span className="w-7 h-7 rounded-lg bg-primary text-white text-xs font-bold flex items-center justify-center font-headline shadow-xs">
@@ -1077,8 +1078,10 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             </div>
 
             {/* List of day's operations */}
-            <div className="py-3 divide-y divide-[var(--terra-border)] flex-1">
-              {selectedDayTransactions.length === 0 ? (
+            <div className="py-1 divide-y divide-[var(--terra-border)]" data-budget-day-preview>
+              {historyScope==='day'&&budgetBlocksVisible('budget_history')&&!historySearch.trim()&&historyType==='all'&&historyCategory===null ? (
+                <p className="text-xs text-[var(--terra-muted)]">Операции этого дня показаны в истории.</p>
+              ) : selectedDayTransactions.length === 0 ? (
                 <TerraEmptyState align="center" message="В этот день операций не найдено"/>
               ) : (
                 selectedDayTransactions.map(tx => {
@@ -1175,7 +1178,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           </div>
 
           <div data-budget-block="budget_limits"><BudgetPlanningPanel settings={settings} categories={categories}
-            transactions={transactions} monthTransactions={familyMonthTransactions}
+            transactions={transactions} monthTransactions={familyMonthTransactions} showScopeTotals={canSelectMember&&selectedMember!=='all'}
             currentMonth={currentMonth} isCurrentMonth={isCurrentMonthView}
             totalBalance={ledger} reservedAmount={reservedAmount} daysToSalary={remainingDays}/></div>
           

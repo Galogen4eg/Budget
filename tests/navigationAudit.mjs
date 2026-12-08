@@ -572,16 +572,17 @@ async function checkButtons(){
  });
  await buttonScenario('PLN-02-member-filter-and-month-date',async()=>{
   await nav('plans','Планы');const p=panel('plans');
-  action='calendar member filter';const group=first(p.getByRole('group',{name:mobile()?'Фильтр участников планов':'Участник планов'}));await expectVisible(group);
-  const choices=group.locator('button[aria-pressed]');check(await choices.count()>=2,'No member filter');
-  const initial=await choices.evaluateAll(nodes=>nodes.findIndex(n=>n.getAttribute('aria-pressed')==='true'));
-  check(initial>=0,'Missing active filter');await clickPressed(choices.nth(initial===0?1:0));await clickPressed(choices.nth(initial));
-  action='month view';await clickPressed(button(p,'Месяц'));
+  action='calendar member filter';const group=first(p.getByRole('combobox',{name:'Участник планов',exact:true}));await expectVisible(group);
+  const choices=await group.locator('option').evaluateAll(nodes=>nodes.map(n=>n.value));check(choices.length>=2,'No member filter');
+  const initial=await group.inputValue(),other=choices.find(v=>v!==initial);check(Boolean(other),'Missing alternate filter');
+  await group.selectOption(other);check(await group.inputValue()===other,'Member filter did not change');await group.selectOption(initial);
+  action='month view';await first(p.getByRole('combobox',{name:'Вид календаря',exact:true})).selectOption('month');
   action='choose another date';const cell=first(p.locator('[aria-label^="Выбрать"][aria-pressed="false"]'));const dateLabel=await cell.getAttribute('aria-label');check(Boolean(dateLabel),'Missing date label');const stable=button(p,dateLabel);await stable.locator('span').first().click();check(await stable.getAttribute('aria-pressed')==='true','Calendar selection did not change');
  });
  await buttonScenario('PLN-03-task-editor-cancel',async()=>{
   await nav('plans','Планы');const p=panel('plans');
-  if(mobile()){const toggle=first(p.locator('button[aria-controls="family-agenda-content"]'));if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();}
+  const agendaActions=p.getByTestId('plans-agenda-actions');
+  await agendaActions.locator('summary').click();
   action='open task editor';await button(p,'Создать задачу').click();
   const d=page.getByRole('dialog').filter({has:page.locator('#event-title-input')});await expectVisible(d);
   action='verify task editor kind';const kind=d.locator('select').filter({has:page.locator('option[value="task"]')});

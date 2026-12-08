@@ -1,6 +1,6 @@
 import { TerraEmptyState } from './TerraEmptyState';
 import {TerraPeriodStepButton} from './TerraPeriodControls';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { 
   ChevronLeft, ChevronRight, Plus, 
   Mic, Loader2, CheckSquare, Square,
@@ -244,12 +244,11 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
     };
   };
 
-  const getDayHeaderBadge = (dayEvents: FamilyEvent[], isWeekend: boolean) => {
-    if (dayEvents.length === 0 && isWeekend) {
-      return <span className="text-xs text-[var(--terra-muted)] font-normal">Выходной</span>;
-    }
+  const getDayHeaderBadge = (dayEvents: FamilyEvent[], _isWeekend: boolean) => {
     return dayEvents.length>0?<span aria-hidden="true" className="text-xs tabular-nums text-[var(--terra-muted)]">{dayEvents.length}</span>:null;
   };
+  const inspectorScrollRef=useRef<HTMLDivElement>(null);
+  useEffect(()=>{if(inspectorScrollRef.current)inspectorScrollRef.current.scrollTop=0;},[selectedDate.getTime(),filterMemberId]);
   const openSelectedDay=(date:Date)=>{
     setSelectedDate(date);
     requestAnimationFrame(()=>{
@@ -260,148 +259,46 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
   };
 
   return (
-    <div className="terra-plans-desktop grid items-start min-w-0 w-full bg-[var(--terra-canvas)] text-[var(--terra-ink)] dark:text-white font-body">
-      
-      {/* Левая и центральная область: Календарь планов */}
-      <main className="flex-1 flex flex-col min-w-0 p-4 xl:p-6">
-        
-        {/* Верхняя панель: Месяц, бейдж дней, фильтры и контролы */}
-        <header className="flex flex-col gap-2 mb-3 shrink-0">
-          
-          {/* Название месяца / недели + счетчик */}
-          <div className="flex flex-wrap items-center gap-3 min-w-0">
-            <div className="flex flex-wrap items-center gap-2 min-w-0">
-              <h1 className="text-2xl lg:text-3xl font-semibold font-headline capitalize tracking-tight text-stone-900 dark:text-white">
-                {viewMode === 'day' ? selectedDate.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}) : viewMode === 'week' ? weekPeriodTitle : monthName}
-              </h1>
-              <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[var(--terra-soft)] dark:bg-white/10 text-stone-600 dark:text-stone-300">
-                {viewMode === 'week' 
-                  ? (isSelectedWeekCurrent ? 'Текущая неделя' : 'Неделя')
-                  : viewMode === 'day' ? 'День' : `${daysInCurrentMonth} дней`}
-              </span>
-              {viewMode === 'week' && !isSelectedWeekCurrent && (
-                <button
-                  type="button"
-                  onClick={resetToCurrentWeek}
-                  className="min-h-[44px] text-sm font-medium text-[var(--terra-primary)] dark:text-emerald-400 hover:underline cursor-pointer focus-visible:ring-2 focus-visible:ring-primary"
-                >
-                  К текущей неделе
+    <div data-plans-revision="p2" data-plans-view={viewMode} className="terra-plans-desktop grid items-start min-w-0 w-full bg-[var(--terra-canvas)] text-[var(--terra-ink)] font-body">
+      <header className="terra-plans-header">
+        <div className="terra-plans-heading flex items-center justify-between gap-2 min-w-0">
+          <h1 className="font-headline text-xl font-bold">Планы</h1>
+          <div className="flex items-center gap-1">
+            <details className="terra-plans-menu">
+              <summary aria-label="Дополнительные действия календаря" className="terra-plans-menu-trigger">•••</summary>
+              <div className="terra-plans-menu-content">
+                <button type="button" onClick={startListening} aria-label="Голосовой ввод события" aria-pressed={isListening} className="min-h-[44px] flex items-center gap-2 text-sm text-left px-2">
+                  {isProcessingVoice?<Loader2 size={16} className="animate-spin"/>:<Mic size={16}/>} Голосовой ввод
                 </button>
-              )}
-            </div>
-
-            {/* Быстрое переключение месяцев / недель */}
-            <div className="flex items-center gap-0.5 ml-1">
-              <TerraPeriodStepButton direction={-1} label={viewMode==='day'?'Предыдущий день':viewMode==='week'?'Предыдущая неделя':'Предыдущий месяц'} onClick={()=>viewMode==='day'?changeDay(-1):viewMode==='week'?changeWeek(-1):changeDate(-1)}/>
-              <TerraPeriodStepButton direction={1} label={viewMode==='day'?'Следующий день':viewMode==='week'?'Следующая неделя':'Следующий месяц'} onClick={()=>viewMode==='day'?changeDay(1):viewMode==='week'?changeWeek(1):changeDate(1)}/>
-            </div>
+              </div>
+            </details>
+            <button type="button" onClick={()=>onOpenEvent(null,{date:getLocalDateString(selectedDate)})} aria-label="Добавить событие" className="min-h-[44px] px-3 flex items-center gap-1.5 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><Plus size={18}/>Событие</button>
           </div>
-
-          {/* Common non-shrinking participant rail; avoid duplicate 'Общие' button that simply reset to all. */}
-          <div role="group" aria-label="Участник планов" className={FILTER_RAIL}>
-            <button type="button" data-member-filter="all" aria-pressed={filterMemberId === 'all'}
-              onClick={() => setFilterMemberId('all')}
-              className={`${FILTER_CHIP} ${filterMemberId === 'all' ? FILTER_CHIP_ACTIVE : FILTER_CHIP_IDLE}`}>
-              Все ({periodEvents.length})
-            </button>
-            {members.map(m => {
-              const count = periodEvents.filter(e => matchesCalendarMember(e,m.id,memberIds)).length;
-              const isSelected = filterMemberId === m.id;
-              return (
-                <button key={m.id} type="button" data-member-filter={m.id} aria-pressed={isSelected}
-                  onClick={() => setFilterMemberId(m.id)}
-                  className={`${FILTER_CHIP} ${isSelected ? FILTER_CHIP_ACTIVE : FILTER_CHIP_IDLE}`}>
-                  <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: m.color || '#4A7C59' }} />
-                  <span className="max-w-[12rem] truncate" title={m.name}>{m.name}</span>
-                  <span className="text-xs opacity-70">({count})</span>
-                </button>
-              );
-            })}
-
-            {members.length>1 && <button type="button" data-member-filter="common" aria-pressed={filterMemberId==='common'}
-              onClick={()=>setFilterMemberId('common')}
-              className={`${FILTER_CHIP} ${filterMemberId==='common'?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE}`}>
-              Общие ({periodEvents.filter(event=>matchesCalendarMember(event,'common',memberIds)).length})
-            </button>}
-
+        </div>
+        <div data-testid="plans-period-toolbar" className="terra-plans-period-toolbar">
+          <div className="terra-plans-period-navigation">
+            <TerraPeriodStepButton direction={-1} label={viewMode==='day'?'Предыдущий день':viewMode==='week'?'Предыдущая неделя':'Предыдущий месяц'} onClick={()=>viewMode==='day'?changeDay(-1):viewMode==='week'?changeWeek(-1):changeDate(-1)}/>
+            <h2 className="font-headline text-lg font-semibold capitalize min-w-0">{viewMode==='day'?selectedDate.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}):viewMode==='week'?weekPeriodTitle:monthName}</h2>
+            <TerraPeriodStepButton direction={1} label={viewMode==='day'?'Следующий день':viewMode==='week'?'Следующая неделя':'Следующий месяц'} onClick={()=>viewMode==='day'?changeDay(1):viewMode==='week'?changeWeek(1):changeDate(1)}/>
+            <button type="button" className="min-h-[44px] px-2 text-sm font-semibold text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" onClick={resetToCurrentWeek}>Сегодня</button>
           </div>
-          <div className="flex flex-wrap items-center gap-2 justify-between min-w-0">
-            {/* Переключатель вида (Месяц / Неделя / Расписание) */}
-            <div role="group" aria-label="Вид календаря" className={FILTER_RAIL+" flex-1"}>
-              <button 
-                onClick={() => setViewMode('month')}
-                aria-pressed={viewMode === 'month'}
-                className={`${FILTER_CHIP} cursor-pointer ${
-                  viewMode === 'month' 
-                    ? FILTER_CHIP_ACTIVE 
-                    : FILTER_CHIP_IDLE
-                }`}
-              >
-                Месяц
-              </button>
-              <button 
-                onClick={() => {
-                  setViewMode('week');
-                  setCurrentDate(new Date(selectedDate.getFullYear(),selectedDate.getMonth(),1));
-                }}
-                aria-pressed={viewMode === 'week'}
-                className={`${FILTER_CHIP} cursor-pointer ${
-                  viewMode === 'week' 
-                    ? FILTER_CHIP_ACTIVE 
-                    : FILTER_CHIP_IDLE
-                }`}
-              >
-                Неделя
-              </button>
-              <button type="button" onClick={() => {
-                setViewMode('day');
-                setCurrentDate(new Date(selectedDate.getFullYear(),selectedDate.getMonth(),1));
-              }} aria-pressed={viewMode === 'day'}
-                className={`${FILTER_CHIP} cursor-pointer ${viewMode === 'day' ? FILTER_CHIP_ACTIVE : FILTER_CHIP_IDLE}`}>День</button>
-              <button 
-                aria-pressed={viewMode === 'list'}
-                onClick={() => {
-                  setViewMode('list');
-                  setListTab('upcoming');
-                }}
-                className={`${FILTER_CHIP} cursor-pointer ${
-                  viewMode === 'list' 
-                    ? FILTER_CHIP_ACTIVE 
-                    : FILTER_CHIP_IDLE
-                }`}
-              >
-                Расписание
-              </button>
-            </div>
-
-            {/* Голосовой ввод */}
-            <button 
-              onClick={startListening} 
-              aria-label="Голосовой ввод события"
-              className={`w-11 h-11 flex flex-none items-center justify-center rounded-xl transition-colors cursor-pointer ${
-                isListening 
-                  ? 'bg-red-500 text-white ' 
-                  : 'bg-[var(--terra-soft)] dark:bg-white/10 hover:bg-stone-300 text-stone-700 dark:text-stone-300'
-              }`}
-              title="Добавить голосом"
-            >
-              {isProcessingVoice ? <Loader2 size={16} className="animate-spin" /> : <Mic size={16} />}
-            </button>
-
-            {/* Круглая темно-зеленая кнопка Создания */}
-            <button 
-              onClick={() => onOpenEvent(null, { date: getLocalDateString(selectedDate) })}
-              aria-label="Добавить событие"
-              className="w-11 h-11 shrink-0 rounded-xl bg-[#2D5A46] hover:bg-[#234636]  text-white flex items-center justify-center transition shadow-xs cursor-pointer ml-1"
-              title="Добавить событие"
-            >
-              <Plus size={18} strokeWidth={2.5} />
-            </button>
+          <div className="terra-plans-period-filters">
+            <select aria-label="Вид календаря" value={viewMode} onChange={e=>{
+              const value=e.target.value as typeof viewMode;setViewMode(value);
+              if(value==='week'||value==='day')setCurrentDate(new Date(selectedDate.getFullYear(),selectedDate.getMonth(),1));
+              if(value==='list')setListTab('upcoming');
+            }} className="terra-plans-select"><option value="month">Месяц</option><option value="week">Неделя</option><option value="day">День</option><option value="list">Расписание</option></select>
+            <select aria-label="Участник планов" value={filterMemberId} onChange={e=>setFilterMemberId(e.target.value)} className="terra-plans-select">
+              <option value="all">Все ({periodEvents.length})</option>
+              {members.map(m=><option key={m.id} value={m.id}>{m.name} ({periodEvents.filter(e=>matchesCalendarMember(e,m.id,memberIds)).length})</option>)}
+              {members.length>1&&<option value="common">Общие ({periodEvents.filter(e=>matchesCalendarMember(e,'common',memberIds)).length})</option>}
+            </select>
           </div>
-        </header>
-
+        </div>
+      </header>
+      <main className="terra-plans-calendar-main flex flex-col min-w-0">
         {/* Сетка календаря */}
-        <div className={`${SURFACE_CARD} flex-1 flex flex-col min-h-0`}>
+        <div className={`${SURFACE_CARD} terra-plans-calendar-surface flex flex-col min-h-0`}>
           
           {viewMode === 'month' && (
             <>
@@ -431,7 +328,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
 
                   return (
                     <div key={i} data-terra-calendar-day className="terra-calendar-day min-w-0"
-                      data-selected={isSelected} data-today={isToday} data-current-month={d.current}>
+                      data-selected={isSelected} data-today={isToday} data-current-month={d.current} data-weekend={isWeekend}>
                       <button type="button" aria-label={`Выбрать дату ${dateStr}`} aria-describedby={`plans-desktop-month-count-${dateStr}`} aria-pressed={isSelected} aria-current={isToday?'date':undefined}
                         onClick={()=>setSelectedDate(new Date(d.year,d.month,d.day))}
                         className="terra-calendar-day-select w-full min-h-[44px] rounded-lg flex flex-wrap items-center justify-between gap-1 px-1 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] terra-press">
@@ -440,59 +337,14 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                         <span id={`plans-desktop-month-count-${dateStr}`} className="sr-only">{calendarEventCountLabel(dayEvents.length)}</span>
                       </button>
 
-                      {/* Список событий внутри дня */}
-                      <div className="space-y-1 min-w-0">
-                        {dayEvents.slice(0, 2).map((evt: FamilyEvent) => {
-                          const badgeStyle = getEventBadgeStyle(evt);
-
-                          return (
-                            <button type="button"
-                              key={evt.id}
-                              aria-label={`Открыть событие: ${evt.title}, ${dateStr}`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedDate(new Date(d.year, d.month, d.day));
-                                onOpenEvent(evt);
-                              }}
-                              className={`terra-calendar-event w-full min-w-0 text-left min-h-[44px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] text-xs font-medium py-1 px-1.5 rounded-lg transition-colors motion-reduce:transition-none flex flex-col items-start justify-center gap-0.5 border-l-2 ${
-                                badgeStyle.badgeBg
-                              } ${badgeStyle.badgeText} hover:opacity-90`}
-                              style={{ borderLeftColor: badgeStyle.borderColor }}
-                            >
-                              <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: badgeStyle.dotColor }} />
-                              <span className="font-semibold text-xs min-w-0 [overflow-wrap:anywhere]">{evt.time || 'Весь день'}</span>
-                              <span className="min-w-0 max-w-full [overflow-wrap:anywhere] line-clamp-2">{evt.title}</span>
-                            </button>
-                          );
-                        })}
-
-                        {dayEvents.length === 0 && d.current && (
-                          <button type="button"
-                            aria-label={`Добавить событие: ${dateStr}`}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedDate(new Date(d.year, d.month, d.day));
-                              onOpenEvent(null, { date: dateStr });
-                            }}
-                            className="min-h-[44px] w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary text-xs text-[var(--terra-muted)] font-medium hover:text-[var(--terra-primary)] transition-colors py-1 text-center"
-                          >
-                            + Добавить
-                          </button>
-                        )}
-
-                        {dayEvents.length > 2 && (
-                          <button type="button" onClick={()=>openSelectedDay(dateObj)} aria-label={`Показать все события на ${dateStr}, ещё ${calendarEventCountLabel(dayEvents.length-2)}`} className="min-h-[44px] w-full rounded-lg text-left text-xs text-[var(--terra-primary-text)] font-semibold px-1 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] terra-press">
-                            Ещё {dayEvents.length-2}
-                          </button>
-                        )}
+                      <div className="terra-plans-cell-preview min-w-0">
+                        {dayEvents.length===1&&<button type="button" aria-label={`Открыть событие: ${dayEvents[0].title}, ${dateStr}`} onClick={()=>{setSelectedDate(dateObj);onOpenEvent(dayEvents[0]);}} className="terra-calendar-event terra-plans-event-preview" style={{borderLeftColor:getEventBadgeStyle(dayEvents[0]).borderColor}}>
+                          <span className="text-xs tabular-nums">{dayEvents[0].time||'Весь день'}</span><span className="truncate max-w-full">{dayEvents[0].title}</span>
+                        </button>}
+                        {dayEvents.length>1&&<button type="button" onClick={()=>openSelectedDay(dateObj)} aria-label={`Показать все события на ${dateStr}, ещё ${calendarEventCountLabel(dayEvents.length-1)}`} className="terra-plans-event-preview" style={{borderLeftColor:getEventBadgeStyle(dayEvents[0]).borderColor}}>
+                          <span className="truncate max-w-full">{dayEvents[0].title}</span><span className="text-[var(--terra-primary-text)] text-xs">Ещё {dayEvents.length-1}</span>
+                        </button>}
                       </div>
-
-                      {/* Текст месяца для граничных дней */}
-                      {!d.current && (
-                        <span className="text-xs text-[var(--terra-muted)] text-center block mt-auto capitalize">
-                          {new Date(d.year, d.month, 1).toLocaleString('ru-RU', { month: 'long' })}
-                        </span>
-                      )}
                     </div>
                   );
                 })}
@@ -711,37 +563,14 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
       </main>
 
       {/* Правая колонка: Выбранный день */}
-      <aside id="plans-selected-day-desktop" tabIndex={-1} data-testid="plans-selected-day" aria-label="События выбранного дня" className="min-w-0 bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-2xl flex flex-col p-4 space-y-3">
+      <aside id="plans-selected-day-desktop" tabIndex={-1} data-testid="plans-selected-day" aria-label="События выбранного дня" className="terra-plans-inspector min-w-0 bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-xl flex flex-col p-3">
         
-        {/* Шапка инспектора */}
-        <div className="space-y-3 shrink-0">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-bold uppercase tracking-wider text-stone-600 dark:text-stone-400 flex items-center gap-1.5">
-              Выбранный день
-            </span>
-            <span className="text-stone-500 font-medium capitalize">
-              {selectedDate.toLocaleDateString('ru-RU', { weekday: 'long' })}
-            </span>
-          </div>
-
-          <div className="flex items-end justify-between">
-            <div>
-              <h2 className="text-2xl font-semibold font-headline text-stone-900 dark:text-white">
-                {selectedDate.toLocaleDateString('ru-RU',{day:'numeric',month:'long'})}
-              </h2>
-            </div>
-            <span className="text-xs font-bold px-3 py-1 rounded-full bg-[var(--terra-soft)] dark:bg-white/10 text-stone-700 dark:text-stone-300">
-              {calendarEventCountLabel(filteredDayEvents.length)}
-            </span>
-          </div>
+        <div className="terra-plans-inspector-heading flex flex-wrap items-baseline justify-between gap-2 shrink-0">
+          <h2 className="font-headline text-lg font-semibold">{selectedDate.toLocaleDateString('ru-RU',{day:'numeric',month:'long'})}</h2>
+          <span className="text-xs text-[var(--terra-muted)]">{calendarEventCountLabel(filteredDayEvents.length)}</span>
         </div>
-
-        {/* Секция: ПЛАНЫ НА СЕГОДНЯ */}
-        <div className="space-y-3">
-          <span className="text-sm font-semibold text-[var(--terra-muted)] block">
-            События дня
-          </span>
-
+        <div ref={inspectorScrollRef} data-testid="plans-inspector-scroll" className="terra-plans-inspector-scroll terra-density-list" role="region" aria-label="Список событий и ближайших планов" tabIndex={0}>
+        <div className="space-y-2">
           {/* Сообщение в инспекторе о пересечениях в текущем месяце */}
           {hasPeriodConflicts && (
             <button
@@ -771,7 +600,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                 return (
                   <div 
                     key={evt.id}
-                    className="py-3 space-y-2 relative group"
+                    className="py-1.5 space-y-1 relative group terra-plans-event-row"
                   >
                     {/* Верхняя строка карточки: Время + Бейдж участника + Сообщение о пересечении + Карандаш */}
                     <div className="flex items-center justify-between">
@@ -831,19 +660,9 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
             <TerraEmptyState align="center" message="Нет запланированных событий на этот день"/>
           )}
 
-          {/* Кнопка добавления события на выбранный день */}
-          <button 
-            onClick={() => onOpenEvent(null, { date: getLocalDateString(selectedDate) })}
-            type="button" className="min-h-[44px] w-full py-3 rounded-2xl border border-dashed border-[var(--terra-border)] dark:border-white/15 bg-[var(--terra-surface)] dark:bg-white/5 text-xs font-bold text-stone-600 dark:text-stone-300 hover:text-[var(--terra-primary)] hover:border-[var(--terra-primary)] flex items-center justify-center gap-1.5 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
-          >
-            <Plus size={15} />
-            <span>Добавить событие на {selectedDate.getDate()} {selectedDate.toLocaleDateString('ru-RU', { month: 'short' })}</span>
-          </button>
         </div>
-
-        {/* Ближайшие события (только не в режиме месяца) */}
-        {viewMode !== 'month' && (
-          <div className="space-y-3 pt-2">
+        {/* Upcoming events remain directly accessible in every calendar view. */}
+          <div className="space-y-1 pt-3 border-t border-[var(--terra-border)]">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-stone-400 dark:text-stone-500">
                 Ближайшие события
@@ -870,7 +689,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                       setSelectedDate(dateObj);
                       onOpenEvent(evt);
                     }}
-                    className="w-full min-h-[44px] min-w-0 p-3.5 rounded-2xl text-left bg-[var(--terra-surface)] hover:border-stone-400 dark:hover:border-white/20 border border-[var(--terra-border)] transition flex items-center justify-between gap-2 cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
+                    className="w-full min-h-[44px] min-w-0 px-1 py-1 text-left border-b border-[var(--terra-border)] hover:bg-[var(--terra-soft)] flex items-center justify-between gap-2 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
                   >
                     <span className="flex flex-1 min-w-0 items-center gap-3">
                       <span aria-hidden="true" className={`w-8 h-8 rounded-xl ${meta.bg} ${meta.text} flex items-center justify-center shrink-0`}>
@@ -894,8 +713,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
               })}
             </div>
           </div>
-        )}
-
+        </div>
       </aside>
 
       <ConflictResolverModal

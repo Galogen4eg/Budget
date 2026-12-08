@@ -1440,3 +1440,60 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 [data-overview-revision="r3"] .terra-overview-activity-grid .terra-overview-shopping-row{
  grid-template-columns:44px minmax(0,1fr) minmax(0,28%);
 }
+
+
+/* Terra P2 density contract: short repeated lists keep their intrinsic height.
+   Only bounded desktop workspaces scroll internally; phones keep page scrolling. */
+.terra-density-list{min-block-size:0;min-inline-size:0;max-inline-size:100%;}
+.terra-plans-header{grid-column:1/-1;min-width:0;display:grid;gap:6px;}
+.terra-plans-period-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;min-width:0;}
+.terra-plans-period-navigation{display:flex;align-items:center;gap:2px;min-width:0;max-width:100%;}
+.terra-plans-period-navigation>h2{font-size:clamp(15px,1.3vw,19px);line-height:1.3;overflow-wrap:anywhere;}
+.terra-plans-period-navigation>button{flex:none;}
+.terra-plans-period-filters{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%;}
+.terra-plans-select{min-height:44px;min-width:0;max-width:100%;padding:0 10px;border:1px solid var(--terra-border);border-radius:8px;background:var(--terra-surface);color:var(--terra-ink);font:inherit;font-size:13px;}
+.terra-plans-select:focus-visible,.terra-plans-menu-trigger:focus-visible,.terra-density-list:focus-visible{outline:2px solid var(--terra-focus);outline-offset:-2px;}
+.terra-plans-period-filters>.terra-plans-select:last-child{max-width:220px;}
+.terra-plans-menu{position:relative;flex:none;}
+.terra-plans-menu-trigger{display:flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;cursor:pointer;list-style:none;border-radius:8px;color:var(--terra-ink);font-size:15px;}
+.terra-plans-menu-trigger::-webkit-details-marker{display:none;}
+.terra-plans-menu[open]>.terra-plans-menu-trigger,.terra-plans-menu-trigger:hover{background:var(--terra-soft);}
+.terra-plans-menu-content{position:absolute;inset-inline-end:0;inset-block-start:100%;z-index:40;display:grid;min-width:185px;width:max-content;max-width:min(260px,80vw);padding:4px;background:var(--terra-surface);color:var(--terra-ink);border:1px solid var(--terra-border);border-radius:10px;box-shadow:0 4px 12px rgb(0 0 0 / .08);}
+.terra-plans-menu-content>button{border-radius:6px;white-space:normal;overflow-wrap:anywhere;}
+.terra-plans-menu-content>button:hover{background:var(--terra-soft);}
+[data-plans-revision="p2"].terra-plans-desktop{align-items:start;gap:12px;padding:12px;}
+[data-plans-revision="p2"] .terra-plans-calendar-surface{padding:10px;border-radius:10px;}
+[data-plans-revision="p2"] .terra-calendar-desktop-grid{gap:0;grid-auto-rows:100px;border-top:1px solid var(--terra-border);border-left:1px solid var(--terra-border);}
+[data-plans-revision="p2"] .terra-calendar-desktop-grid>.terra-calendar-day{gap:2px;padding:3px;border:0;border-bottom:1px solid var(--terra-border);border-right:1px solid var(--terra-border);border-radius:0;min-height:0;}
+[data-plans-revision="p2"] .terra-calendar-desktop-grid>.terra-calendar-day[data-weekend="true"]:not([data-selected="true"]){background:var(--terra-soft);}
+[data-plans-revision="p2"] .terra-calendar-desktop-grid>.terra-calendar-day[data-current-month="false"]:not([data-selected="true"]){background:var(--terra-soft);}
+[data-plans-revision="p2"] .terra-calendar-day[data-current-month="false"] .terra-calendar-day-select{color:var(--terra-muted);}
+[data-plans-revision="p2"] .terra-calendar-day[data-today="true"] .terra-calendar-day-select>span:first-child{color:var(--terra-primary-text);text-decoration:underline;text-underline-offset:3px;}
+.terra-plans-cell-preview{min-height:44px;min-width:0;}
+.terra-plans-event-preview{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;width:100%;min-width:0;min-height:44px;padding:2px 4px;border-left:2px solid var(--terra-primary-text);border-radius:3px;background:var(--terra-soft);color:var(--terra-ink);font-size:12px;line-height:1.2;text-align:left;}
+.terra-plans-event-preview:hover{background:var(--terra-primary-soft);}
+.terra-plans-event-preview:focus-visible{outline:2px solid var(--terra-focus);outline-offset:-2px;}
+.terra-plans-inspector-lane{display:flex;flex-direction:column;min-height:0;}
+.terra-plans-inspector{gap:8px;min-height:0;max-width:100%;}
+.terra-plans-inspector-heading{padding-bottom:6px;border-bottom:1px solid var(--terra-border);}
+.terra-plans-inspector-scroll{display:flex;flex-direction:column;gap:12px;min-height:0;min-width:0;}
+.terra-plans-event-row h3,.terra-plans-event-row p{overflow-wrap:anywhere;}
+.terra-plans-mobile-content .terra-plans-period-toolbar{display:grid;gap:4px;}
+.terra-plans-mobile-content .terra-plans-period-navigation{justify-content:space-between;}
+.terra-plans-mobile-content .terra-plans-period-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);}
+.terra-plans-mobile-content .terra-plans-period-filters>.terra-plans-select{max-width:none;width:100%;}
+.terra-plans-mobile-content .terra-plans-mobile-month,.terra-plans-mobile-content .terra-plans-mobile-inspector{padding:8px;border-radius:10px;}
+.terra-plans-mobile-event{min-width:0;overflow-wrap:anywhere;}
+@media(min-width:1200px){
+ [data-plans-revision="p2"].terra-plans-desktop{grid-template-columns:minmax(0,1fr) minmax(250px,320px);gap:12px 16px;padding:16px;}
+ [data-plans-revision="p2"][data-plans-view="month"] .terra-plans-inspector-lane{grid-column:2;grid-row:2;align-self:stretch;contain:size;}
+ [data-plans-revision="p2"][data-plans-view="month"] .terra-plans-inspector{flex:0 1 auto;max-height:100%;overflow:hidden;}
+ [data-plans-revision="p2"][data-plans-view="month"] .terra-plans-inspector-scroll{flex:0 1 auto;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-gutter:stable;}
+ [data-plans-revision="p2"]:not([data-plans-view="month"]) .terra-plans-inspector-scroll{max-block-size:540px;overflow-y:auto;overscroll-behavior-y:contain;}
+}
+@media(min-width:1024px){
+ [data-plans-agenda="p2"] .terra-plans-agenda-list{max-block-size:420px;overflow-y:auto;overscroll-behavior-y:contain;}
+}
+@media(prefers-reduced-motion:reduce){
+ [data-plans-revision="p2"] .terra-plans-event-preview{transition:none;}
+}

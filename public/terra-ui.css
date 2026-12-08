@@ -1440,3 +1440,42 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 [data-overview-revision="r3"] .terra-overview-activity-grid .terra-overview-shopping-row{
  grid-template-columns:44px minmax(0,1fr) minmax(0,28%);
 }
+
+
+/* Budget Compact B1: reuse Terra surfaces and controls; never size panels by their neighbor. */
+[data-budget-revision="b1"] .terra-budget-metrics {align-items:start;}
+[data-budget-revision="b1"] .terra-budget-daily-zone {display:grid;grid-template-columns:minmax(0,1fr);gap:0;align-items:start;background:var(--terra-primary-soft);border-radius:8px;min-width:0;}
+[data-budget-revision="b1"] .terra-budget-daily-zone>.terra-layout-surface {background:transparent!important;border:0!important;box-shadow:none!important;}
+[data-budget-revision="b1"] .terra-budget-daily-zone>[data-testid="budget-today-metrics"] {border-top:1px solid var(--terra-border)!important;}
+[data-budget-revision="b1"] .terra-history-toolbar {grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:center;}
+[data-budget-revision="b1"] .terra-history-toolbar>[role="group"] {grid-column:1/-1;}
+[data-budget-revision="b1"] .terra-history-filter-toggle {justify-content:center;white-space:nowrap;min-height:44px;}
+[data-budget-revision="b1"] [data-history-row] {min-height:48px;}
+[data-budget-revision="b1"] [data-budget-block="budget_calendar"] .terra-budget-calendar-cell[data-budget-date-button] {border:1px solid var(--terra-border);border-radius:6px;min-height:52px;}
+[data-budget-revision="b1"] .terra-budget-calendar-cell[data-budget-date-button][aria-pressed="true"] {background:var(--terra-primary-soft);}
+@media (hover:hover) {
+ [data-budget-revision="b1"] .terra-budget-calendar-cell[data-budget-date-button]:hover:not([aria-pressed="true"]) {background:var(--terra-soft);}
+}
+[data-budget-revision="b1"] [data-budget-block="budget_day"] {align-self:start;min-height:0;}
+[data-budget-revision="b1"] [data-budget-block="budget_day"] [data-budget-day-preview] {max-height:260px;overflow-y:auto;overscroll-behavior:contain;}
+[data-budget-revision="b1"] [data-terra-stack] {align-items:stretch;align-self:start;}
+@container(min-width:520px) {
+ [data-budget-revision="b1"] .terra-budget-metrics[data-current-period="true"]>.terra-budget-daily-zone,
+ [data-budget-revision="b1"] .terra-budget-metrics[data-current-period="true"]>[data-testid="budget-month-totals"] {grid-column:1/-1;}
+}
+@container(min-width:640px) {
+ [data-budget-revision="b1"] .terra-history-toolbar {grid-template-columns:auto minmax(0,1fr) auto;}
+ [data-budget-revision="b1"] .terra-history-toolbar>[role="group"] {grid-column:auto;}
+}
+@container(min-width:1040px) {
+ [data-budget-revision="b1"] .terra-budget-metrics[data-current-period="true"]>.terra-budget-daily-zone {grid-column:span 7;grid-template-columns:repeat(2,minmax(0,1fr));}
+ [data-budget-revision="b1"] .terra-budget-metrics[data-current-period="true"]>[data-testid="budget-month-totals"] {grid-column:span 5;}
+ [data-budget-revision="b1"] .terra-budget-daily-zone>[data-testid="budget-today-metrics"] {border-top:0!important;border-left:1px solid var(--terra-border)!important;}
+}
+@container(min-width:1250px) {
+ [data-budget-revision="b1"] [data-terra-stack="main"]:is(:has(>[data-budget-block="budget_categories"]+[data-budget-block="budget_limits"]),:has(>[data-budget-block="budget_limits"]+[data-budget-block="budget_categories"])) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;}
+ [data-budget-revision="b1"] [data-terra-stack="main"]:is(:has(>[data-budget-block="budget_categories"]+[data-budget-block="budget_limits"]),:has(>[data-budget-block="budget_limits"]+[data-budget-block="budget_categories"]))>:not([data-budget-block="budget_categories"],[data-budget-block="budget_limits"]) {grid-column:1/-1;}
+}
+@media(prefers-reduced-motion:reduce) {
+ [data-budget-revision="b1"] .terra-budget-calendar-cell[data-budget-date-button] {transition:none;}
+}

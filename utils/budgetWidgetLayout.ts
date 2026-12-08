@@ -11,7 +11,7 @@ const find=(widgets:Widgets,id:BudgetWidgetId)=>widgets?.find(w=>w.id===id);
 export const budgetWidgetVisible=(widgets:Widgets,id:BudgetWidgetId)=>find(widgets,id)?.isVisible!==false;
 export function budgetWidgetColumn(widgets:Widgets,id:BudgetWidgetId):BudgetWidgetColumn{
  const column=find(widgets,id)?.budgetColumn;
- return column==='main'||column==='aside'?column:desktopDefault.indexOf(id)<3?'main':'aside';
+ return column==='main'||column==='aside'?column:(['budget_history','budget_categories','budget_limits'] as const).some(key=>key===id)?'main':'aside';
 }
 const orderKey=(layout:BudgetWidgetLayout)=>layout==='mobile'?'budgetMobileOrder':'budgetDesktopOrder';
 export function budgetWidgetOrder(widgets:Widgets,layout:BudgetWidgetLayout):BudgetWidgetId[]{

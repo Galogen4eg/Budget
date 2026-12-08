@@ -15,12 +15,13 @@ interface Props {
  settings:AppSettings;categories:Category[];transactions:Transaction[];
  monthTransactions:Transaction[];currentMonth:Date;isCurrentMonth:boolean;
  totalBalance:number;reservedAmount:number;daysToSalary:number;
+ showScopeTotals?:boolean;
 }
 
 /** Shared mobile/desktop category budget and non-guaranteed forecast widget. */
 export default function BudgetPlanningPanel({
  settings,categories,transactions,monthTransactions,currentMonth,isCurrentMonth,
- totalBalance,reservedAmount,daysToSalary
+ totalBalance,reservedAmount,daysToSalary,showScopeTotals=true
 }:Props){
  const {updateSettings,householdPersonal,personalDisplayOnly,personalOpeningKnown}=useData();
  const personalOnly=householdPersonal||personalDisplayOnly;
@@ -83,7 +84,7 @@ export default function BudgetPlanningPanel({
    <div className="flex flex-wrap justify-between items-start gap-2">
      <div>
        <h3 className={SECTION_HEADING}>Лимиты по категориям</h3>
-       <p className="text-xs text-graphite-muted dark:text-gray-400">{personalOnly?'Личные лимиты на календарный месяц':'Общие семейные лимиты на календарный месяц'}</p>
+       <p className="text-xs text-graphite-muted dark:text-gray-400">{personalOnly?'На календарный месяц':'Общие семейные лимиты на календарный месяц'}</p>
      </div>
      <button type="button" onClick={()=>editing?(setEditing(false),setError('')):openLimit('')}
        aria-expanded={editing}
@@ -144,13 +145,13 @@ export default function BudgetPlanningPanel({
    <div className="border-t border-surface-border dark:border-white/10 pt-3 space-y-2" aria-label="Месячный отчёт бюджета">
      <h3 className="text-sm font-bold text-graphite dark:text-white">План и факт за месяц</h3>
      <p className="text-xs text-graphite-muted dark:text-gray-400">
-       {formatBudgetMonthLabel(currentMonth)} · {personalOnly?'Личный бюджет':'Вся семья, независимо от фильтра участника'}
+       {formatBudgetMonthLabel(currentMonth)}{!personalOnly&&showScopeTotals?' · Вся семья, независимо от фильтра участника':''}
      </p>
-     <dl className="terra-month-totals divide-y divide-[var(--terra-border)]">
+     {showScopeTotals&&<dl className="terra-month-totals divide-y divide-[var(--terra-border)]">
        <div><dt>Доходы</dt><dd className="text-[var(--terra-primary-text)]">{currency(monthlyReport.income)}</dd></div>
        <div><dt>Расходы</dt><dd>{currency(monthlyReport.expense)}</dd></div>
        <div><dt>Итог месяца</dt><dd>{currency(monthlyReport.net)}</dd></div>
-     </dl>
+     </dl>}
      {monthlyReport.planned > 0 ? (<>
        <div className="flex flex-wrap justify-between gap-2 text-sm">
          <span>План по категориям</span>

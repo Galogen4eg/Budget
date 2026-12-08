@@ -1,28 +1,27 @@
 {
   "schema": 1,
-  "kind": "development",
+  "kind": "product",
   "baseVersion": "0.1.10",
-  "nextVersion": "0.1.10",
+  "nextVersion": "0.2.0",
   "bl": {
     "size": "minor",
     "risk": "related",
-    "rationale": "Recognize printed receipt item names and line totals with local camera/photo and OCR; keep ledger read-only."
+    "rationale": "Release the redesigned Debt and Wallet views; keep the already-live receipt scanning unchanged."
   },
   "arch": {
     "size": "minor",
-    "risk": "systemic",
-    "rationale": "New on-demand browser worker and OCR dependencies require the unchanged full qualification path. No bank import or persistence changes."
+    "risk": "related",
+    "rationale": "Shared Services UI and debt/browser tests require full regression. Wallet pins store scoped identifiers only. No dependency, finance schema or import changes."
   },
   "changedPaths": [
-    "components/FnsReceiptScanner.tsx",
-    "components/ReceiptPhotoItems.tsx",
-    "components/WalletScanner.tsx",
-    "lib/receiptOcrAssets.js",
-    "package.json",
-    "tests/receiptItems.test.mjs",
-    "tests/receiptScannerBrowser.mjs",
-    "utils/receiptItems.ts",
-    "utils/receiptPhotoOcr.ts",
-    "vite.config.ts"
+    "components/DebtSnowball.tsx",
+    "components/LoyaltyCardMobileModal.tsx",
+    "components/Wallet.tsx",
+    "tests/debtTerraBrowser.mjs",
+    "tests/fullApplicationCrudBrowser.mjs",
+    "tests/productionModulesCrud.mjs",
+    "tests/walletPins.test.mjs",
+    "tests/walletTerraBrowser.mjs",
+    "utils/walletPins.ts"
   ]
 }

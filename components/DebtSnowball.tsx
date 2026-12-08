@@ -1,10 +1,10 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {TerraDialogHeader, TerraDialogBody, TerraDialogFooter} from './TerraDialogParts';
+import {TerraEmptyState} from './TerraEmptyState';
+import React, { useState, useEffect, useMemo, useRef, useLayoutEffect } from 'react';
 import { 
-  Plus, X, PieChart, Bell, Calendar, CreditCard, Clock, Trash2, 
-  CheckCircle2, RotateCcw, AlertTriangle, Smile,
-  Calculator, Lock, CalendarCheck, ShieldCheck, TrendingUp,
-  ChevronLeft, Sparkles, Check, Home, Car, Laptop, ArrowUpDown, Link2,
-  Hourglass, Flag, CalendarDays, CheckCircle, Pencil
+  Plus, X, Bell, Calendar, CreditCard, Clock, Trash2,
+  RotateCcw, AlertTriangle, Calculator, Lock, CalendarCheck, ShieldCheck, ChevronLeft, Check, Home, Car, Laptop, ArrowUpDown, Link2,
+  CalendarDays, CheckCircle, Pencil
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
 import { Debt, AppSettings, Transaction, MandatoryExpense } from '../types';
@@ -19,13 +19,13 @@ import { planDebtPaymentToggle } from '../utils/debtPaymentToggle';
 import { estimateDebtPayoff } from '../utils/debtPayoffEstimate';
 import { forecastDebtDates } from '../utils/debtForecastDates';
 import {privateAmount,privatePercentage} from '../utils/financialPrivacy';
-import { SURFACE_CARD, PAGE_HEADING, TOOLBAR_ACTION, TOOLBAR_ACTION_PRIMARY, TOOLBAR_ACTION_IDLE, ICON_ACTION } from './filterUiTokens';
+import { SURFACE_CARD, PAGE_HEADING, TOOLBAR_ACTION, TOOLBAR_ACTION_PRIMARY, TOOLBAR_ACTION_IDLE, ICON_ACTION, FIELD_CONTROL } from './filterUiTokens';
 import { 
   resolveDebtExpenseLink, 
   computeDebtMonthPaymentStatus, 
   getMonthKey 
 } from '../utils/debtPaymentSync';
-import { fixPrepositions, formatCurrencyWithKopecks, formatNumberWithSeparators } from '../utils/typography';
+import { formatCurrencyWithKopecks } from '../utils/typography';
 
 interface Props {
   debts: Debt[];
@@ -40,6 +40,45 @@ type DebtSortOption = 'date' | 'amount' | 'progress';
 
 interface ExtendedDebt extends Omit<Debt, 'strategy'> {
   strategy?: string; 
+}
+
+const DIALOG_TITLE = 'font-headline text-lg font-bold leading-tight [overflow-wrap:anywhere]';
+const ACTION_SECONDARY = TOOLBAR_ACTION + ' ' + TOOLBAR_ACTION_IDLE;
+const ACTION_PRIMARY = TOOLBAR_ACTION + ' ' + TOOLBAR_ACTION_PRIMARY;
+const CLOSE_ACTION = ICON_ACTION + ' text-[var(--terra-muted)] hover:bg-[var(--terra-soft)]';
+const DEBT_FIELD = FIELD_CONTROL + ' px-3 text-base tabular-nums';
+const DEBT_LABEL = 'text-sm font-semibold text-[var(--terra-ink)]';
+const SOFT_PANEL = 'min-w-0 rounded-xl bg-[var(--terra-soft)] p-3';
+
+function DebtDialog({titleId,onDismiss,children,variant='small',alert=false,busy=false,descriptionId}:{
+  titleId:string; onDismiss:()=>void; children:React.ReactNode;
+  variant?:'small'|'editor'|'history'; alert?:boolean; busy?:boolean; descriptionId?:string;
+}){
+  const ref=useRef<HTMLDialogElement>(null);
+  useLayoutEffect(()=>{
+    const dialog=ref.current!;
+    const trigger=document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    dialog.showModal();
+    dialog.querySelector<HTMLElement>('[data-debt-initial-focus]')?.focus({preventScroll:true});
+    return ()=>{
+      dialog.close();
+      if(trigger?.isConnected)trigger.focus({preventScroll:true});
+      else document.querySelector<HTMLElement>('[data-debt-add]')?.focus({preventScroll:true});
+    };
+  },[]);
+  const width=variant==='history'?'max-w-[680px]':variant==='editor'?'max-w-[540px]':'max-w-[420px]';
+  return <dialog ref={ref} role={alert?'alertdialog':undefined} aria-labelledby={titleId} aria-describedby={descriptionId}
+    aria-busy={busy||undefined}
+    onCancel={event=>{event.preventDefault();if(!busy)onDismiss();}}
+    className={width+' fixed [inset:50%_auto_auto_50%] !m-0 h-fit -translate-x-1/2 -translate-y-1/2 w-[calc(100%_-_1rem)] max-h-[calc(100dvh_-_1rem)] sm:w-[calc(100%_-_2rem)] sm:max-h-[calc(100dvh_-_2rem)] overflow-hidden rounded-2xl border border-[var(--terra-border)] bg-[var(--terra-surface)] text-[var(--terra-ink)] p-0 shadow-xl backdrop:bg-black/50 [&_[data-terra-dialog-footer]]:pb-[max(0.75rem,env(safe-area-inset-bottom))]'}>
+    <div className="flex flex-col max-h-[calc(100dvh_-_1rem_-_2px)] sm:max-h-[calc(100dvh_-_2rem_-_2px)] min-w-0">{children}</div>
+  </dialog>;
+}
+
+function DebtClose({onClick,disabled,label='Закрыть окно'}:{onClick:()=>void;disabled?:boolean;label?:string}){
+  return <button type="button" aria-label={label} onClick={onClick} disabled={disabled} className={CLOSE_ACTION}>
+    <X size={20} aria-hidden="true"/>
+  </button>;
 }
 
 const DebtSnowball: React.FC<Props> = ({ 
@@ -63,6 +102,22 @@ const DebtSnowball: React.FC<Props> = ({
   const [editingDebt, setEditingDebt] = useState<Partial<ExtendedDebt> | null>(null);
   const [debtToDelete, setDebtToDelete] = useState<Debt | null>(null);
   const [mode, setMode] = useState<CalculationMode>('manual');
+  const [paymentAction, setPaymentAction] = useState<{id:string; reverse:boolean} | null>(null);
+  const [paymentActionBusy,setPaymentActionBusy]=useState(false);
+  const [deleteBusy,setDeleteBusy]=useState(false);
+  const [paymentActionError,setPaymentActionError]=useState('');
+  const [deleteError,setDeleteError]=useState('');
+  const [notifyError,setNotifyError]=useState('');
+  const openPaymentAction=(id:string,reverse:boolean)=>{setPaymentActionError('');setPaymentAction({id,reverse});};
+  const openDebtDelete=(debt:Debt)=>{setDeleteError('');setDebtToDelete(debt);};
+  const paymentActionDebt=debts.find(debt=>debt.id===paymentAction?.id);
+  const paymentActionLink=paymentActionDebt?resolveDebtExpenseLink(paymentActionDebt,settings.mandatoryExpenses??[],debts):null;
+  const paymentActionStatus=paymentActionDebt?computeDebtMonthPaymentStatus(paymentActionDebt,paymentActionLink?.expense,transactions,settings,new Date()):null;
+  const paymentActionChanged=Boolean(paymentActionDebt&&paymentActionStatus&&(
+    paymentActionStatus.isPaid!==paymentAction?.reverse||
+    paymentActionStatus.source==='transaction'||paymentActionStatus.paidAmount>0||paymentActionLink?.conflict||
+    (!paymentAction?.reverse&&(paymentActionStatus.expectedAmount<=0||(paymentActionDebt.currentBalance??paymentActionDebt.totalAmount)<=0))
+  ));
   const [sortBy, setSortBy] = useState<DebtSortOption>('date');
   
   const { familyId, user } = useAuth();
@@ -84,6 +139,7 @@ const DebtSnowball: React.FC<Props> = ({
   const [monthlyDraft,setMonthlyDraft]=useState<string|null>(null);
   const [paidDraft,setPaidDraft]=useState('0');
   const openDebtEditor=(debt:Partial<ExtendedDebt>)=>{
+    setMode(debt.strategy==='auto'?'auto':'manual');
     debtAtEditorOpen.current=debts.find(item=>item.id===debt.id)??null;
     setDebtError('');setTotalDraft(null);setMonthlyDraft(null);newDebtId.current=null;
     setPaidDraft(String(Math.max(0,Math.round((debt.totalAmount??0)*100)-Math.round((debt.currentBalance??debt.totalAmount??0)*100))/100));
@@ -102,19 +158,6 @@ const DebtSnowball: React.FC<Props> = ({
       }
     }catch{/* Preserve the draft for correction; submit validates all fields. */}
   };
-
-  // Синхронизация режима расчета при открытии формы редактирования
-  useEffect(() => {
-    if (editingDebt) {
-      if (editingDebt.id) {
-        setMode(editingDebt.strategy === 'auto' ? 'auto' : 'manual');
-      } else {
-        if (editingDebt.strategy === undefined) {
-          setMode('manual');
-        }
-      }
-    }
-  }, [editingDebt?.id]); 
 
   // Автоматический пересчет параметров в режиме auto
   useEffect(() => {
@@ -304,7 +347,7 @@ const DebtSnowball: React.FC<Props> = ({
     }finally{savingDebt.current=false;setIsSavingDebt(false);}
   };
 
-  const togglePaidStatus = async (id: string) => {
+  const togglePaidStatus = async (id: string, expectedPaid:boolean, reportError:(reason:string)=>void) => {
     const debt = debts.find(d => d.id === id);
     if (!debt || pendingDebtPayment.current.has(id)) return;
     pendingDebtPayment.current.add(id);
@@ -317,8 +360,9 @@ const DebtSnowball: React.FC<Props> = ({
     const linkedExpense=link.expense;
     const paymentStatus = computeDebtMonthPaymentStatus(debt, linkedExpense, allTransactions, financialSettings, currentMonth);
 
-    if(paymentStatus.source==='transaction'||paymentStatus.paidAmount>0){toast.info('Платёж связан с операциями. Измените запись в бюджете, чтобы не учесть платёж дважды.');return;}
+    if(paymentStatus.source==='transaction'||paymentStatus.paidAmount>0){reportError('Платёж связан с операциями. Измените запись в бюджете, чтобы не учесть платёж дважды.');return;}
     const isCurrentlyPaid = paymentStatus.isPaid;
+    if(isCurrentlyPaid!==expectedPaid){reportError('Статус платежа изменился. Закройте окно и проверьте запись.');return;}
     const monthKey = getMonthKey(currentMonth);
     const {changes:updates,balanceRestored}=planDebtPaymentToggle(debt,isCurrentlyPaid,paymentStatus.expectedAmount,monthKey);
 
@@ -340,7 +384,8 @@ const DebtSnowball: React.FC<Props> = ({
       await updateMandatoryPaymentBundle({mandatoryExpenses:financialSettings.mandatoryExpenses??[],manualPaidExpenses:{}},[{id,changes:updates,expected:debt}]);
     }
     if(isCurrentlyPaid&&!balanceRestored)toast.info('Отметка снята без изменения остатка. При необходимости уточните остаток в редакторе долга.');
-    }catch(error){toast.error(error instanceof Error?error.message:'Не удалось изменить оплату долга.');}
+    return true;
+    }catch(error){reportError(error instanceof Error?error.message:'Не удалось изменить оплату долга.');}
     finally{pendingDebtPayment.current.delete(id);setPendingPaymentIds(new Set(pendingDebtPayment.current));}
   };
 
@@ -351,7 +396,7 @@ const DebtSnowball: React.FC<Props> = ({
       assertOwnLink(debt);
       assertDebtDeletionSafe(debt,financialSettings.mandatoryExpenses||[],allTransactions);
       if (familyId) await deleteItem(familyId, 'debts', id);
-    }catch(error){toast.error(error instanceof Error?error.message:'Не удалось удалить долг');return;}
+    }catch(error){setDeleteError(error instanceof Error?error.message:'Не удалось удалить долг');return;}
     setDebts(previous=>previous.filter(d => d.id !== id));
     setDebtToDelete(null);
     if (editingDebt?.id === id) {
@@ -478,168 +523,61 @@ const DebtSnowball: React.FC<Props> = ({
   };
 
   return (
-    <div className="space-y-4 w-full text-stone-800 dark:text-stone-100 font-sans pb-12 antialiased">
-      
-      {/* 1. Breadcrumbs & Sync Status (Адаптивный для мобильного и десктопа) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-        <div className="flex items-center gap-2">
-          {onClose ? (
-            <button 
-              type="button"
-              onClick={onClose}
-              className="inline-flex min-h-[44px] items-center gap-1.5 px-3 py-1.5 bg-white dark:bg-[var(--terra-surface)] rounded-full border border-stone-200/90 dark:border-white/10 text-stone-600 dark:text-stone-300 hover:text-[#4a7c59] dark:hover:text-emerald-400 hover:border-[#4a7c59]/40 font-medium transition shadow-xs cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4 text-[#4a7c59] dark:text-emerald-400" />
-              <span>Все сервисы</span>
-            </button>
-          ) : (
-            <span className="text-stone-500">Сервисы</span>
-          )}
-          <span className="text-stone-300 dark:text-stone-600">/</span>
-          <span className="font-bold text-stone-900 dark:text-white">Долги</span>
+    <div data-debt-screen className="space-y-4 w-full min-w-0 text-[var(--terra-ink)] font-sans pb-4">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          {onClose&&<button type="button" onClick={onClose} aria-label="Все сервисы" title="Все сервисы" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}><ChevronLeft size={18} aria-hidden="true"/><span className="hidden md:inline"><span>Все сервисы</span></span></button>}
+          <h1 className={PAGE_HEADING}>Мои долги</h1>
         </div>
-
-
-      </div>
-
-      <header className={SURFACE_CARD+' flex flex-wrap items-center justify-between gap-3'}>
-        <h1 className={PAGE_HEADING}>Мои долги</h1>
-        <button type="button" onClick={handleOpenAddModal} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY}>
-          <Plus size={16} aria-hidden="true"/><span>Добавить долг</span>
+        <button type="button" onClick={handleOpenAddModal} data-debt-add aria-label="Добавить долг" title="Добавить долг" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY}>
+          <Plus size={16} aria-hidden="true"/><span className="hidden min-[360px]:inline">Добавить долг</span>
         </button>
       </header>
 
-      {/* 3. KPI Metrics Row: Адаптивная сводка (Остаток + 2 карточки на моб / 3 в ряд на десктопе) */}
-      <section aria-label="Сводка по долгам" className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-5 md:gap-6">
-        
-        {/* KPI 1: Остаток долга (полная ширина на моб, 1-я колонка на десктопе) */}
-        <div className="bg-white dark:bg-[var(--terra-surface)] rounded-2xl md:rounded-3xl p-4 sm:p-5 md:p-6 border border-stone-200/90 dark:border-white/10 shadow-card flex flex-col justify-between relative overflow-hidden">
-          <div>
-            <div className="flex items-center justify-between text-stone-500 dark:text-stone-400 mb-2">
-              <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wider">Остаток долга</span>
-              <span className="text-xs font-semibold text-[var(--terra-muted)]">Всего</span>
-            </div>
-            <div className="text-2xl sm:text-3xl lg:text-4xl font-display font-extrabold text-stone-900 dark:text-white tracking-tight">
-              {money(totalRemaining)}
-            </div>
+      <section aria-label="Сводка по долгам" className={SURFACE_CARD+' space-y-3'}>
+        <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-1 min-w-0">
+          <div className="min-w-0">
+            <p className="text-sm text-[var(--terra-muted)]">Общий остаток</p>
+            <p className="font-headline text-2xl sm:text-3xl font-bold tabular-nums [overflow-wrap:anywhere]">{money(totalRemaining)}</p>
           </div>
-
-          <div className="mt-3.5 md:mt-5 space-y-2">
-            <div className="w-full bg-stone-100 dark:bg-stone-800 rounded-full h-2.5 overflow-hidden">
-              <div 
-                className="bg-[#4a7c59] dark:bg-emerald-500 h-2.5 rounded-full terra-progress motion-reduce:transition-none" 
-                style={{ width: `${ratio(overallProgress)}%`, transition:settings.privacyMode?"none":undefined }}
-              />
-            </div>
-            <div className="flex justify-between items-center text-xs text-stone-500 dark:text-stone-400">
-              <span className="min-w-0 text-xs [overflow-wrap:anywhere] mr-2">
-                Выплачено {money(totalPaid)} из {money(totalOriginal)}
-              </span>
-              <span className="font-bold text-[#4a7c59] dark:text-emerald-400 shrink-0">
-                {settings.privacyMode?'•••':overallProgress+'%'}
-              </span>
-            </div>
+          {debts.length>0&&<p className="text-xs text-[var(--terra-muted)]" aria-label="Общий прогресс погашения">Погашено <strong className="text-[var(--terra-primary-text)] tabular-nums">{settings.privacyMode?'•••':overallProgress+'%'}</strong></p>}
+        </div>
+        <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3 border-t border-[var(--terra-border)] pt-3">
+          <div className="min-w-0">
+            <p className={'text-xs '+(daysToNextPayment!==null&&daysToNextPayment<0?'text-[var(--terra-danger-text)]':'text-[var(--terra-muted)]')}>{daysToNextPayment!==null&&daysToNextPayment<0?'Просроченный платёж':'Следующий платёж'}</p>
+            <p className="text-base font-semibold tabular-nums [overflow-wrap:anywhere]">{nextUpcomingDebt?money(nextUpcomingDebt.monthlyPayment||0):'—'}</p>
+            <p className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">
+              {nextUpcomingDebt?nextUpcomingDebt.name+' · '+formatDate(nextUpcomingDebt.dueDate):'Нет неоплаченных платежей с датой'}
+            </p>
+            {daysToNextPayment!==null&&daysToNextPayment>=0&&
+              <p className="text-xs text-[var(--terra-primary-text)]">{daysToNextPayment===0?'Сегодня':`Через ${daysToNextPayment} ${new Intl.PluralRules('ru').select(daysToNextPayment)==='one'?'день':new Intl.PluralRules('ru').select(daysToNextPayment)==='few'?'дня':'дней'}`}</p>}
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs text-[var(--terra-muted)]">Взносы по записям</p>
+            <p className="text-base font-semibold tabular-nums [overflow-wrap:anywhere]">{money(monthlyDebtLoad)}</p>
+            {debts.some(debt=>(debt.currentBalance??debt.totalAmount)<=0&&(debt.monthlyPayment??0)>0)&&<p className="text-xs text-[var(--terra-muted)]">Включая взносы закрытых долгов</p>}
+            {debts.length>0&&<p className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">Выплачено {money(totalPaid)} из {money(totalOriginal)}</p>}
           </div>
         </div>
-
-        {/* На мобильном: сетка из 2 колонок. На планшетах и десктопе: колонки 2 и 3 в общем ряду */}
-        <div className="grid grid-cols-2 gap-3 sm:gap-5 md:contents">
-          {/* KPI 2: Ближайший платёж */}
-          <div className="bg-white dark:bg-[var(--terra-surface)] rounded-2xl md:rounded-3xl p-3.5 sm:p-5 md:p-6 border border-stone-200/90 dark:border-white/10 shadow-card flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between text-stone-500 dark:text-stone-400 mb-1 sm:mb-2">
-                <span className="text-[11px] sm:text-xs font-semibold leading-tight break-words">Ближайший платёж</span>
-                <span className="p-1 sm:p-1.5 rounded-lg bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 shrink-0">
-                  <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#4a7c59] dark:text-emerald-400" />
-                </span>
-              </div>
-              <div className="text-lg sm:text-2xl md:text-3xl lg:text-4xl font-display font-extrabold text-stone-900 dark:text-white tracking-tight">
-                {nextUpcomingDebt?money(nextUpcomingDebt.monthlyPayment||0):'—'}
-              </div>
-              <div className="text-xs text-[var(--terra-muted)] font-medium mt-1 break-words">
-                {nextUpcomingDebt?nextUpcomingDebt.name+' · '+formatDate(nextUpcomingDebt.dueDate):'Нет неоплаченных платежей с датой'}
-              </div>
-              {daysToNextPayment !== null && daysToNextPayment >= 0 && (
-                <div className="text-[10px] sm:text-xs text-[#4a7c59] dark:text-emerald-400 font-bold mt-0.5">
-                  (через {daysToNextPayment} {daysToNextPayment === 1 ? 'день' : daysToNextPayment < 5 ? 'дня' : 'дней'})
-                </div>
-              )}
-            </div>
-
-          </div>
-
-          {/* KPI 3: Ежемесячная нагрузка */}
-          <div className="bg-white dark:bg-[var(--terra-surface)] rounded-2xl md:rounded-3xl p-3.5 sm:p-5 md:p-6 border border-stone-200/90 dark:border-white/10 shadow-card flex flex-col justify-between">
-            <div>
-              <div className="flex items-center justify-between text-stone-500 dark:text-stone-400 mb-1 sm:mb-2">
-                <span className="text-[11px] sm:text-xs font-semibold leading-tight break-words">Нагрузка в месяц</span>
-                <span className="p-1 sm:p-1.5 rounded-lg bg-[var(--terra-primary-soft)] dark:bg-[var(--terra-primary-soft)] text-[#4a7c59] dark:text-emerald-400 shrink-0">
-                  <ShieldCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                </span>
-              </div>
-              <div className="text-lg sm:text-2xl md:text-3xl lg:text-4xl font-display font-extrabold text-stone-900 dark:text-white tracking-tight">
-                {money(monthlyDebtLoad)}
-              </div>
-              <p className="text-[11px] sm:text-xs text-stone-500 dark:text-stone-400 mt-1 truncate">
-                Обязательств: {debts.length}
-              </p>
-            </div>
-
-          </div>
-        </div>
-
       </section>
 
-      {/* 5. Секция «Активные обязательства» (Двухколоночная на десктопе, вертикальный стек на смартфонах) */}
-      <section aria-label="Список кредитных обязательств" className="space-y-4">
+      <section aria-label="Список кредитных обязательств" className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <h2 className="text-base sm:text-lg font-display font-bold text-stone-900 dark:text-white">
-              Активные обязательства
-            </h2>
-            <span className="px-2 py-0.5 text-xs font-bold rounded-full bg-[var(--terra-primary-soft)] dark:bg-[var(--terra-primary-soft)] text-[#4a7c59] dark:text-emerald-400">
-              {debts.length}
-            </span>
-          </div>
-
-          {/* Переключатель сортировки */}
-          <div className="flex items-center gap-1.5 bg-white dark:bg-[var(--terra-surface)] p-1 rounded-xl border border-stone-200 dark:border-white/10 text-xs text-stone-600 dark:text-stone-300 shadow-2xs">
-            <button 
-              type="button"
-              onClick={() => setSortBy(sortBy === 'date' ? 'amount' : sortBy === 'amount' ? 'progress' : 'date')}
-              className="min-h-[44px] flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 transition cursor-pointer font-medium"
-              title="Переключить сортировку"
-            >
-              <ArrowUpDown className="w-3.5 h-3.5 text-[#4a7c59] dark:text-emerald-400" />
-              <span>
-                {sortBy === 'date' ? 'По дате' : sortBy === 'amount' ? 'По сумме' : 'По прогрессу'}
-              </span>
-            </button>
-          </div>
+          <h2 className="font-headline text-lg font-semibold">Обязательства <span className="text-sm tabular-nums text-[var(--terra-muted)]">{debts.length}</span></h2>
+          {debts.length>1&&<button type="button"
+            onClick={() => setSortBy(sortBy === 'date' ? 'amount' : sortBy === 'amount' ? 'progress' : 'date')}
+            className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE} title="Переключить сортировку">
+            <ArrowUpDown size={16} aria-hidden="true"/>
+            {sortBy==='date'?'По дате':sortBy==='amount'?'По сумме':'По прогрессу'}
+          </button>}
         </div>
 
-        {debts.length === 0 ? (
-          <div className="bg-white dark:bg-[var(--terra-surface)] rounded-3xl border border-dashed border-stone-300 dark:border-white/10 p-10 sm:p-14 text-center">
-            <div className="w-16 h-16 rounded-2xl bg-[var(--terra-primary-soft)] dark:bg-[var(--terra-primary-soft)] text-[#4a7c59] dark:text-emerald-400 mx-auto flex items-center justify-center mb-4">
-              <Smile className="w-8 h-8" />
-            </div>
-            <h3 className="text-lg font-display font-bold text-stone-900 dark:text-white">Нет долгов</h3>
-            <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 max-w-sm mx-auto">
-              Все кредиты и рассрочки закрыты или еще не добавлены в систему. Нажмите кнопку ниже, чтобы внести новый долг.
-            </p>
-            <button
-              type="button"
-              onClick={handleOpenAddModal}
-              className="mt-5 inline-flex items-center gap-2 px-5 py-2.5 bg-[#4a7c59] text-white rounded-xl text-xs font-bold shadow-sm cursor-pointer active:scale-95 transition"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Добавить первый долг</span>
-            </button>
-          </div>
-        ) : (
+        {debts.length===0?(
+          <TerraEmptyState className={SURFACE_CARD} message="Нет долгов" detail="Добавьте кредит или рассрочку, чтобы отслеживать остаток и платежи."/>
+        ):(
           <>
-            <div className="terra-debt-grid grid gap-3">
-              {sortedDebts.map((debt) => {
+            <div className="terra-debt-grid grid items-start gap-3">
+              {[...sortedDebts.filter(debt=>(debt.currentBalance??debt.totalAmount)>0),...sortedDebts.filter(debt=>(debt.currentBalance??debt.totalAmount)<=0)].map((debt) => {
                 const link=resolveDebtExpenseLink(debt,settings.mandatoryExpenses??[],debts);
                 const linkedExpense=link.expense;
                 const paymentStatus = computeDebtMonthPaymentStatus(debt, linkedExpense, transactions, settings, new Date());
@@ -653,204 +591,84 @@ const DebtSnowball: React.FC<Props> = ({
                 const extendedDebt = debt as unknown as ExtendedDebt; 
 
                 return (
-                  <article 
-                    key={debt.id} 
-                    className={SURFACE_CARD+' min-w-0 flex flex-col gap-3.5'}
-                  >
-                    {/* Header row: Icon, Name & Status, Utility buttons */}
-                    <header className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="flex items-start gap-3 min-w-0 flex-1 basis-full sm:basis-0">
-                        {/* Sage Badge House / Credit Icon */}
-                        <div aria-hidden="true" className="w-12 h-12 rounded-2xl bg-[var(--terra-primary-soft)] dark:bg-[var(--terra-primary-soft)] text-[#4a7c59] dark:text-emerald-400 flex items-center justify-center shrink-0 border border-[#4a7c59]/15 dark:border-emerald-800/40 shadow-xs">
-                          {getDebtIcon(debt.name)}
-                        </div>
-                        
-                        {/* Title & Badges container */}
-                        <div className="flex flex-col items-start space-y-1 min-w-0 flex-1">
-                          <h2 className="text-lg font-bold text-[var(--terra-ink)] leading-tight break-words [overflow-wrap:anywhere] max-w-full">
-                            {debt.name}
-                          </h2>
-
-                          {/* Status badge: Просрочено / Оплачено */}
-                          {overdue ? (
-                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#fdf2f2] dark:bg-rose-950/40 text-[#b02a37] dark:text-rose-300 border border-[#f8d7da] dark:border-rose-900/50">
-                              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                              <span>Просрочено</span>
-                            </div>
-                          ) : isPaidThisMonth ? (
-                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/50">
-                              <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                              <span>Оплачено</span>
-                            </div>
-                          ) : null}
-
-                          {/* Final payment date info */}
-                          <p className="text-[11px] font-semibold tracking-wider text-stone-500 dark:text-stone-400 uppercase flex items-center gap-1.5 pt-0.5">
-                            <span className="w-2 h-2 rounded-full border border-[#4a7c59]/60 bg-[#4a7c59]/20 dark:border-emerald-400/60 dark:bg-emerald-400/20 inline-block shrink-0" />
-                            <span>ФИНАЛ: {debt.finalClosingDate ? formatDate(debt.finalClosingDate) : 'Не указан'}</span>
-                          </p>
-                        </div>
+                  <article key={debt.id} className={SURFACE_CARD+' min-w-0 flex flex-col gap-3'}>
+                    <header className="flex items-start gap-2 min-w-0">
+                      <div aria-hidden="true" className="w-9 h-9 rounded-xl bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] flex items-center justify-center shrink-0">
+                        {getDebtIcon(debt.name)}
                       </div>
-
-                      {/* Utility Icons: Notification, History, Delete */}
-                      <div className="flex items-center gap-1 shrink-0 ml-auto">
-                        <button 
-                          type="button"
-                          onClick={() => setShowNotifySettings(debt)}
-                          aria-label="Напоминания" 
-                          title="Напоминания" 
-                          className="w-11 h-11 rounded-xl flex items-center justify-center text-stone-500 dark:text-stone-400 hover:text-[#4a7c59] dark:hover:text-emerald-400 hover:bg-[var(--terra-primary-soft)] dark:hover:bg-white/10 transition-colors cursor-pointer"
-                        >
-                          <Bell className="w-4 h-4" />
-                        </button>
-                        <button 
-                          type="button"
-                          onClick={() => setShowDebtStatsId(debt.id)}
-                          aria-label="История" 
-                          title="История платежей и статистика" 
-                          className="w-11 h-11 rounded-xl flex items-center justify-center text-stone-500 dark:text-stone-400 hover:text-[#4a7c59] dark:hover:text-emerald-400 hover:bg-[var(--terra-primary-soft)] dark:hover:bg-white/10 transition-colors cursor-pointer"
-                        >
-                          <Clock className="w-4 h-4" />
-                        </button>
-                        <button 
-                          type="button"
-                          onClick={() => setDebtToDelete(debt)}
-                          aria-label="Удалить карточку" 
-                          title="Удалить" 
-                          className="w-11 h-11 rounded-xl flex items-center justify-center text-stone-400 hover:text-[#d9534f] hover:bg-red-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                      <div className="min-w-0 flex-1">
+                        <h2 className="text-base font-semibold leading-tight [overflow-wrap:anywhere]">{debt.name}</h2>
+                        <p className="text-xs text-[var(--terra-muted)] mt-1 [overflow-wrap:anywhere]">
+                          {completed?'Долг закрыт':debt.dueDate?'Платёж до '+formatDateLong(debt.dueDate):'Дата платежа не указана'}
+                          {!completed&&debt.finalClosingDate&&<span className="block">План закрытия: {formatDate(debt.finalClosingDate)}</span>}
+                        </p>
                       </div>
                     </header>
 
-                    {/* Linked mandatory payment info banner */}
-                    {linkedExpense && (
-                      <div className="bg-[#fef7e6] dark:bg-amber-950/30 rounded-2xl border border-[#fde6b3]/80 dark:border-amber-900/40 px-3.5 py-2.5 flex items-center space-x-2.5 text-[#8f6004] dark:text-amber-300 shadow-xs">
-                        <div className="p-1 rounded-md bg-amber-200/50 dark:bg-amber-900/50 text-[#8f6004] dark:text-amber-300 shrink-0">
-                          <Link2 className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0 text-xs leading-snug [overflow-wrap:anywhere]">
-                          <span className="font-medium text-stone-600 dark:text-stone-300 block">Обязательный платёж:</span>
-                          <span className="font-bold text-stone-900 dark:text-white tracking-tight">«{linkedExpense.name}» (до {linkedExpense.day}-го)</span>
-                        </div>
+                    <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
+                      <div className="min-w-0">
+                        <dt className="text-xs text-[var(--terra-muted)]">Остаток</dt>
+                        <dd className="text-base font-bold tabular-nums [overflow-wrap:anywhere]">{money(debt.currentBalance??debt.totalAmount)}</dd>
                       </div>
-                    )}
+                      <div className="min-w-0">
+                        <dt className="text-xs text-[var(--terra-muted)]">{completed?'Прежний взнос':'Взнос в месяц'}</dt>
+                        <dd className="text-base font-semibold tabular-nums [overflow-wrap:anywhere]">{money(debt.monthlyPayment||0)}</dd>
+                      </div>
+                    </dl>
 
-                    {/* Payment schedule block: ПЛАТЁЖ ДО */}
-                    <section className="bg-[#f5f2eb]/70 dark:bg-white/5 border border-stone-200/90 dark:border-white/10 rounded-2xl p-3 flex items-center justify-between gap-2.5">
-                      <div className="flex items-center space-x-2.5 min-w-0">
-                        <div className="w-10 h-10 rounded-xl bg-white dark:bg-stone-800 border border-stone-200 dark:border-white/10 text-stone-600 dark:text-stone-300 flex items-center justify-center shrink-0 shadow-xs">
-                          <Calendar className="w-5 h-5 text-[#4a7c59] dark:text-emerald-400" />
-                        </div>
-                        <div className="flex flex-col min-w-0">
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">ПЛАТЁЖ ДО</span>
-                          <span className="text-sm font-bold text-stone-800 dark:text-stone-100 tracking-tight leading-tight [overflow-wrap:anywhere]">
-                            {debt.dueDate ? formatDateLong(debt.dueDate) : 'Не указана'}
-                          </span>
-                        </div>
-                      </div>
+                    {!completed&&<div className={'flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-xs [overflow-wrap:anywhere] '+(overdue?'text-[var(--terra-danger-text)]':isPaidThisMonth?'text-[var(--terra-primary-text)]':'text-[var(--terra-muted)]')}>
+                      <span className="min-w-0">
+                        {overdue&&<span className="font-semibold">Просрочено · </span>}
+                        {settings.privacyMode?(paymentStatus.isPaid?'Оплачено':paymentStatus.status==='partially_paid'?'Частичная оплата':'Ожидает оплаты'):paymentStatus.displayStatusText}
+                      </span>
+                      {isPaidThisMonth&&paymentStatus.paidAmount>0&&<span className="font-semibold tabular-nums">{money(paymentStatus.paidAmount)}</span>}
+                    </div>}
 
-                      <div className="flex flex-col items-end space-y-1 shrink-0">
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white dark:bg-stone-800 text-stone-700 dark:text-stone-200 border border-stone-300/80 dark:border-white/10 shadow-2xs">
-                          {getDebtBadgeText(debt,isPaidThisMonth,overdue)}
-                        </span>
-                        <button 
-                          type="button"
-                          onClick={() => setShowDebtStatsId(debt.id)}
-                          className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)] motion-reduce:transition-none inline-flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
-                        >
-                          <PieChart className="w-3.5 h-3.5" />
-                          <span>Статистика</span>
-                        </button>
-                      </div>
-                    </section>
+                    {linkedExpense&&<p className="flex items-start gap-1.5 text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">
+                      <Link2 size={14} aria-hidden="true" className="shrink-0"/>
+                      <span>Обязательный платёж: «{linkedExpense.name}» (до {linkedExpense.day}-го)</span>
+                    </p>}
 
-                    {/* Installment & Balance block: ВЗНОС & ОСТАТОК */}
-                    <section className="bg-white dark:bg-stone-900/50 rounded-2xl border border-stone-200/90 dark:border-white/10 p-3.5 shadow-xs">
-                      <div className="flex flex-wrap justify-between items-baseline gap-1 mb-1">
-                        <span className="text-[11px] font-bold text-stone-500 dark:text-stone-400 uppercase tracking-wider">ВЗНОС</span>
-                        <div className="min-w-0 text-xs font-medium text-stone-600 dark:text-stone-300 [overflow-wrap:anywhere]">
-                          Остаток: <span className="font-bold text-stone-900 dark:text-white ml-0.5 tracking-tight">{money(debt.currentBalance ?? debt.totalAmount)}</span>
-                        </div>
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap justify-between items-baseline gap-x-2 text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">
+                        <span>Выплачено {money(paidAmt)} из {money(debt.totalAmount)}</span>
+                        <span className="font-semibold">{settings.privacyMode?'•••':progress+'%'}</span>
                       </div>
-                      <div className="min-w-0 text-2xl font-bold tabular-nums text-stone-900 dark:text-white tracking-tight [overflow-wrap:anywhere]">
-                        {money(debt.monthlyPayment || 0)}
+                      <div className="h-1.5 rounded-full bg-[var(--terra-soft)] overflow-hidden" aria-hidden="true">
+                        <div className="h-full rounded-full bg-[var(--terra-primary-solid)] terra-progress motion-reduce:transition-none"
+                          style={{width:`${ratio(progress)}%`,transition:settings.privacyMode?'none':undefined}}/>
                       </div>
-                    </section>
-
-                    {/* Warning / Payment status banner */}
-                    <div className={`rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-xs font-semibold leading-normal ${
-                      isPaidThisMonth
-                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/40 text-emerald-800 dark:text-emerald-300'
-                        : overdue
-                          ? 'bg-[#fdf2f2] dark:bg-rose-950/40 border border-[#f8d7da] dark:border-rose-900/50 text-[#b02a37] dark:text-rose-300'
-                          : 'bg-[var(--terra-soft)] border border-[var(--terra-border)] text-[var(--terra-muted)]'
-                    }`}>
-                      <div className="flex items-center space-x-2.5 min-w-0">
-                        {isPaidThisMonth ? (
-                          <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                        ) : (
-                          overdue?<AlertTriangle className="w-4 h-4 shrink-0 text-[#d9534f]" />:<Clock className="w-4 h-4 shrink-0" aria-hidden="true"/>
-                        )}
-                        <span className="min-w-0 [overflow-wrap:anywhere]">
-                          {completed?'Долг погашен':settings.privacyMode?(paymentStatus.isPaid?'Оплачено':paymentStatus.status==='partially_paid'?'Частичная оплата':'Ожидает оплаты'):paymentStatus.displayStatusText}
-                        </span>
-                      </div>
-                      {isPaidThisMonth && paymentStatus.paidAmount > 0 && (
-                        <span className="font-mono font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
-                          {money(paymentStatus.paidAmount)}
-                        </span>
-                      )}
                     </div>
 
-                    {/* Progress bar block: ПРОГРЕСС ПОГАШЕНИЯ */}
-                    <section className="pt-0.5">
-                      <div className="flex justify-between items-center text-xs font-bold mb-1.5">
-                        <span className="text-stone-500 dark:text-stone-400 uppercase text-[11px] tracking-wider">ПРОГРЕСС ПОГАШЕНИЯ</span>
-                        <span className="text-[#4a7c59] dark:text-emerald-400 font-extrabold text-xs">{settings.privacyMode?'•••':progress+'.0%'}</span>
-                      </div>
-                      <div className="w-full bg-stone-200/80 dark:bg-stone-800 h-2.5 rounded-full overflow-hidden p-0.5 flex items-center">
-                        <div 
-                          className={`h-full rounded-full terra-progress motion-reduce:transition-none ${
-                            isPaidThisMonth 
-                              ? 'bg-emerald-500' 
-                              : overdue 
-                                ? 'bg-[#d9534f]' 
-                                : 'bg-[#4a7c59] dark:bg-emerald-500'
-                          }`} 
-                          style={{ width: `${ratio(progress)}%`, minWidth: !settings.privacyMode&&progress>0 ? 8 : 0, transition:settings.privacyMode?"none":undefined }} 
-                        />
-                      </div>
-                      <div className="flex flex-wrap justify-between items-center gap-1 text-xs text-stone-500 dark:text-stone-400 font-medium mt-1.5 px-0.5 [overflow-wrap:anywhere]">
-                        <span>Выплачено: {money(paidAmt)}</span>
-                        <span>Всего: {money(debt.totalAmount)}</span>
-                      </div>
-                    </section>
+                    <div className="flex flex-wrap justify-end gap-1 border-t border-[var(--terra-border)] pt-1">
+                      <button type="button" onClick={()=>{setNotifyError('');setShowNotifySettings(debt);}} aria-label="Напоминания" title="Напоминания"
+                        className={ICON_ACTION+' text-[var(--terra-muted)] hover:bg-[var(--terra-soft)]'}><Bell size={16} aria-hidden="true"/></button>
+                      <button type="button" onClick={()=>setShowDebtStatsId(debt.id)} aria-label="История" title="История и график платежей"
+                        className={ICON_ACTION+' text-[var(--terra-muted)] hover:bg-[var(--terra-soft)]'}><CalendarDays size={16} aria-hidden="true"/></button>
+                      <button type="button" onClick={()=>openDebtDelete(debt)} aria-label="Удалить карточку" title="Удалить"
+                        className={ICON_ACTION+' text-[var(--terra-muted)] hover:text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)]'}><Trash2 size={16} aria-hidden="true"/></button>
+                    </div>
 
-                    {/* Primary & Secondary Action Buttons */}
                     <footer className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2 pt-1">
                       <button 
                         type="button"
-                        onClick={() => togglePaidStatus(debt.id)}
+                        onClick={() => openPaymentAction(debt.id,isPaidThisMonth)}
                         aria-label={isPaidThisMonth ? 'Отменить платёж' : 'Внести платёж'}
                         disabled={paymentPending||paymentLocked}
                         aria-busy={paymentPending}
                         className={`${TOOLBAR_ACTION} terra-press w-full min-w-0 h-auto min-h-[44px] py-2 whitespace-normal ${
-                          isPaidThisMonth 
-                            ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40 hover:bg-emerald-100'
-                            : 'bg-[#4a7c59] hover:bg-[#3d6749] dark:bg-emerald-600 dark:hover:bg-emerald-700 text-white'
+                          isPaidThisMonth ? TOOLBAR_ACTION_IDLE : TOOLBAR_ACTION_PRIMARY
                         }`}
                       >
                         {paymentPending?'Сохранение…':paymentLocked?(link.conflict?'Проверьте связь':paymentStatus.paidAmount>0?'Связано с операцией':completed?'Погашен':'Укажите взнос'):isPaidThisMonth ? (
                           <>
                             <RotateCcw className="w-4 h-4" />
-                            <span className="text-sm leading-tight">Отменить</span>
+                            <span className="text-sm leading-tight">Снять отметку</span>
                           </>
                         ) : (
                           <>
                             <Check className="w-4 h-4 stroke-[2.6]" />
-                            <span className="text-sm leading-tight">Внести</span>
+                            <span className="text-sm leading-tight">Внести платёж</span>
                           </>
                         )}
                       </button>
@@ -880,7 +698,7 @@ const DebtSnowball: React.FC<Props> = ({
           <div className="divide-y divide-[var(--terra-border)]">{unpaidDebtsWithDates.map(d=><div key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
             <div className="min-w-0 flex-1"><div className="font-semibold text-sm [overflow-wrap:anywhere]">{d.name}</div>
             <div className="text-xs text-[var(--terra-muted)]">{formatDate(d.dueDate)}</div></div>
-            <span className="font-semibold tabular-nums text-sm">{money(d.monthlyPayment||0)}</span>
+            <span className="font-semibold tabular-nums text-sm [overflow-wrap:anywhere]">{money(d.monthlyPayment||0)}</span>
           </div>)}</div>}
       </section>
       <section aria-label="Досрочное погашение" className={SURFACE_CARD+' grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto] items-center gap-3'}>
@@ -888,62 +706,26 @@ const DebtSnowball: React.FC<Props> = ({
           <h2 className="text-base font-semibold">Досрочное погашение</h2>
           <p className="text-sm text-[var(--terra-muted)] mt-1">Оценка срока по остатку и ежемесячному взносу без новых процентов и комиссий.</p>
         </div>
-        <button type="button" onClick={()=>setShowEarlyRepaymentCalc(true)} disabled={!payoffOptions.length} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY+' w-full md:w-auto h-auto min-h-[44px] whitespace-normal py-2'}>Калькулятор досрочного погашения</button>
+        <button type="button" onClick={()=>setShowEarlyRepaymentCalc(true)} disabled={!payoffOptions.length} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' w-full md:w-auto h-auto min-h-[44px] whitespace-normal py-2'}>Калькулятор досрочного погашения</button>
       </section>
-
-      {/* 9. Модальное окно подтверждения удаления долга */}
-      {debtToDelete && (
-        <div className="fixed inset-0 z-[60] bg-stone-900/40 flex items-center justify-center p-4 overflow-y-auto">
-          <div role="alertdialog" aria-modal="true" aria-labelledby="debt-delete-title" className="relative w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white dark:bg-[var(--terra-surface)] border border-stone-200 dark:border-white/10 rounded-2xl p-4 sm:p-7 shadow-2xl space-y-5 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto border border-rose-200 dark:border-rose-900/30">
-              <Trash2 className="w-7 h-7" />
-            </div>
-
-            <div>
-              <h3 id="debt-delete-title" className="text-xl font-display font-bold text-stone-900 dark:text-white">
-                Удалить долг?
-              </h3>
-              <p className="text-xs text-stone-600 dark:text-stone-400 mt-1.5 leading-relaxed">
-                Вы действительно хотите удалить обязательство <b>«{debtToDelete.name}»</b>? Связанные платежи и операции необходимо проверить перед удалением.
-              </p>
-            </div>
-
-            <div className="flex items-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setDebtToDelete(null)}
-                className="w-1/2 py-3.5 bg-stone-100 dark:bg-stone-800 hover:bg-stone-200 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 font-bold rounded-2xl text-xs uppercase tracking-wider transition cursor-pointer"
-              >
-                Отмена
-              </button>
-              <button
-                type="button"
-                onClick={() => confirmDeleteDebt(debtToDelete.id)}
-                className="w-1/2 py-3.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-2xl text-xs uppercase tracking-wider shadow-md shadow-rose-600/20 transition cursor-pointer"
-              >
-                Удалить
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* 10. Модальное окно редактирования / создания долга (Terra) */}
       {editingDebt && (
-        <div className="fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 overflow-y-auto">
-          <div role="dialog" aria-modal="true" aria-labelledby="debt-editor-title" className="w-full max-w-[520px] h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[calc(100dvh-2rem)] bg-white dark:bg-[var(--terra-surface)] rounded-t-3xl sm:rounded-3xl border-0 sm:border border-stone-200 dark:border-white/10 shadow-2xl p-6 sm:p-8 flex flex-col gap-5 relative z-50 overflow-y-auto no-scrollbar text-stone-800 dark:text-stone-100 pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))]">
-            
-            <header className="flex items-center justify-between">
-              <h2 id="debt-editor-title" className="text-xl font-display font-bold text-stone-900 dark:text-white tracking-tight">
-                {editingDebt.id ? 'Редактировать' : 'Новый долг'}
-              </h2>
+        <DebtDialog titleId="debt-editor-title" variant="editor" busy={isSavingDebt} onDismiss={()=>setEditingDebt(null)}>
+            <TerraDialogHeader>
+              <div className="min-w-0">
+                <h2 id="debt-editor-title" className={DIALOG_TITLE} tabIndex={-1} data-debt-initial-focus>
+                  {editingDebt.id ? 'Редактировать долг' : 'Новый долг'}
+                </h2>
+                {editingDebt.id&&<p className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">{debtAtEditorOpen.current?.name}</p>}
+              </div>
               <div className="flex items-center gap-2">
                 {editingDebt.id && (
                   <button 
                     type="button" 
                     onClick={() => {
                       const debt = debts.find(d => d.id === editingDebt.id);
-                      if (debt) setDebtToDelete(debt);
+                      if (debt) openDebtDelete(debt);
                     }}
                     disabled={isSavingDebt} title="Удалить этот долг"
                     aria-label="Удалить запись" 
@@ -952,160 +734,117 @@ const DebtSnowball: React.FC<Props> = ({
                     <Trash2 className="w-5 h-5" />
                   </button>
                 )}
-                <button 
-                  type="button"
-                  onClick={() => setEditingDebt(null)}
-                  disabled={isSavingDebt} aria-label="Закрыть окно" 
-                  className={ICON_ACTION+' text-[var(--terra-muted)] hover:bg-[var(--terra-soft)]'}
-                >
-                  <X className="w-5 h-5" />
-                </button>
+                <DebtClose onClick={()=>setEditingDebt(null)} disabled={isSavingDebt}/>
               </div>
-            </header>
+            </TerraDialogHeader>
+            <TerraDialogBody className="space-y-4">
 
-            {/* Переключатель режима расчета */}
-            <nav className="grid grid-cols-2 p-1.5 bg-stone-100 dark:bg-stone-800 rounded-2xl gap-1">
-              <button 
-                type="button"
-                onClick={() => setMode('manual')}
-                className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs font-bold tracking-wider uppercase transition-colors motion-reduce:transition-none cursor-pointer ${
-                  mode === 'manual' 
-                    ? 'bg-white dark:bg-[var(--terra-soft)] text-stone-900 dark:text-white shadow-xs font-extrabold' 
-                    : 'text-stone-500 dark:text-stone-400 hover:text-stone-800'
-                }`}
-              >
-                <CreditCard className="w-4 h-4" />
-                <span>Вручную</span>
-              </button>
-
-              <button 
-                type="button"
-                onClick={() => {setMonthlyDraft(null);setMode('auto');}}
-                className={`flex items-center justify-center gap-2 py-3 px-4 rounded-xl text-xs font-bold tracking-wider uppercase transition-colors motion-reduce:transition-none cursor-pointer ${
-                  mode === 'auto' 
-                    ? 'bg-white dark:bg-[var(--terra-soft)] text-[#4a7c59] dark:text-emerald-400 shadow-xs font-extrabold' 
-                    : 'text-stone-500 dark:text-stone-400 hover:text-stone-800'
-                }`}
-              >
-                <Calculator className="w-4 h-4 text-[#4a7c59] dark:text-emerald-400" />
-                <span>Авто-расчет</span>
-              </button>
-            </nav>
-
-            <form onSubmit={handleUpdateDebt} className="flex flex-col gap-4" aria-busy={isSavingDebt}>
-              <fieldset disabled={isSavingDebt} className="flex flex-col gap-4 min-w-0">
-              
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] font-bold tracking-wider text-stone-500 dark:text-stone-400 uppercase flex items-center justify-between">
-                  <span>Название обязательства</span>
-                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                </label>
-                <input 
-                  name="title" 
-                  defaultValue={editingDebt.name} 
-                  placeholder="Ипотека, Кредитная карта, Автокредит..." 
-                  required 
-                  className="w-full bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] border border-stone-200 dark:border-white/10 text-stone-800 dark:text-white text-base font-semibold rounded-2xl px-4 py-3.5 focus:bg-white dark:focus:bg-[var(--terra-surface)] focus:border-[#4a7c59] focus:ring-1 focus:ring-[#4a7c59] outline-none transition" 
+              <div role="group" aria-label="Расчёт взноса" className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--terra-soft)] p-1">
+                <button type="button" disabled={isSavingDebt} aria-pressed={mode==='manual'} onClick={()=>setMode('manual')}
+                  className={TOOLBAR_ACTION+' min-w-0 px-2 '+(mode==='manual'?'bg-[var(--terra-surface)] text-[var(--terra-primary-text)] shadow-sm':'text-[var(--terra-muted)]')}>Вручную</button>
+                <button type="button" disabled={isSavingDebt} aria-pressed={mode==='auto'} onClick={()=>{setMonthlyDraft(null);setMode('auto');}}
+                  className={TOOLBAR_ACTION+' min-w-0 px-2 '+(mode==='auto'?'bg-[var(--terra-surface)] text-[var(--terra-primary-text)] shadow-sm':'text-[var(--terra-muted)]')}>Авторасчёт</button>
+              </div>
+              <form id="debt-editor-form" onSubmit={handleUpdateDebt} aria-busy={isSavingDebt}>
+                <fieldset disabled={isSavingDebt} className="grid gap-3 min-w-0">
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <label htmlFor="debt-name" className={DEBT_LABEL}>Название</label>
+                <input
+                  id="debt-name" name="title"
+                  defaultValue={editingDebt.name}
+                  placeholder="Ипотека, Кредитная карта, Автокредит..."
+                  required
+                  className={DEBT_FIELD}
                 />
               </div>
 
-              <div className="flex flex-col gap-1.5">
-                <label className="text-[11px] font-bold tracking-wider text-[#4a7c59] dark:text-emerald-400 uppercase">
-                  Срок полного закрытия (финал)
-                </label>
-                <div className="relative flex items-center">
-                  <input 
-                    name="finalClosingDate" 
-                    type="date" 
+              <div className="flex min-w-0 flex-col gap-1.5">
+                <label htmlFor="debt-close-date" className={DEBT_LABEL}>Дата закрытия</label>
+                <div className="min-w-0 flex items-center">
+                  <input
+                    id="debt-close-date" name="finalClosingDate" aria-describedby="debt-close-date-help"
+                    type="date"
                     value={editingDebt.finalClosingDate || ''}
                     onChange={(e) => setEditingDebt(prev => ({ ...prev, finalClosingDate: e.target.value }))}
-                    required 
-                    className="w-full bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] border border-stone-200 dark:border-white/10 text-stone-800 dark:text-white text-base font-semibold rounded-2xl px-4 py-3.5 focus:bg-white dark:focus:bg-[var(--terra-surface)] focus:border-[#4a7c59] focus:ring-1 focus:ring-[#4a7c59] outline-none transition" 
+                    required
+                    className={DEBT_FIELD}
                   />
                 </div>
-                <p className="text-xs text-stone-400 dark:text-stone-500">
-                  {mode === 'auto' ? 'Система автоматически рассчитает оптимальный ежемесячный платёж.' : 'Планируемая дата полной ликвидации задолженности.'}
+                <p id="debt-close-date-help" className="text-xs text-[var(--terra-muted)]">
+                  {mode === 'auto' ? 'Взнос рассчитается по этой дате.' : 'Когда вы планируете полностью погасить долг.'}
                 </p>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[11px] font-bold tracking-wider text-stone-500 dark:text-stone-400 uppercase">
+              <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <label htmlFor="debt-totalAmount" className={DEBT_LABEL}>
                     Общая сумма
                   </label>
-                  <input 
-                    name="totalAmount" aria-label="Общая сумма"
+                  <input
+                    id="debt-totalAmount" name="totalAmount"
                     type="text" inputMode="decimal"
                     value={totalDraft??String(editingDebt.totalAmount??0)}
                     onChange={e=>changeDebtAmount('total',e.target.value)}
-                    placeholder="0.00" 
-                    required 
-                    className="w-full bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] border border-stone-200 dark:border-white/10 text-stone-800 dark:text-white text-base font-semibold rounded-2xl px-4 py-3.5 focus:bg-white dark:focus:bg-[var(--terra-surface)] focus:border-[#4a7c59] focus:ring-1 focus:ring-[#4a7c59] outline-none transition" 
+                    placeholder="0.00"
+                    required
+                    className={DEBT_FIELD}
                   />
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[11px] font-bold tracking-wider text-stone-500 dark:text-stone-400 uppercase">
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <label htmlFor="debt-paidAmount" className={DEBT_LABEL}>
                     Выплачено
                   </label>
-                  <input 
-                    name="paidAmount" aria-label="Выплачено"
+                  <input
+                    id="debt-paidAmount" name="paidAmount"
                     type="text" inputMode="decimal"
-                    value={paidDraft} onChange={e=>changeDebtAmount('paid',e.target.value)} 
-                    placeholder="0.00" 
-                    required 
-                    className="w-full bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] border border-stone-200 dark:border-white/10 text-stone-800 dark:text-white text-base font-semibold rounded-2xl px-4 py-3.5 focus:bg-white dark:focus:bg-[var(--terra-surface)] focus:border-[#4a7c59] focus:ring-1 focus:ring-[#4a7c59] outline-none transition" 
+                    value={paidDraft} onChange={e=>changeDebtAmount('paid',e.target.value)}
+                    placeholder="0.00"
+                    required
+                    className={DEBT_FIELD}
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[11px] font-bold tracking-wider text-stone-500 dark:text-stone-400 uppercase flex items-center gap-1">
+              <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <label htmlFor="debt-monthlyPayment" className={DEBT_LABEL}>
                     <span>Месячный взнос</span>
                     {mode === 'auto' && <Lock className="w-3 h-3 text-[#4a7c59] dark:text-emerald-400" />}
                   </label>
-                  <input 
-                    name="monthlyPayment" aria-label="Месячный взнос"
+                  <input
+                    id="debt-monthlyPayment" name="monthlyPayment"
                     type="text" inputMode="decimal"
                     value={mode==='auto'?String(editingDebt.monthlyPayment??0):monthlyDraft??String(editingDebt.monthlyPayment??0)}
                     onChange={e=>changeDebtAmount('monthly',e.target.value)}
-                    placeholder="0.00" 
+                    placeholder="0.00"
                     readOnly={mode === 'auto'}
-                    required 
-                    className={`w-full text-base font-bold rounded-2xl px-4 py-3.5 outline-none transition ${
-                      mode === 'auto' 
-                        ? 'bg-[#edf4ef]/70 dark:bg-[var(--terra-primary-soft)] text-[#3d6749] dark:text-emerald-400 border border-[#4a7c59]/20 cursor-not-allowed' 
-                        : 'bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] border border-stone-200 dark:border-white/10 text-stone-800 dark:text-white focus:border-[#4a7c59]'
-                    }`} 
+                    required
+                    className={DEBT_FIELD+(mode==='auto'?' bg-[var(--terra-primary-soft)]':'')}
                   />
                 </div>
 
-                <div className="flex flex-col gap-1.5">
-                  <label className="text-[11px] font-bold tracking-wider text-stone-500 dark:text-stone-400 uppercase flex items-center gap-1">
+                <div className="flex min-w-0 flex-col gap-1.5">
+                  <label htmlFor="debt-dueDate" className={DEBT_LABEL}>
                     <span>Дата взноса</span>
                     {mode === 'auto' && <Lock className="w-3 h-3 text-[#4a7c59] dark:text-emerald-400" />}
                   </label>
-                  <input 
-                    name="dueDate" 
-                    type="date" 
+                  <input
+                    id="debt-dueDate" name="dueDate"
+                    type="date"
                     value={editingDebt.dueDate || ''}
                     onChange={(e) => setEditingDebt(prev => ({ ...prev, dueDate: e.target.value }))}
                     readOnly={mode === 'auto'}
-                    required 
-                    className={`w-full text-base font-bold rounded-2xl px-4 py-3.5 outline-none transition ${
-                      mode === 'auto' 
-                        ? 'bg-[#edf4ef]/70 dark:bg-[var(--terra-primary-soft)] text-[#3d6749] dark:text-emerald-400 border border-[#4a7c59]/20 cursor-not-allowed' 
-                        : 'bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] border border-stone-200 dark:border-white/10 text-stone-800 dark:text-white focus:border-[#4a7c59]'
-                    }`} 
+                    required
+                    className={DEBT_FIELD+(mode==='auto'?' bg-[var(--terra-primary-soft)]':'')}
                   />
                 </div>
               </div>
 
               {mode === 'auto' && safeMonthlyBudget > 0 && (
-                <div className={`p-3.5 rounded-2xl border flex items-center justify-between ${
-                  (editingDebt.monthlyPayment || 0) > safeMonthlyBudget 
-                    ? 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/30' 
+                <div className={`p-3 rounded-xl border flex flex-wrap items-center justify-between gap-2 ${
+                  (editingDebt.monthlyPayment || 0) > safeMonthlyBudget
+                    ? 'bg-amber-50 dark:bg-amber-950/20 border-amber-200 dark:border-amber-900/30'
                     : 'bg-emerald-50 dark:bg-emerald-950/20 border-emerald-200 dark:border-emerald-900/30'
                 }`}>
                   <div>
@@ -1126,14 +865,14 @@ const DebtSnowball: React.FC<Props> = ({
                       Безопасный лимит: <b>{money(safeMonthlyBudget)}</b>
                     </div>
                   </div>
-                  
+
                   {(editingDebt.monthlyPayment || 0) > safeMonthlyBudget && (
-                    <button 
-                      type="button" 
+                    <button
+                      type="button"
                       onClick={applySafeBudget}
-                      className="px-3 py-1.5 bg-white dark:bg-stone-800 border border-amber-200 dark:border-amber-700 rounded-xl text-xs font-bold text-amber-800 dark:text-amber-300 shadow-xs cursor-pointer"
+                      className={ACTION_SECONDARY}
                     >
-                      Исправить
+                      Подобрать срок
                     </button>
                   )}
                 </div>
@@ -1165,7 +904,7 @@ const DebtSnowball: React.FC<Props> = ({
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7EB" opacity={0.4} />
                         <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fontSize: 9, fill: '#9CA3AF' }} />
                         <YAxis hide />
-                        <Tooltip 
+                        <Tooltip
                           contentStyle={{ borderRadius: '12px', border: 'none', boxShadow: '0 4px 12px rgba(0,0,0,0.1)' }}
                           formatter={(value: number) => [`${value.toLocaleString('ru-RU')} ₽`, 'Остаток']}
                         />
@@ -1177,10 +916,10 @@ const DebtSnowball: React.FC<Props> = ({
               )}
 
               {/* Связка с обязательным платежом */}
-              <div className="flex flex-col gap-1.5 p-3.5 rounded-2xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/70 dark:border-amber-900/40">
-                <label className="text-[11px] font-bold tracking-wider text-amber-900 dark:text-amber-300 uppercase flex items-center gap-1.5" htmlFor="linkedExpenseId">
+              <div className={SOFT_PANEL+' grid gap-2'}>
+                <label className={DEBT_LABEL+' flex items-center gap-1.5'} htmlFor="linkedExpenseId">
                   <Link2 className="w-3.5 h-3.5" />
-                  <span>Связать с регулярным обязательным платежом</span>
+                  <span>Связанный обязательный платёж</span>
                 </label>
                 <select
                   id="linkedExpenseId"
@@ -1196,40 +935,51 @@ const DebtSnowball: React.FC<Props> = ({
                       ...(foundExp && (!prev?.monthlyPayment || prev.monthlyPayment === 0) ? { monthlyPayment: foundExp.amount } : {})
                     }));
                   }}
-                  className="w-full text-sm font-semibold rounded-xl px-3.5 py-2.5 bg-white dark:bg-[var(--terra-soft)] border border-amber-300/80 dark:border-amber-900/60 text-stone-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-500"
+                  className={DEBT_FIELD}
                 >
-                  <option value="">-- Без привязки к обязательному платежу --</option>
+                  <option value="">Без привязки</option>
                   {(settings.mandatoryExpenses || []).map(exp => (
                     <option key={exp.id} value={exp.id} disabled={Boolean(exp.linkedDebtId&&exp.linkedDebtId!==editingDebt.id)}>
                       {exp.name} ({money(exp.amount)}, день {exp.day}-й)
                     </option>
                   ))}
                 </select>
-                <p className="text-[10px] text-amber-800/80 dark:text-amber-400/80 leading-snug">
+                <p className="text-xs text-[var(--terra-muted)]">
                   При оплате связанного обязательного платежа статус погашения долга за текущий месяц отметится автоматически.
                 </p>
               </div>
 
               {debtError&&<p role="alert" className="rounded-xl p-3 text-sm bg-[var(--terra-danger-soft)] text-[var(--terra-danger-text)]">{debtError}</p>}
-              <footer className="flex items-center gap-3 pt-3 mt-1">
-                <button 
-                  type="button"
-                  onClick={() => setEditingDebt(null)}
-                  className="w-1/3 py-3.5 px-4 bg-stone-100 hover:bg-stone-200 dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-300 font-bold rounded-2xl text-sm transition-colors text-center cursor-pointer"
-                >
-                  Отмена
-                </button>
-                <button 
-                  type="submit"
-                  className="w-2/3 py-3.5 px-6 bg-[#4a7c59] hover:bg-[#3d6749] text-white font-bold rounded-2xl text-sm transition-colors motion-reduce:transition-none shadow-md hover:shadow-lg shadow-[#4a7c59]/20 text-center cursor-pointer"
-                >
-                  {isSavingDebt?'Сохранение…':'Сохранить'}
-                </button>
-              </footer>
-              </fieldset>
-            </form>
-          </div>
-        </div>
+                </fieldset>
+              </form>
+            </TerraDialogBody>
+            <TerraDialogFooter>
+              <button type="button" onClick={()=>setEditingDebt(null)} disabled={isSavingDebt} className={ACTION_SECONDARY+' flex-1'}>Отмена</button>
+              <button type="submit" form="debt-editor-form" disabled={isSavingDebt} className={ACTION_PRIMARY+' flex-1'}>
+                {isSavingDebt?'Сохранение…':'Сохранить'}
+              </button>
+            </TerraDialogFooter>
+        </DebtDialog>
+      )}
+
+      {debtToDelete && (
+        <DebtDialog titleId="debt-delete-title" descriptionId="debt-delete-note" alert busy={deleteBusy} onDismiss={()=>setDebtToDelete(null)}>
+          <TerraDialogHeader>
+            <h2 id="debt-delete-title" className={DIALOG_TITLE}>Удалить долг?</h2>
+          </TerraDialogHeader>
+          <TerraDialogBody className="space-y-2">
+            <p className="text-base font-semibold [overflow-wrap:anywhere]">{debtToDelete.name}</p>
+            <p id="debt-delete-note" className="text-sm text-[var(--terra-muted)]">Запись исчезнет из раздела «Долги». Если с ней связаны платежи или операции, сначала проверьте их.</p>
+            {deleteError&&<p role="alert" className="text-sm text-[var(--terra-danger-text)]">{deleteError}</p>}
+          </TerraDialogBody>
+          <TerraDialogFooter>
+            <button type="button" data-debt-initial-focus disabled={deleteBusy} onClick={()=>setDebtToDelete(null)} className={ACTION_SECONDARY+' flex-1'}>Отмена</button>
+            <button type="button" disabled={deleteBusy} className={TOOLBAR_ACTION+' flex-1 bg-[var(--terra-danger-soft)] text-[var(--terra-danger-text)] hover:underline'}
+              onClick={async()=>{setDeleteBusy(true);try{await confirmDeleteDebt(debtToDelete.id);}finally{setDeleteBusy(false);}}}>
+              {deleteBusy?'Удаление…':'Удалить'}
+            </button>
+          </TerraDialogFooter>
+        </DebtDialog>
       )}
 
       {/* 11. Модальное окно детального графика и календаря платежей (Terra Desktop & Mobile) */}
@@ -1241,14 +991,6 @@ const DebtSnowball: React.FC<Props> = ({
         const remainingMonths = (showDebtStats.monthlyPayment && showDebtStats.monthlyPayment > 0) 
           ? Math.ceil(currentBal / showDebtStats.monthlyPayment) 
           : 0;
-        const startYear = new Date().getFullYear();
-        const endYear = showDebtStats.finalClosingDate 
-          ? new Date(showDebtStats.finalClosingDate).getFullYear() 
-          : (startYear + Math.max(1, Math.ceil(remainingMonths / 12)));
-        const timeframeRange = `${startYear} — ${endYear}`;
-        const targetMonthYear = showDebtStats.finalClosingDate 
-          ? new Date(showDebtStats.finalClosingDate).toLocaleDateString('ru-RU', { month: 'short', year: 'numeric' }) 
-          : (remainingMonths > 0 ? `до ${new Date(new Date().setMonth(new Date().getMonth() + remainingMonths)).toLocaleDateString('ru-RU', { month: 'short', year: 'numeric' })}` : '—');
         const targetClosingDateFormatted = showDebtStats.finalClosingDate 
           ? formatDate(showDebtStats.finalClosingDate) 
           : (remainingMonths > 0 ? formatDate(new Date(new Date().setMonth(new Date().getMonth() + remainingMonths)).toISOString()) : 'Не указана');
@@ -1256,364 +998,115 @@ const DebtSnowball: React.FC<Props> = ({
         const forecastList = getForecastDates(showDebtStats, 6);
 
         return (
-          <div className="fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 lg:p-6 overflow-y-auto">
-            <section 
-              aria-labelledby="debt-schedule-title"
-              aria-modal="true" 
-              role="dialog"
-              className="relative w-full max-w-[940px] max-h-[94vh] bg-white dark:bg-[var(--terra-surface)] rounded-2xl sm:rounded-3xl shadow-2xl border border-stone-200/90 dark:border-white/10 overflow-hidden flex flex-col transition-colors motion-reduce:transition-none duration-200 text-stone-800 dark:text-stone-100"
-            >
-              {/* Top Decorative Accent Gradient Bar */}
-              <div className="h-2 w-full bg-gradient-to-r from-[#4a7c59] via-[#78a886] to-[#a86b46] shrink-0" />
-
-              {/* Scrollable Content */}
-              <div className="overflow-y-auto px-5 py-5 sm:px-8 sm:py-7 space-y-5 sm:space-y-6 no-scrollbar">
-                
-                {/* 1. Header with Icon, Title, Timeframe & Close */}
-                <header className="flex items-start justify-between gap-3 pb-3 border-b border-stone-200/80 dark:border-white/10">
-                  <div className="space-y-1 min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                      <span className="inline-flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-[var(--terra-primary-soft)] dark:bg-[var(--terra-primary-soft)] text-[#4a7c59] dark:text-emerald-400 shrink-0 border border-[#d1dbd1] dark:border-emerald-800/40">
-                        {getDebtIcon(showDebtStats.name)}
-                      </span>
-                      <h2 className="text-lg sm:text-2xl lg:text-3xl font-display font-bold text-stone-900 dark:text-white tracking-tight break-words" id="debt-schedule-title">
-                        {showDebtStats.name}
-                      </h2>
-                      <span className="text-[10px] sm:text-xs font-semibold px-2 sm:px-2.5 py-0.5 rounded-full bg-[#c8e8d0]/60 dark:bg-emerald-950/50 text-[#2a6038] dark:text-emerald-300 border border-[#4a7c59]/20 shrink-0">
-                        {settings.privacyMode?'•••':timeframeRange}
-                      </span>
-                    </div>
-                    <p className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 pl-10 sm:pl-13">
-                      {fixPrepositions("Аналитика и календарь погашения")}
-                    </p>
-                  </div>
-
-                  <button 
-                    type="button"
-                    onClick={() => setShowDebtStatsId(null)} 
-                    aria-label="Закрыть окно"
-                    className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-stone-100 dark:bg-stone-800 text-stone-500 hover:text-stone-900 dark:hover:text-white hover:bg-stone-200 dark:hover:bg-stone-700 transition-colors flex items-center justify-center shrink-0 cursor-pointer active:scale-95"
-                  >
-                    <X className="w-4 h-4 sm:w-5 sm:h-5" />
-                  </button>
-                </header>
-
-                {/* 2. KPI Debt Metrics */}
-                {/* Desktop 3-Card Grid */}
-                <div className="hidden md:grid md:grid-cols-3 gap-4">
-                  {/* Card 1: Paid Amount with Donut Ring */}
-                  <div className="bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] p-4 sm:p-5 rounded-2xl flex items-center justify-between border border-stone-200/80 dark:border-white/5 shadow-2xs">
-                    <div className="space-y-1">
-                      <span className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
-                        Выплачено
-                      </span>
-                      <div className="text-2xl font-display font-bold text-[#4a7c59] dark:text-emerald-400 tracking-tight">
-                        {money(paid)}
-                      </div>
-                      <div className="flex items-center gap-1.5 text-[11px] font-medium text-stone-500 dark:text-stone-400">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#4a7c59] dark:bg-emerald-400" />
-                        <span>Всего выплачено</span>
-                      </div>
-                    </div>
-
-                    {/* Mini Progress Ring */}
-                    <div className="relative w-14 h-14 shrink-0 flex items-center justify-center">
-                      <svg className="w-14 h-14 transform -rotate-90" viewBox="0 0 48 48">
-                        <circle cx="24" cy="24" fill="none" r="20" stroke="#e4e0d8" strokeWidth="4.5" className="dark:stroke-stone-700" />
-                        <circle 
-                          cx="24" 
-                          cy="24" 
-                          fill="none" 
-                          r="20" 
-                          stroke="#4a7c59" 
-                          strokeWidth="4.5" 
-                          strokeDasharray="125.66" 
-                          strokeDashoffset={125.66 * (1 - ratio(progressPercent) / 100)} 
-                          strokeLinecap="round" 
-                        />
-                      </svg>
-                      <span className="absolute font-sans font-bold text-xs text-[#4a7c59] dark:text-emerald-400">
-                        {settings.privacyMode?'•••':progressPercent.toFixed(1)+'%'}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Card 2: Remaining Balance */}
-                  <div className="bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] p-4 sm:p-5 rounded-2xl flex flex-col justify-between border border-stone-200/80 dark:border-white/5 shadow-2xs">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
-                        Остаток долга
-                      </span>
-                      <span className="text-[11px] font-semibold text-stone-600 dark:text-stone-300 px-2 py-0.5 rounded-md bg-stone-200/70 dark:bg-stone-800">
-                        {settings.privacyMode?'•••':targetMonthYear}
-                      </span>
-                    </div>
-                    <div className="mt-2">
-                      <div className="text-2xl font-display font-bold text-stone-900 dark:text-white tracking-tight">
-                        {money(currentBal)}
-                      </div>
-                      <div className="w-full bg-stone-200/80 dark:bg-stone-700 h-1.5 rounded-full mt-2.5 overflow-hidden">
-                        <div 
-                          className="bg-[#4a7c59] dark:bg-emerald-500 h-full rounded-full terra-progress motion-reduce:transition-none" 
-                          style={{ width: `${ratio(Math.min(100, (currentBal / total) * 100))}%`, transition:settings.privacyMode?"none":undefined }} 
-                        />
-                      </div>
-                      <div className="flex justify-between items-center text-[11px] text-stone-500 dark:text-stone-400 mt-1.5">
-                        <span>Текущий баланс</span>
-                        <span className="font-semibold text-stone-800 dark:text-stone-200">{settings.privacyMode?'Срок скрыт':remainingMonths+' мес. осталось'}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Card 3: Monthly Payment */}
-                  <div className="bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] p-4 sm:p-5 rounded-2xl flex flex-col justify-between border border-stone-200/80 dark:border-white/5 shadow-2xs">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">
-                        Текущий платеж
-                      </span>
-                      <span className="text-[11px] font-semibold text-stone-600 dark:text-stone-300 px-2 py-0.5 rounded-md bg-stone-200/70 dark:bg-stone-800">
-                        Ежемесячно
-                      </span>
-                    </div>
-                    <div className="mt-2">
-                      <div className="text-2xl font-display font-bold text-stone-900 dark:text-white tracking-tight">
-                        {money(showDebtStats.monthlyPayment || 0)}
-                      </div>
-                      <div className="flex justify-between items-center text-[11px] text-stone-500 dark:text-stone-400 mt-2.5">
-                        <span>{(showDebtStats as ExtendedDebt).strategy === 'auto' ? 'Расчёт взноса' : 'Плановый взнос'}</span>
-                        <span className="font-medium text-[var(--terra-muted)]">По сохранённому взносу</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Mobile 2-Card Grid */}
-                <div className="grid grid-cols-2 gap-3 md:hidden">
-                  {/* Card 1: Paid */}
-                  <div className="bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] rounded-xl p-3.5 flex flex-col justify-between border border-stone-200/80 dark:border-white/5 shadow-2xs">
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">Выплачено</span>
-                      <CheckCircle2 className="w-4 h-4 text-[#4a7c59] dark:text-emerald-400" />
-                    </div>
-                    <div className="text-lg font-display font-bold text-[#4a7c59] dark:text-emerald-400 tracking-tight">
-                      {money(paid)}
-                    </div>
-                    <div className="mt-2 w-full bg-stone-200 dark:bg-stone-700 rounded-full h-1.5 overflow-hidden">
-                      <div className="bg-[#4a7c59] dark:bg-emerald-500 h-full rounded-full" style={{ width: `${ratio(progressPercent)}%` }} />
-                    </div>
-                  </div>
-
-                  {/* Card 2: Remaining */}
-                  <div className="bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] rounded-xl p-3.5 flex flex-col justify-between border border-stone-200/80 dark:border-white/5 shadow-2xs">
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400">Остаток</span>
-                      <Hourglass className="w-4 h-4 text-rose-500" />
-                    </div>
-                    <div className="text-lg font-display font-bold text-rose-600 dark:text-rose-400 tracking-tight">
-                      {money(currentBal)}
-                    </div>
-                    <div className="mt-2 w-full bg-stone-200 dark:bg-stone-700 rounded-full h-1.5 overflow-hidden">
-                      <div className="bg-rose-500 h-full rounded-full" style={{ width: `${ratio(Math.min(100, (currentBal / total) * 100))}%`, transition:settings.privacyMode?"none":undefined }} />
-                    </div>
-                  </div>
-                </div>
-
-                {/* 3. Section: Upcoming Payments List / Schedule */}
-                <div className="space-y-3 pt-1">
-                  <div className="flex items-center justify-between px-1">
-                    <div className="flex items-center gap-2 text-stone-900 dark:text-white">
-                      <CalendarCheck className="w-4 h-4 text-[#4a7c59] dark:text-emerald-400" />
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-stone-600 dark:text-stone-400">
-                        {fixPrepositions("Расчётный календарь взносов")}
-                      </h3>
-                    </div>
-
-                    <div className="flex items-center gap-3 text-xs">
-                      <span className="inline-flex items-center gap-1.5 text-stone-500 dark:text-stone-400">
-                        <span className="w-2 h-2 rounded-full bg-[#4a7c59]" />
-                        <span>Оплачен</span>
-                      </span>
-                      <span className="inline-flex items-center gap-1.5 text-stone-500 dark:text-stone-400">
-                        <span className="w-2 h-2 rounded-full bg-stone-300 dark:bg-stone-600" />
-                        <span>Предстоит</span>
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Responsive Grid of Upcoming Payments */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-[260px] sm:max-h-[300px] overflow-y-auto pr-1 no-scrollbar">
-                    {forecastList.map((item, idx) => {
-                      const canToggle = item.canToggle;
-                      const dateTitle = item.date.toLocaleDateString('ru-RU', { 
-                        day: 'numeric', 
-                        month: 'long', 
-                        year: 'numeric' 
-                      });
-
-                      return (
-                        <div
-                          key={idx}
-                          data-testid="debt-forecast-row"
-                          data-current-month={item.isCurrentMonth}
-                          data-paid={item.isPaid}
-                          onClick={() => {
-                            if (canToggle) {
-                              togglePaidStatus(showDebtStats.id);
-                            }
-                          }}
-                          role={canToggle ? 'button' : undefined}
-                          tabIndex={canToggle ? 0 : undefined}
-                          onKeyDown={e=>{if(canToggle&&(e.key==='Enter'||e.key===' ')){e.preventDefault();void togglePaidStatus(showDebtStats.id);}}}
-                          className={`group flex items-center justify-between p-3 sm:p-3.5 rounded-xl sm:rounded-2xl transition-colors motion-reduce:transition-none border ${
-                            item.isPaid
-                              ? 'bg-[#edf4ef]/70 dark:bg-emerald-950/20 border-[#4a7c59]/40'
-                              : canToggle
-                                ? 'bg-white dark:bg-[var(--terra-soft)] border-[#4a7c59]/30 hover:border-[#4a7c59] cursor-pointer shadow-xs'
-                                : 'bg-[#f9f8f4]/90 dark:bg-[#222224] border-stone-200/70 dark:border-white/5'
-                          }`}
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                              item.isPaid 
-                                ? 'bg-[#4a7c59] text-white shadow-xs' 
-                                : canToggle
-                                  ? 'bg-[var(--terra-primary-soft)] dark:bg-stone-800 text-[#4a7c59] dark:text-emerald-400'
-                                  : 'bg-stone-200/70 dark:bg-stone-800 text-stone-400'
-                            }`}>
-                              {item.isPaid ? (
-                                <Check className="w-4 h-4 stroke-[2.5]" />
-                              ) : canToggle ? (
-                                <Clock className="w-4 h-4" />
-                              ) : (
-                                <CalendarDays className="w-4 h-4" />
-                              )}
-                            </div>
-
-                            <div className="min-w-0">
-                              <div className="text-xs sm:text-sm font-semibold text-stone-900 dark:text-white capitalize truncate">
-                                {dateTitle}
-                              </div>
-                              <div className={`text-[10px] sm:text-[11px] font-medium mt-0.5 ${
-                                item.isPaid 
-                                  ? 'text-[#4a7c59] dark:text-emerald-400 font-semibold' 
-                                  : canToggle 
-                                    ? 'text-amber-700 dark:text-amber-400 font-semibold' 
-                                    : 'text-stone-500 dark:text-stone-400'
-                              }`}>
-                                {item.isPaid 
-                                  ? 'Оплачен' 
-                                  : item.isCurrentMonth
-                                    ? 'Взнос текущего месяца'
-                                    : 'Плановый взнос'}
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="text-right shrink-0">
-                            <span className="text-xs sm:text-sm font-bold font-display text-stone-900 dark:text-white tracking-tight">
-                              {money(item.amount)}
-                            </span>
-                            {item.isPaid && (
-                              <div className="text-[10px] font-bold text-[#4a7c59] dark:text-emerald-400">
-                                Оплачено
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* 4. Modal Footer: Closing Date & Impact Insight */}
-                <footer className="pt-3.5 border-t border-stone-200/80 dark:border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <Flag className="w-4 h-4 text-[#4a7c59] dark:text-emerald-400 shrink-0" />
-                    <span className="text-xs font-semibold text-stone-600 dark:text-stone-400">
-                      Плановая дата закрытия:
-                    </span>
-                    <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold text-[#2a6038] dark:text-emerald-300 bg-[#c8e8d0]/60 dark:bg-emerald-950/50 border border-[#4a7c59]/20">
-                      {settings.privacyMode?'•••':targetClosingDateFormatted}
-                    </span>
-                  </div>
-
-                  <p className="text-[11px] sm:text-xs text-stone-500 dark:text-stone-400 leading-relaxed text-left sm:text-right max-w-md">
-                    Расчётный график не учитывает новые проценты и комиссии.
-                  </p>
-                </footer>
-
+          <DebtDialog titleId="debt-schedule-title" variant="history" onDismiss={()=>setShowDebtStatsId(null)}>
+            <TerraDialogHeader>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[var(--terra-muted)]">История и график</p>
+                <h2 id="debt-schedule-title" className={DIALOG_TITLE} tabIndex={-1} data-debt-initial-focus>{showDebtStats.name}</h2>
               </div>
-            </section>
-          </div>
+              <DebtClose onClick={()=>setShowDebtStatsId(null)}/>
+            </TerraDialogHeader>
+            <TerraDialogBody className="space-y-4">
+              <div className={SOFT_PANEL+' space-y-3'}>
+                <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 text-sm [overflow-wrap:anywhere]">
+                  <div><dt className="text-xs text-[var(--terra-muted)]">Остаток</dt><dd className="text-lg font-bold tabular-nums">{money(currentBal)}</dd></div>
+                  <div><dt className="text-xs text-[var(--terra-muted)]">Выплачено</dt><dd className="text-lg font-semibold tabular-nums">{money(paid)}</dd></div>
+                  <div><dt className="text-xs text-[var(--terra-muted)]">Взнос в месяц</dt><dd className="font-semibold tabular-nums">{money(showDebtStats.monthlyPayment||0)}</dd></div>
+                </dl>
+                <div className="flex items-center gap-2 text-xs text-[var(--terra-muted)]">
+                  <div className="h-1.5 grow rounded-full bg-[var(--terra-border)] overflow-hidden" aria-hidden="true">
+                    <div className="h-full bg-[var(--terra-primary-solid)]" style={{width:ratio(progressPercent)+'%'}}/>
+                  </div>
+                  <span>{settings.privacyMode?'•••':progressPercent.toFixed(1)+'%'}</span>
+                </div>
+                <p className="text-xs text-[var(--terra-muted)]">План закрытия: <strong>{settings.privacyMode?'•••':targetClosingDateFormatted}</strong></p>
+              </div>
+              <section aria-label="Расчётный календарь взносов">
+                <h3 className="mb-1 text-sm font-semibold">Расчётный календарь взносов</h3>
+                <p className="mb-2 text-xs text-[var(--terra-muted)]">Даты рассчитаны без новых процентов и комиссий.</p>
+                {!forecastList.length?<p className={SOFT_PANEL+' text-sm text-[var(--terra-muted)]'}>Нет взносов для расчёта графика.</p>:
+                  <ul className="divide-y divide-[var(--terra-border)]">
+                  {forecastList.map((item,idx)=>{
+                    const dateTitle=item.date.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
+                    return <li key={idx} data-testid="debt-forecast-row" data-current-month={item.isCurrentMonth} data-paid={item.isPaid}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2">
+                      <div className="min-w-0 flex-1 text-sm">
+                        <p className="font-semibold [overflow-wrap:anywhere]">{dateTitle}</p>
+                        <p className={'text-xs '+(item.isPaid?'text-[var(--terra-primary-text)]':'text-[var(--terra-muted)]')}>
+                          {item.isPaid?'Оплачен':item.isCurrentMonth?'Текущий взнос':'Плановый взнос'}
+                        </p>
+                      </div>
+                      <span className="text-sm font-semibold tabular-nums [overflow-wrap:anywhere]">{money(item.amount)}</span>
+                      {item.canToggle&&<button type="button"
+                        onClick={()=>openPaymentAction(showDebtStats.id,item.isPaid)}
+                        className={ACTION_SECONDARY+' h-auto min-h-[44px] w-full sm:w-auto'}>
+                        {item.isPaid?'Снять отметку':'Внести платёж'}
+                      </button>}
+                    </li>;
+                  })}
+                  </ul>}
+              </section>
+            </TerraDialogBody>
+          </DebtDialog>
         );
       })()}
 
-      {/* 12. Модальное окно напоминаний */}
       {showNotifySettings && (
-        <div className="fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="relative w-full max-w-sm bg-white dark:bg-[var(--terra-surface)] border border-stone-200 dark:border-white/10 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-5">
-            <h3 className="text-xl font-display font-bold text-stone-900 dark:text-white">Напоминания</h3>
-            
-            <div className="space-y-4">
-              <div>
-                <label className="text-[10px] font-bold text-stone-500 dark:text-stone-400 uppercase block mb-2">Напоминать за (дней)</label>
-                <input 
-                  type="number" 
-                  value={showNotifySettings.notifyBefore ?? 3}
-                  onChange={async (e) => {
-                    const val = parseInt(e.target.value) || 0;
-                    const updates = { notifyBefore: val };
-                    setDebts(previous=>previous.map(d => d.id === showNotifySettings.id ? {...d, ...updates} : d));
-                    setShowNotifySettings({...showNotifySettings, ...updates});
-                    if (familyId) await updateItem(familyId, 'debts', showNotifySettings.id, updates);
-                  }}
-                  className="w-full bg-[var(--terra-surface)] dark:bg-stone-800 border border-stone-200 dark:border-white/10 rounded-xl px-4 py-3 font-bold text-stone-900 dark:text-white outline-none focus:border-[#4a7c59]"
-                />
-              </div>
-
-              <div 
+        <DebtDialog titleId="debt-notify-title" onDismiss={()=>setShowNotifySettings(null)}>
+          <TerraDialogHeader>
+            <div className="min-w-0">
+              <h2 id="debt-notify-title" className={DIALOG_TITLE} tabIndex={-1} data-debt-initial-focus>Напоминания</h2>
+              <p className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">{showNotifySettings.name}</p>
+            </div>
+            <DebtClose onClick={()=>setShowNotifySettings(null)}/>
+          </TerraDialogHeader>
+          <TerraDialogBody className="space-y-3">
+            <div className="grid gap-1">
+              <label htmlFor="debt-notify-before" className={DEBT_LABEL}>За сколько дней напоминать</label>
+              <input id="debt-notify-before" type="number" value={showNotifySettings.notifyBefore ?? 3}
+                onChange={async (e) => {
+                  const val = parseInt(e.target.value) || 0;
+                  const updates = { notifyBefore: val };
+                  setDebts(previous=>previous.map(d => d.id === showNotifySettings.id ? {...d, ...updates} : d));
+                  setShowNotifySettings({...showNotifySettings, ...updates});
+                  setNotifyError('');
+                  try{if(familyId)await updateItem(familyId,'debts',showNotifySettings.id,updates);}
+                  catch{setNotifyError('Не удалось сохранить настройку. Попробуйте изменить её ещё раз.');}
+                }}
+                className={DEBT_FIELD}/>
+            </div>
+            <button type="button" role="switch" aria-checked={Boolean(showNotifySettings.notifyIfOverdue)}
                 onClick={async () => {
                   const newVal = !showNotifySettings.notifyIfOverdue;
                   const updates = { notifyIfOverdue: newVal };
                   setDebts(previous=>previous.map(d => d.id === showNotifySettings.id ? {...d, ...updates} : d));
                   setShowNotifySettings({...showNotifySettings, ...updates});
-                  if (familyId) await updateItem(familyId, 'debts', showNotifySettings.id, updates);
-                }}
-                className={`flex items-center justify-between p-3.5 rounded-2xl border cursor-pointer transition ${
-                  showNotifySettings.notifyIfOverdue 
-                    ? 'bg-rose-50 dark:bg-rose-950/30 border-rose-200 dark:border-rose-900/30 text-rose-600 dark:text-rose-400' 
-                    : 'bg-[var(--terra-surface)] dark:bg-stone-800 border-stone-200 dark:border-white/10 text-stone-600'
-                }`}
-              >
-                <div className="flex items-center gap-2.5">
-                  <AlertTriangle className="w-4 h-4" />
-                  <span className="text-xs font-bold">О просрочке</span>
-                </div>
-                <div className={`w-9 h-5 rounded-full relative transition-colors ${showNotifySettings.notifyIfOverdue ? 'bg-rose-500' : 'bg-stone-300 dark:bg-stone-600'}`}>
-                  <div className={`absolute top-0.5 w-4 h-4 bg-white rounded-full transition-colors motion-reduce:transition-none ${showNotifySettings.notifyIfOverdue ? 'left-4.5' : 'left-0.5'}`} />
-                </div>
-              </div>
-            </div>
-
-            <button 
-              type="button"
-              onClick={() => setShowNotifySettings(null)} 
-              className="w-full py-3.5 bg-[#4a7c59] hover:bg-[#3d6749] text-white rounded-2xl text-xs font-bold transition shadow-xs cursor-pointer active:scale-95"
-            >
-              Сохранить
+                  setNotifyError('');
+                  try{if(familyId)await updateItem(familyId,'debts',showNotifySettings.id,updates);}
+                  catch{setNotifyError('Не удалось сохранить настройку. Попробуйте изменить её ещё раз.');}
+                }} className={ACTION_SECONDARY+' w-full justify-between'}>
+              Сообщать о просрочке
+              <span aria-hidden="true" className={'relative h-6 w-10 rounded-full '+(showNotifySettings.notifyIfOverdue?'bg-[var(--terra-primary-solid)]':'bg-[var(--terra-control-border)]')}>
+                <span className={'absolute top-1 h-4 w-4 rounded-full bg-[var(--terra-surface)] '+(showNotifySettings.notifyIfOverdue?'right-1':'left-1')}/>
+              </span>
             </button>
-          </div>
-        </div>
+            {notifyError?<p role="alert" className="text-sm text-[var(--terra-danger-text)]">{notifyError}</p>:
+              <p className="text-xs text-[var(--terra-muted)]">Изменения применяются сразу.</p>}
+          </TerraDialogBody>
+          <TerraDialogFooter><button type="button" onClick={()=>setShowNotifySettings(null)} className={ACTION_PRIMARY}>Готово</button></TerraDialogFooter>
+        </DebtDialog>
       )}
 
-      {showEarlyRepaymentCalc&&<div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onKeyDown={e=>{if(e.key==='Escape')setShowEarlyRepaymentCalc(false);}}>
-        <section role="dialog" aria-modal="true" aria-labelledby="debt-payoff-title" className={SURFACE_CARD+' w-full max-w-md max-h-[90dvh] overflow-y-auto space-y-4'}>
-          <div className="flex items-center justify-between gap-2"><h2 id="debt-payoff-title" className="text-lg font-semibold">Досрочное погашение</h2>
-          <button type="button" aria-label="Закрыть калькулятор" onClick={()=>setShowEarlyRepaymentCalc(false)} className={ICON_ACTION}><X size={20}/></button></div>
+      {showEarlyRepaymentCalc&&<DebtDialog titleId="debt-payoff-title" onDismiss={()=>setShowEarlyRepaymentCalc(false)}>
+        <TerraDialogHeader>
+          <h2 id="debt-payoff-title" className={DIALOG_TITLE} tabIndex={-1} data-debt-initial-focus>Досрочное погашение</h2>
+          <DebtClose label="Закрыть калькулятор" onClick={()=>setShowEarlyRepaymentCalc(false)}/>
+        </TerraDialogHeader>
+        <TerraDialogBody className="space-y-3">
           {settings.privacyMode?<p role="status" className="text-sm text-[var(--terra-muted)]">Расчёт скрыт в режиме приватности. Чтобы увидеть значения, отключите скрытие сумм в настройках.</p>:<>
-          <label className="block text-sm">Долг<select value={payoffDebt?.id||''} onChange={e=>setPayoffDebtId(e.target.value)} className="mt-1 w-full min-h-[44px] rounded-xl border border-[var(--terra-border)] bg-[var(--terra-surface)] text-[var(--terra-ink)] px-3">
+          <label className="block text-sm">Долг<select value={payoffDebt?.id||''} onChange={e=>setPayoffDebtId(e.target.value)} className={DEBT_FIELD+' mt-1'}>
           {payoffOptions.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
-          <label className="block text-sm">Дополнительный взнос в месяц: <strong>{money(extraPaymentAmount)}</strong>
+          <label className="block text-sm">Дополнительный взнос в месяц <strong className="block whitespace-nowrap tabular-nums">{money(extraPaymentAmount)}</strong>
             <input type="range" min="0" max="50000" step="1000" value={extraPaymentAmount} onChange={e=>setExtraPaymentAmount(Number(e.target.value))} className="w-full min-h-[44px] accent-[var(--terra-primary-solid)]"/>
           </label>
           {payoff?<dl className="grid grid-cols-2 gap-3 text-sm" data-testid="debt-payoff-result">
@@ -1621,9 +1114,34 @@ const DebtSnowball: React.FC<Props> = ({
             <div className="rounded-xl bg-[var(--terra-primary-soft)] p-3"><dt className="text-[var(--terra-muted)]">С доплатой</dt><dd className="text-xl font-semibold tabular-nums">{payoff.withExtraMonths} мес.</dd></div>
           </dl>:<p role="status" className="text-sm text-[var(--terra-muted)]">Для оценки нужен положительный ежемесячный взнос и остаток долга.</p>}
           <p className="text-xs text-[var(--terra-muted)]">Оценка без новых процентов и комиссий. Это не банковский график. Экономия процентов не рассчитывается, данные бюджета не меняются.</p></>}
-          <button type="button" onClick={()=>setShowEarlyRepaymentCalc(false)} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY+' w-full'}>Понятно</button>
-        </section>
-      </div>}
+        </TerraDialogBody>
+        <TerraDialogFooter><button type="button" onClick={()=>setShowEarlyRepaymentCalc(false)} className={ACTION_PRIMARY}>Готово</button></TerraDialogFooter>
+      </DebtDialog>}
+
+      {paymentAction&&<DebtDialog titleId="debt-payment-title" descriptionId="debt-payment-note" busy={paymentActionBusy} onDismiss={()=>setPaymentAction(null)}>
+        <TerraDialogHeader>
+          <h2 id="debt-payment-title" className={DIALOG_TITLE}>{paymentAction.reverse?'Снять отметку об оплате?':'Внести платёж?'}</h2>
+        </TerraDialogHeader>
+        <TerraDialogBody className="space-y-2">
+          <p className="text-base font-semibold [overflow-wrap:anywhere]">{paymentActionDebt?.name}</p>
+          <p id="debt-payment-note" className="text-sm text-[var(--terra-muted)]">
+            {!paymentActionDebt||paymentActionChanged?'Данные изменились. Закройте окно и проверьте текущий статус.':
+              paymentAction.reverse?'Будет снята ручная отметка за текущий месяц.':
+                'Взнос за текущий месяц будет отмечен как оплаченный, а остаток пересчитан. Это не перевод денег.'}
+          </p>
+          {paymentActionError&&<p role="alert" className="text-sm text-[var(--terra-danger-text)]">{paymentActionError}</p>}
+        </TerraDialogBody>
+        <TerraDialogFooter>
+          <button type="button" data-debt-initial-focus disabled={paymentActionBusy} onClick={()=>setPaymentAction(null)} className={ACTION_SECONDARY+' flex-1'}>Отмена</button>
+          <button type="button" disabled={paymentActionBusy||!paymentActionDebt||paymentActionChanged}
+            className={ACTION_PRIMARY+' flex-1'} onClick={async()=>{
+              setPaymentActionBusy(true);setPaymentActionError('');
+              try{if(await togglePaidStatus(paymentAction.id,paymentAction.reverse,setPaymentActionError))setPaymentAction(null);}finally{setPaymentActionBusy(false);}
+            }}>
+            {paymentActionBusy?'Сохранение…':paymentAction.reverse?'Снять отметку':'Внести платёж'}
+          </button>
+        </TerraDialogFooter>
+      </DebtDialog>}
 
 
     </div>

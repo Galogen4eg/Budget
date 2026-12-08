@@ -249,6 +249,48 @@ async function runFocusedOverview(page,label,width,theme){
     await tab.click();
     assert.equal(await tab.getAttribute('aria-pressed'),'true',label+': chart period '+name);
     assert.ok(meetsTouchTarget(await tab.boundingBox()),label+': small period control');
+    const panel=chart.getByTestId('overview-chart-toolbar-compact');
+    const modes=chart.getByRole('group',{name:'Представление динамики расходов'});
+    const plot=chart.getByTestId('overview-chart-plot');
+    const geometry=async()=>panel.evaluate(el=>{
+      const rect=n=>{const r=n.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:r.width,height:r.height,overflow:n.scrollWidth-n.clientWidth};};
+      const h=el.querySelector('[data-chart-heading]'),row=el.querySelector('[data-chart-actions]'),title=h.querySelector('h3'),link=h.querySelector('button');
+      const groups=[...row.querySelectorAll('[data-chart-control-group]')].filter(n=>n.getClientRects().length&&getComputedStyle(n).position!=='absolute').map(rect);
+      return {panel:rect(el),heading:rect(h),title:rect(title),link:rect(link),row:rect(row),groups};
+    });
+    const check=async(view)=>{
+      const g=await geometry();
+      assert.ok(Math.max(g.panel.overflow,g.heading.overflow,g.row.overflow,...g.groups.map(x=>x.overflow))<=2,label+' chart toolbar overflow '+JSON.stringify(g));
+      assert.ok(g.link.left>=g.title.right-1&&Math.abs(g.link.top+g.link.height/2-g.heading.top-g.heading.height/2)<=2,label+' heading axes');
+      assert.ok(g.groups.every(x=>x.left>=g.row.left-1&&x.right<=g.row.right+1),label+' controls out of bounds');
+      for(let i=0;i<g.groups.length;i++)for(let j=i+1;j<g.groups.length;j++){
+        const a=g.groups[i],b=g.groups[j];assert.ok(Math.min(a.right,b.right)-Math.max(a.left,b.left)<=1||Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)<=1,label+' chart controls overlap');
+      }
+      if(name==='Неделя'){
+        const week=chart.getByTestId('overview-chart-week-controls');
+        const range=week.getByTestId('overview-chart-week-range');
+        assert.ok((await week.boundingBox()).width<=260,label+' overly wide week control');
+        await range.waitFor({state:'visible'});
+      }else assert.equal(await chart.getByTestId('overview-chart-week-controls').count(),0);
+      if(await modes.count()){
+        assert.equal(await modes.getByRole('button',{name:view==='table'?'Таблица':'График',exact:true}).getAttribute('aria-pressed'),'true');
+        for(const b of await modes.getByRole('button').all())assert.ok(meetsTouchTarget(await b.boundingBox()),label+' small mode target');
+      }
+      assert.equal(await chart.getByText('Выберите день',{exact:true}).count(),0);
+      assert.equal(await chart.getByText('Выберите месяц',{exact:true}).count(),0);
+      await chart.scrollIntoViewIfNeeded();
+      await page.screenshot({path:'artifacts/budget-browser/'+label+'-chart-compact-'+name+'-'+view+'.png',animations:'disabled'});
+      console.log('PASS CHART COMPACT '+label+' '+name+' '+view+' '+JSON.stringify(g));
+    };
+    await check('chart');
+    if(await modes.count()){
+      await modes.getByRole('button',{name:'Таблица',exact:true}).click();
+      await chart.getByTestId('overview-chart-values').waitFor({state:'visible'});
+      assert.equal(await plot.count(),0);
+      await check('table');
+      await modes.getByRole('button',{name:'График',exact:true}).click();
+      await plot.waitFor({state:'visible'});
+    }
   }
   // Exercise sparse and empty states on both themes in the existing focused
   // workflow; full smoke retains the populated regression without extra reloads.

@@ -304,9 +304,9 @@ try{
   await mutation(()=>btn(page,'Сохранить').click());const doc=await created('debts','name',original);check(number(doc,'currentBalance')===900.25&&!scalar(doc,'linkedExpenseId')&&scalar(doc,'memberId')===uid,'Debt persistence mismatch');
   const card=title=>panel('services').locator('article').filter({has:page.getByRole('heading',{name:title,exact:true})});
   phase='rename debt';await btn(card(original),'Редактировать параметры долга').click();await page.locator('input[name="title"]').fill(renamed);await mutation(()=>btn(page,'Сохранить').click());await same('debts',doc,x=>scalar(x,'name')===renamed,'debt rename');
-  phase='payment';await mutation(()=>btn(card(renamed),'Внести платёж').click());await same('debts',doc,x=>number(x,'currentBalance')===800.25,'payment');
-  phase='undo payment';await mutation(()=>btn(card(renamed),'Отменить платёж').click());await same('debts',doc,x=>number(x,'currentBalance')===900.25,'undo');
-  phase='delete debt';await btn(card(renamed),'Удалить карточку').click();const h=page.getByRole('heading',{name:'Удалить долг?',exact:true});await h.waitFor({state:'visible'});await mutation(()=>btn(h.locator('xpath=../..'),'Удалить').click());await absent('debts',doc);
+  phase='payment';await btn(card(renamed),'Внести платёж').click();await mutation(()=>btn(page.getByRole('dialog',{name:'Внести платёж?'}),'Внести платёж').click());await same('debts',doc,x=>number(x,'currentBalance')===800.25,'payment');
+  phase='undo payment';await btn(card(renamed),'Отменить платёж').click();await mutation(()=>btn(page.getByRole('dialog',{name:'Снять отметку об оплате?'}),'Снять отметку').click());await same('debts',doc,x=>number(x,'currentBalance')===900.25,'undo');
+  phase='delete debt';await btn(card(renamed),'Удалить карточку').click();const confirm=page.getByRole('alertdialog',{name:'Удалить долг?',exact:true});await confirm.waitFor({state:'visible'});await mutation(()=>btn(confirm,'Удалить').click());await absent('debts',doc);
  },()=>cleanupMarked('debts','name',[original,renamed]));
 
  await run('BUD-income-CRUD-history',async()=>{

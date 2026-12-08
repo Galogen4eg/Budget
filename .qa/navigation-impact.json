@@ -3,7 +3,9 @@
   "risk": "shared",
   "changedPaths": [
     "components/DebtSnowball.tsx",
-    "tests/debtTerraBrowser.mjs"
+    "tests/debtTerraBrowser.mjs",
+    "tests/fullApplicationCrudBrowser.mjs",
+    "tests/productionModulesCrud.mjs"
   ],
   "directSections": [
     "services"
@@ -13,6 +15,7 @@
   "acceptance": [
     "Confirm sample outstanding balances and privacy, overdue visibility and active-first order.",
     "Exercise history, edit, delete cancellation, calculators and tiny layouts with synthetic amounts.",
-    "No changes to ledger, persistence, debt calculation or imports."
+    "No changes to ledger, persistence, debt calculation or imports.",
+    "Use native modal interactions to review, confirm, cancel and retry debt actions at mobile and desktop sizes."
   ]
 }

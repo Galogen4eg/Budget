@@ -3,19 +3,25 @@
   "risk": "shared",
   "changedPaths": [
     "components/DebtSnowball.tsx",
+    "components/LoyaltyCardMobileModal.tsx",
+    "components/Wallet.tsx",
     "tests/debtTerraBrowser.mjs",
     "tests/fullApplicationCrudBrowser.mjs",
-    "tests/productionModulesCrud.mjs"
+    "tests/productionModulesCrud.mjs",
+    "tests/walletPins.test.mjs",
+    "tests/walletTerraBrowser.mjs",
+    "utils/walletPins.ts"
   ],
   "directSections": [
     "services"
   ],
   "regressionSections": [],
-  "rationale": "Debt surface changes without touching financial contracts; preserve full fallback for unmapped QA paths.",
+  "rationale": "Debt and Wallet surfaces share the Services entry; retain full fallback for unmapped QA paths.",
   "acceptance": [
     "Confirm sample outstanding balances and privacy, overdue visibility and active-first order.",
     "Exercise history, edit, delete cancellation, calculators and tiny layouts with synthetic amounts.",
     "No changes to ledger, persistence, debt calculation or imports.",
-    "Use native modal interactions to review, confirm, cancel and retry debt actions at mobile and desktop sizes."
+    "Use native modal interactions to review, confirm, cancel and retry debt actions at mobile and desktop sizes.",
+    "Verify Wallet pin/reload/QR isolation and existing receipt QR plus synthetic OCR alongside debt dialogs."
   ]
 }

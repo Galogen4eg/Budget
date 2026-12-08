@@ -6,17 +6,22 @@
   "bl": {
     "size": "minor",
     "risk": "related",
-    "rationale": "Release the redesigned debt summary, dialogs and confirmations only."
+    "rationale": "Release the redesigned Debt and Wallet views; keep the already-live receipt scanning unchanged."
   },
   "arch": {
     "size": "minor",
     "risk": "related",
-    "rationale": "Related UI behavior plus authenticated debt scenarios; keep full qualification fallback for shared test paths. No finance formulas, schema, Wallet, receipt or bank import changes."
+    "rationale": "Shared Services UI and debt/browser tests require full regression. Wallet pins store scoped identifiers only. No dependency, finance schema or import changes."
   },
   "changedPaths": [
     "components/DebtSnowball.tsx",
+    "components/LoyaltyCardMobileModal.tsx",
+    "components/Wallet.tsx",
     "tests/debtTerraBrowser.mjs",
     "tests/fullApplicationCrudBrowser.mjs",
-    "tests/productionModulesCrud.mjs"
+    "tests/productionModulesCrud.mjs",
+    "tests/walletPins.test.mjs",
+    "tests/walletTerraBrowser.mjs",
+    "utils/walletPins.ts"
   ]
 }

@@ -15,8 +15,9 @@ import {
   Map, Flag, Star, Bell, Mail, Camera, Video, Mic, Speaker,
   Laptop, Printer, HardDrive, Cloud, Droplets, Flame, Key, Lock,
   Anchor, CheckCircle2, AlertTriangle, HelpCircle, Palette, Settings2,
-  Beer, Cigarette, Clapperboard, Ghost, Crown, Gem
+  Beer, Cigarette, Clapperboard, Ghost, Crown, Gem, HeartPulse, Film, Trees, FastForward, Store
 } from 'lucide-react';
+import {resolveCategoryIconId} from './utils/categoryIconId';
 import { Category, FamilyMember, PantryItem, Transaction, ShoppingItem, FamilyEvent, SavingsGoal, Debt, Project, LoyaltyCard, LearnedRule, MandatoryExpense } from './types';
 
 export const INITIAL_CATEGORIES: Category[] = [
@@ -527,8 +528,10 @@ export const getIconById = (iconName: string, size: number = 24) => {
     Landmark, SmartphoneCharging, Armchair, Watch, Sun, Umbrella, Wine, GlassWater, CreditCard,
     ShoppingCart, Train, Ship, Map, Flag, Star, Bell, Mail, Camera, Video, Mic, Speaker,
     Laptop, Printer, HardDrive, Cloud, Droplets, Flame, Key, Lock, Anchor, CheckCircle2,
-    AlertTriangle, HelpCircle, Palette, Settings2, Beer, Cigarette, Clapperboard, Ghost, Crown, Gem
+    AlertTriangle, HelpCircle, Palette, Settings2, Beer, Cigarette, Clapperboard, Ghost, Crown, Gem,
+    HeartPulse, Film, Trees, FastForward, Store, ArrowRightLeft
   };
-  const IconComponent = icons[iconName] || ShoppingBag;
+  const resolved=resolveCategoryIconId(iconName);
+  const IconComponent = Object.prototype.hasOwnProperty.call(icons,resolved)?icons[resolved]:ShoppingBag;
   return <IconComponent size={size} />;
 };

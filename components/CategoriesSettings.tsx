@@ -1,19 +1,13 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { 
-  Plus, X, Search, Trash2, Check, ChevronDown, 
-  ShoppingBasket, Utensils, Coffee, Home, Car, HeartPulse, 
-  Dumbbell, GraduationCap, Baby, Dog, CreditCard, Zap, 
-  Plane, Gamepad2, ShoppingBag, Scissors, Fuel, Wrench, 
-  FileText, Film, Trees, FastForward, Shirt, PiggyBank, 
-  Store, CheckCircle2, Layers3, Tag, Phone
-} from 'lucide-react';
+import {Plus,Check,ChevronDown,Tag,Phone} from 'lucide-react';
 import { Category, LearnedRule, AppSettings, Transaction } from '../types';
 import { DEFAULT_RULES } from '../constants';
 import { toast } from 'sonner';
 
 import {categoryScope} from '../utils/categoryCatalog';
 import {SettingsTabs,SettingsEditorDialog,SettingsEditButton} from './SettingsEditors';
-import {INITIAL_CATEGORIES} from '../constants';
+import {INITIAL_CATEGORIES,getIconById} from '../constants';
+import {resolveCategoryIconId} from '../utils/categoryIconId';
 export interface CategoriesSettingsProps {
  categories:Category[];
  onUpdateCategories:(categories:Category[])=>void|Promise<void>;
@@ -27,38 +21,41 @@ export interface CategoriesSettingsProps {
  transactions?:Transaction[];
  onUpdateTransactions?:(transactions:Transaction[])=>void;
 }
-// Catalog Icons mapping
+// Use the shared icon resolver, retaining the existing options and all default category glyphs.
 const CATEGORY_ICONS = [
-  { id: 'shopping_basket', label: 'Продукты', icon: ShoppingBasket },
-  { id: 'restaurant', label: 'Кафе', icon: Utensils },
-  { id: 'local_cafe', label: 'Кофе', icon: Coffee },
-  { id: 'home', label: 'Дом', icon: Home },
-  { id: 'directions_car', label: 'Авто', icon: Car },
-  { id: 'medical_services', label: 'Аптека', icon: HeartPulse },
-  { id: 'fitness_center', label: 'Спорт', icon: Dumbbell },
-  { id: 'school', label: 'Учеба', icon: GraduationCap },
-  { id: 'child_care', label: 'Дети', icon: Baby },
-  { id: 'pets', label: 'Питомцы', icon: Dog },
-  { id: 'payments', label: 'Платежи', icon: CreditCard },
-  { id: 'bolt', label: 'ЖКХ', icon: Zap },
-  { id: 'flight', label: 'Поездки', icon: Plane },
-  { id: 'sports_esports', label: 'Игры', icon: Gamepad2 },
-  { id: 'local_mall', label: 'Покупки', icon: ShoppingBag },
-  { id: 'content_cut', label: 'Уход', icon: Scissors },
-  { id: 'local_gas_station', label: 'АЗС', icon: Fuel },
-  { id: 'construction', label: 'Ремонт', icon: Wrench },
-  { id: 'receipt_long', label: 'Счета', icon: FileText },
-  { id: 'movie', label: 'Кино', icon: Film },
-  { id: 'park', label: 'Парки', icon: Trees },
-  { id: 'fastfood', label: 'Фастфуд', icon: FastForward },
-  { id: 'checkroom', label: 'Одежда', icon: Shirt },
-  { id: 'savings', label: 'Копилка', icon: PiggyBank },
+ {id:'ShoppingBasket',label:'Продукты'},
+ {id:'Utensils',label:'Кафе'},
+ {id:'Coffee',label:'Кофе'},
+ {id:'Home',label:'Дом'},
+ {id:'Car',label:'Авто'},
+ {id:'HeartPulse',label:'Аптека'},
+ {id:'Dumbbell',label:'Спорт'},
+ {id:'GraduationCap',label:'Учеба'},
+ {id:'Baby',label:'Дети'},
+ {id:'Dog',label:'Питомцы'},
+ {id:'CreditCard',label:'Платежи'},
+ {id:'Zap',label:'ЖКХ'},
+ {id:'Plane',label:'Поездки'},
+ {id:'Gamepad2',label:'Игры'},
+ {id:'ShoppingBag',label:'Покупки'},
+ {id:'Scissors',label:'Уход'},
+ {id:'Fuel',label:'АЗС'},
+ {id:'Wrench',label:'Ремонт'},
+ {id:'FileText',label:'Счета'},
+ {id:'Film',label:'Кино'},
+ {id:'Trees',label:'Парки'},
+ {id:'FastForward',label:'Фастфуд'},
+ {id:'Shirt',label:'Одежда'},
+ {id:'PiggyBank',label:'Копилка'},
 ];
-
-const getCategoryIconComponent = (iconId: string | undefined) => {
-  const match = CATEGORY_ICONS.find(item => item.id === iconId);
-  return match ? match.icon : ShoppingBasket;
-};
+for(const category of INITIAL_CATEGORIES){
+ const id=resolveCategoryIconId(category.icon);
+ if(!CATEGORY_ICONS.some(item=>item.id===id))CATEGORY_ICONS.push({id,label:category.label});
+}
+function categoryIconOptions(current:string){
+ const id=resolveCategoryIconId(current);
+ return CATEGORY_ICONS.some(item=>item.id===id)?CATEGORY_ICONS:[{id,label:'Текущий значок'},...CATEGORY_ICONS];
+}
 
 const PRESET_COLORS = [
   '#3E6B4E', '#52796F', '#3B82F6', '#06B6D4', 
@@ -71,7 +68,7 @@ type RuleDraft={id:string;keywords:string;target:string;phone:boolean;payee:stri
 const norm=(value:string)=>value.trim().toLocaleLowerCase('ru-RU').replace(/ё/g,'е');
 const phoneRule=(rule:LearnedRule)=>(rule.keywords?.length?rule.keywords:[rule.keyword]).some(v=>{const digits=v.replace(/\D/g,'');return (digits.length===10||digits.length===11)&&/^[+\d\s()-]+$/.test(v);});
 const makeId=(prefix:string)=>prefix+'_'+(globalThis.crypto?.randomUUID?.()??Date.now().toString()+Math.random().toString(36).slice(2));
-const CategoryGlyph=({cat}:{cat:Category})=>{const Icon=getCategoryIconComponent(cat.icon);return <span className="terra-settings-glyph w-8 h-8 flex items-center justify-center shrink-0" style={{'--settings-glyph-color':cat.color||'#4A7C59'} as React.CSSProperties}><Icon size={20}/></span>;};
+const CategoryGlyph=({cat}:{cat:Category})=><span data-category-glyph={cat.id} data-icon-id={resolveCategoryIconId(cat.icon)} aria-hidden="true" className="terra-settings-glyph w-8 h-8 flex items-center justify-center shrink-0" style={{'--settings-glyph-color':cat.color||'#4A7C59'} as React.CSSProperties}>{getIconById(cat.icon,20)}</span>;
 
 export const CategoriesSettings:React.FC<CategoriesSettingsProps>=({categories,onUpdateCategories,onDeleteCategory,learnedRules,onUpdateRules,localRuleIds=[],onDeleteRule,canDeleteCategory=false,transactions=[]})=>{
  const [tab,setTab]=useState<'categories'|'rules'>('categories'),[catFilter,setCatFilter]=useState<'all'|'expense'|'income'>('all'),[ruleFilter,setRuleFilter]=useState<'all'|'phones'|'unassigned'>('all');
@@ -99,7 +96,7 @@ export const CategoriesSettings:React.FC<CategoriesSettingsProps>=({categories,o
  const close=()=>{if(!savePending.current){setCatDraft(null);setRuleDraft(null);setError('');}};
  const editCat=(cat?:Category,parent?:Category)=>{
   if(savePending.current)return;setError('');setStatus('');
-  setCatDraft(cat?{id:cat.id,label:cat.label,color:cat.color,icon:cat.icon,parentId:cat.parentId??'',transactionType:categoryType(cat)==='income'?'income':'expense',creating:false}:{id:makeId(parent?'subcat':'cat'),label:'',color:parent?.color??'#3E6B4E',icon:'shopping_basket',parentId:parent?.id??'',transactionType:parent?categoryType(parent)==='income'?'income':'expense':catFilter==='income'?'income':'expense',creating:true});
+  setCatDraft(cat?{id:cat.id,label:cat.label,color:cat.color,icon:cat.icon,parentId:cat.parentId??'',transactionType:categoryType(cat)==='income'?'income':'expense',creating:false}:{id:makeId(parent?'subcat':'cat'),label:'',color:parent?.color??'#3E6B4E',icon:'ShoppingBasket',parentId:parent?.id??'',transactionType:parent?categoryType(parent)==='income'?'income':'expense':catFilter==='income'?'income':'expense',creating:true});
  };
  const saveCat=async()=>{
   if(!catDraft||savePending.current)return;
@@ -179,7 +176,7 @@ export const CategoriesSettings:React.FC<CategoriesSettingsProps>=({categories,o
    <label className="terra-v62-field">Название категории<input aria-label="Название категории" value={catDraft.label} onChange={event=>setCatDraft({...catDraft,label:event.target.value})} disabled={busy}/></label>
    <label className="terra-v62-field">Тип операции<select aria-label="Тип операции категории" disabled={!catDraft.creating||Boolean(catDraft.parentId)||busy} value={catDraft.transactionType} onChange={event=>setCatDraft({...catDraft,transactionType:event.target.value as 'income'|'expense',parentId:''})}><option value="expense">Расход</option><option value="income">Доход</option></select></label>
    <label className="terra-v62-field">Родительская категория<select aria-label="Родительская категория" value={catDraft.parentId} disabled={busy||children(catDraft.id).length>0} onChange={event=>setCatDraft({...catDraft,parentId:event.target.value})}><option value="">Основная категория</option>{roots.filter(cat=>cat.id!==catDraft.id&&(categoryType(cat)==='both'||categoryType(cat)===catDraft.transactionType)).map(cat=><option key={cat.id} value={cat.id}>{cat.label}</option>)}</select></label>
-   <details><summary className="terra-settings-summary">Цвет и значок</summary><div className="flex flex-wrap gap-2 pt-2" role="group" aria-label="Цвет категории">{PRESET_COLORS.map((color,i)=><button type="button" key={color} aria-label={'Цвет '+(i+1)} aria-pressed={catDraft.color===color} disabled={busy} onClick={()=>setCatDraft({...catDraft,color})} style={{backgroundColor:color}} className="w-11 h-11 rounded-lg flex items-center justify-center text-white">{catDraft.color===color&&<Check size={18}/>}</button>)}</div><div className="terra-category-icon-grid grid gap-2 pt-3" role="group" aria-label="Значок категории">{CATEGORY_ICONS.map(item=><button type="button" key={item.id} aria-label={item.label} aria-pressed={catDraft.icon===item.id} disabled={busy} onClick={()=>setCatDraft({...catDraft,icon:item.id})} className="terra-v62-icon-button"><item.icon size={20}/></button>)}</div></details>
+   <details><summary className="terra-settings-summary">Цвет и значок</summary><div className="flex flex-wrap gap-2 pt-2" role="group" aria-label="Цвет категории">{PRESET_COLORS.map((color,i)=><button type="button" key={color} aria-label={'Цвет '+(i+1)} aria-pressed={catDraft.color===color} disabled={busy} onClick={()=>setCatDraft({...catDraft,color})} style={{backgroundColor:color}} className="w-11 h-11 rounded-lg flex items-center justify-center text-white">{catDraft.color===color&&<Check size={18}/>}</button>)}</div><div className="terra-category-icon-grid grid gap-2 pt-3" role="group" aria-label="Значок категории">{categoryIconOptions(catDraft.icon).map(item=><button type="button" key={item.id} data-icon-id={item.id} aria-label={item.label} aria-pressed={resolveCategoryIconId(catDraft.icon)===item.id} disabled={busy} onClick={()=>setCatDraft({...catDraft,icon:resolveCategoryIconId(catDraft.icon)===item.id?catDraft.icon:item.id})} className="terra-v62-icon-button">{getIconById(item.id,20)}</button>)}</div></details>
    {error&&<p role="alert" className="text-[var(--terra-danger-text)] text-sm">{error}</p>}
    {!catDraft.creating&&<><button type="button" className="terra-v62-text-action" disabled={busy||Boolean(catDraft.parentId)} onClick={()=>editCat(undefined,categories.find(cat=>cat.id===catDraft.id))}>Добавить подкатегорию</button><button type="button" className="terra-v62-danger-button" disabled={busy||!onDeleteCategory||blockedCategory(catDraft.id)} onClick={()=>void removeCat()}>Удалить категорию</button>{blockedCategory(catDraft.id)&&<p className="text-xs text-[var(--terra-muted)]">Встроенные, связанные или ещё не проверенные категории удалять нельзя.</p>}</>}
    <div className="terra-v62-actions" data-testid="settings-category-actions"><button type="button" className="terra-v62-secondary" disabled={busy} onClick={close}>Отмена</button><button type="submit" className="terra-v62-primary" disabled={busy||!catDraft.label.trim()}>{busy?'Сохранение…':'Сохранить изменения'}</button></div>

@@ -947,14 +947,32 @@ try{
 
         if(key==='categories'){
           assert.equal(await page.getByTestId('mobile-category-editor').count(),0,'Category editor must start closed');
+          const expectedIcons={food:'shopping-basket',restaurants:'utensils',auto:'car',income:'landmark'};
+          for(const [id,icon] of Object.entries(expectedIcons)){
+            const glyph=body.locator('[data-category-glyph="'+id+'"]');
+            await glyph.locator('svg.lucide-'+icon).waitFor({state:'visible',timeout:5000});
+          }
           const edit=body.getByRole('button',{name:/^Редактировать категорию:/}).first();await edit.click();
           const editor=page.getByRole('dialog',{name:'Редактирование категории',exact:true});
           await editor.waitFor({state:'visible'});
+          // A modal must block input, not paint over the entire parent workspace.
+          const layer=await editor.evaluate(el=>{
+            const overlay=el.closest('.terra-v62-editor-overlay');
+            const parent=document.querySelector('[data-terra-settings="true"]');
+            return {background:getComputedStyle(overlay).backgroundColor,parentVisible:!!parent?.getClientRects().length&&getComputedStyle(parent).visibility==='visible'&&Number(getComputedStyle(parent).opacity)>0,parentInert:!!parent?.closest('[inert]')};
+          });
+          assert.deepEqual(layer,{background:'rgba(0, 0, 0, 0)',parentVisible:true,parentInert:true},label+' settings modal layer');
           const name=editor.getByRole('textbox',{name:'Название категории',exact:true});
           await name.fill('QA несохранённое название');assert.equal(await name.inputValue(),'QA несохранённое название');
           const eg=await editor.evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,bottom:el.getBoundingClientRect().bottom,viewport:innerHeight}));
           assert.ok(eg.scroll<=eg.width+2&&eg.bottom<=eg.viewport+2,label+' category editor overflow '+JSON.stringify(eg));
           await assertSettingsControlText(editor,label+' category editor '+theme);
+          await editor.locator('summary').filter({hasText:'Цвет и значок'}).click();
+          const iconGroup=editor.getByRole('group',{name:'Значок категории'});
+          const selectedIcon=iconGroup.locator('button[aria-pressed="true"]');
+          assert.equal(await selectedIcon.count(),1,label+' existing category glyph must be selected');
+          assert.ok(await selectedIcon.locator('svg').count(),label+' selected glyph must render');
+          await editor.locator('summary').filter({hasText:'Цвет и значок'}).click();
           await page.screenshot({path:'artifacts/budget-browser/'+label+'-settings-'+theme+'-category-editor.png',animations:'disabled'});
           await page.keyboard.press('Escape');await editor.waitFor({state:'hidden'});
           assert.ok(await edit.evaluate(el=>document.activeElement===el),'Category editor focus not restored');

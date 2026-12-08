@@ -1047,6 +1047,47 @@ try{
           await Promise.race([demo.waitFor({state:'visible',timeout:30000}),page.getByTestId('overview-scroll-container').waitFor({state:'visible',timeout:30000})]);
           if(await demo.isVisible())await demo.click();
           await assertPersonalOverview();
+          // Geometry in the fully personal interface, not just the family
+          // operations filter. Keep shared organizer widgets visible.
+          const capturePersonalR3=async(theme)=>{
+            await assertPersonalOverview();
+            const overview=page.getByTestId('overview-scroll-container');
+            const history=overview.getByTestId(width<768?'overview-history-mobile':'overview-history-desktop');
+            const shopping=overview.getByTestId('overview-shopping-card').filter({visible:true});
+            await history.waitFor({state:'visible'});
+            await shopping.waitFor({state:'visible'});
+            await page.evaluate(()=>document.fonts.ready);
+            const rows=await history.locator('[data-overview-history-row]').count();
+            const purchases=await shopping.locator('.terra-overview-shopping-row').count();
+            await assertR3Activity(page,label+'-personal-'+theme,width,rows,purchases);
+            await overview.evaluate(el=>{el.scrollTop=0;});
+            const g=await overview.evaluate(el=>{
+              const visible=e=>e&&e.getClientRects().length&&e.getBoundingClientRect().width>0;
+              const period=[...el.querySelectorAll('[data-overview-summary-zone="period"]')].find(visible);
+              const head=period.querySelector('[data-overview-period-heading]');
+              const title=head.querySelector('[data-overview-summary-heading]');
+              const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,overflow:e.scrollWidth-e.clientWidth};};
+              const children=[...head.children].filter(visible).map(rect);
+              return {head:rect(head),title:rect(title),children,period:rect(period),rootOverflow:el.scrollWidth-el.clientWidth};
+            });
+            assert.ok(g.children.length>=2,label+' personal month header missing controls');
+            assert.ok(Math.max(g.head.overflow,g.period.overflow,g.rootOverflow)<=2,label+' personal summary overflow '+JSON.stringify(g));
+            for(const child of g.children)assert.ok(child.left>=g.head.left-2&&child.right<=g.head.right+2,label+' personal header outside rails');
+            for(let i=0;i<g.children.length;i++)for(let j=i+1;j<g.children.length;j++){
+              const a=g.children[i],b=g.children[j];
+              assert.ok(Math.min(a.right,b.right)-Math.max(a.left,b.left)<=1||Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)<=1,label+' personal month header overlap');
+            }
+            await page.screenshot({path:'artifacts/budget-browser/'+label+'-personal-'+theme+'-summary.png',animations:'disabled'});
+            console.log('PASS PERSONAL R3 '+label+' '+theme+' '+JSON.stringify(g));
+          };
+          for(const theme of ['light','dark']){
+            dialog=await open();
+            await nav('appearance').click();
+            await dialog.getByRole('group',{name:'Тема приложения'}).getByRole('button',{name:theme==='light'?'Светлая':'Тёмная',exact:true}).click();
+            await page.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),theme);
+            await close();
+            await capturePersonalR3(theme);
+          }
           dialog=await open();
           await nav('appearance').click();
           assert.equal(await dialog.getByRole('switch',{name:'Показывать совместный бюджет',exact:true}).getAttribute('aria-checked'),'false');

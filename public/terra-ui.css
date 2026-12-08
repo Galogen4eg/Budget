@@ -1186,7 +1186,7 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
  padding:16px;background:var(--terra-primary-soft);border:0;border-radius:12px;display:grid;align-self:start;width:100%;gap:0;box-sizing:border-box;
 }
 [data-overview-composition="b-plus-r2"][data-terra-editorial="overview"] [data-overview-layout][data-terra-grid="summary"] .terra-overview-funds-core{
- grid-template-columns:minmax(0,1fr);gap:12px;align-items:start;
+ grid-template-columns:minmax(0,1fr);gap:8px;align-items:start;
 }
 [data-overview-composition="b-plus-r2"][data-terra-editorial="overview"] [data-overview-layout][data-terra-grid="summary"] .terra-overview-funds-identity{
  grid-template-columns:minmax(0,1fr);align-content:start;gap:4px;
@@ -1207,6 +1207,9 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
  min-width:0;white-space:nowrap;overflow-wrap:normal;padding-inline:8px;
 }
 [data-overview-composition="b-plus-r2"][data-terra-editorial="overview"] [data-overview-layout][data-terra-grid="summary"] .terra-overview-month-group:not([data-wide-money="true"]){max-width:none;}
+@container(max-width:519px){
+ [data-overview-composition="b-plus-r2"][data-terra-editorial="overview"] [data-overview-layout][data-terra-grid="summary"] .terra-overview-month-group:not([data-wide-money="true"]){max-width:400px;}
+}
 [data-overview-composition="b-plus-r2"][data-terra-editorial="overview"] [data-overview-layout][data-terra-grid="summary"] [data-testid="overview-month-limit"]{
  grid-template-columns:minmax(0,1fr);gap:4px;
 }

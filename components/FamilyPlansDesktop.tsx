@@ -153,7 +153,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
   const schedulePastEvents = filterEventsForCalendarMonth(currentMonthEvents,currentDate,'past');
 
   // Show the next six actual upcoming events from the loaded calendar window.
-  const upcomingEvents = upcomingCalendarEvents(events.filter(matchesMember)).slice(0,6);
+  const upcomingEvents = upcomingCalendarEvents(events.filter(matchesMember)).filter(e=>e.date!==getLocalDateString(selectedDate)).slice(0,6);
 
   const getEventCategoryMeta = (title: string, member?: FamilyMember) => {
     const lower = title.toLowerCase();
@@ -353,7 +353,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
           )}
 
           {viewMode === 'week' && (
-            <div className="grid grid-cols-7 gap-2 min-w-0">
+            <div className="terra-plans-week-grid grid grid-cols-7 gap-2 min-w-0">
               {currentWeekDays.map((dayDate, i) => {
                 const dateStr = getLocalDateString(dayDate);
                 const dayEvents = events.filter(e => e.date === dateStr && matchesMember(e));
@@ -393,18 +393,6 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                           </button>
                         );
                       })}
-                      {dayEvents.length === 0 && (
-                        <button type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedDate(dayDate);
-                            onOpenEvent(null, { date: dateStr });
-                          }}
-                          className="w-full min-h-[44px] text-xs text-[var(--terra-muted)] hover:text-[var(--terra-primary)] focus-visible:ring-2 focus-visible:ring-primary py-2 text-center"
-                        >
-                          + Добавить
-                        </button>
-                      )}
                     </div>
                   </div>
                 );

@@ -760,7 +760,7 @@ try{
       assert.equal(await page.locator('[data-tab-panel="overview"]').getByRole('group',{name:'Область бюджета'}).filter({visible:true}).count(),0,label+' redundant personal-only toggle');
       await page.getByText(/итог личных операций/i).filter({visible:true}).first().waitFor({state:'visible'});
       await nav.getByRole('button',{name:'Бюджет',exact:true}).click();
-      await page.getByText('Личный ориентир в день',{exact:true}).filter({visible:true}).first().waitFor({state:'visible'});
+      await page.getByText('Ориентир на день',{exact:true}).filter({visible:true}).first().waitFor({state:'visible'});
       assert.equal(await page.getByText('Семейный ориентир в день',{exact:true}).filter({visible:true}).count(),0);
       await nav.getByRole('button',{name:'Планы',exact:true}).click();
       await openSettings.click();
@@ -966,7 +966,7 @@ try{
             assert.equal(await period.count(),1);
             const finance=overview.locator('[data-overview-summary-zone="balance"], [data-overview-summary-zone="period"], [data-testid^="overview-chart-"]').filter({visible:true});
             const content=(await finance.allInnerTexts()).join(' ');
-            assert.match(await balance.innerText(),/Личный баланс|Итог личных операций/u);
+            assert.match(await balance.innerText(),/Баланс|Итог личных операций/u);
             assert.doesNotMatch(content,/семейн|сегодня\s*·\s*семья|семейного лимита/iu);
           };
           await close();

@@ -7,16 +7,16 @@ import {formatBudgetMoney,isSavingsAccountTransfer} from '../utils/budgetFinanci
 
 type Props={
  tx:Transaction;category?:Category;title:string;detail:string;rawNote?:string;annotation?:React.ReactNode;
- comfortable?:boolean;privacy:boolean;onEdit:(tx:Transaction)=>void;variant?:'overview'|'budget'|'drilldown'|'plain';
+ comfortable?:boolean;hideAccountScope?:boolean;privacy:boolean;onEdit:(tx:Transaction)=>void;variant?:'overview'|'budget'|'drilldown'|'plain';
 };
 
 /** One edit action, one amount formatter and one visual anatomy across financial lists.
  * The caller owns transaction scope and descriptive metadata; no financial state is written here.
  */
-export function TerraTransactionRow({tx,category,title,detail,rawNote,annotation,comfortable=false,privacy,onEdit,variant='plain'}:Props){
+export function TerraTransactionRow({tx,category,title,detail,rawNote,annotation,comfortable=false,hideAccountScope=false,privacy,onEdit,variant='plain'}:Props){
  const overview=variant==='overview',budget=variant==='budget',drilldown=variant==='drilldown';
  const income=tx.type==='income',transfer=isSavingsAccountTransfer(tx);
- const transferDetail=(income?'С накопительного счёта':'На накопительный счёт')+(tx.savingsAccountScope==='personal'?' · Личный':' · Общий');
+ const transferDetail=(income?'С накопительного счёта':'На накопительный счёт')+(hideAccountScope?'':tx.savingsAccountScope==='personal'?' · Личный':' · Общий');
  return <button type="button" onClick={()=>onEdit(tx)} aria-label={`Редактировать операцию: ${title}`}
   data-terra-transaction-row={tx.id} data-overview-history-row={overview?'':undefined}
   data-history-row={budget?tx.id:undefined} data-history-category={budget?tx.category:undefined} data-history-type={budget?(transfer?'transfer':tx.type):undefined}

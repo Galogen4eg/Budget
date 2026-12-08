@@ -730,7 +730,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     const title=tx.note||tx.rawNote||catLabel;
     const member=members.find(m=>m.id===tx.memberId)?.name||'Участник';
     return <TerraTransactionRow key={tx.id||idx} tx={tx} category={cat} title={title}
-      detail={overviewHistoryDetail(title,catLabel,!personalOnly&&budgetMode==='family'?member:undefined)} privacy={Boolean(settings.privacyMode)}
+      detail={overviewHistoryDetail(title,catLabel,!personalOnly&&budgetMode==='family'?member:undefined)} privacy={Boolean(settings.privacyMode)} hideAccountScope={personalOnly}
       onEdit={onEditTransaction} variant="overview"/>;
   })}</div>);
   const renderCategoryRows=()=>mobileCategories.slice(0,OVERVIEW_CATEGORY_PREVIEW_LIMIT).map((cat,idx)=><button type="button" key={cat.id||idx} onClick={()=>onDrillDown(cat.id||'all')}

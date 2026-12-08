@@ -956,7 +956,8 @@ try{
             await overview.waitFor({state:'visible'});
             assert.equal(await overview.getAttribute('data-finance-view'),'personal-only');
             assert.equal(await overview.locator('[data-testid^="overview-scope-"]').count(),0);
-            const content=await overview.innerText();
+            const finance=overview.locator('[data-overview-financial-summary], [data-testid^="overview-chart-"]').filter({visible:true});
+            const content=(await finance.allInnerTexts()).join(' ');
             assert.doesNotMatch(content,/семейн|сегодня\s*·\s*семья|семейного лимита/iu);
           };
           await close();

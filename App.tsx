@@ -1474,8 +1474,9 @@ export default function App() {
                   const bills=financialSettings.mandatoryExpenses??[];
                   assertMandatoryPaymentUnchanged(snapshot.settings,bills,financialSettings.manualPaidExpenses);
                   const bill=bills.find(item=>item.id===id);
-                  if(!bill)throw new Error('Платёж недоступен');
+                  if(!bill||(personalDisplayOnly&&!displayMembers.some(member=>member.id===bill.memberId)))throw new Error('Платёж недоступен');
                   const link=resolveExpenseDebtLink(bill,snapshot.debts,bills);
+                  if(personalDisplayOnly&&link.debt&&!displayDebts.some(debt=>debt.id===link.debt?.id))throw new Error('Связанный долг недоступен в личном режиме.');
                   if(link.conflict)throw new Error('Связь платежа с долгом неоднозначна. Проверьте связи.');
                   const updated=bills.filter(item=>item.id!==id);
                   const historyBefore=projectResolvedDebtLinks(bills,snapshot.debts);

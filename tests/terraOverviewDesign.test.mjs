@@ -10,9 +10,11 @@ test('overview uses content-width layout and matching dashboard card surfaces',(
  // The shared layout context replaces the old overview-only container.
  assert.match(s,/className="terra-layout-context[^"]*" data-terra-layout="mobile"/);
  assert.match(s,/data-terra-layout="desktop" className="terra-layout-context[^"]*terra-layout-page/);
- assert.match(s,/data-terra-grid="workspace"[^>]*className="terra-layout-grid/);
- assert.match(s,/data-single-column=\{!\(hasMain&&hasAside\)\}/);
- assert.match(css,/\.terra-overview-columns\[data-single-column="true"\]>\[data-terra-stack\]\{grid-column:1\/-1;\}/);
+ assert.match(s,/data-overview-lane="funds"/);
+ assert.match(s,/data-overview-lane="analytics"/);
+ assert.match(s,/data-overview-lane="stack"/);
+ assert.match(s,/new ResizeObserver\(update\)/);
+ assert.match(css,/\.terra-overview-lane\{\s*display:flex;flex-direction:column;align-items:stretch;gap:16px/);
  assert.match(css,/\.terra-layout-context\s*\{[^}]*container-type:\s*inline-size\s*;/);
  assert.match(css,/\.terra-layout-grid\s*\{[^}]*--terra-grid-columns:\s*4\s*;[^}]*grid-template-columns:\s*repeat\(var\(--terra-grid-columns\),minmax\(0,1fr\)\)[^}]*align-items:\s*start/);
  for (const [width, tracks] of [[520,8],[1040,12]]) {
@@ -56,14 +58,14 @@ test('Overview A keeps daily guidance with funds and places period analytics bes
   const accounts=s.indexOf('terra-overview-funds-accounts',daily);
   assert.ok(identity>=0&&accounts>daily,id+' must precede accounts within the funds zone');
  }
- assert.match(s,/const mainWidgets=\['recent_transactions','category_analysis'\]/);
- assert.match(s,/const asideWidgetIds=\['month_chart','shopping','week_events'\]/);
+ assert.match(s,/const mainWidgets=\['category_analysis','week_events'\]/);
+ assert.match(s,/const asideWidgetIds=\['month_chart','recent_transactions','shopping'\]/);
  assert.match(s,/const chartInSummary=firstAsideWidget==='month_chart'/);
  assert.match(s,/const asideWidgets=asideWidgetIds\.filter\(id=>!chartInSummary\|\|id!=='month_chart'\)/);
- assert.match(s,/data-overview-layout="split-a"/);
+ assert.match(s,/data-overview-layout=\{wideDesktop\?'split-a-plus':'stack-a-plus'\}/);
  assert.match(s,/\{chartInSummary&&desktopWidgets\.month_chart\}/);
- assert.match(css,/@container\(min-width:880px\)\{[\s\S]*?grid-template-columns:minmax\(0,2fr\) minmax\(0,3fr\)/);
- assert.match(css,/\[data-overview-layout="split-a"\]>\.terra-overview-summary-zone\.terra-overview-summary-main\{[^}]*align-self:start/);
+ assert.match(css,/\[data-overview-layout="split-a-plus"\]\{\s*grid-template-columns:minmax\(0,2fr\) minmax\(0,3fr\)/);
+ assert.match(css,/\[data-overview-layout\]\[data-terra-grid="summary"\] \.terra-overview-summary-main\{[^}]*align-self:start/);
  assert.ok(s.includes('renderWidgets(desktopWidgets,mainWidgets)'));
  assert.ok(s.includes('renderWidgets(desktopWidgets,asideWidgets)'));
  assert.ok(s.includes('renderWidgets(mobileWidgets)'));

@@ -68,7 +68,7 @@ export function overviewAttention(bills:readonly AttentionBill[],rows:readonly A
  return {payments,missingIds,overage:money(Math.max(0,cents(overage)))};
 }
 
-export const OVERVIEW_WIDGET_IDS=['recent_transactions','month_chart','category_analysis','shopping','week_events'] as const;
+export const OVERVIEW_WIDGET_IDS=['month_chart','category_analysis','recent_transactions','shopping','week_events'] as const;
 export type OverviewWidgetId=typeof OVERVIEW_WIDGET_IDS[number];
 type WidgetRank={id:string;overviewOrder?:number};
 export function overviewWidgetOrder(widgets:readonly WidgetRank[]|undefined):OverviewWidgetId[]{

@@ -582,7 +582,8 @@ async function checkBarHighlight(page,plot,label,{weekly=false}={}){
   const bar=bars.nth(index);
   await bar.scrollIntoViewIfNeeded();
   const box=await bar.boundingBox();
-  assert.ok(box,label+' bar bounds missing');
+  const beforeHoverPlot=await plot.boundingBox();
+  assert.ok(box&&beforeHoverPlot,label+' bar bounds missing');
   // Use Playwright's hit-tested hover rather than stale page coordinates.
   await bar.hover();
   await capture(page,'chart-hover-probe-'+label);
@@ -599,7 +600,12 @@ async function checkBarHighlight(page,plot,label,{weekly=false}={}){
   await readout.waitFor({state:'visible'});
   assert.equal(await readout.getAttribute('data-active'),'true',label+' readout inactive');
   const plotBox=await plot.boundingBox(),readoutBox=await readout.boundingBox();
-  assert.ok(plotBox&&readoutBox&&(isOverview?readoutBox.y+readoutBox.height<=plotBox.y+1:readoutBox.y>=plotBox.y+plotBox.height-1),label+' readout overlaps plot');
+  assert.ok(plotBox&&readoutBox,label+' readout geometry unavailable');
+  if(isOverview){
+    assert.ok(readoutBox.x>=plotBox.x-1&&readoutBox.x+readoutBox.width<=plotBox.x+plotBox.width+1&&readoutBox.y>=plotBox.y-1&&readoutBox.y+readoutBox.height<=plotBox.y+plotBox.height+1,label+' tooltip outside plot');
+    assert.equal(await readout.evaluate(el=>getComputedStyle(el).pointerEvents),'none',label+' tooltip intercepts input');
+    for(const k of ['x','y','width','height'])assert.ok(Math.abs(plotBox[k]-beforeHoverPlot[k])<=1,label+' tooltip shifts plot '+k);
+  }else assert.ok(readoutBox.y>=plotBox.y+plotBox.height-1,label+' analytics readout overlaps plot');
   if(isOverview)assert.ok(await active.evaluateAll(nodes=>nodes.every(el=>getComputedStyle(el).stroke==='none'||parseFloat(getComputedStyle(el).strokeWidth)===0)),label+' active bar adds a painted stroke');
   const activeBoxes=await active.evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
   assert.ok(activeBoxes.some(b=>Math.abs(b.x-box.x)<=1&&Math.abs(b.y-box.y)<=1&&Math.abs(b.width-box.width)<=1&&Math.abs(b.height-box.height)<=1),label+' highlight changes bar geometry');

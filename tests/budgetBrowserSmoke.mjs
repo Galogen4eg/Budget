@@ -956,8 +956,17 @@ try{
             await overview.waitFor({state:'visible'});
             assert.equal(await overview.getAttribute('data-finance-view'),'personal-only');
             assert.equal(await overview.locator('[data-testid^="overview-scope-"]').count(),0);
-            const finance=overview.locator('[data-overview-financial-summary], [data-testid^="overview-chart-"]').filter({visible:true});
+            // The desktop summary shell also contains shared organizer widgets.
+            // Check the actual financial zones, not their layout ancestor.
+            const balance=overview.locator('[data-overview-summary-zone="balance"]').filter({visible:true});
+            const period=overview.locator('[data-overview-summary-zone="period"]').filter({visible:true});
+            await balance.waitFor({state:'visible'});
+            await period.waitFor({state:'visible'});
+            assert.equal(await balance.count(),1);
+            assert.equal(await period.count(),1);
+            const finance=overview.locator('[data-overview-summary-zone="balance"], [data-overview-summary-zone="period"], [data-testid^="overview-chart-"]').filter({visible:true});
             const content=(await finance.allInnerTexts()).join(' ');
+            assert.match(await balance.innerText(),/Личный баланс|Итог личных операций/u);
             assert.doesNotMatch(content,/семейн|сегодня\s*·\s*семья|семейного лимита/iu);
           };
           await close();

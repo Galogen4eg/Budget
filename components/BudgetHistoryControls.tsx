@@ -17,8 +17,9 @@ interface Props{
  selectedDateLabel?:string;
  count:number;
  total:number;
+ personalOnly?:boolean;
 }
-export default function BudgetHistoryControls({historyScope,setHistoryScope,historyType,setHistoryType,historySearch,setHistorySearch,historyCategory,setHistoryCategory,categoryOptions,selectedDay,selectedDateLabel,count,total}:Props){
+export default function BudgetHistoryControls({historyScope,setHistoryScope,historyType,setHistoryType,historySearch,setHistorySearch,historyCategory,setHistoryCategory,categoryOptions,selectedDay,selectedDateLabel,count,total,personalOnly=false}:Props){
  const [filtersOpen,setFiltersOpen]=React.useState(false);
  const filtersId=React.useId();
  const active=Boolean(historySearch.trim()||historyType!=='all'||historyCategory!==null);
@@ -31,7 +32,7 @@ export default function BudgetHistoryControls({historyScope,setHistoryScope,hist
    {(['day','month'] as const).map(scope=><button key={scope} type="button" aria-pressed={historyScope===scope} onClick={()=>setHistoryScope(scope)}
     className={FILTER_CHIP+' terra-press '+(historyScope===scope?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE)}>{scope==='day'?'День · '+(selectedDateLabel||selectedDay):'Весь месяц'}</button>)}
   </div>
-  <TerraSearchField type="search" label="Поиск по истории операций" value={historySearch} onValueChange={setHistorySearch} placeholder="Магазин, название, участник" clearLabel="Очистить поиск по истории"/>
+  <TerraSearchField type="search" label="Поиск по истории операций" value={historySearch} onValueChange={setHistorySearch} placeholder={personalOnly?"Магазин, название":"Магазин, название, участник"} clearLabel="Очистить поиск по истории"/>
   <button type="button" className="terra-editorial-text-action terra-history-filter-toggle" aria-expanded={filtersOpen} aria-controls={filtersId} onClick={()=>setFiltersOpen(open=>!open)}><span>Фильтры{historyType!=='all'||historyCategory!==null?' · '+(Number(historyType!=='all')+Number(historyCategory!==null)):''}</span><ChevronDown size={16} aria-hidden="true" className={filtersOpen?'rotate-180':''}/></button>
   {filtersOpen&&<div id={filtersId} className="terra-history-filters grid grid-cols-2 gap-2 min-w-0">
    <label className="relative min-w-0"><span className="block text-xs text-[var(--terra-muted)] mb-1">Тип операций</span><TerraSelect aria-label="Тип операций в истории" value={historyType} onChange={event=>setHistoryType(event.target.value as HistoryTransactionType)} className="terra-history-select">

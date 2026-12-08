@@ -97,9 +97,13 @@ test('quota guard: smoke test blocks external APIs and service workers',()=>{
  assert.doesNotMatch(smoke,/\['https:\/\/cdn\.tailwindcss\.com','script'\]/);
  assert.match(smoke,/runtime Tailwind CDN still present/);
  assert.doesNotMatch(smoke,/https:\/\/[^'\"\n]*firebase/);
- assert.equal((smoke.match(/serviceWorkers:'block'/g)||[]).length,2);
- assert.match(smoke,/await isolate\(page\)/);
- assert.match(smoke,/await isolate\(dark\)/);
+ const pageSites=[...smoke.matchAll(/(?:const |let )?(\w+)\s*=\s*await browser\.newPage\(([^;\n]+)\);/g)];
+ assert.ok(pageSites.length>=2,'Expected demo and dark browser contexts');
+ assert.equal(pageSites.length,(smoke.match(/browser\.newPage\(/g)||[]).length,'Every context creation must be inspected');
+ for(const [site,variable,options] of pageSites){
+  assert.match(options,/serviceWorkers:\s*'block'/,variable+': service workers must be blocked');
+  assert.match(smoke.slice(smoke.indexOf(site)+site.length),new RegExp('^\\s*await isolate\\('+variable+'\\);'),variable+': isolate before use');
+ }
 });
 test('quota guard: shared financial listeners do not restart on profile discovery',()=>{
  const data=read('contexts/DataContext.tsx');

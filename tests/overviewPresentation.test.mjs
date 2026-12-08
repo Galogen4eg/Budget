@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { overviewCategoryShare, overviewChartGuide } from '../utils/overviewPresentation.ts';
+import { overviewCategoryShare, overviewChartGuide, overviewChartRepeatsMonthTotal } from '../utils/overviewPresentation.ts';
 test('category bars retain exact fractions and do not claim tiny expenses are zero',()=>{
  assert.deepEqual(overviewCategoryShare(0,100),{percent:0,label:'0%'});
  assert.deepEqual(overviewCategoryShare(.01,100),{percent:.01,label:'<1%'});
@@ -123,4 +123,16 @@ test('history removes exact normalized duplicate category without discarding mem
  assert.equal(overviewHistoryDetail('Магнит','магнит','Анна'),'Анна');
  assert.equal(overviewHistoryDetail('Магнит','Продукты','Анна'),'Продукты · Анна');
  assert.equal(overviewHistoryDetail('Покупки к ужину','Продукты'),'Продукты');
+});
+
+
+test('compact chart hides only an exact duplicate monthly total, not a distinct period or table',()=>{
+ assert.equal(overviewChartRepeatsMonthTotal('day',67996.88,67996.88,false,false),true);
+ assert.equal(overviewChartRepeatsMonthTotal('day',67996.87,67996.88,false,false),false);
+ assert.equal(overviewChartRepeatsMonthTotal('week',10,10,false,false),false);
+ assert.equal(overviewChartRepeatsMonthTotal('month',10,10,false,false),false);
+ assert.equal(overviewChartRepeatsMonthTotal('day',10,10,true,false),false);
+ assert.equal(overviewChartRepeatsMonthTotal('day',10,10,false,true),false);
+ assert.equal(overviewChartRepeatsMonthTotal('day',10,undefined,false,false),false);
+ assert.equal(overviewChartRepeatsMonthTotal('day',NaN,NaN,false,false),false);
 });

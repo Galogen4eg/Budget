@@ -401,7 +401,7 @@ async function overviewGeometryCase(page,{theme,width,height}){
       const amount=row.querySelector('[data-overview-'+kind+'-amount]');
       const secondary=row.querySelector(kind==='history'?'[data-overview-history-meta]':'[data-overview-category-percent]');
       const meta=kind==='history'?rect(row.querySelector('[data-terra-transaction-meta]')):null;
-      return {row:rect(row),title:rect(title),amount:rect(amount),secondary:secondary?rect(secondary):null,icon:kind==='history'?rect(row.querySelector('[data-terra-transaction-icon]')):null,titleGroup:meta?{top:rect(title).top,bottom:Math.max(rect(title).bottom,meta.bottom)}:null,inline:kind==='category'&&getComputedStyle(amount.parentElement).display==='grid',overflow:row.scrollWidth-row.clientWidth,titleOverflow:title.scrollWidth-title.clientWidth,amountOverflow:amount.scrollWidth-amount.clientWidth};
+      return {row:rect(row),title:rect(title),amount:rect(amount),secondary:secondary?rect(secondary):null,icon:kind==='history'?rect(row.querySelector('[data-terra-transaction-icon]')):null,titleGroup:meta?{top:Math.min(rect(title).top,meta.top),bottom:Math.max(rect(title).bottom,meta.bottom)}:null,historyInline:kind==='history'&&getComputedStyle(row).gridTemplateAreas.includes('icon title meta amount'),meta,inline:kind==='category'&&getComputedStyle(amount.parentElement).display==='grid',overflow:row.scrollWidth-row.clientWidth,titleOverflow:title.scrollWidth-title.clientWidth,amountOverflow:amount.scrollWidth-amount.clientWidth};
     }),kind);
     const first=boxes[0];
     for(const box of boxes){
@@ -411,7 +411,10 @@ async function overviewGeometryCase(page,{theme,width,height}){
      assert.ok(Math.abs((box.row.right-box.amount.right)-(first.row.right-first.amount.right))<=1,label+' '+kind+' amount right axis');
      assert.ok(Math.abs((box.title.left-box.row.left)-(first.title.left-first.row.left))<=1,label+' '+kind+' title left axis');
      if(kind==='history'){
-       if(box.secondary)assert.ok(Math.abs(box.secondary.left-box.title.left)<=1&&box.secondary.top>=box.title.bottom-1,label+' history author/date alignment');
+       if(box.historyInline){
+        assert.ok(box.title.right<=box.meta.left+1&&box.meta.right<=box.amount.left+1,label+' compact history column overlap');
+        assert.ok(Math.abs(box.meta.left-first.meta.left)<=1,label+' compact history metadata axis');
+       }else if(box.secondary)assert.ok(Math.abs(box.secondary.left-box.title.left)<=1&&box.secondary.top>=box.title.bottom-1,label+' history author/date alignment');
        const center=r=>(r.top+r.bottom)/2;
        assert.ok(Math.abs(center(box.icon)-center(box.titleGroup))<=2,label+' history icon and title group vertical alignment '+JSON.stringify(box));
        assert.ok(Math.abs(center(box.amount)-center(box.titleGroup))<=2,label+' history amount and title group vertical alignment '+JSON.stringify(box));
@@ -419,7 +422,10 @@ async function overviewGeometryCase(page,{theme,width,height}){
      }
      else assert.ok(box.secondary&&Math.abs(box.secondary.right-box.amount.right)<=1&&box.secondary.top>=box.amount.bottom-1,label+' category percentage alignment');
     }
-    if(kind==='category')await categoryShareGeometry(rows,label+' overview');
+    if(kind==='category'){
+     assert.ok(boxes.every(box=>Math.abs(box.row.left-first.row.left)<=1&&Math.abs(box.row.right-first.row.right)<=1),label+' categories must share one vertical list');
+     await categoryShareGeometry(rows,label+' overview');
+    }
     const card=overview.getByTestId((kind==='category'?'overview-categories':'overview-history')+(width<768?'-mobile':'-desktop'));
     await card.scrollIntoViewIfNeeded();
     await capture(page,'overview-reaudit-'+kind+'-'+label);

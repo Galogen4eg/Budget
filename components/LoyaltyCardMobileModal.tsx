@@ -19,8 +19,11 @@ interface LoyaltyCardMobileModalProps {
   onEdit: (card: LoyaltyCard) => void;
   onDelete: (card: LoyaltyCard) => void;
   currentUserInitial?: string;
+  pinned?:boolean;
+  onTogglePinned?:()=>void;
 }
 
+import {Pin} from 'lucide-react';
 import { resolveWalletColor, walletCategoryLabel } from '../utils/walletPresentation';
 
 export const getCardIconElement = (iconName?: string) => {
@@ -51,7 +54,9 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
   onClose,
   onEdit,
   onDelete,
-  currentUserInitial: _currentUserInitial
+  currentUserInitial: _currentUserInitial,
+  pinned=false,
+  onTogglePinned
 }) => {
   const reduced = useReducedMotion();
   const [copied, setCopied] = useState(false);
@@ -83,7 +88,14 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
         <header className="shrink-0 pt-[env(safe-area-inset-top,0px)] border-b border-[var(--terra-border)]">
           <div className="min-h-14 px-4 flex items-center justify-between gap-2 [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:min-h-11">
             <h1 className="font-headline text-lg font-semibold">Карта лояльности</h1>
+            <div className="flex shrink-0 items-center gap-1">
+              {onTogglePinned&&<button type="button" onClick={onTogglePinned} aria-label="Закрепить карту" aria-pressed={pinned}
+                title={pinned?'Открепить карту':'Закрепить карту'}
+                className={'w-11 h-11 shrink-0 rounded-xl flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)] '+(pinned?'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)]':'text-[var(--terra-muted)] hover:bg-[var(--terra-soft)]')}>
+                <Pin size={18} fill={pinned?'currentColor':'none'} aria-hidden="true"/>
+              </button>}
             <button type="button" onClick={onClose} aria-label="Закрыть модальное окно" className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center hover:bg-[var(--terra-soft)] terra-press"><X size={22}/></button>
+            </div>
           </div>
         </header>
         <main data-wallet-code-scroll className="terra-wallet-code-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-5 space-y-2 [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:grid [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:content-start [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:items-start [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:gap-2 [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:space-y-0 [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:p-2">

@@ -4,25 +4,20 @@
   "baseVersion": "0.1.10",
   "nextVersion": "0.1.10",
   "bl": {
-    "size": "minor",
+    "size": "patch",
     "risk": "related",
-    "rationale": "Recognize printed receipt item names and line totals with local camera/photo and OCR; keep ledger read-only."
+    "rationale": "Terra Wallet presentation plus a per-browser shortcut for frequently used loyalty cards."
   },
   "arch": {
-    "size": "minor",
-    "risk": "systemic",
-    "rationale": "New on-demand browser worker and OCR dependencies require the unchanged full qualification path. No bank import or persistence changes."
+    "size": "patch",
+    "risk": "related",
+    "rationale": "Store only card IDs scoped to confirmed user/family; do not store card credentials or alter Wallet offline access policy."
   },
   "changedPaths": [
-    "components/FnsReceiptScanner.tsx",
-    "components/ReceiptPhotoItems.tsx",
-    "components/WalletScanner.tsx",
-    "lib/receiptOcrAssets.js",
-    "package.json",
-    "tests/receiptItems.test.mjs",
-    "tests/receiptScannerBrowser.mjs",
-    "utils/receiptItems.ts",
-    "utils/receiptPhotoOcr.ts",
-    "vite.config.ts"
+    "components/LoyaltyCardMobileModal.tsx",
+    "components/Wallet.tsx",
+    "tests/walletPins.test.mjs",
+    "tests/walletTerraBrowser.mjs",
+    "utils/walletPins.ts"
   ]
 }

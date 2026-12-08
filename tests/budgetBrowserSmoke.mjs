@@ -81,6 +81,35 @@ async function verifyMobileScroll(page,id,label,{requireOverflow=false,synthetic
    console.log('PASS',label,id,'native touch scroll',synthetic?'synthetic long content':'real content');
  }finally{if(synthetic)await loc.evaluate(el=>el.querySelector('[data-qa-scroll-probe]')?.remove());}
 }
+// Measure rendered words, not only the scroll width: a split word can fit
+// inside its button and previously passed the horizontal-overflow assertion.
+async function assertSettingsControlText(scope,description){
+ const issues=await scope.evaluate(root=>{
+ const issues=[];
+ for(const el of root.querySelectorAll('.terra-v62-tabs button,.terra-v62-theme-option,.terra-v62-primary,.terra-v62-secondary,.terra-v62-danger-button,.terra-v62-text-action')){
+  const box=el.getBoundingClientRect();const style=getComputedStyle(el);
+  if(!box.width||!box.height||style.visibility!=='visible')continue;
+  const label=el.textContent.trim();if(!label)continue;
+  const range=document.createRange(),walker=document.createTreeWalker(el,NodeFilter.SHOW_TEXT);
+  const all=[];
+  for(let n=walker.nextNode();n;n=walker.nextNode()){
+   if(n.parentElement.closest('svg,[aria-hidden="true"]'))continue;
+   if(!n.parentElement.getClientRects().length||getComputedStyle(n.parentElement).visibility!=='visible')continue;
+   for(const word of n.textContent.matchAll(/\S+/gu)){
+    range.setStart(n,word.index);range.setEnd(n,word.index+word[0].length);
+    const rects=[...range.getClientRects()].filter(r=>r.width>0&&r.height>0);
+    if(new Set(rects.map(r=>Math.round(r.top))).size>1)issues.push({label,word:word[0],issue:'word split'});
+    for(const r of rects){all.push(r);if(r.left<box.left-1||r.right>box.right+1||r.top<box.top-1||r.bottom>box.bottom+1)issues.push({label,word:word[0],issue:'text outside button'});}
+   }
+  }
+  if(el.closest('.terra-v62-tabs')&&new Set(all.map(r=>Math.round(r.top))).size>1)issues.push({label,issue:'tab label must stay on one line'});
+  if(el.scrollWidth>el.clientWidth+1)issues.push({label,issue:'horizontal clipping'});
+ }
+ return issues;
+ });
+ assert.deepEqual(issues,[],description+': unreadable settings controls '+JSON.stringify(issues));
+}
+
 // Capture real populated local-demo overview before navigation to other sections.
 async function captureOverviewR2(page,label,width){
   const root=page.getByTestId('overview-scroll-container');
@@ -914,6 +943,7 @@ try{
           return {width:el.clientWidth,scroll:el.scrollWidth,offenders:[...el.querySelectorAll('*')].filter(n=>n.getClientRects().length&&n.getBoundingClientRect().right>rect.right+2).slice(0,8).map(n=>({tag:n.tagName,label:(n.getAttribute('aria-label')||n.textContent||'').trim().slice(0,100),right:n.getBoundingClientRect().right,bound:rect.right}))};
         });
         assert.ok(g.scroll<=g.width+2,label+' settings '+key+' '+theme+' horizontal overflow '+JSON.stringify(g));
+        await assertSettingsControlText(body,label+' settings '+key+' '+theme);
 
         if(key==='categories'){
           assert.equal(await page.getByTestId('mobile-category-editor').count(),0,'Category editor must start closed');
@@ -924,10 +954,12 @@ try{
           await name.fill('QA несохранённое название');assert.equal(await name.inputValue(),'QA несохранённое название');
           const eg=await editor.evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,bottom:el.getBoundingClientRect().bottom,viewport:innerHeight}));
           assert.ok(eg.scroll<=eg.width+2&&eg.bottom<=eg.viewport+2,label+' category editor overflow '+JSON.stringify(eg));
+          await assertSettingsControlText(editor,label+' category editor '+theme);
           await page.screenshot({path:'artifacts/budget-browser/'+label+'-settings-'+theme+'-category-editor.png',animations:'disabled'});
           await page.keyboard.press('Escape');await editor.waitFor({state:'hidden'});
           assert.ok(await edit.evaluate(el=>document.activeElement===el),'Category editor focus not restored');
           await body.getByRole('button',{name:/^Правила \(/}).click();
+          await assertSettingsControlText(body,label+' settings rules '+theme);
           const search=body.getByRole('textbox',{name:'Поиск правил',exact:true});await search.fill('QA_NO_RULE_98473201');
           await body.getByText('Правила не найдены',{exact:true}).waitFor({state:'visible'});
           await search.fill('');await page.screenshot({path:'artifacts/budget-browser/'+label+'-settings-'+theme+'-rules.png',animations:'disabled'});
@@ -944,6 +976,17 @@ try{
           const keyInput=gemini.getByLabel('Ключ Google Gemini API',{exact:true});
           if(!await keyInput.inputValue())assert.ok(await gemini.getByRole('button',{name:'Проверить ключ ИИ',exact:true}).isDisabled());
           await gemini.getByRole('button',{name:'Закрыть форму'}).click();await gemini.waitFor({state:'hidden'});
+        }
+        if(key==='budget'||key==='goals'){
+          const scopeTabs=body.getByRole('group',{name:'Область финансовых настроек'});
+          if(await scopeTabs.count()){
+            const personal=scopeTabs.getByRole('button',{name:'Личные',exact:true});
+            const shared=scopeTabs.getByRole('button',{name:'Общие',exact:true});
+            await personal.click();assert.equal(await personal.getAttribute('aria-pressed'),'true');
+            await assertSettingsControlText(body,label+' settings '+key+' personal '+theme);
+            await shared.click();assert.equal(await shared.getAttribute('aria-pressed'),'true');
+            await assertSettingsControlText(body,label+' settings '+key+' shared '+theme);
+          }
         }
         if(key==='diagnostics')await body.getByTestId('settings-sync-status').waitFor({state:'visible'});
         if(key==='budget'){

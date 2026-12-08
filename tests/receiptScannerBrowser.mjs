@@ -39,7 +39,7 @@ const server=await createServer({
    res.end(await s.transformIndexHtml('/receipt-test','<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/terra-ui.css"><link rel="stylesheet" href="/terra-tailwind.css"><body style="background:var(--terra-canvas);color:var(--terra-ink)"><div id="root" class="p-3 sm:p-5 max-w-3xl mx-auto"></div><script type="module" src="/@id/virtual:receipt-entry"></script>'));
   });},
  }],
- optimizeDeps:{include:['react','react-dom/client','html5-qrcode','lucide-react']},
+ optimizeDeps:{include:['react','react-dom/client','html5-qrcode','lucide-react','tesseract.js']},
 });
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,args:['--no-sandbox']});
 try{
@@ -92,6 +92,49 @@ try{
   assert.deepEqual(errors,[]);
   assert.deepEqual(offsite,[]);
   console.log('PASS '+width+'px '+scheme+' camera denial, wrong/valid image, focus, manual, privacy and no offsite requests');
+  await page.close();
+ }
+ if(process.env.RECEIPT_OCR==='1'){
+  const page=await browser.newPage({viewport:{width:390,height:820}});
+  const errors=[],outside=[],diagnostics=[];
+  page.on('console',message=>{if(message.type()==='error')diagnostics.push(message.text().slice(0,240));});
+  page.on('requestfailed',req=>diagnostics.push([req.url(),req.failure()]));
+  page.on('response',res=>{if(/traineddata|worker\.min|wasm|receiptPhotoOcr/.test(res.url()))diagnostics.push([res.url(),res.status()]);});
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',route=>{
+   if(new URL(route.request().url()).origin===new URL(url).origin)return route.continue();
+   outside.push(route.request().url());return route.abort();
+  });
+  await page.goto(url);
+  const photo=page.getByLabel('Фотография чека');
+  async function fixture(lines){
+   const pixels=await page.evaluate(rows=>{
+    const c=document.createElement('canvas');c.width=660;c.height=80+rows.length*55;
+    const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+    g.fillStyle='#111';g.font='29px monospace';
+    rows.forEach((row,i)=>g.fillText(row,29,56+i*55));
+    return c.toDataURL('image/png').split(',')[1];
+   },lines);
+   return {name:'receipt.png',mimeType:'image/png',buffer:Buffer.from(pixels,'base64')};
+  }
+  const cases=[
+   {rows:['КАССОВЫЙ ЧЕК','ООО МАГАЗИН','МОЛОКО 89.90','ХЛЕБ РЖАНОЙ 45.50','ИТОГО 135.40','НДС 10.00'],items:[/МОЛОКО\s+89,90/,/ХЛЕБ РЖАНОЙ\s+45,50/]},
+   {rows:['КАССОВЫЙ ЧЕК','1. ЯБЛОКИ','1.250 x 120.00 = 150.00','2. САХАР','1 x 79.90 = 79.90','ИТОГО 250.00'],items:[/ЯБЛОКИ\s+150,00/,/САХАР\s+79,90/],mismatch:true},
+  ];
+  for(const item of cases){
+   await photo.setInputFiles(await fixture(item.rows));
+   const results=page.getByRole('region',{name:'Распознанные товары'});
+   try{await results.waitFor({timeout:30000});}catch(e){throw new Error(JSON.stringify({page:await page.locator('body').innerText(),errors,diagnostics,outside}),{cause:e});}
+   const contents=await results.innerText();
+   for(const pattern of item.items)assert.match(contents,pattern);
+   assert.equal(contents.includes('не совпала'),!!item.mismatch);
+   console.log('PASS real OCR pixels '+item.items.map(i=>i.source).join(', '));
+   if(screenshots)await page.screenshot({path:screenshots+'/ocr-'+(item.mismatch?'mismatch':'matched')+'.png'});
+  }
+  await photo.setInputFiles(await fixture(['СЛУЖЕБНЫЙ ТЕКСТ','БЕЗ ТОВАРНЫХ СТРОК']));
+  await page.getByRole('alert').getByText(/Не нашли товарные строки/).waitFor({timeout:30000});
+  assert.equal(await page.getByRole('region',{name:'Распознанные товары'}).count(),0);
+  assert.deepEqual(outside,[]);assert.deepEqual(errors,[]);
   await page.close();
  }
  if(process.env.RECEIPT_FAKE_CAMERA==='1'){

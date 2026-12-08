@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {parseReceiptQr,type ReceiptQr} from '../utils/receiptQr';
 import {useData} from '../contexts/DataContext';
 import {ScanLine} from 'lucide-react';
+import {ReceiptPhotoItems} from './ReceiptPhotoItems';
 import {ReceiptQrScanner} from './WalletScanner';
 import {SURFACE_CARD,TOOLBAR_ACTION,TOOLBAR_ACTION_PRIMARY,TOOLBAR_ACTION_IDLE} from './filterUiTokens';
 
@@ -27,6 +28,7 @@ export const FnsReceiptScanner:React.FC<FnsReceiptScannerProps>=()=>{
  };
  const parse=(event:React.FormEvent)=>{event.preventDefault();showReceipt(raw);};
  return <div className="w-full min-w-0 space-y-3 text-[var(--terra-ink)]">
+  <ReceiptPhotoItems privacyMode={settings.privacyMode}/>
   <section className={SURFACE_CARD+' space-y-3'}>
    <h3 className="text-base font-semibold font-headline text-[var(--terra-ink)]">Реквизиты чека</h3>
    <p className="text-sm text-[var(--terra-muted)]">Сканируйте QR-код камерой, выберите фото или вставьте строку. Чек обрабатывается в браузере и не создаёт операцию в бюджете.</p>
@@ -42,7 +44,7 @@ export const FnsReceiptScanner:React.FC<FnsReceiptScannerProps>=()=>{
   {result&&<section aria-label="Реквизиты из QR-кода" className={SURFACE_CARD+' space-y-3'}>
    <h3 ref={resultHeading} tabIndex={-1} className="text-base font-semibold">Данные из QR-кода</h3>
    <div className="text-2xl font-headline font-semibold tabular-nums break-words">{settings.privacyMode?'•••':(result.amountKopecks/100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽'}</div>
-   <p className="text-sm text-[var(--terra-muted)]">Подлинность не проверена. Товарные позиции отсутствуют.</p>
+   <p className="text-sm text-[var(--terra-muted)]">Подлинность не проверена. Товары распознаются отдельно по фото чека.</p>
    <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
     {Object.entries({'Дата':result.date,'ФН':result.fn,'ФД':result.fd,'ФП':result.fp,'Тип операции':({'1':'Приход','2':'Возврат прихода','3':'Расход','4':'Возврат расхода'} as Record<string,string>)[result.operation]}).map(([label,value])=><div key={label} className="min-w-0"><dt className="text-[var(--terra-muted)]">{label}</dt><dd className="break-all tabular-nums">{settings.privacyMode&&label!=='Дата'?'•••':value}</dd></div>)}
    </dl>

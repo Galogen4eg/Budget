@@ -3,8 +3,15 @@
   "risk": "shared",
   "changedPaths": [
     "components/FnsReceiptScanner.tsx",
+    "components/ReceiptPhotoItems.tsx",
     "components/WalletScanner.tsx",
-    "tests/receiptScannerBrowser.mjs"
+    "lib/receiptOcrAssets.js",
+    "package.json",
+    "tests/receiptItems.test.mjs",
+    "tests/receiptScannerBrowser.mjs",
+    "utils/receiptItems.ts",
+    "utils/receiptPhotoOcr.ts",
+    "vite.config.ts"
   ],
   "directSections": [
     "services"
@@ -14,6 +21,8 @@
   "acceptance": [
     "Decode synthetic receipt camera/frame and photo, with correct total and fiscal identifiers.",
     "Camera denial and malformed or non-receipt QR allow retry and manual input.",
-    "No network receipt requests, persistence or changes to loyalty formats."
+    "No network receipt requests, persistence or changes to loyalty formats.",
+    "Recognize two printed item layouts from image pixels; surface total mismatch and no-text states.",
+    "OCR files served locally; no receipt image or content goes to an external service."
   ]
 }

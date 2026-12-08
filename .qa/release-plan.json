@@ -6,16 +6,23 @@
   "bl": {
     "size": "minor",
     "risk": "related",
-    "rationale": "Open the existing receipt reader to real QR images and camera while preserving the manual route and preventing writes."
+    "rationale": "Recognize printed receipt item names and line totals with local camera/photo and OCR; keep ledger read-only."
   },
   "arch": {
     "size": "minor",
-    "risk": "related",
-    "rationale": "Reuse the existing local barcode pipeline. Verify camera lifecycle, both receipt inputs and the neighboring loyalty scanner."
+    "risk": "systemic",
+    "rationale": "New on-demand browser worker and OCR dependencies require the unchanged full qualification path. No bank import or persistence changes."
   },
   "changedPaths": [
     "components/FnsReceiptScanner.tsx",
+    "components/ReceiptPhotoItems.tsx",
     "components/WalletScanner.tsx",
-    "tests/receiptScannerBrowser.mjs"
+    "lib/receiptOcrAssets.js",
+    "package.json",
+    "tests/receiptItems.test.mjs",
+    "tests/receiptScannerBrowser.mjs",
+    "utils/receiptItems.ts",
+    "utils/receiptPhotoOcr.ts",
+    "vite.config.ts"
   ]
 }

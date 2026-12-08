@@ -188,11 +188,13 @@ async function budgetGeometryCase(page,{theme,width,height}){
    }
    if(!mobile){
     const summary=g.grids.find(grid=>grid.id==='summary');
-    if(summary&&summary.columns===12&&summary.children.length===3){
-     const [a,b,c]=summary.children;
-     assert.ok(Math.max(a.top,b.top,c.top)-Math.min(a.top,b.top,c.top)<=1,label+' summary top axes');
-     assert.ok(Math.max(a.bottom,b.bottom,c.bottom)-Math.min(a.bottom,b.bottom,c.bottom)<=1,label+' summary bottom axes');
-     assert.ok(Math.abs(b.left-a.right-gap)<=1&&Math.abs(c.left-b.right-gap)<=1,label+' summary gap');
+    if(summary&&summary.children.length>1){
+     assert.equal(summary.children.length,2,label+' B1 financial zones');
+     if(summary.columns===12){
+      const [a,b]=summary.children;
+      assert.ok(Math.abs(a.top-b.top)<=1,label+' B1 summary top axes');
+      assert.ok(Math.abs(b.left-a.right-gap)<=1,label+' B1 summary gap');
+     }
     }
    }
    const history=visible(budget.locator('[data-testid="budget-history-'+(mobile?'mobile':'desktop')+'"]'));

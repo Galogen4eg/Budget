@@ -2,8 +2,11 @@
   "version": 1,
   "risk": "shared",
   "changedPaths": [
+    "components/LoyaltyCardMobileModal.tsx",
     "components/Wallet.tsx",
-    "tests/walletTerraBrowser.mjs"
+    "tests/walletPins.test.mjs",
+    "tests/walletTerraBrowser.mjs",
+    "utils/walletPins.ts"
   ],
   "directSections": [
     "services"
@@ -13,6 +16,7 @@
   "acceptance": [
     "Compare baseline and candidate on identical cards, mobile/tablet/desktop, light/dark/short landscape.",
     "Exercise card display modes, filter, search/reset, empty state, code/modal focus, editor, delete confirmation and scanner entry.",
-    "No changes to actual mutations, loyalty scanner or receipt import."
+    "No changes to actual mutations, loyalty scanner or receipt import.",
+    "Pin and unpin in the existing code modal, keep preferences after reload, isolate users and families on shared devices, verify locally generated QR on already-loaded card with network disabled."
   ]
 }

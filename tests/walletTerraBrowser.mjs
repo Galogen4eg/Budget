@@ -21,7 +21,7 @@ const server=await createServer({server:{host:'127.0.0.1',port:0,hmr:false},plug
   if(importer?.endsWith('/components/Wallet.tsx')&&id==='../utils/db')return '\0wallet-db';
  },
  load(id){
-  if(id==='\0wallet-auth')return 'export const useAuth=()=>({familyId:null,isOfflineMode:true})';
+  if(id==='\0wallet-auth')return 'export const useAuth=()=>{const p=new URLSearchParams(location.search),uid=p.get("account");return {familyId:uid?p.get("family")||"fixture-family":null,user:uid?{uid}:null,isOfflineMode:!uid}}';
   if(id==='\0wallet-data')return 'export const useData=()=>({})';
   if(id==='\0wallet-db')return 'export const addItem=updateItemStub,updateItem=updateItemStub,deleteItem=updateItemStub;function updateItemStub(){throw Error("fixture has no remote data")};';
   if(id==='\0wallet-fixture')return `import React,{useState} from 'react';import {createRoot} from 'react-dom/client';import Wallet from '/components/Wallet.tsx';const p=new URLSearchParams(location.search);document.documentElement.classList.toggle('dark',p.get('theme')==='dark');function Fixture(){const [cards,setCards]=useState(p.has('empty')?[]:${JSON.stringify(fixtures)});return React.createElement(Wallet,{cards,setCards})};createRoot(document.querySelector('#root')).render(React.createElement(Fixture));`;
@@ -95,6 +95,41 @@ try{
   await page.close();
  }
  if(process.env.WALLET_BASELINE!=='1'){
+  const quick=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});
+  const cardUrls='?account=owner';
+  await quick.goto(url+cardUrls);
+  const cards=quick.locator('[data-wallet-card]');
+  const target=quick.locator('[data-wallet-card="2"] [data-wallet-code-trigger]');
+  await target.click();
+  const dialog=quick.getByRole('dialog',{name:'Карта лояльности'});
+  const pin=button(dialog,'Закрепить карту');
+  await fit(pin);
+  await pin.click();assert.equal(await pin.getAttribute('aria-pressed'),'true');
+  await screenshot(quick,'pinned-code');
+  await button(dialog,'Закрыть модальное окно').click();
+  assert.equal(await cards.first().getAttribute('data-wallet-card'),'2');
+  await screenshot(quick,'pinned-first');
+  await quick.reload();
+  await cards.first().waitFor();
+  assert.equal(await cards.first().getAttribute('data-wallet-card'),'2');
+  await quick.context().setOffline(true);
+  await target.click();
+  await dialog.locator('[data-loyalty-code="qr"]').waitFor();
+  assert.match(await dialog.locator('[data-loyalty-code="qr"]').getAttribute('src'),/^data:image\/svg/);
+  await quick.context().setOffline(false);
+  await quick.goto(url+'?account=other');
+  await cards.first().waitFor();
+  assert.equal(await cards.first().getAttribute('data-wallet-card'),'1');
+  await quick.goto(url+cardUrls+'&family=another');
+  await cards.first().waitFor();
+  assert.equal(await cards.first().getAttribute('data-wallet-card'),'1');
+  await quick.goto(url+cardUrls);
+  await target.click();await pin.click();
+  assert.equal(await pin.getAttribute('aria-pressed'),'false');
+  await button(dialog,'Закрыть модальное окно').click();
+  assert.equal(await cards.first().getAttribute('data-wallet-card'),'1');
+  await quick.close();
+  console.log('PASS pin/unpin, ranking, reload persistence, user/family isolation and loaded Wallet QR with network off');
   const page=await browser.newPage({viewport:{width:390,height:844}});
   await page.goto(url+'?empty');
   await page.getByText('Карт пока нет',{exact:true}).waitFor();

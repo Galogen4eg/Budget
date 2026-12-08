@@ -12,7 +12,7 @@ import {
   Check, ChevronLeft, ChevronRight, Search, Grid, List, Copy, Sun, Moon, 
   ShieldCheck, Smartphone, Wifi, Tag, Store, HeartHandshake,
   CheckCircle2, AlertTriangle, Upload, Eye, ShoppingCart, 
-  Activity, Dumbbell, Baby, Pill, Layers, ArrowUp, ArrowDown, Folder
+  Activity, Dumbbell, Baby, Pill, Layers, ArrowUp, ArrowDown, Folder, Pin
 } from 'lucide-react';
 import { LoyaltyCard } from '../types';
 import { WalletScanner } from './WalletScanner';
@@ -23,6 +23,7 @@ import { toast } from 'sonner';
 import { LoyaltyCardMobileModal } from './LoyaltyCardMobileModal';
 import { LoyaltyCodeImage } from './LoyaltyCodeImage';
 import { generateLoyaltyCode,normalizeLoyaltyCode } from '../utils/loyaltyCode';
+import {orderWalletPins,readWalletPins,walletPinKey,writeWalletPins} from '../utils/walletPins';
 import {FILTER_RAIL,PAGE_HEADING,SURFACE_SHELL,FILTER_CHIP,FILTER_CHIP_ACTIVE,FILTER_CHIP_IDLE,ICON_ACTION,TOOLBAR_ACTION,TOOLBAR_ACTION_PRIMARY,TOOLBAR_ACTION_IDLE} from './filterUiTokens';
 
 interface WalletProps {
@@ -194,7 +195,18 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
   const [formDiscount, setFormDiscount] = useState('');
   const [formBalance, setFormBalance] = useState('');
 
-  const { familyId, isOfflineMode } = useAuth();
+  const { user, familyId, isOfflineMode } = useAuth();
+  const pinKey=walletPinKey(user?.uid,familyId,isOfflineMode);
+  const deviceStorage=()=>{try{return window.localStorage;}catch{return null;}};
+  const [pinPreference,setPinPreference]=useState(()=>({key:pinKey,ids:readWalletPins(deviceStorage(),pinKey)}));
+  const pinIds=pinPreference.key===pinKey?pinPreference.ids:readWalletPins(deviceStorage(),pinKey);
+  const pinSet=new Set(pinIds);
+  const togglePinned=(id:string)=>{
+    if(!pinKey)return;
+    const ids=pinSet.has(id)?pinIds.filter(value=>value!==id):[...pinIds,id];
+    setPinPreference({key:pinKey,ids});
+    if(!writeWalletPins(deviceStorage(),pinKey,ids))toast.warning('Не удалось сохранить закрепление на устройстве.');
+  };
   const mutationRef=useRef(false);
   const [busy,setBusy]=useState(false);
   const [saveStatus,setSaveStatus]=useState('');
@@ -387,14 +399,17 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
         </TerraEmptyState>
       ):(
         <div data-wallet-view={viewMode} className={viewMode==='grid'?'terra-wallet-grid grid items-start gap-2':SURFACE_SHELL+' divide-y divide-[var(--terra-border)]'}>
-          {filteredCards.map(card=>(
+          {orderWalletPins(filteredCards,pinIds).map(card=>(
             <div key={card.id} data-wallet-card={card.id} className={(viewMode==='grid'?SURFACE_SHELL:'')+' flex min-w-0 items-center gap-1 p-2'}>
               <button type="button" data-wallet-code-trigger onClick={()=>setActiveBarcodeCard(card)} aria-label={'Показать код: '+card.name}
                 className="flex flex-1 items-center gap-2 min-w-0 min-h-[44px] rounded-xl px-1 text-left hover:bg-[var(--terra-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)] terra-press">
                 <span aria-hidden="true" className="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center text-white [&>svg]:w-5 [&>svg]:h-5" style={{backgroundColor:resolveWalletColor(card.color)}}>{getCardIcon(card.icon)}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-semibold [overflow-wrap:anywhere]">{card.name}</span>
-                  <span className="block text-xs text-[var(--terra-muted)]">{walletCategoryLabel(card.category)}</span>
+                  <span className="flex flex-wrap items-center gap-x-1.5 text-xs text-[var(--terra-muted)]">
+                    {pinSet.has(card.id)&&<span aria-label="Закреплена" title="Закреплена" className="text-[var(--terra-primary-text)]"><Pin size={12} aria-hidden="true"/></span>}
+                    {walletCategoryLabel(card.category)}
+                  </span>
                   {(card.discount&&card.discount.toLowerCase()!=='активна'||card.balance&&card.balance.toLowerCase()!=='активна')&&
                     <span className="flex flex-wrap gap-x-2 text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">
                       {card.discount&&card.discount.toLowerCase()!=='активна'&&<span>{card.discount}</span>}
@@ -414,6 +429,8 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
       {activeBarcodeCard && (
         <LoyaltyCardMobileModal
           card={activeBarcodeCard}
+          pinned={pinSet.has(activeBarcodeCard.id)}
+          onTogglePinned={pinKey?()=>togglePinned(activeBarcodeCard.id):undefined}
           onClose={() => {
             setActiveBarcodeCard(null);
           }}

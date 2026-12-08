@@ -6,15 +6,18 @@
   "bl": {
     "size": "patch",
     "risk": "related",
-    "rationale": "Align Wallet list, filters, actions, empty states and editor appearance with Terra; maintain 44px targets and core journeys."
+    "rationale": "Terra Wallet presentation plus a per-browser shortcut for frequently used loyalty cards."
   },
   "arch": {
     "size": "patch",
     "risk": "related",
-    "rationale": "Presentation in the Wallet component only. Keep storage, barcode/scanner, business rules, receipts and bank statement import untouched; retain full QA fallback for unmapped paths."
+    "rationale": "Store only card IDs scoped to confirmed user/family; do not store card credentials or alter Wallet offline access policy."
   },
   "changedPaths": [
+    "components/LoyaltyCardMobileModal.tsx",
     "components/Wallet.tsx",
-    "tests/walletTerraBrowser.mjs"
+    "tests/walletPins.test.mjs",
+    "tests/walletTerraBrowser.mjs",
+    "utils/walletPins.ts"
   ]
 }

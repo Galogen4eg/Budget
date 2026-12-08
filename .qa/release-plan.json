@@ -1,17 +1,17 @@
 {
   "schema": 1,
-  "kind": "development",
+  "kind": "product",
   "baseVersion": "0.1.10",
-  "nextVersion": "0.1.10",
+  "nextVersion": "0.2.0",
   "bl": {
     "size": "minor",
     "risk": "related",
-    "rationale": "Compact debt summary, distinct overdue state and active-first presentation; retain all finance actions."
+    "rationale": "Release the redesigned debt summary, dialogs and confirmations only."
   },
   "arch": {
     "size": "minor",
     "risk": "related",
-    "rationale": "Presentation only. Payment formulas, plans, Firebase and bank import unchanged; conservative existing CI applies."
+    "rationale": "Related UI behavior plus authenticated debt scenarios; keep full qualification fallback for shared test paths. No finance formulas, schema, Wallet, receipt or bank import changes."
   },
   "changedPaths": [
     "components/DebtSnowball.tsx",

@@ -66,7 +66,15 @@ async function inventory(id){
    if(section==='shopping'){const library=find('shopping-library'),tools=library?.querySelector('.terra-shopping-tools');const buttons=[...(tools?.children??[])];const input=[...el.querySelectorAll('[aria-label="Быстрое добавление товаров"]')].find(x=>x.getClientRects().length);const search=[...el.querySelectorAll('[aria-label="Поиск по товарам в семейном списке"]')].find(x=>x.getClientRects().length);const sameRow=buttons.length===3&&buttons.every(x=>Math.abs(rect(x).top-rect(buttons[0]).top)<2&&rect(x).height>=min&&rect(x).width>=min);return {ok:sameRow&&(!mobile||!!input&&!!search&&rect(input).top<rect(search).top),detail:'compact tools and quick input before search'};}
    if(section==='services'){const rows=[...el.querySelectorAll('.terra-service-row')];return {ok:rows.length===3&&rows.every(x=>rect(x).height>=min&&Math.abs(rect(x).left-rect(rows[0]).left)<2),detail:'aligned service list'};}
    if(section==='chat'){const input=el.querySelector('[aria-label="Сообщение семье"]'),send=el.querySelector('[aria-label="Отправить сообщение"]');return {ok:!!input&&!!send&&rect(send).width>=min&&rect(send).height>=min&&rect(input).width>0,detail:'chat composer geometry'};}
-   const modes=[...el.querySelectorAll('.terra-calendar-views')].find(x=>x.getClientRects().length);return {ok:!mobile||!!modes&&[...modes.children].every(x=>Math.abs(rect(x).top-rect(modes.firstElementChild).top)<2&&rect(x).height>=min&&rect(x).width>=min),detail:'calendar modes on one row'};
+   const toolbar=find('plans-period-toolbar');
+   const mode=toolbar?.querySelector('select[aria-label="Вид календаря"]');
+   const member=toolbar?.querySelector('select[aria-label="Участник планов"]');
+   const controls=[mode,member];
+   const options=mode?Array.from(mode.options,o=>o.value):[];
+   const sizes=controls.every(x=>x&&x.getClientRects().length&&rect(x).height>=min&&rect(x).width>=min);
+   const fit=toolbar&&toolbar.scrollWidth<=toolbar.clientWidth+1&&controls.every(x=>x&&rect(x).left>=rect(toolbar).left-1&&rect(x).right<=rect(toolbar).right+1);
+   const row=mode&&member&&Math.abs(rect(mode).top-rect(member).top)<2&&rect(mode).right<=rect(member).left+1;
+   return {ok:!!(sizes&&fit&&row&&['month','week','day','list'].every(v=>options.includes(v))),detail:'compact calendar selectors on one row within toolbar'};
   },{section:id,min:TOUCH_TARGET_MEASURED_MIN_PX});
   if(!ux.ok)throw new Error('UX composition: '+ux.detail);
  }
@@ -268,11 +276,12 @@ async function checkSections(){
  await reload();
  await run('PLN-views-calendar-and-editor',async()=>{
   await nav('plans','Планы');const p=panel('plans');
-  for(const name of ['Месяц','Неделя','День','Расписание']){
-   const tab=button(p,name);await tab.click();
-   if(await tab.getAttribute('aria-pressed')!=='true')throw new Error('Calendar selection missing');
+  const view=first(p.getByRole('combobox',{name:'Вид календаря',exact:true}));
+  for(const value of ['month','week','day','list']){
+   await view.selectOption(value);
+   if(await view.inputValue()!==value)throw new Error('Calendar selection missing: '+value);
   }
-  await button(p,'День').click();
+  await view.selectOption('day');
   for(const name of ['Следующий день','Предыдущий день'])await button(p,name).click();
   await button(p,'Добавить событие').click();
   const dialog=page.getByRole('dialog').filter({has:page.locator('#event-title-input')});
@@ -572,16 +581,17 @@ async function checkButtons(){
  });
  await buttonScenario('PLN-02-member-filter-and-month-date',async()=>{
   await nav('plans','Планы');const p=panel('plans');
-  action='calendar member filter';const group=first(p.getByRole('group',{name:mobile()?'Фильтр участников планов':'Участник планов'}));await expectVisible(group);
-  const choices=group.locator('button[aria-pressed]');check(await choices.count()>=2,'No member filter');
-  const initial=await choices.evaluateAll(nodes=>nodes.findIndex(n=>n.getAttribute('aria-pressed')==='true'));
-  check(initial>=0,'Missing active filter');await clickPressed(choices.nth(initial===0?1:0));await clickPressed(choices.nth(initial));
-  action='month view';await clickPressed(button(p,'Месяц'));
+  action='calendar member filter';const group=first(p.getByRole('combobox',{name:'Участник планов',exact:true}));await expectVisible(group);
+  const choices=await group.locator('option').evaluateAll(nodes=>nodes.map(n=>n.value));check(choices.length>=2,'No member filter');
+  const initial=await group.inputValue(),other=choices.find(v=>v!==initial);check(Boolean(other),'Missing alternate filter');
+  await group.selectOption(other);check(await group.inputValue()===other,'Member filter did not change');await group.selectOption(initial);
+  action='month view';await first(p.getByRole('combobox',{name:'Вид календаря',exact:true})).selectOption('month');
   action='choose another date';const cell=first(p.locator('[aria-label^="Выбрать"][aria-pressed="false"]'));const dateLabel=await cell.getAttribute('aria-label');check(Boolean(dateLabel),'Missing date label');const stable=button(p,dateLabel);await stable.locator('span').first().click();check(await stable.getAttribute('aria-pressed')==='true','Calendar selection did not change');
  });
  await buttonScenario('PLN-03-task-editor-cancel',async()=>{
   await nav('plans','Планы');const p=panel('plans');
-  if(mobile()){const toggle=first(p.locator('button[aria-controls="family-agenda-content"]'));if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();}
+  const agendaActions=p.getByTestId('plans-agenda-actions');
+  await agendaActions.locator('summary').click();
   action='open task editor';await button(p,'Создать задачу').click();
   const d=page.getByRole('dialog').filter({has:page.locator('#event-title-input')});await expectVisible(d);
   action='verify task editor kind';const kind=d.locator('select').filter({has:page.locator('option[value="task"]')});

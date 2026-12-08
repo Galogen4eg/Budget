@@ -76,7 +76,7 @@ export const FamilyAgendaPanel:React.FC<Props>=({
    toast.error(error instanceof Error?error.message:'Не удалось обновить задачу');
   }finally{taskPending.current=false;setSavingId(null);}
  };
- return <section className="border-b border-[var(--terra-border)] dark:border-white/10 bg-[var(--terra-surface)] dark:bg-[var(--terra-surface)] px-3 sm:px-5 py-2.5 space-y-2 shrink-0">
+ return <section data-plans-agenda="p2" className="border-b border-[var(--terra-border)] dark:border-white/10 bg-[var(--terra-surface)] dark:bg-[var(--terra-surface)] px-3 sm:px-5 py-2.5 space-y-2 shrink-0">
   <div className="flex items-center justify-between flex-wrap gap-2">
    <button type="button" onClick={()=>setExpanded(prev=>!prev)} aria-expanded={panelOpen}
       aria-controls="family-agenda-content"
@@ -85,26 +85,15 @@ export const FamilyAgendaPanel:React.FC<Props>=({
     Ближайшие дела <span className="text-xs font-normal text-[var(--terra-muted)]">({agenda.length})</span>
     <ChevronDown size={16} aria-hidden="true" className={`text-stone-500 transition-transform motion-reduce:transition-none ${expanded?'rotate-180':''}`}/>
    </button>
-   <div className="hidden md:flex gap-1.5 flex-wrap">
-    <button type="button" aria-label="Создать задачу" onClick={()=>onOpenEvent(null,{kind:'task',date:today})}
-      className="min-h-[44px] rounded-xl px-2.5 py-2 bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-xs font-bold flex items-center gap-1">
-      <Plus size={14}/>Задача
-    </button>
-    <button type="button" onClick={onEnableReminders} aria-pressed={remindersEnabled} title={pushEnabled?"Фоновые push включены":"Напоминания работают при открытом приложении"}
-      className="min-h-[44px] rounded-xl border border-[var(--terra-border)] dark:border-white/20 text-xs font-medium px-2.5 py-2 dark:text-white flex items-center gap-1">
-      <Bell size={14}/>{remindersEnabled?(pushEnabled?'Push включены':'Напоминания вкл.'):'Включить напоминания'}
-    </button>
-    <button type="button" onClick={onToggleTelegramReminders}
-      title={telegramConfigured?'Фоновые напоминания через Telegram по расписанию Vercel':'Сначала настройте Telegram-бота'}
-      aria-pressed={telegramRemindersEnabled}
-      className="min-h-[44px] rounded-xl border border-[var(--terra-border)] dark:border-white/20 text-xs font-medium px-2.5 py-2 dark:text-white flex items-center gap-1">
-      <Send size={14}/>{telegramRemindersEnabled?'Telegram: вкл.':'Telegram: выкл.'}
-    </button>
-    <button type="button" onClick={exportICS} title="Скачать события в формате iCalendar"
-      className="min-h-[44px] rounded-xl border border-[var(--terra-border)] dark:border-white/20 text-xs font-medium px-2.5 py-2 dark:text-white flex items-center gap-1">
-      <Download size={14}/> .ics
-    </button>
-   </div>
+   <details data-testid="plans-agenda-actions" className="terra-plans-menu">
+     <summary aria-label="Действия с ближайшими делами" className="terra-plans-menu-trigger">•••</summary>
+     <div className="terra-plans-menu-content">
+       <button type="button" aria-label="Создать задачу" onClick={()=>onOpenEvent(null,{kind:'task',date:today})} className="min-h-[44px] flex items-center gap-2 text-sm text-left px-2"><Plus size={16}/>Создать задачу</button>
+       <button type="button" onClick={onEnableReminders} aria-pressed={remindersEnabled} title={pushEnabled?"Фоновые push включены":"Напоминания работают при открытом приложении"} className="min-h-[44px] flex items-center gap-2 text-sm text-left px-2"><Bell size={16}/>{remindersEnabled?(pushEnabled?'Push включены':'Напоминания вкл.'):'Включить напоминания'}</button>
+       <button type="button" onClick={onToggleTelegramReminders} aria-pressed={telegramRemindersEnabled} title={telegramConfigured?'Фоновые напоминания через Telegram по расписанию Vercel':'Сначала настройте Telegram-бота'} className="min-h-[44px] flex items-center gap-2 text-sm text-left px-2"><Send size={16}/>{telegramRemindersEnabled?'Telegram: вкл.':'Telegram: выкл.'}</button>
+       <button type="button" onClick={exportICS} title="Скачать события в формате iCalendar" className="min-h-[44px] flex items-center gap-2 text-sm text-left px-2"><Download size={16}/>Экспорт .ics</button>
+     </div>
+   </details>
   </div>
   <div id="family-agenda-content">
    <MotionConfig reducedMotion="user">
@@ -115,13 +104,6 @@ export const FamilyAgendaPanel:React.FC<Props>=({
         transition={agendaDisclosureTransition(Boolean(reduceMotion))}
         aria-hidden={!panelOpen}
         className="overflow-hidden space-y-2">
-  <div className="md:hidden flex flex-wrap gap-2">
-    <button type="button" aria-label="Создать задачу" onClick={()=>onOpenEvent(null,{kind:'task',date:today})}
-      className="min-h-[44px] rounded-xl px-3 bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-sm font-semibold flex items-center gap-1"><Plus size={16}/>Задача</button>
-    <button type="button" onClick={onEnableReminders} aria-pressed={remindersEnabled} className="min-h-[44px] rounded-xl px-3 border border-[var(--terra-border)] dark:border-white/20 text-sm dark:text-white flex items-center gap-1"><Bell size={16}/>{remindersEnabled?(pushEnabled?'Push: вкл.':'Напоминания: вкл.'):'Напоминания: выкл.'}</button>
-    <button type="button" onClick={onToggleTelegramReminders} aria-pressed={telegramRemindersEnabled} className="min-h-[44px] rounded-xl px-3 border border-[var(--terra-border)] dark:border-white/20 text-sm dark:text-white flex items-center gap-1"><Send size={16}/>{telegramRemindersEnabled?'Telegram: вкл.':'Telegram: выкл.'}</button>
-    <button type="button" onClick={exportICS} className="min-h-[44px] rounded-xl px-3 border border-[var(--terra-border)] dark:border-white/20 text-sm dark:text-white flex items-center gap-1"><Download size={16}/>.ics</button>
-  </div>
   <div className={FILTER_RAIL} role="group" aria-label="Период календаря">
    {([['today','Сегодня'],['week','7 дней'],['month','30 дней'],['tasks','Задачи']] as const).map(([id,label])=>
     <button key={id} type="button" aria-pressed={view===id} onClick={()=>setView(id)}
@@ -130,7 +112,7 @@ export const FamilyAgendaPanel:React.FC<Props>=({
     </button>
    )}
   </div>
-  <div className="divide-y divide-[var(--terra-border)]" aria-label="Ближайшие события и семейные задачи">
+  <div className="divide-y divide-[var(--terra-border)] terra-density-list terra-plans-agenda-list" role="region" tabIndex={0} aria-label="Ближайшие события и семейные задачи">
    {agenda.length===0&&<TerraEmptyState compact message="Пока нет запланированных дел на этот период."/>}
    {agenda.map(event=><div key={event.id} className="flex gap-2 items-center py-2 px-2 rounded-lg">
     {event.kind==='task'?

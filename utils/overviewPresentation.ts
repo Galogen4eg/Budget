@@ -15,6 +15,11 @@ export function overviewChartGuide(scale:'day'|'week'|'month',monthly:number|nul
 }
 
 
+/** An exact duplicate of the visible monthly expense total needs no second painted KPI.
+ * Keep independent week/year, table, and future-operation totals visible. */
+export function overviewChartRepeatsMonthTotal(scale:'day'|'week'|'month',chartTotal:number,monthTotal:number|undefined,showTable:boolean,hasFutureAmounts:boolean):boolean{
+ return scale==='day'&&!showTable&&!hasFutureAmounts&&monthTotal!==undefined&&Number.isFinite(chartTotal)&&Number.isFinite(monthTotal)&&cents(chartTotal)===cents(monthTotal);
+}
 export function overviewMonthResult(income:number,expense:number){return money(cents(income)-cents(expense));}
 export function overviewRemainingToday(guide:number,spent:number,known:boolean){return known?money(Math.max(0,cents(guide)-cents(spent))):null;}
 type DateRow={date:string};

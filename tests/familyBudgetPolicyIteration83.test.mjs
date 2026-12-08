@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {cashFlowTotals,monthlyMoneyTotals,ledgerBalance} from '../utils/budgetFinancialMath.ts';
 import {effectiveBudgetMode,assertBudgetPolicyOwner,resolveBudgetOpening,visibleBudgetRecords,projectPersonalFinance,partitionMandatoryPayments,mergePersonalMandatoryPayments,displayBudgetMode,budgetDisplayPreferenceKey,projectPersonalDisplayFinance} from '../utils/familyBudgetPolicy.ts';
 
 test('legacy households retain joint budget availability',()=>{
@@ -109,4 +110,36 @@ test('personal display keeps only owned shared bills and personal opening and li
  const unknown=projectPersonalDisplayFinance(shared,undefined);
  assert.equal(unknown.initialBalance,0);
  assert.deepEqual(unknown.mandatoryExpenses,[]);
+});
+
+
+test('personal display selections never alter the authoritative two-member records',()=>{
+ const records=[{id:'a',memberId:'member-a',amount:123.45},{id:'b',memberId:'member-b',amount:9999},{id:'unassigned',amount:777}];
+ const before=structuredClone(records);
+ assert.deepEqual(visibleBudgetRecords(records,'personal','member-a').map(r=>r.id),['a']);
+ assert.deepEqual(visibleBudgetRecords(records,'personal','member-b').map(r=>r.id),['b']);
+ assert.deepEqual(visibleBudgetRecords(records,'personal',undefined),[]);
+ assert.deepEqual(visibleBudgetRecords(records,'family','member-a'),before);
+ assert.deepEqual(records,before);
+ assert.notEqual(budgetDisplayPreferenceKey('household','user-a'),budgetDisplayPreferenceKey('household','user-b'));
+ assert.equal(displayBudgetMode('family','family',true),'personal');
+ assert.equal(displayBudgetMode('family','family',false),'family');
+});
+
+
+test('personal finance uses the personal opening and exact owned cash flow without reclassifying transfers',()=>{
+ const settings={initialBalance:90000,savingsRate:25,personalInitialBalance:123.45,personalSavingsRate:10,mandatoryExpenses:[]};
+ const txs=[
+ {id:'income',memberId:'a',type:'income',amount:500,date:'2026-12-01'},
+ {id:'generic-transfer',memberId:'a',type:'expense',amount:100.01,category:'transfer',date:'2026-12-02'},
+ {id:'confirmed-savings',memberId:'a',type:'expense',amount:50.25,savingsAccountScope:'personal',date:'2026-12-02'},
+ {id:'other',memberId:'b',type:'expense',amount:9999,date:'2026-12-02'},
+ {id:'unassigned',type:'income',amount:777,date:'2026-12-02'}];
+ const personal=projectPersonalDisplayFinance(settings,'a'),own=visibleBudgetRecords(txs,'personal','a');
+ assert.equal(personal.initialBalance,123.45);
+ assert.deepEqual(monthlyMoneyTotals(own),{income:500,expense:100.01,net:399.99});
+ assert.deepEqual(cashFlowTotals(own),{income:500,expense:150.26,net:349.74});
+ assert.equal(ledgerBalance(own,personal.initialBalance),473.19);
+ assert.equal(txs.length,5);
+ assert.equal(settings.initialBalance,90000);
 });

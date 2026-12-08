@@ -88,7 +88,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     displayGoals:goals, debts,
     financialSettings, displaySettings:settings, householdPersonal, personalDisplayOnly, personalOpeningKnown,
     updateSettings, updateMandatoryPaymentBundle, 
-    members, 
+    members, displayMembers,
     categories, 
     shoppingItems, 
     setShoppingItems, 
@@ -730,7 +730,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     const title=tx.note||tx.rawNote||catLabel;
     const member=members.find(m=>m.id===tx.memberId)?.name||'Участник';
     return <TerraTransactionRow key={tx.id||idx} tx={tx} category={cat} title={title}
-      detail={overviewHistoryDetail(title,catLabel,!personalOnly&&budgetMode==='family'?member:undefined)} privacy={Boolean(settings.privacyMode)}
+      detail={overviewHistoryDetail(title,catLabel,!personalOnly&&budgetMode==='family'?member:undefined)} privacy={Boolean(settings.privacyMode)} hideAccountScope={personalOnly}
       onEdit={onEditTransaction} variant="overview"/>;
   })}</div>);
   const renderCategoryRows=()=>mobileCategories.slice(0,OVERVIEW_CATEGORY_PREVIEW_LIMIT).map((cat,idx)=><button type="button" key={cat.id||idx} onClick={()=>onDrillDown(cat.id||'all')}
@@ -780,11 +780,11 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     month_chart: (<section data-testid="overview-chart-mobile" className={`${DASHBOARD_CARD} terra-layout-surface terra-overview-chart-card space-y-2`}>
               <OverviewExpenseChart
                 mobile scale={chartScale} setScale={setChartScale} points={dynamicsData.points}
-                subtitle={chartScale==='week'?(budgetMode==='family'?'Семейные расходы':personalOnly?'Личные расходы':'Личные расходы без семейного лимита'):dynamicsData.subtitle} average={dynamicsData.avg} maximum={dynamicsData.max} elapsedCount={dynamicsData.elapsedCount}
-                periodLabel={chartScale==='day'?'По дням · '+currentMonthName:''}
+                subtitle={personalOnly?'':chartScale==='week'?(budgetMode==='family'?'Семейные расходы':personalOnly?'Личные расходы':'Личные расходы без семейного лимита'):dynamicsData.subtitle} average={dynamicsData.avg} maximum={dynamicsData.max} elapsedCount={dynamicsData.elapsedCount}
+                periodLabel={chartScale==='day'&&!personalOnly?'По дням · '+currentMonthName:''}
                 weekWindow={weekWindow} onWeekSelect={selectChartWeek}
                 limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} complianceText={dynamicsData.complianceText} comparison={chartScale==='day'?periodComparison:null}
-                privacyMode={settings.privacyMode===true} formatAmount={formatAmount}
+                monthExpenseTotal={displayMonthSpent} privacyMode={settings.privacyMode===true} formatAmount={formatAmount}
                 onPointSelect={point=>{if(chartScale==='month')handleMonthChange(new Date(point.dateObj));else setSelectedDayDetailDate(new Date(point.dateObj));}}
                 onOpenBudget={()=>onNavigateTab('budget')}
               />
@@ -928,11 +928,11 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     month_chart: (<div data-testid="overview-chart-desktop" className={DASHBOARD_CARD+' terra-layout-surface terra-overview-chart-card space-y-2 min-[1440px]:space-y-1'}>
               <OverviewExpenseChart
                 scale={chartScale} setScale={setChartScale} points={dynamicsData.points}
-                subtitle={chartScale==='week'?(budgetMode==='family'?'Семейные расходы':personalOnly?'Личные расходы':'Личные расходы без семейного лимита'):dynamicsData.subtitle} average={dynamicsData.avg} maximum={dynamicsData.max} elapsedCount={dynamicsData.elapsedCount}
-                periodLabel={chartScale==='day'?'По дням · '+currentMonthName:''}
+                subtitle={personalOnly?'':chartScale==='week'?(budgetMode==='family'?'Семейные расходы':personalOnly?'Личные расходы':'Личные расходы без семейного лимита'):dynamicsData.subtitle} average={dynamicsData.avg} maximum={dynamicsData.max} elapsedCount={dynamicsData.elapsedCount}
+                periodLabel={chartScale==='day'&&!personalOnly?'По дням · '+currentMonthName:''}
                 weekWindow={weekWindow} onWeekSelect={selectChartWeek}
                 limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} complianceText={dynamicsData.complianceText} comparison={chartScale==='day'?periodComparison:null}
-                privacyMode={settings.privacyMode===true} formatAmount={formatAmount}
+                monthExpenseTotal={displayMonthSpent} privacyMode={settings.privacyMode===true} formatAmount={formatAmount}
                 onPointSelect={point=>{if(chartScale==='month')handleMonthChange(new Date(point.dateObj));else setSelectedDayDetailDate(new Date(point.dateObj));}}
                 onOpenBudget={()=>onNavigateTab('budget')}
               />
@@ -1088,7 +1088,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     .map(id=><React.Fragment key={id}>{widgets[id]}</React.Fragment>);
 
   return (
-    <div data-testid="overview-scroll-container" data-terra-editorial="overview" data-overview-composition="b-plus-r2" className="flex-1 min-h-0 flex flex-col min-w-0 bg-[var(--terra-canvas)] overflow-y-auto overscroll-y-contain no-scrollbar pb-4 md:pb-8 text-[var(--terra-ink)]">
+    <div data-testid="overview-scroll-container" data-finance-view={personalOnly?'personal-only':'shared-available'} data-terra-editorial="overview" data-overview-composition="b-plus-r2" className="flex-1 min-h-0 flex flex-col min-w-0 bg-[var(--terra-canvas)] overflow-y-auto overscroll-y-contain no-scrollbar pb-4 md:pb-8 text-[var(--terra-ink)]">
       {/* ========================================================= */}
       {/* MOBILE VIEW (strictly matches screenshot image.png on < md) */}
       {/* ========================================================= */}
@@ -1339,7 +1339,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           date={selectedDayDetailDate}
           transactions={filteredTransactions}
           categories={categories}
-          members={members}
+          members={displayMembers}
           onEditTransaction={onEditTransaction}
           onAddTransactionForDay={() => {
             if(onOpenAddModalForDate)onOpenAddModalForDate(selectedDayDetailDate);

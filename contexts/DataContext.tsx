@@ -133,6 +133,7 @@ interface DataContextType {
   displaySettings: AppSettings;
   displayTransactions: Transaction[];
   displayGoals: SavingsGoal[];
+  displayDebts: Debt[];
   displayMembers: FamilyMember[];
   budgetMode: 'personal' | 'family';
   setBudgetMode: React.Dispatch<React.SetStateAction<'personal' | 'family'>>;
@@ -264,6 +265,16 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setDisplayPreference({key:displayKey,hide});
     try{localStorage.setItem(displayKey,hide?'1':'0');}catch{}
   };
+  // Keep the account-scoped display choice consistent across tabs of this browser.
+  useEffect(()=>{
+    const sync=(event:StorageEvent)=>{
+      if(event.storageArea===localStorage&&(event.key===displayKey||event.key===null)){
+        setDisplayPreference({key:displayKey,hide:localStorage.getItem(displayKey)==='1'});
+      }
+    };
+    window.addEventListener('storage',sync);
+    return ()=>window.removeEventListener('storage',sync);
+  },[displayKey]);
   const personalDisplayOnly=hideSharedBudget&&!householdPersonal;
   const budgetMode=displayBudgetMode(householdPersonal?'personal':'family',preferredBudgetMode,hideSharedBudget);
   const linkedMemberId=(!familyId||loadedMembersScope===memberScope)?members.find(m=>m.userId&&m.userId===user?.uid)?.id:undefined;
@@ -346,6 +357,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const displaySettings=useMemo(()=>personalDisplayOnly?projectPersonalDisplayFinance(financialSettings,linkedMemberId):financialSettings,[personalDisplayOnly,financialSettings,linkedMemberId]);
   const displayTransactions=useMemo(()=>personalDisplayOnly?visibleBudgetRecords(visibleTransactions,'personal',linkedMemberId):visibleTransactions,[personalDisplayOnly,visibleTransactions,linkedMemberId]);
   const displayGoals=useMemo(()=>personalDisplayOnly?visibleBudgetRecords(visibleGoals,'personal',linkedMemberId):visibleGoals,[personalDisplayOnly,visibleGoals,linkedMemberId]);
+  const displayDebts=useMemo(()=>personalDisplayOnly?visibleBudgetRecords(visibleDebts,'personal',linkedMemberId):visibleDebts,[personalDisplayOnly,visibleDebts,linkedMemberId]);
   const displayMembers=useMemo(()=>personalDisplayOnly||householdPersonal?members.filter(m=>m.id===linkedMemberId):members,[personalDisplayOnly,householdPersonal,members,linkedMemberId]);
   const personalOpeningKnown=!personalDisplayOnly||(Boolean(linkedMemberId)&&typeof financialSettings.personalInitialBalance==='number'&&Number.isFinite(financialSettings.personalInitialBalance));
 
@@ -727,8 +739,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const filteredTransactions = useMemo(() => {
-      return personalTransactions(visibleTransactions, budgetMode, linkedMemberId);
-  }, [visibleTransactions, budgetMode, linkedMemberId]);
+      return personalTransactions(displayTransactions, budgetMode, linkedMemberId);
+  }, [displayTransactions, budgetMode, linkedMemberId]);
 
   const parseLocalDate = (dateStr: string) => {
     if (!dateStr) return new Date();
@@ -753,7 +765,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   },[filteredTransactions]);
 
   const value = {
-    householdPersonal, financialSettings, hideSharedBudget, setHideSharedBudget, personalDisplayOnly, personalOpeningKnown, displaySettings, displayTransactions, displayGoals, displayMembers,
+    householdPersonal, financialSettings, hideSharedBudget, setHideSharedBudget, personalDisplayOnly, personalOpeningKnown, displaySettings, displayTransactions, displayGoals, displayDebts, displayMembers,
     transactions: visibleTransactions, setTransactions,
     shoppingItems:!familyId||workspaceRead.scope===workspaceScope&&loadedShoppingScope===memberScope?shoppingItems:[], setShoppingItems,
     pantry:!familyId||workspaceRead.scope===workspaceScope&&workspaceRead.states.pantry==='ready'?pantry:[], setPantry: handlePantryUpdate,

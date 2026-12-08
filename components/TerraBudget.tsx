@@ -443,7 +443,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       const title=tx.note||tx.payee||category?.label||(tx.type==='income'?'Доход':'Расход');
       return <TerraTransactionRow key={tx.id} tx={tx} category={category} title={title}
         detail={(!personalOnly&&selectedMember==='all'?(member?.name||'Семья')+' · ':'')+(category?.label||'Неизвестная категория')}
-        privacy={Boolean(settings.privacyMode)} onEdit={onEditTransaction} variant="budget"/>;
+        privacy={Boolean(settings.privacyMode)} hideAccountScope={personalOnly} onEdit={onEditTransaction} variant="budget"/>;
     })}
   </div>);
 
@@ -1087,7 +1087,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                   const displayTitle = tx.note || category?.label || 'Операция';
                   return <TerraTransactionRow key={tx.id} tx={tx} category={category} title={displayTitle}
                     detail={[!personalOnly?member?.name:undefined,category?.label,tx.type==='income'?'Доход':'Расход'].filter(Boolean).join(' · ')}
-                    privacy={Boolean(settings.privacyMode)} onEdit={onEditTransaction}/>;
+                    privacy={Boolean(settings.privacyMode)} hideAccountScope={personalOnly} onEdit={onEditTransaction}/>;
                 })
               )}
             </div>

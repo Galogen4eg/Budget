@@ -54,7 +54,7 @@ export const MandatoryExpenseModal: React.FC<MandatoryExpenseModalProps> = ({
   useModalBackHandler(true,requestClose);
   const viewport=useMobileViewport();
 
-  const { debts } = useData();
+  const { displayDebts: debts } = useData();
   const { user: firebaseUser } = useAuth();
   
   const currentMonthKey = `${selectedMonth.getFullYear()}-${String(selectedMonth.getMonth() + 1).padStart(2, '0')}`;

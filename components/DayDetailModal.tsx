@@ -121,7 +121,7 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
                   const displayTitle = tx.payee || tx.note || tx.rawNote || category?.label || 'Операция';
                   return <TerraTransactionRow key={tx.id} tx={tx} category={category} title={displayTitle}
                     detail={[tx.type==='income'?'Доход':'Расход',members.length>1?member?.name:undefined,category?.label].filter(Boolean).join(' · ')}
-                    privacy={Boolean(privacyMode)} onEdit={onEditTransaction}/>;
+                    privacy={Boolean(privacyMode)} hideAccountScope={members.length<=1} onEdit={onEditTransaction}/>;
                 })}
               </div>
             )}

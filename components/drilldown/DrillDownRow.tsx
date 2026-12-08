@@ -14,5 +14,5 @@ export default function DrillDownRow({tx,category,member,showMember=true,privacy
  const title=tx.note||tx.payee||tx.rawNote||category?.label||(tx.type==='income'?'Доход':'Расход');
  const detail=[showMember?(member?.name||'Семья'):undefined,category?.label||'Неизвестная категория'].filter(Boolean).join(' · ');
  return <TerraTransactionRow tx={tx} category={category} title={title} detail={detail}
-  rawNote={tx.rawNote!==title?tx.rawNote:undefined} privacy={privacy} onEdit={onEdit} variant="drilldown"/>;
+  rawNote={tx.rawNote!==title?tx.rawNote:undefined} privacy={privacy} hideAccountScope={!showMember} onEdit={onEdit} variant="drilldown"/>;
 }

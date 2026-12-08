@@ -48,7 +48,9 @@ test('iteration 66: family reserve drops only by confirmed payments across membe
 
 test('iteration 66: desktop Budget paid presentation reads the shared monthly payment projection',()=>{
   const source=readFileSync(new URL('../components/TerraBudget.tsx',import.meta.url),'utf8');
-  assert.match(source,/const displayMandatoryExpenses = mandatoryExpenses/);
+  assert.match(source,/const displayMandatoryExpenses = \[\.\.\.mandatoryExpenses\]\.sort/);
+  assert.match(source,/Number\(checkMandatoryPaid\(a\)\)-Number\(checkMandatoryPaid\(b\)\)/);
+  assert.match(source,/const checkMandatoryPaid = \(exp: MandatoryExpense\): boolean =>\s*monthlyPaymentStates\.find\(state=>state\.id===exp\.id\)\?\.isPaid \?\? false/);
   assert.match(source,/displayMandatoryExpenses\.map\(exp=>\{/);
   assert.match(source,/renderMandatoryPayments\('desktop'\)/);
   assert.match(source,/renderMandatoryPayments\('mobile'\)/);

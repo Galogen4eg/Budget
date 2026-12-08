@@ -6,7 +6,7 @@ type Props={percent:number;label:string;tint?:string;overview?:boolean;limit?:Li
 /** Shared visual anatomy for a share or a limit, with distinct financial semantics. */
 export function CategoryShareRail({percent,label,tint,overview=false,limit}:Props){
   const color=tint&&/^#[\da-f]{3}([\da-f]{3})?$/i.test(tint)?tint:'#858078';
-  const style={width:percent+'%',...(limit?{}:overview?{'--terra-category-tint':color}:{backgroundColor:'var(--terra-primary-text)'})} as React.CSSProperties;
+  const style={width:percent+'%',...(limit?{}:overview?{'--terra-category-tint':color}:{backgroundColor:tint?`color-mix(in srgb, ${color} 65%, var(--terra-ink))`:'var(--terra-primary-text)'})} as React.CSSProperties;
   return <span data-category-share-rail data-category-limit-rail={limit?'':undefined} className="flex min-w-0 items-center gap-2">
     <span data-category-share-track data-testid={limit?'category-limit-progress':undefined}
       aria-hidden={limit?undefined:true} role={limit?'progressbar':undefined}

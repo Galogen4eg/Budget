@@ -112,8 +112,14 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   await expectOrder('mobile',ids.filter(id=>id!=='budget_history'));
   await page.setViewportSize({width:1440,height:900});await open();
   await section.getByRole('button',{name:'ПК',exact:true}).click();
-  await row('budget_categories').getByRole('combobox').selectOption('main');
-  await waitSaved(w=>w.some(x=>x.id==='budget_categories'&&x.budgetColumn==='main'),'move categories');await idle();
+  // B1 already places categories in the main column. Move the calendar and
+  // day panel from aside to main to exercise an actual persisted column change.
+  assert.equal(await row('budget_categories').getByRole('combobox').inputValue(),'main');
+  assert.equal(await row('budget_calendar').getByRole('combobox').inputValue(),'aside');
+  for(const id of ['budget_calendar','budget_day']){
+   await row(id).getByRole('combobox').selectOption('main');
+   await waitSaved(w=>w.some(x=>x.id===id&&x.budgetColumn==='main'),'move '+id);await idle();
+  }
   await setVisible('budget_limits',false);await setVisible('budget_payments',false);
   await capture('settings-desktop-dark');await theme('light');await capture('settings-desktop-light');
   // Desktop preferences are also editable from a narrow phone.
@@ -127,7 +133,7 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   assert.equal(await workspace.getAttribute('data-single-column'),'true');
   assert.equal(await workspace.locator('[data-terra-stack="aside"]').count(),0);
   const main=workspace.locator('[data-terra-stack="main"]');
-  await expectOrder('desktop',['budget_calendar','budget_day','budget_categories']);
+  await expectOrder('desktop',['budget_categories','budget_calendar','budget_day']);
   const [whole,stack]=await Promise.all([workspace.boundingBox(),main.boundingBox()]);
   assert.ok(whole&&stack&&Math.abs(whole.width-stack.width)<=1,'hidden column still occupies width');
   await page.screenshot({path:'artifacts/terra-v2-pilot/budget-widget-single-column.png',animations:'disabled'});
@@ -189,7 +195,7 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   await nav(page,'Бюджет').click();
   await expectOrder('mobile',ids);
   await page.setViewportSize({width:1440,height:900});
-  await expectOrder('desktop',['budget_history','budget_calendar','budget_day','budget_categories','budget_limits','budget_payments']);
+  await expectOrder('desktop',['budget_history','budget_categories','budget_limits','budget_calendar','budget_day','budget_payments']);
   assert.equal(await ledger(),before,'layout changes modified the ledger');
   console.log('PASS BUDGET PERSONALIZATION order, visibility, cross-column move, reload, empty layout, reset and isolated settings');
  }finally{

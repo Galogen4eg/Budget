@@ -35,8 +35,8 @@ test('mobile header uses shared icon action tokens with focus and 44px size',()=
 
 test('overview presents only actionable scope switches and preserves important balance explanations',()=>{
  const s=read('components/TerraOverview.tsx'),h=read('components/overview/OverviewHeaderBar.tsx');
- assert.match(s,/\{!personalOnly&&<div[^>]*data-testid="overview-scope-mobile"/);
- assert.match(s,/\{!personalOnly&&<div[^>]*data-testid="overview-scope-desktop"/);
+ assert.match(s,/\{canSwitchScope&&<div[^>]*data-testid="overview-scope-mobile"/);
+ assert.match(s,/\{canSwitchScope&&<div[^>]*data-testid="overview-scope-desktop"/);
  assert.doesNotMatch(h,/data-testid="overview-scope-desktop"/);
  assert.match(s,/const balanceExplanation/);assert.match(s,/personalOpeningKnown \? null/);assert.match(s,/Баланс и дневной ориентир остаются семейными/);
  assert.match(s,/data-testid="overview-balance-value-mobile"/);
@@ -67,9 +67,19 @@ test('Overview A keeps daily guidance with funds and places period analytics bes
  assert.match(css,/\[data-overview-layout="split-a-plus"\]\{\s*grid-template-columns:minmax\(0,2fr\) minmax\(0,3fr\)/);
  assert.match(css,/\[data-overview-layout\]\[data-terra-grid="summary"\] \.terra-overview-summary-main\{[^}]*align-self:start/);
  assert.ok(s.includes('renderWidgets(desktopWidgets,mainWidgets)'));
- assert.ok(s.includes('renderWidgets(desktopWidgets,asideWidgets)'));
+ assert.ok(s.includes('renderAsideWidgets()'));
  assert.ok(s.includes('renderWidgets(mobileWidgets)'));
  assert.match(s,/widgetOrder\s*\.filter\(id=>widgetVisible\(id\)/);
  assert.ok(css.includes('[data-overview-composition="b-plus-r2"]'));
  assert.match(css,/\[data-overview-composition="b-plus-r2"\][^\n]*\.terra-overview-columns\[data-single-column="false"\]\{\s*grid-template-columns:minmax\(0,1\.08fr\) minmax\(0,1fr\)/);
+});
+
+
+test('R3 pairs only adjacent visible history and shopping widgets in their existing analytics lane',()=>{
+ const s=read('components/TerraOverview.tsx'),css=read('public/terra-ui.css');
+ assert.match(s,/data-overview-revision="r3"/);
+ assert.match(s,/data-overview-activity-pair/);
+ assert.match(css,/\.terra-overview-activity-grid\s*\{[^}]*align-items:start/);
+ assert.match(css,/@container overview-activity \(min-width:640px\)/);
+ assert.match(css,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
 });

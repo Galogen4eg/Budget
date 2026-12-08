@@ -27,7 +27,7 @@ test('iteration 78: desktop calendar day and event actions have keyboard accessi
  assert.doesNotMatch(desktop,/role="button"\s+tabIndex=/);
  assert.match(desktop,/aria-pressed=\{isSelected\}/);
  assert.match(desktop,/aria-label=\{\`Открыть событие:/);
- assert.match(desktop,/aria-label=\{\`Добавить событие:/);
+ assert.match(desktop,/onClick=\{\(\)=>onOpenEvent\(null,\{date:getLocalDateString\(selectedDate\)\}\)\} aria-label="Добавить событие"/);
  assert.match(desktop,/focus-visible:ring-2/);
 });
 

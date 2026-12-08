@@ -511,7 +511,7 @@ async function scenario(name,fn){
 const eventDialog=p=>p.getByRole('dialog').filter({has:p.locator('#event-title-input')});
 const openEvent=async(p,title)=>{
  await nav(p,'plans','Планы');
- await btn(panel(p,'plans'),'День').click();
+ await panel(p,'plans').getByRole('combobox',{name:'Вид календаря',exact:true}).selectOption('day');
  const row=p.viewportSize().width<1024?btn(panel(p,'plans'),'Открыть событие: '+title):btn(panel(p,'plans'),new RegExp('^(?:Открыть событие: )?'+title+'(?:,|$|\\s)'),false);await row.click();
  await eventDialog(p).waitFor({state:'visible'});
 };
@@ -850,7 +850,7 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
 });
 await scenario('PLN-03/04/06 event create, cross-user edit, checklist, delete',async()=>{
  await nav(b,'plans','Планы');
- await btn(panel(b,'plans'),'День').click();
+ await panel(b,'plans').getByRole('combobox',{name:'Вид календаря',exact:true}).selectOption('day');
  phase='event create editor';await btn(panel(b,'plans'),'Добавить событие').click();
  const d=eventDialog(b);await d.waitFor({state:'visible'});
  await d.locator('#event-title-input').fill('QA событие');

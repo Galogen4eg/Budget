@@ -37,7 +37,8 @@ const mobile=readFileSync(new URL('../components/FamilyPlansMobile.tsx',import.m
 const desktop=readFileSync(new URL('../components/FamilyPlansDesktop.tsx',import.meta.url),'utf8');
 test('iteration 79: both calendar layouts expose day navigation and real event end times',()=>{
  for(const source of [mobile,desktop]){
-  assert.match(source,/aria-pressed=\{viewMode === 'day'\}/);
+  assert.match(source,/<select aria-label="Вид календаря" value=\{viewMode\}/);
+  assert.match(source,/<option value="day">День<\/option>/);
   assert.match(source,/changeDay\(1\)/);
   assert.match(source,/calendarEndTime\(/);
  }

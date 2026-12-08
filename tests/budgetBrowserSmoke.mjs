@@ -1129,6 +1129,47 @@ try{
             await page.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),theme);
             await close();
             await capturePersonalR3(theme);
+            await page.locator('nav').getByRole('button',{name:'Бюджет',exact:true}).filter({visible:true}).first().click();
+            const budget=page.locator('[data-tab-panel="budget"]');
+            const layout=budget.locator('[data-terra-layout="'+(width<768?'mobile':'desktop')+'"]').filter({visible:true});
+            await layout.waitFor({state:'visible'});
+            const history=layout.getByTestId(width<768?'budget-history-mobile':'budget-history-desktop');
+            const calendar=layout.getByTestId(width<768?'budget-calendar-mobile':'budget-calendar-desktop');
+            await history.waitFor({state:'visible'});await calendar.waitFor({state:'visible'});
+            assert.equal(await layout.locator('.terra-budget-member-filter').count(),0);
+            const search=history.getByRole('searchbox',{name:'Поиск по истории операций'});
+            assert.doesNotMatch(await search.getAttribute('placeholder'),/участник/i);
+            const toggle=history.getByRole('button',{name:/^Фильтры/});
+            if(await toggle.getAttribute('aria-expanded')==='true')await toggle.click();
+            await page.evaluate(()=>document.fonts.ready);
+            await layout.evaluate(el=>{el.scrollTop=0;});
+            const geometry=await layout.evaluate(el=>{
+              const rect=n=>{const r=n.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right,width:r.width,height:r.height,overflow:n.scrollWidth-n.clientWidth};};
+              const history=el.querySelector('[data-budget-block="budget_history"]'),calendar=el.querySelector('[data-budget-block="budget_calendar"]');
+              const search=history.querySelector('[data-terra-search-field]'),filter=history.querySelector('.terra-history-filter-toggle');
+              const h=rect(history),c=rect(calendar),s=rect(search),f=rect(filter);
+              const summary=el.querySelector('[data-testid^="budget-metrics-"]');
+              return {history:h,calendar:c,search:s,filter:f,summary:rect(summary),rootOverflow:el.scrollWidth-el.clientWidth,summaryZones:summary.querySelectorAll(':scope > [data-budget-daily-zone],:scope > [data-testid="budget-month-totals"]').length};
+            });
+            assert.ok(Math.max(geometry.history.overflow,geometry.calendar.overflow,geometry.rootOverflow,geometry.summary.overflow)<=2,label+' B1 personal overflow '+JSON.stringify(geometry));
+            assert.ok(Math.abs(geometry.search.top-geometry.filter.top)<=2,label+' B1 search and filter alignment');
+            assert.ok(geometry.search.right<=geometry.filter.left+1,label+' B1 search overlaps filter');
+            if(width>=1440){
+              assert.equal(geometry.summaryZones,2,label+' B1 summary zones');
+              assert.ok(Math.abs(geometry.history.top-geometry.calendar.top)<=2,label+' B1 history/calendar alignment');
+              assert.ok(geometry.history.right<=geometry.calendar.left,label+' B1 workspace overlap');
+            }
+            await page.screenshot({path:'artifacts/budget-browser/'+label+'-budget-b1-personal-'+theme+'.png',animations:'disabled'});
+            await search.fill('QA-NONEXISTENT-B1');
+            assert.equal(await history.locator('[data-history-row]').count(),0);
+            await search.fill('');
+            await toggle.click();
+            assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+            await history.getByRole('combobox',{name:'Тип операций в истории'}).waitFor({state:'visible'});
+            await toggle.click();
+            await page.locator('nav').getByRole('button',{name:'Обзор',exact:true}).filter({visible:true}).first().click();
+            await assertPersonalOverview();
+            console.log('PASS BUDGET B1 PERSONAL '+label+' '+theme+' '+JSON.stringify(geometry));
           }
           dialog=await open();
           await nav('appearance').click();

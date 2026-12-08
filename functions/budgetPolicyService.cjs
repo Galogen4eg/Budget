@@ -1,5 +1,5 @@
 'use strict';
-const {prepareTransition,findUnownedFinancialRecords,findFinancialLinkIssues,findSavingsLinkIssues}=require('./budgetMigration.cjs');
+const {prepareTransition,findUnownedFinancialRecords,findFinancialLinkIssues,findSavingsLinkIssues,findObligationDebtIssues}=require('./budgetMigration.cjs');
 class PolicyError extends Error { constructor(code,message){super(message);this.code=code;} }
 async function changeHouseholdBudgetPolicy({db,FieldValue,uid,data,enabled=false,timing=()=>{}}){
  if(!uid)throw new PolicyError('unauthenticated','Войдите в Budget');
@@ -43,12 +43,23 @@ async function changeHouseholdBudgetPolicy({db,FieldValue,uid,data,enabled=false
        const ownershipIssues=current==='family'&&target==='personal'?findUnownedFinancialRecords(input):[];
        const linkIssues=current==='family'&&target==='personal'?findFinancialLinkIssues(input.links,input.shared.mandatoryExpenses??[]):[];
        const savingsLinkIssues=current==='family'&&target==='personal'?findSavingsLinkIssues(input.links):[];
+       const debtLinkIssues=current==='family'&&target==='personal'?findObligationDebtIssues(input.links,input.shared.mandatoryExpenses??[]):[];
+       const ownerName=id=>String(input.profiles.find(p=>p.id===id)?.name||'Владелец не установлен').slice(0,120);
        const issues=[];
+       for(const row of debtLinkIssues){
+         const source=row.kind==='obligation'?'Обязательный платёж':'Долг';
+         const destination=row.kind==='obligation'?'долг':'обязательный платёж';
+         const label=source+' «'+row.title+'» ('+ownerName(row.owner)+')';
+         issues.push(row.reason==='missing'
+           ?label+': связанный '+destination+' не найден. Проверьте и восстановите фактическую связь в разделе «Счета и остатки» или «Обязательные платежи».'
+           :label+' связан с записью «'+row.targetTitle+'» ('+ownerName(row.targetOwner)+'). Проверьте владельцев и связь. Не меняйте владельца, если это не соответствует действительности.');
+       }
        if(ownershipIssues.length)issues.push('Записи без подтверждённого владельца: '+ownershipIssues.length+'. Назначьте владельцев ниже.');
        if(linkIssues.length)issues.push('Связанные операции разных владельцев: '+linkIssues.length+'. Проверьте список ниже.');
        if(savingsLinkIssues.length)issues.push('Проблемы со связями накоплений: '+savingsLinkIssues.length+'. Проверьте операции ниже.');
        const described=(error.message==='Financial record without linked owner'&&ownershipIssues.length)||(error.message==='Savings goal link missing or belongs to another owner'&&savingsLinkIssues.length)||(['Transaction obligation belongs to another owner','Transaction debt belongs to another owner'].includes(error.message)&&linkIssues.length);
-       if(!described)issues.push(error.message);
+       const debtLinkDescribed=['Obligation debt belongs to another owner or is missing','Debt obligation belongs to another owner or is missing'].includes(error.message)&&debtLinkIssues.length;
+       if(!described&&!debtLinkDescribed)issues.push(error.message);
        return {policy:current,enabled,issues,...(ownershipIssues.length?{ownershipIssues}:{}),...(linkIssues.length?{linkIssues}:{}),...(savingsLinkIssues.length?{savingsLinkIssues}:{})};
      }
      throw new PolicyError('failed-precondition','Миграция заблокирована: '+error.message);

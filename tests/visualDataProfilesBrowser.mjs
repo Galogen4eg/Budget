@@ -174,22 +174,22 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
      }
      if(width<768){
        const order=await overview.locator('[data-terra-grid="mobile"]>section').filter({visible:true}).evaluateAll(nodes=>nodes.map(el=>el.dataset.testid));
-       assert.ok(order.indexOf('overview-history-mobile')>order.indexOf('overview-balance-mobile')&&order.indexOf('overview-history-mobile')<order.indexOf('overview-chart-mobile'),label+' daily-use block order '+JSON.stringify(order));
+       const required=['overview-balance-mobile','overview-chart-mobile','overview-categories-mobile','overview-history-mobile'];
+       const indices=required.map(id=>order.indexOf(id));
+       assert.ok(indices.every((index,i)=>index>=0&&(!i||index>indices[i-1])),label+' A+ default mobile block order '+JSON.stringify(order));
        const summary=await overview.getByTestId('overview-balance-mobile').boundingBox();
-       const history=await overview.getByTestId('overview-history-mobile').boundingBox();
        const attention=overview.getByTestId('overview-attention').filter({visible:true}).first();
        const attentionRect=await attention.isVisible()?await attention.boundingBox():null;
-       // The accepted 0.1.1 layout puts compact attention before the balance.
-       // Preserve the same 12px gap and the balance/history/chart sequence.
        if(attentionRect){
         assert.ok(attentionRect.y+attentionRect.height<=summary.y,label+' attention must precede balance');
         assert.ok(Math.abs(summary.y-attentionRect.y-attentionRect.height-12)<=1,label+' excessive gap between attention and balance');
        }
-       assert.ok(Math.abs(history.y-summary.y-summary.height-12)<=1,label+' excessive gap before recent operations');
+       const blocks=await overview.locator('[data-terra-grid="mobile"]>section').filter({visible:true}).evaluateAll(nodes=>nodes.filter(el=>el.dataset.testid!=='overview-attention').map(el=>({id:el.dataset.testid,top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom})));
+       for(let i=1;i<blocks.length;i++)assert.ok(Math.abs(blocks[i].top-blocks[i-1].bottom-12)<=1,label+' excessive gap before '+blocks[i].id+' '+JSON.stringify(blocks));
        if(width===390&&profile.id==='skewed'&&!attentionRect){
-        const first=await overview.getByTestId('overview-history-mobile').locator('[data-overview-history-row]').first().boundingBox();
+        const chart=await overview.getByTestId('overview-chart-mobile').boundingBox();
         const header=await overview.locator('[data-terra-mobile-header]').filter({visible:true}).first().boundingBox();
-        assert.ok(first.y+first.height<=height-56&&first.y>=header.y+header.height,label+' first operation outside initial viewport '+JSON.stringify(first));
+        assert.ok(chart.y+44<=height-56&&chart.y>=header.y+header.height,label+' chart heading outside initial viewport '+JSON.stringify(chart));
        }
      }
      if(width>=768)await assertOverviewDensity(overview.getByTestId('overview-metrics-desktop'),label+'-profile');

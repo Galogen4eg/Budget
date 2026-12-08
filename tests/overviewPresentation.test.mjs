@@ -43,12 +43,14 @@ test('attention shows only unpaid relevant obligations, missing categories and g
  assert.deepEqual(overviewAttention([],[],[],now,0),{payments:[],missingIds:[],overage:0});
 });
 test('widget preferences normalize malformed ranks, retain all defaults and support accessible moves',()=>{
- const defaults=['recent_transactions','month_chart','category_analysis','shopping','week_events'];
+ const defaults=['month_chart','category_analysis','recent_transactions','shopping','week_events'];
  assert.deepEqual(overviewWidgetOrder([]),defaults);
+ const legacy=['recent_transactions','month_chart','category_analysis','shopping','week_events'];
+ assert.deepEqual(overviewWidgetOrder(legacy.map((id,overviewOrder)=>({id,overviewOrder}))),legacy);
  const moved=moveOverviewWidget([], 'shopping',-1);
- assert.deepEqual(overviewWidgetOrder(moved),['recent_transactions','month_chart','shopping','category_analysis','week_events']);
+ assert.deepEqual(overviewWidgetOrder(moved),['month_chart','category_analysis','shopping','recent_transactions','week_events']);
  assert.equal(new Set(overviewWidgetOrder([{id:'unknown',overviewOrder:-100},{id:'shopping',overviewOrder:0},{id:'shopping',overviewOrder:0}])).size,5);
- assert.deepEqual(overviewWidgetOrder(moveOverviewWidget(moved,'recent_transactions',-1)),overviewWidgetOrder(moved));
+ assert.deepEqual(overviewWidgetOrder(moveOverviewWidget(moved,'month_chart',-1)),overviewWidgetOrder(moved));
 });
 test('history groups real dates without changing operation order or dropping a record',()=>{
  const rows=[{id:'a',date:'2026-01-01T18:00:00'},{id:'b',date:'2026-01-01T12:00:00'},{id:'c',date:'2025-12-31T12:00:00'}];

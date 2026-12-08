@@ -4,7 +4,7 @@ import { TerraEmptyState } from './TerraEmptyState';
 import {TerraTransactionRow} from './TerraTransactionRow';
 import {TerraMobileMonthPicker} from './TerraPeriodControls';
 import { overviewCategoryShare, overviewChartGuide, overviewMonthResult, overviewRemainingToday, overviewPeriodComparison, overviewAttention, overviewWidgetOrder, overviewHistoryGroups, overviewEventMembers, overviewNewOperationDate, overviewUpcomingWeek, overviewDailyStatusText, overviewWeekWindow, overviewHistoryDetail, type OverviewWidgetId } from '../utils/overviewPresentation';
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useLayoutEffect, useRef } from 'react';
 import { 
   AlertTriangle, TrendingUp, TrendingDown, ArrowDownRight, Lock, 
   Plus, Sparkles, Users, User, Settings, Eye, EyeOff, 
@@ -109,6 +109,18 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   </section>:null;
   const showShopping=settings.widgets?.find(w=>w.id==='shopping')?.isVisible!==false;
   const showWeekEvents=settings.widgets?.find(w=>w.id==='week_events')?.isVisible!==false;
+
+  const desktopSummaryRef=useRef<HTMLElement>(null);
+  const [wideDesktop,setWideDesktop]=useState(false);
+  useLayoutEffect(()=>{
+    const element=desktopSummaryRef.current;
+    if(!element)return;
+    const update=()=>setWideDesktop(element.getBoundingClientRect().width>=880);
+    update();
+    const observer=new ResizeObserver(update);
+    observer.observe(element);
+    return ()=>observer.disconnect();
+  },[]);
 
   const [chartScale, setChartScale] = useState<'day' | 'week' | 'month'>('day');
   const [chartWeek,setChartWeek]=useState<{month:string;start:Date}|null>(null);
@@ -1064,10 +1076,13 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               </div>
             ))
   };
-  const mainWidgets=['recent_transactions','category_analysis'] as const;
-  const asideWidgets=['month_chart','shopping','week_events'] as const;
-  const hasMain=mainWidgets.some(id=>widgetVisible(id)&&Boolean(desktopWidgets[id]));
-  const hasAside=asideWidgets.some(id=>widgetVisible(id)&&Boolean(desktopWidgets[id]));
+  // A+: permanent semantic anchors, independent natural-height lanes.
+  const mainWidgets=['category_analysis','week_events'] as const;
+  const asideWidgetIds=['month_chart','recent_transactions','shopping'] as const;
+  const firstAsideWidget=widgetOrder.find(id=>widgetVisible(id)&&(!wideDesktop||asideWidgetIds.some(candidate=>candidate===id)));
+  const chartInSummary=firstAsideWidget==='month_chart';
+  const asideWidgets=asideWidgetIds.filter(id=>!chartInSummary||id!=='month_chart');
+  const stackWidgets=widgetOrder.filter(id=>!chartInSummary||id!=='month_chart');
   const renderWidgets=(widgets:Record<OverviewWidgetId,React.ReactNode>,column?:readonly OverviewWidgetId[])=>widgetOrder
     .filter(id=>widgetVisible(id)&&(!column||column.includes(id)))
     .map(id=><React.Fragment key={id}>{widgets[id]}</React.Fragment>);
@@ -1183,8 +1198,9 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             onOpenAddModal={onOpenAddModal}
           />
         {/* Family/account funds and selected-period statistics */}
-        <section data-testid="overview-metrics-desktop" className={DASHBOARD_CARD+' terra-layout-grid terra-overview-metrics terra-overview-summary terra-layout-surface'} data-terra-grid="summary" data-current-period={isCurrentCalendarMonth} data-overview-financial-summary>
-          <div className="terra-overview-summary-main terra-overview-summary-zone min-w-0" data-overview-summary-zone="balance">
+        <section data-testid="overview-metrics-desktop" className={DASHBOARD_CARD+' terra-layout-grid terra-overview-metrics terra-overview-summary terra-layout-surface'} data-terra-grid="summary" data-current-period={isCurrentCalendarMonth} data-overview-layout={wideDesktop?'split-a-plus':'stack-a-plus'} data-chart-in-summary={chartInSummary} data-overview-financial-summary ref={desktopSummaryRef}>
+          {(()=>{
+          const funds=(<div className="terra-overview-summary-main terra-overview-summary-zone min-w-0" data-overview-summary-zone="balance">
             <div className="terra-overview-funds-core">
             <div className="terra-overview-funds-identity terra-overview-balance-accent">
             <h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">{personalOnly?(personalOpeningKnown?'Личный баланс':'Итог личных операций'):'Семейный баланс'}</h2>
@@ -1204,8 +1220,8 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             </div>
             </div>
             
-          </div>
-          <div className="terra-overview-summary-period terra-overview-summary-zone min-w-0 flex flex-col gap-2" data-overview-summary-zone="period">
+          </div>);
+          const period=(<div className="terra-overview-summary-period terra-overview-summary-zone min-w-0 flex flex-col gap-2" data-overview-summary-zone="period">
             <div className="terra-overview-period-heading" data-overview-period-heading>
             <h3 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">Операции за месяц</h3>
       {!personalOnly&&<div data-testid="overview-scope-desktop" role="group" aria-label="Область бюджета" className="terra-overview-scope grid grid-cols-2 items-center gap-0.5 bg-[var(--terra-soft)] rounded-xl min-w-0">
@@ -1249,21 +1265,19 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             </div>
             {monthMoneyGroup}
             {monthlySummary}
-          </div>
-        </section>
-
-        {/* B+ R2: history and categories alongside spending dynamics and household widgets. */}
-        {(hasMain||hasAside)&&<div data-terra-grid="workspace" data-single-column={!(hasMain&&hasAside)} className="terra-layout-grid terra-overview-columns">
-          {/* Financial activity */}
-          {hasMain&&<div data-terra-stack="main" className="terra-layout-stack min-w-0">
+            {chartInSummary&&desktopWidgets.month_chart}
+          </div>);
+          return wideDesktop?<><div data-overview-lane="funds" className="terra-overview-lane">
+            {funds}
             {renderWidgets(desktopWidgets,mainWidgets)}
-          </div>}
-
-          {/* Trend and household activity */}
-          {hasAside&&<div data-terra-stack="aside" className="terra-layout-stack min-w-0">
+          </div><div data-overview-lane="analytics" className="terra-overview-lane">
+            {period}
             {renderWidgets(desktopWidgets,asideWidgets)}
-          </div>}
-        </div>}
+          </div></>:<div data-overview-lane="stack" className="terra-overview-lane">
+            {funds}{period}{renderWidgets(desktopWidgets,stackWidgets)}
+          </div>;
+          })()}
+        </section>
         {hiddenSections}
       </div>
     </div>

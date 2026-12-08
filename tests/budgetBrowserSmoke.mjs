@@ -137,7 +137,17 @@ async function captureOverviewR2(page,label,width){
   });
   assert.ok(geometry.padding>=16&&geometry.paddingTop>=16&&geometry.actualInset>=15&&geometry.actualTop>=15,
     label+': R2 financial card lost its inset '+JSON.stringify(geometry));
-  assert.ok(geometry.accountOverflow<=2&&geometry.overflow<=2,label+': R2 funds overflow '+JSON.stringify(geometry));
+  assert.ok(geometry.accountOverflow<=2&&geometry.overflow<=2,label+': funds overflow '+JSON.stringify(geometry));
+  if(width>=1440){
+    const split=await summary.evaluate(el=>{
+      const funds=el.querySelector('[data-overview-summary-zone="balance"]'),period=el.querySelector('[data-overview-summary-zone="period"]'),chart=period.querySelector('[data-testid="overview-chart-desktop"]');
+      const a=funds.getBoundingClientRect(),b=period.getBoundingClientRect(),c=funds.querySelector('.terra-overview-funds-core').getBoundingClientRect();
+      const lanes=[...el.querySelectorAll('[data-overview-lane]')].map(l=>[...l.children].map(e=>e.getBoundingClientRect()));
+      const gaps=lanes.flatMap(l=>l.slice(1).map((child,i)=>child.top-l[i].bottom));
+      return {gap:b.left-a.right,top:Math.abs(a.top-b.top),share:a.width/(a.width+b.width),naturalHeight:a.height-c.height,chartInPeriod:!!chart,laneCount:lanes.length,gaps};
+    });
+    assert.ok(split.gap>=22&&split.gap<=26&&split.top<=2&&Math.abs(split.share-.4)<.015&&split.naturalHeight<=34&&split.chartInPeriod&&split.laneCount===2&&split.gaps.every(g=>Math.abs(g-16)<=2),label+': Overview A+ geometry '+JSON.stringify(split));
+  }
   await page.screenshot({path:'artifacts/budget-browser/'+label+'-overview-r2-populated.png',animations:'disabled'});
   if(width<768){
     await root.locator('[data-overview-category-row]:visible').first().scrollIntoViewIfNeeded();

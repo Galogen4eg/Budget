@@ -70,7 +70,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
     shoppingItems, setShoppingItems, 
     events, setEvents, 
     members, categories, 
-    settings, householdPersonal,
+    settings, householdPersonal, personalDisplayOnly,
     currentMonthSpent, totalBalance, displayTransactions, displayMembers, financialDataStatus
   } = useData();
   const { familyId, user, isOfflineMode } = useAuth();
@@ -83,7 +83,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
     updateGrokSettings(user.uid,{action:'status'},controller.signal).then(status=>{if(!controller.signal.aborted)setProvider(status.enabled?'grok':'existing');}).catch(()=>{if(!controller.signal.aborted)setProvider('unavailable');});
     return ()=>controller.abort();
   },[user?.uid,isOfflineMode]);
-  const historyKey='terra_ai_chat_history:'+JSON.stringify([familyId??'local',user?.uid??'demo',householdPersonal?'personal':'family']);
+  const historyKey='terra_ai_chat_history:'+JSON.stringify([familyId??'local',user?.uid??'demo',householdPersonal?'personal':personalDisplayOnly?'personal-display':'family']);
   const activeScopeRef=useRef(true);
   useEffect(()=>{activeScopeRef.current=true;return ()=>{activeScopeRef.current=false;};},[]);
 
@@ -253,7 +253,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
     if (output.actionType === 'add_transaction' && output.transactionPayload) {
       const p = output.transactionPayload;
       const owner = members.find(m=>m.userId && m.userId===user?.uid)?.id;
-      if ((householdPersonal||proposalId) && !owner) throw new Error('Личный финансовый профиль недоступен');
+      if ((householdPersonal||personalDisplayOnly||proposalId) && !owner) throw new Error('Личный финансовый профиль недоступен');
       const newTx: Transaction = {
         id: proposalId?'tx_'+proposalId:`tx_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         amount: p.amount,
@@ -297,9 +297,9 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
     try {
       const historyPayload = messages.map(m => ({ role: m.role, text: m.text }));
       const context={
-        transactions:provider==='grok'?(settings.privacyMode?[]:displayTransactions):transactions,
+        transactions:provider==='grok'?(settings.privacyMode?[]:displayTransactions):personalDisplayOnly?displayTransactions:transactions,
         categories,
-        members:provider==='grok'?displayMembers:householdPersonal?members.filter(m=>m.userId&&m.userId===user?.uid):members,
+        members:provider==='grok'||personalDisplayOnly?displayMembers:householdPersonal?members.filter(m=>m.userId&&m.userId===user?.uid):members,
         shoppingItems,events,currency:settings.currency||'₽',
       };
       const assistantOutput=provider==='grok'&&user

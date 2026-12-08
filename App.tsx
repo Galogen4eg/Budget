@@ -135,7 +135,7 @@ export default function App() {
     members, setMembers,
     categories, setCategories,
     importSourcesReady, settingsReady, financialDataStatus,retryFinancialData,workspaceStatuses,retryWorkspace,
-    settings, financialSettings, householdPersonal, personalDisplayOnly, displaySettings, displayTransactions, displayMembers, updateSettings, updateMandatoryPaymentBundle,
+    settings, financialSettings, householdPersonal, personalDisplayOnly, displaySettings, displayTransactions, displayMembers, displayDebts, updateSettings, updateMandatoryPaymentBundle,
     setLearnedRules, learnedRules,
     filteredTransactions,
     totalBalance,
@@ -1252,7 +1252,7 @@ export default function App() {
             />}
             {isAIChatOpen && (
               <AIChatModal 
-                key={'ai-chat-modal-'+(user?.uid??'demo')+'-'+(familyId??'local')+'-'+(householdPersonal?'personal':'family')} 
+                key={'ai-chat-modal-'+(user?.uid??'demo')+'-'+(familyId??'local')+'-'+(householdPersonal?'personal':personalDisplayOnly?'personal-display':'family')} 
                 onClose={() => setIsAIChatOpen(false)} 
                 onOpenSettings={() => {
                   setIsAIChatOpen(false);
@@ -1441,6 +1441,7 @@ export default function App() {
                   if(existingId&&!previous)throw new Error('Платёж недоступен');
                   const oldLink=previous?resolveExpenseDebtLink(previous,snapshot.debts,bills):{debt:undefined,conflict:false};
                   if(oldLink.conflict)throw new Error('Связь платежа с долгом неоднозначна. Проверьте связи.');
+                  if(personalDisplayOnly&&[oldLink.debt?.id,e.linkedDebtId].some(id=>id&&!displayDebts.some(debt=>debt.id===id)))throw new Error('Связанный долг недоступен в личном режиме.');
                   const oldDebtId=oldLink.debt?.id;
                   const savedExpense=previous&&oldDebtId&&oldDebtId===e.linkedDebtId&&!previous.linkedDebtId?{...e,linkedDebtId:previous.linkedDebtId??null}:e;
                   const updated=existingId?bills.map(item=>item.id===existingId?{...savedExpense,id:existingId}:item):[...bills,savedExpense];

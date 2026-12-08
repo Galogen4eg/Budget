@@ -88,7 +88,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     displayGoals:goals, debts,
     financialSettings, displaySettings:settings, householdPersonal, personalDisplayOnly, personalOpeningKnown,
     updateSettings, updateMandatoryPaymentBundle, 
-    members, 
+    members, displayMembers,
     categories, 
     shoppingItems, 
     setShoppingItems, 
@@ -1088,7 +1088,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     .map(id=><React.Fragment key={id}>{widgets[id]}</React.Fragment>);
 
   return (
-    <div data-testid="overview-scroll-container" data-terra-editorial="overview" data-overview-composition="b-plus-r2" className="flex-1 min-h-0 flex flex-col min-w-0 bg-[var(--terra-canvas)] overflow-y-auto overscroll-y-contain no-scrollbar pb-4 md:pb-8 text-[var(--terra-ink)]">
+    <div data-testid="overview-scroll-container" data-finance-view={personalOnly?'personal-only':'shared-available'} data-terra-editorial="overview" data-overview-composition="b-plus-r2" className="flex-1 min-h-0 flex flex-col min-w-0 bg-[var(--terra-canvas)] overflow-y-auto overscroll-y-contain no-scrollbar pb-4 md:pb-8 text-[var(--terra-ink)]">
       {/* ========================================================= */}
       {/* MOBILE VIEW (strictly matches screenshot image.png on < md) */}
       {/* ========================================================= */}
@@ -1339,7 +1339,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           date={selectedDayDetailDate}
           transactions={filteredTransactions}
           categories={categories}
-          members={members}
+          members={displayMembers}
           onEditTransaction={onEditTransaction}
           onAddTransactionForDay={() => {
             if(onOpenAddModalForDate)onOpenAddModalForDate(selectedDayDetailDate);

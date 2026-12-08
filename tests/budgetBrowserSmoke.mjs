@@ -950,12 +950,37 @@ try{
           assert.equal(await dialog.getByRole('button',{name:'Найти дубли',exact:true}).count(),0);
           assert.equal(await dialog.getByRole('button',{name:/^Удалить операции за период/}).count(),0);
           await dialog.getByRole('button',{name:/^Экспорт операций/}).waitFor({state:'visible'});
-          await back();
+          const close=async()=>{await dialog.getByRole('button',{name:'Закрыть настройки'}).filter({visible:true}).click();await dialog.waitFor({state:'hidden'});};
+          const assertPersonalOverview=async()=>{
+            const overview=page.getByTestId('overview-scroll-container');
+            await overview.waitFor({state:'visible'});
+            assert.equal(await overview.getAttribute('data-finance-view'),'personal-only');
+            assert.equal(await overview.locator('[data-testid^="overview-scope-"]').count(),0);
+            const content=await overview.innerText();
+            assert.doesNotMatch(content,/семейн|сегодня\s*·\s*семья|семейного лимита/iu);
+          };
+          await close();
+          await assertPersonalOverview();
+          await page.locator('nav').getByRole('button',{name:'Бюджет',exact:true}).filter({visible:true}).first().click();
+          const budget=page.locator('[data-tab-panel="budget"]');await budget.waitFor({state:'visible'});
+          assert.doesNotMatch(await budget.innerText(),/семейн|траты семьи|все участники/iu);
+          await page.locator('nav').getByRole('button',{name:'Обзор',exact:true}).filter({visible:true}).first().click();
+          await assertPersonalOverview();
+          await page.reload({waitUntil:'domcontentloaded'});
+          const demo=page.getByRole('button',{name:/Локальный демо-режим/});
+          await Promise.race([demo.waitFor({state:'visible',timeout:30000}),page.getByTestId('overview-scroll-container').waitFor({state:'visible',timeout:30000})]);
+          if(await demo.isVisible())await demo.click();
+          await assertPersonalOverview();
+          dialog=await open();
           await nav('appearance').click();
+          assert.equal(await dialog.getByRole('switch',{name:'Показывать совместный бюджет',exact:true}).getAttribute('aria-checked'),'false');
           await dialog.getByRole('switch',{name:'Показывать совместный бюджет',exact:true}).click();
           await dialog.locator('#settings-budget-default').waitFor({state:'visible'});
           await back();
           await nav('family').waitFor({state:'visible'});
+          await close();
+          assert.equal(await page.getByTestId('overview-scroll-container').getAttribute('data-finance-view'),'shared-available');
+          await page.getByTestId(width<768?'overview-scope-mobile':'overview-scope-desktop').waitFor({state:'visible'});
         },failureShot('personal-display-only'));
       }
             // After a failure discard the entire demo context instead of using a half-open editor.

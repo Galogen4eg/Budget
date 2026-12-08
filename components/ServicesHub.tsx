@@ -43,10 +43,10 @@ const ServicesHub: React.FC<ServicesHubProps> = ({
     previousService.current=activeService;
   },[activeService]);
   const { 
-    financialSettings: settings, 
-    debts, setDebts,
+    displaySettings: settings, personalDisplayOnly,
+    displayDebts: debts, setDebts,
     loyaltyCards, setLoyaltyCards,
-    transactions,financialDataStatus,retryFinancialData,workspaceStatuses,retryWorkspace
+    displayTransactions: transactions,financialDataStatus,retryFinancialData,workspaceStatuses,retryWorkspace
   } = useData();
 
   useEffect(() => {
@@ -72,7 +72,7 @@ const ServicesHub: React.FC<ServicesHubProps> = ({
         </svg>
       ),
       component: (
-        financialDataStatus!=='ready'?<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={onOpenSettings}/>:<DebtSnowball 
+        financialDataStatus!=='ready'?<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={onOpenSettings}/>:<DebtSnowball key={personalDisplayOnly?'personal-display':'normal-display'}
           debts={debts} 
           setDebts={setDebts} 
           settings={settings} 

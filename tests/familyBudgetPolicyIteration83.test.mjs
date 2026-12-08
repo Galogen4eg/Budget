@@ -110,3 +110,17 @@ test('personal display keeps only owned shared bills and personal opening and li
  assert.equal(unknown.initialBalance,0);
  assert.deepEqual(unknown.mandatoryExpenses,[]);
 });
+
+
+test('personal display selections never alter the authoritative two-member records',()=>{
+ const records=[{id:'a',memberId:'member-a',amount:123.45},{id:'b',memberId:'member-b',amount:9999},{id:'unassigned',amount:777}];
+ const before=structuredClone(records);
+ assert.deepEqual(visibleBudgetRecords(records,'personal','member-a').map(r=>r.id),['a']);
+ assert.deepEqual(visibleBudgetRecords(records,'personal','member-b').map(r=>r.id),['b']);
+ assert.deepEqual(visibleBudgetRecords(records,'personal',undefined),[]);
+ assert.deepEqual(visibleBudgetRecords(records,'family','member-a'),before);
+ assert.deepEqual(records,before);
+ assert.notEqual(budgetDisplayPreferenceKey('household','user-a'),budgetDisplayPreferenceKey('household','user-b'));
+ assert.equal(displayBudgetMode('family','family',true),'personal');
+ assert.equal(displayBudgetMode('family','family',false),'family');
+});

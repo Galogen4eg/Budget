@@ -29,7 +29,7 @@ import { fixPrepositions, formatCurrencyWithKopecks, formatNumberWithSeparators 
 
 interface Props {
   debts: Debt[];
-  setDebts: (d: Debt[]) => void;
+  setDebts: React.Dispatch<React.SetStateAction<Debt[]>>;
   settings: AppSettings;
   transactions?: Transaction[];
   onClose?: () => void;
@@ -66,7 +66,13 @@ const DebtSnowball: React.FC<Props> = ({
   const [sortBy, setSortBy] = useState<DebtSortOption>('date');
   
   const { familyId, user } = useAuth();
-  const { updateSettings, updateMandatoryPaymentBundle, saveDebtEdit, householdPersonal, members } = useData();
+  const { updateSettings, updateMandatoryPaymentBundle, saveDebtEdit, householdPersonal, personalDisplayOnly, members, financialSettings, debts:allDebts, transactions:allTransactions } = useData();
+  // The view can be filtered; write guards and payment bundles cannot.
+  const assertOwnLink=(debt:Debt)=>{
+    if(!personalDisplayOnly)return;
+    const link=resolveDebtExpenseLink(debt,financialSettings.mandatoryExpenses??[],allDebts);
+    if(link.conflict||(link.expense&&!settings.mandatoryExpenses.some(exp=>exp.id===link.expense?.id)))throw new Error('Связь платежа недоступна в личном режиме. Проверьте настройки.');
+  };
   const savingDebt=useRef(false);
   const pendingDebtPayment=useRef(new Set<string>());
   const [pendingPaymentIds,setPendingPaymentIds]=useState<ReadonlySet<string>>(()=>new Set());
@@ -271,9 +277,9 @@ const DebtSnowball: React.FC<Props> = ({
       const name=field('title').trim();
       if(!name)throw new Error('Введите название долга.');
       const linkedExpenseId=field('linkedExpenseId')||null;
-      if(linkedExpenseId&&debts.some(debt=>debt.id!==editingDebt.id&&debt.linkedExpenseId===linkedExpenseId))throw new Error('Платёж уже связан с другим долгом.');
+      if(linkedExpenseId&&allDebts.some(debt=>debt.id!==editingDebt.id&&debt.linkedExpenseId===linkedExpenseId))throw new Error('Платёж уже связан с другим долгом.');
       const owner=members.find(m=>m.userId&&m.userId===user?.uid)?.id;
-      const memberId=resolveDebtOwnerForSave(editingDebt,owner,householdPersonal);
+      const memberId=resolveDebtOwnerForSave(editingDebt,owner,householdPersonal||personalDisplayOnly);
       const creating=!editingDebt.id;
       const id=editingDebt.id||(newDebtId.current??=generateUniqueId());
       const newDebt={
@@ -284,9 +290,10 @@ const DebtSnowball: React.FC<Props> = ({
         notifyIfOverdue:editingDebt.notifyIfOverdue??true,color:'#4a7c59',strategy:mode,
         paidThisMonth:editingDebt.paidThisMonth??false,linkedExpenseId
       } as unknown as Debt;
-      const expenses=settings.mandatoryExpenses??[];
-      if(debtAtEditorOpen.current&&resolveDebtExpenseLink(debtAtEditorOpen.current,expenses,debts).conflict)throw new Error('Связь долга неоднозначна. Проверьте связи.');
-      assertDebtLinkHistorySafe(projectDebtHistoryLinks(expenses,debtAtEditorOpen.current),projectDebtHistoryLinks(planDebtExpenseLink(expenses,newDebt),newDebt),settings.manualPaidExpenses,transactions);
+      const expenses=financialSettings.mandatoryExpenses??[];
+      if(debtAtEditorOpen.current){assertOwnLink(debtAtEditorOpen.current);if(resolveDebtExpenseLink(debtAtEditorOpen.current,expenses,allDebts).conflict)throw new Error('Связь долга неоднозначна. Проверьте связи.');}
+      if(personalDisplayOnly&&linkedExpenseId&&!settings.mandatoryExpenses.some(exp=>exp.id===linkedExpenseId))throw new Error('Платёж недоступен в личном режиме');
+      assertDebtLinkHistorySafe(projectDebtHistoryLinks(expenses,debtAtEditorOpen.current),projectDebtHistoryLinks(planDebtExpenseLink(expenses,newDebt),newDebt),financialSettings.manualPaidExpenses,allTransactions);
       savingDebt.current=true;setIsSavingDebt(true);
       await saveDebtEdit(newDebt,creating,debtAtEditorOpen.current);
       setEditingDebt(null);
@@ -304,10 +311,11 @@ const DebtSnowball: React.FC<Props> = ({
     setPendingPaymentIds(new Set(pendingDebtPayment.current));
     try {
     const currentMonth = new Date();
-    const link=resolveDebtExpenseLink(debt,settings.mandatoryExpenses??[],debts);
+    assertOwnLink(debt);
+    const link=resolveDebtExpenseLink(debt,financialSettings.mandatoryExpenses??[],allDebts);
     if(link.conflict)throw new Error('Связь долга неоднозначна. Проверьте связи.');
     const linkedExpense=link.expense;
-    const paymentStatus = computeDebtMonthPaymentStatus(debt, linkedExpense, transactions, settings, currentMonth);
+    const paymentStatus = computeDebtMonthPaymentStatus(debt, linkedExpense, allTransactions, financialSettings, currentMonth);
 
     if(paymentStatus.source==='transaction'||paymentStatus.paidAmount>0){toast.info('Платёж связан с операциями. Измените запись в бюджете, чтобы не учесть платёж дважды.');return;}
     const isCurrentlyPaid = paymentStatus.isPaid;
@@ -316,7 +324,7 @@ const DebtSnowball: React.FC<Props> = ({
 
     // Синхронизация статуса с обязательным платежом
     if (linkedExpense) {
-      const currentManuals = settings.manualPaidExpenses || {};
+      const currentManuals = financialSettings.manualPaidExpenses || {};
       const monthIds = currentManuals[monthKey] || [];
       let newMonthIds: string[];
 
@@ -326,10 +334,10 @@ const DebtSnowball: React.FC<Props> = ({
         newMonthIds = monthIds.filter(mid => mid !== linkedExpense.id);
       }
 
-      await updateMandatoryPaymentBundle({mandatoryExpenses:settings.mandatoryExpenses??[],manualPaidExpenses:{[monthKey]:newMonthIds}},[{id,changes:updates,expected:debt}]);
+      await updateMandatoryPaymentBundle({mandatoryExpenses:financialSettings.mandatoryExpenses??[],manualPaidExpenses:{[monthKey]:newMonthIds}},[{id,changes:updates,expected:debt}]);
     } else {
       if(!familyId)throw new Error('Семейный аккаунт недоступен');
-      await updateMandatoryPaymentBundle({mandatoryExpenses:settings.mandatoryExpenses??[],manualPaidExpenses:{}},[{id,changes:updates,expected:debt}]);
+      await updateMandatoryPaymentBundle({mandatoryExpenses:financialSettings.mandatoryExpenses??[],manualPaidExpenses:{}},[{id,changes:updates,expected:debt}]);
     }
     if(isCurrentlyPaid&&!balanceRestored)toast.info('Отметка снята без изменения остатка. При необходимости уточните остаток в редакторе долга.');
     }catch(error){toast.error(error instanceof Error?error.message:'Не удалось изменить оплату долга.');}
@@ -340,10 +348,11 @@ const DebtSnowball: React.FC<Props> = ({
     const debt=debts.find(d=>d.id===id);
     if(!debt)return;
     try{
-      assertDebtDeletionSafe(debt,settings.mandatoryExpenses||[],transactions);
+      assertOwnLink(debt);
+      assertDebtDeletionSafe(debt,financialSettings.mandatoryExpenses||[],allTransactions);
       if (familyId) await deleteItem(familyId, 'debts', id);
     }catch(error){toast.error(error instanceof Error?error.message:'Не удалось удалить долг');return;}
-    setDebts(debts.filter(d => d.id !== id));
+    setDebts(previous=>previous.filter(d => d.id !== id));
     setDebtToDelete(null);
     if (editingDebt?.id === id) {
       setEditingDebt(null);
@@ -1554,7 +1563,7 @@ const DebtSnowball: React.FC<Props> = ({
                   onChange={async (e) => {
                     const val = parseInt(e.target.value) || 0;
                     const updates = { notifyBefore: val };
-                    setDebts(debts.map(d => d.id === showNotifySettings.id ? {...d, ...updates} : d));
+                    setDebts(previous=>previous.map(d => d.id === showNotifySettings.id ? {...d, ...updates} : d));
                     setShowNotifySettings({...showNotifySettings, ...updates});
                     if (familyId) await updateItem(familyId, 'debts', showNotifySettings.id, updates);
                   }}
@@ -1566,7 +1575,7 @@ const DebtSnowball: React.FC<Props> = ({
                 onClick={async () => {
                   const newVal = !showNotifySettings.notifyIfOverdue;
                   const updates = { notifyIfOverdue: newVal };
-                  setDebts(debts.map(d => d.id === showNotifySettings.id ? {...d, ...updates} : d));
+                  setDebts(previous=>previous.map(d => d.id === showNotifySettings.id ? {...d, ...updates} : d));
                   setShowNotifySettings({...showNotifySettings, ...updates});
                   if (familyId) await updateItem(familyId, 'debts', showNotifySettings.id, updates);
                 }}

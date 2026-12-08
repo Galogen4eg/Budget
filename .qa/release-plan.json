@@ -4,25 +4,17 @@
   "baseVersion": "0.1.10",
   "nextVersion": "0.1.10",
   "bl": {
-    "size": "minor",
+    "size": "patch",
     "risk": "related",
-    "rationale": "Recognize printed receipt item names and line totals with local camera/photo and OCR; keep ledger read-only."
+    "rationale": "Align Wallet list, filters, actions, empty states and editor appearance with Terra; maintain 44px targets and core journeys."
   },
   "arch": {
-    "size": "minor",
-    "risk": "systemic",
-    "rationale": "New on-demand browser worker and OCR dependencies require the unchanged full qualification path. No bank import or persistence changes."
+    "size": "patch",
+    "risk": "related",
+    "rationale": "Presentation in the Wallet component only. Keep storage, barcode/scanner, business rules, receipts and bank statement import untouched; retain full QA fallback for unmapped paths."
   },
   "changedPaths": [
-    "components/FnsReceiptScanner.tsx",
-    "components/ReceiptPhotoItems.tsx",
-    "components/WalletScanner.tsx",
-    "lib/receiptOcrAssets.js",
-    "package.json",
-    "tests/receiptItems.test.mjs",
-    "tests/receiptScannerBrowser.mjs",
-    "utils/receiptItems.ts",
-    "utils/receiptPhotoOcr.ts",
-    "vite.config.ts"
+    "components/Wallet.tsx",
+    "tests/walletTerraBrowser.mjs"
   ]
 }

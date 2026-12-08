@@ -23,7 +23,7 @@ import { toast } from 'sonner';
 import { LoyaltyCardMobileModal } from './LoyaltyCardMobileModal';
 import { LoyaltyCodeImage } from './LoyaltyCodeImage';
 import { generateLoyaltyCode,normalizeLoyaltyCode } from '../utils/loyaltyCode';
-import {FILTER_CHIP,FILTER_CHIP_ACTIVE,FILTER_CHIP_IDLE,ICON_ACTION,TOOLBAR_ACTION,TOOLBAR_ACTION_PRIMARY,TOOLBAR_ACTION_IDLE} from './filterUiTokens';
+import {FILTER_RAIL,PAGE_HEADING,SURFACE_SHELL,FILTER_CHIP,FILTER_CHIP_ACTIVE,FILTER_CHIP_IDLE,ICON_ACTION,TOOLBAR_ACTION,TOOLBAR_ACTION_PRIMARY,TOOLBAR_ACTION_IDLE} from './filterUiTokens';
 
 interface WalletProps {
   cards: LoyaltyCard[];
@@ -175,14 +175,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const categoryScrollRef = useRef<HTMLDivElement>(null);
-
-  const scrollCategories = (direction: 'left' | 'right') => {
-    if (categoryScrollRef.current) {
-      const amount = direction === 'left' ? -220 : 220;
-      categoryScrollRef.current.scrollBy({ left: amount, behavior: 'smooth' });
-    }
-  };
+  const searchInput=useRef<HTMLInputElement>(null);
 
   // Modals state
   const [activeBarcodeCard, setActiveBarcodeCard] = useState<LoyaltyCard | null>(null);
@@ -339,163 +332,79 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
 
 
   return (
-    <div className="space-y-4 w-full text-stone-800 dark:text-stone-100 font-sans pb-4">
-      
-      {/* 1. Header & Navigation */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-baseline gap-2.5">
-            <h1 className="font-headline text-xl sm:text-2xl font-bold tracking-tight text-stone-900 dark:text-white">
-              Мои карты
-            </h1>
-            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[var(--terra-primary-soft)] dark:bg-[var(--terra-primary-soft)] text-[#4a7c59] dark:text-emerald-400">
-              {cards.length}
-            </span>
-          </div>
-          <p role="status" data-testid="wallet-save-status" className={saveStatus?'mt-1 text-sm text-[var(--terra-primary-text)] break-words':'sr-only'}>{saveStatus}</p>
-        </div>
-
-        <button 
-          type="button"
-          onClick={handleOpenAddModal}
-          className="min-h-[44px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl sm:rounded-2xl bg-[#4a7c59] hover:bg-[#3d6749] text-white text-xs sm:text-sm font-bold tracking-wide shadow-sm active:scale-98 transition cursor-pointer"
-        >
-          <Plus className="w-4 h-4 stroke-[2.5]" />
-          <span>Добавить карту</span>
+    <div data-wallet-root className="space-y-3 w-full min-w-0 text-[var(--terra-ink)] font-sans pb-4">
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <h1 className={PAGE_HEADING}>Мои карты</h1>
+        <button type="button" onClick={handleOpenAddModal} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY}>
+          <Plus size={16} aria-hidden="true"/>
+          Добавить карту
         </button>
-      </div>
+      </header>
+      <p role="status" data-testid="wallet-save-status" className={saveStatus?'text-sm text-[var(--terra-primary-text)] break-words':'sr-only'}>{saveStatus}</p>
 
-      {/* 2. Filter Bar & View Toggle */}
-      <div className="space-y-2 min-w-0">
-        <div className="flex flex-col gap-2 min-w-0">
-          
-          {/* Category Badges Horizontal Ribbon */}
-          <div className="relative flex items-center min-w-0 flex-1">
-            <button 
-              type="button"
-              onClick={() => scrollCategories('left')}
-              className="hidden sm:flex w-11 h-11 rounded-lg bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-white/10 shadow-2xs items-center justify-center shrink-0 hover:bg-[#4a7c59] hover:text-white transition cursor-pointer mr-1 z-10"
-              title="Прокрутить влево"
-            >
-              <ChevronLeft className="w-3.5 h-3.5 stroke-[2.5]" />
-            </button>
-
-            <div 
-              ref={categoryScrollRef}
-              className="flex items-center gap-1.5 overflow-x-auto py-0.5 motion-safe:scroll-smooth no-scrollbar flex-1 min-w-0 -mx-1 px-1"
-              style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
-            >
-              {visibleCategories.map(cat => {
-                const count = categoryCounts[cat.id] || 0;
-                const isActive = selectedCategory === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setSelectedCategory(cat.id)}
-                    aria-pressed={isActive}
-                    className={`${FILTER_CHIP} ${isActive?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE}`}
-                  >
-                    <span>{cat.name}</span>
-                    <span className={`text-[10px] ${isActive ? 'opacity-90' : 'text-stone-400'}`}>
-                      ({count})
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            <button 
-              type="button"
-              onClick={() => scrollCategories('right')}
-              className="hidden sm:flex w-11 h-11 rounded-lg bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-white/10 shadow-2xs items-center justify-center shrink-0 hover:bg-[#4a7c59] hover:text-white transition cursor-pointer ml-1 z-10"
-              title="Прокрутить вправо"
-            >
-              <ChevronRight className="w-3.5 h-3.5 stroke-[2.5]" />
-            </button>
+      <div className="space-y-1 min-w-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="relative flex-1 min-w-0">
+            <Search size={16} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--terra-muted)] pointer-events-none"/>
+            <input
+              ref={searchInput}
+              type="text"
+              value={searchQuery}
+              onChange={e=>setSearchQuery(e.target.value)}
+              placeholder="Поиск карт" aria-label="Поиск карт"
+              className="w-full min-w-0 min-h-[44px] pl-9 pr-11 rounded-xl border border-[var(--terra-control-border)] bg-[var(--terra-surface)] text-base text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
+            />
+            {searchQuery&&<button type="button" onClick={()=>{setSearchQuery('');searchInput.current?.focus();}} aria-label="Очистить поиск карт" className={ICON_ACTION+' absolute right-0 top-1/2 -translate-y-1/2 text-[var(--terra-muted)]'}><X size={16} aria-hidden="true"/></button>}
           </div>
-
-          {/* Search Input & Grid/List switcher */}
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="relative flex-1 min-w-0">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" />
-              <input 
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Поиск карт" aria-label="Поиск карт"
-                className="w-full min-h-[44px] pl-8 pr-12 rounded-xl border border-[var(--terra-control-border)] bg-[var(--terra-surface)] text-base text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors"
-              />
-              {searchQuery && (
-                <button 
-                  type="button" 
-                  onClick={() => setSearchQuery('')} aria-label="Очистить поиск карт"
-                  className="absolute right-0 top-1/2 -translate-y-1/2 w-11 h-11 flex items-center justify-center text-[var(--terra-muted)]"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              )}
-            </div>
-
-            <div className="flex items-center bg-stone-100 dark:bg-stone-800 rounded-xl p-0.5 gap-0.5">
-              <button 
-                type="button"
-                onClick={() => setViewMode('grid')} aria-pressed={viewMode==='grid'}
-                className={`w-11 h-11 rounded-lg flex items-center justify-center transition cursor-pointer ${
-                  viewMode === 'grid' 
-                    ? 'bg-white dark:bg-[var(--terra-soft)] text-[#4a7c59] dark:text-green-400 shadow-xs' 
-                    : 'text-stone-400 hover:text-stone-700 dark:hover:text-stone-200'
-                }`}
-                title="Сетка"
-              >
-                <Grid className="w-3.5 h-3.5" />
-              </button>
-              <button 
-                type="button"
-                onClick={() => setViewMode('list')} aria-pressed={viewMode==='list'}
-                className={`w-11 h-11 rounded-lg flex items-center justify-center transition cursor-pointer ${
-                  viewMode === 'list' 
-                    ? 'bg-white dark:bg-[var(--terra-soft)] text-[#4a7c59] dark:text-green-400 shadow-xs' 
-                    : 'text-stone-400 hover:text-stone-700 dark:hover:text-stone-200'
-                }`}
-                title="Список"
-              >
-                <List className="w-3.5 h-3.5" />
-              </button>
-            </div>
+          <div role="group" aria-label="Вид карт" className="flex shrink-0 items-center rounded-xl bg-[var(--terra-soft)]">
+            {(['grid','list'] as const).map(mode=>{
+              const selected=viewMode===mode;
+              const label=mode==='grid'?'Сетка':'Список';
+              const Icon=mode==='grid'?Grid:List;
+              return <button key={mode} type="button" onClick={()=>setViewMode(mode)} aria-pressed={selected} aria-label={label} title={label}
+                className={ICON_ACTION+' '+(selected?'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)]':'text-[var(--terra-muted)] hover:bg-[var(--terra-primary-soft)]')}>
+                <Icon size={17} aria-hidden="true"/>
+              </button>;
+            })}
           </div>
-
+        </div>
+        <div role="group" aria-label="Категории карт" className={FILTER_RAIL}>
+          {visibleCategories.map(cat=>{
+            const isActive=selectedCategory===cat.id;
+            return <button key={cat.id} type="button" onClick={()=>setSelectedCategory(cat.id)} aria-pressed={isActive}
+              className={FILTER_CHIP+' '+(isActive?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE)}>
+              <span>{cat.name}</span>
+              {cat.id==='all'&&<span className="text-xs tabular-nums">{categoryCounts.all}</span>}
+            </button>;
+          })}
         </div>
       </div>
 
-      {/* 3. Cards Display (Bento Grid vs List) */}
-      {filteredCards.length === 0 ? (
-        <TerraEmptyState align="center" message="Карты не найдены" detail={searchQuery ? `По запросу «${searchQuery}» ничего не найдено.` : 'В этой категории пока нет карт.'}>
-          <button
-            type="button"
-            onClick={handleOpenAddModal}
-            className="min-h-[44px] inline-flex items-center gap-1.5 px-4 py-2 bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] rounded-xl text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Добавить карту</span>
-          </button>
+      {filteredCards.length===0?(
+        <TerraEmptyState className={SURFACE_SHELL} message={cards.length?'Карты не найдены':'Карт пока нет'}
+          detail={cards.length?'Попробуй другой запрос или покажи все карты.':'Добавь первую карту, чтобы показать её код на кассе.'}>
+          {!!cards.length&&<button type="button" onClick={()=>{setSearchQuery('');setSelectedCategory('all');searchInput.current?.focus();}} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}>Сбросить фильтры</button>}
         </TerraEmptyState>
-      ) : (
-        <div className={viewMode==='grid'?'terra-wallet-grid grid gap-3':'space-y-2'}>
+      ):(
+        <div data-wallet-view={viewMode} className={viewMode==='grid'?'terra-wallet-grid grid items-start gap-2':SURFACE_SHELL+' divide-y divide-[var(--terra-border)]'}>
           {filteredCards.map(card=>(
-            <div key={card.id} data-wallet-card={card.id} className="min-w-0 rounded-2xl border border-[var(--terra-border)] bg-[var(--terra-surface)] p-3 flex flex-wrap sm:flex-nowrap items-center gap-1">
-              <button type="button" data-wallet-code-trigger onClick={()=>setActiveBarcodeCard(card)} className="basis-full sm:basis-0 flex-1 min-w-0 min-h-[44px] flex items-center gap-3 text-left rounded-xl terra-press">
-                <span className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-white" style={{backgroundColor:resolveWalletColor(card.color)}}>{getCardIcon(card.icon)}</span>
+            <div key={card.id} data-wallet-card={card.id} className={(viewMode==='grid'?SURFACE_SHELL:'')+' flex min-w-0 items-center gap-1 p-2'}>
+              <button type="button" data-wallet-code-trigger onClick={()=>setActiveBarcodeCard(card)} aria-label={'Показать код: '+card.name}
+                className="flex flex-1 items-center gap-2 min-w-0 min-h-[44px] rounded-xl px-1 text-left hover:bg-[var(--terra-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)] terra-press">
+                <span aria-hidden="true" className="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center text-white [&>svg]:w-5 [&>svg]:h-5" style={{backgroundColor:resolveWalletColor(card.color)}}>{getCardIcon(card.icon)}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block font-semibold text-sm text-[var(--terra-ink)] break-words [overflow-wrap:anywhere]">{card.name}</span>
+                  <span className="block text-sm font-semibold [overflow-wrap:anywhere]">{card.name}</span>
                   <span className="block text-xs text-[var(--terra-muted)]">{walletCategoryLabel(card.category)}</span>
-                  {card.discount&&card.discount.toLowerCase()!=='активна'&&<span className="block text-xs text-[var(--terra-muted)] break-words">{card.discount}</span>}
-                  {card.balance&&card.balance.toLowerCase()!=='активна'&&<span className="block text-xs text-[var(--terra-muted)] break-words">{card.balance}</span>}
+                  {(card.discount&&card.discount.toLowerCase()!=='активна'||card.balance&&card.balance.toLowerCase()!=='активна')&&
+                    <span className="flex flex-wrap gap-x-2 text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">
+                      {card.discount&&card.discount.toLowerCase()!=='активна'&&<span>{card.discount}</span>}
+                      {card.balance&&card.balance.toLowerCase()!=='активна'&&<span>{card.balance}</span>}
+                    </span>}
                 </span>
-                <QrCode className="w-5 h-5 shrink-0 text-[var(--terra-primary-text)]"/>
+                <QrCode aria-hidden="true" size={16} className="shrink-0 text-[var(--terra-primary-text)]"/>
               </button>
-              <button type="button" aria-label="Редактировать карту" onClick={()=>handleOpenEditModal(card)} className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-[var(--terra-muted)] hover:bg-[var(--terra-soft)] terra-press"><Edit2 size={18}/></button>
-              <button type="button" aria-label="Удалить карту" onClick={()=>setCardToDelete(card)} className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)] terra-press"><Trash2 size={18}/></button>
+              <button type="button" aria-label="Редактировать карту" title="Редактировать карту" onClick={()=>handleOpenEditModal(card)} className={ICON_ACTION+' text-[var(--terra-muted)] hover:bg-[var(--terra-soft)]'}><Edit2 size={16} aria-hidden="true"/></button>
+              <button type="button" aria-label="Удалить карту" title="Удалить карту" onClick={()=>setCardToDelete(card)} className={ICON_ACTION+' text-[var(--terra-muted)] hover:text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)]'}><Trash2 size={16} aria-hidden="true"/></button>
             </div>
           ))}
         </div>
@@ -571,7 +480,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                   <select 
                     id="wallet-category" value={formCategory}
                     onChange={(e) => setFormCategory(e.target.value)}
-                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-[var(--terra-soft)] text-xs font-bold text-[var(--terra-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
+                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-[var(--terra-soft)] text-sm font-medium text-[var(--terra-ink)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
                   >
                     {editingCard?.id && walletEditorCategory(editingCard.category)===KEEP_WALLET_CATEGORY && <option value={KEEP_WALLET_CATEGORY}>Прежняя категория (Другое)</option>}
                     {CATEGORIES.filter(c => c.id !== 'all').map(c => (
@@ -589,7 +498,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                     id="wallet-subtitle" value={formSubtitle}
                     onChange={(e) => setFormSubtitle(e.target.value)}
                     placeholder="Клубная карта"
-                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-[var(--terra-soft)] text-xs font-bold text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
+                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-[var(--terra-soft)] text-sm font-medium text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
                   />
                 </div>
               </div>
@@ -608,7 +517,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                     placeholder="Номер карты"
                     className="w-full min-w-0 h-11 pl-4 pr-10 rounded-xl bg-[var(--terra-soft)] text-base md:text-sm font-mono tracking-wider font-bold text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
                   />
-                  <Barcode className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
+                  <Barcode className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 text-[var(--terra-muted)]" />
                 </div>
               </div>
 
@@ -638,10 +547,9 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                 </div>
 
                 <div 
-                  className="relative w-full rounded-2xl bg-stone-100 dark:bg-stone-800/80 p-4 flex flex-col items-center justify-center border border-stone-200/80 dark:border-white/5"
-                  style={{ backgroundImage: 'radial-gradient(circle, rgba(116, 121, 110, 0.25) 1px, transparent 1px)', backgroundSize: '10px 10px' }}
+                  className={SURFACE_SHELL+' flex w-full flex-col items-center justify-center bg-[var(--terra-soft)] p-2'}
                 >
-                  <div className="bg-white px-5 py-3 rounded-xl shadow-xs flex flex-col items-center w-full max-w-[340px]">
+                  <div className="bg-white px-3 py-2 rounded-xl flex flex-col items-center w-full max-w-[340px]">
                     <div className="w-full flex justify-center py-1">
                       <BarcodeSvgRenderer 
                         code={formNumber} 
@@ -714,7 +622,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                     id="wallet-discount" value={formDiscount}
                     onChange={(e) => setFormDiscount(e.target.value)}
                     placeholder="5% кэшбэк"
-                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-[var(--terra-soft)] text-xs font-bold text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
+                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-[var(--terra-soft)] text-sm font-medium text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
                   />
                 </div>
 
@@ -727,7 +635,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                     id="wallet-balance" value={formBalance}
                     onChange={(e) => setFormBalance(e.target.value)}
                     placeholder="450 ₽"
-                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-[var(--terra-soft)] text-xs font-bold text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
+                    className="w-full min-w-0 h-11 px-3.5 rounded-xl bg-[var(--terra-soft)] text-sm font-medium text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--terra-focus)] transition-none"
                   />
                 </div>
               </div>
@@ -755,15 +663,15 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
       {cardToDelete && createPortal(
         <div id="deleteConfirmDialog" className="fixed inset-0 z-[2000] flex items-center justify-center p-4 bg-black/40">
           <div {...deleteSurface} role="alertdialog" aria-modal="true" aria-label="Удалить карту?" aria-busy={busy} className="w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-2xl p-4 shadow-lg flex flex-col items-center text-center border border-[var(--terra-border)]">
-            <div className="w-12 h-12 rounded-full bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center mb-3">
+            <div className="w-11 h-11 rounded-xl bg-[var(--terra-danger-soft)] text-[var(--terra-danger-text)] flex items-center justify-center mb-3">
               <AlertTriangle className="w-6 h-6" />
             </div>
             
-            <h3 className="font-serif font-bold text-lg text-[var(--terra-ink)] dark:text-white">
+            <h3 className="font-headline font-semibold text-lg text-[var(--terra-ink)]">
               Удалить карту?
             </h3>
             
-            <p className="text-stone-500 dark:text-stone-400 text-sm font-sans mt-2">
+            <p className="text-[var(--terra-muted)] text-sm font-sans mt-2">
               Карта «{cardToDelete.name}» будет удалена из общего семейного доступа для всех членов семьи.
             </p>
 

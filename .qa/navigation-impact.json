@@ -2,27 +2,17 @@
   "version": 1,
   "risk": "shared",
   "changedPaths": [
-    "components/FnsReceiptScanner.tsx",
-    "components/ReceiptPhotoItems.tsx",
-    "components/WalletScanner.tsx",
-    "lib/receiptOcrAssets.js",
-    "package.json",
-    "tests/receiptItems.test.mjs",
-    "tests/receiptScannerBrowser.mjs",
-    "utils/receiptItems.ts",
-    "utils/receiptPhotoOcr.ts",
-    "vite.config.ts"
+    "components/Wallet.tsx",
+    "tests/walletTerraBrowser.mjs"
   ],
   "directSections": [
     "services"
   ],
   "regressionSections": [],
-  "rationale": "Receipt and loyalty services share scanner logic. Do not narrow the existing qualification fallback. Bank import and ledger are out of scope.",
+  "rationale": "Wallet presentation and existing modal entry points; leave CI routing unchanged.",
   "acceptance": [
-    "Decode synthetic receipt camera/frame and photo, with correct total and fiscal identifiers.",
-    "Camera denial and malformed or non-receipt QR allow retry and manual input.",
-    "No network receipt requests, persistence or changes to loyalty formats.",
-    "Recognize two printed item layouts from image pixels; surface total mismatch and no-text states.",
-    "OCR files served locally; no receipt image or content goes to an external service."
+    "Compare baseline and candidate on identical cards, mobile/tablet/desktop, light/dark/short landscape.",
+    "Exercise card display modes, filter, search/reset, empty state, code/modal focus, editor, delete confirmation and scanner entry.",
+    "No changes to actual mutations, loyalty scanner or receipt import."
   ]
 }

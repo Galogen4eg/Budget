@@ -61,29 +61,31 @@ export function OverviewExpenseChart({
     if (point) onPointSelect(point);
   };
   return <>
-    <div data-overview-section-head className="terra-chart-toolbar terra-overview-section-head flex flex-wrap items-center justify-between gap-2">
-      <div className="min-w-0">
-        <h3 className={SECTION_HEADING}>Динамика расходов</h3>
-        {(periodLabel||subtitle)&&<p className="mt-0.5 text-xs text-[var(--terra-muted)]">{[periodLabel,subtitle].filter(Boolean).join(' · ')}</p>}
+    <div data-testid="overview-chart-toolbar-compact" className="terra-chart-compact">
+      <div data-chart-heading data-overview-section-head className="terra-chart-toolbar terra-overview-section-head flex items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className={SECTION_HEADING}>Динамика расходов</h3>
+          {(periodLabel||subtitle)&&<p className="mt-0.5 text-xs text-[var(--terra-muted)]">{[periodLabel,subtitle].filter(Boolean).join(' · ')}</p>}
+        </div>
+        <button type="button" onClick={onOpenBudget} className="terra-overview-chart-budget min-h-[44px] px-2 inline-flex items-center justify-end gap-1 text-sm font-semibold rounded-lg text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
+          К бюджету<ChevronRight size={15} aria-hidden="true"/>
+        </button>
       </div>
-      <button type="button" onClick={onOpenBudget} className="terra-overview-chart-budget min-h-[44px] px-2 inline-flex items-center justify-end gap-1 text-sm font-semibold rounded-lg text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
-        К бюджету<ChevronRight size={15} aria-hidden="true"/>
-      </button>
-    
-      <div role="group" aria-label="Период динамики расходов" className={FILTER_RAIL+" terra-chart-rail"}>
-        {scales.map(value => <button key={value} type="button" aria-pressed={scale === value}
-          className={FILTER_CHIP + ' terra-press ' + (scale === value ? FILTER_CHIP_ACTIVE : FILTER_CHIP_IDLE)}
-          onClick={() => {setHover(null);setScale(value);}}>{scaleLabels[value]}</button>)}
+      <div data-chart-actions className="terra-editorial-chart-summary terra-chart-compact-actions">
+        {!privacyMode&&hasExpenses&&<p data-chart-control-group data-duplicate-month-total={repeatsMonthTotal} className={repeatsMonthTotal?"sr-only":"terra-chart-period-total"}><span className="text-xs text-[var(--terra-muted)]">{hasFutureAmounts?(showTable?'По сегодня':'Включая будущие'):'За период'}</span><strong data-testid="overview-chart-total" className="text-xl font-headline font-semibold tabular-nums [overflow-wrap:anywhere]">{amount(periodTotal)}</strong></p>}
+        {scale==='week'&&<div data-chart-control-group data-testid="overview-chart-week-controls" className="terra-chart-week-compact flex items-center gap-1 min-w-0" role="group" aria-label="Выбор недели">
+          <button type="button" aria-label="Предыдущая неделя" disabled={!weekWindow.previous} onClick={()=>{setHover(null);if(weekWindow.previous)onWeekSelect(weekWindow.previous);}} className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-[var(--terra-primary-text)] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><ChevronLeft size={18} aria-hidden="true"/></button>
+          <span data-testid="overview-chart-week-range" className="text-sm font-semibold text-center tabular-nums min-w-0">{weekWindow.start.toLocaleDateString('ru-RU',{day:'numeric',month:'short'})} – {weekWindow.end.toLocaleDateString('ru-RU',{day:'numeric',month:'short'})}</span>
+          <button type="button" aria-label="Следующая неделя" disabled={!weekWindow.next} onClick={()=>{setHover(null);if(weekWindow.next)onWeekSelect(weekWindow.next);}} className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-[var(--terra-primary-text)] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><ChevronRight size={18} aria-hidden="true"/></button>
+        </div>}
+        <div data-chart-control-group role="group" aria-label="Период динамики расходов" className={FILTER_RAIL+" terra-chart-rail"}>
+          {scales.map(value => <button key={value} type="button" aria-pressed={scale === value}
+            className={FILTER_CHIP + ' terra-press ' + (scale === value ? FILTER_CHIP_ACTIVE : FILTER_CHIP_IDLE)}
+            onClick={() => {setHover(null);setScale(value);}}>{scaleLabels[value]}</button>)}
+        </div>
+        {!privacyMode&&hasExpenses&&<div data-chart-control-group className="terra-editorial-chart-mode" role="group" aria-label="Представление динамики расходов">{(['chart','table'] as const).map(mode=><button type="button" key={mode} aria-pressed={view===mode} className="terra-editorial-text-action" onClick={()=>{setHover(null);setView(mode);}}>{mode==='chart'?'График':'Таблица'}</button>)}</div>}
       </div>
     </div>
-    {scale==='week'&&<div data-testid="overview-chart-week-controls" className="flex items-center justify-between gap-2 min-w-0" role="group" aria-label="Выбор недели">
-      <button type="button" aria-label="Предыдущая неделя" disabled={!weekWindow.previous} onClick={()=>{setHover(null);if(weekWindow.previous)onWeekSelect(weekWindow.previous);}} className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-[var(--terra-primary-text)] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><ChevronLeft size={18} aria-hidden="true"/></button>
-      <span data-testid="overview-chart-week-range" className="text-sm font-semibold text-center tabular-nums min-w-0">{weekWindow.start.toLocaleDateString('ru-RU',{day:'numeric',month:'short'})} – {weekWindow.end.toLocaleDateString('ru-RU',{day:'numeric',month:'short'})}</span>
-      <button type="button" aria-label="Следующая неделя" disabled={!weekWindow.next} onClick={()=>{setHover(null);if(weekWindow.next)onWeekSelect(weekWindow.next);}} className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-[var(--terra-primary-text)] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><ChevronRight size={18} aria-hidden="true"/></button>
-    </div>}
-    {!privacyMode&&hasExpenses&&<div className="terra-editorial-chart-summary"><p data-duplicate-month-total={repeatsMonthTotal} className={repeatsMonthTotal?"sr-only":"flex flex-wrap items-baseline gap-x-2 gap-y-1"}><span className="text-xs text-[var(--terra-muted)]">{hasFutureAmounts?(showTable?'По сегодня':'Включая будущие'):'За период'}</span><strong data-testid="overview-chart-total" className="text-xl font-headline font-semibold tabular-nums [overflow-wrap:anywhere]">{amount(periodTotal)}</strong></p>{!showTable&&<div data-testid="overview-chart-readout" className={CHART_READOUT+" terra-overview-chart-inline-readout"} data-active={activePoint?'true':'false'}>
-      {activePoint?<><span>{activePoint.fullLabel||activePoint.label}</span><strong className="tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{activePoint.isFuture&&!activePoint.futureAmount?"Будущий период":amount(activePoint.amount)}</strong>{Boolean(activePoint.futureAmount)&&<span className="basis-full">На будущие даты: {amount(activePoint.futureAmount!)}</span>}</>:<span>{scale==='month'?'Выберите месяц':'Выберите день'}</span>}
-    </div>}<div className="terra-editorial-chart-mode" role="group" aria-label="Представление динамики расходов">{(['chart','table'] as const).map(mode=><button type="button" key={mode} aria-pressed={view===mode} className="terra-editorial-text-action" onClick={()=>{setHover(null);setView(mode);}}>{mode==='chart'?'График':'Таблица'}</button>)}</div></div>}
     {!privacyMode&&!hasExpenses&&limit>0&&<p className="flex flex-wrap justify-between gap-2 text-xs text-[var(--terra-muted)]"><span>{scale==="month"?"Лимит на месяц":"Ориентир на день"}</span><strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></p>}
     {!privacyMode&&hasFutureAmounts&&<p data-testid="overview-future-amounts" className="text-xs text-[var(--terra-muted)]">{showTable?'Таблица — по сегодня. Будущие операции доступны в графике.':'Учтены внесённые будущие операции. Среднее и максимум — по сегодня.'}</p>}
         {!showTable&&<>
@@ -105,6 +107,11 @@ export function OverviewExpenseChart({
             </Bar>
           </BarChart>
         </ResponsiveContainer>}
+      {!privacyMode&&hasExpenses&&activePoint&&<div data-testid="overview-chart-readout" className={CHART_READOUT+" terra-overview-chart-hover-readout"} data-active="true" data-side={activeIndex<points.length/2?'end':'start'}>
+        <span>{activePoint.fullLabel||activePoint.label}</span>
+        <strong className="tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{activePoint.isFuture&&!activePoint.futureAmount?"Будущий период":amount(activePoint.amount)}</strong>
+        {Boolean(activePoint.futureAmount)&&<span className="basis-full">На будущие даты: {amount(activePoint.futureAmount!)}</span>}
+      </div>}
     </div>
     </>}
     {showTable&&<div className="terra-editorial-chart-table space-y-2"><dl data-overview-chart-metrics className="terra-overview-chart-metrics grid gap-x-3 gap-y-2 text-sm tabular-nums">

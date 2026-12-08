@@ -66,7 +66,15 @@ async function inventory(id){
    if(section==='shopping'){const library=find('shopping-library'),tools=library?.querySelector('.terra-shopping-tools');const buttons=[...(tools?.children??[])];const input=[...el.querySelectorAll('[aria-label="Быстрое добавление товаров"]')].find(x=>x.getClientRects().length);const search=[...el.querySelectorAll('[aria-label="Поиск по товарам в семейном списке"]')].find(x=>x.getClientRects().length);const sameRow=buttons.length===3&&buttons.every(x=>Math.abs(rect(x).top-rect(buttons[0]).top)<2&&rect(x).height>=min&&rect(x).width>=min);return {ok:sameRow&&(!mobile||!!input&&!!search&&rect(input).top<rect(search).top),detail:'compact tools and quick input before search'};}
    if(section==='services'){const rows=[...el.querySelectorAll('.terra-service-row')];return {ok:rows.length===3&&rows.every(x=>rect(x).height>=min&&Math.abs(rect(x).left-rect(rows[0]).left)<2),detail:'aligned service list'};}
    if(section==='chat'){const input=el.querySelector('[aria-label="Сообщение семье"]'),send=el.querySelector('[aria-label="Отправить сообщение"]');return {ok:!!input&&!!send&&rect(send).width>=min&&rect(send).height>=min&&rect(input).width>0,detail:'chat composer geometry'};}
-   const modes=[...el.querySelectorAll('.terra-calendar-views')].find(x=>x.getClientRects().length);return {ok:!mobile||!!modes&&[...modes.children].every(x=>Math.abs(rect(x).top-rect(modes.firstElementChild).top)<2&&rect(x).height>=min&&rect(x).width>=min),detail:'calendar modes on one row'};
+   const toolbar=find('plans-period-toolbar');
+   const mode=toolbar?.querySelector('select[aria-label="Вид календаря"]');
+   const member=toolbar?.querySelector('select[aria-label="Участник планов"]');
+   const controls=[mode,member];
+   const options=mode?Array.from(mode.options,o=>o.value):[];
+   const sizes=controls.every(x=>x&&x.getClientRects().length&&rect(x).height>=min&&rect(x).width>=min);
+   const fit=toolbar&&toolbar.scrollWidth<=toolbar.clientWidth+1&&controls.every(x=>x&&rect(x).left>=rect(toolbar).left-1&&rect(x).right<=rect(toolbar).right+1);
+   const row=mode&&member&&Math.abs(rect(mode).top-rect(member).top)<2&&rect(mode).right<=rect(member).left+1;
+   return {ok:!!(sizes&&fit&&row&&['month','week','day','list'].every(v=>options.includes(v))),detail:'compact calendar selectors on one row within toolbar'};
   },{section:id,min:TOUCH_TARGET_MEASURED_MIN_PX});
   if(!ux.ok)throw new Error('UX composition: '+ux.detail);
  }

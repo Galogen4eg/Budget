@@ -76,7 +76,7 @@ import { useAuth } from './contexts/AuthContext';
 import { useData, DEFAULT_SETTINGS } from './contexts/DataContext';
 
 import { MENU_TABS, visibleMenuTabs, resolvedStartTab } from './utils/menuNavigation';
-import { moneyPilotEnabled } from './utils/moneyPilot';
+import { moneyPilotEnabled, type MoneyBudgetArea } from './utils/moneyPilot';
 import {calculateFamilyBudgetProjection} from './utils/familyBudgetProjection';
 import {projectSavingsAccount} from './utils/savingsAccount';
 import {budgetTransactionDay,budgetTransactionMonth,mandatoryPaymentStates} from './utils/budgetFinancialMath';
@@ -164,6 +164,8 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState('overview');
   // Opt-in presentation only. No persistent preference, data migration, or production default.
+  const [moneyBudgetArea,setMoneyBudgetArea]=useState<MoneyBudgetArea>('plan');
+  const openMoneyBudget=(area:MoneyBudgetArea='plan')=>{setMoneyBudgetArea(area);setActiveTab('budget');};
   const [moneyPilot,setMoneyPilot]=useState(()=>moneyPilotEnabled(moneyPilotAvailable,typeof window==='undefined'?'':window.location.search));
   const toggleMoneyPilot=(enabled:boolean)=>{
     if(!moneyPilotAvailable)return;
@@ -259,7 +261,7 @@ export default function App() {
   // Hidden menu entries remain reachable through explicit overview shortcuts.
   // Visibility preferences do not control authorization.
   const [targetService, setTargetService] = useState<string | null>(null);
-  const navigateMenu=(id:string)=>{if(id==='services')setTargetService('menu');setActiveTab(id);};
+  const navigateMenu=(id:string)=>{if(id==='services')setTargetService('menu');if(id==='budget')setMoneyBudgetArea('plan');setActiveTab(id);};
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [newTransactionDate,setNewTransactionDate]=useState<Date|null>(null);
   const [isAddEventModalOpen, setIsAddEventModalOpen] = useState(false);
@@ -928,7 +930,8 @@ export default function App() {
       toast.success('Цель удалена');
   };
 
-  const moneyShell=moneyPilot&&activeTab==='overview'&&financialDataStatus==='ready';
+  const moneyFinancialReady=moneyPilot&&financialDataStatus==='ready';
+  const moneyShell=moneyFinancialReady&&(activeTab==='overview'||activeTab==='budget');
   const moneyAccountDay=budgetTransactionDay(new Date().toISOString())??'';
   const moneyAccountSummary=useMemo(()=>{
     if(!moneyShell)return null;
@@ -977,6 +980,63 @@ export default function App() {
   if (isAuthLoading) return <TerraSplash slow={showSlowLoadFallback} onDemo={installedApp?enterDemoMode:undefined} />;
   if (!user) return <LoginScreen installedApp={installedApp} />;
   if (pinMode === 'unlock') return <Suspense fallback={null}><PinScreen mode="unlock" savedPin={settings.pinCode} onSuccess={() => setPinMode(null)} onForgot={() => logout()} /></Suspense>;
+
+  const budgetPage=(<Suspense fallback={<TabLoading/>}>
+                  {financialDataStatus!=='ready'?<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<TerraBudget
+                    moneyArea={moneyFinancialReady?moneyBudgetArea:undefined} moneyActive={moneyShell&&activeTab==='budget'} moneyTheme={moneyFinancialReady?resolvedTheme:undefined}
+                    onOpenNotifications={()=>setShowNotifications(true)}
+                    key={householdPersonal?'private-budget':personalDisplayOnly?'personal-display':'joint-budget'}
+                    transactions={displayTransactions}
+                    categories={categories}
+                    members={displayMembers}
+                    mandatoryExpenses={displaySettings.mandatoryExpenses || []}
+                    settings={displaySettings}
+                    currentMonth={currentMonth}
+                    onMonthChange={setCurrentMonth}
+                    onEditTransaction={handleEditTransaction}
+                    onOpenAddModal={()=>{setNewTransactionDate(null);setSelectedTx(null);setIsAddModalOpen(true);}}
+                    onOpenAddModalForDate={date=>{setNewTransactionDate(date);setSelectedTx(null);setIsAddModalOpen(true);}}
+                    onOpenSettings={() => setIsSettingsOpen(true)}
+                    onAddCategory={handleAddCategory}
+                    onOpenTrainModal={() => setDrillDownState({ categoryId: 'other' })}
+                    onImportClick={() => {if(!importingRef.current)document.getElementById('import-input')?.click();}}
+                    onToggleMandatoryPaid={handleToggleMandatoryPaid}
+                    onSelectCategory={(catId,memberId) => setDrillDownState({ categoryId: catId, budgetMemberId:memberId,budgetMonthScope:true })}
+                    onAddMandatoryExpense={() => {
+                        mandatoryEditSnapshot.current={settings:financialSettings,debts};
+                        setSelectedMandatoryExpense(null);
+                        setIsMandatoryModalOpen(true);
+                    }}
+                    onEditMandatoryExpense={(expense) => {
+                        mandatoryEditSnapshot.current={settings:financialSettings,debts};
+                        setSelectedMandatoryExpense(financialSettings.mandatoryExpenses.find(item=>item.id===expense.id)??expense);
+                        setIsMandatoryModalOpen(true);
+                    }}
+                    onQuickAddTransaction={async (title, amount, date, memberId, categoryId) => {
+                        const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+                        try {
+                            const selectedCategory = categories.find(category => category.id === categoryId);
+                            if (categoryId !== 'other' && (!selectedCategory || selectedCategory.transactionType === 'income')) {
+                                throw new Error('Выбранная категория недоступна для расходов');
+                            }
+                            await handleTransactionSubmit({
+                                amount,
+                                type: 'expense',
+                                category: categoryId,
+                                memberId,
+                                note: title,
+                                date: dateStr
+                            });
+                            toast.success(`Операция "${title}" добавлена на ${amount.toLocaleString('ru-RU')} ₽`);
+                            return true;
+                        } catch (error) {
+                            console.error('Quick transaction save failed:', error);
+                            toast.error('Не удалось сохранить операцию');
+                            return false;
+                        }
+                    }}
+                />}
+                </Suspense>);
 
   return (
     <PendingReviewCountContext.Provider value={pendingReviewCount}>
@@ -1056,7 +1116,7 @@ export default function App() {
         {!moneyShell&&(activeTab==='overview'||activeTab==='budget')&&pendingAlfaReview.length>0&&<section className="shrink-0 px-4 py-2 border-b border-[var(--terra-border)] bg-[var(--terra-surface)]" aria-label="Операции на разбор"><button type="button" data-testid="alfa-review-open" disabled={!importSourcesReady||isImporting||!!importPreview} onClick={openAlfaReview} className="inline-flex max-w-full min-h-[44px] items-center justify-between gap-3 px-3 rounded-xl bg-[var(--terra-pending-soft)] text-[var(--terra-pending-text)] text-sm font-semibold disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><span>На разбор: {pendingAlfaReview.length}</span><span aria-hidden="true">›</span></button></section>}
         {isImporting&&<div role="status" className="shrink-0 px-4 py-2 text-sm bg-[var(--terra-pending-soft)] text-[var(--terra-pending-text)]">Чтение выписки…</div>}
         <div className="w-full flex-1 min-h-0 flex flex-col overflow-hidden">
-            <div key={tabScope+'-overview'} data-tab-panel="overview" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'overview' ? 'flex' : 'hidden'}`}>
+            <div key={tabScope+'-overview'} data-tab-panel="overview" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'overview'||(moneyShell&&activeTab==='budget') ? 'flex' : 'hidden'}`}>
                 {moneyPilot&&financialDataStatus!=='ready'&&<div className="shrink-0 px-4 py-1 border-b border-[var(--terra-border)]"><button type="button" className="min-h-[44px] rounded-lg px-3 font-semibold text-sm text-[var(--terra-primary-text)]" onClick={()=>toggleMoneyPilot(false)}>Старый интерфейс</button></div>}
                 {moneyPilotAvailable&&!moneyPilot&&<div className="shrink-0 px-4 py-1 border-b border-[var(--terra-border)]"><button type="button" data-testid="money-pilot-enter" className="min-h-[44px] rounded-lg px-3 font-semibold text-sm text-[var(--terra-primary-text)]" onClick={()=>toggleMoneyPilot(true)}>Открыть Money 4.1 (пилот)</button></div>}
                 {financialDataStatus!=='ready'?<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:moneyPilot?<Suspense fallback={<TabLoading/>}><MoneyPilot
@@ -1072,7 +1132,7 @@ export default function App() {
                     onAdd={date=>{setNewTransactionDate(date);setSelectedTx(null);setIsAddModalOpen(true);}}
                     onEdit={handleEditTransaction}
                     onImport={()=>{if(importSourcesReady&&!importingRef.current&&!importPreview)document.getElementById('import-input')?.click();}}
-                    onBudget={()=>navigateMenu('budget')} onNavigate={navigateMenu} menuTabs={visibleTabs.map(tab=>tab.id)} onDebt={()=>{setTargetService('debts');setActiveTab('services');}} onSettings={section=>{setMoneySettingsSection(section);setIsSettingsOpen(true);}} onNotifications={()=>setShowNotifications(true)} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}
+                    onBudget={openMoneyBudget} budgetActive={moneyShell&&activeTab==='budget'} budgetArea={moneyBudgetArea} budgetContent={moneyFinancialReady&&mountTab('budget')?budgetPage:undefined} onNavigate={navigateMenu} menuTabs={visibleTabs.map(tab=>tab.id)} onDebt={()=>{setTargetService('debts');setActiveTab('services');}} onSettings={section=>{setMoneySettingsSection(section);setIsSettingsOpen(true);}} onNotifications={()=>setShowNotifications(true)} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}
                 /></Suspense>:<TerraOverview 
                     onOpenNotifications={()=>setShowNotifications(true)}
                     onOpenAddModal={()=>{setNewTransactionDate(null);setSelectedTx(null);setIsAddModalOpen(true);}}
@@ -1101,62 +1161,8 @@ export default function App() {
                 />}
             </div>
             
-            <div key={tabScope+'-budget'} data-tab-panel="budget" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'budget' ? 'flex' : 'hidden'}`}>
-                {mountTab('budget') && <Suspense fallback={<TabLoading/>}>
-                  {financialDataStatus!=='ready'?<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<TerraBudget
-                    onOpenNotifications={()=>setShowNotifications(true)}
-                    key={householdPersonal?'private-budget':personalDisplayOnly?'personal-display':'joint-budget'}
-                    transactions={displayTransactions}
-                    categories={categories}
-                    members={displayMembers}
-                    mandatoryExpenses={displaySettings.mandatoryExpenses || []}
-                    settings={displaySettings}
-                    currentMonth={currentMonth}
-                    onMonthChange={setCurrentMonth}
-                    onEditTransaction={handleEditTransaction}
-                    onOpenAddModal={()=>{setNewTransactionDate(null);setSelectedTx(null);setIsAddModalOpen(true);}}
-                    onOpenAddModalForDate={date=>{setNewTransactionDate(date);setSelectedTx(null);setIsAddModalOpen(true);}}
-                    onOpenSettings={() => setIsSettingsOpen(true)}
-                    onAddCategory={handleAddCategory}
-                    onOpenTrainModal={() => setDrillDownState({ categoryId: 'other' })}
-                    onImportClick={() => {if(!importingRef.current)document.getElementById('import-input')?.click();}}
-                    onToggleMandatoryPaid={handleToggleMandatoryPaid}
-                    onSelectCategory={(catId,memberId) => setDrillDownState({ categoryId: catId, budgetMemberId:memberId,budgetMonthScope:true })}
-                    onAddMandatoryExpense={() => {
-                        mandatoryEditSnapshot.current={settings:financialSettings,debts};
-                        setSelectedMandatoryExpense(null);
-                        setIsMandatoryModalOpen(true);
-                    }}
-                    onEditMandatoryExpense={(expense) => {
-                        mandatoryEditSnapshot.current={settings:financialSettings,debts};
-                        setSelectedMandatoryExpense(financialSettings.mandatoryExpenses.find(item=>item.id===expense.id)??expense);
-                        setIsMandatoryModalOpen(true);
-                    }}
-                    onQuickAddTransaction={async (title, amount, date, memberId, categoryId) => {
-                        const dateStr = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-                        try {
-                            const selectedCategory = categories.find(category => category.id === categoryId);
-                            if (categoryId !== 'other' && (!selectedCategory || selectedCategory.transactionType === 'income')) {
-                                throw new Error('Выбранная категория недоступна для расходов');
-                            }
-                            await handleTransactionSubmit({
-                                amount,
-                                type: 'expense',
-                                category: categoryId,
-                                memberId,
-                                note: title,
-                                date: dateStr
-                            });
-                            toast.success(`Операция "${title}" добавлена на ${amount.toLocaleString('ru-RU')} ₽`);
-                            return true;
-                        } catch (error) {
-                            console.error('Quick transaction save failed:', error);
-                            toast.error('Не удалось сохранить операцию');
-                            return false;
-                        }
-                    }}
-                />}
-                </Suspense>}
+            <div key={tabScope+'-budget'} data-tab-panel={moneyFinancialReady?undefined:'budget'} className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'budget'&&!moneyFinancialReady ? 'flex' : 'hidden'}`}>
+                {!moneyFinancialReady&&mountTab('budget')&&budgetPage}
 
             </div>
             
@@ -1245,7 +1251,7 @@ export default function App() {
       <Suspense fallback={null}>
         <AnimatePresence>
             {isAddModalOpen && <AddTransactionModal 
-                moneyPilotTheme={moneyPilot&&activeTab==='overview'?(resolvedTheme==='dark'?'dark':'light'):undefined}
+                moneyPilotTheme={moneyShell?(resolvedTheme==='dark'?'dark':'light'):undefined}
                 key={selectedTx ? `edit-tx-${selectedTx.id}` : 'add-tx-modal'} 
                 onClose={() => { setIsAddModalOpen(false); setSelectedTx(null);setNewTransactionDate(null); }} 
                 onSubmit={handleTransactionSubmit} 

@@ -981,7 +981,7 @@ export default function App() {
   if (!user) return <LoginScreen installedApp={installedApp} />;
   if (pinMode === 'unlock') return <Suspense fallback={null}><PinScreen mode="unlock" savedPin={settings.pinCode} onSuccess={() => setPinMode(null)} onForgot={() => logout()} /></Suspense>;
 
-  const budgetPage=(<Suspense fallback={<TabLoading/>}>
+  const budgetPage=(mountTab('budget') && <Suspense fallback={<TabLoading/>}>
                   {financialDataStatus!=='ready'?<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<TerraBudget
                     moneyArea={moneyFinancialReady?moneyBudgetArea:undefined} moneyActive={moneyShell&&activeTab==='budget'} moneyTheme={moneyFinancialReady?(resolvedTheme==='dark'?'dark':'light'):undefined}
                     onOpenNotifications={()=>setShowNotifications(true)}
@@ -1132,7 +1132,7 @@ export default function App() {
                     onAdd={date=>{setNewTransactionDate(date);setSelectedTx(null);setIsAddModalOpen(true);}}
                     onEdit={handleEditTransaction}
                     onImport={()=>{if(importSourcesReady&&!importingRef.current&&!importPreview)document.getElementById('import-input')?.click();}}
-                    onBudget={openMoneyBudget} budgetActive={moneyShell&&activeTab==='budget'} budgetArea={moneyBudgetArea} budgetContent={moneyFinancialReady&&mountTab('budget')?budgetPage:undefined} onNavigate={navigateMenu} menuTabs={visibleTabs.map(tab=>tab.id)} onDebt={()=>{setTargetService('debts');setActiveTab('services');}} onSettings={section=>{setMoneySettingsSection(section);setIsSettingsOpen(true);}} onNotifications={()=>setShowNotifications(true)} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}
+                    onBudget={openMoneyBudget} budgetActive={moneyShell&&activeTab==='budget'} budgetArea={moneyBudgetArea} budgetContent={moneyFinancialReady?budgetPage:undefined} onNavigate={navigateMenu} menuTabs={visibleTabs.map(tab=>tab.id)} onDebt={()=>{setTargetService('debts');setActiveTab('services');}} onSettings={section=>{setMoneySettingsSection(section);setIsSettingsOpen(true);}} onNotifications={()=>setShowNotifications(true)} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}
                 /></Suspense>:<TerraOverview 
                     onOpenNotifications={()=>setShowNotifications(true)}
                     onOpenAddModal={()=>{setNewTransactionDate(null);setSelectedTx(null);setIsAddModalOpen(true);}}
@@ -1162,7 +1162,7 @@ export default function App() {
             </div>
             
             <div key={tabScope+'-budget'} data-tab-panel={moneyFinancialReady?undefined:'budget'} className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'budget'&&!moneyFinancialReady ? 'flex' : 'hidden'}`}>
-                {!moneyFinancialReady&&mountTab('budget')&&budgetPage}
+                {!moneyFinancialReady&&budgetPage}
 
             </div>
             

@@ -80,6 +80,13 @@ try{
     const recents=root.locator('[data-money-panel="recent_transactions"]');
     assert.equal(await recents.locator('[data-money-row]').count(),3,label+' overview recent rows');
     await root.locator('[data-money-panel="accounts"]').getByRole('button',{name:/Накопительный счёт/}).waitFor({state:'visible'});
+    // Contract §§4–5: the default overview is evidence before selection changes.
+    await root.locator('.money-scroll').evaluate(el=>el.scrollTop=0);
+    if(width>=390){
+      const heading=root.locator('.money-chart-section h2');
+      assert.ok(await heading.evaluate(el=>el.getBoundingClientRect().height<=parseFloat(getComputedStyle(el).lineHeight)+2),label+' chart heading is compact');
+    }
+    await page.screenshot({path:artifacts+'/'+label+'-overview.png',animations:'disabled'});
     if(!privacy){
       assert.match(await plan.innerText(),/170,22/);
       const chart=root.getByRole('group',{name:'Расходы по неделям'});
@@ -89,11 +96,12 @@ try{
       await bars.first().click();
       assert.equal(await bars.first().getAttribute('aria-pressed'),'true');
       assert.deepEqual(await chartGeometry(),baseline,label+' chart selection geometry');
+      assert.ok(await bars.first().evaluate(el=>getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)'),label+' selected zero bucket is not a fake filled bar');
+      await page.screenshot({path:artifacts+'/'+label+'-chart-selection.png',animations:'disabled'});
     }else{
       assert.equal(await plan.locator('[role="progressbar"]').count(),0,label+' private plan ratio');
     }
     await checkGeometry();
-    await page.screenshot({path:artifacts+'/'+label+'-overview.png',animations:'disabled'});
     const actions=root.getByRole('button',{name:'Действия и настройки Money'});
     await actions.click();
     for(const name of ['Уведомления','AI Ассистент','Настройки','Старый интерфейс'])await root.getByRole('button',{name,exact:true}).waitFor({state:'visible'});
@@ -103,6 +111,8 @@ try{
     await root.getByRole('button',{name:'Журнал',exact:true}).click();
     const rows=root.locator('[data-money-row]');
     assert.equal(await rows.count(),4,label+' all records');
+    if(width>=390)assert.ok(await root.locator('h1').evaluate(el=>el.getBoundingClientRect().height<=parseFloat(getComputedStyle(el).lineHeight)+2),label+' journal heading fits');
+    await page.screenshot({path:artifacts+'/'+label+'-journal-all.png',animations:'disabled'});
     const filters=root.getByRole('group',{name:'Тип операции'});
     await filters.getByRole('button',{name:'Расходы',exact:true}).click();
     assert.equal(await rows.count(),2,label+' transfer excluded from expense');
@@ -130,6 +140,7 @@ try{
     await rows.first().click();
     if(width>=1200){
      const inspector=root.getByRole('complementary',{name:'Детали операции'});
+     await page.screenshot({path:artifacts+'/'+label+'-inspector.png',animations:'disabled'});
      await inspector.getByRole('button',{name:'Редактировать',exact:true}).click();
     }
     const editor=page.getByRole('dialog',{name:'Редактирование операции',exact:true});
@@ -138,6 +149,14 @@ try{
     const amount=editor.getByRole('textbox',{name:'Сумма операции'});
     await amount.fill('1250');
     assert.equal(await amount.inputValue(),'1250');
+    // Contract §5: actual computed font, not merely a token in the CSS.
+    const expectedFont=await root.evaluate(el=>getComputedStyle(el).fontFamily);
+    const editorFont=await editor.locator('[data-terra-dialog-header] h2').evaluate(el=>getComputedStyle(el).fontFamily);
+    assert.equal(editorFont,expectedFont,label+' editor typography matches Money');
+    assert.equal(await amount.evaluate(el=>getComputedStyle(el).fontFamily),expectedFont,label+' amount typography matches Money');
+    const save=editor.getByRole('button',{name:'Сохранить изменения',exact:true});
+    const saveVisible=await save.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.width>=44&&r.height>=43.5&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&!!hit&&el.contains(hit);});
+    assert.ok(saveVisible,label+' fixed editor action visible and unoccluded');
     await page.screenshot({path:artifacts+'/'+label+'-editor.png',animations:'disabled'});
     await editor.getByRole('button',{name:'Закрыть модальное окно'}).click();
     await editor.waitFor({state:'hidden'});

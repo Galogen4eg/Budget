@@ -20,7 +20,7 @@ try{
  await waitServer();
  await mkdir(artifacts,{recursive:true});
  browser=await chromium.launch();
- for(const [width,height] of [[320,640],[390,844],[1440,900]]){
+ for(const [width,height] of [[320,640],[390,844],[568,320],[768,1024],[1440,900]]){
   for(const theme of ['light','dark']){
    const privacy=width===390&&theme==='dark';
    const label=width+'-'+theme;
@@ -43,7 +43,7 @@ try{
      {id:'m1',name:'QA участник 1',userId:'demo-local-user',color:'#11685A'},
      {id:'m2',name:'QA участник 2',userId:'qa-other',color:'#586965'}
     ]));
-    localStorage.setItem('local_settings',JSON.stringify({defaultBudgetMode:'family',privacyMode:privacy,theme,initialBalance:1000,categoryBudgets:{food:500},savingsAccountOpening:{amount:500,date:day(0).slice(0,10)}}));
+    localStorage.setItem('local_settings',JSON.stringify({defaultBudgetMode:'family',privacyMode:privacy,theme,initialBalance:1000,categoryBudgets:{food:500},mandatoryExpenses:[{id:'qa-bill',name:'Интернет',amount:120,day:15,remind:false}],enableSmartReserve:true,savingsRate:0,manualReservedAmount:0,savingsAccountOpening:{amount:500,date:day(0).slice(0,10)}}));
     localStorage.setItem('theme',theme);
     const original=window.matchMedia.bind(window);
     window.matchMedia=query=>{const result=original(query);return query==='(display-mode: standalone)'?new Proxy(result,{get(target,key){const value=key==='matches'?true:Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;}}):result;};
@@ -67,6 +67,15 @@ try{
      assert.ok(issue.overflow<=2&&issue.documentOverflow<=2&&!issue.clipped,label+' horizontal geometry '+JSON.stringify(issue));
      assert.deepEqual(issue.small,[],label+' touch targets');
     };
+    if(width<=390){
+      const rail=root.getByRole('navigation',{name:'Финансовая навигация'});
+      const next=root.getByRole('button',{name:'Следующие финансовые разделы',exact:true});
+      await next.click();
+      await page.waitForFunction(()=>document.querySelector('.money-subnav')?.scrollLeft>0);
+      await rail.evaluate(el=>el.scrollLeft=el.scrollWidth);
+      await root.getByRole('button',{name:'К началу финансовых разделов',exact:true}).click();
+      await page.waitForFunction(()=>document.querySelector('.money-subnav')?.scrollLeft<2);
+    }
     const scope=root.getByLabel('Область операций',{exact:true});
     await scope.selectOption('family');
     const result=root.locator('.money-result strong');
@@ -79,7 +88,18 @@ try{
     assert.match(await plan.innerText(),/Продукты/);
     const recents=root.locator('[data-money-panel="recent_transactions"]');
     assert.equal(await recents.locator('[data-money-row]').count(),3,label+' overview recent rows');
-    await root.locator('[data-money-panel="accounts"]').getByRole('button',{name:/Накопительный счёт/}).waitFor({state:'visible'});
+    const accounts=root.locator('[data-money-panel="accounts"]');
+    await accounts.getByRole('button',{name:/Накопительный счёт/}).waitFor({state:'visible'});
+    if(!privacy){
+      assert.match(await accounts.getByRole('button',{name:/Доступно после резерва/}).innerText(),/1\s*509,77/);
+      assert.match(await accounts.getByRole('button',{name:/Накопительный счёт/}).innerText(),/500 ₽/);
+      await scope.selectOption('personal');
+      assert.match(await accounts.getByRole('button',{name:/Семейный баланс/}).innerText(),/1\s*629,77/);
+      assert.match(await accounts.getByRole('button',{name:/Накопительный счёт/}).innerText(),/500 ₽/);
+      await scope.selectOption('family');
+    }else{
+      assert.doesNotMatch(await accounts.innerText(),/1\s*509|1\s*629|500 ₽/);
+    }
     // Contract §§4–5: the default overview is evidence before selection changes.
     await root.locator('.money-scroll').evaluate(el=>el.scrollTop=0);
     if(width>=390){
@@ -98,6 +118,15 @@ try{
       assert.deepEqual(await chartGeometry(),baseline,label+' chart selection geometry');
       assert.ok(await bars.first().evaluate(el=>getComputedStyle(el).backgroundColor==='rgba(0, 0, 0, 0)'),label+' selected zero bucket is not a fake filled bar');
       await page.screenshot({path:artifacts+'/'+label+'-chart-selection.png',animations:'disabled'});
+      await root.getByRole('button',{name:'По дням',exact:true}).click();
+      const daily=root.getByRole('group',{name:'Расходы по дням'});
+      await daily.waitFor({state:'visible'});
+      assert.ok(await daily.getByRole('button').count()>=1,label+' real daily buckets');
+      await daily.getByRole('button').first().click();
+      assert.equal(await daily.getByRole('button').first().getAttribute('aria-pressed'),'true');
+      await page.screenshot({path:artifacts+'/'+label+'-chart-days.png',animations:'disabled'});
+      await root.getByRole('button',{name:'По неделям',exact:true}).click();
+      await chart.waitFor({state:'visible'});
     }else{
       assert.equal(await plan.locator('[role="progressbar"]').count(),0,label+' private plan ratio');
     }
@@ -111,6 +140,9 @@ try{
     await root.getByRole('button',{name:'Журнал',exact:true}).click();
     const rows=root.locator('[data-money-row]');
     assert.equal(await rows.count(),4,label+' all records');
+    assert.equal(await root.locator('[data-money-row="qa-money-food"] [data-money-icon]').getAttribute('data-money-icon'),'ShoppingBasket');
+    assert.equal(await root.locator('[data-money-row="qa-money-income"] [data-money-icon]').getAttribute('data-money-icon'),'Briefcase');
+    assert.equal(await root.locator('[data-money-row="qa-money-transfer"] [data-money-icon]').getAttribute('data-money-icon'),'transfer');
     if(width>=390)assert.ok(await root.locator('h1').evaluate(el=>el.getBoundingClientRect().height<=parseFloat(getComputedStyle(el).lineHeight)+2),label+' journal heading fits');
     await page.screenshot({path:artifacts+'/'+label+'-journal-all.png',animations:'disabled'});
     const filters=root.getByRole('group',{name:'Тип операции'});
@@ -157,6 +189,13 @@ try{
     const save=editor.getByRole('button',{name:'Сохранить изменения',exact:true});
     const saveVisible=await save.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.width>=44&&r.height>=43.5&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&!!hit&&el.contains(hit);});
     assert.ok(saveVisible,label+' fixed editor action visible and unoccluded');
+    const footer=editor.locator('[data-terra-dialog-footer]');
+    if(width<=390)assert.ok(await footer.evaluate(el=>el.getBoundingClientRect().height<=88),label+' compact editor footer');
+    await footer.getByRole('button',{name:'Удалить операцию',exact:true}).click();
+    await footer.getByRole('button',{name:'Подтвердить удаление',exact:true}).waitFor({state:'visible'});
+    assert.equal(await save.isEnabled(),false,label+' save blocked during delete confirmation');
+    await footer.locator('[data-money-editor-delete]').getByRole('button',{name:'Отмена',exact:true}).click();
+    assert.ok(await save.isEnabled(),label+' cancellation restores edit action');
     await page.screenshot({path:artifacts+'/'+label+'-editor.png',animations:'disabled'});
     await editor.getByRole('button',{name:'Закрыть модальное окно'}).click();
     await editor.waitFor({state:'hidden'});
@@ -180,7 +219,7 @@ try{
   }
  }
  assert.deepEqual(failures,[],'Money pilot failures across viewport/theme scenarios');
- console.log('Money pilot: 6/6 viewport/theme scenarios PASS (local demo, no real writes)');
+ console.log('Money pilot: 10/10 viewport/theme scenarios PASS (local demo, no real writes)');
 }finally{
  await browser?.close();
  child.kill('SIGTERM');

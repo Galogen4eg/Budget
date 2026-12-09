@@ -25,3 +25,7 @@ export function moneyJournalRows<T extends JournalRow>(rows:readonly T[],type:Mo
     return words.every(word=>haystack.includes(word));
   });
 }
+
+/** Presentation routes, not financial sources or stored preferences. */
+export type MoneyBudgetArea='plan'|'calendar'|'payments'|'reports';
+export const MONEY_BUDGET_TITLES:Record<MoneyBudgetArea,string>={plan:'План месяца',calendar:'Календарь расходов',payments:'Обязательные платежи',reports:'Аналитика расходов'};

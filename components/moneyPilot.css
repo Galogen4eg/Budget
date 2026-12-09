@@ -416,3 +416,21 @@
 .money-account-heading h1{font-size:27px}
 .money-account-main{font-size:32px}
 }
+
+/* I-04: goal presentation only; reuse the Money controls and existing goal editor. */
+.money-goals-workspace{min-width:0}
+.money-goals-grid{grid-template-columns:minmax(0,1.65fr) minmax(0,1fr)}
+.money-goal-row{padding:14px 0;min-width:0}
+.money-goal-row+.money-goal-row{border-top:1px solid var(--money-divider)}
+.money-goal-head{display:flex;gap:10px;align-items:center;min-width:0;flex-wrap:wrap}
+.money-goal-name{flex:1 1 100px;min-width:0}
+.money-goal-name small{display:block}
+.money-goal-head>.money-row-icon{flex:none}
+.money-goal-money{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px}
+.money-goal-money>div{display:grid;gap:2px;min-width:0}
+.money-goal-money strong{font-size:18px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.money-goal-money>div:last-child{text-align:right}
+.money-goal-progress-label{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--money-muted);font-size:12px}
+.money-goal-progress-label strong{color:var(--money-ink);font-variant-numeric:tabular-nums}
+.money-goals-workspace .money-progress{height:6px}
+@media(max-width:767px){.money-goals-grid{grid-template-columns:minmax(0,1fr)}.money-goal-money strong{font-size:16px}}

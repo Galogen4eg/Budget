@@ -163,6 +163,9 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
      const id=prefix+'-'+section;
      await runCase(page,id,async()=>{
       const panel=await nav(page,section,name);
+      // The populated fixture is asynchronous: a mounted chat header is not a loaded feed.
+      // A missing received row must still fail coverage on timeout, never pass as empty.
+      if(section==='chat')await shown(panel.locator('[data-chat-message-id][data-chat-direction="received"]')).waitFor({state:'visible',timeout:15000});
       const initial=await prepareFirstScreen(panel,section);
       const measured=await measure(panel,id,mobile);
       let chatDensity=null;

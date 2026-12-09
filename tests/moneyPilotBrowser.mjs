@@ -39,6 +39,11 @@ try{
      {id:'qa-money-transfer',amount:200.12,type:'expense',category:'saving',memberId:'m1',note:'QA накопления',savingsAccountScope:'personal',date:day(0)}
     ];
     localStorage.setItem('local_transactions',JSON.stringify(rows));
+    localStorage.setItem('local_goals',JSON.stringify([
+      {id:'qa-money-goal',memberId:'m1',title:'QA отпуск',targetAmount:1000,currentAmount:125.55,icon:'Plane',color:'#11685A'},
+      {id:'qa-money-goal-done',memberId:'m2',title:'QA покупка',targetAmount:200,currentAmount:250,icon:'Gift',color:'#586965'},
+      {id:'qa-money-goal-invalid',title:'QA старая цель',targetAmount:0,currentAmount:0,icon:'Target',color:'#586965'}
+    ]));
     localStorage.setItem('local_members',JSON.stringify([
      {id:'m1',name:'QA участник 1',userId:'demo-local-user',color:'#11685A'},
      {id:'m2',name:'QA участник 2',userId:'qa-other',color:'#586965'}
@@ -216,6 +221,26 @@ try{
       await page.screenshot({path:artifacts+'/'+label+'-accounts-settings.png',animations:'disabled'});
       await page.keyboard.press('Escape');
       await settingsDialog.waitFor({state:'hidden'});
+      await nav.getByRole('button',{name:'Цели',exact:true}).click();
+      const goalPage=root.locator('[data-money-goals]');
+      await goalPage.waitFor({state:'visible'});
+      assert.equal(await nav.getByRole('button',{name:'Цели',exact:true}).getAttribute('aria-current'),'page');
+      assert.equal(await goalPage.locator('[data-money-goal]').count(),3);
+      const goal=goalPage.locator('[data-money-goal="qa-money-goal"]');
+      assert.match(await goal.locator('[data-money-goal-current]').innerText(),privacy?/^•••$/:/125,55/);
+      assert.match(await goal.locator('[data-money-goal-target]').innerText(),privacy?/^•••$/:/1\s*000/);
+      if(privacy){
+        assert.equal(await goalPage.getByRole('progressbar').count(),0);
+        assert.equal(await goalPage.getByRole('button',{name:/Редактировать цель:/}).count(),0);
+      }else{
+        assert.ok(Math.abs(Number(await goal.getByRole('progressbar').getAttribute('aria-valuenow'))-12.555)<1e-8);
+        assert.equal(await goalPage.locator('[data-money-goal="qa-money-goal-done"]').getByRole('progressbar').getAttribute('aria-valuenow'),'100');
+        assert.equal(await goalPage.locator('[data-money-goal="qa-money-goal-invalid"]').getByRole('progressbar').count(),0);
+      }
+      await checkGeometry();
+      await page.screenshot({path:artifacts+'/'+label+'-goals.png',animations:'disabled'});
+      await goalPage.getByRole('button',{name:'Перейти к счетам'}).click();
+      await pageAccounts.waitFor({state:'visible'});
       await nav.getByRole('button',{name:'Сводка',exact:true}).click();
       await pageAccounts.waitFor({state:'hidden'});
       await root.getByRole('heading',{name:'Ваши деньги',exact:true}).waitFor();

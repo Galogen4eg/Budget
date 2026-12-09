@@ -1137,6 +1137,8 @@ export default function App() {
                     scope={budgetMode} personalOnly={householdPersonal||personalDisplayOnly} onScopeChange={setBudgetMode}
                     widgets={displaySettings.widgets} categoryBudgets={displaySettings.categoryBudgets} plannedPayments={displaySettings.mandatoryExpenses||[]} paymentStates={moneyPaymentStates}
                     onAddEvent={()=>{setSelectedEvent(null);setIsAddEventModalOpen(true);}} onEditEvent={ev=>{setSelectedEvent(ev);setIsAddEventModalOpen(true);}}
+                    goals={displayGoals} currency={settings.currency} canManageGoals={Boolean(familyId&&user?.uid&&members.some(m=>m.userId===user.uid))}
+                    onEditGoal={goal=>{setEditingGoal(goal);setIsGoalModalOpen(true);}}
                     balance={totalBalance} balanceKnown={personalOpeningKnown} accountSummary={moneyAccountSummary} reviewCount={pendingReviewCount} reviewDisabled={!reviewCanOpen} onReview={openAlfaReview}
                     importDisabled={!importSourcesReady||isImporting||Boolean(importPreview)}
                     onAdd={date=>{setMoneyTransferDirection(undefined);setNewTransactionDate(date);setSelectedTx(null);setIsAddModalOpen(true);}}

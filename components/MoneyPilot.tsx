@@ -1,10 +1,10 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ArrowDownLeft,ArrowLeftRight,ArrowUpRight,ChevronLeft,ChevronRight,Plus,Upload,Wallet,Settings2,X,Bell,Sparkles,MoreHorizontal,Users,ShoppingBag,Inbox,CalendarDays,Target} from 'lucide-react';
-import type {Category,FamilyMember,Transaction,WidgetConfig,MandatoryExpense,FamilyEvent,SavingsAccountOpening} from '../types';
+import type {Category,FamilyMember,Transaction,WidgetConfig,MandatoryExpense,FamilyEvent,SavingsAccountOpening,SavingsGoal} from '../types';
 import {TerraSearchField,TerraSelect} from './TerraFields';
 import {getIconById} from '../constants';
 import type {SavingsAccountProjection} from '../utils/savingsAccount';
-import {budgetTransactionDay,formatBudgetMoney,formatSignedBudgetMoney,isSavingsAccountTransfer,monthlyMoneyTotals,sumMoney} from '../utils/budgetFinancialMath';
+import {budgetTransactionDay,cents,money as fromCents,formatBudgetMoney,formatSignedBudgetMoney,isSavingsAccountTransfer,monthlyMoneyTotals,sumMoney} from '../utils/budgetFinancialMath';
 import {buildBudgetCategoryBreakdown,budgetCategoryDescendantIds} from '../utils/budgetCategoryBreakdown';
 import {shiftCalendarMonth} from '../utils/calendarMonthNavigation';
 import {overviewNewOperationDate,overviewWidgetOrder,overviewUpcomingWeek,overviewEventMembers} from '../utils/overviewPresentation';
@@ -32,6 +32,7 @@ interface MoneyPilotProps {
   onScopeChange:(scope:'personal'|'family')=>void;
   widgets?:WidgetConfig[]; categoryBudgets?:Record<string,number>; plannedPayments:MandatoryExpense[]; paymentStates:MandatoryPaymentState[];
   onAddEvent:()=>void; onEditEvent:(event:FamilyEvent)=>void;
+  goals:SavingsGoal[]; currency:string; canManageGoals:boolean; onEditGoal:(goal:SavingsGoal|null)=>void;
   balance:number; balanceKnown:boolean; accountSummary:MoneyAccountSummary|null; reviewCount:number; reviewDisabled:boolean; onReview:()=>void; importDisabled:boolean;
   onAdd:(date:Date|null)=>void; onEdit:(tx:Transaction)=>void; onTransfer:(direction:'income'|'expense')=>void;
   onImport:()=>void; onBudget:(area?:MoneyBudgetArea)=>void; budgetActive?:boolean; budgetArea?:MoneyBudgetArea; budgetContent?:React.ReactNode; onNavigate:(tab:string)=>void; menuTabs:string[]; onDebt:()=>void; onSettings:(section?:'accounts'|'goals'|'budget')=>void; onNotifications:()=>void; onAssistant:()=>void; onExit:()=>void;
@@ -53,7 +54,7 @@ function MoneyRow({tx,category,member,privacy,selected,hideAccountScope,onOpen}:
 }
 
 // Reuse existing shopping mutations and composer. No parallel shopping store.
-function MoneyAccountsWorkspace({p,heading}:{p:MoneyPilotProps;heading:React.RefObject<HTMLHeadingElement>}){
+function MoneyAccountsWorkspace({p,heading,onGoals}:{p:MoneyPilotProps;heading:React.RefObject<HTMLHeadingElement>;onGoals:()=>void}){
   const summary=p.accountSummary;
   const [limit,setLimit]=useState(40);
   const money=(value:number|null|undefined)=>p.privacy?'•••':value==null?'—':formatSignedBudgetMoney(value,false);
@@ -103,12 +104,46 @@ function MoneyAccountsWorkspace({p,heading}:{p:MoneyPilotProps;heading:React.Ref
             {summary.transfers.length>limit&&<MoneyButton variant="secondary" onClick={()=>setLimit(n=>n+40)}>Показать ещё</MoneyButton>}
           </MoneyPanel>
           <MoneyPanel title="Управление">
-            <MoneyLinkRow title="Накопительные цели" subtitle="Отдельно от накопительного счёта" icon={<Target size={20} aria-hidden="true"/>} onClick={()=>p.onSettings('goals')}/>
+            <MoneyLinkRow title="Накопительные цели" subtitle="Отдельно от накопительного счёта" icon={<Target size={20} aria-hidden="true"/>} onClick={onGoals}/>
             <MoneyLinkRow title="Параметры бюджета" subtitle="Резерв и лимиты" icon={<Settings2 size={20} aria-hidden="true"/>} onClick={()=>p.onSettings('budget')}/>
           </MoneyPanel>
         </div>
       </div>
     </>}
+  </section>;
+}
+
+function MoneyGoalsWorkspace({p,heading,onAccounts}:{p:MoneyPilotProps;heading:React.RefObject<HTMLHeadingElement>;onAccounts:()=>void}){
+  const money=(value:number)=>p.privacy?'•••':Number.isFinite(value)&&Number.isSafeInteger(cents(value))?formatBudgetMoney(value)+' '+p.currency:'—';
+  return <section data-money-goals className="money-goals-workspace">
+    <div className="money-account-heading"><div><p className="money-caption">Деньги · {p.personalOnly?'Личная область':'Семейная область'}</p><h1 ref={heading} tabIndex={-1}>Накопительные цели</h1></div>
+      <MoneyButton variant="primary" disabled={!p.canManageGoals} onClick={()=>p.onEditGoal(null)}><Plus size={18} aria-hidden="true"/>Добавить цель</MoneyButton>
+    </div>
+    <div className="money-overview-grid money-goals-grid">
+      <MoneyPanel title={p.personalOnly?'Мои цели':'Мои и общие цели'}>
+        {!p.goals.length?<MoneyEmpty title="Пока нет целей">Создайте цель, чтобы отслеживать накопления на конкретную покупку или событие.</MoneyEmpty>:p.goals.map(goal=>{
+          const target=cents(goal.targetAmount),current=cents(goal.currentAmount);
+          const valid=Number.isFinite(goal.targetAmount)&&Number.isFinite(goal.currentAmount)&&Number.isSafeInteger(target)&&Number.isSafeInteger(current)&&target>0&&current>=0;
+          const percent=valid?Math.min(100,current/target*100):0;
+          return <article key={goal.id} data-money-goal={goal.id} className="money-goal-row">
+            <div className="money-goal-head">
+              <span className="money-row-icon" aria-hidden="true">{getIconById(goal.icon,20)}</span>
+              <div className="money-goal-name"><h3>{goal.title}</h3>{!p.personalOnly&&<small>{goal.memberId?(p.members.find(m=>m.id===goal.memberId)?.name||'Участник'):'Общая цель без назначенного владельца'}</small>}</div>
+              {!p.privacy&&<MoneyButton variant="secondary" aria-label={'Редактировать цель: '+goal.title} disabled={!p.canManageGoals} onClick={()=>p.onEditGoal(goal)}>Изменить</MoneyButton>}
+            </div>
+            <div className="money-goal-money"><div><small>Накоплено</small><strong data-money-goal-current>{money(goal.currentAmount)}</strong></div><div><small>Цель</small><strong data-money-goal-target>{money(goal.targetAmount)}</strong></div></div>
+            {!p.privacy&&valid&&<><div className="money-progress" role="progressbar" aria-label={'Прогресс: '+goal.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{width:percent+'%'}}/></div>
+              <div className="money-goal-progress-label"><span>{current>=target?'Цель достигнута':'Осталось '+money(fromCents(target-current))}</span><strong>{Math.floor(percent)}%</strong></div></>}
+            {!p.privacy&&!valid&&<p role="status" className="money-muted">Проверьте суммы цели в редакторе.</p>}
+          </article>;
+        })}
+        {p.privacy&&<p className="money-caption">Суммы и прогресс скрыты. Отключите приватность для редактирования.</p>}
+      </MoneyPanel>
+      <MoneyPanel title="Счета и остатки">
+        <p className="money-muted">Цели учитываются отдельно от накопительного счёта. Остатки и переводы доступны в разделе счетов.</p>
+        <MoneyLinkRow title="Перейти к счетам" icon={<Wallet size={20} aria-hidden="true"/>} onClick={onAccounts}/>
+      </MoneyPanel>
+    </div>
   </section>;
 }
 
@@ -134,7 +169,7 @@ function MoneyEventsWidget({onNavigate,onAdd,onEdit}:{onNavigate:(tab:string)=>v
 }
 
 export default function MoneyPilot(p:MoneyPilotProps){
-  const [view,setView]=useState<'money'|'journal'|'accounts'>('money');
+  const [view,setView]=useState<'money'|'journal'|'accounts'|'goals'>('money');
   const [type,setType]=useState<MoneyJournalType>('all');
   const [query,setQuery]=useState('');
   const [compactFiltersOpen,setCompactFiltersOpen]=useState(false);
@@ -213,7 +248,7 @@ export default function MoneyPilot(p:MoneyPilotProps){
     else if(a.right>r.right)rail.scrollLeft+=a.right-r.right;
   },[view,p.budgetActive,p.budgetArea]);
   useEffect(()=>{if(changed.current&&!p.budgetActive){scroll.current?.scrollTo({top:0});heading.current?.focus({preventScroll:true});changed.current=false;}},[view,p.budgetActive]);
-  function changeView(next:'money'|'journal'|'accounts'){if(next===view&&!p.budgetActive)return;changed.current=true;setView(next);if(p.budgetActive)p.onNavigate('overview');}
+  function changeView(next:'money'|'journal'|'accounts'|'goals'){if(next===view&&!p.budgetActive)return;changed.current=true;setView(next);if(p.budgetActive)p.onNavigate('overview');}
   function openRow(tx:Transaction){
     if(window.matchMedia('(min-width: 1200px)').matches){setSelectedId(tx.id);}
     else p.onEdit(tx);
@@ -244,7 +279,7 @@ export default function MoneyPilot(p:MoneyPilotProps){
     <MoneyLinkRow title={p.personalOnly?'Личный баланс':'Семейный баланс'} subtitle={p.balanceKnown?'Остаток с учётом начальной суммы':'Начальный остаток не задан'} value={p.balanceKnown?money(p.balance):undefined} icon={<Wallet size={18} aria-hidden="true"/>} onClick={()=>changeView('accounts')}/>
     <MoneyLinkRow title="Доступно после резерва" subtitle="Расчёт текущего месяца" value={p.accountSummary?.availableBalance!=null?money(p.accountSummary.availableBalance):'—'} icon={<Wallet size={18} aria-hidden="true"/>} onClick={()=>changeView('accounts')}/>
     <MoneyLinkRow title="Накопительный счёт" subtitle={p.privacy?'Остаток скрыт':savings?.status==='overdrawn'?'Проверьте остаток и переводы':savings?.balance!=null?'С учётом переводов':savings?.status==='unset'?'Указать начальный остаток':'Нужна сверка'} value={p.privacy?'•••':savings?.balance!=null?money(savings.balance):undefined} icon={<Target size={18} aria-hidden="true"/>} onClick={()=>changeView('accounts')}/>
-    <MoneyLinkRow title="Цели накоплений" subtitle="Управление целями" icon={<Target size={18} aria-hidden="true"/>} onClick={()=>p.onSettings('goals')}/>
+    <MoneyLinkRow title="Цели накоплений" subtitle="Управление целями" icon={<Target size={18} aria-hidden="true"/>} onClick={()=>changeView('goals')}/>
   </MoneyPanel>;
   // Amounts and paid flags come from the authoritative month projection.
   const paymentById=new Map(p.paymentStates.map(state=>[state.id,state]));
@@ -304,11 +339,11 @@ export default function MoneyPilot(p:MoneyPilotProps){
         <div className="money-subnav-wrap"><nav ref={navRail} id="money-financial-rail" className="money-subnav" aria-label="Финансовая навигация">
           <button type="button" aria-current={!p.budgetActive&&view==='money'?'page':undefined} onClick={()=>changeView('money')}>Сводка</button>
           <button type="button" aria-current={!p.budgetActive&&view==='journal'?'page':undefined} onClick={()=>changeView('journal')}>Журнал</button>
-          {(budgetEnabled||p.budgetActive)&&<><button type="button" aria-current={p.budgetActive&&p.budgetArea==='plan'?'page':undefined} onClick={()=>p.onBudget('plan')}>План</button><button type="button" aria-current={p.budgetActive&&p.budgetArea==='calendar'?'page':undefined} onClick={()=>p.onBudget('calendar')}>Календарь</button></>}<button type="button" aria-current={!p.budgetActive&&view==='accounts'?'page':undefined} onClick={()=>changeView('accounts')}>Счета</button>{(budgetEnabled||p.budgetActive)&&<><button type="button" aria-current={p.budgetActive&&p.budgetArea==='payments'?'page':undefined} onClick={()=>p.onBudget('payments')}>Обязательства</button><button type="button" aria-current={p.budgetActive&&p.budgetArea==='reports'?'page':undefined} onClick={()=>p.onBudget('reports')}>Аналитика</button></>}
+          {(budgetEnabled||p.budgetActive)&&<><button type="button" aria-current={p.budgetActive&&p.budgetArea==='plan'?'page':undefined} onClick={()=>p.onBudget('plan')}>План</button><button type="button" aria-current={p.budgetActive&&p.budgetArea==='calendar'?'page':undefined} onClick={()=>p.onBudget('calendar')}>Календарь</button></>}<button type="button" aria-current={!p.budgetActive&&view==='accounts'?'page':undefined} onClick={()=>changeView('accounts')}>Счета</button><button type="button" aria-current={!p.budgetActive&&view==='goals'?'page':undefined} onClick={()=>changeView('goals')}>Цели</button>{(budgetEnabled||p.budgetActive)&&<><button type="button" aria-current={p.budgetActive&&p.budgetArea==='payments'?'page':undefined} onClick={()=>p.onBudget('payments')}>Обязательства</button><button type="button" aria-current={p.budgetActive&&p.budgetArea==='reports'?'page':undefined} onClick={()=>p.onBudget('reports')}>Аналитика</button></>}
           <button type="button" disabled={p.importDisabled} onClick={p.onImport}>Импорт</button>
         </nav>{navScroll.overflow&&<MoneyButton variant="icon" className="money-subnav-step" aria-controls="money-financial-rail" aria-label={navScroll.atEnd?'К началу финансовых разделов':'Следующие финансовые разделы'} onClick={()=>{const rail=navRail.current;if(rail)rail.scrollTo({left:navScroll.atEnd?0:Math.min(rail.scrollWidth,rail.scrollLeft+rail.clientWidth*.8),behavior:'auto'});}}>{navScroll.atEnd?<ChevronLeft size={20} aria-hidden="true"/>:<ChevronRight size={20} aria-hidden="true"/>}</MoneyButton>}</div>
         <div className="money-overview-body" hidden={Boolean(p.budgetActive)}>
-        {view==='accounts'?<MoneyAccountsWorkspace p={p} heading={heading}/>:<>
+        {view==='accounts'?<MoneyAccountsWorkspace p={p} heading={heading} onGoals={()=>changeView('goals')}/>:view==='goals'?<MoneyGoalsWorkspace p={p} heading={heading} onAccounts={()=>changeView('accounts')}/>:<>
         <div className="money-title-row">
           <div className="money-title-copy"><div className="money-period" aria-label="Период"><MoneyButton variant="icon" aria-label="Предыдущий месяц" onClick={()=>p.onMonthChange(shiftCalendarMonth(p.currentMonth,-1))}><ChevronLeft size={17} aria-hidden="true"/></MoneyButton><span aria-live="polite">{p.currentMonth.toLocaleDateString('ru-RU',{month:'long',year:'numeric'})}</span><MoneyButton variant="icon" aria-label="Следующий месяц" onClick={()=>p.onMonthChange(shiftCalendarMonth(p.currentMonth,1))}><ChevronRight size={17} aria-hidden="true"/></MoneyButton></div><h1 ref={heading} tabIndex={-1}>{view==='money'?'Ваши деньги':'Журнал операций'}</h1></div>
           {!p.personalOnly&&p.members.length>1?<TerraSelect className="money-scope-select" aria-label="Область операций" value={p.scope} onChange={e=>p.onScopeChange(e.target.value as 'personal'|'family')}><option value="family">Семейный</option><option value="personal">Личный</option></TerraSelect>:<span className="money-caption">{p.personalOnly?'Личный бюджет':'Бюджет'}</span>}

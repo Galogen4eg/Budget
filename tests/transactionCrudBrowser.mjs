@@ -431,6 +431,50 @@ try{
  await expectAccountAmount(b,'money-main-balance',mainBefore-12515);
  assert.equal((await rows.get()).size,3);
  console.log('PASS I-03 Money accounts deposit, edit without duplicate, withdrawal, opposite balances, second family member and server-backed reload');
+ // I-04: reuse the authenticated emulator sessions and the existing goal modal.
+ const ledgerBeforeGoals=JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()]));
+ const goalRef=family.collection('goals');
+ async function openGoals(page){
+  await page.locator('[data-money-pilot]').getByRole('navigation',{name:'Финансовая навигация'}).getByRole('button',{name:'Цели',exact:true}).click();
+  const panel=page.locator('[data-money-goals]');
+  await panel.waitFor({state:'visible'});
+  return panel;
+ }
+ const goalsA=await openGoals(a),goalsB=await openGoals(b);
+ await goalsA.getByRole('button',{name:'Добавить цель',exact:true}).click();
+ const createGoal=a.getByRole('dialog',{name:'Новая цель',exact:true});
+ await createGoal.getByRole('textbox',{name:'Название цели'}).fill('QA Money отпуск');
+ await createGoal.getByRole('spinbutton',{name:'Целевая сумма'}).fill('1000');
+ await createGoal.getByRole('spinbutton',{name:'Накоплено'}).fill('125.55');
+ await createGoal.getByRole('button',{name:'Создать цель',exact:true}).click();
+ await createGoal.waitFor({state:'hidden',timeout:20000});
+ const savedGoals=await goalRef.where('title','==','QA Money отпуск').get();
+ assert.equal(savedGoals.size,1);
+ const savedGoal=savedGoals.docs[0];
+ assert.equal(savedGoal.data().currentAmount,125.55);
+ assert.equal(savedGoal.data().targetAmount,1000);
+ assert.equal(savedGoal.data().memberId,'a');
+ const goalRowA=goalsA.locator('[data-money-goal="'+savedGoal.id+'"]');
+ const goalRowB=goalsB.locator('[data-money-goal="'+savedGoal.id+'"]');
+ await goalRowB.waitFor({state:'visible',timeout:20000});
+ await goalRowA.getByRole('button',{name:'Редактировать цель: QA Money отпуск',exact:true}).click();
+ const editGoal=a.getByRole('dialog',{name:'Редактировать цель',exact:true});
+ await editGoal.getByRole('textbox',{name:'Название цели'}).fill('QA Money отпуск новый');
+ await editGoal.getByRole('button',{name:'Обновить цель',exact:true}).click();
+ await editGoal.waitFor({state:'hidden',timeout:20000});
+ const goalAfterEdit=(await savedGoal.ref.get()).data();
+ assert.equal(goalAfterEdit.title,'QA Money отпуск новый');
+ assert.equal(goalAfterEdit.currentAmount,125.55);
+ assert.equal(goalAfterEdit.memberId,'a');
+ await goalRowB.getByRole('heading',{name:'QA Money отпуск новый',exact:true}).waitFor({state:'visible',timeout:20000});
+ await goalRowA.getByRole('button',{name:'Редактировать цель: QA Money отпуск новый',exact:true}).click();
+ a.once('dialog',dialog=>dialog.accept());
+ await editGoal.getByRole('button',{name:'Удалить цель',exact:true}).click();
+ await editGoal.waitFor({state:'hidden',timeout:20000});
+ assert.equal((await savedGoal.ref.get()).exists,false);
+ await goalRowB.waitFor({state:'hidden',timeout:20000});
+ assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),ledgerBeforeGoals,'Goal CRUD must not rewrite the ledger');
+ console.log('PASS I-04 Money goals create, edit, delete, two-member synchronization, unchanged ledger');
  if(notificationFailure)process.exitCode=1;
 }catch(error){
  for(const context of browser?.contexts()??[])for(const page of context.pages()){

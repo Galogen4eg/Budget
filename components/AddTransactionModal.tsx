@@ -33,6 +33,7 @@ interface AddTransactionModalProps {
   /** Pilot changes the presentation only; save, category and transfer behavior are shared. */
   moneyPilotTheme?: 'light'|'dark';
   savingsScope?: 'shared'|'personal';
+  initialSavingsDirection?: 'income'|'expense';
   onSubmit: (tx: Omit<Transaction, 'id'>) => Promise<void>;
   settings: AppSettings;
   members: FamilyMember[];
@@ -90,7 +91,7 @@ const SubHeader = ({ title, onBack }: { title: string; onBack: () => void }) => 
 );
 
 export default function AddTransactionModal({
-  onClose, onSubmit, previewMode=false, moneyPilotTheme, savingsScope, settings, members, categories, learnedRules = [], initialTransaction, initialDate, onDelete, onLearnRule, transactions = [], onAddCategory
+  onClose, onSubmit, previewMode=false, moneyPilotTheme, savingsScope, initialSavingsDirection, settings, members, categories, learnedRules = [], initialTransaction, initialDate, onDelete, onLearnRule, transactions = [], onAddCategory
 }: AddTransactionModalProps) {
   // Lock body scroll with scrollbar compensation when modal is open
   useBodyScrollLock();
@@ -106,8 +107,8 @@ export default function AddTransactionModal({
   
   // Form State
   const [amount, setAmount] = useState(() => initialTransaction ? initialTransaction.amount.toString() : '');
-  const [type, setType] = useState<'expense' | 'income'>(() => initialTransaction ? initialTransaction.type : 'expense');
-  const [transferScope,setTransferScope]=useState<Transaction['savingsAccountScope']>(initialTransaction?.savingsAccountScope);
+  const [type, setType] = useState<'expense' | 'income'>(() => initialTransaction ? initialTransaction.type : (!previewMode&&savingsScope&&initialSavingsDirection?initialSavingsDirection:'expense'));
+  const [transferScope,setTransferScope]=useState<Transaction['savingsAccountScope']>(initialTransaction?.savingsAccountScope??(!previewMode&&!initialTransaction&&initialSavingsDirection?savingsScope:undefined));
   const fixedTransfer=Boolean(initialTransaction?.savingsAccountScope);
   const canChooseTransfer=!previewMode&&!initialTransaction&&Boolean(savingsScope);
   const transferTitle=type==='expense'?'На накопительный счёт':'С накопительного счёта';

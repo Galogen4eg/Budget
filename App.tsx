@@ -1014,6 +1014,7 @@ export default function App() {
         {isImporting&&<div role="status" className="shrink-0 px-4 py-2 text-sm bg-[var(--terra-pending-soft)] text-[var(--terra-pending-text)]">Чтение выписки…</div>}
         <div className="w-full flex-1 min-h-0 flex flex-col overflow-hidden">
             <div key={tabScope+'-overview'} data-tab-panel="overview" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'overview' ? 'flex' : 'hidden'}`}>
+                {moneyPilot&&financialDataStatus!=='ready'&&<div className="shrink-0 px-4 py-1 border-b border-[var(--terra-border)]"><button type="button" className="min-h-[44px] rounded-lg px-3 font-semibold text-sm text-[var(--terra-primary-text)]" onClick={()=>toggleMoneyPilot(false)}>Старый интерфейс</button></div>}
                 {moneyPilotAvailable&&!moneyPilot&&<div className="shrink-0 px-4 py-1 border-b border-[var(--terra-border)]"><button type="button" data-testid="money-pilot-enter" className="min-h-[44px] rounded-lg px-3 font-semibold text-sm text-[var(--terra-primary-text)]" onClick={()=>toggleMoneyPilot(true)}>Открыть Money 4.1 (пилот)</button></div>}
                 {financialDataStatus!=='ready'?<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:moneyPilot?<Suspense fallback={<TabLoading/>}><MoneyPilot
                     key={tabScope+'-'+(householdPersonal?'personal-only':personalDisplayOnly?'personal-display':'family')}
@@ -1025,7 +1026,7 @@ export default function App() {
                     onAdd={date=>{setNewTransactionDate(date);setSelectedTx(null);setIsAddModalOpen(true);}}
                     onEdit={handleEditTransaction}
                     onImport={()=>{if(importSourcesReady&&!importingRef.current&&!importPreview)document.getElementById('import-input')?.click();}}
-                    onBudget={()=>navigateMenu('budget')} onSettings={()=>setIsSettingsOpen(true)} onExit={()=>toggleMoneyPilot(false)}
+                    onBudget={()=>navigateMenu('budget')} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}
                 /></Suspense>:<TerraOverview 
                     onOpenNotifications={()=>setShowNotifications(true)}
                     onOpenAddModal={()=>{setNewTransactionDate(null);setSelectedTx(null);setIsAddModalOpen(true);}}

@@ -13,6 +13,7 @@ import { formatBudgetMoney } from '../utils/budgetFinancialMath';
 import { ICON_ACTION, TOOLBAR_ACTION_IDLE } from './filterUiTokens';
 
 interface MandatoryExpenseModalProps {
+  moneyTheme?:'light'|'dark';
   expense: MandatoryExpense | null;
   onClose: () => void;
   onSave: (expense: MandatoryExpense, manuallyPaid: boolean) => Promise<void>;
@@ -29,7 +30,7 @@ export const MandatoryExpenseModal: React.FC<MandatoryExpenseModalProps> = ({
   onDelete, 
   settings, 
   selectedMonth,
-  members 
+  members,moneyTheme 
 }) => {
   const [name, setName] = useState(() => expense?.name || '');
   const [amount, setAmount] = useState(() => expense ? String(expense.amount || '') : '');
@@ -177,7 +178,7 @@ export const MandatoryExpenseModal: React.FC<MandatoryExpenseModalProps> = ({
       onClick={() => { if (!isSaving) onClose(); }}
       role="presentation"
     >
-      <div {...surface} role="dialog" aria-modal="true" aria-busy={isSaving} aria-label={expense?'Редактирование платежа':'Новый обязательный платёж'} data-testid="terra-mandatory-dialog"
+      <div {...surface} data-money-budget-dialog={moneyTheme?true:undefined} data-money-theme={moneyTheme} role="dialog" aria-modal="true" aria-busy={isSaving} aria-label={expense?'Редактирование платежа':'Новый обязательный платёж'} data-testid="terra-mandatory-dialog"
         className="relative w-full max-w-[490px] h-full sm:h-auto max-h-full sm:max-h-[92dvh] bg-[var(--terra-surface)] rounded-none sm:rounded-2xl shadow-lg p-3 sm:p-4 flex flex-col gap-3 text-stone-900 dark:text-white border-0 sm:border border-[var(--terra-border)] animate-in fade-in duration-200 motion-reduce:animate-none overflow-y-auto overscroll-y-contain pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]"
         onClick={e => e.stopPropagation()}
       >

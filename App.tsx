@@ -79,7 +79,7 @@ import { MENU_TABS, visibleMenuTabs, resolvedStartTab } from './utils/menuNaviga
 import { moneyPilotEnabled, type MoneyBudgetArea } from './utils/moneyPilot';
 import {calculateFamilyBudgetProjection} from './utils/familyBudgetProjection';
 import {projectSavingsAccount} from './utils/savingsAccount';
-import {budgetTransactionDay,budgetTransactionMonth,mandatoryPaymentStates} from './utils/budgetFinancialMath';
+import {budgetTransactionDay,budgetTransactionMonth,mandatoryPaymentStates,parseBudgetTransactionDate} from './utils/budgetFinancialMath';
 import { ICON_ACTION, TOOLBAR_ACTION_QUIET } from './components/filterUiTokens';
 import {TerraNotificationButton,TerraSettingsButton} from './components/TerraIconButton';
 
@@ -264,6 +264,8 @@ export default function App() {
   const navigateMenu=(id:string)=>{if(id==='services')setTargetService('menu');if(id==='budget')setMoneyBudgetArea('plan');setActiveTab(id);};
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [newTransactionDate,setNewTransactionDate]=useState<Date|null>(null);
+  const [moneyTransferDirection,setMoneyTransferDirection]=useState<'income'|'expense'|undefined>(undefined);
+  useEffect(()=>{if(!isAddModalOpen)setMoneyTransferDirection(undefined);},[isAddModalOpen]);
   const [isAddEventModalOpen, setIsAddEventModalOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<FamilyEvent | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -956,7 +958,15 @@ export default function App() {
       scope:householdPersonal||personalDisplayOnly?{kind:'personal',memberId:members.find(m=>m.userId===user?.uid)?.id||''}:{kind:'shared'},
       asOf:moneyAccountDay
     });
-    return {availableBalance:personalOpeningKnown?projection.availableBalance:null,savings};
+    const personal=householdPersonal||personalDisplayOnly;
+    const owner=members.find(m=>m.userId&&m.userId===user?.uid)?.id;
+    const scope=personal?'personal':'shared';
+    // Personal savings in a family view are restricted to the authenticated owner.
+    // The operation-history filter is not account ownership.
+    const ownSavings=!personal&&owner?projectSavingsAccount({opening:financialSettings.personalSavingsAccountOpening,transactions:displayTransactions,scope:{kind:'personal',memberId:owner},asOf:moneyAccountDay}):null;
+    const transfers=displayTransactions.filter(tx=>tx.savingsAccountScope==='shared'&&!personal||tx.savingsAccountScope==='personal'&&Boolean(owner)&&tx.memberId===owner)
+      .sort((a,b)=>parseBudgetTransactionDate(b.date).getTime()-parseBudgetTransactionDate(a.date).getTime());
+    return {availableBalance:personalOpeningKnown?projection.availableBalance:null,savings,ownSavings,scope:scope as 'personal'|'shared',opening:displaySettings.initialBalance,openingDate:displaySettings.initialBalanceDate,savingsOpening:displaySettings.savingsAccountOpening,ownSavingsOpening:!personal?financialSettings.personalSavingsAccountOpening:undefined,reservedAmount:projection.reservedAmount,mandatoryReserve:projection.mandatoryReserve,savingsReserve:projection.savingsReserve,manualReserve:projection.manualReserve,transfers,asOf:moneyAccountDay};
   },[moneyShell,moneyAccountDay,displayTransactions,displaySettings,displayGoals,debts,financialSettings,categories,transactions,savingsRate,personalDisplayOnly,householdPersonal,personalOpeningKnown,members,user?.uid]);
   const moneyPaymentStates=useMemo(()=>{
     if(!moneyShell)return [];
@@ -1129,7 +1139,8 @@ export default function App() {
                     onAddEvent={()=>{setSelectedEvent(null);setIsAddEventModalOpen(true);}} onEditEvent={ev=>{setSelectedEvent(ev);setIsAddEventModalOpen(true);}}
                     balance={totalBalance} balanceKnown={personalOpeningKnown} accountSummary={moneyAccountSummary} reviewCount={pendingReviewCount} reviewDisabled={!reviewCanOpen} onReview={openAlfaReview}
                     importDisabled={!importSourcesReady||isImporting||Boolean(importPreview)}
-                    onAdd={date=>{setNewTransactionDate(date);setSelectedTx(null);setIsAddModalOpen(true);}}
+                    onAdd={date=>{setMoneyTransferDirection(undefined);setNewTransactionDate(date);setSelectedTx(null);setIsAddModalOpen(true);}}
+                    onTransfer={direction=>{if(!moneyAccountSummary||!['ready','overdrawn'].includes(moneyAccountSummary.savings.status)||settings.privacyMode)return;setMoneyTransferDirection(direction);setNewTransactionDate(new Date());setSelectedTx(null);setIsAddModalOpen(true);}}
                     onEdit={handleEditTransaction}
                     onImport={()=>{if(importSourcesReady&&!importingRef.current&&!importPreview)document.getElementById('import-input')?.click();}}
                     onBudget={openMoneyBudget} budgetActive={moneyShell&&activeTab==='budget'} budgetArea={moneyBudgetArea} budgetContent={moneyFinancialReady?budgetPage:undefined} onNavigate={navigateMenu} menuTabs={visibleTabs.map(tab=>tab.id)} onDebt={()=>{setTargetService('debts');setActiveTab('services');}} onSettings={section=>{setMoneySettingsSection(section);setIsSettingsOpen(true);}} onNotifications={()=>setShowNotifications(true)} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}
@@ -1252,8 +1263,9 @@ export default function App() {
         <AnimatePresence>
             {isAddModalOpen && <AddTransactionModal 
                 moneyPilotTheme={moneyShell?(resolvedTheme==='dark'?'dark':'light'):undefined}
+                initialSavingsDirection={moneyShell&&!selectedTx?moneyTransferDirection:undefined}
                 key={selectedTx ? `edit-tx-${selectedTx.id}` : 'add-tx-modal'} 
-                onClose={() => { setIsAddModalOpen(false); setSelectedTx(null);setNewTransactionDate(null); }} 
+                onClose={() => { setIsAddModalOpen(false); setSelectedTx(null);setNewTransactionDate(null);setMoneyTransferDirection(undefined); }} 
                 onSubmit={handleTransactionSubmit} 
                 settings={personalDisplayOnly?{...financialSettings,mandatoryExpenses:displaySettings.mandatoryExpenses}:financialSettings}
                 savingsScope={financialDataStatus==='ready'&&displaySettings.savingsAccountOpening?(householdPersonal||personalDisplayOnly?'personal':'shared'):undefined}

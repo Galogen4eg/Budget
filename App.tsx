@@ -40,6 +40,8 @@ import { sendTelegramMessage as dispatchTelegramMessage } from './utils/telegram
 import { enqueueTelegramMessage, initTelegramQueueSync } from './utils/telegramQueue';
 
 const TerraBudget = React.lazy(() => import('./components/TerraBudget'));
+const MoneyPilot = React.lazy(() => import('./components/MoneyPilot'));
+const moneyPilotAvailable = import.meta.env.DEV || import.meta.env.VITE_MONEY_PILOT === '1';
 const ShoppingList = React.lazy(() => import('./components/ShoppingList'));
 const FamilyChat = React.lazy(() => import('./components/FamilyChat'));
 const ServicesHub = React.lazy(() => import('./components/ServicesHub'));
@@ -74,6 +76,7 @@ import { useAuth } from './contexts/AuthContext';
 import { useData, DEFAULT_SETTINGS } from './contexts/DataContext';
 
 import { MENU_TABS, visibleMenuTabs, resolvedStartTab } from './utils/menuNavigation';
+import { moneyPilotEnabled } from './utils/moneyPilot';
 import { ICON_ACTION, TOOLBAR_ACTION_QUIET } from './components/filterUiTokens';
 import {TerraNotificationButton,TerraSettingsButton} from './components/TerraIconButton';
 
@@ -157,6 +160,15 @@ export default function App() {
   }, [familyId, members.length, isAuthLoading, importSourcesReady]);
 
   const [activeTab, setActiveTab] = useState('overview');
+  // Opt-in presentation only. No persistent preference, data migration, or production default.
+  const [moneyPilot,setMoneyPilot]=useState(()=>moneyPilotEnabled(moneyPilotAvailable,typeof window==='undefined'?'':window.location.search));
+  const toggleMoneyPilot=(enabled:boolean)=>{
+    if(!moneyPilotAvailable)return;
+    setMoneyPilot(enabled);
+    const url=new URL(window.location.href);
+    if(enabled)url.searchParams.set('money','1');else url.searchParams.delete('money');
+    window.history.replaceState(window.history.state,'',url.toString());
+  };
   const tabScope=JSON.stringify([user?.uid??null,familyId??null]);
   const alfaScopeRef=useRef(tabScope);alfaScopeRef.current=tabScope;
   const [alfaReviewState,setAlfaReviewState]=useState<{scope:string;status:'ready'|'error';rows:AlfaReviewEntry[]}|null>(null);
@@ -1002,7 +1014,19 @@ export default function App() {
         {isImporting&&<div role="status" className="shrink-0 px-4 py-2 text-sm bg-[var(--terra-pending-soft)] text-[var(--terra-pending-text)]">Чтение выписки…</div>}
         <div className="w-full flex-1 min-h-0 flex flex-col overflow-hidden">
             <div key={tabScope+'-overview'} data-tab-panel="overview" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'overview' ? 'flex' : 'hidden'}`}>
-                {financialDataStatus!=='ready'?<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<TerraOverview 
+                {moneyPilotAvailable&&!moneyPilot&&<div className="shrink-0 px-4 py-1 border-b border-[var(--terra-border)]"><button type="button" data-testid="money-pilot-enter" className="min-h-[44px] rounded-lg px-3 font-semibold text-sm text-[var(--terra-primary-text)]" onClick={()=>toggleMoneyPilot(true)}>Открыть Money 4.1 (пилот)</button></div>}
+                {financialDataStatus!=='ready'?<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:moneyPilot?<Suspense fallback={<TabLoading/>}><MoneyPilot
+                    key={tabScope+'-'+(householdPersonal?'personal-only':personalDisplayOnly?'personal-display':'family')}
+                    transactions={filteredTransactions} categories={categories} members={displayMembers}
+                    currentMonth={currentMonth} onMonthChange={setCurrentMonth}
+                    privacy={Boolean(settings.privacyMode)} dark={resolvedTheme==='dark'}
+                    scope={budgetMode} personalOnly={householdPersonal||personalDisplayOnly} onScopeChange={setBudgetMode}
+                    widgets={displaySettings.widgets} importDisabled={!importSourcesReady||isImporting||Boolean(importPreview)}
+                    onAdd={date=>{setNewTransactionDate(date);setSelectedTx(null);setIsAddModalOpen(true);}}
+                    onEdit={handleEditTransaction}
+                    onImport={()=>{if(importSourcesReady&&!importingRef.current&&!importPreview)document.getElementById('import-input')?.click();}}
+                    onBudget={()=>navigateMenu('budget')} onSettings={()=>setIsSettingsOpen(true)} onExit={()=>toggleMoneyPilot(false)}
+                /></Suspense>:<TerraOverview 
                     onOpenNotifications={()=>setShowNotifications(true)}
                     onOpenAddModal={()=>{setNewTransactionDate(null);setSelectedTx(null);setIsAddModalOpen(true);}}
                     onOpenAddModalForDate={date=>{setNewTransactionDate(date);setSelectedTx(null);setIsAddModalOpen(true);}}
@@ -1174,6 +1198,7 @@ export default function App() {
       <Suspense fallback={null}>
         <AnimatePresence>
             {isAddModalOpen && <AddTransactionModal 
+                moneyPilotTheme={moneyPilot&&activeTab==='overview'?(resolvedTheme==='dark'?'dark':'light'):undefined}
                 key={selectedTx ? `edit-tx-${selectedTx.id}` : 'add-tx-modal'} 
                 onClose={() => { setIsAddModalOpen(false); setSelectedTx(null);setNewTransactionDate(null); }} 
                 onSubmit={handleTransactionSubmit} 

@@ -403,7 +403,7 @@ try{
  assert.equal(beforeEdit.type,'expense');
  assert.equal(beforeEdit.memberId,'a');
  await expectBoth(62345,mainBefore-12345);
- const row=accountA.locator('[data-money-account-transfer]').filter({has:accountA.locator('[data-money-row="'+deposit.id+'"]')});
+ const row=accountA.locator('[data-money-account-transfer="'+deposit.id+'"]');
  await row.getByRole('button').click();
  const editing=a.getByRole('dialog',{name:'Редактирование операции',exact:true});
  await editing.waitFor({state:'visible'});

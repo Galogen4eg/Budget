@@ -14,6 +14,7 @@ import { toast } from 'sonner';
 import useModalBackHandler from '../hooks/useModalBackHandler';
 
 export interface MobileCategoryPickerModalProps {
+  moneyTheme?:'light'|'dark';
   isOpen: boolean;
   onClose: () => void;
   categories: Category[];
@@ -30,7 +31,7 @@ export interface MobileCategoryPickerModalProps {
  */
 export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps> = ({
   isOpen,
-  onClose,
+  onClose,moneyTheme,
   categories,
   selectedCategoryId,
   onSelectCategory,
@@ -313,7 +314,7 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
           exit={{ opacity: 0 }}
           transition={terraTransition(reduced,.18)}
           className="fixed inset-0 z-50 flex items-center justify-center p-0 bg-black/40 overflow-y-auto"
-          {...surface} role="dialog"
+          {...surface} data-money-budget-dialog={moneyTheme?true:undefined} data-money-theme={moneyTheme} role="dialog"
           aria-modal="true" aria-label="Выбор категории"
         >
       <motion.div 

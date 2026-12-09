@@ -1,5 +1,5 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {ArrowDownLeft,ArrowLeftRight,ArrowUpRight,ChevronLeft,ChevronRight,Plus,Upload,Wallet,BookOpen,Settings2,X} from 'lucide-react';
+import {ArrowDownLeft,ArrowLeftRight,ArrowUpRight,ChevronLeft,ChevronRight,Plus,Upload,Wallet,BookOpen,Settings2,X,Bell,Sparkles,MoreHorizontal} from 'lucide-react';
 import type {Category,FamilyMember,Transaction,WidgetConfig} from '../types';
 import {TerraSearchField,TerraSelect} from './TerraFields';
 import {budgetTransactionDay,formatBudgetMoney,formatSignedBudgetMoney,isSavingsAccountTransfer,monthlyMoneyTotals,sumMoney} from '../utils/budgetFinancialMath';
@@ -16,17 +16,17 @@ interface MoneyPilotProps {
   onScopeChange:(scope:'personal'|'family')=>void;
   widgets?:WidgetConfig[]; importDisabled:boolean;
   onAdd:(date:Date|null)=>void; onEdit:(tx:Transaction)=>void;
-  onImport:()=>void; onBudget:()=>void; onSettings:()=>void; onExit:()=>void;
+  onImport:()=>void; onBudget:()=>void; onSettings:()=>void; onNotifications:()=>void; onAssistant:()=>void; onExit:()=>void;
 }
 const FILTERS:{value:MoneyJournalType;label:string}[]=[{value:'all',label:'Все'},{value:'expense',label:'Расходы'},{value:'income',label:'Доходы'},{value:'transfer',label:'Переводы'}];
 const dateLabel=(value:string)=>{const day=budgetTransactionDay(value);return day?new Date(day+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short'}):'Дата не указана';};
 const amountLabel=(tx:Transaction,privacy:boolean)=>privacy?'•••':isSavingsAccountTransfer(tx)?formatBudgetMoney(tx.amount)+' ₽':(tx.type==='income'?'+':'−')+formatBudgetMoney(tx.amount)+' ₽';
 const titleOf=(tx:Transaction,category?:Category)=>tx.note?.trim()||tx.payee?.trim()||tx.rawNote?.trim()||category?.label||'Операция';
 
-function MoneyRow({tx,category,member,privacy,selected,onOpen}:{tx:Transaction;category?:Category;member?:string;privacy:boolean;selected:boolean;onOpen:()=>void}){
+function MoneyRow({tx,category,member,privacy,selected,hideAccountScope,onOpen}:{tx:Transaction;category?:Category;member?:string;privacy:boolean;selected:boolean;hideAccountScope:boolean;onOpen:()=>void}){
   const transfer=isSavingsAccountTransfer(tx);
   const Icon=transfer?ArrowLeftRight:tx.type==='income'?ArrowDownLeft:ArrowUpRight;
-  const detail=transfer?(tx.type==='income'?'С накопительного счёта':'На накопительный счёт'):[category?.label||'Без категории',member].filter(Boolean).join(' · ');
+  const detail=transfer?[(tx.type==='income'?'С накопительного счёта':'На накопительный счёт'),!hideAccountScope?(tx.savingsAccountScope==='personal'?'Личный':'Общий'):undefined,member].filter(Boolean).join(' · '):[category?.label||'Без категории',member].filter(Boolean).join(' · ');
   return <button type="button" className="money-row" data-money-row={tx.id} aria-pressed={selected} onClick={onOpen}>
     <span className="money-row-icon"><Icon size={18} aria-hidden="true"/></span>
     <span className="money-row-copy"><strong>{titleOf(tx,category)}</strong><small>{detail}</small></span>
@@ -42,6 +42,9 @@ export default function MoneyPilot(p:MoneyPilotProps){
   const [category,setCategory]=useState('all');
   const [selectedId,setSelectedId]=useState<string|null>(null);
   const [limit,setLimit]=useState(60);
+  const [actionsOpen,setActionsOpen]=useState(false);
+  const actionsTrigger=useRef<HTMLButtonElement>(null);
+  const runAction=(action:()=>void)=>{setActionsOpen(false);actionsTrigger.current?.focus({preventScroll:true});action();};
   const scroll=useRef<HTMLDivElement>(null);
   const heading=useRef<HTMLHeadingElement>(null);
   const changed=useRef(false);
@@ -92,12 +95,18 @@ export default function MoneyPilot(p:MoneyPilotProps){
     {!categoryRows.length?<p className="money-muted">Расходов пока нет.</p>:categoryRows.slice(0,4).map(c=><div key={c.id} className="money-category"><div className="money-data-line"><span>{c.label}</span><strong>{money(c.sum)}</strong></div>{!p.privacy&&<div className="money-progress" aria-hidden="true"><span style={{width:Math.min(100,Math.max(0,totals.expense>0?c.sum/totals.expense*100:0))+'%'}}/></div>}</div>)}
   </section>;
   return <div data-money-pilot data-money-theme={p.dark?'dark':'light'} className="money-pilot">
-    <header className="money-header">
-      <div className="money-header-main"><span className="money-wordmark">budget.</span><nav aria-label="Финансовая навигация" className="money-nav">
+    <header className="money-header" onKeyDown={e=>{if(e.key==='Escape'&&actionsOpen){e.stopPropagation();setActionsOpen(false);actionsTrigger.current?.focus();}}}>
+      <div className="money-header-main"><nav aria-label="Финансовая навигация" className="money-nav">
         <button type="button" aria-current={view==='money'?'page':undefined} onClick={()=>changeView('money')}><Wallet size={18} aria-hidden="true"/>Деньги</button>
         <button type="button" aria-current={view==='journal'?'page':undefined} onClick={()=>changeView('journal')}><BookOpen size={18} aria-hidden="true"/>Журнал</button>
-      </nav><button type="button" className="money-quiet money-exit" onClick={p.onExit}>Старый интерфейс</button></div>
-      <div className="money-header-actions"><button type="button" className="money-secondary" disabled={p.importDisabled} onClick={p.onImport}><Upload size={17} aria-hidden="true"/>Импорт</button><button type="button" className="money-primary" onClick={()=>p.onAdd(overviewNewOperationDate(p.currentMonth,new Date()))}><Plus size={18} aria-hidden="true"/>Операция</button><button type="button" className="money-icon-button" aria-label="Настройки" title="Настройки" onClick={p.onSettings}><Settings2 size={20} aria-hidden="true"/></button></div>
+      </nav></div>
+      <div className="money-header-actions"><button type="button" className="money-secondary" disabled={p.importDisabled} onClick={p.onImport}><Upload size={17} aria-hidden="true"/>Импорт</button><button type="button" className="money-primary" onClick={()=>p.onAdd(overviewNewOperationDate(p.currentMonth,new Date()))}><Plus size={18} aria-hidden="true"/>Операция</button><button ref={actionsTrigger} type="button" className="money-icon-button" aria-label="Действия и настройки Money" title="Действия и настройки" aria-controls="money-actions" aria-expanded={actionsOpen} onClick={()=>setActionsOpen(v=>!v)}><MoreHorizontal size={20} aria-hidden="true"/></button></div>
+      {actionsOpen&&<div id="money-actions" className="money-action-panel" aria-label="Дополнительные действия">
+        <button type="button" className="money-quiet" onClick={()=>runAction(p.onNotifications)}><Bell size={18} aria-hidden="true"/>Уведомления</button>
+        <button type="button" className="money-quiet" onClick={()=>runAction(p.onAssistant)}><Sparkles size={18} aria-hidden="true"/>AI Ассистент</button>
+        <button type="button" className="money-quiet" onClick={()=>runAction(p.onSettings)}><Settings2 size={18} aria-hidden="true"/>Настройки</button>
+        <button type="button" className="money-quiet money-exit" onClick={()=>runAction(p.onExit)}>Старый интерфейс</button>
+      </div>}
     </header>
     <div className="money-scroll" ref={scroll}>
       <div className="money-content">
@@ -120,10 +129,10 @@ export default function MoneyPilot(p:MoneyPilotProps){
               <div className="money-filter-selects"><label>Категория<TerraSelect value={categoryId} onChange={e=>setCategory(e.target.value)}><option value="all">Все категории</option>{p.categories.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</TerraSelect></label>{canSelectMember&&<label>Участник<TerraSelect value={memberId} onChange={e=>setMember(e.target.value)}><option value="all">Все участники</option>{p.members.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</TerraSelect></label>}</div>
             </div>
             <div className="money-list-count" role="status">Найдено: {journalRows.length}</div>
-            {!journalRows.length?<div className="money-empty"><h2>Нет операций</h2><p>Измените фильтры или выберите другой месяц.</p><button type="button" className="money-secondary" onClick={()=>{setType('all');setQuery('');setMember('all');setCategory('all');}}>Сбросить фильтры</button></div>:journalRows.slice(0,limit).map(tx=><MoneyRow key={tx.id} tx={tx} category={categoryMap.get(tx.category)} member={p.scope==='family'&&!p.personalOnly?memberMap.get(tx.memberId):undefined} privacy={p.privacy} selected={selected?.id===tx.id} onOpen={()=>openRow(tx)}/>)}
+            {!journalRows.length?<div className="money-empty"><h2>Нет операций</h2><p>Измените фильтры или выберите другой месяц.</p><button type="button" className="money-secondary" onClick={()=>{setType('all');setQuery('');setMember('all');setCategory('all');}}>Сбросить фильтры</button></div>:journalRows.slice(0,limit).map(tx=><MoneyRow key={tx.id} tx={tx} category={categoryMap.get(tx.category)} member={p.scope==='family'&&!p.personalOnly?memberMap.get(tx.memberId):undefined} privacy={p.privacy} selected={selected?.id===tx.id} hideAccountScope={p.personalOnly} onOpen={()=>openRow(tx)}/>)}
             {journalRows.length>limit&&<button type="button" className="money-secondary money-more" onClick={()=>setLimit(n=>n+60)}>Показать ещё</button>}
           </section>
-          <aside className="money-section money-inspector" aria-label="Детали операции">{selected?<><div className="money-section-head"><h2>Операция</h2><button type="button" className="money-icon-button" aria-label="Закрыть детали" onClick={()=>setSelectedId(null)}><X size={20} aria-hidden="true"/></button></div><h3>{titleOf(selected,categoryMap.get(selected.category))}</h3><strong className="money-inspector-amount">{amountLabel(selected,p.privacy)}</strong><dl><div><dt>Дата</dt><dd>{dateLabel(selected.date)}</dd></div><div><dt>Категория</dt><dd>{categoryMap.get(selected.category)?.label||'Без категории'}</dd></div>{p.scope==='family'&&!p.personalOnly&&<div><dt>Участник</dt><dd>{memberMap.get(selected.memberId)||'Неизвестный участник'}</dd></div>}<div><dt>Тип</dt><dd>{isSavingsAccountTransfer(selected)?'Перевод':selected.type==='income'?'Доход':'Расход'}</dd></div></dl><button type="button" className="money-primary" onClick={()=>p.onEdit(selected)}>Редактировать</button></>:<div className="money-empty"><h2>Выберите операцию</h2><p>Здесь появятся детали записи и действие редактирования.</p></div>}</aside>
+          <aside className="money-section money-inspector" aria-label="Детали операции">{selected?<><div className="money-section-head"><h2>Операция</h2><button type="button" className="money-icon-button" aria-label="Закрыть детали" onClick={()=>setSelectedId(null)}><X size={20} aria-hidden="true"/></button></div><h3>{titleOf(selected,categoryMap.get(selected.category))}</h3><strong className="money-inspector-amount">{amountLabel(selected,p.privacy)}</strong><dl><div><dt>Дата</dt><dd>{dateLabel(selected.date)}</dd></div><div><dt>Категория</dt><dd>{categoryMap.get(selected.category)?.label||'Без категории'}</dd></div>{p.scope==='family'&&!p.personalOnly&&<div><dt>Участник</dt><dd>{memberMap.get(selected.memberId)||'Неизвестный участник'}</dd></div>}<div><dt>Тип</dt><dd>{isSavingsAccountTransfer(selected)?'Перевод':selected.type==='income'?'Доход':'Расход'}</dd></div>{isSavingsAccountTransfer(selected)&&!p.personalOnly&&<div><dt>Накопительный счёт</dt><dd>{selected.savingsAccountScope==='personal'?'Личный':'Общий'}</dd></div>}</dl><button type="button" className="money-primary" onClick={()=>p.onEdit(selected)}>Редактировать</button></>:<div className="money-empty"><h2>Выберите операцию</h2><p>Здесь появятся детали записи и действие редактирования.</p></div>}</aside>
         </div>}
       </div>
     </div>

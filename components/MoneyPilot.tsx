@@ -16,7 +16,7 @@ import {useData} from '../contexts/DataContext';
 import {useAuth} from '../contexts/AuthContext';
 import useQuickShopping from '../hooks/useQuickShopping';
 import QuickShoppingWidget from './QuickShoppingWidget';
-import {moneyJournalRows,moneyMonthRows,type MoneyJournalType,type MoneyBudgetArea} from '../utils/moneyPilot';
+import {moneyJournalRows,moneyMonthRows,type MoneyJournalType,type MoneyBudgetArea,type MoneyView} from '../utils/moneyPilot';
 import './moneyPilot.css';
 
 type MoneyAccountSummary={
@@ -26,6 +26,7 @@ type MoneyAccountSummary={
   manualReserve:number;transfers:Transaction[];asOf:string;
 };
 interface MoneyPilotProps {
+  view:MoneyView; onViewChange:(view:MoneyView)=>void;
   transactions:Transaction[]; categories:Category[]; members:FamilyMember[];
   currentMonth:Date; onMonthChange:(month:Date)=>void;
   privacy:boolean; dark:boolean; scope:'personal'|'family'; personalOnly:boolean;
@@ -169,7 +170,7 @@ function MoneyEventsWidget({onNavigate,onAdd,onEdit}:{onNavigate:(tab:string)=>v
 }
 
 export default function MoneyPilot(p:MoneyPilotProps){
-  const [view,setView]=useState<'money'|'journal'|'accounts'|'goals'>('money');
+  const view=p.view;
   const [type,setType]=useState<MoneyJournalType>('all');
   const [query,setQuery]=useState('');
   const [compactFiltersOpen,setCompactFiltersOpen]=useState(false);
@@ -248,7 +249,7 @@ export default function MoneyPilot(p:MoneyPilotProps){
     else if(a.right>r.right)rail.scrollLeft+=a.right-r.right;
   },[view,p.budgetActive,p.budgetArea]);
   useEffect(()=>{if(changed.current&&!p.budgetActive){scroll.current?.scrollTo({top:0});heading.current?.focus({preventScroll:true});changed.current=false;}},[view,p.budgetActive]);
-  function changeView(next:'money'|'journal'|'accounts'|'goals'){if(next===view&&!p.budgetActive)return;changed.current=true;setView(next);if(p.budgetActive)p.onNavigate('overview');}
+  function changeView(next:MoneyView){if(next===view&&!p.budgetActive)return;changed.current=true;p.onViewChange(next);if(p.budgetActive)p.onNavigate('overview');}
   function openRow(tx:Transaction){
     if(window.matchMedia('(min-width: 1200px)').matches){setSelectedId(tx.id);}
     else p.onEdit(tx);

@@ -76,7 +76,7 @@ import { useAuth } from './contexts/AuthContext';
 import { useData, DEFAULT_SETTINGS } from './contexts/DataContext';
 
 import { MENU_TABS, visibleMenuTabs, resolvedStartTab } from './utils/menuNavigation';
-import { moneyPilotEnabled, type MoneyBudgetArea } from './utils/moneyPilot';
+import { moneyPilotEnabled, type MoneyBudgetArea, type MoneyView } from './utils/moneyPilot';
 import {calculateFamilyBudgetProjection} from './utils/familyBudgetProjection';
 import {projectSavingsAccount} from './utils/savingsAccount';
 import {budgetTransactionDay,budgetTransactionMonth,mandatoryPaymentStates,parseBudgetTransactionDate} from './utils/budgetFinancialMath';
@@ -167,14 +167,22 @@ export default function App() {
   const [moneyBudgetArea,setMoneyBudgetArea]=useState<MoneyBudgetArea>('plan');
   const openMoneyBudget=(area:MoneyBudgetArea='plan')=>{setMoneyBudgetArea(area);setActiveTab('budget');};
   const [moneyPilot,setMoneyPilot]=useState(()=>moneyPilotEnabled(moneyPilotAvailable,typeof window==='undefined'?'':window.location.search));
+  const tabScope=JSON.stringify([user?.uid??null,familyId??null]);
+  // The financial readiness gate may unmount Money during a local write.
+  // Retain only the non-sensitive presentation route, scoped to the current identity and policy.
+  const moneyViewScope=tabScope+'-'+(householdPersonal?'personal-only':personalDisplayOnly?'personal-display':'family');
+  const [moneyViewState,setMoneyViewState]=useState<{scope:string;view:MoneyView}>(()=>({scope:moneyViewScope,view:'money'}));
+  const moneyView:MoneyView=moneyViewState.scope===moneyViewScope?moneyViewState.view:'money';
+  useEffect(()=>{setMoneyViewState(previous=>previous.scope===moneyViewScope?previous:{scope:moneyViewScope,view:'money'});},[moneyViewScope]);
+  const setMoneyView=(view:MoneyView)=>setMoneyViewState({scope:moneyViewScope,view});
   const toggleMoneyPilot=(enabled:boolean)=>{
     if(!moneyPilotAvailable)return;
     setMoneyPilot(enabled);
+    if(!enabled)setMoneyView('money');
     const url=new URL(window.location.href);
     if(enabled)url.searchParams.set('money','1');else url.searchParams.delete('money');
     window.history.replaceState(window.history.state,'',url.toString());
   };
-  const tabScope=JSON.stringify([user?.uid??null,familyId??null]);
   const alfaScopeRef=useRef(tabScope);alfaScopeRef.current=tabScope;
   const [alfaReviewState,setAlfaReviewState]=useState<{scope:string;status:'ready'|'error';rows:AlfaReviewEntry[]}|null>(null);
   const alfaReviewReady=alfaReviewState?.scope===tabScope&&alfaReviewState.status==='ready';
@@ -1130,7 +1138,8 @@ export default function App() {
                 {moneyPilot&&financialDataStatus!=='ready'&&<div className="shrink-0 px-4 py-1 border-b border-[var(--terra-border)]"><button type="button" className="min-h-[44px] rounded-lg px-3 font-semibold text-sm text-[var(--terra-primary-text)]" onClick={()=>toggleMoneyPilot(false)}>Старый интерфейс</button></div>}
                 {moneyPilotAvailable&&!moneyPilot&&<div className="shrink-0 px-4 py-1 border-b border-[var(--terra-border)]"><button type="button" data-testid="money-pilot-enter" className="min-h-[44px] rounded-lg px-3 font-semibold text-sm text-[var(--terra-primary-text)]" onClick={()=>toggleMoneyPilot(true)}>Открыть Money 4.1 (пилот)</button></div>}
                 {financialDataStatus!=='ready'?<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:moneyPilot?<Suspense fallback={<TabLoading/>}><MoneyPilot
-                    key={tabScope+'-'+(householdPersonal?'personal-only':personalDisplayOnly?'personal-display':'family')}
+                    key={moneyViewScope}
+                    view={moneyView} onViewChange={setMoneyView}
                     transactions={filteredTransactions} categories={categories} members={displayMembers}
                     currentMonth={currentMonth} onMonthChange={setCurrentMonth}
                     privacy={Boolean(settings.privacyMode)} dark={resolvedTheme==='dark'}

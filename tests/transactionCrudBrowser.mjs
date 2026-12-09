@@ -441,6 +441,14 @@ try{
   return panel;
  }
  const goalsA=await openGoals(a),goalsB=await openGoals(b);
+ async function assertGoalsRouteRetained(page,stage){
+  // Wait for server-confirmed financial data after the write; never reopen the route.
+  const root=page.locator('[data-money-pilot]');
+  await root.waitFor({state:'visible',timeout:20000});
+  const active=root.getByRole('navigation',{name:'Финансовая навигация'}).locator('button[aria-current="page"]');
+  assert.equal(await active.innerText(),'Цели',stage+': write reset the selected financial route');
+  await root.locator('[data-money-goals]').waitFor({state:'visible',timeout:20000});
+ }
  await goalsA.getByRole('button',{name:'Добавить цель',exact:true}).click();
  const createGoal=a.getByRole('dialog',{name:'Новая цель',exact:true});
  await createGoal.getByRole('textbox',{name:'Название цели'}).fill('QA Money отпуск');
@@ -457,6 +465,7 @@ try{
  const goalRowA=goalsA.locator('[data-money-goal="'+savedGoal.id+'"]');
  const goalRowB=goalsB.locator('[data-money-goal="'+savedGoal.id+'"]');
  await goalRowB.waitFor({state:'visible',timeout:20000});
+ await assertGoalsRouteRetained(a,'create goal');
  await goalRowA.getByRole('button',{name:'Редактировать цель: QA Money отпуск',exact:true}).click();
  const editGoal=a.getByRole('dialog',{name:'Редактировать цель',exact:true});
  await editGoal.getByRole('textbox',{name:'Название цели'}).fill('QA Money отпуск новый');
@@ -467,14 +476,16 @@ try{
  assert.equal(goalAfterEdit.currentAmount,125.55);
  assert.equal(goalAfterEdit.memberId,'a');
  await goalRowB.getByRole('heading',{name:'QA Money отпуск новый',exact:true}).waitFor({state:'visible',timeout:20000});
+ await assertGoalsRouteRetained(a,'edit goal');
  await goalRowA.getByRole('button',{name:'Редактировать цель: QA Money отпуск новый',exact:true}).click();
  a.once('dialog',dialog=>dialog.accept());
  await editGoal.getByRole('button',{name:'Удалить цель',exact:true}).click();
  await editGoal.waitFor({state:'hidden',timeout:20000});
  assert.equal((await savedGoal.ref.get()).exists,false);
  await goalRowB.waitFor({state:'hidden',timeout:20000});
+ await assertGoalsRouteRetained(a,'delete goal');
  assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),ledgerBeforeGoals,'Goal CRUD must not rewrite the ledger');
- console.log('PASS I-04 Money goals create, edit, delete, two-member synchronization, unchanged ledger');
+ console.log('PASS I-04 Money goals create, edit, delete, retained route, two-member synchronization, unchanged ledger');
  if(notificationFailure)process.exitCode=1;
 }catch(error){
  for(const context of browser?.contexts()??[])for(const page of context.pages()){

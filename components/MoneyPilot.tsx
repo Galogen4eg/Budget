@@ -69,7 +69,7 @@ function MoneyAccountsWorkspace({p,heading}:{p:MoneyPilotProps;heading:React.Ref
       {line('Пополнено',money(projection.deposited))}
       {line('Снято',money(projection.withdrawn))}
       {projection.status==='overdrawn'&&<p role="status" className="money-negative">Отрицательный остаток. Проверьте начальную сумму и переводы.</p>}
-    </>:<p className="money-muted">{projection.reason}</p>}
+    </>:<p className="money-muted">{'reason' in projection ? projection.reason : 'Данные пока недоступны'}</p>}
     {isCurrent&&<div className="money-account-actions"><MoneyButton variant="primary" disabled={!canTransfer} onClick={()=>p.onTransfer('expense')}><ArrowDownLeft size={18} aria-hidden="true"/>Пополнить</MoneyButton><MoneyButton variant="secondary" disabled={!canTransfer} onClick={()=>p.onTransfer('income')}><ArrowUpRight size={18} aria-hidden="true"/>Снять</MoneyButton></div>}
     {!isCurrent&&<p className="money-caption">Личный счёт не суммируется с общим. Переводы — в личной области бюджета.</p>}
   </div>;

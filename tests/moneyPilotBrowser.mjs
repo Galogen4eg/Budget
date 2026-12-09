@@ -125,8 +125,20 @@ try{
     else assert.doesNotMatch(await due.innerText(),/120 ₽/);
     assert.equal(await obligations.getByRole('button',{name:/Оплаченный счёт/}).count(),0,label+' paid obligation not shown as outstanding');
     assert.match(await obligations.innerText(),/Оплачено: 1 из 2/);
+    if(customized){
+      await root.getByRole('button',{name:'Предыдущий месяц',exact:true}).click();
+      assert.match(await obligations.innerText(),/Оплачено: 0 из 2/,label+' selected month does not inherit manual paid state');
+      await root.getByRole('button',{name:'Следующий месяц',exact:true}).click();
+      assert.match(await obligations.innerText(),/Оплачено: 1 из 2/);
+    }
     const accounts=root.locator('[data-money-panel="accounts"]');
     await accounts.getByRole('button',{name:/Накопительный счёт/}).waitFor({state:'visible'});
+    if(width===768){
+      assert.ok(await accounts.evaluate(el=>el.getBoundingClientRect().width>=330),label+' tablet accounts column');
+      for(const row of await accounts.locator('.money-row-copy strong').all()){
+        assert.ok(await row.evaluate(el=>el.getBoundingClientRect().height<=parseFloat(getComputedStyle(el).lineHeight)*3+2),label+' readable account labels');
+      }
+    }
     if(!privacy){
       assert.match(await accounts.getByRole('button',{name:/Доступно после резерва/}).innerText(),/1\s*509,77/);
       assert.match(await accounts.getByRole('button',{name:/Накопительный счёт/}).innerText(),/500 ₽/);
@@ -276,6 +288,15 @@ try{
     await create.waitFor({state:'visible'});
     await create.getByRole('button',{name:'Закрыть модальное окно'}).click();
     await create.waitFor({state:'hidden'});
+    if(customized){
+      await actions.click();
+      await root.getByRole('group',{name:'Другие разделы'}).getByRole('button',{name:'Бюджет',exact:true}).click();
+      await page.locator('[data-tab-panel="budget"]').waitFor({state:'visible'});
+      await page.getByTestId('budget-metrics-desktop').waitFor({state:'visible'});
+      await page.locator('[data-terra-sidebar]').getByRole('button',{name:'Обзор',exact:true}).click();
+      await root.waitFor({state:'visible'});
+      assert.equal(await root.getByRole('group',{name:'Другие разделы'}).count(),0);
+    }
     await actions.click();
     await root.getByRole('button',{name:'Старый интерфейс',exact:true}).click();
     await root.waitFor({state:'hidden'});

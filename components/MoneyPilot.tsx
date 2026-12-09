@@ -194,7 +194,7 @@ export default function MoneyPilot(p:MoneyPilotProps){
   const paymentCaption=(bill:MandatoryExpense,state:MandatoryPaymentState)=>{
     const dueDay=Math.min(bill.day,new Date(p.currentMonth.getFullYear(),p.currentMonth.getMonth()+1,0).getDate());
     const overdue=selectedMonthStart<currentMonthStart||(selectedMonthStart.getTime()===currentMonthStart.getTime()&&dueDay<now.getDate());
-    const partial=!p.privacy&&state.paidAmount>0;
+    const partial=state.paidAmount>0;
     return dueDay+' число · '+(partial?'Частично оплачено'+(overdue?' · просрочено':''):overdue?'Просрочено':'Ожидает оплаты');
   };
   const obligations=<MoneyPanel title="Обязательные платежи" action={budgetLink('Все')} id="obligations">

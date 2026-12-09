@@ -696,7 +696,7 @@ export default function AddTransactionModal({
                     </AnimatePresence>
 
                     {/* Категория (Выбор) */}
-                    <button type="button" aria-label="Выбрать категорию" data-money-editor-field="category" aria-haspopup="dialog" aria-expanded={isDesktopCategoryPickerOpen||isMobileCategoryPickerOpen}
+                    <button type="button" aria-label="Выбрать категорию" aria-haspopup="dialog" aria-expanded={isDesktopCategoryPickerOpen||isMobileCategoryPickerOpen} data-money-editor-field="category"
                       onClick={() => {
                         if (typeof window !== 'undefined' && window.innerWidth >= 768) {
                           setIsDesktopCategoryPickerOpen(true);

@@ -393,15 +393,16 @@
 .money-account-heading h1:focus{outline:none}
 .money-account-heading p{margin:0}
 .money-account-grid{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start}
+.money-account-stack{display:grid;align-content:start;min-width:0;gap:inherit}
 .money-account-card{min-width:0;padding:12px 0;display:grid;gap:8px}
 .money-account-card+.money-account-card{border-top:1px solid var(--money-divider)}
 .money-account-card-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;min-width:0}
 .money-account-label{font-size:15px;font-weight:600;min-width:0;overflow-wrap:anywhere}
 .money-account-amount{font-size:22px;font-weight:600;letter-spacing:-.025em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:100%}
 .money-account-main{font-size:36px;font-weight:600;line-height:1.15;letter-spacing:-.035em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-.money-account-card .money-data-line{align-items:baseline;gap:8px}
-.money-account-card .money-data-line span{color:var(--money-muted);overflow-wrap:anywhere}
-.money-account-card .money-data-line strong{max-width:60%;overflow-wrap:anywhere;text-align:right;font-variant-numeric:tabular-nums}
+.money-account-card .money-data-line{align-items:baseline;flex-wrap:wrap;gap:4px 8px}
+.money-account-card .money-data-line>span{flex:1 1 84px;min-width:0;color:var(--money-muted);overflow-wrap:anywhere}
+.money-account-card .money-data-line>strong{flex:0 0 auto;max-width:100%;margin-inline-start:auto;overflow-wrap:anywhere;text-align:right;font-variant-numeric:tabular-nums}
 .money-account-card .money-caption,.money-account-card .money-muted{margin:0}
 .money-account-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
 .money-account-actions button{flex:1 1 120px}

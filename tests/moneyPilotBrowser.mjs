@@ -180,6 +180,20 @@ try{
         assert.match(await pageAccounts.getByTestId('money-account-reserve').innerText(),/120 ₽/);
         assert.equal(await pageAccounts.locator('[data-money-account-transfer="qa-money-transfer"]').count(),1);
       }
+      // I-03 account-specific layout regression: normal monetary values stay on one line.
+      const amountsFit=await pageAccounts.locator('.money-account-card .money-data-line>strong').evaluateAll(nodes=>nodes.every(el=>{
+        const range=document.createRange();range.selectNodeContents(el);
+        const lines=new Set(Array.from(range.getClientRects()).filter(r=>r.width>0).map(r=>Math.round(r.top)));
+        return lines.size<=1&&el.scrollWidth<=el.clientWidth+1;
+      }));
+      assert.ok(amountsFit,label+' account amounts stay together');
+      const stacksFit=await pageAccounts.locator('.money-account-stack').evaluateAll(nodes=>nodes.length===2&&nodes.every(el=>{
+        const [first,second]=el.children;
+        if(!first||!second)return false;
+        const gap=parseFloat(getComputedStyle(el).rowGap);
+        return Math.abs(second.getBoundingClientRect().top-first.getBoundingClientRect().bottom-gap)<=2;
+      }));
+      assert.ok(stacksFit,label+' accounts independent stacks have no empty grid-row gap');
       await page.screenshot({path:artifacts+'/'+label+'-accounts.png',animations:'disabled'});
       if(!privacy){
         await pageAccounts.getByRole('button',{name:'Пополнить',exact:true}).click();

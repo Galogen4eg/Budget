@@ -77,6 +77,7 @@ function MoneyAccountsWorkspace({p,heading}:{p:MoneyPilotProps;heading:React.Ref
     <div className="money-account-heading"><div><p className="money-caption">Деньги · {p.personalOnly?'Личная область':'Семейная область'}</p><h1 ref={heading} tabIndex={-1}>Счета и остатки</h1><p className="money-muted">Актуальные остатки, независимо от выбранного месяца.</p></div><MoneyButton variant="secondary" onClick={()=>p.onSettings('accounts')}>Настроить остатки <ChevronRight size={16} aria-hidden="true"/></MoneyButton></div>
     {!summary?<MoneyPanel title="Состояние счетов"><MoneyEmpty title="Данные пока недоступны"/></MoneyPanel>:<>
       <div className="money-overview-grid money-account-grid">
+        <div className="money-account-stack">
           <MoneyPanel title={p.personalOnly?'Личный основной баланс':'Семейный основной баланс'}>
             <div className="money-account-card"><p className="money-caption">Остаток по журналу</p><strong className="money-account-main" data-testid="money-main-balance">{money(p.balanceKnown?p.balance:null)}</strong>
               {!p.balanceKnown?<p className="money-muted">Укажите начальный остаток.</p>:line('Начальный остаток'+(summary.openingDate?' · '+date(summary.openingDate):''),money(summary.opening))}
@@ -94,6 +95,8 @@ function MoneyAccountsWorkspace({p,heading}:{p:MoneyPilotProps;heading:React.Ref
             {summary.ownSavings&&savingsCard(summary.ownSavings,summary.ownSavingsOpening,'money-personal-savings',false)}
             {p.privacy&&<p role="status" className="money-muted">Для нового перевода отключите скрытие сумм.</p>}
           </MoneyPanel>
+        </div>
+        <div className="money-account-stack">
           <MoneyPanel title="История переводов">
             <p className="money-caption">{p.personalOnly?'Собственные личные переводы':'Общие и собственные личные переводы'}. Без фильтра по месяцу.</p>
             {!summary.transfers.length?<MoneyEmpty title="Переводов пока нет"/>:summary.transfers.slice(0,limit).map(tx=><div key={tx.id} data-money-account-transfer={tx.id}><MoneyRow tx={tx} category={p.categories.find(c=>c.id===tx.category)} member={p.personalOnly?undefined:p.members.find(m=>m.id===tx.memberId)?.name} privacy={p.privacy} selected={false} hideAccountScope={p.personalOnly} onOpen={()=>p.onEdit(tx)}/></div>)}
@@ -103,6 +106,7 @@ function MoneyAccountsWorkspace({p,heading}:{p:MoneyPilotProps;heading:React.Ref
             <MoneyLinkRow title="Накопительные цели" subtitle="Отдельно от накопительного счёта" icon={<Target size={20} aria-hidden="true"/>} onClick={()=>p.onSettings('goals')}/>
             <MoneyLinkRow title="Параметры бюджета" subtitle="Резерв и лимиты" icon={<Settings2 size={20} aria-hidden="true"/>} onClick={()=>p.onSettings('budget')}/>
           </MoneyPanel>
+        </div>
       </div>
     </>}
   </section>;

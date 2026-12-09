@@ -92,7 +92,7 @@ async function save(page,editing){
 try{
  // Build once and serve immutable assets: the previous Vite dev server logged
  // optimized dependency changes and reloaded during the second user's sign-in.
- const build=spawnSync(process.execPath,['node_modules/vite/bin/vite.js','build','--config','tests/fixtures/viteCrud.config.ts','--outDir','dist-crud-test'],{stdio:'inherit',timeout:240000});
+ const build=spawnSync(process.execPath,['node_modules/vite/bin/vite.js','build','--config','tests/fixtures/viteCrud.config.ts','--outDir','dist-crud-test'],{stdio:'inherit',timeout:240000,env:{...process.env,VITE_MONEY_PILOT:'1'}});
  if(build.error||build.status!==0)throw new Error('Isolated CRUD production bundle build failed');
  server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--config','tests/fixtures/viteCrud.config.ts','--outDir','dist-crud-test','--host','127.0.0.1','--port','4174','--strictPort'],{stdio:'inherit'});
  await waitServer();
@@ -348,6 +348,89 @@ try{
  await edit(b,'QA переименовано').waitFor({state:'visible'});
  assert.equal((await rows.get()).size,1);
  console.log('PASS authenticated transaction CRUD, imported rename, real rules, two independent sessions, server reread and reload');
+
+ // I-03: exercise the opt-in account UI with real authenticated emulator writes.
+ // Preserve the original transaction CRUD fixture until its acceptance is complete.
+ await family.collection('config').doc('settings').set({savingsAccountOpening:{amount:500,date:'2020-01-01'}},{merge:true});
+ async function openMoneyAccounts(page){
+  await page.goto(origin+'/?money=1',{waitUntil:'domcontentloaded'});
+  const root=page.locator('[data-money-pilot]');
+  await root.waitFor({state:'visible',timeout:60000});
+  await root.getByRole('navigation',{name:'Финансовая навигация'}).getByRole('button',{name:'Счета',exact:true}).click();
+  const accounts=root.locator('[data-money-accounts]');
+  await accounts.getByTestId('money-current-savings').waitFor({state:'visible',timeout:20000});
+  return accounts;
+ }
+ const toCents=text=>Math.round(Number(text.replace(/[^\d,−-]/g,'').replace('−','-').replace(',','.'))*100);
+ async function expectAccountAmount(page,id,cents){
+  await page.waitForFunction(({id,cents})=>{
+   const el=document.querySelector('[data-testid="'+id+'"]');
+   if(!el||!el.textContent?.includes('₽'))return false;
+   return Math.round(Number(el.textContent.replace(/[^\d,−-]/g,'').replace('−','-').replace(',','.'))*100)===cents;
+  },{id,cents},{timeout:20000});
+ }
+ const accountA=await openMoneyAccounts(a);
+ const accountB=await openMoneyAccounts(b);
+ await expectAccountAmount(a,'money-current-savings',50000);
+ await expectAccountAmount(b,'money-current-savings',50000);
+ const baselineText=await accountA.getByTestId('money-main-balance').innerText();
+ assert.match(baselineText,/₽/);
+ const mainBefore=toCents(baselineText);
+ assert.ok(Number.isSafeInteger(mainBefore));
+ await expectAccountAmount(b,'money-main-balance',mainBefore);
+ const transfers=()=>rows.where('savingsAccountScope','==','shared').get();
+ assert.equal((await transfers()).size,0);
+ async function createTransfer(direction,amount){
+  await accountA.getByRole('button',{name:direction==='expense'?'Пополнить':'Снять',exact:true}).click();
+  const dialog=a.getByRole('dialog',{name:'Новая операция',exact:true});
+  await dialog.waitFor({state:'visible'});
+  assert.equal(await dialog.getByLabel('Направление перевода').inputValue(),direction);
+  await dialog.getByRole('textbox',{name:'Сумма операции'}).fill(amount);
+  await save(a,false);
+ }
+ async function expectBoth(savings,main){
+  for(const page of [a,b]){
+   await expectAccountAmount(page,'money-current-savings',savings);
+   await expectAccountAmount(page,'money-main-balance',main);
+  }
+ }
+ await createTransfer('expense','123.45');
+ const deposited=await transfers();
+ assert.equal(deposited.size,1,'One deposit must create exactly one ledger document');
+ const deposit=deposited.docs[0];
+ const beforeEdit=deposit.data();
+ assert.equal(beforeEdit.amount,123.45);
+ assert.equal(beforeEdit.type,'expense');
+ assert.equal(beforeEdit.memberId,'a');
+ await expectBoth(62345,mainBefore-12345);
+ const row=accountA.locator('[data-money-account-transfer]').filter({has:accountA.locator('[data-money-row="'+deposit.id+'"]')});
+ await row.getByRole('button').click();
+ const editing=a.getByRole('dialog',{name:'Редактирование операции',exact:true});
+ await editing.waitFor({state:'visible'});
+ assert.equal(await editing.getByRole('textbox',{name:'Сумма операции'}).inputValue(),'123.45');
+ await editing.getByRole('textbox',{name:'Сумма операции'}).fill('150.25');
+ await save(a,true);
+ const edited=(await deposit.ref.get()).data();
+ assert.equal(edited.amount,150.25);
+ assert.equal(edited.type,'expense');
+ assert.equal(edited.savingsAccountScope,'shared');
+ assert.equal(edited.memberId,beforeEdit.memberId);
+ assert.equal(edited.date,beforeEdit.date);
+ assert.equal((await transfers()).size,1,'Editing must not duplicate a transfer');
+ await expectBoth(65025,mainBefore-15025);
+ await createTransfer('income','25.10');
+ const afterWithdrawal=await transfers();
+ assert.equal(afterWithdrawal.size,2);
+ const withdrawal=afterWithdrawal.docs.find(doc=>doc.id!==deposit.id).data();
+ assert.equal(withdrawal.type,'income');
+ assert.equal(withdrawal.amount,25.10);
+ assert.equal(withdrawal.memberId,'a');
+ await expectBoth(62515,mainBefore-12515);
+ await openMoneyAccounts(b);
+ await expectAccountAmount(b,'money-current-savings',62515);
+ await expectAccountAmount(b,'money-main-balance',mainBefore-12515);
+ assert.equal((await rows.get()).size,3);
+ console.log('PASS I-03 Money accounts deposit, edit without duplicate, withdrawal, opposite balances, second family member and server-backed reload');
  if(notificationFailure)process.exitCode=1;
 }catch(error){
  for(const context of browser?.contexts()??[])for(const page of context.pages()){

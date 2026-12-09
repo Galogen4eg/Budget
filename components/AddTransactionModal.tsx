@@ -452,7 +452,7 @@ export default function AddTransactionModal({
                     </div>}
                   </div>}
                   {/* Sum Card */}
-                  <div data-money-editor-amount={moneyPilotTheme?true:undefined} className="md:col-span-7 bg-[var(--terra-surface)] px-4 py-2 rounded-2xl border border-surface-border dark:border-white/10 shadow-sm flex flex-col justify-between gap-1.5 min-h-[50px]">
+                  <div data-money-editor-amount={moneyPilotTheme?true:undefined} data-money-amount-length={moneyPilotTheme?(amount.length>9?'long':amount.length>6?'medium':'short'):undefined} className="md:col-span-7 bg-[var(--terra-surface)] px-4 py-2 rounded-2xl border border-surface-border dark:border-white/10 shadow-sm flex flex-col justify-between gap-1.5 min-h-[50px]">
                     <div className="flex items-center justify-between gap-2 sm:gap-3">
                       <div className="min-w-0 flex-1">
                         <span className="text-sm font-medium text-[var(--terra-muted)] block mb-1">
@@ -463,6 +463,7 @@ export default function AddTransactionModal({
                             type="text" 
                             inputMode="decimal"
                             aria-label="Сумма операции"
+                            data-money-amount-input={moneyPilotTheme?true:undefined}
                             value={amount}
                             onChange={(e) => setAmount(e.target.value)}
                             onFocus={(e) => e.target.scrollIntoView({ behavior: reducedMotion?'auto':'smooth', block: 'center' })}
@@ -479,7 +480,7 @@ export default function AddTransactionModal({
                                 : 'text-2xl sm:text-3xl'
                             }`}
                           />
-                          <span ref={spanRef} className={`absolute invisible whitespace-pre font-headline font-bold ${
+                          <span ref={spanRef} data-money-amount-measure={moneyPilotTheme?true:undefined} className={`absolute invisible whitespace-pre font-headline font-bold ${
                             amount.length > 9 
                               ? 'text-lg sm:text-xl' 
                               : amount.length > 6 
@@ -488,7 +489,7 @@ export default function AddTransactionModal({
                           }`}>
                             {amount || '0'}
                           </span>
-                          <span className={`font-headline font-extrabold shrink-0 ${
+                          <span data-money-amount-currency={moneyPilotTheme?true:undefined} className={`font-headline font-extrabold shrink-0 ${
                             amount.length > 9 
                               ? 'text-base sm:text-lg' 
                               : amount.length > 6 
@@ -519,7 +520,7 @@ export default function AddTransactionModal({
                     </div>
 
                     {/* Frequent amount adjustments wrap within the available card width. */}
-                    <div role="group" aria-label="Быстрое изменение суммы" className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[var(--terra-border)]">
+                    <div role="group" aria-label="Быстрое изменение суммы" data-money-quick-amounts={moneyPilotTheme?true:undefined} className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[var(--terra-border)]">
                       {[100, 500, 1000, 5000].map(addVal => (
                         <button
                           key={addVal}
@@ -557,13 +558,13 @@ export default function AddTransactionModal({
                 </div>
 
                 {/* Main Grid: 2 Columns of Fields */}
-                <div data-money-editor-layout={moneyPilotTheme?true:undefined} className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
+                <div data-money-editor-layout={moneyPilotTheme?true:undefined} data-money-editor-fields={moneyPilotTheme?true:undefined} className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
                   
                   {/* Left Block: Name & Rules & Category */}
-                  <div className="space-y-3">
+                  <div data-money-editor-group={moneyPilotTheme?true:undefined} className="space-y-3">
                     {/* Название в истории */}
-                    <div className="bg-[var(--terra-surface)] rounded-2xl p-3 border border-surface-border dark:border-white/10 shadow-sm flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-xl bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] flex items-center justify-center font-headline font-bold text-sm shrink-0">
+                    <div data-money-editor-field="name" className="bg-[var(--terra-surface)] rounded-2xl p-3 border border-surface-border dark:border-white/10 shadow-sm flex items-center gap-3">
+                      <div data-money-name-avatar={moneyPilotTheme?true:undefined} className="w-8 h-8 rounded-xl bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] flex items-center justify-center font-headline font-bold text-sm shrink-0">
                         {renamedTitle ? renamedTitle.charAt(0).toUpperCase() : 'Т'}
                       </div>
                       <div className="flex-1 min-w-0">
@@ -601,7 +602,7 @@ export default function AddTransactionModal({
                     )}
 
                     {/* Запомнить правило */}
-                    <div className="bg-[var(--terra-surface)] rounded-2xl p-3 border border-surface-border dark:border-white/10 shadow-sm flex items-center justify-between gap-3">
+                    <div data-money-editor-field="rule" className="bg-[var(--terra-surface)] rounded-2xl p-3 border border-surface-border dark:border-white/10 shadow-sm flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-8 h-8 rounded-xl bg-[var(--terra-soft)] text-[var(--terra-muted)] flex items-center justify-center shrink-0">
                           <Sparkles size={16} />
@@ -695,7 +696,7 @@ export default function AddTransactionModal({
                     </AnimatePresence>
 
                     {/* Категория (Выбор) */}
-                    <button type="button" aria-label="Выбрать категорию" aria-haspopup="dialog" aria-expanded={isDesktopCategoryPickerOpen||isMobileCategoryPickerOpen}
+                    <button type="button" aria-label="Выбрать категорию" data-money-editor-field="category" aria-haspopup="dialog" aria-expanded={isDesktopCategoryPickerOpen||isMobileCategoryPickerOpen}
                       onClick={() => {
                         if (typeof window !== 'undefined' && window.innerWidth >= 768) {
                           setIsDesktopCategoryPickerOpen(true);
@@ -732,8 +733,8 @@ export default function AddTransactionModal({
                   </div>
 
                   {/* Right Block: Metadata Details & Notes */}
-                  <div className="space-y-3">
-                    <div className="bg-[var(--terra-surface)] rounded-2xl border border-surface-border dark:border-white/10 shadow-sm divide-y divide-surface-border/60 dark:divide-white/5 overflow-hidden">
+                  <div data-money-editor-group={moneyPilotTheme?true:undefined} className="space-y-3">
+                    <div data-money-editor-field="metadata" className="bg-[var(--terra-surface)] rounded-2xl border border-surface-border dark:border-white/10 shadow-sm divide-y divide-surface-border/60 dark:divide-white/5 overflow-hidden">
                       {/* Detail 1: Привязать к платежу */}
                       {!transferScope&&<button type="button" aria-label="Привязать к платежу" ref={node=>restoreSubviewFocus('monthly_binding',node)}
                         onClick={() => openSubview('monthly_binding')}
@@ -799,7 +800,7 @@ export default function AddTransactionModal({
                     </div>
 
                     {/* Compact Card: Заметка и банковский оригинал */}
-                    <div className="bg-[var(--terra-surface)] rounded-2xl p-3.5 border border-surface-border dark:border-white/10 shadow-sm space-y-2.5">
+                    <div data-money-editor-field="note" className="bg-[var(--terra-surface)] rounded-2xl p-3.5 border border-surface-border dark:border-white/10 shadow-sm space-y-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-medium text-[var(--terra-muted)]">
                           Заметка / Банковский оригинал
@@ -836,18 +837,18 @@ export default function AddTransactionModal({
               </TerraDialogBody>
 
               {/* Bottom Actions Footer */}
-              <TerraDialogFooter layout="split">
+              <TerraDialogFooter layout="split" data-money-confirming={moneyPilotTheme?String(isConfirmingDelete):undefined}>
                 {/* Left Side: Compact Destructive Action */}
-                <div>
+                <div data-money-editor-delete={moneyPilotTheme?true:undefined}>
                   {initialTransaction && onDelete && (
                     !isConfirmingDelete ? (
                       <button 
                         type="button"
-                        onClick={() => setIsConfirmingDelete(true)} disabled={isSubmitting||saveConfirmed}
+                        onClick={() => setIsConfirmingDelete(true)} aria-label={moneyPilotTheme?'Удалить операцию':undefined} disabled={isSubmitting||saveConfirmed}
                         className="min-h-[44px] px-3.5 py-1.5 text-xs font-semibold text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)] border border-[var(--terra-border)] rounded-xl transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                       >
                         <Trash2 size={14} />
-                        <span>Удалить операцию</span>
+                        <span>{moneyPilotTheme?'Удалить':'Удалить операцию'}</span>
                       </button>
                     ) : (
                       <div className="flex items-center gap-2 animate-in fade-in">
@@ -872,7 +873,7 @@ export default function AddTransactionModal({
                 </div>
 
                 {/* Right Side: Compact Action Buttons (Cancel + Save) */}
-                <div className="flex items-center justify-end gap-2 ml-auto min-w-0 flex-wrap">
+                <div data-money-editor-actions={moneyPilotTheme?true:undefined} className="flex items-center justify-end gap-2 ml-auto min-w-0 flex-wrap">
                   <button 
                     type="button"
                     onClick={requestClose} disabled={isSubmitting}
@@ -884,6 +885,7 @@ export default function AddTransactionModal({
                   <button 
                     type="button"
                     onClick={handleSave}
+                    aria-label={moneyPilotTheme&&!isSubmitting?(initialTransaction?'Сохранить изменения':'Добавить операцию'):undefined}
                     disabled={isSubmitting||saveConfirmed||isConfirmingDelete}
                     className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY+' terra-press'}
                   >
@@ -895,7 +897,7 @@ export default function AddTransactionModal({
                     ) : (
                       <>
                         <Check size={14} strokeWidth={2.5} />
-                        <span>{initialTransaction ? 'Сохранить изменения' : 'Добавить операцию'}</span>
+                        <span>{initialTransaction?(moneyPilotTheme?'Сохранить':'Сохранить изменения'):(moneyPilotTheme?'Добавить':'Добавить операцию')}</span>
                       </>
                     )}
                   </button>

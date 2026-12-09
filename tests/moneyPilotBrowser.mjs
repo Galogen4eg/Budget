@@ -399,6 +399,15 @@ try{
         await series.getByRole('button',{name:'Расходы',exact:true}).click();
         assert.equal(await series.getByRole('button',{name:'Расходы',exact:true}).getAttribute('aria-pressed'),'true');
         await series.getByRole('button',{name:'Все',exact:true}).click();
+        const valuesToggle=analytics.getByText('Значения графика',{exact:true});
+        await valuesToggle.click();
+        const selected=analytics.getByTestId('analytics-values').getByRole('button').nth(todayDay-1);
+        await selected.click();
+        const readout=analytics.getByTestId('analytics-chart-readout');
+        assert.match(await readout.innerText(),todayDay===1?/Расходы: −170,22 ₽/:/Расходы: −150,22 ₽/,label+' exact plotted expense excludes transfer');
+        assert.match(await readout.innerText(),/Доходы: \+1\s*000,11 ₽/);
+        assert.equal(await readout.getAttribute('data-selected'),'true');
+        await valuesToggle.click();
       }
       await page.screenshot({path:artifacts+'/'+label+'-budget-chart.png',animations:'disabled'});
       await analytics.getByRole('button',{name:width<768?'Назад к операциям':'Реестр операций',exact:true}).click();

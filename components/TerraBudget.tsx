@@ -605,7 +605,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   const moneyOrder=(layout:BudgetWidgetLayout)=>{
     const order=budgetWidgetOrder(settings.widgets,layout);
     if(!moneyArea)return order;
-    if(moneyArea!=='plan')return [...focusBlocks[moneyArea],...order.filter(id=>!focusBlocks[moneyArea].includes(id))];
+    if(moneyArea!=='plan'){const focus=focusBlocks[moneyArea];return [...focus,...order.filter(id=>!focus.includes(id))];}
     // Keep explicitly customized ordering. With default settings, lead with the plan.
     const key=layout==='mobile'?'budgetMobileOrder':'budgetDesktopOrder';
     return settings.widgets?.some(w=>order.includes(w.id as BudgetWidgetId)&&Number.isInteger(w[key]))?order:['budget_limits' as const,...order.filter(id=>id!=='budget_limits')];
@@ -1145,7 +1145,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
             {/* List of day's operations */}
             <div className="py-1 divide-y divide-[var(--terra-border)]" data-budget-day-preview>
-              {historyScope==='day'&&budgetBlocksVisible('budget_history')&&!historySearch.trim()&&historyType==='all'&&historyCategory===null ? (
+              {historyScope==='day'&&(moneyArea?moneyVisible('budget_history'):budgetBlocksVisible('budget_history'))&&!historySearch.trim()&&historyType==='all'&&historyCategory===null ? (
                 <p className="text-xs text-[var(--terra-muted)]">Операции этого дня показаны в истории.</p>
               ) : selectedDayTransactions.length === 0 ? (
                 <TerraEmptyState align="center" message="В этот день операций не найдено"/>
@@ -1255,8 +1255,9 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       </div>
 
       {/* Modals */}
-      {allCategoriesOpen&&<OverviewCategoriesModal items={fullCategoryItems} total={sumMoney(categoryBreakdown.map(cat=>cat.sum))} period={mobileMonthName} privacyMode={settings.privacyMode===true} testId="budget-all-categories" onClose={()=>setAllCategoriesOpen(false)} onSelect={id=>{setAllCategoriesOpen(false);openCategory(id);}}/>}
+      {allCategoriesOpen&&<OverviewCategoriesModal moneyTheme={moneyTheme} items={fullCategoryItems} total={sumMoney(categoryBreakdown.map(cat=>cat.sum))} period={mobileMonthName} privacyMode={settings.privacyMode===true} testId="budget-all-categories" onClose={()=>setAllCategoriesOpen(false)} onSelect={id=>{setAllCategoriesOpen(false);openCategory(id);}}/>}
       <CategoriesModal 
+        moneyTheme={moneyTheme}
         isOpen={isCatModalOpen}
         onClose={() => setIsCatModalOpen(false)}
         categories={categories}
@@ -1268,6 +1269,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       />
 
       <DayDetailModal 
+        moneyTheme={moneyTheme}
         isOpen={isDayModalOpen}
         onClose={() => setIsDayModalOpen(false)}
         date={activeSelectedDate}

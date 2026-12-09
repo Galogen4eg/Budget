@@ -35,8 +35,13 @@ import { OverviewCategoriesModal } from './overview/OverviewCategoriesModal';
 import { CategoryShareRail } from './CategoryShareRail';
 import { buildBudgetDayMoney } from '../utils/budgetDayMoney';
 import { budgetWidgetOrder,budgetWidgetColumn,budgetWidgetVisible,type BudgetWidgetLayout,type BudgetWidgetId } from '../utils/budgetWidgetLayout';
+import {MONEY_BUDGET_TITLES,type MoneyBudgetArea} from '../utils/moneyPilot';
+import {MoneyButton} from './money/MoneyPrimitives';
 
 interface TerraBudgetProps {
+  moneyArea?:MoneyBudgetArea;
+  moneyActive?:boolean;
+  moneyTheme?:'light'|'dark';
   transactions: Transaction[];
   categories: Category[];
   members: FamilyMember[];
@@ -85,10 +90,17 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   onAddMandatoryExpense,
   onSelectCategory,
   onOpenSettings,
-  onOpenNotifications
+  onOpenNotifications,
+  moneyArea,moneyActive=false,moneyTheme
 }) => {
   const { displayGoals:goals, debts, householdPersonal, personalDisplayOnly, personalOpeningKnown, financialSettings, transactions:allTransactions } = useData();
   const personalOnly=householdPersonal||personalDisplayOnly;
+  const budgetRoot=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(!moneyArea||!moneyActive)return;
+    const title=Array.from(budgetRoot.current?.querySelectorAll<HTMLElement>('[data-money-budget-title]')||[]).find(node=>node.getClientRects().length>0);
+    if(title){const scroller=title.closest<HTMLElement>('[data-terra-layout]');if(scroller)scroller.scrollTop=0;title.focus({preventScroll:true});}
+  },[moneyArea,moneyActive]);
   const { user } = useAuth();
   // Member filter: 'all' or memberId
   const [requestedMember, setSelectedMember] = useState<string>('all');
@@ -555,7 +567,49 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           </div>
         </div>);
 
+  // Contract §§3–5: dedicated routes present the original blocks. No new financial sources.
+  const moneyText=(value:number)=>settings.privacyMode?'•••':formatBudgetMoney(value)+' ₽';
+  const renderMoneyHeading=()=><div className="money-budget-heading">
+    <div className="money-budget-heading-main">
+      <div className="money-period" aria-label="Период бюджета">
+        <MoneyButton variant="icon" aria-label="Предыдущий месяц" onClick={handlePrevMonth}><ChevronLeft size={18} aria-hidden="true"/></MoneyButton>
+        <span aria-live="polite">{mobileMonthName}</span>
+        <MoneyButton variant="icon" aria-label="Следующий месяц" onClick={handleNextMonth}><ChevronRight size={18} aria-hidden="true"/></MoneyButton>
+      </div>
+      <h1 data-money-budget-title tabIndex={-1}>{MONEY_BUDGET_TITLES[moneyArea!]}</h1>
+      <p className="money-muted">{personalOnly?'Личный бюджет':'Семейный бюджет'}{moneyArea==='plan'?' · Лимиты для всего бюджета':''}</p>
+    </div>
+    <div className="money-budget-heading-controls">
+      {!isCurrentMonthView&&<MoneyButton onClick={()=>onMonthChange(new Date())}>Текущий месяц</MoneyButton>}
+      {renderMemberFilter()}
+    </div>
+  </div>;
+  const renderMoneyMetrics=(layout:'mobile'|'desktop')=><section data-testid={'budget-metrics-'+layout} className="money-budget-metrics" aria-label="Финансовая сводка">
+    <section className="money-section money-budget-month" data-testid="budget-month-totals">
+      <div className="money-result"><span>Результат месяца · доходы минус расходы</span><strong className={!settings.privacyMode?(monthBalance<0?'money-negative':monthBalance>0?'money-positive':undefined):undefined}>{moneyText(monthBalance)}</strong><small data-testid="budget-month-scope">{monthScopeLabel} · Без внутренних переводов</small></div>
+      <dl className="money-totals"><div><dt>Доходы</dt><dd>{moneyText(monthIncome)}</dd></div><div><dt>Расходы</dt><dd>{moneyText(monthExpense)}</dd></div></dl>
+      <p className="money-caption">Расходы к доходам: {settings.privacyMode?'•••':monthIncome>0?Math.round(monthExpense/monthIncome*100)+'%':'—'}</p>
+    </section>
+    {moneyArea==='plan'&&<section className="money-section money-budget-daily">
+      <h2>{personalOnly?'Дневной ориентир':'Семейный дневной ориентир'}</h2>
+      {isCurrentMonthView?<><div className="money-budget-daily-value"><strong data-testid={'family-daily-limit-'+layout}>{personalOpeningKnown?moneyText(safeDailyLimit):'—'}</strong><span className="money-muted"> / день</span></div>
+      {personalOpeningKnown?<p className="money-muted">До зарплаты {remainingDays} дн. · доступно {moneyText(availableBalance)}</p>:<p className="money-muted">Укажите личный начальный остаток.</p>}
+      {renderTodayMetrics(true)}</>:<p className="money-muted">Дневной ориентир рассчитывается только для текущего месяца.</p>}
+      <MoneyButton variant="quiet" onClick={onOpenSettings}>Параметры бюджета <ChevronRight size={16} aria-hidden="true"/></MoneyButton>
+    </section>}
+  </section>;
+
   const budgetBlocksVisible=(id:BudgetWidgetId)=>budgetWidgetVisible(settings.widgets,id);
+  const focusBlocks:Record<Exclude<MoneyBudgetArea,'plan'>,readonly BudgetWidgetId[]>={calendar:['budget_calendar','budget_day','budget_history'],payments:['budget_payments'],reports:['budget_categories','budget_limits']};
+  const moneyVisible=(id:BudgetWidgetId)=>!moneyArea||moneyArea==='plan'?budgetBlocksVisible(id):focusBlocks[moneyArea].includes(id);
+  const moneyOrder=(layout:BudgetWidgetLayout)=>{
+    const order=budgetWidgetOrder(settings.widgets,layout);
+    if(!moneyArea)return order;
+    if(moneyArea!=='plan')return [...focusBlocks[moneyArea],...order.filter(id=>!focusBlocks[moneyArea].includes(id))];
+    // Keep explicitly customized ordering. With default settings, lead with the plan.
+    const key=layout==='mobile'?'budgetMobileOrder':'budgetDesktopOrder';
+    return settings.widgets?.some(w=>order.includes(w.id as BudgetWidgetId)&&Number.isInteger(w[key]))?order:['budget_limits' as const,...order.filter(id=>id!=='budget_limits')];
+  };
   const mobileBlockOrder=budgetWidgetOrder(settings.widgets,'mobile').filter(budgetBlocksVisible);
   const desktopBlockOrder=budgetWidgetOrder(settings.widgets,'desktop').filter(budgetBlocksVisible);
   const desktopMain=desktopBlockOrder.filter(id=>budgetWidgetColumn(settings.widgets,id)==='main');
@@ -572,19 +626,31 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         const id=child.props['data-budget-block'];if(id)blocks.set(id,child);
       }
     });
+    if(moneyArea){
+      const order=moneyOrder(layout);
+      // Keep keyed blocks mounted across route changes so drafts and filters survive.
+      const renderMoney=(ids:readonly BudgetWidgetId[])=>ids.map(id=><div key={id} data-money-budget-block={id} hidden={!moneyVisible(id)}>{blocks.get(id)}</div>);
+      if(layout==='mobile')return <>{renderMoney(order)}{!order.some(moneyVisible)&&emptyBudgetBlocks}</>;
+      const first=moneyArea==='calendar'?budgetWidgetColumn(settings.widgets,'budget_calendar'):'main';
+      const columns=(first==='aside'?['aside','main']:['main','aside']) as const;
+      return <>{columns.map(column=>{
+        const ids=order.filter(id=>budgetWidgetColumn(settings.widgets,id)===column);
+        return <div key={column} data-terra-stack={column} className="terra-layout-stack min-w-0" hidden={!ids.some(moneyVisible)}>{renderMoney(ids)}</div>;
+      })}{!order.some(moneyVisible)&&emptyBudgetBlocks}</>;
+    }
     const render=(ids:readonly BudgetWidgetId[])=>ids.map(id=><React.Fragment key={id}>{blocks.get(id)}</React.Fragment>);
     if(layout==='mobile')return mobileBlockOrder.length?render(mobileBlockOrder):emptyBudgetBlocks;
     return desktopBlockOrder.length?<>{desktopMain.length>0&&<div className="terra-layout-stack min-w-0" data-terra-stack="main">{render(desktopMain)}</div>}{desktopAside.length>0&&<div className="terra-layout-stack min-w-0" data-terra-stack="aside">{render(desktopAside)}</div>}</>:emptyBudgetBlocks;
   };
 
   return (
-    <div data-terra-editorial="budget" data-budget-revision="b1" data-editorial-private={Boolean(settings.privacyMode)} className="flex flex-col min-h-0 min-w-0 w-full h-full flex-1 overflow-hidden">
+    <div ref={budgetRoot} data-money-budget={moneyArea?true:undefined} data-money-area={moneyArea} data-money-theme={moneyTheme} data-terra-editorial="budget" data-budget-revision="b1" data-editorial-private={Boolean(settings.privacyMode)} className="flex flex-col min-h-0 min-w-0 w-full h-full flex-1 overflow-hidden">
       {/* ========================================================= */}
       {/* MOBILE VIEW (Strictly matching user HTML mockup on < md)  */}
       {/* ========================================================= */}
       <div data-testid="budget-scroll-container" data-terra-layout="mobile" className="terra-layout-context md:hidden flex flex-col min-w-0 min-h-0 w-full flex-1 overflow-y-auto overscroll-y-contain no-scrollbar bg-[var(--terra-canvas)] dark:bg-[var(--terra-canvas)] text-[var(--terra-ink)] dark:text-gray-100 selection:bg-primary/20">
         {/* Unified Mobile Header */}
-        <TerraMobileHeader
+        {!moneyArea&&<TerraMobileHeader
           title="Бюджет"
           onAdd={onOpenAddModal}
           addTitle="Добавить операцию"
@@ -592,11 +658,11 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           importTitle="Импорт выписки"
           onOpenSettings={onOpenSettings}
           onOpenNotifications={onOpenNotifications}
-        />
+        />}
         {/* Mobile Page Content */}
         <div data-terra-grid="mobile" className="terra-layout-grid terra-layout-inset w-full pb-4 pt-2 max-w-3xl mx-auto">
-          {/* KPI & Family Overview Card */}
-          <section data-testid="budget-metrics-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-budget-summary-compact flex flex-col gap-1`}>
+          {moneyArea&&renderMoneyHeading()}
+          {moneyArea?((moneyArea==='plan'||moneyArea==='reports')&&renderMoneyMetrics('mobile')):<section data-testid="budget-metrics-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-budget-summary-compact flex flex-col gap-1`}>
             <div className="terra-editorial-budget-heading"><span className="text-sm font-semibold">Финансовая сводка</span><TerraMobileMonthPicker label={mobileMonthName} testId="budget-month-selector" controlsId="budget-month-controls"
  open={isMonthPickerOpen} setOpen={setIsMonthPickerOpen} onPrevious={handlePrevMonth} onNext={handleNextMonth} onCurrent={()=>onMonthChange(new Date())}/>
 
@@ -626,7 +692,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             {renderTodayMetrics(true)}
             {renderMonthTotals(true)}
 
-          </section>
+          </section>}
 
           {renderBudgetBlocks('mobile',<>
           {/* Shared history controls retain day/member context */}
@@ -819,7 +885,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       {/* ========================================================= */}
       <div data-terra-layout="desktop" className="terra-layout-context terra-layout-inset terra-budget-layout hidden md:flex flex-col min-w-0 min-h-0 flex-1 overflow-y-auto no-scrollbar w-full max-w-[1600px] mx-auto text-[var(--terra-ink)]">
         {/* 1. TOP HEADER: Title, Month, Family Filters, Actions */}
-        <header data-testid="budget-desktop-toolbar" className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-surface-border/70 dark:border-white/10">
+        {moneyArea?renderMoneyHeading():<header data-testid="budget-desktop-toolbar" className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-surface-border/70 dark:border-white/10">
         <div className="flex flex-wrap items-center gap-3 md:gap-4 min-w-0 flex-1">
           <h1 className={PAGE_HEADING}>
             Бюджет
@@ -871,11 +937,11 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             <Plus size={18} strokeWidth={2.5} />
           </button>
         </div>
-      </header>
-      {renderMemberFilter()}
+      </header>}
+      {!moneyArea&&renderMemberFilter()}
 
       {/* 2. TOP KPI CARDS: «Темп расходов и дневной лимит» */}
-      <section data-testid="budget-metrics-desktop" className="terra-layout-grid terra-budget-metrics" data-terra-grid="summary" data-current-period={isCurrentMonthView}>
+      {moneyArea?((moneyArea==='plan'||moneyArea==='reports')&&renderMoneyMetrics('desktop')):<section data-testid="budget-metrics-desktop" className="terra-layout-grid terra-budget-metrics" data-terra-grid="summary" data-current-period={isCurrentMonthView}>
         {/* Card 1: Дневной безопасный лимит */}
         {isCurrentMonthView&&<div data-budget-daily-zone className="terra-budget-daily-zone min-w-0"><div className={`${SURFACE_CARD} terra-layout-surface flex min-w-0 flex-col justify-start gap-1.5`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -909,10 +975,10 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         </div>
         {renderTodayMetrics(false)}</div>}
         {renderMonthTotals(false)}
-      </section>
+      </section>}
 
       {/* 3. MAIN WORKSPACE: 7-col Interactive Calendar + 5-col Analytics Sidebar */}
-      <div className="terra-layout-grid terra-budget-columns" data-terra-grid="workspace" data-single-column={!desktopMain.length||!desktopAside.length}>
+      <div className="terra-layout-grid terra-budget-columns" data-terra-grid="workspace" data-single-column={moneyArea?(!moneyOrder('desktop').some(id=>moneyVisible(id)&&budgetWidgetColumn(settings.widgets,id)==='main')||!moneyOrder('desktop').some(id=>moneyVisible(id)&&budgetWidgetColumn(settings.widgets,id)==='aside')):!desktopMain.length||!desktopAside.length}>
         {renderBudgetBlocks('desktop',<>
           {/* 3. Family Operations Feed: explicit day/month scope, never a silent fallback. */}
           <section className={`${SURFACE_CARD} terra-layout-surface min-w-0 flex flex-col gap-2`}

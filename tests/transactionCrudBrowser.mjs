@@ -486,6 +486,47 @@ try{
  await assertGoalsRouteRetained(a,'delete goal');
  assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),ledgerBeforeGoals,'Goal CRUD must not rewrite the ledger');
  console.log('PASS I-04 Money goals create, edit, delete, retained route, two-member synchronization, unchanged ledger');
+ // I-05: exercise existing debt manager via the Money route and real server snapshots.
+ const debtRef=family.collection('debts');
+ const ledgerBeforeDebt=JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()]));
+ async function openDebts(page){
+  const root=page.locator('[data-money-pilot]');
+  await root.getByRole('navigation',{name:'Финансовая навигация'}).getByRole('button',{name:'Долги',exact:true}).click();
+  const panel=root.locator('[data-money-debts]');
+  await panel.getByRole('heading',{name:'Мои долги',exact:true}).waitFor({state:'visible'});
+  return panel;
+ }
+ const debtA=await openDebts(a),debtB=await openDebts(b);
+ await debtA.getByRole('button',{name:'Добавить долг',exact:true}).click();
+ const newDebt=debtA.getByRole('dialog',{name:'Новый долг',exact:true});
+ await newDebt.getByLabel('Название',{exact:true}).fill('QA Money кредит');
+ await newDebt.getByLabel('Дата закрытия',{exact:true}).fill('2028-01-15');
+ await newDebt.getByLabel('Общая сумма',{exact:true}).fill('1000.50');
+ await newDebt.getByLabel('Выплачено',{exact:true}).fill('100.25');
+ await newDebt.getByLabel('Месячный взнос',{exact:true}).fill('50.10');
+ await newDebt.getByLabel('Дата взноса',{exact:true}).fill('2027-01-15');
+ await newDebt.getByRole('button',{name:'Сохранить',exact:true}).click();
+ await newDebt.waitFor({state:'hidden',timeout:20000});
+ const createdDebts=await debtRef.where('name','==','QA Money кредит').get();
+ assert.equal(createdDebts.size,1);
+ const createdDebt=createdDebts.docs[0];
+ assert.equal(createdDebt.data().totalAmount,1000.50);
+ assert.equal(createdDebt.data().currentBalance,900.25);
+ assert.equal(createdDebt.data().monthlyPayment,50.10);
+ assert.equal(createdDebt.data().memberId,'a');
+ for(const panel of [debtA,debtB])await panel.getByRole('heading',{name:'QA Money кредит',exact:true}).waitFor({state:'visible',timeout:20000});
+ const debtCard=debtA.locator('article').filter({has:debtA.getByRole('heading',{name:'QA Money кредит',exact:true})});
+ await debtCard.getByRole('button',{name:'Редактировать параметры долга',exact:true}).click();
+ const editDebt=debtA.getByRole('dialog',{name:'Редактировать долг',exact:true});
+ await editDebt.getByLabel('Название',{exact:true}).fill('QA Money кредит новый');
+ await editDebt.getByRole('button',{name:'Сохранить',exact:true}).click();
+ await editDebt.waitFor({state:'hidden',timeout:20000});
+ const editedDebt=(await createdDebt.ref.get()).data();
+ assert.equal(editedDebt.name,'QA Money кредит новый');
+ assert.equal(editedDebt.currentBalance,900.25);
+ for(const panel of [debtA,debtB])await panel.getByRole('heading',{name:'QA Money кредит новый',exact:true}).waitFor({state:'visible',timeout:20000});
+ assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),ledgerBeforeDebt,'Debt metadata edits must not rewrite transaction history');
+ console.log('PASS I-05 Money debt route, create and edit through existing manager, retained route, two-member synchronization and unchanged ledger');
  if(notificationFailure)process.exitCode=1;
 }catch(error){
  for(const context of browser?.contexts()??[])for(const page of context.pages()){

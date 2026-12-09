@@ -241,7 +241,22 @@ try{
       await page.screenshot({path:artifacts+'/'+label+'-goals.png',animations:'disabled'});
       await goalPage.getByRole('button',{name:'Перейти к счетам'}).click();
       await pageAccounts.waitFor({state:'visible'});
+      await nav.getByRole('button',{name:'Долги',exact:true}).click();
+      const debtPage=root.locator('[data-money-debts]');
+      await debtPage.getByRole('heading',{name:'Мои долги',exact:true}).waitFor({state:'visible'});
+      assert.equal(await nav.getByRole('button',{name:'Долги',exact:true}).getAttribute('aria-current'),'page');
+      assert.equal(await page.locator('[data-tab-panel="services"]:visible').count(),0);
+      assert.equal(await debtPage.getByRole('region',{name:'Сводка по долгам'}).isVisible(),true);
+      await checkGeometry();
+      await page.screenshot({path:artifacts+'/'+label+'-debts.png',animations:'disabled'});
+      await debtPage.getByRole('button',{name:'Добавить долг',exact:true}).click();
+      const debtDialog=debtPage.getByRole('dialog',{name:'Новый долг',exact:true});
+      await debtDialog.waitFor({state:'visible'});
+      await page.screenshot({path:artifacts+'/'+label+'-debts-editor.png',animations:'disabled'});
+      await debtDialog.getByRole('button',{name:'Отмена',exact:true}).click();
+      await debtDialog.waitFor({state:'hidden'});
       await nav.getByRole('button',{name:'Сводка',exact:true}).click();
+      await debtPage.waitFor({state:'hidden'});
       await pageAccounts.waitFor({state:'hidden'});
       await root.getByRole('heading',{name:'Ваши деньги',exact:true}).waitFor();
     }

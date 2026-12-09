@@ -27,6 +27,6 @@ export function moneyJournalRows<T extends JournalRow>(rows:readonly T[],type:Mo
 }
 
 /** Presentation routes, not financial sources or stored preferences. */
-export type MoneyView='money'|'journal'|'accounts'|'goals';
+export type MoneyView='money'|'journal'|'accounts'|'goals'|'debts';
 export type MoneyBudgetArea='plan'|'calendar'|'payments'|'reports';
 export const MONEY_BUDGET_TITLES:Record<MoneyBudgetArea,string>={plan:'План месяца',calendar:'Календарь расходов',payments:'Обязательные платежи',reports:'Аналитика расходов'};

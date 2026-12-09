@@ -434,3 +434,17 @@
 .money-goal-progress-label strong{color:var(--money-ink);font-variant-numeric:tabular-nums}
 .money-goals-workspace .money-progress{height:6px}
 @media(max-width:767px){.money-goals-grid{grid-template-columns:minmax(0,1fr)}.money-goal-money strong{font-size:16px}}
+
+/* I-05: presentation bridge for the existing debt manager, isolated from Terra. */
+.money-debts-workspace{min-width:0}
+.money-debts-workspace [data-debt-screen]{font-family:inherit}
+.money-debts-workspace [data-debt-screen]>header{margin-bottom:16px}
+.money-debts-workspace [data-debt-screen]>section:not([aria-label="Список кредитных обязательств"]),.money-debts-workspace .terra-debt-grid>article{border:1px solid var(--money-divider);border-radius:12px;background:var(--money-surface);box-shadow:none;padding:16px;min-width:0}
+.money-debts-workspace .terra-debt-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.money-debts-workspace button.terra-action-primary{background:var(--money-primary);border-color:var(--money-primary);color:var(--money-on-primary)}
+.money-debts-workspace button.terra-action-idle{background:var(--money-selection);color:var(--money-ink)}
+.money-debts-workspace button.terra-action-primary:not(:disabled):hover{background:var(--money-primary);filter:brightness(.93)}
+.money-debts-workspace button[aria-label="Напоминания"],.money-debts-workspace button[aria-label="История"],.money-debts-workspace button[aria-label="Удалить карточку"],.money-debts-workspace button[aria-label="Закрыть окно"]{padding:0}
+.money-debts-workspace dialog{border-radius:12px;box-shadow:none;color:var(--money-ink);background:var(--money-surface)}
+@media(max-width:767px){.money-debts-workspace .terra-debt-grid{grid-template-columns:minmax(0,1fr);gap:12px}.money-debts-workspace [data-debt-screen]>section:not([aria-label="Список кредитных обязательств"]),.money-debts-workspace .terra-debt-grid>article{padding:13px 14px}}
+@media(prefers-reduced-motion:reduce){.money-debts-workspace *{transition:none!important;animation:none!important}}

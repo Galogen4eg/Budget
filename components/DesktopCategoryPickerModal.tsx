@@ -13,6 +13,7 @@ import useModalBackHandler from '../hooks/useModalBackHandler';
 import { countCategoryUsage, sortCategoriesByPopularity } from '../utils/categoryPopularity';
 
 export interface DesktopCategoryPickerModalProps {
+  moneyTheme?:'light'|'dark';
   isOpen: boolean;
   onClose: () => void;
   categories: Category[];
@@ -29,7 +30,7 @@ export interface DesktopCategoryPickerModalProps {
  */
 export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProps> = ({
   isOpen,
-  onClose,
+  onClose,moneyTheme,
   categories,
   selectedCategoryId,
   onSelectCategory,
@@ -315,7 +316,7 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
           exit={{ opacity: 0 }}
           transition={terraTransition(reduced,.18)}
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/40 overflow-y-auto"
-          {...surface} role="dialog"
+          {...surface} data-money-budget-dialog={moneyTheme?true:undefined} data-money-theme={moneyTheme} role="dialog"
           aria-modal="true" aria-label="Выбор категории"
         >
       <motion.div 

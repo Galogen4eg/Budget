@@ -43,7 +43,7 @@ try{
      {id:'m1',name:'QA участник 1',userId:'demo-local-user',color:'#11685A'},
      {id:'m2',name:'QA участник 2',userId:'qa-other',color:'#586965'}
     ]));
-    localStorage.setItem('local_settings',JSON.stringify({defaultBudgetMode:'family',privacyMode:privacy,theme,initialBalance:1000,categoryBudgets:{food:500},mandatoryExpenses:[{id:'qa-bill',name:'Интернет',amount:140,day:15,remind:false},{id:'qa-paid',name:'Оплаченный счёт',amount:200,day:1,remind:false}],manualPaidExpenses:{[now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')]:['qa-paid']},...(customized?{enabledTabs:['overview','shopping'],widgets:[{id:'recent_transactions',overviewOrder:0,isVisible:true},{id:'month_chart',overviewOrder:1,isVisible:true},{id:'category_analysis',overviewOrder:2,isVisible:false},{id:'shopping',overviewOrder:3,isVisible:true},{id:'week_events',overviewOrder:4,isVisible:false}]}:{}),enableSmartReserve:true,savingsRate:0,manualReservedAmount:0,savingsAccountOpening:{amount:500,date:day(0).slice(0,10)}}));
+    localStorage.setItem('local_settings',JSON.stringify({defaultBudgetMode:'family',privacyMode:privacy,theme,initialBalance:1000,categoryBudgets:{food:500},mandatoryExpenses:[{id:'qa-bill',name:'Интернет',amount:140,day:15,remind:false},{id:'qa-paid',name:'Оплаченный счёт',amount:200,day:1,remind:false}],manualPaidExpenses:{[now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')]:['qa-paid']},...(customized?{enabledTabs:['overview','shopping'],widgets:[{id:'recent_transactions',overviewOrder:0,isVisible:true},{id:'month_chart',overviewOrder:1,isVisible:true},{id:'category_analysis',overviewOrder:2,isVisible:false},{id:'shopping',overviewOrder:3,isVisible:true},{id:'week_events',overviewOrder:4,isVisible:false}]}:{}),enableSmartReserve:true,savingsRate:0,manualReservedAmount:0,savingsAccountOpening:{amount:500,date:day(0).slice(0,10)},personalSavingsAccountOpening:{amount:300,date:day(0).slice(0,10)}}));
     localStorage.setItem('theme',theme);
     const original=window.matchMedia.bind(window);
     window.matchMedia=query=>{const result=original(query);return query==='(display-mode: standalone)'?new Proxy(result,{get(target,key){const value=key==='matches'?true:Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;}}):result;};
@@ -157,6 +157,55 @@ try{
       assert.ok(await heading.evaluate(el=>el.getBoundingClientRect().height<=parseFloat(getComputedStyle(el).lineHeight)+2),label+' chart heading is compact');
     }
     await page.screenshot({path:artifacts+'/'+label+'-overview.png',animations:'disabled'});
+    if(!customized&&height>420){
+      const nav=root.getByRole('navigation',{name:'Финансовая навигация'});
+      await nav.getByRole('button',{name:'Счета',exact:true}).click();
+      const pageAccounts=root.locator('[data-money-accounts]');
+      await pageAccounts.waitFor({state:'visible'});
+      assert.equal(await nav.getByRole('button',{name:'Счета',exact:true}).getAttribute('aria-current'),'page');
+      assert.ok(await pageAccounts.getByRole('heading',{name:'Счета и остатки',exact:true}).isVisible());
+      const primary=pageAccounts.getByTestId('money-main-balance');
+      const savings=pageAccounts.getByTestId('money-current-savings');
+      const own=pageAccounts.getByTestId('money-personal-savings');
+      await primary.waitFor({state:'visible'});
+      if(privacy){
+        assert.equal(await primary.innerText(),'•••');
+        assert.equal(await savings.innerText(),'•••');
+        assert.equal(await own.innerText(),'•••');
+        assert.equal(await pageAccounts.getByRole('button',{name:'Пополнить',exact:true}).isEnabled(),false);
+      }else{
+        assert.match(await primary.innerText(),/1\s*629,77/);
+        assert.match(await savings.innerText(),/500 ₽/);
+        assert.match(await own.innerText(),/500,12/);
+        assert.match(await pageAccounts.getByTestId('money-account-reserve').innerText(),/120 ₽/);
+        assert.equal(await pageAccounts.locator('[data-money-account-transfer="qa-money-transfer"]').count(),1);
+      }
+      await page.screenshot({path:artifacts+'/'+label+'-accounts.png',animations:'disabled'});
+      if(!privacy){
+        await pageAccounts.getByRole('button',{name:'Пополнить',exact:true}).click();
+        const transfer=page.getByRole('dialog',{name:'Новая операция',exact:true});
+        await transfer.waitFor({state:'visible'});
+        assert.equal(await transfer.getByLabel('Направление перевода').inputValue(),'expense');
+        await page.screenshot({path:artifacts+'/'+label+'-accounts-transfer.png',animations:'disabled'});
+        await transfer.getByRole('button',{name:'Закрыть модальное окно'}).click();
+        await transfer.waitFor({state:'hidden'});
+        await pageAccounts.getByRole('button',{name:'Снять',exact:true}).click();
+        await transfer.waitFor({state:'visible'});
+        assert.equal(await transfer.getByLabel('Направление перевода').inputValue(),'income');
+        await transfer.getByRole('button',{name:'Закрыть модальное окно'}).click();
+        await transfer.waitFor({state:'hidden'});
+      }
+      await pageAccounts.getByRole('button',{name:'Настроить остатки',exact:true}).click();
+      const settingsDialog=page.getByRole('dialog',{name:'Настройки',exact:true});
+      await settingsDialog.waitFor({state:'visible'});
+      await settingsDialog.getByRole('group',{name:'Общий накопительный счёт',exact:true}).waitFor({state:'visible'});
+      await page.screenshot({path:artifacts+'/'+label+'-accounts-settings.png',animations:'disabled'});
+      await page.keyboard.press('Escape');
+      await settingsDialog.waitFor({state:'hidden'});
+      await nav.getByRole('button',{name:'Сводка',exact:true}).click();
+      await pageAccounts.waitFor({state:'hidden'});
+      await root.getByRole('heading',{name:'Ваши деньги',exact:true}).waitFor();
+    }
     if(!privacy){
       assert.match(await plan.innerText(),/170,22/);
       const chart=root.getByRole('group',{name:'Расходы по неделям'});

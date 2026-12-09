@@ -77,6 +77,9 @@ import { useData, DEFAULT_SETTINGS } from './contexts/DataContext';
 
 import { MENU_TABS, visibleMenuTabs, resolvedStartTab } from './utils/menuNavigation';
 import { moneyPilotEnabled } from './utils/moneyPilot';
+import {calculateFamilyBudgetProjection} from './utils/familyBudgetProjection';
+import {projectSavingsAccount} from './utils/savingsAccount';
+import {budgetTransactionDay,budgetTransactionMonth} from './utils/budgetFinancialMath';
 import { ICON_ACTION, TOOLBAR_ACTION_QUIET } from './components/filterUiTokens';
 import {TerraNotificationButton,TerraSettingsButton} from './components/TerraIconButton';
 
@@ -138,7 +141,7 @@ export default function App() {
     members, setMembers,
     categories, setCategories,
     importSourcesReady, settingsReady, financialDataStatus,retryFinancialData,workspaceStatuses,retryWorkspace,
-    settings, financialSettings, householdPersonal, personalDisplayOnly, personalOpeningKnown, displaySettings, displayTransactions, displayMembers, displayDebts, updateSettings, updateMandatoryPaymentBundle,
+    settings, financialSettings, householdPersonal, personalDisplayOnly, personalOpeningKnown, displaySettings, displayTransactions, displayMembers, displayDebts, displayGoals, updateSettings, updateMandatoryPaymentBundle,
     setLearnedRules, learnedRules,
     filteredTransactions,
     totalBalance,
@@ -926,6 +929,32 @@ export default function App() {
   };
 
   const moneyShell=moneyPilot&&activeTab==='overview'&&financialDataStatus==='ready';
+  const moneyAccountDay=budgetTransactionDay(new Date().toISOString())??'';
+  const moneyAccountSummary=useMemo(()=>{
+    if(!moneyShell)return null;
+    // Account balances remain current and independent of a selected history month/member.
+    const month=moneyAccountDay.slice(0,7);
+    const projection=calculateFamilyBudgetProjection({
+      transactions:displayTransactions,
+      monthTransactions:displayTransactions.filter(tx=>budgetTransactionMonth(tx.date)===month),
+      bills:projectResolvedDebtLinks(displaySettings.mandatoryExpenses||[],debts,financialSettings.mandatoryExpenses),
+      categories,
+      manuallyPaidIds:displaySettings.manualPaidExpenses?.[month]||[],
+      initialBalance:displaySettings.initialBalance,
+      initialBalanceDate:displaySettings.initialBalanceDate,
+      enableSmartReserve:displaySettings.enableSmartReserve,
+      savingsRate:displaySettings.savingsRate??savingsRate,
+      manualReservedAmount:displaySettings.manualReservedAmount,
+      goalSavedAmounts:displayGoals.map(goal=>goal.currentAmount||0),
+      paymentContext:personalDisplayOnly?{bills:projectResolvedDebtLinks(financialSettings.mandatoryExpenses,debts),transactions:transactions.filter(tx=>budgetTransactionMonth(tx.date)===month),manuallyPaidIds:financialSettings.manualPaidExpenses?.[month]||[]}:undefined
+    });
+    const savings=projectSavingsAccount({
+      opening:displaySettings.savingsAccountOpening,transactions:displayTransactions,
+      scope:householdPersonal||personalDisplayOnly?{kind:'personal',memberId:members.find(m=>m.userId===user?.uid)?.id||''}:{kind:'shared'},
+      asOf:moneyAccountDay
+    });
+    return {availableBalance:personalOpeningKnown?projection.availableBalance:null,savings};
+  },[moneyShell,moneyAccountDay,displayTransactions,displaySettings,displayGoals,debts,financialSettings,categories,transactions,savingsRate,personalDisplayOnly,householdPersonal,personalOpeningKnown,members,user?.uid]);
   const pendingReviewCount = pendingAlfaReview.length;
   const reviewCanOpen = alfaReviewReady && importSourcesReady && !isImporting && !importPreview;
 
@@ -1025,7 +1054,7 @@ export default function App() {
                     privacy={Boolean(settings.privacyMode)} dark={resolvedTheme==='dark'}
                     scope={budgetMode} personalOnly={householdPersonal||personalDisplayOnly} onScopeChange={setBudgetMode}
                     widgets={displaySettings.widgets} categoryBudgets={displaySettings.categoryBudgets} plannedPayments={displaySettings.mandatoryExpenses||[]}
-                    balance={totalBalance} balanceKnown={personalOpeningKnown} reviewCount={pendingReviewCount} reviewDisabled={!reviewCanOpen} onReview={openAlfaReview}
+                    balance={totalBalance} balanceKnown={personalOpeningKnown} accountSummary={moneyAccountSummary} reviewCount={pendingReviewCount} reviewDisabled={!reviewCanOpen} onReview={openAlfaReview}
                     importDisabled={!importSourcesReady||isImporting||Boolean(importPreview)}
                     onAdd={date=>{setNewTransactionDate(date);setSelectedTx(null);setIsAddModalOpen(true);}}
                     onEdit={handleEditTransaction}

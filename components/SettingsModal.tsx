@@ -48,6 +48,7 @@ import { testTelegramBotConnection, sendTelegramMessage, cleanTelegramBotToken, 
 import { getQueuedTelegramMessages, processTelegramQueue } from '../utils/telegramQueue';
 
 interface SettingsModalProps {
+  initialSection?: 'accounts'|'goals';
   settings: AppSettings;
   onClose: () => void;
   onUpdate: (settings: Partial<AppSettings>) => void | Promise<void>;
@@ -126,12 +127,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   members, onUpdateMembers, categories, onUpdateCategories, 
   onDeleteCategory, learnedRules, onUpdateRules, currentFamilyId, 
   onJoinFamily, onLogout, installPrompt, onInstallPromptConsumed, transactions = [], 
-  onDeleteTransactionsByPeriod, onUpdateTransactions, onOpenDuplicates, onEditGoal 
+  onDeleteTransactionsByPeriod, onUpdateTransactions, onOpenDuplicates, onEditGoal, initialSection 
 }) => {
-  const [activeSection, setActiveSection] = useState<SectionType>('accounts');
+  const [activeSection, setActiveSection] = useState<SectionType>(initialSection??'accounts');
   const [financeTab,setFinanceTab]=useState<'shared'|'personal'>('shared');
   const [personalizationTab,setPersonalizationTab]=useState<'menu'|'overview'|'budget'>('menu');
-  const [showMobileMenu, setShowMobileMenu] = useState(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
+  const [showMobileMenu, setShowMobileMenu] = useState(!initialSection&&typeof window !== 'undefined' ? window.innerWidth < 768 : false);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
   const [installBusy,setInstallBusy]=useState(false);
   const [installStatus,setInstallStatus]=useState('');

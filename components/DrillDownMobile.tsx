@@ -20,6 +20,7 @@ import BrandIcon from './BrandIcon';
 import { getMerchantBrandKey } from '../utils/categorizer';
 
 interface DrillDownMobileProps {
+  moneyTheme?:'light'|'dark';
   privacyMode:boolean;
   payeeFilter:string|null;
   payeeOptions:string[];
@@ -76,7 +77,7 @@ interface DrillDownMobileProps {
 }
 
 export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
-  privacyMode,
+  privacyMode,moneyTheme,
   payeeFilter,
   payeeOptions,
   setPayeeFilter,
@@ -136,7 +137,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
   );
 
   return (
-    <motion.div {...surface} role="dialog" aria-modal="true" aria-label="Аналитика операций" data-testid="transaction-drilldown" data-view={viewMode}
+    <motion.div {...surface} data-money-budget-dialog={moneyTheme?true:undefined} data-money-theme={moneyTheme} role="dialog" aria-modal="true" aria-label="Аналитика операций" data-testid="transaction-drilldown" data-view={viewMode}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}

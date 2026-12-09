@@ -313,6 +313,16 @@ try{
       assert.equal(await budget.getAttribute('data-money-area'),'plan');
       const plan=layout.getByTestId('budget-planning');
       await plan.waitFor({state:'visible'});
+      // Default Plan starts with the existing limits, not two full-height summaries.
+      assert.equal(await layout.locator('[data-money-budget-block]:visible').first().getAttribute('data-money-budget-block'),'budget_limits',label+' plan hierarchy');
+      if(width<768){
+        const hierarchy=await layout.evaluate(el=>{
+          const plan=el.querySelector('[data-testid="budget-planning"]');
+          const summary=el.querySelector('[data-testid="budget-metrics-mobile"]');
+          return !!(plan&&summary&&(plan.compareDocumentPosition(summary)&Node.DOCUMENT_POSITION_FOLLOWING));
+        });
+        assert.ok(hierarchy,label+' mobile plan precedes metrics');
+      }
       assert.match(await plan.innerText(),/План и факт за месяц/);
       if(!privacy)assert.match(await plan.innerText(),/170,22/);
       await page.screenshot({path:artifacts+'/'+label+'-budget-plan.png',animations:'disabled'});
@@ -324,13 +334,19 @@ try{
       assert.equal(await plan.isVisible(),false,label+' calendar is separate');
       const calendar=layout.locator('[data-budget-block="budget_calendar"]');
       await calendar.waitFor({state:'visible'});
-      const day=calendar.locator('[data-budget-date-button]').first();
+      assert.equal(await layout.getByRole('button',{name:/^Предыдущий месяц(?: в календаре)?$/}).count(),1,label+' one calendar period control');
+      const day=calendar.locator('[data-budget-date-button][aria-current="date"]');
       await day.click();
       assert.equal(await day.getAttribute('aria-pressed'),'true');
       await page.screenshot({path:artifacts+'/'+label+'-budget-calendar.png',animations:'disabled'});
-      await layout.getByRole('button',{name:'Операции за день',exact:true}).click();
+      await layout.getByRole('button',{name:width<768?'Операции за выбранный день':'Операции за день',exact:true}).click();
       const detail=page.getByTestId('terra-day-detail');
       await detail.waitFor({state:'visible'});
+      const dailyNet=detail.getByTestId('day-detail-net');
+      const todayDay=await page.evaluate(()=>new Date().getDate());
+      assert.match(await dailyNet.innerText(),privacy?/^•••$/:todayDay===1?/829,89/:/849,89/,label+' selected day exact result');
+      assert.match(await detail.getByTestId('day-detail-income').innerText(),privacy?/^•••$/:/1\s*000,11/);
+      assert.match(await detail.getByTestId('day-detail-expense').innerText(),privacy?/^•••$/:todayDay===1?/170,22/:/150,22/);
       await page.screenshot({path:artifacts+'/'+label+'-budget-day.png',animations:'disabled'});
       await detail.getByRole('button',{name:'Закрыть детали дня',exact:true}).click();
       await detail.waitFor({state:'hidden'});

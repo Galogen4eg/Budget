@@ -1,6 +1,6 @@
 import { buildAnalyticsSeries, chartBarPercent, analyticsPayeeName, scopeAnalyticsPayee, formatAnalyticsShare } from '../utils/analyticsPresentation';
 import {budgetCategoryDescendantIds,isUncategorizedBudgetExpense} from '../utils/budgetCategoryBreakdown';
-import { formatBudgetMoney, monthlyMoneyTotals, sumMoney, parseBudgetTransactionDate } from '../utils/budgetFinancialMath';
+import { formatBudgetMoney, monthlyMoneyTotals, sumMoney, parseBudgetTransactionDate, isSavingsAccountTransfer } from '../utils/budgetFinancialMath';
 import { groupBudgetTransactions } from '../utils/budgetUi';
 import {resolveAnalyticsCategoryLimit} from '../utils/analyticsCategoryLimit';
 import {overviewPeriodComparison,formatPeriodComparisonLabel} from '../utils/overviewPresentation';
@@ -295,8 +295,12 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
         count: 0
       };
 
-      if (t.type === 'expense') existing.expense = sumMoney([existing.expense,t.amount]);
-      if (t.type === 'income') existing.income = sumMoney([existing.income,t.amount]);
+      // Turnover follows the same cash-flow scope as monthlyMoneyTotals.
+      // Internal transfers remain visible in the operation count, not monetary turnover.
+      if (!isSavingsAccountTransfer(t)) {
+        if (t.type === 'expense') existing.expense = sumMoney([existing.expense,t.amount]);
+        if (t.type === 'income') existing.income = sumMoney([existing.income,t.amount]);
+      }
       existing.count += 1;
 
       map.set(key, existing);

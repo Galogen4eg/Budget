@@ -384,3 +384,34 @@
 @media (max-width:1199px){
   [data-money-pilot] [data-money-budget] .terra-budget-columns[data-terra-grid="workspace"]{grid-template-columns:minmax(0,1fr);}
 }
+
+/* Money 4.1 §§1,4,5: balances and reserves remain distinct, with real account scope. */
+.money-account-workspace{min-width:0}
+.money-account-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;margin-bottom:16px}
+.money-account-heading>div{flex:1 1 240px;min-width:0}
+.money-account-heading h1{margin:4px 0}
+.money-account-heading h1:focus{outline:none}
+.money-account-heading p{margin:0}
+.money-account-grid{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start}
+.money-account-card{min-width:0;padding:12px 0;display:grid;gap:8px}
+.money-account-card+.money-account-card{border-top:1px solid var(--money-divider)}
+.money-account-card-head{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 12px;min-width:0}
+.money-account-label{font-size:15px;font-weight:600;min-width:0;overflow-wrap:anywhere}
+.money-account-amount{font-size:22px;font-weight:600;letter-spacing:-.025em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:100%}
+.money-account-main{font-size:36px;font-weight:600;line-height:1.15;letter-spacing:-.035em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.money-account-card .money-data-line{align-items:baseline;gap:8px}
+.money-account-card .money-data-line span{color:var(--money-muted);overflow-wrap:anywhere}
+.money-account-card .money-data-line strong{max-width:60%;overflow-wrap:anywhere;text-align:right;font-variant-numeric:tabular-nums}
+.money-account-card .money-caption,.money-account-card .money-muted{margin:0}
+.money-account-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.money-account-actions button{flex:1 1 120px}
+.money-account-workspace [data-money-account-transfer]{border-bottom:1px solid var(--money-divider)}
+.money-account-workspace [data-money-account-transfer]:last-child{border-bottom:0}
+@media(min-width:768px) and (max-width:1100px){.money-account-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:767px){
+.money-account-grid{grid-template-columns:minmax(0,1fr)}
+.money-account-heading{align-items:flex-start;margin-bottom:12px;gap:8px}
+.money-account-heading>div{flex-basis:100%}
+.money-account-heading h1{font-size:27px}
+.money-account-main{font-size:32px}
+}

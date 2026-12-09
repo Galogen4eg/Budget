@@ -29,6 +29,7 @@ import DrillDownAnalyticsChart from './drilldown/DrillDownAnalyticsChart';
 import DrillDownAnalyticsSummary from './drilldown/DrillDownAnalyticsSummary';
 
 interface DrillDownModalProps {
+  moneyTheme?:'light'|'dark';
   categoryId?: string;
   merchantName?: string;
   onClose: () => void;
@@ -46,7 +47,7 @@ interface DrillDownModalProps {
 }
 
 const DrillDownModal: React.FC<DrillDownModalProps> = ({ 
-  categoryId, merchantName, onClose, 
+  categoryId, merchantName, onClose,moneyTheme, 
   transactions, setTransactions, settings, members, categories, 
   onLearnRule, onApplyRuleToExisting, onEditTransaction,
   currentMonth, selectedDate, categoryBudgetScopeMatches
@@ -380,6 +381,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
   if (isMobile) {
     return createPortal(
       <DrillDownMobile
+        moneyTheme={moneyTheme}
         privacyMode={settings.privacyMode===true}
         payeeFilter={payeeFilter}
         payeeOptions={payeesStats.map(item=>item.payee)}
@@ -439,7 +441,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
       />
       
       {/* Main Modal Inspector Card with LOCKED CONSTANT HEIGHT to prevent size jumping */}
-      <motion.div {...surface} role="dialog" aria-modal="true" aria-label="Аналитика операций" data-testid="transaction-drilldown" data-view={viewMode}
+      <motion.div {...surface} data-money-budget-dialog={moneyTheme?true:undefined} data-money-theme={moneyTheme} role="dialog" aria-modal="true" aria-label="Аналитика операций" data-testid="transaction-drilldown" data-view={viewMode}
         initial={reduced?false:{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 6 }}

@@ -1,6 +1,6 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
 import {ArrowDownLeft,ArrowLeftRight,ArrowUpRight,ChevronLeft,ChevronRight,Plus,Upload,Wallet,Settings2,X,Bell,Sparkles,MoreHorizontal,Users,ShoppingBag,Inbox,CalendarDays,Target} from 'lucide-react';
-import type {Category,FamilyMember,Transaction,WidgetConfig,MandatoryExpense,FamilyEvent} from '../types';
+import type {Category,FamilyMember,Transaction,WidgetConfig,MandatoryExpense,FamilyEvent,SavingsAccountOpening} from '../types';
 import {TerraSearchField,TerraSelect} from './TerraFields';
 import {getIconById} from '../constants';
 import type {SavingsAccountProjection} from '../utils/savingsAccount';
@@ -19,6 +19,12 @@ import QuickShoppingWidget from './QuickShoppingWidget';
 import {moneyJournalRows,moneyMonthRows,type MoneyJournalType,type MoneyBudgetArea} from '../utils/moneyPilot';
 import './moneyPilot.css';
 
+type MoneyAccountSummary={
+  availableBalance:number|null;savings:SavingsAccountProjection;ownSavings:SavingsAccountProjection|null;
+  scope:'personal'|'shared';opening:number;openingDate?:string;savingsOpening?:SavingsAccountOpening|null;
+  ownSavingsOpening?:SavingsAccountOpening|null;reservedAmount:number;mandatoryReserve:number;savingsReserve:number;
+  manualReserve:number;transfers:Transaction[];asOf:string;
+};
 interface MoneyPilotProps {
   transactions:Transaction[]; categories:Category[]; members:FamilyMember[];
   currentMonth:Date; onMonthChange:(month:Date)=>void;
@@ -26,8 +32,8 @@ interface MoneyPilotProps {
   onScopeChange:(scope:'personal'|'family')=>void;
   widgets?:WidgetConfig[]; categoryBudgets?:Record<string,number>; plannedPayments:MandatoryExpense[]; paymentStates:MandatoryPaymentState[];
   onAddEvent:()=>void; onEditEvent:(event:FamilyEvent)=>void;
-  balance:number; balanceKnown:boolean; accountSummary:{availableBalance:number|null;savings:SavingsAccountProjection}|null; reviewCount:number; reviewDisabled:boolean; onReview:()=>void; importDisabled:boolean;
-  onAdd:(date:Date|null)=>void; onEdit:(tx:Transaction)=>void;
+  balance:number; balanceKnown:boolean; accountSummary:MoneyAccountSummary|null; reviewCount:number; reviewDisabled:boolean; onReview:()=>void; importDisabled:boolean;
+  onAdd:(date:Date|null)=>void; onEdit:(tx:Transaction)=>void; onTransfer:(direction:'income'|'expense')=>void;
   onImport:()=>void; onBudget:(area?:MoneyBudgetArea)=>void; budgetActive?:boolean; budgetArea?:MoneyBudgetArea; budgetContent?:React.ReactNode; onNavigate:(tab:string)=>void; menuTabs:string[]; onDebt:()=>void; onSettings:(section?:'accounts'|'goals')=>void; onNotifications:()=>void; onAssistant:()=>void; onExit:()=>void;
 }
 const FILTERS:{value:MoneyJournalType;label:string}[]=[{value:'all',label:'Все'},{value:'expense',label:'Расходы'},{value:'income',label:'Доходы'},{value:'transfer',label:'Переводы'}];
@@ -47,6 +53,65 @@ function MoneyRow({tx,category,member,privacy,selected,hideAccountScope,onOpen}:
 }
 
 // Reuse existing shopping mutations and composer. No parallel shopping store.
+function MoneyAccountsWorkspace({p,heading}:{p:MoneyPilotProps;heading:React.RefObject<HTMLHeadingElement>}){
+  const summary=p.accountSummary;
+  const [limit,setLimit]=useState(40);
+  const money=(value:number|null|undefined)=>p.privacy?'•••':value==null?'—':formatSignedBudgetMoney(value,false);
+  const date=(day:string|undefined)=>day?day.slice(0,10).split('-').reverse().join('.'):'Не указана';
+  const canTransfer=!p.privacy&&Boolean(summary&&(summary.savings.status==='ready'||summary.savings.status==='overdrawn'));
+  const line=(name:string,value:React.ReactNode)=><div className="money-data-line"><span>{name}</span><strong>{value}</strong></div>;
+  const savingsCard=(projection:SavingsAccountProjection,opening:SavingsAccountOpening|null|undefined,testId:string,isCurrent:boolean)=><div className="money-account-card">
+    <div className="money-account-card-head"><strong className="money-account-label">{isCurrent?(summary?.scope==='personal'?'Личный накопительный счёт':'Общий накопительный счёт'):'Личный накопительный счёт'}</strong>
+      <strong className={'money-account-amount'+(!p.privacy&&projection.status==='overdrawn'?' money-negative':'')} data-testid={testId}>{money(projection.balance)}</strong></div>
+    {projection.status==='ready'||projection.status==='overdrawn'?<>
+      <p className="money-caption">С {date(opening?.date)} · по фактическим переводам</p>
+      {line('Начальный остаток',money(opening?.amount))}
+      {line('Пополнено',money(projection.deposited))}
+      {line('Снято',money(projection.withdrawn))}
+      {projection.status==='overdrawn'&&<p role="status" className="money-negative">Отрицательный остаток. Проверьте начальную сумму и переводы.</p>}
+    </>:<p className="money-muted">{projection.reason}</p>}
+    {isCurrent&&<div className="money-account-actions"><MoneyButton variant="primary" disabled={!canTransfer} onClick={()=>p.onTransfer('expense')}><ArrowDownLeft size={18} aria-hidden="true"/>Пополнить</MoneyButton><MoneyButton variant="secondary" disabled={!canTransfer} onClick={()=>p.onTransfer('income')}><ArrowUpRight size={18} aria-hidden="true"/>Снять</MoneyButton></div>}
+    {!isCurrent&&<p className="money-caption">Личный счёт не суммируется с общим. Переводы — в личной области бюджета.</p>}
+  </div>;
+  return <section data-money-accounts className="money-account-workspace">
+    <div className="money-account-heading"><div><p className="money-caption">Деньги · {p.personalOnly?'Личная область':'Семейная область'}</p><h1 ref={heading} tabIndex={-1}>Счета и остатки</h1><p className="money-muted">Актуальные остатки, независимо от выбранного месяца.</p></div><MoneyButton variant="secondary" onClick={()=>p.onSettings('accounts')}>Настроить остатки <ChevronRight size={16} aria-hidden="true"/></MoneyButton></div>
+    {!summary?<MoneyPanel title="Состояние счетов"><MoneyEmpty title="Данные пока недоступны"/></MoneyPanel>:<>
+      <div className="money-overview-grid money-account-grid">
+        <div className="money-stack">
+          <MoneyPanel title={p.personalOnly?'Личный основной баланс':'Семейный основной баланс'}>
+            <div className="money-account-card"><p className="money-caption">Остаток по журналу</p><strong className="money-account-main" data-testid="money-main-balance">{money(p.balanceKnown?p.balance:null)}</strong>
+              {!p.balanceKnown?<p className="money-muted">Укажите начальный остаток.</p>:line('Начальный остаток'+(summary.openingDate?' · '+date(summary.openingDate):''),money(summary.opening))}
+              {line('Доступно после резерва',money(summary.availableBalance))}
+            </div>
+            <div className="money-account-card"><div className="money-account-card-head"><strong>Резерв</strong><strong data-testid="money-account-reserve">{money(p.balanceKnown?summary.reservedAmount:null)}</strong></div>
+              {line('Обязательные платежи',money(summary.mandatoryReserve))}
+              {line('Отчисления',money(summary.savingsReserve))}
+              {line('Ручной резерв и цели',money(summary.manualReserve))}
+              <p className="money-caption">Резерв не является отдельным счётом.</p>
+            </div>
+          </MoneyPanel>
+          <MoneyPanel title="История переводов">
+            <p className="money-caption">Общие переводы и собственные личные переводы{p.personalOnly?' · личная область':''}. Без фильтра по месяцу.</p>
+            {!summary.transfers.length?<MoneyEmpty title="Переводов пока нет"/>:summary.transfers.slice(0,limit).map(tx=><div key={tx.id} data-money-account-transfer={tx.id}><MoneyRow tx={tx} category={p.categories.find(c=>c.id===tx.category)} member={p.personalOnly?undefined:p.members.find(m=>m.id===tx.memberId)?.name} privacy={p.privacy} selected={false} hideAccountScope={p.personalOnly} onOpen={()=>p.onEdit(tx)}/></div>)}
+            {summary.transfers.length>limit&&<MoneyButton variant="secondary" onClick={()=>setLimit(n=>n+40)}>Показать ещё</MoneyButton>}
+          </MoneyPanel>
+        </div>
+        <div className="money-stack">
+          <MoneyPanel title="Накопительные счета">
+            {savingsCard(summary.savings,summary.savingsOpening,'money-current-savings',true)}
+            {summary.ownSavings&&savingsCard(summary.ownSavings,summary.ownSavingsOpening,'money-personal-savings',false)}
+            {p.privacy&&<p role="status" className="money-muted">Для нового перевода отключите скрытие сумм.</p>}
+          </MoneyPanel>
+          <MoneyPanel title="Управление">
+            <MoneyLinkRow title="Накопительные цели" subtitle="Отдельно от накопительного счёта" icon={<Target size={20} aria-hidden="true"/>} onClick={()=>p.onSettings('goals')}/>
+            <MoneyLinkRow title="Параметры бюджета" subtitle="Резерв и лимиты" icon={<Settings2 size={20} aria-hidden="true"/>} onClick={()=>p.onBudget('plan')}/>
+          </MoneyPanel>
+        </div>
+      </div>
+    </>}
+  </section>;
+}
+
 function MoneyShoppingWidget({onNavigate}:{onNavigate:(tab:string)=>void}){
   const {shoppingItems,setShoppingItems,members,workspaceStatuses}=useData();
   const {user,familyId}=useAuth();
@@ -69,7 +134,7 @@ function MoneyEventsWidget({onNavigate,onAdd,onEdit}:{onNavigate:(tab:string)=>v
 }
 
 export default function MoneyPilot(p:MoneyPilotProps){
-  const [view,setView]=useState<'money'|'journal'>('money');
+  const [view,setView]=useState<'money'|'journal'|'accounts'>('money');
   const [type,setType]=useState<MoneyJournalType>('all');
   const [query,setQuery]=useState('');
   const [compactFiltersOpen,setCompactFiltersOpen]=useState(false);
@@ -148,7 +213,7 @@ export default function MoneyPilot(p:MoneyPilotProps){
     else if(a.right>r.right)rail.scrollLeft+=a.right-r.right;
   },[view,p.budgetActive,p.budgetArea]);
   useEffect(()=>{if(changed.current&&!p.budgetActive){scroll.current?.scrollTo({top:0});heading.current?.focus({preventScroll:true});changed.current=false;}},[view,p.budgetActive]);
-  function changeView(next:'money'|'journal'){if(next===view&&!p.budgetActive)return;changed.current=true;setView(next);if(p.budgetActive)p.onNavigate('overview');}
+  function changeView(next:'money'|'journal'|'accounts'){if(next===view&&!p.budgetActive)return;changed.current=true;setView(next);if(p.budgetActive)p.onNavigate('overview');}
   function openRow(tx:Transaction){
     if(window.matchMedia('(min-width: 1200px)').matches){setSelectedId(tx.id);}
     else p.onEdit(tx);
@@ -176,9 +241,9 @@ export default function MoneyPilot(p:MoneyPilotProps){
   </MoneyPanel>;
   const savings=p.accountSummary?.savings;
   const accounts=<MoneyPanel title="Счета и накопления" id="accounts">
-    <MoneyLinkRow title={p.personalOnly?'Личный баланс':'Семейный баланс'} subtitle={p.balanceKnown?'Остаток с учётом начальной суммы':'Начальный остаток не задан'} value={p.balanceKnown?money(p.balance):undefined} icon={<Wallet size={18} aria-hidden="true"/>} onClick={()=>p.onSettings('accounts')}/>
-    <MoneyLinkRow title="Доступно после резерва" subtitle="Расчёт текущего месяца" value={p.accountSummary?.availableBalance!=null?money(p.accountSummary.availableBalance):'—'} icon={<Wallet size={18} aria-hidden="true"/>} onClick={()=>p.onSettings('accounts')}/>
-    <MoneyLinkRow title="Накопительный счёт" subtitle={p.privacy?'Остаток скрыт':savings?.status==='overdrawn'?'Проверьте остаток и переводы':savings?.balance!=null?'С учётом переводов':savings?.status==='unset'?'Указать начальный остаток':'Нужна сверка'} value={p.privacy?'•••':savings?.balance!=null?money(savings.balance):undefined} icon={<Target size={18} aria-hidden="true"/>} onClick={()=>p.onSettings('accounts')}/>
+    <MoneyLinkRow title={p.personalOnly?'Личный баланс':'Семейный баланс'} subtitle={p.balanceKnown?'Остаток с учётом начальной суммы':'Начальный остаток не задан'} value={p.balanceKnown?money(p.balance):undefined} icon={<Wallet size={18} aria-hidden="true"/>} onClick={()=>changeView('accounts')}/>
+    <MoneyLinkRow title="Доступно после резерва" subtitle="Расчёт текущего месяца" value={p.accountSummary?.availableBalance!=null?money(p.accountSummary.availableBalance):'—'} icon={<Wallet size={18} aria-hidden="true"/>} onClick={()=>changeView('accounts')}/>
+    <MoneyLinkRow title="Накопительный счёт" subtitle={p.privacy?'Остаток скрыт':savings?.status==='overdrawn'?'Проверьте остаток и переводы':savings?.balance!=null?'С учётом переводов':savings?.status==='unset'?'Указать начальный остаток':'Нужна сверка'} value={p.privacy?'•••':savings?.balance!=null?money(savings.balance):undefined} icon={<Target size={18} aria-hidden="true"/>} onClick={()=>changeView('accounts')}/>
     <MoneyLinkRow title="Цели накоплений" subtitle="Управление целями" icon={<Target size={18} aria-hidden="true"/>} onClick={()=>p.onSettings('goals')}/>
   </MoneyPanel>;
   // Amounts and paid flags come from the authoritative month projection.
@@ -239,10 +304,11 @@ export default function MoneyPilot(p:MoneyPilotProps){
         <div className="money-subnav-wrap"><nav ref={navRail} id="money-financial-rail" className="money-subnav" aria-label="Финансовая навигация">
           <button type="button" aria-current={!p.budgetActive&&view==='money'?'page':undefined} onClick={()=>changeView('money')}>Сводка</button>
           <button type="button" aria-current={!p.budgetActive&&view==='journal'?'page':undefined} onClick={()=>changeView('journal')}>Журнал</button>
-          {(budgetEnabled||p.budgetActive)&&<><button type="button" aria-current={p.budgetActive&&p.budgetArea==='plan'?'page':undefined} onClick={()=>p.onBudget('plan')}>План</button><button type="button" aria-current={p.budgetActive&&p.budgetArea==='calendar'?'page':undefined} onClick={()=>p.onBudget('calendar')}>Календарь</button></>}<button type="button" onClick={()=>p.onSettings('accounts')}>Счета</button>{(budgetEnabled||p.budgetActive)&&<><button type="button" aria-current={p.budgetActive&&p.budgetArea==='payments'?'page':undefined} onClick={()=>p.onBudget('payments')}>Обязательства</button><button type="button" aria-current={p.budgetActive&&p.budgetArea==='reports'?'page':undefined} onClick={()=>p.onBudget('reports')}>Аналитика</button></>}
+          {(budgetEnabled||p.budgetActive)&&<><button type="button" aria-current={p.budgetActive&&p.budgetArea==='plan'?'page':undefined} onClick={()=>p.onBudget('plan')}>План</button><button type="button" aria-current={p.budgetActive&&p.budgetArea==='calendar'?'page':undefined} onClick={()=>p.onBudget('calendar')}>Календарь</button></>}<button type="button" aria-current={!p.budgetActive&&view==='accounts'?'page':undefined} onClick={()=>changeView('accounts')}>Счета</button>{(budgetEnabled||p.budgetActive)&&<><button type="button" aria-current={p.budgetActive&&p.budgetArea==='payments'?'page':undefined} onClick={()=>p.onBudget('payments')}>Обязательства</button><button type="button" aria-current={p.budgetActive&&p.budgetArea==='reports'?'page':undefined} onClick={()=>p.onBudget('reports')}>Аналитика</button></>}
           <button type="button" disabled={p.importDisabled} onClick={p.onImport}>Импорт</button>
         </nav>{navScroll.overflow&&<MoneyButton variant="icon" className="money-subnav-step" aria-controls="money-financial-rail" aria-label={navScroll.atEnd?'К началу финансовых разделов':'Следующие финансовые разделы'} onClick={()=>{const rail=navRail.current;if(rail)rail.scrollTo({left:navScroll.atEnd?0:Math.min(rail.scrollWidth,rail.scrollLeft+rail.clientWidth*.8),behavior:'auto'});}}>{navScroll.atEnd?<ChevronLeft size={20} aria-hidden="true"/>:<ChevronRight size={20} aria-hidden="true"/>}</MoneyButton>}</div>
         <div className="money-overview-body" hidden={Boolean(p.budgetActive)}>
+        {view==='accounts'?<MoneyAccountsWorkspace p={p} heading={heading}/>:<>
         <div className="money-title-row">
           <div className="money-title-copy"><div className="money-period" aria-label="Период"><MoneyButton variant="icon" aria-label="Предыдущий месяц" onClick={()=>p.onMonthChange(shiftCalendarMonth(p.currentMonth,-1))}><ChevronLeft size={17} aria-hidden="true"/></MoneyButton><span aria-live="polite">{p.currentMonth.toLocaleDateString('ru-RU',{month:'long',year:'numeric'})}</span><MoneyButton variant="icon" aria-label="Следующий месяц" onClick={()=>p.onMonthChange(shiftCalendarMonth(p.currentMonth,1))}><ChevronRight size={17} aria-hidden="true"/></MoneyButton></div><h1 ref={heading} tabIndex={-1}>{view==='money'?'Ваши деньги':'Журнал операций'}</h1></div>
           {!p.personalOnly&&p.members.length>1?<TerraSelect className="money-scope-select" aria-label="Область операций" value={p.scope} onChange={e=>p.onScopeChange(e.target.value as 'personal'|'family')}><option value="family">Семейный</option><option value="personal">Личный</option></TerraSelect>:<span className="money-caption">{p.personalOnly?'Личный бюджет':'Бюджет'}</span>}
@@ -269,6 +335,7 @@ export default function MoneyPilot(p:MoneyPilotProps){
           </section>
           <aside className="money-section money-inspector" aria-label="Детали операции">{selected?<><div className="money-section-head"><h2>Операция</h2><button type="button" className="money-icon-button" aria-label="Закрыть детали" onClick={()=>setSelectedId(null)}><X size={20} aria-hidden="true"/></button></div><h3>{titleOf(selected,categoryMap.get(selected.category))}</h3><strong className="money-inspector-amount">{amountLabel(selected,p.privacy)}</strong><dl><div><dt>Дата</dt><dd>{dateLabel(selected.date)}</dd></div><div><dt>Категория</dt><dd>{categoryMap.get(selected.category)?.label||'Без категории'}</dd></div>{p.scope==='family'&&!p.personalOnly&&<div><dt>Участник</dt><dd>{memberMap.get(selected.memberId)||'Неизвестный участник'}</dd></div>}<div><dt>Тип</dt><dd>{isSavingsAccountTransfer(selected)?'Перевод':selected.type==='income'?'Доход':'Расход'}</dd></div>{isSavingsAccountTransfer(selected)&&!p.personalOnly&&<div><dt>Накопительный счёт</dt><dd>{selected.savingsAccountScope==='personal'?'Личный':'Общий'}</dd></div>}</dl><button type="button" className="money-primary" onClick={()=>p.onEdit(selected)}>Редактировать</button></>:<div className="money-empty"><h2>Выберите операцию</h2><p>Здесь появятся детали записи и действие редактирования.</p></div>}</aside>
         </div>}
+        </>}
         </div>
         {p.budgetActive&&p.reviewCount>0&&<div className="money-notice" aria-label="Операции на разбор"><Inbox size={20} aria-hidden="true"/><div><strong>На разбор: {p.reviewCount}</strong><small>Проверьте новые операции до учёта.</small></div><MoneyButton variant="secondary" data-testid="alfa-review-open" disabled={p.reviewDisabled} onClick={p.onReview}>Разобрать <ChevronRight size={16} aria-hidden="true"/></MoneyButton></div>}
         {p.budgetContent&&<div className="money-budget-host" data-tab-panel="budget" hidden={!p.budgetActive}>{p.budgetContent}</div>}

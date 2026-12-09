@@ -368,7 +368,7 @@ export default function AddTransactionModal({
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 8 }}
         transition={{ duration: reducedMotion?0:0.18, ease: 'easeOut' }}
-        className={`terra-editor-shell relative w-full h-full max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-none sm:rounded-2xl shadow-xl overflow-hidden flex flex-col border-0 sm:border border-[var(--terra-border)] z-10 pt-[env(safe-area-inset-top,0px)] sm:pt-0 pb-[env(safe-area-inset-bottom,0px)] ${moneyPilotTheme?'!h-full !max-h-full !rounded-none md:max-w-[760px] xl:max-w-[880px]':currentView==='main'?'max-w-4xl lg:max-w-5xl sm:h-[min(620px,88dvh)]':'sm:max-w-lg sm:h-auto'}`}
+        className={`terra-editor-shell relative w-full h-full max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-none sm:rounded-2xl shadow-xl overflow-hidden flex flex-col border-0 sm:border border-[var(--terra-border)] z-10 pt-[env(safe-area-inset-top,0px)] sm:pt-0 pb-[env(safe-area-inset-bottom,0px)] ${moneyPilotTheme?'!h-full !max-h-full !rounded-none md:max-w-[560px]':currentView==='main'?'max-w-4xl lg:max-w-5xl sm:h-[min(620px,88dvh)]':'sm:max-w-lg sm:h-auto'}`}
         onClick={e => e.stopPropagation()}
       >
 
@@ -401,9 +401,9 @@ export default function AddTransactionModal({
                 
                 {/* Top Row: Segmented Toggle & Sum Card */}
                 <fieldset disabled={isSubmitting||saveConfirmed} className="min-w-0 border-0 p-0 space-y-3 sm:space-y-3.5">
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-2 sm:gap-3 items-center">
+                <div data-money-editor-layout={moneyPilotTheme?true:undefined} className="grid grid-cols-1 md:grid-cols-12 gap-2 sm:gap-3 items-center">
                   {/* Segmented Toggle */}
-                  <div className="md:col-span-5 p-1 rounded-xl bg-[#EAE6DE] dark:bg-[#2C2C2E] flex items-center gap-1 border border-surface-border/60 dark:border-white/5">
+                  <div data-money-editor-segment={moneyPilotTheme?true:undefined} className="md:col-span-5 p-1 rounded-xl bg-[#EAE6DE] dark:bg-[#2C2C2E] flex items-center gap-1 border border-surface-border/60 dark:border-white/5">
                     <button 
                       type="button"
                       onClick={() => changeTransactionType('expense')}
@@ -452,7 +452,7 @@ export default function AddTransactionModal({
                     </div>}
                   </div>}
                   {/* Sum Card */}
-                  <div className="md:col-span-7 bg-[var(--terra-surface)] px-4 py-2 rounded-2xl border border-surface-border dark:border-white/10 shadow-sm flex flex-col justify-between gap-1.5 min-h-[50px]">
+                  <div data-money-editor-amount={moneyPilotTheme?true:undefined} className="md:col-span-7 bg-[var(--terra-surface)] px-4 py-2 rounded-2xl border border-surface-border dark:border-white/10 shadow-sm flex flex-col justify-between gap-1.5 min-h-[50px]">
                     <div className="flex items-center justify-between gap-2 sm:gap-3">
                       <div className="min-w-0 flex-1">
                         <span className="text-sm font-medium text-[var(--terra-muted)] block mb-1">
@@ -557,7 +557,7 @@ export default function AddTransactionModal({
                 </div>
 
                 {/* Main Grid: 2 Columns of Fields */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
+                <div data-money-editor-layout={moneyPilotTheme?true:undefined} className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
                   
                   {/* Left Block: Name & Rules & Category */}
                   <div className="space-y-3">

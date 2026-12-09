@@ -632,7 +632,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       const renderMoney=(ids:readonly BudgetWidgetId[])=>ids.map(id=><div key={id} data-money-budget-block={id} hidden={!moneyVisible(id)}>{blocks.get(id)}</div>);
       if(layout==='mobile')return <>{renderMoney(order)}{!order.some(moneyVisible)&&emptyBudgetBlocks}</>;
       const first=moneyArea==='calendar'?budgetWidgetColumn(settings.widgets,'budget_calendar'):'main';
-      const columns=(first==='aside'?['aside','main']:['main','aside']) as const;
+      const columns:readonly ('main'|'aside')[]=first==='aside'?['aside','main']:['main','aside'];
       return <>{columns.map(column=>{
         const ids=order.filter(id=>budgetWidgetColumn(settings.widgets,id)===column);
         return <div key={column} data-terra-stack={column} className="terra-layout-stack min-w-0" hidden={!ids.some(moneyVisible)}>{renderMoney(ids)}</div>;
@@ -662,6 +662,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         {/* Mobile Page Content */}
         <div data-terra-grid="mobile" className="terra-layout-grid terra-layout-inset w-full pb-4 pt-2 max-w-3xl mx-auto">
           {moneyArea&&renderMoneyHeading()}
+          {/* KPI & Family Overview Card */}
           {moneyArea?((moneyArea==='plan'||moneyArea==='reports')&&renderMoneyMetrics('mobile')):<section data-testid="budget-metrics-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-budget-summary-compact flex flex-col gap-1`}>
             <div className="terra-editorial-budget-heading"><span className="text-sm font-semibold">Финансовая сводка</span><TerraMobileMonthPicker label={mobileMonthName} testId="budget-month-selector" controlsId="budget-month-controls"
  open={isMonthPickerOpen} setOpen={setIsMonthPickerOpen} onPrevious={handlePrevMonth} onNext={handleNextMonth} onCurrent={()=>onMonthChange(new Date())}/>

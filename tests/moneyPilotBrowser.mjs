@@ -78,6 +78,23 @@ try{
     }
     const scope=root.getByLabel('Область операций',{exact:true});
     await scope.selectOption('family');
+    // Contract §5: native control must fit the complete selected label, not only its box.
+    if(width<=390||height<=420){
+      for(const value of ['family','personal']){
+        await scope.selectOption(value);
+        const measure=await scope.evaluate(el=>{
+          const style=getComputedStyle(el),ctx=document.createElement('canvas').getContext('2d');
+          ctx.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+          return {width:el.clientWidth,needed:Math.ceil(ctx.measureText(el.selectedOptions[0].textContent).width+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)+20)};
+        });
+        assert.ok(measure.width>=measure.needed,label+' full selected scope label '+JSON.stringify(measure));
+      }
+      await scope.selectOption('family');
+    }
+    const inViewport=locator=>locator.evaluate(el=>{
+      const r=el.getBoundingClientRect(),s=el.closest('.money-scroll').getBoundingClientRect();
+      return r.top>=Math.max(0,s.top)-1&&r.bottom<=Math.min(innerHeight,s.bottom)+1;
+    });
     const result=root.locator('.money-result strong');
     assert.match(await result.innerText(),privacy?/^•••$/:/829,89/);
     if(privacy)assert.equal(await root.locator('.money-bar').count(),0,label+' hidden chart');
@@ -102,6 +119,7 @@ try{
     }
     // Contract §§4–5: the default overview is evidence before selection changes.
     await root.locator('.money-scroll').evaluate(el=>el.scrollTop=0);
+    if(height<=420)assert.ok(await inViewport(result),label+' month result visible without vertical scroll');
     if(width>=390){
       const heading=root.locator('.money-chart-section h2');
       assert.ok(await heading.evaluate(el=>el.getBoundingClientRect().height<=parseFloat(getComputedStyle(el).lineHeight)+2),label+' chart heading is compact');
@@ -144,7 +162,20 @@ try{
     assert.equal(await root.locator('[data-money-row="qa-money-income"] [data-money-icon]').getAttribute('data-money-icon'),'Briefcase');
     assert.equal(await root.locator('[data-money-row="qa-money-transfer"] [data-money-icon]').getAttribute('data-money-icon'),'transfer');
     if(width>=390)assert.ok(await root.locator('h1').evaluate(el=>el.getBoundingClientRect().height<=parseFloat(getComputedStyle(el).lineHeight)+2),label+' journal heading fits');
-    await page.screenshot({path:artifacts+'/'+label+'-journal-all.png',animations:'disabled'});
+    await root.locator('.money-scroll').evaluate(el=>el.scrollTop=0);
+    if(height<=420){
+      const toggle=root.getByRole('button',{name:'Фильтры операций',exact:true});
+      assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+      assert.equal(await root.getByLabel('Поиск операций').isVisible(),false);
+      assert.ok(await inViewport(rows.first()),label+' first transaction visible with filters collapsed');
+      await page.screenshot({path:artifacts+'/'+label+'-journal-all.png',animations:'disabled'});
+      await toggle.click();
+      await root.getByLabel('Поиск операций').waitFor({state:'visible'});
+      assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+      await toggle.click();
+      assert.equal(await root.getByLabel('Поиск операций').isVisible(),false);
+      await toggle.click();
+    }else await page.screenshot({path:artifacts+'/'+label+'-journal-all.png',animations:'disabled'});
     const filters=root.getByRole('group',{name:'Тип операции'});
     await filters.getByRole('button',{name:'Расходы',exact:true}).click();
     assert.equal(await rows.count(),2,label+' transfer excluded from expense');

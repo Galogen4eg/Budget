@@ -1,11 +1,11 @@
 import React,{useEffect,useMemo,useRef,useState} from 'react';
-import {ArrowDownLeft,ArrowLeftRight,ArrowUpRight,ChevronLeft,ChevronRight,Plus,Upload,Wallet,BookOpen,Settings2,X,Bell,Sparkles,MoreHorizontal} from 'lucide-react';
+import {ArrowDownLeft,ArrowLeftRight,ArrowUpRight,ChevronLeft,ChevronRight,Plus,Upload,Wallet,Settings2,X,Bell,Sparkles,MoreHorizontal,Users,ShoppingBag,Inbox} from 'lucide-react';
 import type {Category,FamilyMember,Transaction,WidgetConfig} from '../types';
 import {TerraSearchField,TerraSelect} from './TerraFields';
 import {budgetTransactionDay,formatBudgetMoney,formatSignedBudgetMoney,isSavingsAccountTransfer,monthlyMoneyTotals,sumMoney} from '../utils/budgetFinancialMath';
 import {buildBudgetCategoryBreakdown,budgetCategoryDescendantIds} from '../utils/budgetCategoryBreakdown';
 import {shiftCalendarMonth} from '../utils/calendarMonthNavigation';
-import {overviewNewOperationDate,overviewWidgetOrder} from '../utils/overviewPresentation';
+import {overviewNewOperationDate} from '../utils/overviewPresentation';
 import {moneyJournalRows,moneyMonthRows,type MoneyJournalType} from '../utils/moneyPilot';
 import './moneyPilot.css';
 
@@ -16,7 +16,7 @@ interface MoneyPilotProps {
   onScopeChange:(scope:'personal'|'family')=>void;
   widgets?:WidgetConfig[]; importDisabled:boolean;
   onAdd:(date:Date|null)=>void; onEdit:(tx:Transaction)=>void;
-  onImport:()=>void; onBudget:()=>void; onSettings:()=>void; onNotifications:()=>void; onAssistant:()=>void; onExit:()=>void;
+  onImport:()=>void; onBudget:()=>void; onNavigate:(tab:string)=>void; menuTabs:string[]; onSettings:()=>void; onNotifications:()=>void; onAssistant:()=>void; onExit:()=>void;
 }
 const FILTERS:{value:MoneyJournalType;label:string}[]=[{value:'all',label:'Все'},{value:'expense',label:'Расходы'},{value:'income',label:'Доходы'},{value:'transfer',label:'Переводы'}];
 const dateLabel=(value:string)=>{const day=budgetTransactionDay(value);return day?new Date(day+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short'}):'Дата не указана';};
@@ -86,8 +86,8 @@ export default function MoneyPilot(p:MoneyPilotProps){
   }
   function money(value:number){return formatSignedBudgetMoney(value,p.privacy);}
   const visible=(id:string)=>p.widgets?.find(w=>w.id===id)?.isVisible!==false;
-  const chart=<section key="month_chart" className="money-section" aria-label="Расходы по дням">
-    <div className="money-section-head"><h2>Расходы по дням</h2><span className="money-muted">{money(totals.expense)}</span></div>
+  const chart=<section key="month_chart" className="money-chart-section" aria-label="Расходы по дням">
+    <div className="money-section-head"><h2>Расходы по дням</h2><span className="money-muted money-chart-total">{money(totals.expense)}</span></div>
     {p.privacy?<p className="money-muted">График скрыт в режиме приватности.</p>:maxDay>0?<><div className="money-chart" aria-hidden="true">{days.map(d=><div key={d.day} className="money-chart-cell"><span className="money-bar" style={{height:(Math.max(0,d.amount)/maxDay*100)+'%'}} title={d.day+': '+money(d.amount)}/></div>)}</div><div className="money-chart-labels" aria-hidden="true"><span>1</span><span>15</span><span>{days.length}</span></div><details className="money-day-details"><summary>Суммы по дням</summary>{days.filter(d=>d.amount!==0).map(d=><div className="money-data-line" key={d.day}><span>{d.day} число</span><strong>{money(d.amount)}</strong></div>)}</details></>:<p className="money-muted">Нет записанных расходов за этот месяц.</p>}
   </section>;
   const categories=<section key="category_analysis" className="money-section" aria-label="Категории расходов">
@@ -96,12 +96,24 @@ export default function MoneyPilot(p:MoneyPilotProps){
   </section>;
   return <div data-money-pilot data-money-theme={p.dark?'dark':'light'} className="money-pilot">
     <header className="money-header" onKeyDown={e=>{if(e.key==='Escape'&&actionsOpen){e.stopPropagation();setActionsOpen(false);actionsTrigger.current?.focus();}}}>
-      <div className="money-header-main"><nav aria-label="Финансовая навигация" className="money-nav">
-        <button type="button" aria-current={view==='money'?'page':undefined} onClick={()=>changeView('money')}><Wallet size={18} aria-hidden="true"/>Деньги</button>
-        <button type="button" aria-current={view==='journal'?'page':undefined} onClick={()=>changeView('journal')}><BookOpen size={18} aria-hidden="true"/>Журнал</button>
-      </nav></div>
-      <div className="money-header-actions"><button type="button" className="money-secondary" disabled={p.importDisabled} onClick={p.onImport}><Upload size={17} aria-hidden="true"/>Импорт</button><button type="button" className="money-primary" onClick={()=>p.onAdd(overviewNewOperationDate(p.currentMonth,new Date()))}><Plus size={18} aria-hidden="true"/>Операция</button><button ref={actionsTrigger} type="button" className="money-icon-button" aria-label="Действия и настройки Money" title="Действия и настройки" aria-controls="money-actions" aria-expanded={actionsOpen} onClick={()=>setActionsOpen(v=>!v)}><MoreHorizontal size={20} aria-hidden="true"/></button></div>
+      <div className="money-brand">budget<span>.</span></div>
+      <nav className="money-main-nav" aria-label="Основные разделы Money">
+        <button type="button" className="money-main-active" onClick={()=>changeView('money')} aria-current="page">Деньги</button>
+        {p.menuTabs.includes('plans')&&<button type="button" onClick={()=>p.onNavigate('plans')}>Семья</button>}
+        {p.menuTabs.includes('shopping')&&<button type="button" onClick={()=>p.onNavigate('shopping')}>Покупки</button>}
+        <button type="button" onClick={()=>setActionsOpen(v=>!v)} aria-expanded={actionsOpen}>Ещё</button>
+      </nav>
+      <div className="money-header-actions">
+        <button type="button" className="money-primary" onClick={()=>p.onAdd(overviewNewOperationDate(p.currentMonth,new Date()))}><Plus size={18} aria-hidden="true"/>Операция</button>
+        <button type="button" className="money-icon-button money-direct-notifications" aria-label="Открыть уведомления" onClick={p.onNotifications}><Bell size={20} aria-hidden="true"/></button>
+        <button ref={actionsTrigger} type="button" className="money-icon-button" aria-label="Действия и настройки Money" title="Действия и настройки" aria-controls="money-actions" aria-expanded={actionsOpen} onClick={()=>setActionsOpen(v=>!v)}><MoreHorizontal size={20} aria-hidden="true"/></button>
+      </div>
       {actionsOpen&&<div id="money-actions" className="money-action-panel" aria-label="Дополнительные действия">
+        <button type="button" className="money-quiet" disabled={p.importDisabled} onClick={()=>runAction(p.onImport)}><Upload size={18} aria-hidden="true"/>Импорт</button>
+        <button type="button" className="money-quiet" onClick={()=>runAction(()=>p.onNavigate('plans'))}><Users size={18} aria-hidden="true"/>Семейные планы</button>
+        <button type="button" className="money-quiet" onClick={()=>runAction(()=>p.onNavigate('shopping'))}><ShoppingBag size={18} aria-hidden="true"/>Все покупки</button>
+        <button type="button" className="money-quiet" onClick={()=>runAction(()=>p.onNavigate('chat'))}>Чат</button>
+        <button type="button" className="money-quiet" onClick={()=>runAction(()=>p.onNavigate('services'))}><Inbox size={18} aria-hidden="true"/>Сервисы</button>
         <button type="button" className="money-quiet" onClick={()=>runAction(p.onNotifications)}><Bell size={18} aria-hidden="true"/>Уведомления</button>
         <button type="button" className="money-quiet" onClick={()=>runAction(p.onAssistant)}><Sparkles size={18} aria-hidden="true"/>AI Ассистент</button>
         <button type="button" className="money-quiet" onClick={()=>runAction(p.onSettings)}><Settings2 size={18} aria-hidden="true"/>Настройки</button>
@@ -110,23 +122,30 @@ export default function MoneyPilot(p:MoneyPilotProps){
     </header>
     <div className="money-scroll" ref={scroll}>
       <div className="money-content">
+        <nav className="money-subnav" aria-label="Финансовая навигация">
+          <button type="button" aria-current={view==='money'?'page':undefined} onClick={()=>changeView('money')}>Сводка</button>
+          <button type="button" aria-current={view==='journal'?'page':undefined} onClick={()=>changeView('journal')}>Журнал</button>
+          <button type="button" onClick={p.onBudget}>Бюджет</button>
+          <button type="button" disabled={p.importDisabled} onClick={p.onImport}>Импорт</button>
+        </nav>
         <div className="money-title-row"><h1 ref={heading} tabIndex={-1}>{view==='money'?'Ваши деньги':'Журнал операций'}</h1><div className="money-period" aria-label="Период">
           <button type="button" className="money-icon-button" aria-label="Предыдущий месяц" onClick={()=>p.onMonthChange(shiftCalendarMonth(p.currentMonth,-1))}><ChevronLeft size={20} aria-hidden="true"/></button><span aria-live="polite">{p.currentMonth.toLocaleDateString('ru-RU',{month:'long',year:'numeric'})}</span><button type="button" className="money-icon-button" aria-label="Следующий месяц" onClick={()=>p.onMonthChange(shiftCalendarMonth(p.currentMonth,1))}><ChevronRight size={20} aria-hidden="true"/></button>
         </div></div>
         {!p.personalOnly&&p.members.length>1?<div className="money-scope" role="group" aria-label="Область операций"><button type="button" aria-pressed={p.scope==='personal'} onClick={()=>p.onScopeChange('personal')}>Личные</button><button type="button" aria-pressed={p.scope==='family'} onClick={()=>p.onScopeChange('family')}>Семейные</button></div>:<p className="money-scope-label">{p.personalOnly?'Личные операции':'Операции бюджета'}</p>}
         {view==='money'?<>
           <section className="money-summary" aria-label="Результат месяца">
-            <div className="money-result"><span>Результат месяца</span><strong className={!p.privacy&&totals.net<0?'money-negative':undefined}>{money(totals.net)}</strong><small>Доходы минус расходы, без внутренних переводов</small></div>
-            <dl className="money-totals"><div><dt>Доходы</dt><dd>{money(totals.income)}</dd></div><div><dt>Расходы</dt><dd>{money(totals.expense)}</dd></div></dl>
+            <div className="money-summary-numbers"><div className="money-result"><span>Результат месяца</span><strong className={!p.privacy&&totals.net<0?'money-negative':'money-positive'}>{money(totals.net)}</strong><small>Доходы минус расходы, без внутренних переводов</small></div>
+            <dl className="money-totals"><div><dt>Доходы</dt><dd>{money(totals.income)}</dd></div><div><dt>Расходы</dt><dd>{money(totals.expense)}</dd></div></dl></div>
+            {visible('month_chart')&&chart}
           </section>
           <div className="money-overview-actions"><button type="button" className="money-secondary" onClick={()=>changeView('journal')}>Все операции <ChevronRight size={18} aria-hidden="true"/></button><button type="button" className="money-secondary" onClick={p.onBudget}>План, лимиты и платежи <ChevronRight size={18} aria-hidden="true"/></button></div>
-          <div className="money-overview-grid">{overviewWidgetOrder(p.widgets).map(id=>id==='month_chart'&&visible(id)?chart:id==='category_analysis'&&visible(id)?categories:null)}</div>
+          <div className="money-overview-grid">{visible('category_analysis')&&categories}</div>
           <p className="money-footnote">Остальные функции и настройки обзора доступны в прежнем интерфейсе.</p>
         </>:<div className="money-workspace">
           <section className="money-section money-journal" aria-label="Список операций">
             <div className="money-filters"><TerraSearchField label="Поиск операций" placeholder="Поиск операций" value={query} onValueChange={setQuery}/>
               <div className="money-filter-rail" role="group" aria-label="Тип операции">{FILTERS.map(f=><button type="button" key={f.value} aria-pressed={type===f.value} onClick={()=>setType(f.value)}>{f.label}</button>)}</div>
-              <div className="money-filter-selects"><label>Категория<TerraSelect value={categoryId} onChange={e=>setCategory(e.target.value)}><option value="all">Все категории</option>{p.categories.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</TerraSelect></label>{canSelectMember&&<label>Участник<TerraSelect value={memberId} onChange={e=>setMember(e.target.value)}><option value="all">Все участники</option>{p.members.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</TerraSelect></label>}</div>
+              <details className="money-advanced-filters"><summary>Категория и участник</summary><div className="money-filter-selects"><label>Категория<TerraSelect value={categoryId} onChange={e=>setCategory(e.target.value)}><option value="all">Все категории</option>{p.categories.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</TerraSelect></label>{canSelectMember&&<label>Участник<TerraSelect value={memberId} onChange={e=>setMember(e.target.value)}><option value="all">Все участники</option>{p.members.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</TerraSelect></label>}</div></details>
             </div>
             <div className="money-list-count" role="status">Найдено: {journalRows.length}</div>
             {!journalRows.length?<div className="money-empty"><h2>Нет операций</h2><p>Измените фильтры или выберите другой месяц.</p><button type="button" className="money-secondary" onClick={()=>{setType('all');setQuery('');setMember('all');setCategory('all');}}>Сбросить фильтры</button></div>:journalRows.slice(0,limit).map(tx=><MoneyRow key={tx.id} tx={tx} category={categoryMap.get(tx.category)} member={p.scope==='family'&&!p.personalOnly?memberMap.get(tx.memberId):undefined} privacy={p.privacy} selected={selected?.id===tx.id} hideAccountScope={p.personalOnly} onOpen={()=>openRow(tx)}/>)}
@@ -136,5 +155,11 @@ export default function MoneyPilot(p:MoneyPilotProps){
         </div>}
       </div>
     </div>
+    <nav className="money-bottom-nav" aria-label="Основная навигация Money">
+      <button type="button" aria-current="page" onClick={()=>changeView('money')}><Wallet size={20} aria-hidden="true"/>Деньги</button>
+      {p.menuTabs.includes('plans')&&<button type="button" onClick={()=>p.onNavigate('plans')}><Users size={20} aria-hidden="true"/>Семья</button>}
+      {p.menuTabs.includes('shopping')&&<button type="button" onClick={()=>p.onNavigate('shopping')}><ShoppingBag size={20} aria-hidden="true"/>Покупки</button>}
+      <button type="button" aria-expanded={actionsOpen} onClick={()=>{setActionsOpen(v=>!v);actionsTrigger.current?.focus({preventScroll:true});}}><MoreHorizontal size={20} aria-hidden="true"/>Ещё</button>
+    </nav>
   </div>;
 }

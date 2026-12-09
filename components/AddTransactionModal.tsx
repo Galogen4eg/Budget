@@ -155,9 +155,35 @@ export default function AddTransactionModal({
   const mutationPending=useRef(false);
   const savedMutation=useRef(false);
   const [saveConfirmed,setSaveConfirmed]=useState(false);
-  const requestClose=()=>{if(mutationPending.current)return;if(currentView!=='main'){setCurrentView('main');return;}onClose();};
+  // Contract §§3,6: compare the editable values, not focus/validation state.
+  // Keep the draft in memory; no persistent copies of financial data.
+  const draftSignature=JSON.stringify([amount,type,transferScope,note,isLearningEnabled,cleanKeyword,renamedTitle,categoryId,memberId,boundExpenseId,date,notifyTelegram]);
+  const initialDraft=useRef(draftSignature);
+  const draftDirty=Boolean(moneyPilotTheme)&&!saveConfirmed&&draftSignature!==initialDraft.current;
+  const [discardOpen,setDiscardOpen]=useState(false);
+  const continueRef=useRef<HTMLButtonElement>(null);
+  const returnFromDiscard=useRef<HTMLElement|null>(null);
+  useEffect(()=>{
+    if(discardOpen)continueRef.current?.focus({preventScroll:true});
+    else if(returnFromDiscard.current){const node=returnFromDiscard.current;returnFromDiscard.current=null;if(node.isConnected&&!node.matches(':disabled'))node.focus({preventScroll:true});}
+  },[discardOpen]);
+  useEffect(()=>{
+    if(!draftDirty)return;
+    const warn=(event:BeforeUnloadEvent)=>{if(savedMutation.current)return;event.preventDefault();event.returnValue='';};
+    window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);
+  },[draftDirty]);
+  const requestClose=()=>{
+    if(mutationPending.current)return false;
+    if(currentView!=='main'){setCurrentView('main');return false;}
+    if(discardOpen){setDiscardOpen(false);return false;}
+    if(draftDirty&&!savedMutation.current){
+      returnFromDiscard.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+      setDiscardOpen(true);return false;
+    }
+    onClose();
+  };
   // A subview has its own history entry: Back returns to the editor without consuming its registration.
-  useModalBackHandler(true,()=>{if(!mutationPending.current)onClose();});
+  useModalBackHandler(true,()=>{if(moneyPilotTheme)return requestClose();if(!mutationPending.current)onClose();},Boolean(moneyPilotTheme));
   useModalBackHandler(currentView!=='main',()=>setCurrentView('main'));
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isDesktopCategoryPickerOpen, setIsDesktopCategoryPickerOpen] = useState(false);
@@ -210,7 +236,7 @@ export default function AddTransactionModal({
 
   // Keep the original text so a malformed pasted amount is never silently altered.
   const handleSave = async () => {
-    if (mutationPending.current || savedMutation.current || isConfirmingDelete) return;
+    if (mutationPending.current || savedMutation.current || isConfirmingDelete || discardOpen) return;
     setValidationError(null);
     if (!members.some(m => m.id === memberId)) {
       setValidationError(members.length>1?'Выберите участника, для которого сохраняется операция.':'Не удалось определить владельца операции. Проверьте профиль.');
@@ -330,7 +356,7 @@ export default function AddTransactionModal({
   };
 
   const handleDeleteAction = async () => {
-    if (mutationPending.current || savedMutation.current || !initialTransaction || !onDelete) return;
+    if (mutationPending.current || savedMutation.current || discardOpen || !initialTransaction || !onDelete) return;
     if (!isConfirmingDelete) {
       setIsConfirmingDelete(true);
       return;
@@ -400,7 +426,7 @@ export default function AddTransactionModal({
               <TerraDialogBody data-testid="terra-transaction-scroll" className="space-y-3 bg-[var(--terra-canvas)]" onClickCapture={e=>{if(mutationPending.current){e.preventDefault();e.stopPropagation();}}}>
                 
                 {/* Top Row: Segmented Toggle & Sum Card */}
-                <fieldset disabled={isSubmitting||saveConfirmed} className="min-w-0 border-0 p-0 space-y-3 sm:space-y-3.5">
+                <fieldset disabled={isSubmitting||saveConfirmed||discardOpen} className="min-w-0 border-0 p-0 space-y-3 sm:space-y-3.5">
                 <div data-money-editor-layout={moneyPilotTheme?true:undefined} className="grid grid-cols-1 md:grid-cols-12 gap-2 sm:gap-3 items-center">
                   {/* Segmented Toggle */}
                   <div data-money-editor-segment={moneyPilotTheme?true:undefined} className="md:col-span-5 p-1 rounded-xl bg-[#EAE6DE] dark:bg-[#2C2C2E] flex items-center gap-1 border border-surface-border/60 dark:border-white/5">
@@ -837,7 +863,8 @@ export default function AddTransactionModal({
               </TerraDialogBody>
 
               {/* Bottom Actions Footer */}
-              <TerraDialogFooter layout="split" data-money-confirming={moneyPilotTheme?String(isConfirmingDelete):undefined}>
+              <TerraDialogFooter layout="split" data-money-confirming={moneyPilotTheme?String(isConfirmingDelete||discardOpen):undefined}>
+                {discardOpen?<div data-money-draft-guard role="group" aria-label="Несохранённые изменения" className="money-draft-guard"><div role="status"><strong>Не сохранять изменения?</strong><p>Черновик операции будет потерян.</p></div><div className="money-draft-actions"><button type="button" ref={continueRef} onClick={()=>setDiscardOpen(false)} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY}>Продолжить редактирование</button><button type="button" onClick={()=>{if(!mutationPending.current)onClose();}} className="min-h-[44px] rounded-lg border border-[var(--terra-border)] text-[var(--terra-danger-text)]">Не сохранять</button></div></div>:<>
                 {/* Left Side: Compact Destructive Action */}
                 <div data-money-editor-delete={moneyPilotTheme?true:undefined}>
                   {initialTransaction && onDelete && (
@@ -902,6 +929,7 @@ export default function AddTransactionModal({
                     )}
                   </button>
                 </div>
+                </>}
               </TerraDialogFooter>
 
             </div>

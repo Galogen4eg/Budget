@@ -311,6 +311,14 @@ try{
       };
       assert.equal(await page.locator('[data-terra-sidebar]:visible,[data-terra-tabbar]:visible').count(),0,label+' one financial shell');
       assert.equal(await budget.getAttribute('data-money-area'),'plan');
+      if(width>=1200){
+        const columns=await layout.locator('[data-terra-grid="workspace"]').evaluate(el=>{
+          const a=el.querySelector(':scope > [data-terra-stack="main"]').getBoundingClientRect();
+          const b=el.querySelector(':scope > [data-terra-stack="aside"]').getBoundingClientRect();
+          return {a:{x:a.x,y:a.y,right:a.right,w:a.width},b:{x:b.x,y:b.y,w:b.width},width:el.clientWidth};
+        });
+        assert.ok(Math.abs(columns.a.y-columns.b.y)<3&&columns.a.right<columns.b.x&&columns.a.w>columns.b.w&&columns.b.w>=330,label+' real two-column geometry '+JSON.stringify(columns));
+      }
       const plan=layout.getByTestId('budget-planning');
       await plan.waitFor({state:'visible'});
       // Default Plan starts with the existing limits, not two full-height summaries.
@@ -369,7 +377,32 @@ try{
       const analytics=page.getByTestId('transaction-drilldown');
       await analytics.waitFor({state:'visible'});
       assert.equal(await analytics.getAttribute('data-money-budget-dialog'),'true');
+      if(!privacy){
+        assert.match(await analytics.innerText(),/1\s*150,33/,label+' member turnover excludes internal transfers');
+        assert.doesNotMatch(await analytics.innerText(),/1\s*350,45/,label+' transfer is not member turnover');
+      }
       await page.screenshot({path:artifacts+'/'+label+'-budget-analytics-dialog.png',animations:'disabled'});
+      await analytics.getByRole('button',{name:width<768?'Аналитика и график трат':'Аналитика и графики трат',exact:true}).click();
+      await page.waitForFunction(()=>document.querySelector('[data-testid="transaction-drilldown"]')?.getAttribute('data-view')==='analytics');
+      if(privacy){
+        assert.equal(await analytics.getByTestId('drilldown-chart').count(),0,label+' private analytics chart hidden');
+        assert.match(await analytics.innerText(),/График скрыт в режиме приватности/);
+      }else{
+        const plot=analytics.getByTestId('drilldown-chart');
+        await plot.waitFor({state:'visible'});
+        const grouping=analytics.getByRole('group',{name:'Группировка аналитики'});
+        await grouping.getByRole('button',{name:'По неделям',exact:true}).click();
+        assert.equal(await grouping.getByRole('button',{name:'По неделям',exact:true}).getAttribute('aria-pressed'),'true');
+        await grouping.getByRole('button',{name:'По дням',exact:true}).click();
+        assert.equal(await grouping.getByRole('button',{name:'По дням',exact:true}).getAttribute('aria-pressed'),'true');
+        const series=analytics.getByRole('group',{name:'Состав графика'});
+        await series.getByRole('button',{name:'Расходы',exact:true}).click();
+        assert.equal(await series.getByRole('button',{name:'Расходы',exact:true}).getAttribute('aria-pressed'),'true');
+        await series.getByRole('button',{name:'Все',exact:true}).click();
+      }
+      await page.screenshot({path:artifacts+'/'+label+'-budget-chart.png',animations:'disabled'});
+      await analytics.getByRole('button',{name:width<768?'Назад к операциям':'Реестр операций',exact:true}).click();
+      await page.waitForFunction(()=>document.querySelector('[data-testid="transaction-drilldown"]')?.getAttribute('data-view')==='inspector');
       await page.keyboard.press('Escape');
       await analytics.waitFor({state:'hidden'});
       await categoryPanel.getByRole('button',{name:'Категории',exact:true}).click();

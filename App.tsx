@@ -138,7 +138,7 @@ export default function App() {
     members, setMembers,
     categories, setCategories,
     importSourcesReady, settingsReady, financialDataStatus,retryFinancialData,workspaceStatuses,retryWorkspace,
-    settings, financialSettings, householdPersonal, personalDisplayOnly, displaySettings, displayTransactions, displayMembers, displayDebts, updateSettings, updateMandatoryPaymentBundle,
+    settings, financialSettings, householdPersonal, personalDisplayOnly, personalOpeningKnown, displaySettings, displayTransactions, displayMembers, displayDebts, updateSettings, updateMandatoryPaymentBundle,
     setLearnedRules, learnedRules,
     filteredTransactions,
     totalBalance,
@@ -262,6 +262,7 @@ export default function App() {
   const [isAddEventModalOpen, setIsAddEventModalOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<FamilyEvent | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [moneySettingsSection,setMoneySettingsSection]=useState<'accounts'|'goals'|undefined>(undefined);
   const [isAIChatOpen, setIsAIChatOpen] = useState(false);
   const [isMandatoryModalOpen, setIsMandatoryModalOpen] = useState(false);
   const [selectedMandatoryExpense, setSelectedMandatoryExpense] = useState<MandatoryExpense | null>(null);
@@ -1011,7 +1012,7 @@ export default function App() {
           <p>Строк операций: {importIssue.operationRows}. Ошибок: {importIssue.errors.length}. Исправьте файл и загрузите снова. Исходная выписка не подтверждена для удаления.</p>
           <ul className="mt-2 list-disc pl-5">{importIssue.errors.map((issue,index)=><li key={index}>{issue.sheet}, строка {issue.row}: {issue.reason}</li>)}</ul>
         </section>}
-        {(activeTab==='overview'||activeTab==='budget')&&pendingAlfaReview.length>0&&<section className="shrink-0 px-4 py-2 border-b border-[var(--terra-border)] bg-[var(--terra-surface)]" aria-label="Операции на разбор"><button type="button" data-testid="alfa-review-open" disabled={!importSourcesReady||isImporting||!!importPreview} onClick={openAlfaReview} className="inline-flex max-w-full min-h-[44px] items-center justify-between gap-3 px-3 rounded-xl bg-[var(--terra-pending-soft)] text-[var(--terra-pending-text)] text-sm font-semibold disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><span>На разбор: {pendingAlfaReview.length}</span><span aria-hidden="true">›</span></button></section>}
+        {!moneyShell&&(activeTab==='overview'||activeTab==='budget')&&pendingAlfaReview.length>0&&<section className="shrink-0 px-4 py-2 border-b border-[var(--terra-border)] bg-[var(--terra-surface)]" aria-label="Операции на разбор"><button type="button" data-testid="alfa-review-open" disabled={!importSourcesReady||isImporting||!!importPreview} onClick={openAlfaReview} className="inline-flex max-w-full min-h-[44px] items-center justify-between gap-3 px-3 rounded-xl bg-[var(--terra-pending-soft)] text-[var(--terra-pending-text)] text-sm font-semibold disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><span>На разбор: {pendingAlfaReview.length}</span><span aria-hidden="true">›</span></button></section>}
         {isImporting&&<div role="status" className="shrink-0 px-4 py-2 text-sm bg-[var(--terra-pending-soft)] text-[var(--terra-pending-text)]">Чтение выписки…</div>}
         <div className="w-full flex-1 min-h-0 flex flex-col overflow-hidden">
             <div key={tabScope+'-overview'} data-tab-panel="overview" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'overview' ? 'flex' : 'hidden'}`}>
@@ -1023,11 +1024,13 @@ export default function App() {
                     currentMonth={currentMonth} onMonthChange={setCurrentMonth}
                     privacy={Boolean(settings.privacyMode)} dark={resolvedTheme==='dark'}
                     scope={budgetMode} personalOnly={householdPersonal||personalDisplayOnly} onScopeChange={setBudgetMode}
-                    widgets={displaySettings.widgets} importDisabled={!importSourcesReady||isImporting||Boolean(importPreview)}
+                    widgets={displaySettings.widgets} categoryBudgets={displaySettings.categoryBudgets} plannedPayments={displaySettings.mandatoryExpenses||[]}
+                    balance={totalBalance} balanceKnown={personalOpeningKnown} reviewCount={pendingReviewCount} reviewDisabled={!reviewCanOpen} onReview={openAlfaReview}
+                    importDisabled={!importSourcesReady||isImporting||Boolean(importPreview)}
                     onAdd={date=>{setNewTransactionDate(date);setSelectedTx(null);setIsAddModalOpen(true);}}
                     onEdit={handleEditTransaction}
                     onImport={()=>{if(importSourcesReady&&!importingRef.current&&!importPreview)document.getElementById('import-input')?.click();}}
-                    onBudget={()=>navigateMenu('budget')} onNavigate={navigateMenu} menuTabs={visibleTabs.map(tab=>tab.id)} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}
+                    onBudget={()=>navigateMenu('budget')} onNavigate={navigateMenu} menuTabs={visibleTabs.map(tab=>tab.id)} onDebt={()=>{setTargetService('debts');setActiveTab('services');}} onSettings={section=>{setMoneySettingsSection(section);setIsSettingsOpen(true);}} onNotifications={()=>setShowNotifications(true)} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}
                 /></Suspense>:<TerraOverview 
                     onOpenNotifications={()=>setShowNotifications(true)}
                     onOpenAddModal={()=>{setNewTransactionDate(null);setSelectedTx(null);setIsAddModalOpen(true);}}
@@ -1240,8 +1243,9 @@ export default function App() {
                 installPrompt={installPrompt}
                 onInstallPromptConsumed={()=>setInstallPrompt(null)} 
                 key="settings-modal"
+                initialSection={moneySettingsSection}
                 settings={settings} 
-                onClose={() => setIsSettingsOpen(false)} 
+                onClose={() => {setIsSettingsOpen(false);setMoneySettingsSection(undefined);}} 
                 onUpdate={async (s) => await updateSettings(s)} 
                 onReset={handleResetSettings} 
                 savingsRate={savingsRate} 

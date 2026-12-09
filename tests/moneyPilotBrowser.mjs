@@ -84,10 +84,11 @@ try{
       assert.match(await plan.innerText(),/170,22/);
       const chart=root.getByRole('group',{name:'Расходы по неделям'});
       const bars=chart.getByRole('button');
-      const baseline=await bars.evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}));
+      const chartGeometry=()=>bars.evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect(),p=n.parentElement.getBoundingClientRect();return [r.x-p.x,r.y-p.y,r.width,r.height]}));
+      const baseline=await chartGeometry();
       await bars.first().click();
       assert.equal(await bars.first().getAttribute('aria-pressed'),'true');
-      assert.deepEqual(await bars.evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return [r.x,r.y,r.width,r.height]})),baseline,label+' chart selection geometry');
+      assert.deepEqual(await chartGeometry(),baseline,label+' chart selection geometry');
     }else{
       assert.equal(await plan.locator('[role="progressbar"]').count(),0,label+' private plan ratio');
     }

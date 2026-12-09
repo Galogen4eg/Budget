@@ -30,6 +30,8 @@ import { transactionEditorDay, transactionEditorTimestamp } from '../utils/trans
 interface AddTransactionModalProps {
   onClose: () => void;
   previewMode?: boolean;
+  /** Pilot changes the presentation only; save, category and transfer behavior are shared. */
+  moneyPilotTheme?: 'light'|'dark';
   savingsScope?: 'shared'|'personal';
   onSubmit: (tx: Omit<Transaction, 'id'>) => Promise<void>;
   settings: AppSettings;
@@ -88,7 +90,7 @@ const SubHeader = ({ title, onBack }: { title: string; onBack: () => void }) => 
 );
 
 export default function AddTransactionModal({
-  onClose, onSubmit, previewMode=false, savingsScope, settings, members, categories, learnedRules = [], initialTransaction, initialDate, onDelete, onLearnRule, transactions = [], onAddCategory
+  onClose, onSubmit, previewMode=false, moneyPilotTheme, savingsScope, settings, members, categories, learnedRules = [], initialTransaction, initialDate, onDelete, onLearnRule, transactions = [], onAddCategory
 }: AddTransactionModalProps) {
   // Lock body scroll with scrollbar compensation when modal is open
   useBodyScrollLock();
@@ -349,7 +351,7 @@ export default function AddTransactionModal({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[3000] flex items-end sm:items-center justify-center p-0 sm:p-4" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
+    <div data-money-editor={moneyPilotTheme?true:undefined} data-money-theme={moneyPilotTheme} className={moneyPilotTheme?'fixed inset-0 z-[3000] flex items-stretch justify-end p-0':'fixed inset-0 z-[3000] flex items-end sm:items-center justify-center p-0 sm:p-4'} style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
       {/* Backdrop */}
       <motion.div 
         initial={{ opacity: 0 }} 
@@ -366,7 +368,7 @@ export default function AddTransactionModal({
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 8 }}
         transition={{ duration: reducedMotion?0:0.18, ease: 'easeOut' }}
-        className={`terra-editor-shell relative w-full h-full max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-none sm:rounded-2xl shadow-xl overflow-hidden flex flex-col border-0 sm:border border-[var(--terra-border)] z-10 pt-[env(safe-area-inset-top,0px)] sm:pt-0 pb-[env(safe-area-inset-bottom,0px)] ${currentView==='main'?'max-w-4xl lg:max-w-5xl sm:h-[min(620px,88dvh)]':'sm:max-w-lg sm:h-auto'}`}
+        className={`terra-editor-shell relative w-full h-full max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-none sm:rounded-2xl shadow-xl overflow-hidden flex flex-col border-0 sm:border border-[var(--terra-border)] z-10 pt-[env(safe-area-inset-top,0px)] sm:pt-0 pb-[env(safe-area-inset-bottom,0px)] ${moneyPilotTheme?'!h-full !max-h-full !rounded-none md:max-w-[760px] xl:max-w-[880px]':currentView==='main'?'max-w-4xl lg:max-w-5xl sm:h-[min(620px,88dvh)]':'sm:max-w-lg sm:h-auto'}`}
         onClick={e => e.stopPropagation()}
       >
 

@@ -79,7 +79,7 @@ import { MENU_TABS, visibleMenuTabs, resolvedStartTab } from './utils/menuNaviga
 import { moneyPilotEnabled } from './utils/moneyPilot';
 import {calculateFamilyBudgetProjection} from './utils/familyBudgetProjection';
 import {projectSavingsAccount} from './utils/savingsAccount';
-import {budgetTransactionDay,budgetTransactionMonth} from './utils/budgetFinancialMath';
+import {budgetTransactionDay,budgetTransactionMonth,mandatoryPaymentStates} from './utils/budgetFinancialMath';
 import { ICON_ACTION, TOOLBAR_ACTION_QUIET } from './components/filterUiTokens';
 import {TerraNotificationButton,TerraSettingsButton} from './components/TerraIconButton';
 
@@ -955,6 +955,18 @@ export default function App() {
     });
     return {availableBalance:personalOpeningKnown?projection.availableBalance:null,savings};
   },[moneyShell,moneyAccountDay,displayTransactions,displaySettings,displayGoals,debts,financialSettings,categories,transactions,savingsRate,personalDisplayOnly,householdPersonal,personalOpeningKnown,members,user?.uid]);
+  const moneyPaymentStates=useMemo(()=>{
+    if(!moneyShell)return [];
+    // The selected month may differ from today's balance month. Use the same
+    // authoritative obligations and matching rules as the existing Budget.
+    const month=currentMonth.getFullYear()+'-'+String(currentMonth.getMonth()+1).padStart(2,'0');
+    const bills=projectResolvedDebtLinks(displaySettings.mandatoryExpenses||[],debts,financialSettings.mandatoryExpenses);
+    const visibleIds=new Set(bills.map(bill=>bill.id));
+    const source=personalDisplayOnly?projectResolvedDebtLinks(financialSettings.mandatoryExpenses,debts):bills;
+    const rows=(personalDisplayOnly?transactions:displayTransactions).filter(tx=>budgetTransactionMonth(tx.date)===month);
+    const paid=(personalDisplayOnly?financialSettings:displaySettings).manualPaidExpenses?.[month]||[];
+    return mandatoryPaymentStates(source,rows,paid).filter(state=>visibleIds.has(state.id));
+  },[moneyShell,currentMonth,displaySettings,financialSettings,debts,transactions,displayTransactions,personalDisplayOnly]);
   const pendingReviewCount = pendingAlfaReview.length;
   const reviewCanOpen = alfaReviewReady && importSourcesReady && !isImporting && !importPreview;
 
@@ -1053,7 +1065,8 @@ export default function App() {
                     currentMonth={currentMonth} onMonthChange={setCurrentMonth}
                     privacy={Boolean(settings.privacyMode)} dark={resolvedTheme==='dark'}
                     scope={budgetMode} personalOnly={householdPersonal||personalDisplayOnly} onScopeChange={setBudgetMode}
-                    widgets={displaySettings.widgets} categoryBudgets={displaySettings.categoryBudgets} plannedPayments={displaySettings.mandatoryExpenses||[]}
+                    widgets={displaySettings.widgets} categoryBudgets={displaySettings.categoryBudgets} plannedPayments={displaySettings.mandatoryExpenses||[]} paymentStates={moneyPaymentStates}
+                    onAddEvent={()=>{setSelectedEvent(null);setIsAddEventModalOpen(true);}} onEditEvent={ev=>{setSelectedEvent(ev);setIsAddEventModalOpen(true);}}
                     balance={totalBalance} balanceKnown={personalOpeningKnown} accountSummary={moneyAccountSummary} reviewCount={pendingReviewCount} reviewDisabled={!reviewCanOpen} onReview={openAlfaReview}
                     importDisabled={!importSourcesReady||isImporting||Boolean(importPreview)}
                     onAdd={date=>{setNewTransactionDate(date);setSelectedTx(null);setIsAddModalOpen(true);}}

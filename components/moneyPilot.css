@@ -256,3 +256,33 @@
 .money-pilot .money-bottom-nav button{display:flex;flex-direction:row;justify-content:center;align-items:center;min-height:44px;gap:6px;padding:4px 6px}
 .money-bottom-nav button svg{width:18px;height:18px}
 }
+
+/* Money 4.1 §§3–7: preserved preference order, catalog, and guarded editor. */
+.money-widget-slot{min-width:0}
+.money-chart-standalone{padding:16px 20px}
+.money-hidden-sections{display:grid;min-width:0;gap:2px;border-top:1px solid var(--money-divider);border-bottom:1px solid var(--money-divider);padding:4px 0}
+.money-hidden-sections>p{padding:0 12px}
+.money-hidden-sections button{justify-content:space-between!important}
+.money-shopping-widget>section{min-width:0;border:1px solid var(--money-divider);border-radius:12px;background:var(--money-surface);padding:16px 20px;box-shadow:none}
+.money-shopping-widget h3{font-size:18px;font-weight:600;letter-spacing:-.02em}
+.money-shopping-widget button.terra-action-primary{background:var(--money-primary);color:var(--money-on-primary)}
+.money-shopping-widget .terra-overview-shopping-row{min-width:0}
+[data-money-editor] .money-draft-guard{display:grid;gap:8px;min-width:0;grid-column:1/-1}
+[data-money-editor] .money-draft-guard strong{font-size:15px;font-weight:600;line-height:1.35}
+[data-money-editor] .money-draft-guard p{font-size:12px;color:var(--money-muted);line-height:1.35;margin:2px 0 0}
+[data-money-editor] .money-draft-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px;min-width:0}
+[data-money-editor] .money-draft-actions button{white-space:normal;overflow-wrap:anywhere;max-width:100%;min-height:44px}
+@media(min-width:768px) and (max-width:1100px){
+.money-overview-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.money-overview-grid .money-section,.money-shopping-widget>section{padding-inline:14px}
+.money-overview-grid .money-record{gap:8px;grid-template-columns:32px minmax(0,1fr) minmax(0,auto)}
+.money-overview-grid .money-row-icon{width:32px;height:32px}
+.money-overview-grid .money-row-end{max-width:112px}
+.money-overview-grid .money-row-copy strong{overflow-wrap:normal;word-break:normal}
+.money-overview-grid .money-row-copy{overflow-wrap:anywhere}
+}
+@media(max-width:767px){.money-shopping-widget>section,.money-chart-standalone{padding:14px}}
+@media(max-height:420px) and (orientation:landscape){
+[data-money-editor] .money-draft-guard{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+[data-money-editor] .money-draft-actions{flex:1 1 auto}
+}

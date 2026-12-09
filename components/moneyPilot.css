@@ -1,5 +1,5 @@
 /* Money 4.1: isolated pilot. No selector changes legacy Terra screens. */
-[data-money-pilot], [data-money-editor] {
+[data-money-pilot], [data-money-editor], [data-money-budget-dialog] {
  --money-canvas:#f4f5f2;--money-surface:#fff;--money-ink:#172926;--money-muted:#586965;--money-divider:#d7dfd9;--money-selection:#eaf0ec;--money-primary:#11685a;--money-on-primary:#fff;--money-danger:#a3333e;--money-field:#788c83;--money-focus:#11685a;
  --terra-canvas:var(--money-canvas);--terra-surface:var(--money-surface);--terra-ink:var(--money-ink);--terra-muted:var(--money-muted);--terra-border:var(--money-divider);--terra-soft:var(--money-selection);--terra-primary-soft:var(--money-selection);--terra-primary-solid:var(--money-primary);--terra-primary-text:var(--money-primary);--terra-on-primary:var(--money-on-primary);--terra-focus:var(--money-focus);--terra-control-border:var(--money-field);--terra-danger-text:var(--money-danger);
  color:var(--money-ink);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
@@ -7,7 +7,7 @@
 [data-money-theme="dark"] {--money-canvas:#151d1b;--money-surface:#1d2825;--money-ink:#e9f1eb;--money-muted:#a9bab1;--money-divider:#394a43;--money-selection:#2c3c35;--money-primary:#8bd2ba;--money-on-primary:#102a22;--money-danger:#ffa7ae;--money-field:#7e9489;--money-focus:#9ce7cb}
 
 /* Money 4.1: contract foundations, shared controls, summary, record and inspector. */
-[data-money-pilot],[data-money-editor]{--money-warn:#795416;--money-warnbg:#f7ecd4;color-scheme:light}
+[data-money-pilot],[data-money-editor],[data-money-budget-dialog]{--money-warn:#795416;--money-warnbg:#f7ecd4;color-scheme:light}
 [data-money-theme="dark"]{--money-warn:#efcb84;--money-warnbg:#40351f;color-scheme:dark}
 .money-pilot{display:flex;flex-direction:column;height:100%;min-height:0;min-width:0;background:var(--money-canvas);overflow:hidden;font-size:14px;line-height:1.48}
 .money-pilot *, .money-pilot *::before,.money-pilot *::after{box-sizing:border-box}
@@ -290,3 +290,86 @@
 [data-money-editor] .money-draft-guard{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 [data-money-editor] .money-draft-actions{flex:1 1 auto}
 }
+
+/* Money 4.1 §§3–6. Budget is a financial workspace inside the same shell.
+   Existing data blocks and their layout preferences stay mounted. */
+.money-overview-body[hidden],.money-budget-host[hidden],[data-money-budget] [hidden]{display:none!important}
+.money-scroll.money-budget-active{overflow:hidden;scrollbar-gutter:auto;display:flex;flex-direction:column}
+.money-budget-active>.money-content{display:flex;flex-direction:column;flex:1;min-height:0;margin:0 auto;padding-bottom:0}
+.money-budget-active .money-subnav-wrap{flex:none}
+.money-budget-host{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;overflow:hidden}
+.money-pilot .money-shopping-widget .font-headline{font-family:inherit!important}
+[data-money-pilot] [data-money-budget],[data-money-budget-dialog]{
+ --terra-income-chart:var(--money-primary);--terra-expense-chart:var(--money-danger);
+ --terra-primary:var(--money-primary);--terra-danger-solid:var(--money-danger);
+ --terra-danger-soft:color-mix(in srgb,var(--money-danger) 11%,var(--money-surface));
+ --terra-offline-text:var(--money-warn);--terra-offline-soft:var(--money-warnbg);
+ font-family:inherit;color:var(--money-ink)
+}
+[data-money-pilot] [data-money-budget] .font-headline,[data-money-budget-dialog] .font-headline{font-family:inherit!important}
+[data-money-pilot] [data-money-budget] [data-terra-layout]{padding:0 0 24px;max-width:none;gap:18px;background:var(--money-canvas);color:var(--money-ink)}
+[data-money-pilot] [data-money-budget] [data-terra-grid="mobile"]{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:0;max-width:none}
+[data-money-pilot] [data-money-budget] [data-terra-grid="workspace"]{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:start;gap:20px}
+[data-money-pilot] [data-money-budget] [data-single-column="true"]{grid-template-columns:minmax(0,1fr)}
+[data-money-pilot] [data-money-budget] [data-terra-stack]{display:grid;align-content:start;gap:18px;min-width:0}
+[data-money-budget-block]{min-width:0}
+.money-budget-heading{display:flex;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;min-width:0;padding:0 0 4px}
+.money-budget-heading-main{min-width:0;flex:1 1 240px}
+.money-budget-heading-main h1{margin:0 0 4px}
+.money-budget-heading-main h1:focus{outline:none}
+.money-budget-heading-controls{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;max-width:100%}
+[data-money-pilot] [data-money-budget] .terra-budget-member-filter{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px;max-width:100%;padding:0;margin:0;background:transparent;border:0}
+[data-money-pilot] [data-money-budget] .terra-budget-member-filter select{max-width:100%;padding:7px 12px;min-height:44px;font-size:14px;background:var(--money-surface);border:1px solid var(--money-field);border-radius:8px}
+.money-budget-metrics{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px;align-items:start;min-width:0}
+.money-budget-metrics:not(:has(.money-budget-daily)){grid-template-columns:minmax(0,1fr)}
+.money-budget-month .money-result>strong{font-size:36px}
+.money-budget-daily-value{display:flex;align-items:baseline;gap:4px;margin:8px 0;flex-wrap:wrap}
+.money-budget-daily-value strong{font-size:27px;line-height:1.2;font-weight:600;letter-spacing:-.025em;font-variant-numeric:tabular-nums}
+.money-budget-daily [data-testid="budget-today-metrics"]{margin-top:10px;padding-top:10px}
+.money-budget-daily>button{margin-top:6px;padding-left:0}
+[data-money-pilot] [data-money-budget] .terra-layout-surface{background:var(--money-surface);border:1px solid var(--money-divider);border-radius:12px;padding:16px 20px;box-shadow:none;min-width:0;color:var(--money-ink)}
+[data-money-pilot] [data-money-budget] h3{font-size:18px;line-height:1.25;font-weight:600;letter-spacing:-.02em}
+[data-money-pilot] [data-money-budget] .text-graphite-muted,[data-money-pilot] [data-money-budget] .dark\:text-gray-400{color:var(--money-muted)}
+[data-money-pilot] [data-money-budget] .text-graphite,[data-money-pilot] [data-money-budget] .dark\:text-white{color:var(--money-ink)}
+[data-money-pilot] [data-money-budget] button.terra-action-primary,[data-money-pilot] [data-money-budget] button.bg-primary,[data-money-pilot] [data-money-budget] button.bg-\[var\(--terra-primary-solid\)\]{background:var(--money-primary);border-color:var(--money-primary);color:var(--money-on-primary)}
+[data-money-pilot] [data-money-budget] button.terra-action-idle{background:var(--money-selection);color:var(--money-ink)}
+[data-money-pilot] [data-money-budget] .terra-budget-quiet-rail button[aria-pressed=true]{background:var(--money-selection);color:var(--money-primary);border-color:var(--money-divider)}
+[data-money-pilot] [data-money-budget] [data-budget-block="budget_calendar"]{min-width:0}
+[data-money-pilot] [data-money-budget] button[data-budget-date-button]{min-width:44px;padding:4px;border:1px solid var(--money-divider);border-radius:8px;box-shadow:none}
+[data-money-pilot] [data-money-budget] button[data-budget-date-button][aria-current="date"]{background:var(--money-selection)}
+[data-money-pilot] [data-money-budget] button[data-budget-date-button][aria-pressed=true]{border-color:var(--money-primary);box-shadow:inset 0 0 0 1px var(--money-primary)}
+[data-money-pilot] [data-money-budget] [data-budget-calendar-amount]{font-variant-numeric:tabular-nums}
+[data-money-pilot] [data-money-budget][data-editorial-private="true"] [data-budget-calendar-amount]{background:transparent;color:var(--money-muted)}
+[data-money-pilot] [data-money-budget] .terra-budget-limit-row{padding:6px 0 10px;border-bottom:1px solid var(--money-divider)}
+[data-money-pilot] [data-money-budget] .terra-budget-limit-row:last-child{border-bottom:0}
+[data-money-pilot] [data-money-budget] .terra-budget-limit-heading button{font-weight:550}
+[data-money-pilot] [data-money-budget] .terra-budget-history-list{overscroll-behavior:contain}
+[data-money-budget-dialog]{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;box-shadow:none!important;border-radius:12px}
+[data-money-budget-dialog] h2{font-size:18px;line-height:1.3;font-weight:600}
+[data-money-budget-dialog] h3{font-size:16px;line-height:1.3;font-weight:600}
+[data-money-budget-dialog] button{min-height:44px}
+[data-money-budget-dialog] input:not([type="checkbox"]):not([type="radio"]),[data-money-budget-dialog] select,[data-money-budget-dialog] textarea{font-family:inherit;border-radius:8px;min-width:0}
+@media(max-width:1100px){
+[data-money-pilot] [data-money-budget] [data-terra-grid="workspace"],.money-budget-metrics{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:767px){
+.money-budget-active .money-subnav-wrap{margin-bottom:8px}
+.money-budget-heading{gap:6px;padding:0 0 2px}
+.money-budget-heading-main{flex-basis:100%}
+.money-budget-heading-main h1{font-size:27px}
+.money-budget-heading-controls{justify-content:flex-start;width:100%}
+[data-money-pilot] [data-money-budget] .terra-budget-member-filter{justify-content:flex-start}
+.money-budget-metrics{gap:12px}
+.money-budget-month .money-result>strong{font-size:32px}
+[data-money-pilot] [data-money-budget] .terra-layout-surface{padding:13px 14px}
+[data-money-pilot] [data-money-budget] h3{font-size:17px}
+[data-money-budget-dialog]{border-radius:0}
+}
+@media(max-height:420px) and (orientation:landscape){
+.money-budget-active .money-subnav-wrap{margin-bottom:3px}
+.money-budget-heading{gap:4px}
+.money-budget-heading-main{flex:1 1 220px}
+.money-budget-heading-main h1{font-size:22px}
+.money-budget-heading-controls{width:auto}
+}
+@media(prefers-reduced-motion:reduce){[data-money-budget-dialog] *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

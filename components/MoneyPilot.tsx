@@ -34,7 +34,7 @@ interface MoneyPilotProps {
   onAddEvent:()=>void; onEditEvent:(event:FamilyEvent)=>void;
   balance:number; balanceKnown:boolean; accountSummary:MoneyAccountSummary|null; reviewCount:number; reviewDisabled:boolean; onReview:()=>void; importDisabled:boolean;
   onAdd:(date:Date|null)=>void; onEdit:(tx:Transaction)=>void; onTransfer:(direction:'income'|'expense')=>void;
-  onImport:()=>void; onBudget:(area?:MoneyBudgetArea)=>void; budgetActive?:boolean; budgetArea?:MoneyBudgetArea; budgetContent?:React.ReactNode; onNavigate:(tab:string)=>void; menuTabs:string[]; onDebt:()=>void; onSettings:(section?:'accounts'|'goals')=>void; onNotifications:()=>void; onAssistant:()=>void; onExit:()=>void;
+  onImport:()=>void; onBudget:(area?:MoneyBudgetArea)=>void; budgetActive?:boolean; budgetArea?:MoneyBudgetArea; budgetContent?:React.ReactNode; onNavigate:(tab:string)=>void; menuTabs:string[]; onDebt:()=>void; onSettings:(section?:'accounts'|'goals'|'budget')=>void; onNotifications:()=>void; onAssistant:()=>void; onExit:()=>void;
 }
 const FILTERS:{value:MoneyJournalType;label:string}[]=[{value:'all',label:'Все'},{value:'expense',label:'Расходы'},{value:'income',label:'Доходы'},{value:'transfer',label:'Переводы'}];
 const dateLabel=(value:string)=>{const day=budgetTransactionDay(value);return day?new Date(day+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'short'}):'Дата не указана';};
@@ -77,7 +77,6 @@ function MoneyAccountsWorkspace({p,heading}:{p:MoneyPilotProps;heading:React.Ref
     <div className="money-account-heading"><div><p className="money-caption">Деньги · {p.personalOnly?'Личная область':'Семейная область'}</p><h1 ref={heading} tabIndex={-1}>Счета и остатки</h1><p className="money-muted">Актуальные остатки, независимо от выбранного месяца.</p></div><MoneyButton variant="secondary" onClick={()=>p.onSettings('accounts')}>Настроить остатки <ChevronRight size={16} aria-hidden="true"/></MoneyButton></div>
     {!summary?<MoneyPanel title="Состояние счетов"><MoneyEmpty title="Данные пока недоступны"/></MoneyPanel>:<>
       <div className="money-overview-grid money-account-grid">
-        <div className="money-stack">
           <MoneyPanel title={p.personalOnly?'Личный основной баланс':'Семейный основной баланс'}>
             <div className="money-account-card"><p className="money-caption">Остаток по журналу</p><strong className="money-account-main" data-testid="money-main-balance">{money(p.balanceKnown?p.balance:null)}</strong>
               {!p.balanceKnown?<p className="money-muted">Укажите начальный остаток.</p>:line('Начальный остаток'+(summary.openingDate?' · '+date(summary.openingDate):''),money(summary.opening))}
@@ -90,23 +89,20 @@ function MoneyAccountsWorkspace({p,heading}:{p:MoneyPilotProps;heading:React.Ref
               <p className="money-caption">Резерв не является отдельным счётом.</p>
             </div>
           </MoneyPanel>
-          <MoneyPanel title="История переводов">
-            <p className="money-caption">Общие переводы и собственные личные переводы{p.personalOnly?' · личная область':''}. Без фильтра по месяцу.</p>
-            {!summary.transfers.length?<MoneyEmpty title="Переводов пока нет"/>:summary.transfers.slice(0,limit).map(tx=><div key={tx.id} data-money-account-transfer={tx.id}><MoneyRow tx={tx} category={p.categories.find(c=>c.id===tx.category)} member={p.personalOnly?undefined:p.members.find(m=>m.id===tx.memberId)?.name} privacy={p.privacy} selected={false} hideAccountScope={p.personalOnly} onOpen={()=>p.onEdit(tx)}/></div>)}
-            {summary.transfers.length>limit&&<MoneyButton variant="secondary" onClick={()=>setLimit(n=>n+40)}>Показать ещё</MoneyButton>}
-          </MoneyPanel>
-        </div>
-        <div className="money-stack">
           <MoneyPanel title="Накопительные счета">
             {savingsCard(summary.savings,summary.savingsOpening,'money-current-savings',true)}
             {summary.ownSavings&&savingsCard(summary.ownSavings,summary.ownSavingsOpening,'money-personal-savings',false)}
             {p.privacy&&<p role="status" className="money-muted">Для нового перевода отключите скрытие сумм.</p>}
           </MoneyPanel>
+          <MoneyPanel title="История переводов">
+            <p className="money-caption">{p.personalOnly?'Собственные личные переводы':'Общие и собственные личные переводы'}. Без фильтра по месяцу.</p>
+            {!summary.transfers.length?<MoneyEmpty title="Переводов пока нет"/>:summary.transfers.slice(0,limit).map(tx=><div key={tx.id} data-money-account-transfer={tx.id}><MoneyRow tx={tx} category={p.categories.find(c=>c.id===tx.category)} member={p.personalOnly?undefined:p.members.find(m=>m.id===tx.memberId)?.name} privacy={p.privacy} selected={false} hideAccountScope={p.personalOnly} onOpen={()=>p.onEdit(tx)}/></div>)}
+            {summary.transfers.length>limit&&<MoneyButton variant="secondary" onClick={()=>setLimit(n=>n+40)}>Показать ещё</MoneyButton>}
+          </MoneyPanel>
           <MoneyPanel title="Управление">
             <MoneyLinkRow title="Накопительные цели" subtitle="Отдельно от накопительного счёта" icon={<Target size={20} aria-hidden="true"/>} onClick={()=>p.onSettings('goals')}/>
-            <MoneyLinkRow title="Параметры бюджета" subtitle="Резерв и лимиты" icon={<Settings2 size={20} aria-hidden="true"/>} onClick={()=>p.onBudget('plan')}/>
+            <MoneyLinkRow title="Параметры бюджета" subtitle="Резерв и лимиты" icon={<Settings2 size={20} aria-hidden="true"/>} onClick={()=>p.onSettings('budget')}/>
           </MoneyPanel>
-        </div>
       </div>
     </>}
   </section>;

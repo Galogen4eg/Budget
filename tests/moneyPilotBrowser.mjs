@@ -7,6 +7,7 @@ import {chromium} from 'playwright';
 const baseURL='http://127.0.0.1:4174';
 const child=spawn('npm',['run','preview','--','--host','127.0.0.1','--port','4174','--strictPort','--outDir','dist-money'],{stdio:'inherit',shell:process.platform==='win32'});
 let browser;
+const failures=[];
 const artifacts='artifacts/budget-browser/money-pilot';
 const waitServer=async()=>{
  for(let i=0;i<60;i++){
@@ -42,7 +43,7 @@ try{
      {id:'m1',name:'QA участник 1',userId:'demo-local-user',color:'#11685A'},
      {id:'m2',name:'QA участник 2',userId:'qa-other',color:'#586965'}
     ]));
-    localStorage.setItem('local_settings',JSON.stringify({defaultBudgetMode:'family',privacyMode:privacy,theme,initialBalance:1000,savingsAccountOpening:{amount:500,date:day(0).slice(0,10)}}));
+    localStorage.setItem('local_settings',JSON.stringify({defaultBudgetMode:'family',privacyMode:privacy,theme,initialBalance:1000,categoryBudgets:{food:500},savingsAccountOpening:{amount:500,date:day(0).slice(0,10)}}));
     localStorage.setItem('theme',theme);
     const original=window.matchMedia.bind(window);
     window.matchMedia=query=>{const result=original(query);return query==='(display-mode: standalone)'?new Proxy(result,{get(target,key){const value=key==='matches'?true:Reflect.get(target,key,target);return typeof value==='function'?value.bind(target):value;}}):result;};
@@ -66,13 +67,30 @@ try{
      assert.ok(issue.overflow<=2&&issue.documentOverflow<=2&&!issue.clipped,label+' horizontal geometry '+JSON.stringify(issue));
      assert.deepEqual(issue.small,[],label+' touch targets');
     };
-    const scope=root.getByRole('group',{name:'Область операций'});
-    await scope.getByRole('button',{name:'Семейные',exact:true}).click();
+    const scope=root.getByLabel('Область операций',{exact:true});
+    await scope.selectOption('family');
     const result=root.locator('.money-result strong');
     assert.match(await result.innerText(),privacy?/^•••$/:/829,89/);
     if(privacy)assert.equal(await root.locator('.money-bar').count(),0,label+' hidden chart');
     assert.equal(await page.locator('[data-terra-sidebar]:visible,[data-terra-tabbar]:visible').count(),0,label+' no duplicate legacy navigation');
     assert.ok(await root.locator('.money-summary .money-chart-section').count(),label+' chart belongs to summary');
+    const plan=root.locator('[data-money-panel="plan"]');
+    await plan.getByRole('heading',{name:'План месяца'}).waitFor({state:'visible'});
+    assert.match(await plan.innerText(),/Продукты/);
+    const recents=root.locator('[data-money-panel="recent_transactions"]');
+    assert.equal(await recents.locator('[data-money-row]').count(),3,label+' overview recent rows');
+    await root.locator('[data-money-panel="accounts"]').getByRole('button',{name:/Накопительный счёт/}).waitFor({state:'visible'});
+    if(!privacy){
+      assert.match(await plan.innerText(),/170,22/);
+      const chart=root.getByRole('group',{name:'Расходы по неделям'});
+      const bars=chart.getByRole('button');
+      const baseline=await bars.evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return [r.x,r.y,r.width,r.height]}));
+      await bars.first().click();
+      assert.equal(await bars.first().getAttribute('aria-pressed'),'true');
+      assert.deepEqual(await bars.evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return [r.x,r.y,r.width,r.height]})),baseline,label+' chart selection geometry');
+    }else{
+      assert.equal(await plan.locator('[role="progressbar"]').count(),0,label+' private plan ratio');
+    }
     await checkGeometry();
     await page.screenshot({path:artifacts+'/'+label+'-overview.png',animations:'disabled'});
     const actions=root.getByRole('button',{name:'Действия и настройки Money'});
@@ -91,10 +109,10 @@ try{
     assert.equal(await rows.count(),1,label+' internal transfer filter');
     assert.match(await rows.first().innerText(),/Личный/);
     await filters.getByRole('button',{name:'Все',exact:true}).click();
-    await scope.getByRole('button',{name:'Личные',exact:true}).click();
+    await scope.selectOption('personal');
     assert.equal(await rows.count(),3,label+' personal history');
     assert.equal(await root.getByLabel('Участник',{exact:true}).count(),0,label+' no participant filter in personal scope');
-    await scope.getByRole('button',{name:'Семейные',exact:true}).click();
+    await scope.selectOption('family');
     const search=root.getByLabel('Поиск операций');
     await search.fill('QA продукты');
     // Both grocery rows have the "Продукты" category and a QA title.
@@ -137,10 +155,11 @@ try{
     console.log('PASS MONEY',label,'real React overview/journal, scopes, transfer, privacy, editor, fallback');
    }catch(error){
     await page.screenshot({path:artifacts+'/'+label+'-failure.png',animations:'disabled'}).catch(()=>{});
-    throw error;
+    failures.push(label+': '+String(error));console.error('FAIL MONEY',label,error);
    }finally{await page.close();}
   }
  }
+ assert.deepEqual(failures,[],'Money pilot failures across viewport/theme scenarios');
  console.log('Money pilot: 6/6 viewport/theme scenarios PASS (local demo, no real writes)');
 }finally{
  await browser?.close();

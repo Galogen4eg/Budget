@@ -48,7 +48,8 @@ import { testTelegramBotConnection, sendTelegramMessage, cleanTelegramBotToken, 
 import { getQueuedTelegramMessages, processTelegramQueue } from '../utils/telegramQueue';
 
 interface SettingsModalProps {
-  initialSection?: 'accounts'|'goals';
+  initialSection?: 'accounts'|'goals'|'budget';
+  moneyTheme?:'light'|'dark';
   settings: AppSettings;
   onClose: () => void;
   onUpdate: (settings: Partial<AppSettings>) => void | Promise<void>;
@@ -127,7 +128,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   members, onUpdateMembers, categories, onUpdateCategories, 
   onDeleteCategory, learnedRules, onUpdateRules, currentFamilyId, 
   onJoinFamily, onLogout, installPrompt, onInstallPromptConsumed, transactions = [], 
-  onDeleteTransactionsByPeriod, onUpdateTransactions, onOpenDuplicates, onEditGoal, initialSection 
+  onDeleteTransactionsByPeriod, onUpdateTransactions, onOpenDuplicates, onEditGoal, initialSection,moneyTheme 
 }) => {
   const [activeSection, setActiveSection] = useState<SectionType>(initialSection??'accounts');
   const [financeTab,setFinanceTab]=useState<'shared'|'personal'>('shared');
@@ -1377,7 +1378,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
       {/* Main Container */}
       <div 
-        {...surface} role="dialog" aria-modal="true" aria-label="Настройки" data-terra-settings="true" data-settings-design="v6.2"
+        {...surface} data-money-budget-dialog={moneyTheme&&['accounts','goals','budget'].includes(activeSection)?true:undefined} data-money-theme={moneyTheme&&['accounts','goals','budget'].includes(activeSection)?moneyTheme:undefined} role="dialog" aria-modal="true" aria-label="Настройки" data-terra-settings="true" data-settings-design="v6.2"
         className="modal-animate-enter motion-reduce:animate-none relative bg-[var(--terra-surface)] text-gray-900 dark:text-gray-100 min-w-0 w-full max-w-full md:max-w-[min(94vw,1120px)] h-full max-h-full md:h-[min(88dvh,780px)] md:max-h-[780px] md:rounded-2xl rounded-none shadow-xl overflow-hidden pt-[env(safe-area-inset-top,0px)] md:pt-0 pb-[env(safe-area-inset-bottom,0px)] md:pb-0 flex flex-col border-0 md:border border-[var(--terra-border)] z-10"
       >
         {/* DESKTOP Top Header Bar (md and up) */}

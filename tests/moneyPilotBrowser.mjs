@@ -71,6 +71,8 @@ try{
     const result=root.locator('.money-result strong');
     assert.match(await result.innerText(),privacy?/^•••$/:/829,89/);
     if(privacy)assert.equal(await root.locator('.money-bar').count(),0,label+' hidden chart');
+    assert.equal(await page.locator('[data-terra-sidebar]:visible,[data-terra-tabbar]:visible').count(),0,label+' no duplicate legacy navigation');
+    assert.ok(await root.locator('.money-summary .money-chart-section').count(),label+' chart belongs to summary');
     await checkGeometry();
     await page.screenshot({path:artifacts+'/'+label+'-overview.png',animations:'disabled'});
     const actions=root.getByRole('button',{name:'Действия и настройки Money'});
@@ -95,7 +97,15 @@ try{
     await scope.getByRole('button',{name:'Семейные',exact:true}).click();
     const search=root.getByLabel('Поиск операций');
     await search.fill('QA продукты');
-    assert.equal(await rows.count(),1,label+' search');
+    // Both grocery rows have the "Продукты" category and a QA title.
+    assert.deepEqual((await rows.evaluateAll(nodes=>nodes.map(n=>n.dataset.moneyRow))).sort(),['qa-money-family','qa-money-food'],label+' category-aware search');
+    await search.fill('семейная покупка');
+    assert.equal(await rows.count(),1,label+' unique title search');
+    assert.equal(await rows.first().getAttribute('data-money-row'),'qa-money-family');
+    assert.equal(await root.locator('.money-advanced-filters').getAttribute('open'),null,label+' advanced filters initially collapsed');
+    await root.locator('.money-advanced-filters summary').click();
+    await root.getByLabel('Категория',{exact:true}).waitFor({state:'visible'});
+    await root.locator('.money-advanced-filters summary').click();
     await checkGeometry();
     await page.screenshot({path:artifacts+'/'+label+'-journal.png',animations:'disabled'});
     await rows.first().click();
@@ -112,7 +122,7 @@ try{
     await page.screenshot({path:artifacts+'/'+label+'-editor.png',animations:'disabled'});
     await editor.getByRole('button',{name:'Закрыть модальное окно'}).click();
     await editor.waitFor({state:'hidden'});
-    assert.equal(await search.inputValue(),'QA продукты',label+' journal context retained');
+    assert.equal(await search.inputValue(),'семейная покупка',label+' journal context retained');
     await root.getByRole('button',{name:'Операция',exact:true}).click();
     const create=page.getByRole('dialog',{name:'Новая операция',exact:true});
     await create.waitFor({state:'visible'});

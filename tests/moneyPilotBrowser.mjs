@@ -403,8 +403,21 @@ try{
       await page.screenshot({path:artifacts+'/'+label+'-budget-chart.png',animations:'disabled'});
       await analytics.getByRole('button',{name:width<768?'Назад к операциям':'Реестр операций',exact:true}).click();
       await page.waitForFunction(()=>document.querySelector('[data-testid="transaction-drilldown"]')?.getAttribute('data-view')==='inspector');
+      // Mobile swaps out the focused control when switching subviews.
+      // Focus must stay in this dialog so Escape reaches its own handler.
+      if(width<768){
+        const close=analytics.getByRole('button',{name:'Закрыть или вернуться назад',exact:true});
+        await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Закрыть или вернуться назад',{},{timeout:2500});
+        assert.ok(await close.evaluate(el=>el===document.activeElement),label+' focus restored after analytics Back');
+        await analytics.getByRole('button',{name:'Аналитика и график трат',exact:true}).click();
+        await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Назад к операциям',{},{timeout:2500});
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(()=>document.querySelector('[data-testid="transaction-drilldown"]')?.getAttribute('data-view')==='inspector');
+        await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-label')==='Закрыть или вернуться назад',{},{timeout:2500});
+      }
       await page.keyboard.press('Escape');
       await analytics.waitFor({state:'hidden'});
+      assert.ok(await categoryPanel.getByRole('button',{name:'Аналитика трат',exact:true}).evaluate(el=>el===document.activeElement),label+' focus returned to analytics trigger');
       await categoryPanel.getByRole('button',{name:'Категории',exact:true}).click();
       const picker=page.locator('[data-money-budget-dialog][role="dialog"]');
       await picker.waitFor({state:'visible'});

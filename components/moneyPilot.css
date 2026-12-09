@@ -373,3 +373,6 @@
 .money-budget-heading-controls{width:auto}
 }
 @media(prefers-reduced-motion:reduce){[data-money-budget-dialog] *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* Money 4.1 §4: plan metrics are supporting information within the existing widget layout. */
+[data-money-pilot] [data-money-budget][data-money-area="plan"] .money-budget-metrics{grid-template-columns:minmax(0,1fr);gap:14px}

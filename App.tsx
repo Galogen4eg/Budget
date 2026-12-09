@@ -983,7 +983,7 @@ export default function App() {
 
   const budgetPage=(<Suspense fallback={<TabLoading/>}>
                   {financialDataStatus!=='ready'?<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<TerraBudget
-                    moneyArea={moneyFinancialReady?moneyBudgetArea:undefined} moneyActive={moneyShell&&activeTab==='budget'} moneyTheme={moneyFinancialReady?resolvedTheme:undefined}
+                    moneyArea={moneyFinancialReady?moneyBudgetArea:undefined} moneyActive={moneyShell&&activeTab==='budget'} moneyTheme={moneyFinancialReady?(resolvedTheme==='dark'?'dark':'light'):undefined}
                     onOpenNotifications={()=>setShowNotifications(true)}
                     key={householdPersonal?'private-budget':personalDisplayOnly?'personal-display':'joint-budget'}
                     transactions={displayTransactions}
@@ -1340,6 +1340,7 @@ export default function App() {
               />
             )}
             {drillDownState && <DrillDownModal 
+                moneyTheme={moneyShell?(resolvedTheme==='dark'?'dark':'light'):undefined}
                 key="drilldown-modal"
                 categoryId={drillDownState.categoryId} 
                 merchantName={drillDownState.merchantName} 
@@ -1503,6 +1504,7 @@ export default function App() {
             {showNotifications && <NotificationsModal key="notifications-modal" onClose={() => setShowNotifications(false)} pendingReviewCount={pendingReviewCount} reviewAvailable={reviewCanOpen} onOpenReview={() => { if (!reviewCanOpen) return; setShowNotifications(false); openAlfaReview(); }} onOpenEvent={(id,date)=>{ if(!events.some(event=>event.id===id||event.seriesId===id)){toast.error("Событие больше недоступно");return;} if(!visibleTabs.some(tab=>tab.id==="plans")){toast.error("Раздел «Планы» недоступен");return;} setNotificationFocusEvent({id,date,request:Date.now()});setActiveTab("plans");setShowNotifications(false); }} />}
             
             {isMandatoryModalOpen && <MandatoryExpenseModal
+                moneyTheme={moneyShell?(resolvedTheme==='dark'?'dark':'light'):undefined}
                 key={selectedMandatoryExpense ? `edit-exp-${selectedMandatoryExpense.id}` : 'mandatory-exp-modal'}
                 expense={mandatoryEditorExpense}
                 onClose={() => { setIsMandatoryModalOpen(false); setSelectedMandatoryExpense(null); }}

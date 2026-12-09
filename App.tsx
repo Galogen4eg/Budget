@@ -924,6 +924,7 @@ export default function App() {
       toast.success('Цель удалена');
   };
 
+  const moneyShell=moneyPilot&&activeTab==='overview'&&financialDataStatus==='ready';
   const pendingReviewCount = pendingAlfaReview.length;
   const reviewCanOpen = alfaReviewReady && importSourcesReady && !isImporting && !importPreview;
 
@@ -941,7 +942,7 @@ export default function App() {
       <TerraToaster scope={JSON.stringify([tabScope,activeTab])} theme={resolvedTheme === 'dark' ? 'dark' : 'light'} />
 
       {/* Shared desktop navigation. Retain the same menu preferences and callbacks. */}
-      <aside data-terra-sidebar className={`terra-nav-sidebar hidden md:flex ${isSidebarExpanded ? 'w-[216px]' : 'w-[72px]'} bg-[var(--terra-surface)] border-r border-[var(--terra-border)] flex-col shrink-0 min-h-0 z-30`}>
+      {!moneyShell&&<aside data-terra-sidebar className={`terra-nav-sidebar hidden md:flex ${isSidebarExpanded ? 'w-[216px]' : 'w-[72px]'} bg-[var(--terra-surface)] border-r border-[var(--terra-border)] flex-col shrink-0 min-h-0 z-30`}>
         <div className="flex flex-col h-full min-h-0 w-full py-3">
           <div className="flex flex-col w-full min-h-0 flex-1 overflow-y-auto overscroll-contain">
             <div className={`flex items-center px-3 gap-1 min-h-[44px] shrink-0 ${isSidebarExpanded?'justify-between':'justify-center'}`}>
@@ -989,7 +990,7 @@ export default function App() {
             </div>
           </div>
         </div>
-      </aside>
+      </aside>}
       {/* END: LeftSidebar */}
 
       {/* Main Content Area */}
@@ -1026,7 +1027,7 @@ export default function App() {
                     onAdd={date=>{setNewTransactionDate(date);setSelectedTx(null);setIsAddModalOpen(true);}}
                     onEdit={handleEditTransaction}
                     onImport={()=>{if(importSourcesReady&&!importingRef.current&&!importPreview)document.getElementById('import-input')?.click();}}
-                    onBudget={()=>navigateMenu('budget')} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}
+                    onBudget={()=>navigateMenu('budget')} onNavigate={navigateMenu} menuTabs={visibleTabs.map(tab=>tab.id)} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}
                 /></Suspense>:<TerraOverview 
                     onOpenNotifications={()=>setShowNotifications(true)}
                     onOpenAddModal={()=>{setNewTransactionDate(null);setSelectedTx(null);setIsAddModalOpen(true);}}
@@ -1168,7 +1169,7 @@ export default function App() {
       </main>
 
       {/* Mobile Bottom Navigation Bar matching screenshot */}
-      <nav aria-label="Основная навигация" data-terra-tabbar className="md:hidden shrink-0 bg-[var(--terra-surface)] border-t border-[var(--terra-border)] px-1 py-2 flex overflow-x-auto overscroll-x-contain items-center z-40 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]">
+      {!moneyShell&&<nav aria-label="Основная навигация" data-terra-tabbar className="md:hidden shrink-0 bg-[var(--terra-surface)] border-t border-[var(--terra-border)] px-1 py-2 flex overflow-x-auto overscroll-x-contain items-center z-40 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]">
          {visibleTabs.map(tab => {
              const isActive = activeTab === tab.id;
              return (
@@ -1194,7 +1195,7 @@ export default function App() {
                 </button>
              );
          })}
-      </nav>
+      </nav>}
 
       <Suspense fallback={null}>
         <AnimatePresence>

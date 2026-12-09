@@ -31,5 +31,5 @@ test('analytics chart and recipient totals exclude explicitly scoped savings tra
  assert.equal(groups.length,1);assert.equal(groups[0].totalSpent,170.22);assert.equal(groups[0].payeesList[0].spent,170.22);
  const legacy={date:'2026-12-09',type:'expense',amount:5,category:'saving'};
  assert.equal(buildAnalyticsSeries([...rows,legacy],period,'daily',null,today).expense,175.22);
- assert.equal(buildPayeeAnalytics([...rows,legacy],[]).length,2);
+ assert.equal(buildPayeeAnalytics([...rows,legacy],[{id:'food',label:'Food'},{id:'saving',label:'Saving'}]).length,2);
 });

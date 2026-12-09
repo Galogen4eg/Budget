@@ -72,7 +72,9 @@
 .money-section-head button{flex:0 0 auto;font-size:13px;padding:6px 9px}
 .money-chart{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(44px,1fr);gap:6px;align-items:end;height:110px;border-bottom:1px solid var(--money-divider);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
 .money-pilot .money-chart-cell{display:grid;grid-template-rows:minmax(0,1fr) 20px;gap:2px;align-items:end;height:100%;min-width:44px;padding:4px 3px 0;border-radius:6px;border:0}
-.money-pilot .money-chart-cell[aria-pressed=true]{background:var(--money-selection)}
+.money-pilot .money-chart-cell[aria-pressed=true],.money-pilot .money-chart-cell:hover:not(:disabled){background:transparent}
+.money-pilot .money-chart-cell[aria-pressed=true]{box-shadow:inset 0 -2px var(--money-primary)}
+.money-chart-cell[aria-pressed=true] small{color:var(--money-primary);font-weight:650}
 .money-bar-space{height:100%;display:flex;align-items:end;justify-content:center;min-height:0}
 .money-bar{display:block;width:70%;border-radius:4px 4px 0 0;background:var(--money-primary);opacity:.65}
 .money-chart-cell[aria-pressed=true] .money-bar{opacity:1}
@@ -131,7 +133,7 @@
 .money-header{padding:7px 14px;gap:4px}.money-brand{font-size:22px}.money-main-nav{display:none}.money-header-actions{gap:3px}.money-header-actions .money-primary{padding:8px 10px}.money-direct-notifications{display:inline-flex!important}
 .money-scroll{scrollbar-gutter:auto}
 .money-content{padding:16px 15px 26px}.money-subnav{gap:1px;margin-bottom:14px;padding-bottom:6px}.money-subnav button{padding-inline:10px}
-.money-title-row{gap:8px;margin-bottom:14px}.money-title-copy{flex:1 1 145px}.money-title-row h1{font-size:clamp(23px,6.6vw,27px)}.money-title-row .money-scope-select{font-size:13px;max-width:118px;padding-inline:8px}.money-period{margin-left:-7px}
+.money-title-row{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:4px 8px;margin-bottom:14px}.money-title-copy{display:contents}.money-title-row .money-period{grid-column:1;grid-row:1;margin-left:-7px}.money-title-row h1{grid-column:1/-1;grid-row:2;font-size:clamp(23px,6.6vw,27px)}.money-title-row .money-scope-select,.money-title-row>.money-caption{grid-column:2;grid-row:1}.money-title-row .money-scope-select{font-size:13px;max-width:118px;padding-inline:8px}
 .money-notice{padding:9px 10px;gap:8px;margin-bottom:14px}.money-notice>svg,.money-notice small{display:none}.money-notice button{font-size:13px;padding-inline:8px}
 .money-summary{grid-template-columns:1fr;gap:12px;padding:14px;margin-bottom:16px}.money-result>strong{font-size:34px;margin:3px 0}.money-totals{padding-top:9px;gap:12px}.money-totals>div{padding-top:8px}.money-totals dd{font-size:19px}
 .money-chart-section .money-section-head{margin-bottom:4px}.money-chart{height:94px;gap:4px}.money-chart-readout{min-height:24px;padding-top:4px}.money-overview-grid{grid-template-columns:1fr;gap:16px}.money-stack{gap:16px}.money-section,.money-journal{padding:14px}.money-section-head{margin-bottom:6px}
@@ -143,3 +145,24 @@
 }
 @media(max-width:360px){.money-header{padding-inline:9px}.money-brand{font-size:20px}.money-direct-notifications{display:none!important}.money-content{padding-inline:11px}.money-title-row{gap:5px}.money-title-row .money-scope-select{max-width:107px}.money-period span{font-size:11px}.money-summary{padding:13px}.money-totals{gap:8px}.money-totals dd{font-size:17px}.money-result>strong{font-size:32px}.money-row-end{max-width:99px}.money-row-end strong{font-size:13px}.money-section-head button{padding-inline:5px}.money-chart{gap:3px}}
 @media(prefers-reduced-motion:reduce){.money-pilot *,.money-pilot *::before,.money-pilot *::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+/* Money 4.1 §§4–5: use the same semantic typography and surfaces in the portal.
+   Only presentation changes: Terra validation, mutation, focus and footer remain shared. */
+[data-money-editor] [role=dialog]{font-family:inherit;box-shadow:none}
+[data-money-editor] .font-headline{font-family:inherit!important}
+[data-money-editor] [data-terra-dialog-header] h2{font-size:18px;font-weight:650;line-height:1.3}
+[data-money-editor] [data-money-editor-layout]{grid-template-columns:minmax(0,1fr)}
+[data-money-editor] [data-money-editor-layout]>*{grid-column:1/-1;min-width:0}
+[data-money-editor] [data-terra-dialog-body]{background:var(--money-canvas)}
+[data-money-editor] [data-terra-dialog-body] .rounded-2xl{border-radius:12px;border-color:var(--money-divider);box-shadow:none}
+[data-money-editor] [data-money-editor-segment]{background:var(--money-selection);border-color:var(--money-divider);border-radius:10px}
+[data-money-editor] [data-money-editor-segment] button[aria-pressed=false]{color:var(--money-muted)}
+[data-money-editor] [data-money-editor-segment] button[aria-pressed=true]{color:var(--money-on-primary);background:var(--money-primary)}
+[data-money-editor] [data-money-editor-segment] button{box-shadow:none;font-weight:600}
+[data-money-editor] [data-money-editor-amount] .font-headline{font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+[data-money-editor] [data-terra-dialog-footer]{gap:8px}
+@media(max-width:767px){
+.money-chart-section h2{font-size:16px;letter-spacing:-.025em}
+.money-chart-section .money-section-head button{font-size:12px;padding-inline:5px;gap:4px}
+.money-chart-section .money-section-head{gap:4px}
+}

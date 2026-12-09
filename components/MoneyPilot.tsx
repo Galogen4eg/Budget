@@ -43,6 +43,7 @@ export default function MoneyPilot(p:MoneyPilotProps){
   const [view,setView]=useState<'money'|'journal'>('money');
   const [type,setType]=useState<MoneyJournalType>('all');
   const [query,setQuery]=useState('');
+  const [compactFiltersOpen,setCompactFiltersOpen]=useState(false);
   const [member,setMember]=useState('all');
   const [category,setCategory]=useState('all');
   const [selectedId,setSelectedId]=useState<string|null>(null);
@@ -203,7 +204,8 @@ export default function MoneyPilot(p:MoneyPilotProps){
           <p className="money-footnote">Покупки и семейные события открываются в своих разделах. Полная настройка виджетов доступна в старом интерфейсе.</p>
         </>:<div className="money-workspace">
           <section className="money-section money-journal" aria-label="Список операций">
-            <div className="money-filters"><TerraSearchField label="Поиск операций" placeholder="Поиск операций" value={query} onValueChange={setQuery}/>
+            <div className="money-compact-journal-toolbar"><span role="status">Операций: {journalRows.length}</span><MoneyButton aria-label="Фильтры операций" aria-controls="money-journal-filters" aria-expanded={compactFiltersOpen} onClick={()=>setCompactFiltersOpen(v=>!v)}>Фильтры{type!=='all'||query.trim()||categoryId!=='all'||memberId!=='all'?' · активны':''}<ChevronRight size={16} aria-hidden="true" className={compactFiltersOpen?'money-filter-chevron-open':undefined}/></MoneyButton></div>
+            <div id="money-journal-filters" className="money-filters" data-money-filters-expanded={String(compactFiltersOpen)}><TerraSearchField label="Поиск операций" placeholder="Поиск операций" value={query} onValueChange={setQuery}/>
               <div className="money-filter-rail" role="group" aria-label="Тип операции">{FILTERS.map(f=><button type="button" key={f.value} aria-pressed={type===f.value} onClick={()=>setType(f.value)}>{f.label}</button>)}</div>
               <details className="money-advanced-filters"><summary>{canSelectMember?'Категория и участник':'Категория'}{categoryId!=='all'||memberId!=='all'?<span className="money-filter-active"> · выбрано</span>:null}</summary><div className="money-filter-selects"><label>Категория<TerraSelect aria-label="Категория" value={categoryId} onChange={e=>setCategory(e.target.value)}><option value="all">Все категории</option>{p.categories.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}</TerraSelect></label>{canSelectMember&&<label>Участник<TerraSelect aria-label="Участник" value={memberId} onChange={e=>setMember(e.target.value)}><option value="all">Все участники</option>{p.members.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</TerraSelect></label>}</div></details>
             </div>

@@ -569,13 +569,13 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
   // Contract §§3–5: dedicated routes present the original blocks. No new financial sources.
   const moneyText=(value:number)=>settings.privacyMode?'•••':formatBudgetMoney(value)+' ₽';
-  const renderMoneyHeading=()=><div className="money-budget-heading">
+  const renderMoneyHeading=(layout:'mobile'|'desktop')=><div className="money-budget-heading">
     <div className="money-budget-heading-main">
-      <div className="money-period" aria-label="Период бюджета">
+      {!(moneyArea==='calendar'&&layout==='mobile')&&<div className="money-period" aria-label="Период бюджета">
         <MoneyButton variant="icon" aria-label="Предыдущий месяц" onClick={handlePrevMonth}><ChevronLeft size={18} aria-hidden="true"/></MoneyButton>
         <span aria-live="polite">{mobileMonthName}</span>
         <MoneyButton variant="icon" aria-label="Следующий месяц" onClick={handleNextMonth}><ChevronRight size={18} aria-hidden="true"/></MoneyButton>
-      </div>
+      </div>}
       <h1 data-money-budget-title tabIndex={-1}>{MONEY_BUDGET_TITLES[moneyArea!]}</h1>
       <p className="money-muted">{personalOnly?'Личный бюджет':'Семейный бюджет'}{moneyArea==='plan'?' · Лимиты для всего бюджета':''}</p>
     </div>
@@ -629,13 +629,24 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
     if(moneyArea){
       const order=moneyOrder(layout);
       // Keep keyed blocks mounted across route changes so drafts and filters survive.
-      const renderMoney=(ids:readonly BudgetWidgetId[])=>ids.map(id=><div key={id} data-money-budget-block={id} hidden={!moneyVisible(id)}>{blocks.get(id)}</div>);
-      if(layout==='mobile')return <>{renderMoney(order)}{!order.some(moneyVisible)&&emptyBudgetBlocks}</>;
+      const renderMoney=(ids:readonly BudgetWidgetId[],metricsPlacement?:'before'|'after-first')=>{
+        const nodes:React.ReactNode[]=ids.map(id=><div key={id} data-money-budget-block={id} hidden={!moneyVisible(id)}>{blocks.get(id)}</div>);
+        if(metricsPlacement){
+          const firstVisible=ids.findIndex(moneyVisible);
+          const index=metricsPlacement==='before'?0:firstVisible+1;
+          nodes.splice(index,0,<React.Fragment key="money-plan-metrics">{renderMoneyMetrics(layout)}</React.Fragment>);
+        }
+        return nodes;
+      };
+      if(layout==='mobile')return <>{renderMoney(order,moneyArea==='plan'?'after-first':undefined)}{!order.some(moneyVisible)&&emptyBudgetBlocks}</>;
       const first=moneyArea==='calendar'?budgetWidgetColumn(settings.widgets,'budget_calendar'):'main';
       const columns:readonly ('main'|'aside')[]=first==='aside'?['aside','main']:['main','aside'];
+      const visibleColumns=columns.filter(column=>order.some(id=>moneyVisible(id)&&budgetWidgetColumn(settings.widgets,id)===column));
+      const metricsColumn=visibleColumns.length===2?'aside':visibleColumns[0]??'main';
       return <>{columns.map(column=>{
         const ids=order.filter(id=>budgetWidgetColumn(settings.widgets,id)===column);
-        return <div key={column} data-terra-stack={column} className="terra-layout-stack min-w-0" hidden={!ids.some(moneyVisible)}>{renderMoney(ids)}</div>;
+        const showMetrics=moneyArea==='plan'&&column===metricsColumn;
+        return <div key={column} data-terra-stack={column} className="terra-layout-stack min-w-0" hidden={!ids.some(moneyVisible)&&!showMetrics}>{renderMoney(ids,showMetrics?(visibleColumns.length===2?'before':'after-first'):undefined)}</div>;
       })}{!order.some(moneyVisible)&&emptyBudgetBlocks}</>;
     }
     const render=(ids:readonly BudgetWidgetId[])=>ids.map(id=><React.Fragment key={id}>{blocks.get(id)}</React.Fragment>);
@@ -661,9 +672,9 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         />}
         {/* Mobile Page Content */}
         <div data-terra-grid="mobile" className="terra-layout-grid terra-layout-inset w-full pb-4 pt-2 max-w-3xl mx-auto">
-          {moneyArea&&renderMoneyHeading()}
+          {moneyArea&&renderMoneyHeading('mobile')}
           {/* KPI & Family Overview Card */}
-          {moneyArea?((moneyArea==='plan'||moneyArea==='reports')&&renderMoneyMetrics('mobile')):<section data-testid="budget-metrics-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-budget-summary-compact flex flex-col gap-1`}>
+          {moneyArea?(moneyArea==='reports'&&renderMoneyMetrics('mobile')):<section data-testid="budget-metrics-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-budget-summary-compact flex flex-col gap-1`}>
             <div className="terra-editorial-budget-heading"><span className="text-sm font-semibold">Финансовая сводка</span><TerraMobileMonthPicker label={mobileMonthName} testId="budget-month-selector" controlsId="budget-month-controls"
  open={isMonthPickerOpen} setOpen={setIsMonthPickerOpen} onPrevious={handlePrevMonth} onNext={handleNextMonth} onCurrent={()=>onMonthChange(new Date())}/>
 
@@ -886,7 +897,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       {/* ========================================================= */}
       <div data-terra-layout="desktop" className="terra-layout-context terra-layout-inset terra-budget-layout hidden md:flex flex-col min-w-0 min-h-0 flex-1 overflow-y-auto no-scrollbar w-full max-w-[1600px] mx-auto text-[var(--terra-ink)]">
         {/* 1. TOP HEADER: Title, Month, Family Filters, Actions */}
-        {moneyArea?renderMoneyHeading():<header data-testid="budget-desktop-toolbar" className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-surface-border/70 dark:border-white/10">
+        {moneyArea?renderMoneyHeading('desktop'):<header data-testid="budget-desktop-toolbar" className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-surface-border/70 dark:border-white/10">
         <div className="flex flex-wrap items-center gap-3 md:gap-4 min-w-0 flex-1">
           <h1 className={PAGE_HEADING}>
             Бюджет
@@ -942,7 +953,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       {!moneyArea&&renderMemberFilter()}
 
       {/* 2. TOP KPI CARDS: «Темп расходов и дневной лимит» */}
-      {moneyArea?((moneyArea==='plan'||moneyArea==='reports')&&renderMoneyMetrics('desktop')):<section data-testid="budget-metrics-desktop" className="terra-layout-grid terra-budget-metrics" data-terra-grid="summary" data-current-period={isCurrentMonthView}>
+      {moneyArea?(moneyArea==='reports'&&renderMoneyMetrics('desktop')):<section data-testid="budget-metrics-desktop" className="terra-layout-grid terra-budget-metrics" data-terra-grid="summary" data-current-period={isCurrentMonthView}>
         {/* Card 1: Дневной безопасный лимит */}
         {isCurrentMonthView&&<div data-budget-daily-zone className="terra-budget-daily-zone min-w-0"><div className={`${SURFACE_CARD} terra-layout-surface flex min-w-0 flex-col justify-start gap-1.5`}>
           <div className="flex flex-wrap items-center justify-between gap-2">

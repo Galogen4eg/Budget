@@ -269,7 +269,7 @@ export default function App() {
   const [isAddEventModalOpen, setIsAddEventModalOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<FamilyEvent | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [moneySettingsSection,setMoneySettingsSection]=useState<'accounts'|'goals'|undefined>(undefined);
+  const [moneySettingsSection,setMoneySettingsSection]=useState<'accounts'|'goals'|'budget'|undefined>(undefined);
   const [isAIChatOpen, setIsAIChatOpen] = useState(false);
   const [isMandatoryModalOpen, setIsMandatoryModalOpen] = useState(false);
   const [selectedMandatoryExpense, setSelectedMandatoryExpense] = useState<MandatoryExpense | null>(null);
@@ -1304,6 +1304,7 @@ export default function App() {
                 onInstallPromptConsumed={()=>setInstallPrompt(null)} 
                 key="settings-modal"
                 initialSection={moneySettingsSection}
+                moneyTheme={moneyShell&&moneySettingsSection?(resolvedTheme==='dark'?'dark':'light'):undefined}
                 settings={settings} 
                 onClose={() => {setIsSettingsOpen(false);setMoneySettingsSection(undefined);}} 
                 onUpdate={async (s) => await updateSettings(s)} 

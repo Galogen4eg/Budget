@@ -120,7 +120,7 @@ export default function MoneyPilot(p:MoneyPilotProps){
     {budgetEnabled&&planApplicable&&p.plannedPayments.length>0?<>{[...p.plannedPayments].sort((a,b)=>a.day-b.day).slice(0,2).map(b=><MoneyLinkRow key={b.id} title={b.name} subtitle={b.day+' число · по графику'} value={money(b.amount)} icon={<CalendarDays size={18} aria-hidden="true"/>} onClick={p.onBudget}/>)}<p className="money-caption">Статус оплаты — в бюджете.</p></>:<MoneyEmpty title={planApplicable?'Нет платежей для показа':'Выбран личный список'}>{planApplicable?'Добавьте обязательные платежи в бюджете.':'Общие обязательства доступны в семейном бюджете.'}</MoneyEmpty>}
     {p.menuTabs.includes('services')&&<MoneyLinkRow title="Долги" icon={<Inbox size={18} aria-hidden="true"/>} onClick={p.onDebt}/>}
   </MoneyPanel>;
-  const extraWidgets=overviewWidgetOrder(p.widgets).map(id=>id==='recent_transactions'&&visible(id)?recent:id==='category_analysis'&&visible(id)?categories:null);
+  const extraWidgets=overviewWidgetOrder(p.widgets).map(id=>id==='recent_transactions'&&visible(id)?<React.Fragment key={id}>{recent}</React.Fragment>:id==='category_analysis'&&visible(id)?<React.Fragment key={id}>{categories}</React.Fragment>:null);
   return <div data-money-pilot data-money-theme={p.dark?'dark':'light'} className="money-pilot">
     <header className="money-header" onKeyDown={e=>{if(e.key==='Escape'&&actionsOpen){e.stopPropagation();setActionsOpen(false);actionsTrigger.current?.focus();}}}>
       <div className="money-brand">budget<span>.</span></div>
@@ -128,7 +128,7 @@ export default function MoneyPilot(p:MoneyPilotProps){
         <button type="button" className="money-main-active" onClick={()=>changeView('money')} aria-current="page">Деньги</button>
         {p.menuTabs.includes('plans')&&<button type="button" onClick={()=>p.onNavigate('plans')}>Семья</button>}
         {p.menuTabs.includes('shopping')&&<button type="button" onClick={()=>p.onNavigate('shopping')}>Покупки</button>}
-        <MoneyButton disabled={p.reviewDisabled} onClick={p.onReview}>На разбор{p.reviewCount?' · '+p.reviewCount:''}</MoneyButton><MoneyButton onClick={()=>setActionsOpen(v=>!v)} aria-expanded={actionsOpen}>Ещё</MoneyButton>
+        <MoneyButton disabled={p.reviewDisabled||p.reviewCount===0} title={p.reviewCount===0?'Нет операций на разбор':undefined} onClick={p.onReview}>На разбор{p.reviewCount?' · '+p.reviewCount:''}</MoneyButton><MoneyButton onClick={()=>setActionsOpen(v=>!v)} aria-expanded={actionsOpen}>Ещё</MoneyButton>
       </nav>
       <div className="money-header-actions">
         <button type="button" className="money-primary" onClick={()=>p.onAdd(overviewNewOperationDate(p.currentMonth,new Date()))}><Plus size={18} aria-hidden="true"/>Операция</button>
@@ -159,7 +159,7 @@ export default function MoneyPilot(p:MoneyPilotProps){
           <div className="money-title-copy"><div className="money-period" aria-label="Период"><MoneyButton variant="icon" aria-label="Предыдущий месяц" onClick={()=>p.onMonthChange(shiftCalendarMonth(p.currentMonth,-1))}><ChevronLeft size={17} aria-hidden="true"/></MoneyButton><span aria-live="polite">{p.currentMonth.toLocaleDateString('ru-RU',{month:'long',year:'numeric'})}</span><MoneyButton variant="icon" aria-label="Следующий месяц" onClick={()=>p.onMonthChange(shiftCalendarMonth(p.currentMonth,1))}><ChevronRight size={17} aria-hidden="true"/></MoneyButton></div><h1 ref={heading} tabIndex={-1}>{view==='money'?'Ваши деньги':'Журнал операций'}</h1></div>
           {!p.personalOnly&&p.members.length>1?<TerraSelect className="money-scope-select" aria-label="Область операций" value={p.scope} onChange={e=>p.onScopeChange(e.target.value as 'personal'|'family')}><option value="family">Семейный</option><option value="personal">Личный</option></TerraSelect>:<span className="money-caption">{p.personalOnly?'Личный бюджет':'Бюджет'}</span>}
         </div>
-        {p.reviewCount>0&&<div className="money-notice" aria-label="Операции на разбор"><Inbox size={20} aria-hidden="true"/><div><strong>На разбор: {p.reviewCount}</strong><small>Проверьте новые операции до учёта.</small></div><MoneyButton variant="secondary" disabled={p.reviewDisabled} onClick={p.onReview}>Разобрать <ChevronRight size={16} aria-hidden="true"/></MoneyButton></div>}
+        {p.reviewCount>0&&<div className="money-notice" aria-label="Операции на разбор"><Inbox size={20} aria-hidden="true"/><div><strong>На разбор: {p.reviewCount}</strong><small>Проверьте новые операции до учёта.</small></div><MoneyButton variant="secondary" data-testid="alfa-review-open" disabled={p.reviewDisabled} onClick={p.onReview}>Разобрать <ChevronRight size={16} aria-hidden="true"/></MoneyButton></div>}
         {view==='money'?<>
           <section className="money-summary" aria-label="Результат месяца">
             <div className="money-summary-numbers"><div className="money-result"><span>Результат месяца · доходы минус расходы</span><strong className={!p.privacy&&totals.net<0?'money-negative':'money-positive'}>{money(totals.net)}</strong><small>Без внутренних переводов</small></div>

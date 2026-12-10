@@ -176,7 +176,7 @@ const ServicesHub: React.FC<ServicesHubProps> = ({
                   className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}
                 >
                   <ChevronLeft className="w-4 h-4" />
-                  <span>{activeService==='wallet'&&onWalletBack?'К покупкам':'Все сервисы'}</span>
+                  {activeService==='wallet'&&onWalletBack?<span>К покупкам</span>:<span>Все сервисы</span>}
                 </button>
                 {!(moneyTheme&&activeService==='wallet'&&workspaceStatuses.wallet==='ready')&&<h2 className="text-base font-bold text-stone-800 dark:text-white">
                   {SERVICES.find(a => a.id === activeService)?.label}

@@ -1,5 +1,5 @@
 /* Money 4.1: isolated pilot. No selector changes legacy Terra screens. */
-[data-money-pilot], [data-money-workspace-shell], [data-money-editor], [data-money-budget-dialog], [data-money-wallet-dialog], [data-money-event-dialog] {
+[data-money-pilot], [data-money-workspace-shell], [data-money-editor], [data-money-budget-dialog], [data-money-wallet-dialog], [data-money-event-dialog], [data-money-settings-dialog], [data-money-notifications-dialog] {
  --money-canvas:#f4f5f2;--money-surface:#fff;--money-ink:#172926;--money-muted:#586965;--money-divider:#d7dfd9;--money-selection:#eaf0ec;--money-primary:#11685a;--money-on-primary:#fff;--money-danger:#a3333e;--money-field:#788c83;--money-focus:#11685a;
  --terra-canvas:var(--money-canvas);--terra-surface:var(--money-surface);--terra-ink:var(--money-ink);--terra-muted:var(--money-muted);--terra-border:var(--money-divider);--terra-soft:var(--money-selection);--terra-primary-soft:var(--money-selection);--terra-primary-solid:var(--money-primary);--terra-primary-text:var(--money-primary);--terra-on-primary:var(--money-on-primary);--terra-focus:var(--money-focus);--terra-control-border:var(--money-field);--terra-danger-text:var(--money-danger);
  color:var(--money-ink);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
@@ -7,7 +7,7 @@
 [data-money-theme="dark"] {--money-canvas:#151d1b;--money-surface:#1d2825;--money-ink:#e9f1eb;--money-muted:#a9bab1;--money-divider:#394a43;--money-selection:#2c3c35;--money-primary:#8bd2ba;--money-on-primary:#102a22;--money-danger:#ffa7ae;--money-field:#7e9489;--money-focus:#9ce7cb}
 
 /* Money 4.1: contract foundations, shared controls, summary, record and inspector. */
-[data-money-pilot],[data-money-workspace-shell],[data-money-editor],[data-money-budget-dialog],[data-money-wallet-dialog],[data-money-event-dialog]{--money-warn:#795416;--money-warnbg:#f7ecd4;color-scheme:light}
+[data-money-pilot],[data-money-workspace-shell],[data-money-editor],[data-money-budget-dialog],[data-money-wallet-dialog],[data-money-event-dialog],[data-money-settings-dialog],[data-money-notifications-dialog]{--money-warn:#795416;--money-warnbg:#f7ecd4;color-scheme:light}
 [data-money-theme="dark"]{--money-warn:#efcb84;--money-warnbg:#40351f;color-scheme:dark}
 .money-pilot{display:flex;flex-direction:column;height:100%;min-height:0;min-width:0;background:var(--money-canvas);overflow:hidden;font-size:14px;line-height:1.48}
 .money-pilot *, .money-pilot *::before,.money-pilot *::after{box-sizing:border-box}
@@ -505,4 +505,21 @@
 }
 @media(max-width:767px) and (max-height:420px) and (orientation:landscape){
  .money-plans-shell .money-action-panel{bottom:calc(48px + env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 64px - env(safe-area-inset-bottom,0px))}
+}
+
+/* Money settings and chat retain existing scope, forms and scroll ownership. */
+[data-money-settings-dialog] .font-headline,[data-money-settings-dialog] .font-body{font-family:inherit}
+[data-money-settings-dialog] .terra-settings-active{background:var(--money-selection);color:var(--money-primary)}
+[data-money-settings-dialog] .terra-settings-nav-row{border-radius:8px}
+[data-money-notifications-dialog] .font-headline,[data-money-notifications-dialog] .font-body{font-family:inherit}
+.money-chat-shell [data-money-chat-content]{border-radius:0;border:0}
+.money-chat-shell [data-money-chat-content] h2[tabindex="-1"]:focus{outline:none}
+@media(min-width:768px) and (max-width:900px){.money-chat-shell .money-direct-notifications{display:inline-flex!important}}
+@media(max-width:767px){
+ .money-chat-shell .money-header{display:contents}
+ .money-chat-shell .money-header>.money-brand,.money-chat-shell .money-header>.money-main-nav,.money-chat-shell .money-header>.money-header-actions{display:none}
+ .money-chat-shell .money-action-panel{position:fixed;top:auto;bottom:calc(65px + env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 85px - env(safe-area-inset-bottom,0px));z-index:50}
+}
+@media(max-width:767px) and (max-height:420px) and (orientation:landscape){
+ .money-chat-shell .money-action-panel{bottom:calc(48px + env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 64px - env(safe-area-inset-bottom,0px))}
 }

@@ -953,6 +953,7 @@ export default function App() {
   const moneyShoppingShell=moneyPilot&&activeTab==='shopping';
   const moneyServicesShell=moneyPilot&&activeTab==='services';
   const moneyPlansShell=moneyPilot&&activeTab==='plans';
+  const moneyChatShell=moneyPilot&&activeTab==='chat';
   const moneyAccountDay=budgetTransactionDay(new Date().toISOString())??'';
   const moneyAccountSummary=useMemo(()=>{
     if(!moneyShell)return null;
@@ -1094,6 +1095,7 @@ export default function App() {
                 onOpenNotifications={() => setShowNotifications(true)}
                 onOpenBudget={() => setActiveTab('budget')}
               />);
+  const chatPage=<FamilyChat active={activeTab==='chat'} moneyActive={moneyChatShell} onOpenSettings={()=>setIsSettingsOpen(true)} onOpenNotifications={()=>setShowNotifications(true)} />;
   const servicesPage=<ServicesHub
     onOpenNotifications={()=>setShowNotifications(true)}
     initialService={targetService}
@@ -1112,7 +1114,7 @@ export default function App() {
       <TerraToaster scope={JSON.stringify([tabScope,activeTab])} theme={resolvedTheme === 'dark' ? 'dark' : 'light'} />
 
       {/* Shared desktop navigation. Retain the same menu preferences and callbacks. */}
-      {!moneyShell&&!moneyShoppingShell&&!moneyServicesShell&&!moneyPlansShell&&<aside data-terra-sidebar className={`terra-nav-sidebar hidden md:flex ${isSidebarExpanded ? 'w-[216px]' : 'w-[72px]'} bg-[var(--terra-surface)] border-r border-[var(--terra-border)] flex-col shrink-0 min-h-0 z-30`}>
+      {!moneyShell&&!moneyShoppingShell&&!moneyServicesShell&&!moneyPlansShell&&!moneyChatShell&&<aside data-terra-sidebar className={`terra-nav-sidebar hidden md:flex ${isSidebarExpanded ? 'w-[216px]' : 'w-[72px]'} bg-[var(--terra-surface)] border-r border-[var(--terra-border)] flex-col shrink-0 min-h-0 z-30`}>
         <div className="flex flex-col h-full min-h-0 w-full py-3">
           <div className="flex flex-col w-full min-h-0 flex-1 overflow-y-auto overscroll-contain">
             <div className={`flex items-center px-3 gap-1 min-h-[44px] shrink-0 ${isSidebarExpanded?'justify-between':'justify-center'}`}>
@@ -1267,7 +1269,15 @@ export default function App() {
 
             <div key={tabScope+'-chat'} data-tab-panel="chat" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'chat' ? 'flex' : 'hidden'}`}>
               {mountTab('chat') && <Suspense fallback={<TabLoading/>}>
-                  <FamilyChat active={activeTab==='chat'} onOpenSettings={()=>setIsSettingsOpen(true)} onOpenNotifications={()=>setShowNotifications(true)} />
+                {moneyPilot?<MoneyShell area="chat" active={moneyChatShell} dark={resolvedTheme==='dark'} menuTabs={visibleTabs.map(tab=>tab.id)}
+                  reviewCount={pendingReviewCount} reviewDisabled={!moneyFinancialReady||!reviewCanOpen} importDisabled={!moneyFinancialReady||!importSourcesReady||isImporting||Boolean(importPreview)} operationDisabled={!moneyFinancialReady}
+                  onMoney={()=>{setMoneyView('money');navigateMenu('overview');}}
+                  onOperation={()=>{setMoneyTransferDirection(undefined);setNewTransactionDate(new Date());setSelectedTx(null);setIsAddModalOpen(true);}}
+                  onNavigate={navigateMenu} onReview={openAlfaReview}
+                  onImport={()=>{if(moneyFinancialReady&&importSourcesReady&&!importingRef.current&&!importPreview)document.getElementById('import-input')?.click();}}
+                  onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}>
+                  <div className="money-workspace-body">{chatPage}</div>
+                </MoneyShell>:chatPage}
                 </Suspense>}
 
             </div>
@@ -1289,7 +1299,7 @@ export default function App() {
       </main>
 
       {/* Mobile Bottom Navigation Bar matching screenshot */}
-      {!moneyShell&&!moneyShoppingShell&&!moneyServicesShell&&!moneyPlansShell&&<nav aria-label="Основная навигация" data-terra-tabbar className="md:hidden shrink-0 bg-[var(--terra-surface)] border-t border-[var(--terra-border)] px-1 py-2 flex overflow-x-auto overscroll-x-contain items-center z-40 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]">
+      {!moneyShell&&!moneyShoppingShell&&!moneyServicesShell&&!moneyPlansShell&&!moneyChatShell&&<nav aria-label="Основная навигация" data-terra-tabbar className="md:hidden shrink-0 bg-[var(--terra-surface)] border-t border-[var(--terra-border)] px-1 py-2 flex overflow-x-auto overscroll-x-contain items-center z-40 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]">
          {visibleTabs.map(tab => {
              const isActive = activeTab === tab.id;
              return (
@@ -1362,7 +1372,7 @@ export default function App() {
                 onInstallPromptConsumed={()=>setInstallPrompt(null)} 
                 key="settings-modal"
                 initialSection={moneySettingsSection}
-                moneyTheme={moneyShell&&moneySettingsSection?(resolvedTheme==='dark'?'dark':'light'):undefined}
+                moneyTheme={moneyPilot?(resolvedTheme==='dark'?'dark':'light'):undefined}
                 settings={settings} 
                 onClose={() => {setIsSettingsOpen(false);setMoneySettingsSection(undefined);}} 
                 onUpdate={async (s) => await updateSettings(s)} 
@@ -1572,7 +1582,7 @@ export default function App() {
                 goals={goals}
               />
             )}
-            {showNotifications && <NotificationsModal key="notifications-modal" onClose={() => setShowNotifications(false)} pendingReviewCount={pendingReviewCount} reviewAvailable={reviewCanOpen} onOpenReview={() => { if (!reviewCanOpen) return; setShowNotifications(false); openAlfaReview(); }} onOpenEvent={(id,date)=>{ if(!events.some(event=>event.id===id||event.seriesId===id)){toast.error("Событие больше недоступно");return;} if(!visibleTabs.some(tab=>tab.id==="plans")){toast.error("Раздел «Планы» недоступен");return;} setNotificationFocusEvent({id,date,request:Date.now()});setActiveTab("plans");setShowNotifications(false); }} />}
+            {showNotifications && <NotificationsModal moneyTheme={moneyPilot?(resolvedTheme==='dark'?'dark':'light'):undefined} key="notifications-modal" onClose={() => setShowNotifications(false)} pendingReviewCount={pendingReviewCount} reviewAvailable={reviewCanOpen} onOpenReview={() => { if (!reviewCanOpen) return; setShowNotifications(false); openAlfaReview(); }} onOpenEvent={(id,date)=>{ if(!events.some(event=>event.id===id||event.seriesId===id)){toast.error("Событие больше недоступно");return;} if(!visibleTabs.some(tab=>tab.id==="plans")){toast.error("Раздел «Планы» недоступен");return;} setNotificationFocusEvent({id,date,request:Date.now()});setActiveTab("plans");setShowNotifications(false); }} />}
             
             {isMandatoryModalOpen && <MandatoryExpenseModal
                 moneyTheme={moneyShell?(resolvedTheme==='dark'?'dark':'light'):undefined}

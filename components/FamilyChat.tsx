@@ -46,7 +46,7 @@ const INITIAL_TOPICS: TopicItem[] = [
 
 const INITIAL_MESSAGES_MAP: Record<string, ChatMessage[]> = { general: [] };
 
-export default function FamilyChat({active=true,onOpenSettings,onOpenNotifications}:{active?:boolean;onOpenSettings?:()=>void;onOpenNotifications?:()=>void}) {
+export default function FamilyChat({active=true,moneyActive=false,onOpenSettings,onOpenNotifications}:{active?:boolean;moneyActive?:boolean;onOpenSettings?:()=>void;onOpenNotifications?:()=>void}) {
   const { user, familyId } = useAuth();
   const { members, settings } = useData();
 
@@ -97,6 +97,12 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
   const [mobileView, setMobileView] = useState<'list' | 'chat'>('chat');
 
   const messagesContainerRef = useRef<HTMLDivElement>(null);
+  const chatRoot=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(!moneyActive)return;
+    const heading=Array.from(chatRoot.current?.querySelectorAll<HTMLElement>('header h1,header h2')??[]).find(el=>el.getClientRects().length>0);
+    if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+  },[moneyActive,mobileView]);
 
   const activeTopic = topics.find(t => t.id === activeTopicId) || topics[0];
   const currentMessages = loadedScope===scope?(messagesMap[activeTopicId] || []):[];
@@ -258,7 +264,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
   });
 
   return (
-    <div className="w-full h-full flex-1 flex bg-[var(--terra-canvas)] dark:bg-[var(--terra-canvas)] text-on-surface dark:text-white font-body antialiased relative rounded-none md:rounded-2xl overflow-hidden border-0 md:border md:border-[var(--terra-border)] dark:md:border-white/10 min-h-0">
+    <div ref={chatRoot} data-money-chat-content={moneyActive?true:undefined} className="w-full h-full flex-1 flex bg-[var(--terra-canvas)] dark:bg-[var(--terra-canvas)] text-on-surface dark:text-white font-body antialiased relative rounded-none md:rounded-2xl overflow-hidden border-0 md:border md:border-[var(--terra-border)] dark:md:border-white/10 min-h-0">
       
       {/* LEFT COLUMN: CHAT FOLDERS / TOPICS LIST (Always visible on desktop md+, toggleable on mobile) */}
       <aside className={`w-full md:w-[216px] xl:w-[280px] border-r border-outline-variant/30 bg-[var(--terra-soft)] dark:bg-[var(--terra-surface)] flex-col shrink-0 h-full ${

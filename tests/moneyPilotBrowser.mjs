@@ -670,6 +670,47 @@ try{
       await planNav.getByRole('button',{name:'Деньги',exact:true}).click();
       await root.getByRole('heading',{name:'Ваши деньги',exact:true}).waitFor({state:'visible'});
     }
+    // Existing settings catalog and notifications retain their actual handlers.
+    await actions.click();
+    let moneyMenu=root.getByLabel('Дополнительные действия',{exact:true});
+    await moneyMenu.waitFor({state:'visible'});
+    assert.equal(await moneyMenu.getByRole('button',{name:'На разбор',exact:true}).isDisabled(),true,label+' empty review guarded');
+    await moneyMenu.getByRole('button',{name:'Настройки',exact:true}).click();
+    const settingsDialog=page.getByRole('dialog',{name:'Настройки',exact:true});
+    await settingsDialog.waitFor({state:'visible'});
+    assert.equal(await settingsDialog.getAttribute('data-money-theme'),theme);
+    await settingsDialog.locator('[data-settings-nav="appearance"]:visible').click();
+    await page.screenshot({path:artifacts+'/'+label+'-settings.png',animations:'disabled'});
+    await settingsDialog.getByRole('button',{name:'Закрыть настройки',exact:true}).click();
+    await settingsDialog.waitFor({state:'hidden'});
+    await actions.click();
+    await moneyMenu.getByRole('button',{name:'Уведомления',exact:true}).click();
+    const notifications=page.getByTestId('terra-notifications-dialog');
+    await notifications.waitFor({state:'visible'});
+    assert.equal(await notifications.getAttribute('data-money-theme'),theme);
+    await page.screenshot({path:artifacts+'/'+label+'-notifications.png',animations:'disabled'});
+    await notifications.getByRole('button',{name:'Закрыть',exact:true}).click();
+    await notifications.waitFor({state:'hidden'});
+    if(!customized){
+      await actions.click();
+      await moneyMenu.getByRole('button',{name:'Чат',exact:true}).click();
+      const chatShell=page.locator('[data-money-workspace-shell="chat"]');
+      await chatShell.waitFor({state:'visible'});
+      await chatShell.getByTestId('chat-messages-scroll-container').waitFor({state:'visible'});
+      assert.equal(await page.locator('[data-terra-sidebar]:visible,[data-terra-tabbar]:visible').count(),0,label+' Money chat navigation');
+      const searchChat=chatShell.getByRole('button',{name:'Поиск',exact:true});
+      await searchChat.click();
+      await chatShell.getByRole('textbox',{name:'Поиск по сообщениям',exact:true}).fill('QA');
+      await searchChat.click();
+      if(width<768){
+        await chatShell.getByRole('button',{name:'К спискам чатов',exact:true}).click();
+        await chatShell.getByTestId('chat-topics-scroll-container').waitFor({state:'visible'});
+        await chatShell.getByRole('button',{name:/Общий семейный чат/}).click();
+      }
+      await page.screenshot({path:artifacts+'/'+label+'-family-chat.png',animations:'disabled'});
+      await chatShell.getByRole('navigation',{name:navName,exact:true}).getByRole('button',{name:'Деньги',exact:true}).click();
+      await root.getByRole('heading',{name:'Ваши деньги',exact:true}).waitFor({state:'visible'});
+    }
     await actions.click();
     await root.getByRole('button',{name:'Старый интерфейс',exact:true}).click();
     await root.waitFor({state:'hidden'});

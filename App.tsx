@@ -52,7 +52,7 @@ import { confirmAlfaFile } from './utils/alfaFileConfirmation';
 import { createAlfaDuplicateLookup } from './utils/alfaDuplicates';
 import {assertAlfaFileSize} from './utils/alfaImportLimits';
 import { planAlfaReview, assertAlfaReviewResult, type AlfaReviewEntry } from './utils/alfaReviewPlan';
-import {assertNoAlfaFormatConflicts,AlfaFormatConflictError} from './utils/alfaFormatConflicts';
+import {assertNoAlfaFormatConflicts,AlfaFormatConflictError,partitionAlfaFormatConflicts,findAlfaFormatConflicts} from './utils/alfaFormatConflicts';
 import { subscribeAlfaReview, stageAlfaReview, verifyAlfaReview, removeSavedAlfaReview, readAlfaReviewCount } from './utils/alfaReviewStore';
 import { AlfaStatementRowsError, type AlfaParseReport } from './utils/alfaRowValidation';
 import { isCategoryForType } from './utils/categoryCatalog';
@@ -575,18 +575,21 @@ export default function App() {
             window.dispatchEvent(new CustomEvent('budget:import-review-result',{detail:result}));
             return;
           }
-          // Fail closed before any write or cleanup ACK. Include pending rows too.
-          assertNoAlfaFormatConflicts(allRows,[...transactions,...alfaReviewEntries.map(entry=>entry.row)]);
+          // Isolate ambiguous rows before writes. Do not block unrelated new
+          // operations, and do not acknowledge the original XLSX as complete.
+          const {allowed,blockedIds}=partitionAlfaFormatConflicts(allRows,[...transactions,...alfaReviewEntries.map(entry=>entry.row)]);
           const plan=planAlfaReview(allRows,categories,memberId);
           assertScope();
           // Preserve legacy duplicate detection. Do not turn approximate matches into
           // confirmed server IDs or create replacements merely to acknowledge a file.
           const duplicate=createAlfaDuplicateLookup(transactions);
-          const candidates=plan.filter(({row})=>!duplicate(row));
+          const candidates=plan.filter(({row})=>!blockedIds.has(row.id)&&!duplicate(row));
           reviewWriteStarted=true;
           const created=await stageAlfaReview(familyId,uid,memberId,candidates,assertScope);
           assertScope();
-          const result={...await verifyAlfaReview(familyId,uid,memberId,allRows.map(row=>row.id),new Set(created.map(row=>row.id)),assertScope),fileSha256};
+          const verified=await verifyAlfaReview(familyId,uid,memberId,allowed.map(row=>row.id),new Set(created.map(row=>row.id)),assertScope);
+          const result={...verified,requested:allRows.length,unverified:verified.unverified+blockedIds.size,fileSha256};
+          if(blockedIds.size)toast.warning('Возможные повторы: '+blockedIds.size+'. Эти операции не записаны, XLSX оставлен для сверки.');
           assertScope();assertAlfaReviewResult(result,fileSha256);
           setTransactions(prev=>[...created.filter(row=>!prev.some(saved=>saved.id===row.id)),...prev]);
           window.dispatchEvent(new CustomEvent('budget:import-review-result',{detail:result}));
@@ -1335,6 +1338,19 @@ export default function App() {
                     // Known Alfa IDs are idempotent on retry; no speculative local
                     // goal balance updates and no extra post-import Firestore write.
                     if (!familyId) throw new Error('Семья не подключена. Импорт не выполнен.');
+                    // Recheck original bank identities before confirming a preview.
+                    // Edited display names/categories are not bank identity evidence.
+                    if(!importSourcesReady)throw new Error('Дождитесь синхронизации истории перед импортом.');
+                    if(alfaReviewOpen){
+                      const selectedIds=new Set(prepared.map(row=>row.id));
+                      assertNoAlfaFormatConflicts(alfaReviewEntries.filter(entry=>selectedIds.has(entry.id)).map(entry=>entry.row),transactions);
+                    }else if(originalFile&&originalDigest){
+                      const originalRows=await parseAlfaStatement(originalFile,settings.alfaMapping,importMemberId,learnedRules,categories,[]);
+                      if(!fileStillCurrent())return false;
+                      const selectedIds=new Set(prepared.map(row=>row.id));
+                      const conflicts=findAlfaFormatConflicts(originalRows,[...transactions,...alfaReviewEntries.map(entry=>entry.row)]).filter(c=>selectedIds.has(c.incomingId));
+                      if(conflicts.length)throw new AlfaFormatConflictError(conflicts.length);
+                    }
                     // Resolve every savings disposition before committing even ordinary rows.
                     const internalSavings=financialDataStatus==='ready'&&displaySettings.savingsAccountOpening?{scope:(householdPersonal||personalDisplayOnly?'personal':'shared') as 'personal'|'shared',opening:displaySettings.savingsAccountOpening}:undefined;
                     assertImportSavingsReady(prepared,goals,importMemberId,internalSavings);
@@ -1404,7 +1420,7 @@ export default function App() {
                     return true;
                   } catch (err: any) {
                     console.error("Import error:", err);
-                    toast.error("Сохранение не подтверждено. Проверьте историю операций перед повтором.");
+                    toast.error(err instanceof AlfaFormatConflictError?err.message:"Сохранение не подтверждено. Проверьте историю операций перед повтором.");
                     return false;
                   }
                 }}

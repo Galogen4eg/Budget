@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {isAlfaFormatConflict,findAlfaFormatConflicts,assertNoAlfaFormatConflicts,AlfaFormatConflictError} from '../utils/alfaFormatConflicts.ts';
+import {isAlfaFormatConflict,findAlfaFormatConflicts,assertNoAlfaFormatConflicts,AlfaFormatConflictError,partitionAlfaFormatConflicts} from '../utils/alfaFormatConflicts.ts';
 import {isPotentialDuplicate} from '../utils/duplicateReview.ts';
 import {readFileSync} from 'node:fs';
 const id=n=>'alfa_'+n.toString(16).padStart(40,'0');
@@ -43,8 +43,23 @@ test('different owners, amounts, times, directions, cities and unrelated merchan
 test('automatic import guard precedes stageAlfaReview; manual parser guard precedes return',()=>{
   const app=readFileSync(new URL('../App.tsx',import.meta.url),'utf8');
   const parser=readFileSync(new URL('../utils/alfaParser.ts',import.meta.url),'utf8');
-  const pre=app.indexOf('assertNoAlfaFormatConflicts(allRows,');
+  const pre=app.indexOf('partitionAlfaFormatConflicts(allRows,');
   assert.ok(pre>=0&&pre<app.indexOf('const created=await stageAlfaReview'));
   const manual=parser.indexOf('assertNoAlfaFormatConflicts(bankIdentities,existingTransactions)');
   assert.ok(manual>=0&&manual<parser.indexOf('resolve(allParsedTransactions)'));
+});
+
+test('only ambiguous rows are excluded, including when multiple real transfers share date and amount',()=>{
+  const saved=row(1,variants[0][0]),changed=row(2,variants[0][1]),newPurchase=row(3,'Other/NEW SHOP');
+  const transfers=[4,5,6].map(n=>row(n,'Synthetic transfer',{type:'income',amount:10000}));
+  const result=partitionAlfaFormatConflicts([changed,newPurchase,...transfers],[saved,transfers[0],transfers[1]]);
+  assert.deepEqual([...result.blockedIds],[changed.id]);
+  assert.deepEqual(result.allowed.map(row=>row.id),[newPurchase,...transfers].map(row=>row.id));
+});
+test('blocked rows cannot reach automatic writes or receive a complete XLSX ACK',()=>{
+  const app=readFileSync(new URL('../App.tsx',import.meta.url),'utf8');
+  assert.match(app,/plan\.filter\(\(\{row\}\)=>!blockedIds\.has\(row\.id\)&&!duplicate\(row\)\)/);
+  assert.match(app,/unverified:verified\.unverified\+blockedIds\.size/);
+  assert.match(app,/if\(!result\.queued&&!result\.unverified\)window\.dispatchEvent/);
+  assert.ok(app.indexOf('const conflicts=findAlfaFormatConflicts(originalRows,')<app.indexOf('await addAlfaItemsIdempotent(familyId,normalRows)'));
 });

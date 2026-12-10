@@ -48,6 +48,13 @@ export function findAlfaFormatConflicts(incoming:readonly BankRow[],existing:rea
     return matches.length?[{incomingId:row.id,existingIds:matches.map(saved=>saved.id)}]:[];
   });
 }
+/** Keep unrelated new operations importable; conflicts are not acknowledged.
+ * Preserve exact occurrence IDs, even when the descriptions are identical. */
+export function partitionAlfaFormatConflicts<T extends BankRow>(incoming:readonly T[],existing:readonly BankRow[]){
+  const conflicts=findAlfaFormatConflicts(incoming,existing);
+  const blockedIds=new Set(conflicts.map(conflict=>conflict.incomingId));
+  return {allowed:incoming.filter(row=>!blockedIds.has(row.id)),blockedIds,conflicts};
+}
 export class AlfaFormatConflictError extends Error{
   readonly count:number;
   constructor(count:number){

@@ -646,6 +646,30 @@ try{
     await shopNav.getByRole('button',{name:'Деньги',exact:true}).click();
     await root.getByRole('heading',{name:'Ваши деньги',exact:true}).waitFor({state:'visible'});
     await shopping.waitFor({state:'hidden'});
+    if(!customized){
+      await moneyNavigation.getByRole('button',{name:'Семья',exact:true}).click();
+      const familyPlans=page.locator('[data-money-workspace-shell="plans"]');
+      await familyPlans.waitFor({state:'visible'});
+      const planNav=familyPlans.getByRole('navigation',{name:navName,exact:true});
+      assert.equal(await planNav.getByRole('button',{name:'Семья',exact:true}).getAttribute('aria-current'),'page');
+      assert.equal(await page.locator('[data-terra-sidebar]:visible,[data-terra-tabbar]:visible').count(),0,label+' Money family navigation');
+      const mode=familyPlans.getByRole('combobox',{name:'Вид календаря',exact:true});
+      for(const value of ['week','day','list','month']){
+        await mode.selectOption(value);
+        await familyPlans.locator('[data-plans-view="'+value+'"]').waitFor({state:'visible'});
+      }
+      await page.screenshot({path:artifacts+'/'+label+'-family-plans.png',animations:'disabled'});
+      const addEvent=familyPlans.locator('[data-terra-mobile-header],.terra-plans-header').getByRole('button',{name:'Добавить событие',exact:true});
+      await addEvent.click();
+      const eventEditor=page.getByRole('dialog',{name:'Новый план',exact:true});
+      await eventEditor.waitFor({state:'visible'});
+      assert.equal(await eventEditor.getAttribute('data-money-theme'),theme,label+' event portal uses Money theme');
+      await page.screenshot({path:artifacts+'/'+label+'-family-event-editor.png',animations:'disabled'});
+      await eventEditor.getByRole('button',{name:'Закрыть редактор события',exact:true}).click();
+      await eventEditor.waitFor({state:'hidden'});
+      await planNav.getByRole('button',{name:'Деньги',exact:true}).click();
+      await root.getByRole('heading',{name:'Ваши деньги',exact:true}).waitFor({state:'visible'});
+    }
     await actions.click();
     await root.getByRole('button',{name:'Старый интерфейс',exact:true}).click();
     await root.waitFor({state:'hidden'});

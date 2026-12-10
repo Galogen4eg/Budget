@@ -49,9 +49,11 @@ export function findAlfaFormatConflicts(incoming:readonly BankRow[],existing:rea
   });
 }
 export class AlfaFormatConflictError extends Error{
-  constructor(readonly count:number){
+  readonly count:number;
+  constructor(count:number){
     super('Возможные повторы из-за изменения банковского описания: '+count+'. Запись остановлена, сверьте выписку с историей.');
     this.name='AlfaFormatConflictError';
+    this.count=count;
   }
 }
 export function assertNoAlfaFormatConflicts(incoming:readonly BankRow[],existing:readonly BankRow[]){

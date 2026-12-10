@@ -123,7 +123,7 @@ function MoneyGoalsWorkspace({p,heading,onAccounts}:{p:MoneyPilotProps;heading:R
     </div>
     <div className="money-overview-grid money-goals-grid">
       <MoneyPanel title={p.personalOnly?'Мои цели':'Мои и общие цели'}>
-        {!p.goals.length?<MoneyEmpty title="Пока нет целей">Создайте цель, чтобы отслеживать накопления на конкретную покупку или событие.</MoneyEmpty>:p.goals.map(goal=>{
+        {!p.goals.length?<MoneyEmpty title="Пока нет целей">{p.canManageGoals?'Создайте цель, чтобы отслеживать накопления на конкретную покупку или событие.':'Здесь появятся цели накоплений.'}</MoneyEmpty>:p.goals.map(goal=>{
           const target=cents(goal.targetAmount),current=cents(goal.currentAmount);
           const valid=Number.isFinite(goal.targetAmount)&&Number.isFinite(goal.currentAmount)&&Number.isSafeInteger(target)&&Number.isSafeInteger(current)&&target>0&&current>=0;
           const percent=valid?Math.min(100,current/target*100):0;
@@ -136,7 +136,7 @@ function MoneyGoalsWorkspace({p,heading,onAccounts}:{p:MoneyPilotProps;heading:R
             <div className="money-goal-money"><div><small>Накоплено</small><strong data-money-goal-current>{money(goal.currentAmount)}</strong></div><div><small>Цель</small><strong data-money-goal-target>{money(goal.targetAmount)}</strong></div></div>
             {!p.privacy&&valid&&<><div className="money-progress" role="progressbar" aria-label={'Прогресс: '+goal.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{width:percent+'%'}}/></div>
               <div className="money-goal-progress-label"><span>{current>=target?'Цель достигнута':'Осталось '+money(fromCents(target-current))}</span><strong>{Math.floor(percent)}%</strong></div></>}
-            {!p.privacy&&!valid&&<p role="status" className="money-muted">Проверьте суммы цели в редакторе.</p>}
+            {!p.privacy&&!valid&&<p role="status" className="money-muted">{p.canManageGoals?'Проверьте суммы цели в редакторе.':'Прогресс недоступен из-за некорректных сумм цели.'}</p>}
           </article>;
         })}
         {p.privacy&&<p className="money-caption">Суммы и прогресс скрыты. Отключите приватность для редактирования.</p>}

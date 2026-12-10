@@ -6,6 +6,7 @@ import { classifyAlfaDirection } from './alfaDirection';
 import { findAlfaHeaderRow, normalizeAlfaHeader, findAlfaTypeColumn } from './alfaHeaders';
 import { alfaOperationId } from './alfaIdentity';
 import { createAlfaDuplicateLookup } from './alfaDuplicates';
+import {assertNoAlfaFormatConflicts} from './alfaFormatConflicts';
 import {assertAlfaFileSize,assertAlfaSheetRange,ALFA_MAX_SHEETS} from './alfaImportLimits';
 import { analyzeTransaction, matchMerchantBrand } from './analyzerHelper';
 import { isCategoryForType } from './categoryCatalog';
@@ -41,6 +42,7 @@ export const parseAlfaStatement = (
         });
 
         let allParsedTransactions: Transaction[] = [];
+        const bankIdentities: Pick<Transaction,'id'|'date'|'amount'|'type'|'rawNote'|'memberId'>[]=[];
         const report=newAlfaReport();
         const issue=(sheet:string,row:number,reason:string)=>{report.errors.push({sheet,row,reason});};
         const occurrenceBySignature = new Map<string, number>();
@@ -180,6 +182,7 @@ export const parseAlfaStatement = (
             occurrenceBySignature.set(signature, occurrence);
             const id = await alfaOperationId(sourceFields, occurrence);
 
+            bankIdentities.push({id,date:dateStr,amount:absAmount,type,rawNote,memberId:defaultMemberId});
             const isDuplicate = isDuplicateOperation({
               id, date: dateStr, amount: absAmount, type, rawNote, note, memberId: defaultMemberId
             });
@@ -205,6 +208,8 @@ export const parseAlfaStatement = (
 
         onReport?.(report);
         if(report.errors.length)throw new AlfaStatementRowsError(report);
+        // Do not silently discard or write an unmatched cross-format bank ID.
+        assertNoAlfaFormatConflicts(bankIdentities,existingTransactions);
         if (allParsedTransactions.length === 0) {
           // A generic no-new-rows error is not proof of an empty statement.
           // For destructive cleanup, require a real XLSX container, no hidden

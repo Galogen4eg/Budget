@@ -1,4 +1,5 @@
 import type { Transaction } from '../types';
+import {isAlfaFormatConflict} from './alfaFormatConflicts.ts';
 
 type Candidate = Pick<Transaction,'id'|'date'|'amount'|'type'|'note'|'rawNote'|'memberId'>;
 const stableAlfaId=(id:string)=>/^alfa_[a-f0-9]{40}$/i.test(id);
@@ -9,9 +10,10 @@ export function isPotentialDuplicate(left:Candidate,right:Candidate):boolean{
   // Household members can make indistinguishable purchases; never suggest
   // deleting one person's transaction as a duplicate of another's.
   if(!left.memberId?.trim()||!right.memberId?.trim()||left.memberId!==right.memberId)return false;
-  // Stable bank identifiers have priority over fuzzy matching: these are
-  // two distinct purchases even if they share an amount and timestamp.
-  if(stableAlfaId(left.id)&&stableAlfaId(right.id))return false;
+  // Stable IDs are hashes of mutable export fields, not immutable bank IDs.
+  // Only the observed cross-format signature opens MANUAL review; identical
+  // same-format purchases remain distinct, with no automatic deletion.
+  if(stableAlfaId(left.id)&&stableAlfaId(right.id))return isAlfaFormatConflict(left,right);
   const a=new Date(left.date).getTime(),b=new Date(right.date).getTime();
   if(!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a-b)>86400000)return false;
   if(Math.round(left.amount*100)!==Math.round(right.amount*100)||left.type!==right.type)return false;

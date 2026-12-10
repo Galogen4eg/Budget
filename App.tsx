@@ -52,6 +52,7 @@ import { confirmAlfaFile } from './utils/alfaFileConfirmation';
 import { createAlfaDuplicateLookup } from './utils/alfaDuplicates';
 import {assertAlfaFileSize} from './utils/alfaImportLimits';
 import { planAlfaReview, assertAlfaReviewResult, type AlfaReviewEntry } from './utils/alfaReviewPlan';
+import {assertNoAlfaFormatConflicts,AlfaFormatConflictError} from './utils/alfaFormatConflicts';
 import { subscribeAlfaReview, stageAlfaReview, verifyAlfaReview, removeSavedAlfaReview, readAlfaReviewCount } from './utils/alfaReviewStore';
 import { AlfaStatementRowsError, type AlfaParseReport } from './utils/alfaRowValidation';
 import { isCategoryForType } from './utils/categoryCatalog';
@@ -574,6 +575,8 @@ export default function App() {
             window.dispatchEvent(new CustomEvent('budget:import-review-result',{detail:result}));
             return;
           }
+          // Fail closed before any write or cleanup ACK. Include pending rows too.
+          assertNoAlfaFormatConflicts(allRows,[...transactions,...alfaReviewEntries.map(entry=>entry.row)]);
           const plan=planAlfaReview(allRows,categories,memberId);
           assertScope();
           // Preserve legacy duplicate detection. Do not turn approximate matches into
@@ -603,7 +606,7 @@ export default function App() {
           const code=reviewWriteStarted?'WRITE_UNVERIFIED':err instanceof AlfaStatementRowsError?'PARSE_ROWS':message==='Новых уникальных операций не найдено.'?'EMPTY_STATEMENT':message.startsWith('Неизвестное или неоднозначное значение столбца')||message.startsWith('Не удалось определить направление операции')?'DIRECTION':message==='Не удалось прочитать файл'?'READ_ERROR':'IMPORT_BLOCKED';
           window.dispatchEvent(new CustomEvent('budget:import-review-error',{detail:{fileSha256:reviewRequest?.fileSha256,code}}));
           if(err instanceof AlfaStatementRowsError)setImportIssue(err.report);
-          else toast.error('Автоимпорт остановлен. XLSX сохранён. '+code);
+          else toast.error('Автоимпорт остановлен. XLSX сохранён. '+(err instanceof AlfaFormatConflictError?err.message:code));
           return;
         }
         if(err instanceof AlfaStatementRowsError){setImportIssue(err.report);return;}

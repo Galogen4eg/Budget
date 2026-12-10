@@ -609,6 +609,10 @@ try{
     await card.waitFor({state:'hidden'});
     await wallet.getByRole('button',{name:'Сбросить фильтры',exact:true}).click();
     await card.waitFor({state:'visible'});
+    if(width>=1024){
+      const size=await card.locator('..').boundingBox();
+      assert.ok(size&&size.width<=520,label+' compact desktop card width '+JSON.stringify(size));
+    }
     await card.click();
     const code=page.getByRole('dialog',{name:'Карта лояльности',exact:true});
     await code.waitFor({state:'visible'});
@@ -637,6 +641,17 @@ try{
     const walletEditor=page.getByTestId('terra-wallet-editor');
     await walletEditor.waitFor({state:'visible'});
     assert.equal(await walletEditor.getAttribute('data-money-theme'),theme,label+' portal inherits Money theme');
+    if(height<=480){
+      const measured=await walletEditor.evaluate(el=>{
+        const submit=el.querySelector('button[type="submit"]');
+        const fieldset=el.querySelector('fieldset');
+        const button=submit.getBoundingClientRect();
+        const dialog=el.getBoundingClientRect();
+        const x=button.left+button.width/2,y=button.top+button.height/2;
+        return {buttonInside:button.top>=dialog.top&&button.bottom<=Math.min(dialog.bottom,window.innerHeight)+1,hit:submit.contains(document.elementFromPoint(x,y)),scrollable:fieldset.scrollHeight>fieldset.clientHeight};
+      });
+      assert.ok(measured.buttonInside&&measured.hit&&measured.scrollable,label+' landscape wallet save stays visible '+JSON.stringify(measured));
+    }
     await page.screenshot({path:artifacts+'/'+label+'-wallet-editor.png',animations:'disabled'});
     await walletEditor.getByRole('button',{name:'Закрыть редактор карты',exact:true}).click();
     await walletEditor.waitFor({state:'hidden'});

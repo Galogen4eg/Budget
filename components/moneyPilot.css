@@ -523,3 +523,15 @@
 @media(max-width:767px) and (max-height:420px) and (orientation:landscape){
  .money-chat-shell .money-action-panel{bottom:calc(48px + env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 64px - env(safe-area-inset-bottom,0px))}
 }
+
+/* Wallet: retain column slots when the library contains only one or two cards. */
+@media(min-width:768px){
+ [data-money-workspace-shell="wallet"] .terra-wallet-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
+}
+/* Keep save/cancel in view at short heights; scroll only form fields. */
+@media(max-height:480px){
+ [data-money-wallet-dialog].terra-compact-editor{overflow:hidden;max-height:100%}
+ [data-money-wallet-dialog].terra-compact-editor>form{flex:1 1 0;min-height:0;overflow:hidden}
+ [data-money-wallet-dialog].terra-compact-editor>form>fieldset{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden}
+ [data-money-wallet-dialog].terra-compact-editor>form>footer{flex:none;padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+}

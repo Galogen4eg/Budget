@@ -51,3 +51,12 @@ test('conditional cancel and clear actions transfer focus before unmounting',()=
  assert.match(source,/onClick=\{\(\) => \{ focusReviewClose\(\); setSelectedToDelete\(new Set\(\)\); setIsConfirmingDelete\(false\); \}\}/);
  assert.match(source,/onClick=\{\(\) => \{ focusReviewClose\(\); setIsConfirmingDelete\(false\); \}\}/);
 });
+
+test('either bank ID can be retained; raw bank description and ID are visible',()=>{
+ assert.match(source,/group\.items\.map\(item =>/);
+ assert.doesNotMatch(source,/group\.items\.slice\(1\)\.map/);
+ assert.match(source,/\{item\.rawNote\}/);
+ assert.match(source,/ID: \{item\.id\}/);
+ assert.match(source,/isDuplicateSelectionSafe\(duplicateGroups,newSet\)/);
+ assert.match(source,/isDuplicateSelectionSafe\(duplicateGroups,selectedToDelete\)/);
+});

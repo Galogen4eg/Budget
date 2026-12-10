@@ -21,3 +21,10 @@ export function isPotentialDuplicate(left:Candidate,right:Candidate):boolean{
   const raw1=clean(left.rawNote),raw2=clean(right.rawNote);
   return Boolean((note1&&note1===note2)||(raw1&&raw1===raw2));
 }
+
+/** Never delete every row of a group or a stale/out-of-review selection. */
+export function isDuplicateSelectionSafe(groups:readonly {items:readonly {id:string}[]}[],selected:ReadonlySet<string>):boolean{
+  const available=new Set(groups.flatMap(group=>group.items.map(item=>item.id)));
+  for(const id of selected)if(!available.has(id))return false;
+  return groups.every(group=>group.items.some(item=>!selected.has(item.id)));
+}

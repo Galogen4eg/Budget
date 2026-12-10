@@ -515,7 +515,7 @@ try{
  assert.equal(createdDebt.data().monthlyPayment,50.10);
  assert.equal(createdDebt.data().memberId,'a');
  for(const panel of [debtA,debtB])await panel.getByRole('heading',{name:'QA Money кредит',exact:true}).waitFor({state:'visible',timeout:20000});
- const debtCard=debtA.locator('article').filter({has:debtA.getByRole('heading',{name:'QA Money кредит',exact:true})});
+ const debtCard=debtA.locator('article').filter({has:a.getByRole('heading',{name:'QA Money кредит',exact:true})});
  await debtCard.getByRole('button',{name:'Редактировать параметры долга',exact:true}).click();
  const editDebt=debtA.getByRole('dialog',{name:'Редактировать долг',exact:true});
  await editDebt.getByLabel('Название',{exact:true}).fill('QA Money кредит новый');

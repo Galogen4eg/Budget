@@ -39,6 +39,7 @@ try{
      {id:'qa-money-transfer',amount:200.12,type:'expense',category:'saving',memberId:'m1',note:'QA накопления',savingsAccountScope:'personal',date:day(0)}
     ];
     localStorage.setItem('local_transactions',JSON.stringify(rows));
+    localStorage.setItem('local_loyalty',JSON.stringify([{id:'qa-money-loyalty',name:'QA карта',number:'123456789012',barcodeFormat:'code128',category:'groceries',icon:'ShoppingBag',color:'#11685A'}]));
     localStorage.setItem('local_goals',JSON.stringify([
       {id:'qa-money-goal',memberId:'m1',title:'QA отпуск',targetAmount:1000,currentAmount:125.55,icon:'Plane',color:'#11685A'},
       {id:'qa-money-goal-done',memberId:'m2',title:'QA покупка',targetAmount:200,currentAmount:250,icon:'Gift',color:'#586965'},
@@ -586,6 +587,31 @@ try{
       assert.ok(measure.sideBySide&&measure.visible>=Math.min(24,measure.height),label+' landscape first product and compact controls '+JSON.stringify(measure));
     }
     await page.screenshot({path:artifacts+'/'+label+'-shopping.png',animations:'disabled'});
+    // Wallet uses the existing real service and editor, not duplicated demo state.
+    await shopping.getByRole('button',{name:'Карты лояльности',exact:true}).click();
+    const wallet=page.locator('[data-money-workspace-shell="wallet"]');
+    await wallet.waitFor({state:'visible'});
+    await wallet.getByRole('heading',{name:'Мои карты',exact:true}).waitFor();
+    assert.equal(await page.locator('[data-terra-sidebar]:visible,[data-terra-tabbar]:visible').count(),0,label+' Wallet keeps Money navigation');
+    assert.equal(await wallet.getByRole('navigation',{name:navName,exact:true}).getByRole('button',{name:'Покупки',exact:true}).getAttribute('aria-current'),'page');
+    const card=wallet.getByRole('button',{name:'Показать код: QA карта',exact:true});
+    await card.click();
+    const code=page.getByRole('dialog',{name:'Карта лояльности',exact:true});
+    await code.waitFor({state:'visible'});
+    assert.match(await code.innerText(),/123456789012/);
+    await page.screenshot({path:artifacts+'/'+label+'-wallet-code.png',animations:'disabled'});
+    await code.getByRole('button',{name:'Закрыть модальное окно',exact:true}).click();
+    await code.waitFor({state:'hidden'});
+    await wallet.getByRole('button',{name:'Добавить карту',exact:true}).click();
+    const walletEditor=page.getByTestId('terra-wallet-editor');
+    await walletEditor.waitFor({state:'visible'});
+    assert.equal(await walletEditor.getAttribute('data-money-theme'),theme,label+' portal inherits Money theme');
+    await page.screenshot({path:artifacts+'/'+label+'-wallet-editor.png',animations:'disabled'});
+    await walletEditor.getByRole('button',{name:'Закрыть редактор карты',exact:true}).click();
+    await walletEditor.waitFor({state:'hidden'});
+    await page.screenshot({path:artifacts+'/'+label+'-wallet.png',animations:'disabled'});
+    await wallet.getByRole('button',{name:'К покупкам',exact:true}).click();
+    await shopping.waitFor({state:'visible'});
     await shopNav.getByRole('button',{name:'Деньги',exact:true}).click();
     await root.getByRole('heading',{name:'Ваши деньги',exact:true}).waitFor({state:'visible'});
     await shopping.waitFor({state:'hidden'});

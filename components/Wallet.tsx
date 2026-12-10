@@ -30,6 +30,7 @@ interface WalletProps {
   cards: LoyaltyCard[];
   setCards: (cards: LoyaltyCard[]) => void;
   onClose?: () => void;
+  moneyTheme?:'light'|'dark';
 }
 
 import { COLOR_PALETTES, CATEGORIES, resolveWalletColor, resolveWalletCategory, walletCategoryLabel, walletMatchesSearch, walletEditorCategory, walletCategoryPatch, KEEP_WALLET_CATEGORY } from '../utils/walletPresentation';
@@ -172,7 +173,7 @@ const DEFAULT_SAMPLE_CARDS: LoyaltyCard[] = [
   }
 ];
 
-const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
+const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose,moneyTheme }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -449,7 +450,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
       {/* 6. Add / Edit Card Modal (Terra Design Prototype 3) */}
       {editingCard && createPortal(
         <div className="fixed inset-0 z-[2000] flex items-end md:items-center justify-center p-0 md:p-4 bg-black/40" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
-          <div {...editorSurface} role="dialog" aria-modal="true" aria-label={editingCard.id?'Редактировать карту':'Новая карта'} aria-busy={busy} data-testid="terra-wallet-editor" className="terra-compact-editor relative w-full max-w-[490px] bg-[var(--terra-surface)] text-[var(--terra-ink)] md:rounded-2xl shadow-lg overflow-hidden flex flex-col min-h-0 md:border border-[var(--terra-border)] h-full md:h-auto max-h-full md:max-h-[90dvh] pt-[env(safe-area-inset-top,0px)]">
+          <div {...editorSurface} role="dialog" aria-modal="true" aria-label={editingCard.id?'Редактировать карту':'Новая карта'} aria-busy={busy} data-money-wallet-dialog={moneyTheme?true:undefined} data-money-theme={moneyTheme} data-testid="terra-wallet-editor" className="terra-compact-editor relative w-full max-w-[490px] bg-[var(--terra-surface)] text-[var(--terra-ink)] md:rounded-2xl shadow-lg overflow-hidden flex flex-col min-h-0 md:border border-[var(--terra-border)] h-full md:h-auto max-h-full md:max-h-[90dvh] pt-[env(safe-area-inset-top,0px)]">
             
             {/* Modal Header */}
             <div className="shrink-0 px-4 py-2 flex items-center justify-between gap-2 border-b border-[var(--terra-border)]">
@@ -679,7 +680,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
       {/* 7. Delete Confirmation Dialog (Terra Design Spec) */}
       {cardToDelete && createPortal(
         <div id="deleteConfirmDialog" className="fixed inset-0 z-[2000] flex items-center justify-center p-4 bg-black/40">
-          <div {...deleteSurface} role="alertdialog" aria-modal="true" aria-label="Удалить карту?" aria-busy={busy} className="w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-2xl p-4 shadow-lg flex flex-col items-center text-center border border-[var(--terra-border)]">
+          <div {...deleteSurface} role="alertdialog" aria-modal="true" aria-label="Удалить карту?" aria-busy={busy} data-money-wallet-dialog={moneyTheme?true:undefined} data-money-theme={moneyTheme} className="w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-2xl p-4 shadow-lg flex flex-col items-center text-center border border-[var(--terra-border)]">
             <div className="w-11 h-11 rounded-xl bg-[var(--terra-danger-soft)] text-[var(--terra-danger-text)] flex items-center justify-center mb-3">
               <AlertTriangle className="w-6 h-6" />
             </div>

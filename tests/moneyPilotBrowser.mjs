@@ -587,6 +587,15 @@ try{
       assert.ok(measure.sideBySide&&measure.visible>=Math.min(24,measure.height),label+' landscape first product and compact controls '+JSON.stringify(measure));
     }
     await page.screenshot({path:artifacts+'/'+label+'-shopping.png',animations:'disabled'});
+    // Exercise the actual affected tablet interval (901–1023), not only the 768px layout.
+    if(width===768&&!customized){
+      await page.setViewportSize({width:950,height});
+      await shopping.getByTestId('shopping-scroll-container').waitFor({state:'visible'});
+      assert.equal(await shopping.getByRole('button',{name:'Уведомления',exact:true}).count(),1,label+' 950px local notification control');
+      assert.equal(await shopping.getByRole('button',{name:'Открыть уведомления',exact:true}).count(),0,label+' 950px no duplicated global notification');
+      await page.screenshot({path:artifacts+'/'+label+'-shopping-950.png',animations:'disabled'});
+      await page.setViewportSize({width,height});
+    }
     // Wallet uses the existing real service and editor, not duplicated demo state.
     await shopping.getByRole('button',{name:'Карты лояльности',exact:true}).click();
     const wallet=page.locator('[data-money-workspace-shell="wallet"]');
@@ -595,13 +604,35 @@ try{
     assert.equal(await page.locator('[data-terra-sidebar]:visible,[data-terra-tabbar]:visible').count(),0,label+' Wallet keeps Money navigation');
     assert.equal(await wallet.getByRole('navigation',{name:navName,exact:true}).getByRole('button',{name:'Покупки',exact:true}).getAttribute('aria-current'),'page');
     const card=wallet.getByRole('button',{name:'Показать код: QA карта',exact:true});
+    const walletSearch=wallet.getByRole('textbox',{name:'Поиск карт',exact:true});
+    await walletSearch.fill('not-found-wallet-qa');
+    await card.waitFor({state:'hidden'});
+    await wallet.getByRole('button',{name:'Сбросить фильтры',exact:true}).click();
+    await card.waitFor({state:'visible'});
     await card.click();
     const code=page.getByRole('dialog',{name:'Карта лояльности',exact:true});
     await code.waitFor({state:'visible'});
     assert.match(await code.innerText(),/123456789012/);
+    const pin=code.getByRole('button',{name:'Закрепить карту',exact:true});
+    await pin.click();
+    assert.equal(await pin.getAttribute('aria-pressed'),'true',label+' card pinned');
+    assert.ok(await page.evaluate(()=>JSON.parse(localStorage.getItem('budget.wallet-pins.v1:demo')||'[]').includes('qa-money-loyalty')),label+' device-local pin stored');
     await page.screenshot({path:artifacts+'/'+label+'-wallet-code.png',animations:'disabled'});
     await code.getByRole('button',{name:'Закрыть модальное окно',exact:true}).click();
     await code.waitFor({state:'hidden'});
+    await wallet.getByRole('button',{name:'Редактировать карту',exact:true}).click();
+    const editWallet=page.getByTestId('terra-wallet-editor');
+    await editWallet.waitFor({state:'visible'});
+    assert.equal(await editWallet.locator('#wallet-name').inputValue(),'QA карта');
+    assert.equal(await editWallet.locator('#wallet-number').inputValue(),'123456789012');
+    await editWallet.getByRole('button',{name:'Закрыть редактор карты',exact:true}).click();
+    await editWallet.waitFor({state:'hidden'});
+    await wallet.getByRole('button',{name:'Удалить карту',exact:true}).click();
+    const deleteWallet=page.getByRole('alertdialog',{name:'Удалить карту?',exact:true});
+    await deleteWallet.waitFor({state:'visible'});
+    await deleteWallet.getByRole('button',{name:'Отмена',exact:true}).click();
+    await deleteWallet.waitFor({state:'hidden'});
+    await card.waitFor({state:'visible'});
     await wallet.getByRole('button',{name:'Добавить карту',exact:true}).click();
     const walletEditor=page.getByTestId('terra-wallet-editor');
     await walletEditor.waitFor({state:'visible'});

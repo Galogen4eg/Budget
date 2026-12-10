@@ -461,3 +461,17 @@
 @media(max-width:767px) and (max-height:420px) and (orientation:landscape){
  .money-shopping-shell .money-action-panel{bottom:calc(48px + env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 64px - env(safe-area-inset-bottom,0px))}
 }
+
+/* Tablet shopping already has the local notifications control, including its unread count. */
+@media(min-width:768px) and (max-width:1023px){
+ .money-shopping-shell .money-direct-notifications{display:none!important}
+}
+/* Compact landscape keeps the first product in reach without shrinking touch targets. */
+@media(min-width:540px) and (max-width:767px) and (max-height:420px) and (orientation:landscape){
+ .money-shopping-shell .money-shopping-mobile-content{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:6px;padding-top:6px;align-items:start}
+ .money-shopping-shell .money-shopping-mobile-content>*{grid-column:1/-1;min-width:0}
+ .money-shopping-shell .money-shopping-mobile-content>.money-shopping-mobile-add{grid-column:1}
+ .money-shopping-shell .money-shopping-mobile-content>.money-shopping-mobile-search{grid-column:2;align-self:start;margin-top:4px}
+ .money-shopping-shell .terra-shopping-library{padding:0;background:transparent;border:0}
+ .money-shopping-shell [data-terra-mobile-header]{padding-block:3px}
+}

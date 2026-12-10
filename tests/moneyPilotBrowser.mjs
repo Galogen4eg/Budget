@@ -570,6 +570,21 @@ try{
     assert.ok(await more.evaluate(el=>el===document.activeElement),label+' shopping menu returns focus');
     const shopGeometry=await shopping.evaluate(el=>({overflow:el.scrollWidth-el.clientWidth,documentOverflow:document.documentElement.scrollWidth-innerWidth}));
     assert.ok(shopGeometry.overflow<=2&&shopGeometry.documentOverflow<=2,label+' shopping shell geometry '+JSON.stringify(shopGeometry));
+    if(width>=768&&width<1024){
+      assert.equal(await shopping.getByRole('button',{name:'Уведомления',exact:true}).count(),1,label+' one page notification control');
+      assert.equal(await shopping.getByRole('button',{name:'Открыть уведомления',exact:true}).count(),0,label+' no duplicate global notification control');
+    }
+    if(width>=540&&width<768&&height<=420){
+      const product=shopping.getByRole('button',{name:/Отметить как купленное:/}).first();
+      await product.waitFor({state:'visible'});
+      const measure=await product.evaluate(el=>{
+        const item=el.getBoundingClientRect(),scroll=el.closest('[data-testid="shopping-scroll-container"]').getBoundingClientRect();
+        const add=document.querySelector('.money-shopping-mobile-add').getBoundingClientRect();
+        const search=document.querySelector('.money-shopping-mobile-search').getBoundingClientRect();
+        return {visible:Math.min(item.bottom,scroll.bottom)-Math.max(item.top,scroll.top),height:item.height,sideBySide:search.left>=add.right&&Math.abs(search.top-add.top)<=8};
+      });
+      assert.ok(measure.sideBySide&&measure.visible>=Math.min(24,measure.height),label+' landscape first product and compact controls '+JSON.stringify(measure));
+    }
     await page.screenshot({path:artifacts+'/'+label+'-shopping.png',animations:'disabled'});
     await shopNav.getByRole('button',{name:'Деньги',exact:true}).click();
     await root.getByRole('heading',{name:'Ваши деньги',exact:true}).waitFor({state:'visible'});

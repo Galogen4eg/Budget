@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ShoppingItem, AppSettings, FamilyMember } from '../types';
 import ShoppingListDesktop from './ShoppingListDesktop';
 import ShoppingListMobile from './ShoppingListMobile';
 import ShoppingQuickListsPanel from './ShoppingQuickListsPanel';
 
 export interface ShoppingListProps {
+  moneyActive?: boolean;
   items: ShoppingItem[];
   setItems: React.Dispatch<React.SetStateAction<ShoppingItem[]>>;
   settings: AppSettings;
@@ -30,8 +31,15 @@ export const ShoppingList: React.FC<ShoppingListProps> = (props) => {
     return () => window.removeEventListener('resize', checkDesktop);
   }, []);
 
+  const root=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(!props.moneyActive)return;
+    const heading=root.current?.querySelector<HTMLElement>('h1');
+    if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+  },[props.moneyActive,isDesktop]);
+
   return (
-    <div className="h-full min-h-0 flex flex-col">
+    <div ref={root} className="h-full min-h-0 flex flex-col">
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {isDesktop ? <ShoppingListDesktop {...props} beforeContent={<ShoppingQuickListsPanel items={props.items} members={props.members}/>}/> : <ShoppingListMobile {...props} beforeContent={<ShoppingQuickListsPanel items={props.items} members={props.members}/>}/>}
       </div>

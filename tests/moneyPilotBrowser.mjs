@@ -545,6 +545,35 @@ try{
       await budget.waitFor({state:'hidden'});
       await root.getByRole('heading',{name:'Ваши деньги',exact:true}).waitFor();
     }
+    // Money shopping shell shares navigation but keeps the real shopping module and its data lifecycle.
+    const navName=width<768?'Основная навигация Money':'Основные разделы Money';
+    const moneyNavigation=root.getByRole('navigation',{name:navName,exact:true});
+    await moneyNavigation.getByRole('button',{name:'Покупки',exact:true}).click();
+    const shopping=page.locator('[data-money-workspace-shell="shopping"]');
+    await shopping.waitFor({state:'visible'});
+    await shopping.getByTestId('shopping-scroll-container').waitFor({state:'visible'});
+    const shopNav=shopping.getByRole('navigation',{name:navName,exact:true});
+    assert.equal(await shopNav.getByRole('button',{name:'Покупки',exact:true}).getAttribute('aria-current'),'page');
+    assert.equal(await page.locator('[data-terra-sidebar]:visible,[data-terra-tabbar]:visible').count(),0,label+' no legacy navigation in Money shopping');
+    const templates=shopping.getByRole('button',{name:'Быстрые списки',exact:true});
+    await templates.click();
+    assert.equal(await templates.getAttribute('aria-expanded'),'true',label+' real quick lists opened');
+    await shopping.locator('#shopping-template-options').waitFor({state:'visible'});
+    await templates.click();
+    assert.equal(await templates.getAttribute('aria-expanded'),'false');
+    const more=width<768?shopNav.getByRole('button',{name:'Ещё',exact:true}):shopping.getByRole('button',{name:'Действия и настройки Money'});
+    await more.click();
+    const actionPanel=shopping.getByLabel('Дополнительные действия',{exact:true});
+    await actionPanel.waitFor({state:'visible'});
+    await page.keyboard.press('Escape');
+    await actionPanel.waitFor({state:'hidden'});
+    assert.ok(await more.evaluate(el=>el===document.activeElement),label+' shopping menu returns focus');
+    const shopGeometry=await shopping.evaluate(el=>({overflow:el.scrollWidth-el.clientWidth,documentOverflow:document.documentElement.scrollWidth-innerWidth}));
+    assert.ok(shopGeometry.overflow<=2&&shopGeometry.documentOverflow<=2,label+' shopping shell geometry '+JSON.stringify(shopGeometry));
+    await page.screenshot({path:artifacts+'/'+label+'-shopping.png',animations:'disabled'});
+    await shopNav.getByRole('button',{name:'Деньги',exact:true}).click();
+    await root.getByRole('heading',{name:'Ваши деньги',exact:true}).waitFor({state:'visible'});
+    await shopping.waitFor({state:'hidden'});
     await actions.click();
     await root.getByRole('button',{name:'Старый интерфейс',exact:true}).click();
     await root.waitFor({state:'hidden'});

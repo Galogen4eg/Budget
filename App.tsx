@@ -41,6 +41,7 @@ import { enqueueTelegramMessage, initTelegramQueueSync } from './utils/telegramQ
 
 const TerraBudget = React.lazy(() => import('./components/TerraBudget'));
 const MoneyPilot = React.lazy(() => import('./components/MoneyPilot'));
+const MoneyShell = React.lazy(() => import('./components/money/MoneyShell'));
 const moneyPilotAvailable = import.meta.env.DEV || import.meta.env.VITE_MONEY_PILOT === '1';
 const ShoppingList = React.lazy(() => import('./components/ShoppingList'));
 const FamilyChat = React.lazy(() => import('./components/FamilyChat'));
@@ -942,6 +943,7 @@ export default function App() {
 
   const moneyFinancialReady=moneyPilot&&financialDataStatus==='ready';
   const moneyShell=moneyFinancialReady&&(activeTab==='overview'||activeTab==='budget');
+  const moneyShoppingShell=moneyPilot&&activeTab==='shopping';
   const moneyAccountDay=budgetTransactionDay(new Date().toISOString())??'';
   const moneyAccountSummary=useMemo(()=>{
     if(!moneyShell)return null;
@@ -1056,13 +1058,25 @@ export default function App() {
                 />}
                 </Suspense>);
 
+  const shoppingPage=(workspaceStatuses.shopping!=='ready'?<FinancialDataState status={workspaceStatuses.shopping} section="покупки" onRetry={retryWorkspace} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<ShoppingList 
+                moneyActive={moneyShoppingShell}
+                items={shoppingItems} 
+                setItems={setShoppingItems} 
+                settings={settings} 
+                members={members} 
+                onMoveToPantry={handleMoveToPantry} 
+                onSendToTelegram={handleSendShoppingToTelegram}
+                onOpenSettings={() => setIsSettingsOpen(true)}
+                onOpenNotifications={()=>setShowNotifications(true)}
+              />);
+
   return (
     <PendingReviewCountContext.Provider value={pendingReviewCount}>
     <div data-terra-shell data-keyboard-open={mobileViewport.keyboardOpen?'true':'false'} style={mobileViewport.height===null?undefined:{height:mobileViewport.height}} className="terra-shell h-[100dvh] w-full bg-[var(--terra-canvas)] text-[var(--terra-ink)] flex flex-col md:flex-row overflow-hidden font-sans relative selection:bg-primary/20 selection:text-primary-dark">
       <TerraToaster scope={JSON.stringify([tabScope,activeTab])} theme={resolvedTheme === 'dark' ? 'dark' : 'light'} />
 
       {/* Shared desktop navigation. Retain the same menu preferences and callbacks. */}
-      {!moneyShell&&<aside data-terra-sidebar className={`terra-nav-sidebar hidden md:flex ${isSidebarExpanded ? 'w-[216px]' : 'w-[72px]'} bg-[var(--terra-surface)] border-r border-[var(--terra-border)] flex-col shrink-0 min-h-0 z-30`}>
+      {!moneyShell&&!moneyShoppingShell&&<aside data-terra-sidebar className={`terra-nav-sidebar hidden md:flex ${isSidebarExpanded ? 'w-[216px]' : 'w-[72px]'} bg-[var(--terra-surface)] border-r border-[var(--terra-border)] flex-col shrink-0 min-h-0 z-30`}>
         <div className="flex flex-col h-full min-h-0 w-full py-3">
           <div className="flex flex-col w-full min-h-0 flex-1 overflow-y-auto overscroll-contain">
             <div className={`flex items-center px-3 gap-1 min-h-[44px] shrink-0 ${isSidebarExpanded?'justify-between':'justify-center'}`}>
@@ -1139,6 +1153,7 @@ export default function App() {
                 {moneyPilotAvailable&&!moneyPilot&&<div className="shrink-0 px-4 py-1 border-b border-[var(--terra-border)]"><button type="button" data-testid="money-pilot-enter" className="min-h-[44px] rounded-lg px-3 font-semibold text-sm text-[var(--terra-primary-text)]" onClick={()=>toggleMoneyPilot(true)}>Открыть Money 4.1 (пилот)</button></div>}
                 {financialDataStatus!=='ready'?<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:moneyPilot?<Suspense fallback={<TabLoading/>}><MoneyPilot
                     key={moneyViewScope}
+                    active={moneyShell}
                     view={moneyView} onViewChange={setMoneyView}
                     transactions={filteredTransactions} categories={categories} members={displayMembers}
                     currentMonth={currentMonth} onMonthChange={setCurrentMonth}
@@ -1205,18 +1220,16 @@ export default function App() {
 
             <div key={tabScope+'-shopping'} data-tab-panel="shopping" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'shopping' ? 'flex' : 'hidden'}`}>
               {mountTab('shopping') && <Suspense fallback={<TabLoading/>}>
-                  {workspaceStatuses.shopping!=='ready'?<FinancialDataState status={workspaceStatuses.shopping} section="покупки" onRetry={retryWorkspace} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<ShoppingList 
-                items={shoppingItems} 
-                setItems={setShoppingItems} 
-                settings={settings} 
-                members={members} 
-                onMoveToPantry={handleMoveToPantry} 
-                onSendToTelegram={handleSendShoppingToTelegram}
-                onOpenSettings={() => setIsSettingsOpen(true)}
-                onOpenNotifications={()=>setShowNotifications(true)}
-              />}
-                </Suspense>}
-
+                {moneyPilot?<MoneyShell area="shopping" active={moneyShoppingShell} dark={resolvedTheme==='dark'} menuTabs={visibleTabs.map(tab=>tab.id)}
+                  reviewCount={pendingReviewCount} reviewDisabled={!moneyFinancialReady||!reviewCanOpen} importDisabled={!moneyFinancialReady||!importSourcesReady||isImporting||Boolean(importPreview)} operationDisabled={!moneyFinancialReady}
+                  onMoney={()=>{setMoneyView('money');navigateMenu('overview');}}
+                  onOperation={()=>{setMoneyTransferDirection(undefined);setNewTransactionDate(new Date());setSelectedTx(null);setIsAddModalOpen(true);}}
+                  onNavigate={navigateMenu} onReview={openAlfaReview}
+                  onImport={()=>{if(moneyFinancialReady&&importSourcesReady&&!importingRef.current&&!importPreview)document.getElementById('import-input')?.click();}}
+                  onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}>
+                  <div className="money-workspace-body">{shoppingPage}</div>
+                </MoneyShell>:shoppingPage}
+              </Suspense>}
             </div>
 
             <div key={tabScope+'-chat'} data-tab-panel="chat" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'chat' ? 'flex' : 'hidden'}`}>
@@ -1242,7 +1255,7 @@ export default function App() {
       </main>
 
       {/* Mobile Bottom Navigation Bar matching screenshot */}
-      {!moneyShell&&<nav aria-label="Основная навигация" data-terra-tabbar className="md:hidden shrink-0 bg-[var(--terra-surface)] border-t border-[var(--terra-border)] px-1 py-2 flex overflow-x-auto overscroll-x-contain items-center z-40 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]">
+      {!moneyShell&&!moneyShoppingShell&&<nav aria-label="Основная навигация" data-terra-tabbar className="md:hidden shrink-0 bg-[var(--terra-surface)] border-t border-[var(--terra-border)] px-1 py-2 flex overflow-x-auto overscroll-x-contain items-center z-40 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]">
          {visibleTabs.map(tab => {
              const isActive = activeTab === tab.id;
              return (

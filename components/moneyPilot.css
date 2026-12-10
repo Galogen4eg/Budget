@@ -1,5 +1,5 @@
 /* Money 4.1: isolated pilot. No selector changes legacy Terra screens. */
-[data-money-pilot], [data-money-editor], [data-money-budget-dialog] {
+[data-money-pilot], [data-money-workspace-shell], [data-money-editor], [data-money-budget-dialog] {
  --money-canvas:#f4f5f2;--money-surface:#fff;--money-ink:#172926;--money-muted:#586965;--money-divider:#d7dfd9;--money-selection:#eaf0ec;--money-primary:#11685a;--money-on-primary:#fff;--money-danger:#a3333e;--money-field:#788c83;--money-focus:#11685a;
  --terra-canvas:var(--money-canvas);--terra-surface:var(--money-surface);--terra-ink:var(--money-ink);--terra-muted:var(--money-muted);--terra-border:var(--money-divider);--terra-soft:var(--money-selection);--terra-primary-soft:var(--money-selection);--terra-primary-solid:var(--money-primary);--terra-primary-text:var(--money-primary);--terra-on-primary:var(--money-on-primary);--terra-focus:var(--money-focus);--terra-control-border:var(--money-field);--terra-danger-text:var(--money-danger);
  color:var(--money-ink);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
@@ -7,31 +7,31 @@
 [data-money-theme="dark"] {--money-canvas:#151d1b;--money-surface:#1d2825;--money-ink:#e9f1eb;--money-muted:#a9bab1;--money-divider:#394a43;--money-selection:#2c3c35;--money-primary:#8bd2ba;--money-on-primary:#102a22;--money-danger:#ffa7ae;--money-field:#7e9489;--money-focus:#9ce7cb}
 
 /* Money 4.1: contract foundations, shared controls, summary, record and inspector. */
-[data-money-pilot],[data-money-editor],[data-money-budget-dialog]{--money-warn:#795416;--money-warnbg:#f7ecd4;color-scheme:light}
+[data-money-pilot],[data-money-workspace-shell],[data-money-editor],[data-money-budget-dialog]{--money-warn:#795416;--money-warnbg:#f7ecd4;color-scheme:light}
 [data-money-theme="dark"]{--money-warn:#efcb84;--money-warnbg:#40351f;color-scheme:dark}
 .money-pilot{display:flex;flex-direction:column;height:100%;min-height:0;min-width:0;background:var(--money-canvas);overflow:hidden;font-size:14px;line-height:1.48}
 .money-pilot *, .money-pilot *::before,.money-pilot *::after{box-sizing:border-box}
-.money-pilot h1,.money-pilot h2,.money-pilot h3,.money-pilot p,.money-pilot dl,.money-pilot dd{margin:0;overflow-wrap:anywhere}
-.money-pilot h1{font-size:clamp(27px,3vw,36px);line-height:1.13;letter-spacing:-.043em;font-weight:650}
-.money-pilot h2{font-size:18px;line-height:1.25;letter-spacing:-.02em;font-weight:600}
-.money-pilot h3{font-size:15px;line-height:1.35;font-weight:650}
-.money-pilot strong{font-weight:650}
-.money-pilot small,.money-caption,.money-muted{font-size:12px;color:var(--money-muted)}
-.money-pilot button,.money-pilot input,.money-pilot select{font:inherit;color:inherit}
-.money-pilot button{cursor:pointer;min-height:44px;min-width:44px;border:1px solid transparent;border-radius:10px;padding:8px 12px;background:transparent;font-weight:500;line-height:1.25;overflow-wrap:anywhere;transition:background-color 120ms,color 120ms}
-.money-pilot button svg{flex:none}
-.money-pilot button:disabled{opacity:.5;cursor:not-allowed}
-.money-pilot button:focus-visible,.money-pilot summary:focus-visible,.money-pilot input:focus-visible,.money-pilot select:focus-visible{outline:2px solid var(--money-focus);outline-offset:2px}
-.money-pilot h1:focus{outline:none}
-@media(hover:hover){.money-pilot button:not(:disabled):hover{background:var(--money-selection)}}
+.money-pilot h1:where(:not(.money-workspace-body *)),.money-pilot h2:where(:not(.money-workspace-body *)),.money-pilot h3:where(:not(.money-workspace-body *)),.money-pilot p:where(:not(.money-workspace-body *)),.money-pilot dl:where(:not(.money-workspace-body *)),.money-pilot dd:where(:not(.money-workspace-body *)){margin:0;overflow-wrap:anywhere}
+.money-pilot h1:where(:not(.money-workspace-body *)){font-size:clamp(27px,3vw,36px);line-height:1.13;letter-spacing:-.043em;font-weight:650}
+.money-pilot h2:where(:not(.money-workspace-body *)){font-size:18px;line-height:1.25;letter-spacing:-.02em;font-weight:600}
+.money-pilot h3:where(:not(.money-workspace-body *)){font-size:15px;line-height:1.35;font-weight:650}
+.money-pilot strong:where(:not(.money-workspace-body *)){font-weight:650}
+.money-pilot small:where(:not(.money-workspace-body *)),.money-caption,.money-muted{font-size:12px;color:var(--money-muted)}
+.money-pilot button:where(:not(.money-workspace-body *)),.money-pilot input:where(:not(.money-workspace-body *)),.money-pilot select:where(:not(.money-workspace-body *)){font:inherit;color:inherit}
+.money-pilot button:where(:not(.money-workspace-body *)){cursor:pointer;min-height:44px;min-width:44px;border:1px solid transparent;border-radius:10px;padding:8px 12px;background:transparent;font-weight:500;line-height:1.25;overflow-wrap:anywhere;transition:background-color 120ms,color 120ms}
+.money-pilot button:where(:not(.money-workspace-body *)) svg{flex:none}
+.money-pilot button:where(:not(.money-workspace-body *)):disabled{opacity:.5;cursor:not-allowed}
+.money-pilot button:where(:not(.money-workspace-body *)):focus-visible,.money-pilot summary:where(:not(.money-workspace-body *)):focus-visible,.money-pilot input:where(:not(.money-workspace-body *)):focus-visible,.money-pilot select:where(:not(.money-workspace-body *)):focus-visible{outline:2px solid var(--money-focus);outline-offset:2px}
+.money-pilot h1:where(:not(.money-workspace-body *)):focus{outline:none}
+@media(hover:hover){.money-pilot button:where(:not(.money-workspace-body *)):not(:disabled):hover{background:var(--money-selection)}}
 .money-pilot .money-primary,.money-pilot .money-secondary,.money-pilot .money-quiet,.money-pilot .money-icon-button{display:inline-flex;align-items:center;justify-content:center;gap:8px}
 .money-pilot .money-primary{background:var(--money-primary);border-color:var(--money-primary);color:var(--money-on-primary)}
 .money-pilot .money-primary:hover:not(:disabled){background:var(--money-primary);filter:brightness(.93)}
 .money-pilot .money-secondary{background:var(--money-surface);border-color:var(--money-field)}
 .money-pilot .money-quiet{color:var(--money-primary)}
 .money-pilot .money-icon-button{padding:0;width:44px;color:var(--money-ink);flex:none}
-.money-pilot input:not([type=checkbox]),.money-pilot select{min-height:44px;min-width:0;border:1px solid var(--money-field);background:var(--money-surface);border-radius:8px;color:var(--money-ink)}
-.money-pilot input::placeholder{color:var(--money-muted)}
+.money-pilot input:where(:not(.money-workspace-body *)):not([type=checkbox]),.money-pilot select:where(:not(.money-workspace-body *)){min-height:44px;min-width:0;border:1px solid var(--money-field);background:var(--money-surface);border-radius:8px;color:var(--money-ink)}
+.money-pilot input:where(:not(.money-workspace-body *))::placeholder{color:var(--money-muted)}
 .money-header{position:relative;flex:none;background:var(--money-surface);border-bottom:1px solid var(--money-divider);display:flex;align-items:center;justify-content:space-between;padding:12px max(16px,calc((100vw - 1340px)/2));gap:16px;z-index:5}
 .money-brand{font-size:23px;font-weight:760;letter-spacing:-.065em;white-space:nowrap;line-height:1.15}
 .money-brand span{color:var(--money-primary)}
@@ -448,3 +448,16 @@
 .money-debts-workspace dialog{border-radius:12px;box-shadow:none;color:var(--money-ink);background:var(--money-surface)}
 @media(max-width:767px){.money-debts-workspace .terra-debt-grid{grid-template-columns:minmax(0,1fr);gap:12px}.money-debts-workspace [data-debt-screen]>section:not([aria-label="Список кредитных обязательств"]),.money-debts-workspace .terra-debt-grid>article{padding:13px 14px}}
 @media(prefers-reduced-motion:reduce){.money-debts-workspace *{transition:none!important;animation:none!important}}
+
+/* Shopping keeps its existing controls and scroll owner; only the opt-in shell and semantic theme change. */
+.money-workspace-body{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;overflow:hidden}
+.money-workspace-body .font-sans,.money-workspace-body .font-body,.money-workspace-body .font-headline{font-family:inherit}
+.money-workspace-body h1[tabindex="-1"]:focus{outline:none}
+@media(max-width:767px){
+ .money-shopping-shell .money-header{display:contents}
+ .money-shopping-shell .money-header>.money-brand,.money-shopping-shell .money-header>.money-main-nav,.money-shopping-shell .money-header>.money-header-actions{display:none}
+ .money-shopping-shell .money-action-panel{position:fixed;top:auto;bottom:calc(65px + env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 85px - env(safe-area-inset-bottom,0px));z-index:50}
+}
+@media(max-width:767px) and (max-height:420px) and (orientation:landscape){
+ .money-shopping-shell .money-action-panel{bottom:calc(48px + env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 64px - env(safe-area-inset-bottom,0px))}
+}

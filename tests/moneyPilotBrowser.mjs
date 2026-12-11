@@ -20,7 +20,7 @@ try{
  await waitServer();
  await mkdir(artifacts,{recursive:true});
  browser=await chromium.launch();
- for(const [width,height,customized] of [[320,640,false],[390,844,false],[568,320,false],[768,1024,false],[1440,900,false],[768,1024,true]]){
+ for(const [width,height,customized] of [[320,640,false],[390,844,false],[568,320,false],[768,1024,false],[950,900,false],[1024,768,false],[1440,900,false],[768,1024,true]]){
   for(const theme of customized?['light']:['light','dark']){
    const privacy=width===390&&theme==='dark';
    const label=width+'-'+theme+(customized?'-personalized':'');
@@ -393,6 +393,7 @@ try{
     assert.match(editorFont,/Literata/,label+' Heritage editor headline typography');
     assert.match(expectedFont,/Nunito Sans/,label+' Heritage body typography');
     assert.equal(await amount.evaluate(el=>getComputedStyle(el).fontFamily),expectedFont,label+' amount typography matches Money');
+    assert.equal(await editor.locator('[data-money-amount-measure]').evaluate(el=>getComputedStyle(el).fontFamily),expectedFont,label+' amount width probe uses the same face');
     const save=editor.getByRole('button',{name:'Сохранить изменения',exact:true});
     const saveVisible=await save.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.width>=44&&r.height>=43.5&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&!!hit&&el.contains(hit);});
     assert.ok(saveVisible,label+' fixed editor action visible and unoccluded');

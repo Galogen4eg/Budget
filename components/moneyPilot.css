@@ -797,3 +797,6 @@
  .money-heritage-period-row{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto}
  .money-heritage-period-row .money-period{grid-column:1;grid-row:1}
 }
+
+/* Keep the editor's measured input and its invisible width probe in the same body face. */
+[data-money-editor] input[data-money-amount-input],[data-money-editor] span[data-money-amount-measure]{font-family:var(--money-font-body)!important}

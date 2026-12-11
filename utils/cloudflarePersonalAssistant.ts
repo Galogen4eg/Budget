@@ -1,5 +1,5 @@
 import {generateCloudflareAi} from './cloudflareAiClient';
-import {plannerContext,executeAssistantTools,buildAnswerContext,directAssistantReply,type AssistantData,type ChatHistory} from './budgetAssistantTools';
+import {plannerContext,executeAssistantTools,buildAnswerContext,directAssistantReply,verifiedAssistantFallback,type AssistantData,type ChatHistory} from './budgetAssistantTools';
 import {recoverAssistantPlan,requestAssistantPhase,waitForAssistant,isIncompleteAssistantAnswer,receiptDetailsUnavailable,receiptUnavailableReply,type AssistantRequest} from './assistantRecovery';
 import {resolveShoppingFollowup} from './assistantShoppingFollowup';
 import type {AIAssistantOutput} from './aiAssistant';
@@ -11,7 +11,7 @@ export async function queryCloudflarePersonalAssistant(uid:string,prompt:string,
   const result=await generateCloudflareAi(uid,prompt,'',signal);
   assertScope();return {actionType:'general_chat',replyText:result.text};
  }
- const direct=directAssistantReply(prompt,data);
+ const direct=directAssistantReply(prompt,data,history);
  if(direct!==undefined)return {actionType:'general_chat',replyText:direct};
  if(receiptDetailsUnavailable(prompt,history))return {actionType:'general_chat',replyText:receiptUnavailableReply()};
  let lastRequestStarted=0;
@@ -28,13 +28,21 @@ export async function queryCloudflarePersonalAssistant(uid:string,prompt:string,
  // Separate validated phases; never bypass the server lease or cooldown.
  await wait();assertScope();
  const context=buildAnswerContext(results,history,data);
+ const fallback=(e:unknown)=>{
+  assertScope();
+  const code=e&&typeof e==='object'&&'code' in e?String(e.code):'';
+  if(!['truncated','model-error','unavailable','upstream-rate-limit','quota','rate-limit','request-in-progress'].includes(code))throw e;
+  return {actionType:'general_chat' as const,replyText:verifiedAssistantFallback(results,data)};
+ };
  try{
   const text=await requestAssistantPhase(send,prompt,context,'answer',assertScope,wait);
   return {actionType:'general_chat',replyText:text};
  }catch(e){
-  if(!isIncompleteAssistantAnswer(e))throw e;
+  if(!isIncompleteAssistantAnswer(e))return fallback(e);
   await wait();assertScope();
-  const text=await requestAssistantPhase(send,'Ответь кратко, только подтверждённые итоги и ограничения. Исходный вопрос:\n'+prompt,context,'answer',assertScope,wait);
-  return {actionType:'general_chat',replyText:text};
+  try{
+   const text=await requestAssistantPhase(send,'Ответь кратко, только подтверждённые итоги и ограничения. Исходный вопрос:\n'+prompt,context,'answer',assertScope,wait);
+   return {actionType:'general_chat',replyText:text};
+  }catch(retryError){return fallback(retryError);}
  }
 }

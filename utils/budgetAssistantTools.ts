@@ -157,7 +157,7 @@ export function executeAssistantTools(requests:Tool[],source:AssistantData){
 }
 export function buildAnswerContext(results:ReturnType<typeof executeAssistantTools>,history:readonly ChatHistory[],d:AssistantData){
  // Preserve exact aggregate totals even when samples must be reduced to fit.
- const compact=results.map(r=>r);
+ const compact=structuredClone(results);
  const memory=assistantMemory(history,d.privateView);
  const wrap=()=>JSON.stringify({today:d.today,currency:d.currency,scope:d.scope,history:memory,results:compact});
  if(wrap().length<=24000)return wrap();
@@ -168,10 +168,82 @@ export function buildAnswerContext(results:ReturnType<typeof executeAssistantToo
 }
 
 
+type MoneyPeriod='today'|'yesterday'|'week'|'month'|'previous-month';
+type MoneyIntent={type:'income'|'expense';period:MoneyPeriod};
+const moneyPeriod=(q:string):MoneyPeriod|undefined=>{
+ const periods:Record<string,MoneyPeriod>={'сегодня':'today','за сегодня':'today','вчера':'yesterday','за вчера':'yesterday','на этой неделе':'week','за эту неделю':'week','в этом месяце':'month','за этот месяц':'month','за прошлый месяц':'previous-month','в прошлом месяце':'previous-month'};
+ return periods[q];
+};
+function moneyIntent(q:string):MoneyIntent|undefined{
+ const match=q.match(/^(?:сколько (?:(?:я|мы) )?(потратил(?:а|и)?|израсходовал(?:а|и)?|заработал(?:а|и)?|получил(?:а|и)?)|(расходы|траты|доходы)) (.+)$/u);
+ if(!match)return;
+ const period=moneyPeriod(match[3]);if(!period)return;
+ return {type:/^(?:заработал|получил|доходы)/u.test(match[1]??match[2])?'income':'expense',period};
+}
+function contextualMoneyIntent(prompt:string,history:readonly ChatHistory[]){
+ const q=normalize(prompt),direct=moneyIntent(q);
+ if(direct)return direct;
+ const period=moneyPeriod(q.replace(/^а /u,''));
+ if(!period||!/^а /u.test(q))return undefined;
+ const recent=history.filter(m=>!m.isError&&!m.id?.startsWith('welcome'));
+ const last=recent.at(-1),question=recent.at(-2);
+ if(last?.role!=='model'||question?.role!=='user')return undefined;
+ const previous=moneyIntent(normalize(question.text));
+ if(!previous||!last.text.startsWith(previous.type==='expense'?'Расходы за период ':'Доходы за период '))return undefined;
+ return {...previous,period};
+}
+const moneyPeriodRange=(today:string,period:MoneyPeriod)=>{
+ const day=period==='yesterday'?addDays(today,-1):today;
+ if(period==='week'){const weekday=new Date(today+'T00:00:00Z').getUTCDay();const from=addDays(today,-((weekday+6)%7));return {from,to:today};}
+ if(period==='month')return {from:monthStart(today),to:today};
+ if(period==='previous-month'){const to=addDays(monthStart(today),-1);return {from:monthStart(to),to};}
+ return {from:day,to:day};
+};
+function formatAmount(value:unknown,currency:string){return typeof value==='number'&&Number.isFinite(value)?value.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+currency:'не определено';}
+/** Deterministic output from validated results; safe when answer-generation fails.
+ * All totals originate in the application, never in the language model. */
+export function verifiedAssistantFallback(results:ReturnType<typeof executeAssistantTools>,data:AssistantData):string{
+ const fmt=(v:unknown)=>formatAmount(v,data.currency);
+ const sections=results.map(result=>{
+  const r=result as Record<string,any>;
+  const list=(items:any,render:(item:any)=>string)=>{
+   if(!items||!Array.isArray(items.items))return '';
+   if(items.total===0)return '\nНет записей.';
+   return '\n'+items.items.map(render).join('\n')+(items.total>items.shown?'\nПоказано '+items.shown+' из '+items.total+'.':'');
+  };
+  if(r.error)return String(r.error);
+  switch(r.tool){
+   case 'transactions':{
+    const period=(r.filters?.from??'начало истории')+' — '+(r.filters?.to??'конец истории');
+    return 'Операции ('+period+'), найдено: '+r.count+'.\nДоходы: '+fmt(r.income)+'. Расходы: '+fmt(r.expense)+'.'+list(r.recent,x=>'- '+x.day+' · '+x.merchant+' · '+(x.type==='expense'?'−':'+')+fmt(x.amount))+'\n'+r.note;
+   }
+   case 'overview':return 'Основной баланс: '+fmt(r.balance)+'. За '+r.month+': доходы '+fmt(r.income)+', расходы '+fmt(r.expense)+'.';
+   case 'budget':return 'Баланс: '+fmt(r.balance)+'. Резерв: '+fmt(r.reserve)+'. Доступно: '+fmt(r.available)+'. Лимит в день до зарплаты: '+fmt(r.dailyUntilSalary)+'.\n'+r.note;
+   case 'agenda':return 'Планы '+r.from+' — '+r.to+':'+list(r.items,x=>'- '+x.day+' '+(x.time??'')+' · '+x.title);
+   case 'shopping':return 'Список покупок:'+list(r.items,x=>'- '+x.title+(x.amount?' · '+x.amount+' '+(x.unit??''):''));
+   case 'payments':return 'Обязательные платежи за '+r.month+':'+list(r.items,x=>'- '+x.name+' · '+x.due+' · остаток '+fmt(x.amountNeeded))+'\n'+r.note;
+   case 'debts':return 'Общий остаток долгов: '+fmt(r.totalBalance)+'.'+list(r.items,x=>'- '+x.name+' · '+fmt(x.balance));
+   case 'goals':return 'Накопительные цели:'+list(r.items,x=>'- '+x.name+' · '+fmt(x.saved)+' из '+fmt(x.target));
+   case 'duplicates':return 'Подозрительные пары: '+r.count+'.'+list(r.items,x=>'- '+x.day+' · '+fmt(x.amount)+' · '+x.first+' / '+x.second)+'\n'+r.note;
+   case 'preferences':return 'Сохранённые сведения:'+list(r.items,x=>'- '+String(x));
+   default:return 'Результат недоступен.';
+  }
+ });
+ return 'ИИ не смог сформулировать ответ. Ниже — проверенные данные Budget ('+(data.scope==='personal'?'личные':'семейные')+').\n\n'+sections.join('\n\n');
+}
+
 /** Exact, read-only questions only. Do not infer intent for arbitrary prompts. */
-export function directAssistantReply(prompt:string,source:AssistantData):string|undefined{
+export function directAssistantReply(prompt:string,source:AssistantData,history:readonly ChatHistory[]=[]):string|undefined{
  if(source.privateView)return undefined;
  const q=normalize(prompt);
+ const intent=contextualMoneyIntent(prompt,history);
+ if(intent&&dateValid(source.today)){
+  const {from,to}=moneyPeriodRange(source.today,intent.period);
+  const r=executeAssistantTools([{tool:'transactions',type:intent.type,from,to}],source)[0];
+  if('error' in r&&r.error)return r.error;
+  const value=(r as Record<string,unknown>)[intent.type];
+  return (intent.type==='expense'?'Расходы':'Доходы')+' за период '+from+' — '+to+' ('+(source.scope==='personal'?'личные':'семейные')+'): **'+formatAmount(value,source.currency)+'**. Внутренние переводы исключены.';
+ }
  const week=/^(?:какие (?:у меня |у нас )?дела (?:на|на этой) неделе|что (?:у меня |у нас )?(?:запланировано )?на (?:этой )?неделе|планы на (?:эту )?неделю)$/u.test(q);
  const shopping=/^(?:покажи(?:те)? (?:мой |наш )?список покупок|что (?:нам |мне )?нужно купить|что (?:нам |мне )?купить по списку)$/u.test(q);
  const balance=/^(?:какой (?:у меня |у нас )?баланс|покажи(?:те)? (?:мой |наш )?баланс|сколько (?:у меня |у нас )?денег на основном счете)$/u.test(q);

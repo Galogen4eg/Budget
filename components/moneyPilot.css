@@ -609,7 +609,7 @@
 [data-money-settings-dialog] .terra-settings-menu-list .terra-settings-nav-row>span:nth-child(2){font-weight:500}
 [data-money-settings-dialog] .terra-settings-menu nav>section>h3{padding-bottom:4px}
 [data-money-event-dialog] .terra-event-timing>div,[data-money-event-dialog] .terra-event-timing>label{background:var(--money-surface);border-color:var(--money-divider);border-radius:8px;box-shadow:none;padding:8px}
-[data-money-event-dialog] .terra-event-timing input,[data-money-event-dialog] .terra-event-timing select{color:var(--money-ink);font-weight:600;font-variant-numeric:tabular-nums;min-height:28px}
+[data-money-event-dialog] .terra-event-timing input,[data-money-event-dialog] .terra-event-timing select{color:var(--money-ink);font-weight:600;font-variant-numeric:tabular-nums}
 [data-money-pilot] [data-money-budget] [data-money-calendar-legend]{justify-content:flex-start;padding-top:0;font-size:12px}
 [data-money-pilot] [data-money-budget] [data-money-calendar-legend]>div:nth-child(-n+2){display:none}
 [data-money-pilot] [data-money-budget] [data-budget-calendar-amount]{font-size:11px;letter-spacing:-.025em;font-weight:550}
@@ -620,3 +620,7 @@
  [data-money-settings-dialog] .terra-settings-menu nav>section{margin-top:0}
 }
 @media(max-width:360px){[data-money-settings-dialog] .terra-settings-back-text{display:none}}
+
+.money-balance-caption>span:first-child{color:var(--money-ink);font-weight:550}
+.money-balance-caption>span:last-child{font-size:11px}
+@media(max-width:767px){.money-balance-caption{display:grid;gap:2px}}

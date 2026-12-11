@@ -149,22 +149,24 @@ try{
       assert.match(await obligations.innerText(),/Оплачено: 1 из 2/);
     }
     const accounts=root.locator('[data-money-panel="accounts"]');
-    await accounts.getByRole('button',{name:/Накопительный счёт/}).waitFor({state:'visible'});
+    await accounts.getByRole('button',{name:/Счета и остатки/}).waitFor({state:'visible'});
     if(width===768){
       assert.ok(await accounts.evaluate(el=>el.getBoundingClientRect().width>=330),label+' tablet accounts column');
       for(const row of await accounts.locator('.money-row-copy strong').all()){
         assert.ok(await row.evaluate(el=>el.getBoundingClientRect().height<=parseFloat(getComputedStyle(el).lineHeight)*3+2),label+' readable account labels');
       }
     }
+    assert.doesNotMatch(await accounts.innerText(),/1\s*509|1\s*629|500 ₽/,label+' overview does not repeat balance figures');
     if(!privacy){
-      assert.match(await accounts.getByRole('button',{name:/Доступно после резерва/}).innerText(),/1\s*509,77/);
-      assert.match(await accounts.getByRole('button',{name:/Накопительный счёт/}).innerText(),/500 ₽/);
       await scope.selectOption('personal');
-      assert.match(await accounts.getByRole('button',{name:/Семейный баланс/}).innerText(),/1\s*629,77/);
-      assert.match(await accounts.getByRole('button',{name:/Накопительный счёт/}).innerText(),/500 ₽/);
+      assert.match(await root.getByTestId('money-hero-scope').innerText(),/Семейные счета/);
+      assert.match(await root.getByTestId('money-main-hero').innerText(),/1\s*629,77/);
+      assert.match(await root.getByTestId('money-savings-hero').innerText(),/500 ₽/);
       await scope.selectOption('family');
-    }else{
-      assert.doesNotMatch(await accounts.innerText(),/1\s*509|1\s*629|500 ₽/);
+      const availableBefore=await available.innerText();
+      await root.getByRole('button',{name:'Предыдущий месяц',exact:true}).click();
+      assert.equal(await available.innerText(),availableBefore,label+' current balance independent of report month');
+      await root.getByRole('button',{name:'Следующий месяц',exact:true}).click();
     }
     // Contract §§4–5: the default overview is evidence before selection changes.
     await root.locator('.money-scroll').evaluate(el=>el.scrollTop=0);

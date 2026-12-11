@@ -536,7 +536,7 @@ export default function FamilyChat({active=true,moneyActive=false,onOpenSettings
               <div className="text-center text-sm text-on-surface-variant dark:text-stone-400 py-8 px-4" role="status">
                 {moneyActive&&!loadError&&!chatStale&&(!scope||loadedScope===scope)&&!searchQuery.trim()?<>
                   <p className="font-semibold text-[var(--terra-ink)]">Нет сообщений</p><p className="text-xs mt-1 text-[var(--terra-muted)]">Напишите первое сообщение в этой беседе.</p>
-                </>:loadError?'Не удалось загрузить сообщения. Проверьте подключение.':chatStale?'Дождитесь подтверждения сообщений сервером.':scope&&loadedScope!==scope?'Загрузка сообщений…':searchQuery.trim()?'Ничего не найдено.':'Здесь пока нет сообщений. Напишите первое сообщение семье.'}
+                </>:loadError?'Не удалось загрузить сообщения. Проверьте подключение.':moneyActive&&chatStale?'Дождитесь подтверждения сообщений сервером.':scope&&loadedScope!==scope?'Загрузка сообщений…':searchQuery.trim()?'Ничего не найдено.':'Здесь пока нет сообщений. Напишите первое сообщение семье.'}
               </div>
             )}
 

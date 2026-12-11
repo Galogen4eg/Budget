@@ -515,6 +515,33 @@ const openEvent=async(p,title)=>{
  const row=p.viewportSize().width<1024?btn(panel(p,'plans'),'Открыть событие: '+title):btn(panel(p,'plans'),new RegExp('^(?:Открыть событие: )?'+title+'(?:,|$|\\s)'),false);await row.click();
  await eventDialog(p).waitFor({state:'visible'});
 };
+await scenario('STARTUP mobile slow Firestore opens verified budget without demo substitution',async()=>{
+ phase='delayed Firestore during authenticated reload';
+ const routePattern='http://127.0.0.1:8080/**';
+ let release,held=0;
+ const gate=new Promise(resolve=>{release=resolve;});
+ const handler=async route=>{held++;await gate;await route.continue().catch(()=>{});};
+ await a.route(routePattern,handler);
+ try{
+  await a.reload({waitUntil:'domcontentloaded'});
+  const startup=a.getByTestId('terra-startup');
+  await startup.locator('button',{hasText:'Повторить подключение'}).waitFor({state:'visible',timeout:15000});
+  assert.equal(await startup.getAttribute('data-startup-state'),'connecting');
+  assert.equal(await a.locator('[data-terra-shell]').count(),0);
+  assert.equal(await startup.getByText(/автономном режиме/).count(),0);
+  assert.ok(held>0,'Expected at least one held emulator request');
+  await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+  await startup.screenshot({path:'artifacts/terra-v2-pilot/startup-connecting-mobile.png'});
+  const start=performance.now();
+  release();
+  await a.locator('[data-terra-shell]').waitFor({state:'visible',timeout:60000});
+  console.log('QA mobile startup after release to visible shell ms '+Math.round(performance.now()-start));
+  await a.waitForFunction(()=>window.__budgetAlfaSyncProtocol===2,null,{timeout:60000});
+  console.log('QA mobile startup after release to confirmed import-ready data ms '+Math.round(performance.now()-start));
+  assert.equal(await startup.count(),0);
+  assert.equal(await a.evaluate(()=>localStorage.getItem('cached_familyId')),fid);
+ }finally{release();await a.unroute(routePattern,handler);}
+});
 await scenario('AI assistant history survives close, reopen and page reload on mobile and desktop',async()=>{
  for(const [page,user] of [[a,users[0]],[b,users[1]]]){
   phase='history '+page.viewportSize().width;

@@ -526,7 +526,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCatalogReady(false);
     setLoadedEventsScope(null);setLoadedShoppingScope(null);
     // Always load locally cached rules as baseline to prevent rules disappearance on reload
-    const cachedRules = !familyId ? localStorage.getItem('local_rules') : null;
+    const cachedRules = !familyId&&isOfflineMode ? localStorage.getItem('local_rules') : null;
     if (cachedRules) {
         try {
             const parsed = JSON.parse(cachedRules);
@@ -542,6 +542,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const unsubGlobal = familyId && user?.uid ? subscribeToGlobalRules(setGlobalRules) : () => {};
 
     if (!familyId) {
+        if(!isOfflineMode)return unsubGlobal;
         const loadLocal = (key: string, setter: (val: any) => void, fallback?: any) => {
             const stored = localStorage.getItem(`local_${key}`);
             if (stored) {
@@ -672,9 +673,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // --- Local Storage Sync ---
   useEffect(() => {
       // Always keep local rules backed up on device
-      if(!familyId)try { localStorage.setItem('local_rules', JSON.stringify(localRules)); } catch {}
+      if(!familyId&&isOfflineMode)try { localStorage.setItem('local_rules', JSON.stringify(localRules)); } catch {}
 
-      if (!authLoading && !isInitialLoad.current && !familyId) {
+      if (!authLoading && !isInitialLoad.current && !familyId && isOfflineMode) {
           localStorage.setItem('local_transactions', JSON.stringify(transactions));
           localStorage.setItem('local_shopping', JSON.stringify(shoppingItems));
           localStorage.setItem('local_events', JSON.stringify(events));
@@ -687,7 +688,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           localStorage.setItem('local_knowledge', JSON.stringify(aiKnowledge));
       }
   }, [
-      authLoading, familyId, transactions, shoppingItems, events, pantry, 
+      authLoading, familyId, isOfflineMode, transactions, shoppingItems, events, pantry, 
       goals, debts, loyaltyCards, settings, members,
       aiKnowledge, localRules
   ]);

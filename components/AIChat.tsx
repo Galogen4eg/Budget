@@ -500,7 +500,7 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
       {historyWarning&&<p role="status" className="px-4 py-2 text-xs text-[var(--terra-danger-text)]">История не сохранена полностью в браузере. Новые сообщения доступны при повторном открытии чата на этой странице, но могут пропасть после перезагрузки. Проверьте свободное место и настройки хранения сайта.</p>}
       {/* Main Messages Stream Area */}
       <main data-testid="terra-ai-messages" className="flex-1 min-h-0 flex flex-col relative w-full p-3 sm:p-4 overflow-y-auto overscroll-y-contain">
-        <div className="flex flex-col gap-3 max-w-2xl mx-auto w-full min-w-0 [overflow-wrap:anywhere]">
+        <div className="flex flex-col gap-3 max-w-2xl lg:max-w-[960px] mx-auto w-full min-w-0 [overflow-wrap:anywhere]">
           
           {messages.map((m) => {
             const isUser = m.role === 'user';
@@ -656,7 +656,7 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
 
       {/* Sticky Bottom Input Bar (Scoped to Chat Modal) */}
       <footer data-testid="terra-ai-composer" className="w-full z-40 shrink-0 pb-[env(safe-area-inset-bottom,0px)] bg-[var(--terra-surface)] border-t border-[var(--terra-border)]">
-        <div className="px-4 py-3">
+        <div className="px-4 py-3 lg:max-w-[992px] lg:mx-auto">
           <form 
             onSubmit={(e) => {
               e.preventDefault();

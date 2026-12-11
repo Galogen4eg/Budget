@@ -534,6 +534,14 @@ await scenario('AI assistant history survives close, reopen and page reload on m
    const open=async()=>{await nav(page,'overview','Обзор');await btn(page,'AI Ассистент').click();const d=page.getByTestId('terra-ai-dialog');await d.waitFor({state:'visible'});return d;};
    const close=async d=>{await btn(d,'Закрыть чат').click();await d.waitFor({state:'hidden'});};
    let d=await open();
+   const desktop=page.viewportSize().width>=1024;
+   const box=await d.boundingBox();
+   const view=page.viewportSize();
+   assert.ok(box&&box.width>=(desktop?Math.min(1200,view.width-48)-2:view.width-2),'Chat must use available viewport width');
+   assert.ok(box&&box.height>=(desktop?view.height-50:view.height-2),'Chat must use available viewport height');
+   assert.ok(box.x>=-1&&box.y>=-1&&box.x+box.width<=view.width+1&&box.y+box.height<=view.height+1,'Chat must fit viewport');
+   const composer=await d.getByTestId('terra-ai-composer').boundingBox();
+   assert.ok(composer&&composer.y+composer.height<=view.height+1,'Composer must remain inside viewport');
    await d.getByText('QA история 0',{exact:true}).waitFor({state:'visible'});
    await d.getByText('QA история 54',{exact:true}).waitFor({state:'visible'});
    await d.getByRole('textbox',{name:'Сообщение ассистенту'}).fill('QA новый вопрос');

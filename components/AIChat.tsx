@@ -298,9 +298,11 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
   };
 
   // Send message
-  const handleSend = async (textToSend?: string) => {
+  const handleSend = async (textToSend?: string, retry=false) => {
     const prompt = (textToSend || input).trim();
-    if (!prompt || loading || grokProposal || editProposal) return;
+    if (!prompt || loading || requestRef.current || grokProposal || editProposal) return;
+    if(retry&&(!messages.at(-1)?.isError||messages.at(-2)?.role!=='user'||messages.at(-2)?.text!==prompt))return;
+    const requestHistory=retry?messages.slice(0,-2):messages;
     if(provider==='loading'||provider==='unavailable'){toast.error('Подключение ИИ не подтверждено. Выберите доступный режим.');return;}
     if((provider==='grok'||provider==='cloudflare')&&(!user||!familyId||(!settings.privacyMode&&financialDataStatus!=='ready'))){toast.error('Дождитесь подтверждения данных бюджета');return;}
 
@@ -315,13 +317,13 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
       timeStr: nowTime,
     };
 
-    setMessages(prev => [...prev, userMessage]);
+    setMessages(prev => retry?prev.slice(0,-1):[...prev, userMessage]);
     setInput('');
     setLoading(true);
     const controller=new AbortController();requestRef.current=controller;
 
     try {
-      const historyPayload = messages.map(m => ({ role: m.role, text: m.text }));
+      const historyPayload = requestHistory.filter(m=>!m.isError).map(m => ({ role: m.role, text: m.text }));
       const context={
         transactions:provider==='grok'?(settings.privacyMode?[]:displayTransactions):personalDisplayOnly?displayTransactions:transactions,
         categories,
@@ -336,7 +338,7 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
         const scopedSettings=onlyFilter?{...displaySettings,mandatoryExpenses:financialSettings.personalMandatoryExpenses??[],manualPaidExpenses:financialSettings.personalManualPaidExpenses??{},manualReservedAmount:financialSettings.personalManualReservedAmount,enableSmartReserve:financialSettings.personalEnableSmartReserve,targetMonthlyBudget:financialSettings.personalMonthlyBudget}:displaySettings;
         const balance=onlyFilter?(own&&typeof financialSettings.personalInitialBalance==='number'?ledgerBalance(displayTransactions.filter(t=>t.memberId===own),financialSettings.personalInitialBalance,financialSettings.personalInitialBalanceDate):null):personalDisplayOnly&&!personalOpeningKnown?null:totalBalance;
         const assertScope=()=>{if(!activeScopeRef.current||controller.signal.aborted||auth.currentUser?.uid!==user.uid)throw new Error('Область данных изменилась.');};
-        const result=await queryCloudflarePersonalAssistant(user.uid,prompt,messages,{
+        const result=await queryCloudflarePersonalAssistant(user.uid,prompt,requestHistory,{
           privateView:Boolean(settings.privacyMode),personal,ownerId:own,scope:personal?'personal':'family',today:budgetTransactionDay(new Date().toISOString())!,currency:context.currency,
           financialReady:financialDataStatus==='ready',plansReady:familyCalendarReady,shoppingReady,settings:scopedSettings,transactions:displayTransactions,categories,members:displayMembers,
           goals:displayGoals,debts:displayDebts,events,shopping:shoppingItems,knowledge:personal&&!householdPersonal?[]:aiKnowledge,balance
@@ -502,7 +504,7 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
       <main data-testid="terra-ai-messages" className="flex-1 min-h-0 flex flex-col relative w-full p-3 sm:p-4 overflow-y-auto overscroll-y-contain">
         <div className="flex flex-col gap-3 max-w-2xl lg:max-w-[960px] mx-auto w-full min-w-0 [overflow-wrap:anywhere]">
           
-          {messages.map((m) => {
+          {messages.map((m,index) => {
             const isUser = m.role === 'user';
             const isExpenseRecorded = !isUser&&!m.isError&&m.actionType==='add_transaction'&&Boolean(m.transactionPayload);
             const isShoppingList = !isUser&&!m.isError&&m.actionType==='add_shopping'&&Boolean(m.shoppingPayload);
@@ -584,6 +586,7 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
                         : <AssistantMessageText text={m.text}/>
                     )}
 
+                    {!isUser&&m.isError&&index===messages.length-1&&messages[index-1]?.role==='user'&&provider==='cloudflare'&&<button type="button" className="mt-2 min-h-[44px] px-3 rounded-lg border border-[var(--terra-border)] text-sm font-medium disabled:opacity-50" disabled={loading||!!grokProposal||!!editProposal} onClick={()=>void handleSend(messages[index-1].text,true)}>Повторить вопрос</button>}
                     <div className="text-[10px] text-[#4a4e4a]/70 dark:text-stone-400 text-right mt-2 font-semibold font-mono">
                       {m.timeStr}
                     </div>

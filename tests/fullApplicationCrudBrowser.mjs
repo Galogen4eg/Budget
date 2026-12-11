@@ -523,9 +523,18 @@ await scenario('AI assistant history survives close, reopen and page reload on m
   await page.evaluate(({key,seed})=>localStorage.setItem(key,JSON.stringify(seed)),{key,seed});
   // Real authenticated application UI, deterministic local model fixture; no Cloudflare traffic.
   const url=origin+'/api/cloudflare-ai';
+  let retryCalls=0;
   const handler=async route=>{
    const body=route.request().postDataJSON();
    if(body.action==='status')return route.fulfill({json:{enabled:true,configured:true,model:'fixture'}});
+   if(body.action==='query'&&body.phase==='plan'&&body.prompt.includes('QA исходный вопрос')){
+    retryCalls++;
+    if(retryCalls===1)return route.fulfill({status:422,json:{code:'truncated',error:'Ответ достиг лимита'}});
+    if(retryCalls===2)return route.fulfill({json:{text:'invalid JSON'}});
+    assert.equal(body.prompt,'QA исходный вопрос');
+    assert.ok(!body.summary.includes('ИИ не сформировал корректный запрос'));
+    return route.fulfill({json:{text:JSON.stringify({kind:'reply',reply:'QA восстановленный ответ'})}});
+   }
    if(body.action==='query'&&body.phase==='plan')return route.fulfill({json:{text:JSON.stringify({kind:'reply',reply:'**QA ответ ассистента**'})}});
    return route.abort();
   };
@@ -564,6 +573,16 @@ await scenario('AI assistant history survives close, reopen and page reload on m
    await close(d);await reset(page);
    d=await open();await d.getByText('QA история 0',{exact:true}).waitFor({state:'visible'});
    await d.getByText('QA ответ ассистента',{exact:true}).waitFor({state:'visible'});
+   phase='retry original question '+page.viewportSize().width;
+   await d.getByRole('textbox',{name:'Сообщение ассистенту'}).fill('QA исходный вопрос');
+   await btn(d,'Отправить сообщение').click();
+   await btn(d,'Повторить вопрос').waitFor({state:'visible',timeout:30000});
+   assert.equal(retryCalls,2);
+   await btn(d,'Повторить вопрос').click();
+   await d.getByText('QA восстановленный ответ',{exact:true}).waitFor({state:'visible',timeout:30000});
+   assert.equal(retryCalls,3);
+   assert.equal(await d.getByText('QA исходный вопрос',{exact:true}).count(),1);
+   assert.equal(await btn(d,'Повторить вопрос').count(),0);
    await btn(d,'Очистить диалог').click();
    const confirm=page.getByRole('alertdialog',{name:'Очистить историю ИИ-чата?'});
    await btn(confirm,'Отмена').click();await confirm.waitFor({state:'hidden'});

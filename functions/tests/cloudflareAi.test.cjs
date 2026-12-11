@@ -43,7 +43,7 @@ test('invalid input rejected; concurrent calls blocked across cooldown and expir
  const first=service('a',{action:'query',prompt:'hi',summary:''});
  while(!release)await new Promise(r=>setImmediate(r));
  advance();
- await assert.rejects(service('a',{action:'query',prompt:'again',summary:''}),{code:'rate-limit'});
+ await assert.rejects(service('a',{action:'query',prompt:'again',summary:''}),{code:'request-in-progress'});
  await assert.rejects(service('a',{action:'disconnect'}),{code:'rate-limit'});
  release('Ответ');assert.equal((await first).text,'Ответ');
  data.set('a',{...data.get('a'),leaseId:'crashed',leaseUntil:data.get('a').lastRequestAt+REQUEST_LEASE_MS});
@@ -54,10 +54,10 @@ test('transport uses fixed Cloudflare origin, bounded tokens and verifies text c
  const result=await requestCloudflare(account,token,[{role:'user',content:'hello'}],false,async(url,o)=>{
   assert.equal(url,'https://api.cloudflare.com/client/v4/accounts/'+account+'/ai/v1/chat/completions');
   assert.equal(o.headers.Authorization,'Bearer '+token);assert.equal(o.redirect,'error');
-  const b=JSON.parse(o.body);assert.equal(b.model,MODEL);assert.equal(b.max_tokens,1200);assert.equal(b.stream,false);
+  const b=JSON.parse(o.body);assert.equal(b.model,MODEL);assert.equal(b.max_tokens,4096);assert.equal(b.stream,false);
   return {ok:true,json:async()=>({choices:[{finish_reason:'stop',message:{content:'Ответ'}}]})};
  });assert.equal(result,'Ответ');
- await assert.rejects(requestCloudflare(account,token,[],false,async()=>({ok:true,json:async()=>({choices:[{finish_reason:'length',message:{content:'Partial'}}]})})),{code:'model-error'});
+ await assert.rejects(requestCloudflare(account,token,[],false,async()=>({ok:true,json:async()=>({choices:[{finish_reason:'length',message:{content:'Partial'}}]})})),{code:'truncated'});
  await assert.rejects(requestCloudflare(account,token,[],false,async()=>({ok:false,status:429,json:async()=>({errors:[{code:3036}]})})),{code:'quota'});
  await assert.rejects(requestCloudflare(account,token,[],false,async()=>({ok:false,status:429,json:async()=>({errors:[{code:3040}]})})),{code:'upstream-rate-limit'});
 });
@@ -68,4 +68,13 @@ test('HTTP handler requires verified identity and does not trust body uid',async
  assert.equal((await invoke({},{})).code,401);assert.equal(call,undefined);
  const result=await invoke({authorization:'Bearer valid'},{action:'status',uid:'victim'});assert.equal(result.code,200);assert.equal(call.uid,'owner');
  assert.equal(result.headers['Cache-Control'],'no-store');
+});
+
+test('failed generation releases the active lease and next request works after cooldown',async()=>{
+ let calls=0;
+ const {service,advance,data}=fixture(async(_a,_t,_m,probe)=>{if(probe)return 'OK';if(++calls===1)throw Object.assign(Error('truncated'),{code:'truncated'});return 'Ответ';});
+ await service('a',{action:'connect',account,token});advance();
+ await assert.rejects(service('a',{action:'query',prompt:'hello',summary:''}),{code:'truncated'});
+ assert.equal(data.get('a').leaseId,undefined);advance();
+ assert.equal((await service('a',{action:'query',prompt:'next',summary:''})).text,'Ответ');
 });

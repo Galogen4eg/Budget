@@ -1,5 +1,6 @@
 import {generateCloudflareAi} from './cloudflareAiClient';
-import {plannerContext,decodeAssistantPlan,executeAssistantTools,buildAnswerContext,type AssistantData,type ChatHistory} from './budgetAssistantTools';
+import {plannerContext,executeAssistantTools,buildAnswerContext,type AssistantData,type ChatHistory} from './budgetAssistantTools';
+import {recoverAssistantPlan,requestAssistantPhase,waitForAssistant,isIncompleteAssistantAnswer,receiptDetailsUnavailable,receiptUnavailableReply,type AssistantRequest} from './assistantRecovery';
 import type {AIAssistantOutput} from './aiAssistant';
 import type {EditProposal} from './assistantTransactionEdit';
 export type CloudflareAssistantOutput=AIAssistantOutput|{actionType:'assistant_edit';edit:EditProposal}|{actionType:'assistant_reconcile'};
@@ -9,23 +10,26 @@ export async function queryCloudflarePersonalAssistant(uid:string,prompt:string,
   const result=await generateCloudflareAi(uid,prompt,'',signal);
   assertScope();return {actionType:'general_chat',replyText:result.text};
  }
- const start=Date.now();
- const plan=decodeAssistantPlan((await generateCloudflareAi(uid,prompt,JSON.stringify(plannerContext(data,history)),signal,'plan')).text,data);
+ if(receiptDetailsUnavailable(prompt,history))return {actionType:'general_chat',replyText:receiptUnavailableReply()};
+ const wait=()=>waitForAssistant(2100,signal);
+ const send:AssistantRequest=async(p,s,phase)=>(await generateCloudflareAi(uid,p,s,signal,phase)).text;
+ const plan=await recoverAssistantPlan(send,prompt,JSON.stringify(plannerContext(data,history)),data,assertScope,wait);
  assertScope();
  if(plan.kind==='reply')return {actionType:'general_chat',replyText:plan.reply};
  if(plan.kind==='proposal')return plan.output;
  if(plan.kind==='edit')return {actionType:'assistant_edit',edit:plan.edit};
  if(plan.kind==='reconcile')return {actionType:'assistant_reconcile'};
  const results=executeAssistantTools(plan.requests,data);
- // Existing server cooldown is measured from request start. No retry after failure.
- const delay=Math.max(0,2100-(Date.now()-start));
- if(delay)await new Promise<void>((resolve,reject)=>{
-  if(signal.aborted){reject(new Error('Запрос отменён'));return;}
-  const cancel=()=>{clearTimeout(timer);reject(new Error('Запрос отменён'));};
-  const timer=setTimeout(()=>{signal.removeEventListener('abort',cancel);resolve();},delay);
-  signal.addEventListener('abort',cancel,{once:true});
- });
- assertScope();
- const result=await generateCloudflareAi(uid,prompt,buildAnswerContext(results,history,data),signal,'answer');
- assertScope();return {actionType:'general_chat',replyText:result.text};
+ // Separate validated phases; never bypass the server lease or cooldown.
+ await wait();assertScope();
+ const context=buildAnswerContext(results,history,data);
+ try{
+  const text=await requestAssistantPhase(send,prompt,context,'answer',assertScope,wait);
+  return {actionType:'general_chat',replyText:text};
+ }catch(e){
+  if(!isIncompleteAssistantAnswer(e))throw e;
+  await wait();assertScope();
+  const text=await requestAssistantPhase(send,'Ответь кратко, только подтверждённые итоги и ограничения. Исходный вопрос:\n'+prompt,context,'answer',assertScope,wait);
+  return {actionType:'general_chat',replyText:text};
+ }
 }

@@ -774,3 +774,26 @@
  .money-heritage-budget-nav .money-subnav{grid-template-columns:repeat(4,minmax(0,1fr))}
  [data-heritage-shell] .money-heritage-period-row{padding-bottom:3px;margin-bottom:5px}
 }
+
+/* Actual 768px visual regression: retain sufficient width for both columns. */
+@media(min-width:768px) and (max-width:1023px){
+ .money-heritage-overview{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+}
+.money-scope-segments{display:flex;align-items:center;gap:2px;flex:none;background:var(--money-progress-track);border-radius:8px;padding:2px;max-width:100%}
+.money-pilot .money-scope-segments button{min-height:44px;min-width:44px;white-space:nowrap;font-size:13px;font-weight:600;padding:7px 11px;color:var(--money-muted);border:0;border-radius:6px}
+.money-pilot .money-scope-segments button[aria-pressed=true]{background:var(--money-surface);color:var(--money-primary);font-weight:700}
+@media(max-width:767px){
+ .money-heritage-period-row .money-scope-segments{grid-column:2;grid-row:1}
+ .money-pilot .money-scope-segments button{padding-inline:7px;font-size:12px}
+ .money-heritage-period-row .money-period .money-icon-button{width:44px}
+}
+@media(max-width:360px){
+ .money-heritage-period-row{grid-template-columns:minmax(0,1fr) auto;column-gap:4px}
+ .money-heritage-period-row .money-period{margin-left:0;width:100%}
+ .money-heritage-period-row .money-period span{font-size:11px;overflow-wrap:normal}
+ .money-pilot .money-scope-segments button{padding-inline:5px;font-size:11px}
+}
+@media(max-width:767px) and (max-height:420px) and (orientation:landscape){
+ .money-heritage-period-row{grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto}
+ .money-heritage-period-row .money-period{grid-column:1;grid-row:1}
+}

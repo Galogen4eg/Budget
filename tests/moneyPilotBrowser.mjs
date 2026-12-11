@@ -103,20 +103,21 @@ try{
       await openFinance('Журнал');assert.equal(await activeFinance('Журнал'),'page');
       await openFinance('Сводка');assert.equal(await activeFinance('Сводка'),'page');
     }
-    const scope=root.getByLabel('Область операций',{exact:true});
-    await scope.selectOption('family');
-    // Contract §5: native control must fit the complete selected label, not only its box.
+    const scope=root.getByRole('group',{name:'Область операций',exact:true});
+    const setScope=async(value)=>{
+      const selected=scope.getByRole('button',{name:value==='family'?'Семейный':'Личный',exact:true});
+      await selected.click();
+      assert.equal(await selected.getAttribute('aria-pressed'),'true');
+      assert.equal(await scope.locator('button[aria-pressed="true"]').count(),1);
+    };
+    await setScope('family');
     if(width<=390||height<=420){
       for(const value of ['family','personal']){
-        await scope.selectOption(value);
-        const measure=await scope.evaluate(el=>{
-          const style=getComputedStyle(el),ctx=document.createElement('canvas').getContext('2d');
-          ctx.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
-          return {width:el.clientWidth,needed:Math.ceil(ctx.measureText(el.selectedOptions[0].textContent).width+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)+20)};
-        });
-        assert.ok(measure.width>=measure.needed,label+' full selected scope label '+JSON.stringify(measure));
+        await setScope(value);
+        const geometry=await scope.locator('button').evaluateAll(buttons=>buttons.map(el=>{const b=el.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(el);const t=range.getBoundingClientRect();return {width:b.width,height:b.height,fits:t.left>=b.left-1&&t.right<=b.right+1&&t.top>=b.top-1&&t.bottom<=b.bottom+1};}));
+        assert.ok(geometry.every(g=>g.width>=43.5&&g.height>=43.5&&g.fits),label+' full scope labels and 44px targets '+JSON.stringify(geometry));
       }
-      await scope.selectOption('family');
+      await setScope('family');
     }
     const inViewport=locator=>locator.evaluate(el=>{
       const r=el.getBoundingClientRect(),s=el.closest('.money-scroll').getBoundingClientRect();
@@ -174,11 +175,11 @@ try{
     }
     assert.doesNotMatch(await accounts.innerText(),/1\s*509|1\s*629|500 ₽/,label+' overview does not repeat balance figures');
     if(!privacy){
-      await scope.selectOption('personal');
+      await setScope('personal');
       assert.match(await root.getByTestId('money-hero-scope').innerText(),/Семейные счета/);
       assert.match(await root.getByTestId('money-main-hero').innerText(),/1\s*629,77/);
       assert.match(await root.getByTestId('money-savings-hero').innerText(),/500 ₽/);
-      await scope.selectOption('family');
+      await setScope('family');
       const availableBefore=await available.innerText();
       await root.getByRole('button',{name:'Предыдущий месяц',exact:true}).click();
       assert.equal(await available.innerText(),availableBefore,label+' current balance independent of report month');
@@ -357,10 +358,10 @@ try{
     assert.equal(await rows.count(),1,label+' internal transfer filter');
     assert.match(await rows.first().innerText(),/Личный/);
     await filters.getByRole('button',{name:'Все',exact:true}).click();
-    await scope.selectOption('personal');
+    await setScope('personal');
     assert.equal(await rows.count(),3,label+' personal history');
     assert.equal(await root.getByLabel('Участник',{exact:true}).count(),0,label+' no participant filter in personal scope');
-    await scope.selectOption('family');
+    await setScope('family');
     const search=root.getByLabel('Поиск операций');
     await search.fill('QA продукты');
     // Both grocery rows have the "Продукты" category and a QA title.
@@ -389,7 +390,8 @@ try{
     // Contract §5: actual computed font, not merely a token in the CSS.
     const expectedFont=await root.evaluate(el=>getComputedStyle(el).fontFamily);
     const editorFont=await editor.locator('[data-terra-dialog-header] h2').evaluate(el=>getComputedStyle(el).fontFamily);
-    assert.equal(editorFont,expectedFont,label+' editor typography matches Money');
+    assert.match(editorFont,/Literata/,label+' Heritage editor headline typography');
+    assert.match(expectedFont,/Nunito Sans/,label+' Heritage body typography');
     assert.equal(await amount.evaluate(el=>getComputedStyle(el).fontFamily),expectedFont,label+' amount typography matches Money');
     const save=editor.getByRole('button',{name:'Сохранить изменения',exact:true});
     const saveVisible=await save.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return r.width>=44&&r.height>=43.5&&r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1&&!!hit&&el.contains(hit);});

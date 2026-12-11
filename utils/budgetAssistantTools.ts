@@ -166,3 +166,36 @@ export function buildAnswerContext(results:ReturnType<typeof executeAssistantToo
  if(wrap().length>24000)throw new Error('Слишком большая выборка. Уточните вопрос.');
  return wrap();
 }
+
+
+/** Exact, read-only questions only. Do not infer intent for arbitrary prompts. */
+export function directAssistantReply(prompt:string,source:AssistantData):string|undefined{
+ if(source.privateView)return undefined;
+ const q=normalize(prompt);
+ const week=/^(?:какие (?:у меня |у нас )?дела (?:на|на этой) неделе|что (?:у меня |у нас )?(?:запланировано )?на (?:этой )?неделе|планы на (?:эту )?неделю)$/u.test(q);
+ const shopping=/^(?:покажи(?:те)? (?:мой |наш )?список покупок|что (?:нам |мне )?нужно купить|что (?:нам |мне )?купить по списку)$/u.test(q);
+ const balance=/^(?:какой (?:у меня |у нас )?баланс|покажи(?:те)? (?:мой |наш )?баланс|сколько (?:у меня |у нас )?денег на основном счете)$/u.test(q);
+ if(!week&&!shopping&&!balance)return undefined;
+ if(week){
+  const day=new Date(source.today+'T00:00:00Z').getUTCDay();
+  const from=addDays(source.today,-((day+6)%7)),to=addDays(from,6);
+  const r=executeAssistantTools([{tool:'agenda',from,to}],source)[0];
+  if('error' in r&&r.error)return r.error;
+  const list=(r as {items?:{total:number;shown:number;items:{title:string;day:string;time:string;kind:string}[]}}).items;
+  if(!list)return 'Календарь недоступен.';
+  const header='Планы на неделю '+from+' — '+to+':';
+  if(!list.total)return header+'\nЗапланированных дел нет.';
+  return header+'\n'+list.items.map(x=>'- '+x.day+' '+(x.time||'')+' — '+x.title).join('\n')+(list.total>list.shown?'\nПоказано '+list.shown+' из '+list.total+'.':'');
+ }
+ if(shopping){
+  const r=executeAssistantTools([{tool:'shopping'}],source)[0];
+  if('error' in r&&r.error)return r.error;
+  const list=(r as {items?:{total:number;shown:number;items:{title:string;amount?:string;unit?:string}[]}}).items;
+  if(!list)return 'Список покупок недоступен.';
+  if(!list.total)return 'Список покупок пуст.';
+  return 'Нужно купить:\n'+list.items.map(x=>'- '+x.title+(x.amount?' — '+x.amount+(x.unit?' '+x.unit:''):'')).join('\n')+(list.total>list.shown?'\nПоказано '+list.shown+' из '+list.total+'.':'');
+ }
+ if(!source.financialReady)return 'Финансовые данные ещё не подтверждены сервером.';
+ if(source.balance===null)return 'Основной баланс пока не определён.';
+ return 'Основной баланс ('+(source.scope==='personal'?'личный':'семейный')+'): **'+source.balance.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' '+source.currency+'**.';
+}

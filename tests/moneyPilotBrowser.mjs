@@ -77,14 +77,17 @@ try{
      assert.ok(issue.overflow<=2&&issue.documentOverflow<=2&&!issue.clipped,label+' horizontal geometry '+JSON.stringify(issue));
      assert.deepEqual(issue.small,[],label+' touch targets');
     };
-    if(width<=390){
-      const rail=root.getByRole('navigation',{name:'Финансовая навигация'});
-      const next=root.getByRole('button',{name:'Следующие финансовые разделы',exact:true});
-      await next.click();
-      await page.waitForFunction(()=>document.querySelector('.money-subnav')?.scrollLeft>0);
-      await rail.evaluate(el=>el.scrollLeft=el.scrollWidth);
-      await root.getByRole('button',{name:'К началу финансовых разделов',exact:true}).click();
-      await page.waitForFunction(()=>document.querySelector('.money-subnav')?.scrollLeft<2);
+    const financeNav=root.getByRole('navigation',{name:'Финансовая навигация'});
+    const compactFinance=width<768&&height>420;
+    const financeSelect=financeNav.getByRole('combobox',{name:'Финансовый раздел'});
+    const openFinance=async(name)=>{if(compactFinance)await financeSelect.selectOption({label:name});else await financeNav.getByRole('button',{name,exact:true}).click();};
+    const activeFinance=async(name)=>compactFinance?(await financeSelect.evaluate(el=>el.selectedOptions[0]?.textContent)===name?'page':null):await financeNav.getByRole('button',{name,exact:true}).getAttribute('aria-current');
+    if(compactFinance){
+      assert.ok(await financeSelect.isVisible(),label+' grouped mobile finance navigation');
+      assert.deepEqual(await financeSelect.locator('optgroup').evaluateAll(groups=>groups.map(group=>group.label)),['Деньги','Бюджет','Накопления и долги']);
+      assert.equal(await financeNav.locator('button:visible').count(),0);
+      await openFinance('Журнал');assert.equal(await activeFinance('Журнал'),'page');
+      await openFinance('Сводка');assert.equal(await activeFinance('Сводка'),'page');
     }
     const scope=root.getByLabel('Область операций',{exact:true});
     await scope.selectOption('family');
@@ -107,6 +110,10 @@ try{
     });
     const result=root.locator('.money-result strong');
     assert.match(await result.innerText(),privacy?/^•••$/:/829,89/);
+    const available=root.getByTestId('money-available-hero');
+    assert.match(await available.innerText(),privacy?/^•••$/:/1\s*509,77/);
+    assert.match(await root.getByTestId('money-main-hero').innerText(),privacy?/^•••$/:/1\s*629,77/);
+    assert.match(await root.getByTestId('money-savings-hero').innerText(),privacy?/^•••$/:/500 ₽/);
     if(privacy)assert.equal(await root.locator('.money-bar').count(),0,label+' hidden chart');
     assert.equal(await page.locator('[data-terra-sidebar]:visible,[data-terra-tabbar]:visible').count(),0,label+' no duplicate legacy navigation');
     if(customized){
@@ -161,7 +168,7 @@ try{
     }
     // Contract §§4–5: the default overview is evidence before selection changes.
     await root.locator('.money-scroll').evaluate(el=>el.scrollTop=0);
-    if(height<=420)assert.ok(await inViewport(result),label+' month result visible without vertical scroll');
+    if(height<=420)assert.ok(await inViewport(available),label+' available balance visible without vertical scroll');
     if(width>=390){
       const heading=root.locator('.money-chart-section h2');
       assert.ok(await heading.evaluate(el=>el.getBoundingClientRect().height<=parseFloat(getComputedStyle(el).lineHeight)+2),label+' chart heading is compact');
@@ -169,10 +176,10 @@ try{
     await page.screenshot({path:artifacts+'/'+label+'-overview.png',animations:'disabled'});
     if(!customized&&height>420){
       const nav=root.getByRole('navigation',{name:'Финансовая навигация'});
-      await nav.getByRole('button',{name:'Счета',exact:true}).click();
+      await openFinance('Счета');
       const pageAccounts=root.locator('[data-money-accounts]');
       await pageAccounts.waitFor({state:'visible'});
-      assert.equal(await nav.getByRole('button',{name:'Счета',exact:true}).getAttribute('aria-current'),'page');
+      assert.equal(await activeFinance('Счета'),'page');
       assert.ok(await pageAccounts.getByRole('heading',{name:'Счета и остатки',exact:true}).isVisible());
       const primary=pageAccounts.getByTestId('money-main-balance');
       const savings=pageAccounts.getByTestId('money-current-savings');
@@ -226,10 +233,10 @@ try{
       await page.screenshot({path:artifacts+'/'+label+'-accounts-settings.png',animations:'disabled'});
       await page.keyboard.press('Escape');
       await settingsDialog.waitFor({state:'hidden'});
-      await nav.getByRole('button',{name:'Цели',exact:true}).click();
+      await openFinance('Цели');
       const goalPage=root.locator('[data-money-goals]');
       await goalPage.waitFor({state:'visible'});
-      assert.equal(await nav.getByRole('button',{name:'Цели',exact:true}).getAttribute('aria-current'),'page');
+      assert.equal(await activeFinance('Цели'),'page');
       assert.equal(await goalPage.locator('[data-money-goal]').count(),3);
       const goal=goalPage.locator('[data-money-goal="qa-money-goal"]');
       assert.match(await goal.locator('[data-money-goal-current]').innerText(),privacy?/^•••$/:/125,55/);
@@ -246,10 +253,10 @@ try{
       await page.screenshot({path:artifacts+'/'+label+'-goals.png',animations:'disabled'});
       await goalPage.getByRole('button',{name:'Перейти к счетам'}).click();
       await pageAccounts.waitFor({state:'visible'});
-      await nav.getByRole('button',{name:'Долги',exact:true}).click();
+      await openFinance('Долги');
       const debtPage=root.locator('[data-money-debts]');
       await debtPage.getByRole('heading',{name:'Мои долги',exact:true}).waitFor({state:'visible'});
-      assert.equal(await nav.getByRole('button',{name:'Долги',exact:true}).getAttribute('aria-current'),'page');
+      assert.equal(await activeFinance('Долги'),'page');
       assert.equal(await page.locator('[data-tab-panel="services"]:visible').count(),0);
       assert.equal(await debtPage.getByRole('region',{name:'Сводка по долгам'}).isVisible(),true);
       await checkGeometry();
@@ -260,7 +267,7 @@ try{
       await page.screenshot({path:artifacts+'/'+label+'-debts-editor.png',animations:'disabled'});
       await debtDialog.getByRole('button',{name:'Отмена',exact:true}).click();
       await debtDialog.waitFor({state:'hidden'});
-      await nav.getByRole('button',{name:'Сводка',exact:true}).click();
+      await openFinance('Сводка');
       await debtPage.waitFor({state:'hidden'});
       await pageAccounts.waitFor({state:'hidden'});
       await root.getByRole('heading',{name:'Ваши деньги',exact:true}).waitFor();
@@ -295,8 +302,9 @@ try{
     await page.keyboard.press('Escape');
     assert.equal(await actions.getAttribute('aria-expanded'),'false');
     assert.ok(await actions.evaluate(el=>document.activeElement===el),label+' focus restored');
-    await root.getByRole('button',{name:'Журнал',exact:true}).click();
+    await openFinance('Журнал');
     const rows=root.locator('[data-money-row]');
+    assert.equal(await root.locator('[data-money-journal-day]').count(),new Date().getDate()>1?2:1,label+' journal grouped by calendar day');
     assert.equal(await rows.count(),4,label+' all records');
     assert.equal(await root.locator('[data-money-row="qa-money-food"] [data-money-icon]').getAttribute('data-money-icon'),'ShoppingBasket');
     assert.equal(await root.locator('[data-money-row="qa-money-income"] [data-money-icon]').getAttribute('data-money-icon'),'Briefcase');
@@ -401,21 +409,21 @@ try{
       await root.getByRole('group',{name:'Другие разделы'}).getByRole('button',{name:'Бюджет',exact:true}).click();
       await page.locator('[data-tab-panel="budget"]').waitFor({state:'visible'});
       await page.getByTestId('budget-metrics-desktop').waitFor({state:'visible'});
-      await root.getByRole('navigation',{name:'Финансовая навигация'}).getByRole('button',{name:'Сводка',exact:true}).click();
+      await openFinance('Сводка');
       await root.waitFor({state:'visible'});
       assert.equal(await root.getByRole('group',{name:'Другие разделы'}).count(),0);
     }
     // Money 4.1 §§3–7: actual Budget routes inside the same financial shell.
     if(!customized&&(width===320||width===390||width===768||width===1440)){
       const nav=root.getByRole('navigation',{name:'Финансовая навигация'});
-      await nav.getByRole('button',{name:'План',exact:true}).click();
+      await openFinance('План');
       const budget=root.locator('[data-money-budget]');
       await budget.waitFor({state:'visible'});
       const layout=budget.locator('[data-terra-layout="'+(width<768?'mobile':'desktop')+'"]');
       const openArea=async(name,area)=>{
-        await nav.getByRole('button',{name,exact:true}).click();
+        await openFinance(name);
         await page.waitForFunction(a=>document.querySelector('[data-money-budget]')?.getAttribute('data-money-area')===a,area);
-        assert.equal(await nav.getByRole('button',{name,exact:true}).getAttribute('aria-current'),'page');
+        assert.equal(await activeFinance(name),'page');
       };
       assert.equal(await page.locator('[data-terra-sidebar]:visible,[data-terra-tabbar]:visible').count(),0,label+' one financial shell');
       assert.equal(await budget.getAttribute('data-money-area'),'plan');
@@ -546,7 +554,7 @@ try{
       await plan.getByRole('button',{name:'Закрыть',exact:true}).click();
       const issue=await budget.evaluate(el=>({overflow:el.scrollWidth-el.clientWidth,documentOverflow:document.documentElement.scrollWidth-innerWidth}));
       assert.ok(issue.overflow<=2&&issue.documentOverflow<=2,label+' budget geometry '+JSON.stringify(issue));
-      await nav.getByRole('button',{name:'Сводка',exact:true}).click();
+      await openFinance('Сводка');
       await budget.waitFor({state:'hidden'});
       await root.getByRole('heading',{name:'Ваши деньги',exact:true}).waitFor();
     }

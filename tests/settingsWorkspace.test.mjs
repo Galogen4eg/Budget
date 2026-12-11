@@ -58,10 +58,10 @@ test('savings settings expose permitted scopes, show saved opening values and ed
  assert.match(finance,/>Резерв и отчисления</);
 });
 
-test('V6.1 groups all eleven destinations without decorative icon backplates',()=>{
+test('V6.1 groups all twelve destinations without decorative icon backplates',()=>{
  const modal=read('components/SettingsModal.tsx'), css=read('public/terra-ui.css'), category=read('components/CategoriesSettings.tsx');
  const nav=modal.slice(modal.indexOf('const SECTIONS:'),modal.indexOf('const ToggleSwitch'));
- assert.deepEqual([...nav.matchAll(/\{ id:'([^']+)'/g)].map(m=>m[1]),['accounts','budget','goals','categories','account','family','appearance','navigation','integrations','data','diagnostics']);
+ assert.deepEqual([...nav.matchAll(/\{ id:'([^']+)'/g)].map(m=>m[1]),['accounts','bank-accounts','budget','goals','categories','account','family','appearance','navigation','integrations','data','diagnostics']);
  assert.match(modal,/case 'accounts':\s*case 'budget':/);
  assert.match(modal,/case 'goals':/);
  assert.match(modal,/mode=\{isAccounts\?'accounts':'rules'\}/);

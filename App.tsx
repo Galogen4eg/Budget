@@ -54,7 +54,8 @@ import { confirmAlfaFile } from './utils/alfaFileConfirmation';
 import { createAlfaDuplicateLookup } from './utils/alfaDuplicates';
 import {assertAlfaFileSize} from './utils/alfaImportLimits';
 import { planAlfaReview, assertAlfaReviewResult, type AlfaReviewEntry } from './utils/alfaReviewPlan';
-import {readAlfaSavingsRule} from './utils/alfaSavingsRuleStore';
+import {readAlfaBankAccountSettings} from './utils/alfaSavingsRuleStore';
+import {isAlfaSavingsEnabled} from './utils/alfaSavingsRule';
 import {assertNoAlfaFormatConflicts,AlfaFormatConflictError,partitionAlfaFormatConflicts,findAlfaFormatConflicts} from './utils/alfaFormatConflicts';
 import { subscribeAlfaReview, stageAlfaReview, verifyAlfaReview, removeSavedAlfaReview, readAlfaReviewCount } from './utils/alfaReviewStore';
 import { AlfaStatementRowsError, type AlfaParseReport } from './utils/alfaRowValidation';
@@ -554,9 +555,10 @@ export default function App() {
     const uid=user.uid,scope=tabScope;
     const assertScope=()=>{if(alfaScopeRef.current!==scope||auth.currentUser?.uid!==uid)throw new Error('Аккаунт изменился. Откройте просмотр заново.');};
     const memberId=resolveImportMemberId(members,uid);
-    const autoSavings=await readAlfaSavingsRule(familyId,uid);
+    const bankAccounts=await readAlfaBankAccountSettings(familyId,uid);
+    const autoSavings=bankAccounts&&isAlfaSavingsEnabled(bankAccounts.rule)?bankAccounts:undefined;
     assertScope();
-    const parsed=await parseAlfaStatement(file,settings.alfaMapping,memberId,learnedRules,categories,[],undefined,true,autoSavings);
+    const parsed=await parseAlfaStatement(file,settings.alfaMapping,memberId,learnedRules,categories,[],undefined,true,autoSavings,bankAccounts);
     assertScope();
     const {buildAlfaPreview}=await import('./utils/alfaPreview');
     assertScope();
@@ -587,9 +589,10 @@ export default function App() {
           const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
           const fileSha256=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
           if((window as any).__budgetAlfaReviewRun!==true||reviewRequest?.fileSha256!==fileSha256||reviewRequest?.scope!==scope)throw new Error('ALFA_REVIEW_FILE_MISMATCH');
-          const autoSavings=await readAlfaSavingsRule(familyId,uid).catch(()=>undefined);
+          const bankAccounts=await readAlfaBankAccountSettings(familyId,uid);
+          const autoSavings=bankAccounts&&isAlfaSavingsEnabled(bankAccounts.rule)?bankAccounts:undefined;
           assertScope();
-          const allRows=await parseAlfaStatement(file,settings.alfaMapping,memberId,learnedRules,categories,[],reportIfCurrent,reviewRequest.acceptEmpty===true,autoSavings);
+          const allRows=await parseAlfaStatement(file,settings.alfaMapping,memberId,learnedRules,categories,[],reportIfCurrent,reviewRequest.acceptEmpty===true,autoSavings,bankAccounts);
           if(allRows.length===0){
             assertScope();
             const result={fileSha256,requested:0,created:0,existing:0,queued:0,unverified:0,emptyVerified:true as const};
@@ -619,7 +622,9 @@ export default function App() {
           if(!result.queued&&!result.unverified)window.dispatchEvent(new CustomEvent('budget:import-committed',{detail:{count:result.created,requested:result.requested,fileSha256}}));
           return;
         }
-        const data = await parseAlfaStatement(file, settings.alfaMapping, memberId, learnedRules, categories, transactions,reportIfCurrent);
+        const bankAccounts=familyId&&user?.uid?await readAlfaBankAccountSettings(familyId,user.uid):undefined;
+        if(!scopeStillCurrent())return;
+        const data = await parseAlfaStatement(file, settings.alfaMapping, memberId, learnedRules, categories, transactions,reportIfCurrent,false,undefined,bankAccounts);
         const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
         if(!scopeStillCurrent())return;
         importFileDigestRef.current = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');

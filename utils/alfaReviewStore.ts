@@ -2,7 +2,7 @@ import {collection,doc,getDocsFromServer,getDocFromServer,onSnapshot,runTransact
 import {auth,db} from '../firebase';
 import type {Transaction} from '../types';
 import type {AlfaReviewEntry,AlfaReviewPlanRow,AlfaReviewReason} from './alfaReviewPlan';
-import {isAlfaOwnAccountText,parseAlfaSavingsRule,sameAlfaSavingsRule,type AlfaSavingsContext} from './alfaSavingsRule';
+import {isAlfaOwnAccountText,isAlfaSavingsEnabled,storedAlfaBankAccountRule,sameAlfaSavingsRule,type AlfaSavingsContext} from './alfaSavingsRule';
 import {assertSavingsTransferOpening,savingsAccountOpeningKey} from './savingsAccount';
 import {budgetTransactionDay} from './budgetFinancialMath';
 
@@ -44,8 +44,8 @@ export async function stageAlfaReview(fid:string,uid:string,memberId:string,plan
     const configRef=scope==='personal'?doc(db,'families',fid,'members',uid,'config','settings'):doc(db,'families',fid,'config','settings');
     const [user,family,profile,config]=await Promise.all([tx.get(doc(db,'users',uid)),tx.get(doc(db,'families',fid)),tx.get(doc(db,'families',fid,'members',memberId)),tx.get(configRef)]);
     const household=family.data();
-    let valid=Boolean(!reason&&autoSavings?.uid===uid&&autoSavings.rule.scope===scope&&autoSavings.rule.familyId===fid&&
-      user.data()?.familyId===fid&&sameAlfaSavingsRule(parseAlfaSavingsRule(user.data()?.alfaSavingsRule,fid),autoSavings.rule)&&
+    let valid=Boolean(!reason&&autoSavings?.uid===uid&&isAlfaSavingsEnabled(autoSavings.rule)&&autoSavings.rule.scope===scope&&autoSavings.rule.familyId===fid&&
+      user.data()?.familyId===fid&&sameAlfaSavingsRule(storedAlfaBankAccountRule(user.data(),fid),autoSavings.rule)&&
       household?.members?.includes(uid)&&profile.data()?.userId===uid&&!(scope==='shared'&&household?.budgetPolicy==='personal')&&
       isAlfaOwnAccountText(row.rawNote)&&row.category==='transfer');
     try{assertSavingsTransferOpening(row,config.data()?.[savingsAccountOpeningKey(scope)],budgetTransactionDay(new Date().toISOString())??'');}catch{valid=false;}

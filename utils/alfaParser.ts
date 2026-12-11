@@ -11,7 +11,7 @@ import {assertAlfaFileSize,assertAlfaSheetRange,ALFA_MAX_SHEETS} from './alfaImp
 import { analyzeTransaction, matchMerchantBrand } from './analyzerHelper';
 import { isCategoryForType } from './categoryCatalog';
 import { isEligibleForImport } from './importSafety';
-import {isAlfaOwnAccountText,isExactAlfaOwnTransfer,matchesAlfaMainStatement,type AlfaSavingsContext} from './alfaSavingsRule';
+import {isAlfaOwnAccountText,isExactAlfaOwnTransfer,matchesAlfaMainStatement,assertAlfaStatementSource,type AlfaSavingsContext} from './alfaSavingsRule';
 import { newAlfaReport, AlfaStatementRowsError, parseAlfaDate, parseAlfaAmount, rowIsBlank, isAlfaServiceRow, isVerifiedEmptyAlfaSheets, type AlfaParseReport } from './alfaRowValidation';
 
 export const parseAlfaStatement = (
@@ -23,7 +23,8 @@ export const parseAlfaStatement = (
   existingTransactions: Transaction[] = [],
   onReport?: (report:AlfaParseReport)=>void,
   allowVerifiedEmpty = false,
-  autoSavings?:AlfaSavingsContext
+  autoSavings?:AlfaSavingsContext,
+  sourceSettings:AlfaSavingsContext|undefined=autoSavings
 ): Promise<Transaction[]> => {
   return new Promise((resolve, reject) => {
     assertAlfaFileSize(file.size);
@@ -148,7 +149,7 @@ export const parseAlfaStatement = (
               colType >= 0
             );
 
-            if(autoSavings){
+            if(autoSavings||sourceSettings){
               const cell=colAccount<0?undefined:sheet[XLSX.utils.encode_cell({r:sheetOrigin.r+i,c:sheetOrigin.c+colAccount})];
               if(typeof cell?.v==='string'&&!cell.f&&!cell.F&&/^\d{20}$/.test(cell.v.trim()))statementAccounts.add(cell.v.trim());
               else invalidAccount=true;
@@ -223,6 +224,7 @@ export const parseAlfaStatement = (
           }
         }
 
+        if(!report.errors.length)await assertAlfaStatementSource(statementAccounts,sourceSettings);
         if(!report.errors.length&&autoSavings&&await matchesAlfaMainStatement(statementAccounts,invalidAccount,autoSavings)){
           allParsedTransactions=allParsedTransactions.map(row=>{
             if(!exactTransfers.has(row.id))return row;

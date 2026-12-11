@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {alfaMainAccountHash,matchesAlfaMainStatement,isExactAlfaOwnTransfer,parseAlfaSavingsRule} from '../utils/alfaSavingsRule.ts';
+import {alfaMainAccountHash,matchesAlfaMainStatement,isExactAlfaOwnTransfer,parseAlfaSavingsRule,alfaAccountIdentity,isAlfaSavingsEnabled,sameAlfaSavingsRule,storedAlfaBankAccountRule,assertAlfaStatementSource} from '../utils/alfaSavingsRule.ts';
 import {planAlfaReview} from '../utils/alfaReviewPlan.ts';
 import {ledgerBalance,monthlyMoneyTotals} from '../utils/budgetFinancialMath.ts';
 import {projectSavingsAccount} from '../utils/savingsAccount.ts';
@@ -37,4 +37,36 @@ test('one outgoing and incoming transaction move both balances without changing 
  assert.equal(ledgerBalance(transfers,45000,'2026-11-01'),41500);
  const savings=projectSavingsAccount({opening,transactions:transfers,scope:{kind:'personal',memberId:'a'},asOf:'2026-12-11'});
  assert.equal(savings.balance,28500);assert.equal(savings.count,2);assert.equal(41500+savings.balance,70000);
+});
+
+test('three savings accounts share one aggregate; only the primary statement can authorize transfers',async()=>{
+ const numbers=['40817810000000002234','40817810000000003234','40817810000000004234'];
+ const identities=await Promise.all(numbers.map(n=>alfaAccountIdentity(uid,n)));
+ const rule={...context.rule,enabled:true,savingsAccounts:identities};
+ const registered={uid,rule};
+ assert.deepEqual(parseAlfaSavingsRule(rule,fid),rule);
+ assert.equal(isAlfaSavingsEnabled(rule),true);
+ assert.equal(await matchesAlfaMainStatement(new Set([account]),false,registered),true);
+ for(const n of numbers){
+  assert.equal(await matchesAlfaMainStatement(new Set([n]),false,registered),false);
+  await assert.rejects(assertAlfaStatementSource(new Set([n]),registered),/накопительный счёт/);
+ }
+ await assert.rejects(assertAlfaStatementSource(new Set([account,numbers[0]]),registered),/накопительный счёт/);
+ await assertAlfaStatementSource(new Set([account]),registered);
+ await assertAlfaStatementSource(new Set([other]),registered);
+ assert.equal(JSON.stringify(rule).includes(numbers[0]),false);
+ const disabled={...rule,enabled:false};
+ assert.equal(isAlfaSavingsEnabled(disabled),false);
+ assert.equal(await matchesAlfaMainStatement(new Set([account]),false,{uid,rule:disabled}),false);
+ assert.equal(planAlfaReview([{...row(3,'expense',100),savingsAccountScope:scope}],[],'a',{uid,rule:disabled})[0].reason,'savings');
+ assert.equal(sameAlfaSavingsRule(rule,disabled),false);
+ assert.equal(sameAlfaSavingsRule(rule,{...rule,savingsAccounts:identities.slice(1)}),false);
+ assert.equal(parseAlfaSavingsRule({...rule,savingsAccounts:[identities[0],identities[0]]},fid),null);
+ assert.equal(parseAlfaSavingsRule({...rule,savingsAccounts:[{accountHash:rule.accountHash,accountSuffix:rule.accountSuffix}]},fid),null);
+ assert.equal(parseAlfaSavingsRule({...rule,savingsAccounts:[]},fid),null);
+ assert.ok(parseAlfaSavingsRule({...disabled,savingsAccounts:[]},fid));
+ assert.ok(parseAlfaSavingsRule(context.rule,fid)); // no migration of legacy data
+ assert.deepEqual(storedAlfaBankAccountRule({alfaSavingsRule:context.rule},fid),context.rule);
+ assert.deepEqual(storedAlfaBankAccountRule({alfaSavingsRule:context.rule,alfaBankAccounts:disabled},fid),disabled);
+ assert.equal(storedAlfaBankAccountRule({alfaSavingsRule:context.rule,alfaBankAccounts:{enabled:true}},fid),null);
 });

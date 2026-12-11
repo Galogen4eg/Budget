@@ -1,7 +1,7 @@
 import type { Transaction } from '../types';
 import { isEligibleForImport } from './importSafety.ts';
 import { isSavingsTransfer } from './savingsSync.ts';
-import {isAlfaOwnAccountText,type AlfaSavingsContext} from './alfaSavingsRule.ts';
+import {isAlfaOwnAccountText,isAlfaSavingsEnabled,type AlfaSavingsContext} from './alfaSavingsRule.ts';
 export type AlfaReviewReason='category'|'savings';
 export type AlfaReviewPlanRow={row:Transaction;reason:AlfaReviewReason|null};
 export type AlfaReviewEntry={id:string;row:Transaction;reason:AlfaReviewReason;createdAt:string};
@@ -17,7 +17,7 @@ export function planAlfaReview(rows:readonly Transaction[],categories:readonly I
      typeof source.date!=='string'||!Number.isFinite(Date.parse(source.date))||typeof source.note!=='string'||
      typeof source.category!=='string')throw new Error('Invalid Alfa review row');
   ids.add(source.id);
-  const auto=Boolean(autoSavings&&source.savingsAccountScope===autoSavings.rule.scope&&source.category==='transfer'&&isAlfaOwnAccountText(source.rawNote)&&!source.linkedGoalId&&!source.linkedExpenseId&&!source.linkedDebtId&&!source.externalSavingsConfirmed);
+  const auto=Boolean(autoSavings&&isAlfaSavingsEnabled(autoSavings.rule)&&source.savingsAccountScope===autoSavings.rule.scope&&source.category==='transfer'&&isAlfaOwnAccountText(source.rawNote)&&!source.linkedGoalId&&!source.linkedExpenseId&&!source.linkedDebtId&&!source.externalSavingsConfirmed);
   const reason:AlfaReviewReason|null=auto?null:isSavingsTransfer(source)||source.externalSavingsConfirmed===true||isAlfaOwnAccountText(source.rawNote)?'savings':!isEligibleForImport(source,categories)?'category':null;
   const row:Transaction={id:source.id,memberId,type:source.type,amount:source.amount,date:source.date,note:source.note,category:reason==='savings'&&isAlfaOwnAccountText(source.rawNote)?'savings':source.category,
    ...(auto?{savingsAccountScope:autoSavings!.rule.scope}:{}),

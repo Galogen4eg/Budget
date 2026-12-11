@@ -1922,7 +1922,7 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
   for(const p of [a,b]){
    await openSettings(p);
    const navigation=modal(p).getByRole('navigation',{name:'Разделы настроек'}).filter({visible:true});
-   const expected=['accounts','budget','goals','categories','account','family','appearance','navigation','integrations','data','diagnostics'];
+   const expected=['accounts','bank-accounts','budget','goals','categories','account','family','appearance','navigation','integrations','data','diagnostics'];
    assert.deepEqual(await navigation.locator('[data-settings-nav]').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('data-settings-nav'))),expected);
    if(p===b){
     for(const row of await navigation.locator('[data-settings-nav]').all()){
@@ -1932,7 +1932,7 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
      assert.deepEqual(await row.boundingBox(),before,'Settings nav hover must not shift geometry');
     }
    }
-   for(const name of ['Счета и остатки','Параметры бюджета','Накопительные цели','Категории и правила','Мой профиль','Семья']){
+   for(const name of ['Счета и остатки','Банковские счета','Параметры бюджета','Накопительные цели','Категории и правила','Мой профиль','Семья']){
     await selectSection(p,new RegExp('^'+name));
     const content=modal(p).locator('[data-settings-section]').filter({visible:true});
     await content.waitFor({state:'visible'});
@@ -2142,8 +2142,8 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
  const shared=family.collection('config').doc('settings'),owner=users[0];
  const userRef=db.collection('users').doc(owner.uid);
  const inbox=family.collection('members').doc(owner.uid).collection('alfaReview');
- const before=(await shared.get()).data(),oldRule=(await userRef.get()).data()?.alfaSavingsRule;
- const account='40817810000000001234',other='40817810000000011234';
+ const before=(await shared.get()).data(),oldUser=(await userRef.get()).data(),oldRule=oldUser?.alfaSavingsRule,oldRegistry=oldUser?.alfaBankAccounts;
+ const account='40817810000000001234',other='40817810000000011234',savingsNumbers=['40817810000000002234','40817810000000003234','40817810000000004234'];
  const day=await a.evaluate(()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');});
  const raw='Между своими счетами';
  const exportFile=data=>{
@@ -2153,7 +2153,7 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([header,...records]),'Выписка');
   return XLSX.write(wb,{type:'buffer',bookType:'xlsx'});
  };
- const send=async(buffer)=>{
+ const send=async(buffer,expectError=false)=>{
   await a.waitForFunction(()=>window.__budgetAlfaReviewProtocol===1,null,{timeout:60000});
   const sha=createHash('sha256').update(buffer).digest('hex');
   await a.evaluate(sha=>{
@@ -2165,7 +2165,8 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
   await a.locator('#import-input').setInputFiles({name:'alfa_auto_savings_qa.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});
   await a.waitForFunction(()=>window.__qaAutoSavings,null,{timeout:90000});
   const result=await a.evaluate(()=>window.__qaAutoSavings);
-  assert.equal(result.kind,'result',JSON.stringify(result));assert.equal(result.detail.fileSha256,sha);
+  assert.equal(result.kind,expectError?'error':'result',JSON.stringify(result));assert.equal(result.detail.fileSha256,sha);
+  if(expectError)return result.detail.code;
   return [result.detail.requested,result.detail.created,result.detail.existing,result.detail.queued,result.detail.unverified];
  };
  const readMoney=async(locator)=>Number((await locator.innerText()).replace(/[^0-9,.-]/g,'').replace(',','.'));
@@ -2193,20 +2194,54 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
   await btn(dialog,'Подключить компьютер').click();
   assert.equal(await dialog.getByRole('link',{name:'Скачать установщик Windows'}).getAttribute('href'),'/Budget-AlfaSync-Setup.cmd');
   await btn(dialog,'Назад').click();
-  await btn(dialog,'Настройки внутренних переводов').click();
-  await dialog.getByText('Переводы на накопительный счёт · не настроено',{exact:true}).click();
-  await btn(dialog,'Настроить автоматический учёт').click();
-  await dialog.getByLabel('Номер основного банковского счёта (20 цифр)').fill(account);
-  await dialog.getByLabel('Накопительный счёт',{exact:true}).selectOption('shared');
-  assert.equal(await btn(dialog,'Сохранить правило').isDisabled(),true);
-  await dialog.getByRole('checkbox',{name:/Подтверждаю, что все операции/}).check();
-  await btn(dialog,'Сохранить правило').click();
-  await dialog.getByText('Правило сохранено. Будущие подходящие операции будут учитываться автоматически.',{exact:true}).waitFor({state:'visible'});
-  const stored=(await userRef.get()).data().alfaSavingsRule;
-  assert.equal(stored.accountSuffix,'1234');assert.equal(stored.scope,'shared');
-  assert.equal(stored.accountHash,createHash('sha256').update('budget/alfa/main/v1\0'+owner.uid+'\0'+account).digest('hex'));
-  assert.ok(!JSON.stringify(stored).includes(account));
+  assert.equal(await btn(dialog,'Настройки внутренних переводов').count(),0);
   await btn(dialog,'Закрыть синхронизацию').click();await dialog.waitFor({state:'hidden'});
+  await nav(a,'overview','Обзор');
+  await btn(panel(a,'overview'),'Настройки и профиль').click();
+  const settings=a.locator('[data-terra-settings]');
+  await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Банковские счета/,false).click();
+  const accounts=settings.getByTestId('alfa-bank-accounts');
+  await btn(accounts,'Настроить банковские счета').click();
+  const settingsBefore=JSON.stringify((await shared.get()).data());
+  const rowsBefore=JSON.stringify((await rows.get()).docs.map(d=>[d.id,d.data()]));
+  const queueBefore=JSON.stringify((await inbox.get()).docs.map(d=>[d.id,d.data()]));
+  await accounts.getByLabel('Номер основного банковского счёта (20 цифр)').fill(account);
+  await accounts.getByLabel('Общий остаток накоплений',{exact:true}).selectOption('shared');
+  assert.equal(await btn(accounts,'Сохранить банковские счета').isDisabled(),true);
+  for(const number of savingsNumbers){
+   await btn(accounts,'Добавить накопительный счёт').click();
+   await accounts.getByLabel('Номер накопительного счёта (20 цифр)').fill(number);
+   await btn(accounts,'Добавить счёт').click();
+   await btn(accounts,'Добавить накопительный счёт').waitFor({state:'visible'});
+  }
+  // A duplicate and a primary account must never be registered as savings.
+  await btn(accounts,'Добавить накопительный счёт').click();
+  await accounts.getByLabel('Номер накопительного счёта (20 цифр)').fill(savingsNumbers[0]);
+  await btn(accounts,'Добавить счёт').click();
+  await accounts.getByRole('alert').filter({hasText:'Этот счёт уже добавлен.'}).waitFor({state:'visible'});
+  await btn(accounts,'Отмена добавления').click();
+  assert.equal(await btn(accounts,'Сохранить банковские счета').isDisabled(),true);
+  await accounts.getByRole('checkbox',{name:/Подтверждаю, что все операции/}).check();
+  await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+  await accounts.screenshot({path:'artifacts/terra-v2-pilot/bank-accounts-edit-mobile.png'});
+  await btn(accounts,'Сохранить банковские счета').click();
+  await accounts.getByText('Банковские счета сохранены. История и остатки не изменены.',{exact:true}).waitFor({state:'visible'});
+  const storedUser=(await userRef.get()).data(),stored=storedUser.alfaBankAccounts;
+  assert.equal(storedUser.alfaSavingsRule,undefined);
+  assert.equal(stored.accountSuffix,'1234');assert.equal(stored.scope,'shared');assert.equal(stored.enabled,true);
+  assert.equal(stored.accountHash,createHash('sha256').update('budget/alfa/main/v1\0'+owner.uid+'\0'+account).digest('hex'));
+  assert.deepEqual(stored.savingsAccounts,savingsNumbers.map(number=>({accountHash:createHash('sha256').update('budget/alfa/main/v1\0'+owner.uid+'\0'+number).digest('hex'),accountSuffix:number.slice(-4)})));
+  for(const n of [account,...savingsNumbers])assert.ok(!JSON.stringify(stored).includes(n));
+  assert.equal(JSON.stringify((await shared.get()).data()),settingsBefore);
+  assert.equal(JSON.stringify((await rows.get()).docs.map(d=>[d.id,d.data()])),rowsBefore);
+  assert.equal(JSON.stringify((await inbox.get()).docs.map(d=>[d.id,d.data()])),queueBefore);
+  await accounts.screenshot({path:'artifacts/terra-v2-pilot/bank-accounts-mobile.png'});
+  await btn(settings,'Закрыть настройки').click();await settings.waitFor({state:'hidden'});
+  await reset(a);await nav(a,'overview','Обзор');await btn(panel(a,'overview'),'Настройки и профиль').click();
+  await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Банковские счета/,false).click();
+  await accounts.getByText('Накопительный счёт 3',{exact:true}).waitFor({state:'visible'});
+  await btn(settings,'Закрыть настройки').click();await settings.waitFor({state:'hidden'});
+  await nav(a,'budget','Бюджет');
   phase='automatic bank export of main account: deposit and withdrawal';
   const file=exportFile([['10:51:01',account,'5000.00','Списание'],['10:51:02',account,'1500.00','Пополнение']]);
   phase='read-only preview: no financial document or review queue changes';
@@ -2246,6 +2281,11 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
   await reset(a);assert.deepEqual(await send(file),[2,0,2,0,0]);
   await nav(a,'overview','Обзор');await expectMoney(savings(a),28500);await expectMoney(balance(),base-3500);
   assert.equal(await monthly().innerText(),monthBefore);
+  phase='registered savings statement and mixed statement blocked before any write';
+  const snapshotAfterMain=await snapshot(rows),queueAfterMain=await snapshot(inbox);
+  for(const n of savingsNumbers)assert.equal(await send(exportFile([['10:52:00',n,'5000.00','Пополнение']]),true),'IMPORT_BLOCKED');
+  assert.equal(await send(exportFile([['10:52:00',account,'400.00','Списание'],['10:52:00',savingsNumbers[0],'400.00','Пополнение']]),true),'IMPORT_BLOCKED');
+  assert.equal(await snapshot(rows),snapshotAfterMain);assert.equal(await snapshot(inbox),queueAfterMain);
   phase='mixed account statement and suffix collision: hold both sides for review';
   assert.deepEqual(await send(exportFile([['10:52:01',account,'222.00','Списание'],['10:52:01',other,'222.00','Пополнение']])),[2,0,0,2,0]);
   const deferred=(await inbox.get()).docs.filter(d=>!existingPending.has(d.id));
@@ -2258,7 +2298,7 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
   const added=(await rows.where('rawNote','==',raw).get()).docs.filter(d=>!existingIds.has(d.id));
   const pending=(await inbox.get()).docs.filter(d=>!existingPending.has(d.id));
   await Promise.all([...added,...pending].map(d=>d.ref.delete()));
-  await userRef.update({alfaSavingsRule:oldRule===undefined?FieldValue.delete():oldRule});
+  await userRef.update({alfaSavingsRule:oldRule===undefined?FieldValue.delete():oldRule,alfaBankAccounts:oldRegistry===undefined?FieldValue.delete():oldRegistry});
   await shared.update({initialBalance:before.initialBalance===undefined?FieldValue.delete():before.initialBalance,savingsAccountOpening:before.savingsAccountOpening===undefined?FieldValue.delete():before.savingsAccountOpening});
  }
 });

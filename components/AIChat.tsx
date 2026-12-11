@@ -469,7 +469,7 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
 
       <header data-testid="terra-ai-header" className="w-full z-40 pt-[env(safe-area-inset-top,0px)] bg-[var(--terra-surface)] border-b border-[var(--terra-border)] shrink-0">
         <div className="min-h-[64px] px-2 sm:px-4 py-2 flex items-center gap-1 sm:gap-2">
-          {onClose&&<button type="button" onClick={onClose} aria-label="Закрыть чат" className="w-11 h-11 shrink-0 flex items-center justify-center rounded-lg text-[var(--terra-muted)] hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><X size={21}/></button>}
+          {onClose&&<button type="button" onClick={onClose} aria-label="Закрыть чат" className="w-[44px] h-[44px] min-w-[44px] min-h-[44px] shrink-0 flex items-center justify-center rounded-lg text-[var(--terra-muted)] hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><X size={21}/></button>}
           <div className="flex-1 min-w-0">
             <h1 className="text-base sm:text-lg font-headline font-semibold leading-tight text-[var(--terra-ink)]">ИИ-помощник</h1>
             <div className="flex flex-wrap gap-x-2 gap-y-0.5 mt-1 text-[11px] sm:text-xs leading-snug text-[var(--terra-muted)]">
@@ -478,8 +478,8 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
             </div>
           </div>
           <div className="flex shrink-0 items-center">
-            {onOpenSettings&&<button type="button" aria-label="Настройки ИИ" title="Настройки ИИ" onClick={onOpenSettings} className="w-11 h-11 flex items-center justify-center rounded-lg text-[var(--terra-muted)] hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><Settings2 size={20}/></button>}
-            <button type="button" onClick={handleClearHistory} disabled={loading||Boolean(grokProposal||editProposal)} aria-label="Очистить диалог" title="Очистить диалог" className="w-11 h-11 flex items-center justify-center rounded-lg text-[var(--terra-muted)] hover:text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><Trash2 size={19}/></button>
+            {onOpenSettings&&<button type="button" aria-label="Настройки ИИ" title="Настройки ИИ" onClick={onOpenSettings} className="w-[44px] h-[44px] min-w-[44px] min-h-[44px] shrink-0 flex items-center justify-center rounded-lg text-[var(--terra-muted)] hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><Settings2 size={20}/></button>}
+            <button type="button" onClick={handleClearHistory} disabled={loading||Boolean(grokProposal||editProposal)} aria-label="Очистить диалог" title="Очистить диалог" className="w-[44px] h-[44px] min-w-[44px] min-h-[44px] shrink-0 flex items-center justify-center rounded-lg text-[var(--terra-muted)] hover:text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><Trash2 size={19}/></button>
           </div>
         </div>
         {provider==='unavailable'&&<div className="px-4 pb-2"><button type="button" className="min-h-[44px] text-sm font-medium text-[var(--terra-primary-text)]" onClick={()=>setProvider('existing')}>Использовать прежний режим</button></div>}

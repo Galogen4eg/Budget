@@ -92,7 +92,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 }) => {
   const { displayGoals:goals, debts, householdPersonal, personalDisplayOnly, personalOpeningKnown, financialSettings, transactions:allTransactions } = useData();
   const personalOnly=householdPersonal||personalDisplayOnly;
-  const { user,isOfflineMode } = useAuth();
+  const { user,familyId,isOfflineMode } = useAuth();
   const [alfaSyncOpen,setAlfaSyncOpen]=useState(false);
   // Member filter: 'all' or memberId
   const [requestedMember, setSelectedMember] = useState<string>('all');
@@ -1195,7 +1195,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       </div>
 
       {/* Modals */}
-      {alfaSyncOpen&&user&&!isOfflineMode&&<AlfaSyncDialog key={user.uid} uid={user.uid} onClose={()=>setAlfaSyncOpen(false)}/>}
+      {alfaSyncOpen&&user&&familyId&&!isOfflineMode&&<AlfaSyncDialog key={user.uid+':'+familyId} uid={user.uid} familyId={familyId} onClose={()=>setAlfaSyncOpen(false)}/>}
       {allCategoriesOpen&&<OverviewCategoriesModal items={fullCategoryItems} total={sumMoney(categoryBreakdown.map(cat=>cat.sum))} period={mobileMonthName} privacyMode={settings.privacyMode===true} testId="budget-all-categories" onClose={()=>setAllCategoriesOpen(false)} onSelect={id=>{setAllCategoriesOpen(false);openCategory(id);}}/>}
       <CategoriesModal 
         isOpen={isCatModalOpen}

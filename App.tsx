@@ -54,6 +54,7 @@ import { confirmAlfaFile } from './utils/alfaFileConfirmation';
 import { createAlfaDuplicateLookup } from './utils/alfaDuplicates';
 import {assertAlfaFileSize} from './utils/alfaImportLimits';
 import { planAlfaReview, assertAlfaReviewResult, type AlfaReviewEntry } from './utils/alfaReviewPlan';
+import {readAlfaSavingsRule} from './utils/alfaSavingsRuleStore';
 import {assertNoAlfaFormatConflicts,AlfaFormatConflictError,partitionAlfaFormatConflicts,findAlfaFormatConflicts} from './utils/alfaFormatConflicts';
 import { subscribeAlfaReview, stageAlfaReview, verifyAlfaReview, removeSavedAlfaReview, readAlfaReviewCount } from './utils/alfaReviewStore';
 import { AlfaStatementRowsError, type AlfaParseReport } from './utils/alfaRowValidation';
@@ -571,7 +572,9 @@ export default function App() {
           const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
           const fileSha256=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
           if((window as any).__budgetAlfaReviewRun!==true||reviewRequest?.fileSha256!==fileSha256||reviewRequest?.scope!==scope)throw new Error('ALFA_REVIEW_FILE_MISMATCH');
-          const allRows=await parseAlfaStatement(file,settings.alfaMapping,memberId,learnedRules,categories,[],reportIfCurrent,reviewRequest.acceptEmpty===true);
+          const autoSavings=await readAlfaSavingsRule(familyId,uid).catch(()=>undefined);
+          assertScope();
+          const allRows=await parseAlfaStatement(file,settings.alfaMapping,memberId,learnedRules,categories,[],reportIfCurrent,reviewRequest.acceptEmpty===true,autoSavings);
           if(allRows.length===0){
             assertScope();
             const result={fileSha256,requested:0,created:0,existing:0,queued:0,unverified:0,emptyVerified:true as const};
@@ -582,14 +585,14 @@ export default function App() {
           // Isolate ambiguous rows before writes. Do not block unrelated new
           // operations, and do not acknowledge the original XLSX as complete.
           const {allowed,blockedIds}=partitionAlfaFormatConflicts(allRows,[...transactions,...alfaReviewEntries.map(entry=>entry.row)]);
-          const plan=planAlfaReview(allRows,categories,memberId);
+          const plan=planAlfaReview(allRows,categories,memberId,autoSavings);
           assertScope();
           // Preserve legacy duplicate detection. Do not turn approximate matches into
           // confirmed server IDs or create replacements merely to acknowledge a file.
           const duplicate=createAlfaDuplicateLookup(transactions);
           const candidates=plan.filter(({row})=>!blockedIds.has(row.id)&&!duplicate(row));
           reviewWriteStarted=true;
-          const created=await stageAlfaReview(familyId,uid,memberId,candidates,assertScope);
+          const created=await stageAlfaReview(familyId,uid,memberId,candidates,assertScope,autoSavings);
           assertScope();
           const verified=await verifyAlfaReview(familyId,uid,memberId,allowed.map(row=>row.id),new Set(created.map(row=>row.id)),assertScope);
           const result={...verified,requested:allRows.length,unverified:verified.unverified+blockedIds.size,fileSha256};

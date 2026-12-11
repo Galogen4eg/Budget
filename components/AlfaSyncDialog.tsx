@@ -6,12 +6,13 @@ import useBodyScrollLock from '../hooks/useBodyScrollLock';
 import useModalBackHandler from '../hooks/useModalBackHandler';
 import {TerraCloseButton} from './TerraIconButton';
 import {alfaSyncRequest,type AlfaSyncStatus} from '../utils/alfaSyncClient';
+import {AlfaSavingsRuleSettings} from './AlfaSavingsRuleSettings';
 const stamp=(n?:number|null)=>n?new Date(n).toLocaleString('ru-RU'):'—';
 const codes:Record<string,string>={OK:'Импорт подтверждён локальным журналом',TASK_EXIT:'Задача завершилась с ошибкой',LOG_UNVERIFIED:'Нет подтверждения импорта в журнале',TASK_MISSING:'Задача AlfaSync-Daily не найдена',TASK_UNSAFE:'Конфигурация задачи не соответствует Full / Commit / IgnoreNew',TASK_DISABLED:'Задача отключена',START_FAILED:'Windows не запустила задачу',START_UNVERIFIED:'Запуск не подтверждён',RUN_TIMEOUT:'Результат не подтверждён за отведённое время',REVIEW_WRITE_UNVERIFIED:'Запись операций не подтверждена',WRITE_UNVERIFIED:'Запись операций не подтверждена',ERR_CONNECTION_TIMED_OUT:'Не удалось соединиться с Альфа-Банком',REVIEW_TIMEOUT:'Истекло время ожидания разбора',PARSE_ROWS:'Ошибки строк выписки',DIRECTION:'Не определено направление операции',READ_ERROR:'Ошибка чтения выписки',EMPTY_STATEMENT:'Выписка без новых операций; требуется проверка',ALREADY_RUNNING:'Задача уже выполнялась; повторного запуска нет',EXPIRED:'Запрос отменён или истёк'};
 const states:Record<string,string>={ready:'Готов к запуску',running:'Задача выполняется',disabled:'Задача отключена',missing:'Задача не найдена',unsafe:'Проверьте конфигурацию задачи',unavailable:'Состояние задачи неизвестно'};
 const stages:Record<string,string>={waiting:'Ожидание компьютера (до 5 минут)',starting:'Запуск Windows-задачи',running:'Скачивание / обработка выписки',importing:'Импорт в Budget'};
 const button='min-h-[44px] rounded-xl px-3 py-2 text-sm font-semibold border border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] disabled:opacity-50';
-export function AlfaSyncDialog({uid,onClose}:{uid:string;onClose:()=>void}){
+export function AlfaSyncDialog({uid,familyId,onClose}:{uid:string;familyId:string;onClose:()=>void}){
  const [status,setStatus]=useState<AlfaSyncStatus|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[key,setKey]=useState(''),[confirmPair,setConfirmPair]=useState(false);
  const lock=useRef(false),active=useRef(true);
  useBodyScrollLock(true);useModalBackHandler(true,onClose);
@@ -34,6 +35,7 @@ export function AlfaSyncDialog({uid,onClose}:{uid:string;onClose:()=>void}){
    <div className="flex items-center justify-between gap-2"><h2 className="font-headline text-lg font-semibold">Синхронизация Альфа-Банка</h2><TerraCloseButton label="Закрыть синхронизацию" onClick={onClose}/></div>
    <p className="text-sm text-[var(--terra-muted)]">Запуск существующей задачи AlfaSync-Daily. Ежедневное расписание Windows не меняется.</p>
    {error&&<p role="alert" className="text-sm text-[var(--terra-danger-text)]">{error}</p>}
+   <AlfaSavingsRuleSettings key={familyId+':'+uid} uid={uid} familyId={familyId}/>
    {!status?<p role="status">Получение статуса…</p>:<>
     <div className="rounded-xl border border-[var(--terra-border)] p-3 space-y-1 text-sm">
      <p className="font-semibold">{!status.paired?'Компьютер не подключён':status.online?'Компьютер на связи':'Компьютер не на связи'}</p>

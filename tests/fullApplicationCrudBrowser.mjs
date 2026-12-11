@@ -527,6 +527,9 @@ await scenario('STARTUP mobile slow Firestore opens verified budget without demo
   const startup=a.getByTestId('terra-startup');
   await startup.locator('button',{hasText:'Повторить подключение'}).waitFor({state:'visible',timeout:15000});
   assert.equal(await startup.getAttribute('data-startup-state'),'connecting');
+  assert.equal(await startup.locator('.terra-splash-dots i:visible').count(),3);
+  assert.equal(await startup.locator('.terra-splash-logo:visible,.terra-splash-brand:visible,.terra-splash-caption:visible,.terra-splash-art').count(),0);
+  assert.equal(await a.evaluate(()=>performance.getEntriesByType('resource').filter(entry=>entry.name.includes('terra-mobile.webp')).length),0,'Startup must not request the removed mobile illustration');
   assert.equal(await a.locator('[data-terra-shell]').count(),0);
   assert.equal(await startup.getByText(/автономном режиме/).count(),0);
   assert.ok(held>0,'Expected at least one held emulator request');

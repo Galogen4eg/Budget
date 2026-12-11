@@ -28,5 +28,8 @@ test('slow startup offers retry, not local data, including installed mobile app'
  assert.match(splash,/window.location.reload\(\)/);
  for(const source of [splash,html])assert.match(source,/src="\/icons\/terra-icon.svg"/);
  assert.doesNotMatch(css,/terra-desktop\.webp/);
- assert.match(html,/max-width: 767px.*orientation: portrait/);
+ for(const source of [splash,html,css,app])assert.doesNotMatch(source,/terra-splash-art|terra-splash-image|terra-mobile\.webp|terraStartupMode/);
+ assert.match(css,/@media\(max-width:767px\)\s*\{\s*\.terra-splash-logo,\.terra-splash-brand,\.terra-splash-caption\{display:none;\}/);
+ for(const source of [splash,html])assert.match(source,/class(?:Name)?="terra-splash-dots"/);
+ assert.match(css,/prefers-reduced-motion:reduce/);
 });

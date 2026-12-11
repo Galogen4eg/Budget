@@ -384,9 +384,9 @@ try{
         const splash=dark.locator('[data-terra-boot]');
         await splash.waitFor({state:'visible',timeout:15000});
         assert.equal(await dark.evaluate(()=>document.documentElement.classList.contains('dark')),true,'dark startup must respect stored theme');
-        await splash.locator('.terra-splash-art').waitFor({state:'visible'});
-        assert.equal(await splash.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(24, 28, 25)');
-        assert.notEqual(await splash.locator('.terra-splash-image').evaluate(el=>getComputedStyle(el).filter),'none');
+        await splash.locator('.terra-splash-compact').waitFor({state:'visible'});
+        assert.equal(await splash.evaluate(el=>getComputedStyle(el).backgroundColor),await dark.evaluate(()=>{const probe=document.createElement('div');probe.style.backgroundColor='var(--terra-canvas,#151716)';document.body.append(probe);const color=getComputedStyle(probe).backgroundColor;probe.remove();return color;}));
+        assert.equal(await splash.locator('.terra-splash-logo:visible,.terra-splash-brand:visible,.terra-splash-caption:visible,.terra-splash-art').count(),0);
         assert.equal(await splash.locator('.terra-splash-dots i').first().evaluate(el=>getComputedStyle(el).animationName),'none');
         await dark.screenshot({path:'artifacts/budget-browser/phone-390-startup-dark.png',animations:'disabled'});
       }finally{await dark.close();}
@@ -400,35 +400,25 @@ try{
       assert.equal(response?.status(),200,label+': page did not return 200');
       const boot=page.locator('[data-terra-boot]');
       await boot.waitFor({state:'visible',timeout:30000});
-      const art=boot.locator('.terra-splash-art');
       const compact=boot.locator('.terra-splash-compact');
-      if(width<768&&height>=width){
-        await art.waitFor({state:'visible',timeout:15000});
-        const loaded=await art.locator('.terra-splash-image').evaluate(async el=>{
-          const url=getComputedStyle(el).backgroundImage.match(/url\(["']?(.*?)["']?\)/)?.[1];
-          if(!url)return null;
-          const img=new Image();img.src=url;await img.decode();
-          return {url,width:img.naturalWidth,height:img.naturalHeight};
-        });
-        assert.ok(loaded?.url.endsWith('terra-mobile.webp'),label+': wrong portrait artwork');
-        const geometry=await art.boundingBox();
-        assert.ok(geometry&&geometry.x>=-1&&geometry.y>=-1&&geometry.x+geometry.width<=width+1&&geometry.y+geometry.height<=height+1,label+': artwork clipped');
-        assert.ok(Math.abs(geometry.width/geometry.height-loaded.width/loaded.height)<0.02,label+': artwork distorted');
-        assert.equal(await art.locator('.terra-splash-dots i').count(),3);
+      await compact.waitFor({state:'visible',timeout:15000});
+      assert.equal(await boot.locator('.terra-splash-art,.terra-splash-image').count(),0);
+      assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').filter(entry=>entry.name.includes('terra-mobile.webp')).length),0);
+      const bounds=await compact.boundingBox();
+      assert.ok(bounds&&Math.abs(bounds.x+bounds.width/2-width/2)<=2&&Math.abs(bounds.y+bounds.height/2-height/2)<=2,label+': centered startup geometry');
+      if(width<768){
+        assert.equal(await compact.locator('.terra-splash-logo:visible,.terra-splash-brand:visible,.terra-splash-caption:visible').count(),0);
       }else{
-        await compact.waitFor({state:'visible',timeout:15000});
-        assert.equal(await art.isVisible(),false,label+': artwork visible on desktop/tablet');
-        assert.equal(await art.locator('.terra-splash-image').evaluate(el=>getComputedStyle(el).backgroundImage),'none');
         const logo=compact.locator('img');
         assert.ok(await logo.evaluate(async el=>{await el.decode();return el.naturalWidth>0;}));
-        const bounds=await compact.boundingBox(),icon=await logo.boundingBox();
-        assert.ok(bounds&&icon&&icon.width===56&&icon.height===56&&Math.abs(bounds.x+bounds.width/2-width/2)<=2&&Math.abs(bounds.y+bounds.height/2-height/2)<=2,label+': compact startup geometry');
+        const icon=await logo.boundingBox();
+        assert.ok(icon&&icon.width===56&&icon.height===56,label+': compact brand geometry');
       }
       const visibleDots=boot.locator('.terra-splash-dots i').filter({visible:true});
       assert.equal(await visibleDots.count(),3);
       assert.equal(await visibleDots.first().evaluate(el=>getComputedStyle(el).animationName),'terra-dot-pulse');
       await page.screenshot({path:'artifacts/budget-browser/'+label+'-startup.png',animations:'disabled',timeout:15000});
-      console.log('PASS',label,'responsive startup',width<768&&height>=width?'portrait artwork':'compact brand');
+      console.log('PASS',label,'responsive startup',width<768?'animation only':'compact brand');
     }finally{releaseBoot();}
 
     await page.getByRole('button',{name:/Войти/i}).waitFor({state:'visible',timeout:30000});
@@ -443,8 +433,8 @@ try{
         await page.reload({waitUntil:'commit',timeout:45000});
         const boot=page.locator('[data-terra-boot]');
         await boot.locator('.terra-splash-compact').waitFor({state:'visible',timeout:15000});
-        assert.equal(await boot.locator('.terra-splash-art').isVisible(),false);
-        assert.equal(await boot.locator('.terra-splash-image').evaluate(el=>getComputedStyle(el).backgroundImage),'none');
+        assert.equal(await boot.locator('.terra-splash-art,.terra-splash-image').count(),0);
+        assert.equal(await boot.locator('.terra-splash-logo:visible,.terra-splash-brand:visible,.terra-splash-caption:visible').count(),0);
         await page.screenshot({path:'artifacts/budget-browser/phone-390-reload.png',animations:'disabled'});
       }finally{releaseReload();}
       await page.getByRole('button',{name:/Войти/i}).waitFor({state:'visible',timeout:30000});

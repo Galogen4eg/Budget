@@ -31,6 +31,8 @@ import DrillDownModal from './components/DrillDownModal';
 import ImportModal from './components/ImportModal';
 import SettingsModal from './components/SettingsModal';
 import DuplicatesModal from './components/DuplicatesModal';
+import {planAlfaStatementReconcile,type AlfaReconcileChoice} from './utils/alfaStatementReconcile';
+import {readAlfaReconcileRows,commitAlfaReconcile} from './utils/alfaStatementReconcileStore';
 import AIChatModal from './components/AIChatModal';
 import GoalModal from './components/GoalModal';
 import MandatoryExpenseModal from './components/MandatoryExpenseModal';
@@ -262,6 +264,7 @@ export default function App() {
   const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState<SavingsGoal|null>(null);
   const [isDuplicatesOpen, setIsDuplicatesOpen] = useState(false);
+  const reconcileStatementRef=useRef<{scope:string;fid:string;uid:string;memberId:string;rows:Transaction[]}|null>(null);
   const [importPreview, setImportPreview] = useState<Omit<Transaction, 'id'>[] | null>(null);
   const [alfaReviewOpen,setAlfaReviewOpen]=useState(false);
   const openAlfaReview=()=>{
@@ -873,6 +876,33 @@ export default function App() {
       toast.success(`Удалено ${ids.length} операций`);
   };
 
+  const readReconciliation=async(file:File)=>{
+      reconcileStatementRef.current=null;
+      if(!familyId||!user?.uid||!importSourcesReady||!alfaReviewReady||importingRef.current||importPreview||!navigator.onLine)throw new Error('Дождитесь синхронизации и завершения импорта.');
+      if(!/\.xlsx$/i.test(file.name))throw new Error('Нужна выписка XLSX.');
+      assertAlfaFileSize(file.size);
+      const scope=tabScope,fid=familyId,uid=user.uid,memberId=resolveImportMemberId(members,uid);
+      const assertScope=()=>{if(alfaScopeRef.current!==scope||auth.currentUser?.uid!==uid)throw new Error('Аккаунт изменился.');};
+      const rows=await parseAlfaStatement(file,settings.alfaMapping,memberId,learnedRules,categories,[]);
+      const saved=await readAlfaReconcileRows(fid,uid,memberId,assertScope);
+      const report=planAlfaStatementReconcile(rows,saved,memberId);
+      assertScope();reconcileStatementRef.current={scope,fid,uid,memberId,rows};
+      return report;
+  };
+  const applyReconciliation=async(choices:AlfaReconcileChoice[])=>{
+      const session=reconcileStatementRef.current;
+      reconcileStatementRef.current=null;
+      if(!session||!familyId||!user?.uid||!importSourcesReady||!alfaReviewReady||importingRef.current||importPreview||!navigator.onLine||session.fid!==familyId||session.uid!==user.uid||session.memberId!==resolveImportMemberId(members,user.uid))throw new Error('Состояние изменилось. Загрузите выписку заново.');
+      const assertScope=()=>{if(alfaScopeRef.current!==session.scope||auth.currentUser?.uid!==session.uid)throw new Error('Аккаунт изменился.');};
+      // Prevent a concurrent importer from the same tab during the cleanup.
+      importingRef.current=true;
+      try{
+        const count=await commitAlfaReconcile(session.fid,session.uid,session.memberId,session.rows,choices,assertScope);
+        assertScope();
+        // The server-confirmed subscription updates history; no optimistic deletes.
+        return count;
+      }finally{importingRef.current=false;}
+  };
   const handleBatchDelete = async (ids: string[]): Promise<boolean> => {
       if (!familyId) {
         toast.error('Семья ещё не подключена');
@@ -1508,7 +1538,7 @@ export default function App() {
                 }}
             />}
 
-            {isDuplicatesOpen && <DuplicatesModal key="duplicates-modal" transactions={transactions} onClose={() => setIsDuplicatesOpen(false)} onDelete={handleBatchDelete} onIgnore={async (pairs) => { const ignored = [...(settings.ignoredDuplicatePairs || []), ...pairs]; await updateSettings({ ignoredDuplicatePairs: ignored }); }} ignoredPairs={settings.ignoredDuplicatePairs} />}
+            {isDuplicatesOpen && <DuplicatesModal key="duplicates-modal" transactions={transactions} onClose={() => {reconcileStatementRef.current=null;setIsDuplicatesOpen(false);}} reconciliation={{categories,onRead:readReconciliation,onApply:applyReconciliation}} onDelete={handleBatchDelete} onIgnore={async (pairs) => { const ignored = [...(settings.ignoredDuplicatePairs || []), ...pairs]; await updateSettings({ ignoredDuplicatePairs: ignored }); }} ignoredPairs={settings.ignoredDuplicatePairs} />}
             {isGoalModalOpen && <GoalModal key={editingGoal ? `edit-goal-${editingGoal.id}` : 'goal-modal'} goal={editingGoal} onClose={() => { setIsGoalModalOpen(false); setEditingGoal(null); }} onSave={handleGoalSave} onDelete={editingGoal ? () => handleGoalDelete(editingGoal.id) : undefined} settings={settings} />}
             {isAddEventModalOpen && (
                 <EventModal 

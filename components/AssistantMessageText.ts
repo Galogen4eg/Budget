@@ -94,13 +94,13 @@ function inline(text:string):ReactNode[]{
  return parseAssistantInline(text).map((token,i)=>{
   if(token.kind==='text')return token.text;
   const tag=token.kind==='code'?'code':token.kind==='strike'?'s':token.kind;
-  return h(tag,{key:i,className:token.kind==='code'?'rounded bg-[var(--terra-surface)] px-1 py-0.5 text-[0.9em] font-mono break-all':token.kind==='strong'?'font-semibold':undefined},token.text);
+  return h(tag,{key:i,className:token.kind==='code'?'rounded bg-[var(--terra-soft)] px-1 py-0.5 text-[0.9em] font-mono break-all':token.kind==='strong'?'font-semibold':undefined},token.text);
  });
 }
 const multiline=(lines:string[])=>inline(lines.join('\n'));
 export function AssistantMessageText({text}:{text:string}){
  const blocks=parseAssistantBlocks(text);
- return h('div',{className:'min-w-0 space-y-3 text-sm leading-relaxed [overflow-wrap:anywhere]', 'data-testid':'assistant-message-text'},
+ return h('div',{className:'min-w-0 space-y-3 text-[15px] leading-relaxed [overflow-wrap:anywhere]', 'data-testid':'assistant-message-text'},
  ...blocks.map((b,i)=>{
   switch(b.kind){
    case 'heading':return h('div',{key:i,role:'heading','aria-level':Math.min(6,b.level+2),className:'font-semibold leading-snug '+(b.level<=2?'text-base':'text-sm')},inline(b.text));
@@ -108,10 +108,10 @@ export function AssistantMessageText({text}:{text:string}){
    case 'list':return h(b.ordered?'ol':'ul',{key:i,...(b.ordered?{start:b.start}:{}),className:'space-y-1.5 pl-5 '+(b.ordered?'list-decimal':'list-disc')},b.items.map((item,k)=>h('li',{key:k,style:item.depth?{marginInlineStart:item.depth*12}:undefined},inline(item.text))));
    case 'quote':return h('blockquote',{key:i,className:'border-l-2 border-[var(--terra-border)] pl-3 whitespace-pre-wrap text-[var(--terra-muted)]'},multiline(b.lines));
    case 'rule':return h('hr',{key:i,className:'border-[var(--terra-border)]'});
-   case 'code':return h('pre',{key:i,tabIndex:0,className:'max-w-full overflow-x-auto rounded-lg bg-[var(--terra-surface)] p-3 text-xs leading-relaxed focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]','aria-label':'Блок кода'},h('code',null,b.text));
+   case 'code':return h('pre',{key:i,tabIndex:0,className:'max-w-full overflow-x-auto rounded-lg bg-[var(--terra-soft)] p-3 text-xs leading-relaxed focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]','aria-label':'Блок кода'},h('code',null,b.text));
    case 'table':return h('div',{key:i,tabIndex:0,role:'region','aria-label':'Таблица ответа','data-testid':'assistant-message-table',className:'max-w-full overflow-x-auto rounded-lg border border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]'},
     h('table',{className:'w-full min-w-max border-collapse text-left text-xs leading-relaxed'},
-     h('thead',{className:'bg-[var(--terra-surface)]'},h('tr',null,b.header.map((cell,k)=>h('th',{key:k,scope:'col',className:'px-3 py-2 font-semibold whitespace-normal max-w-[220px]'},inline(cell))))),
+     h('thead',{className:'bg-[var(--terra-soft)]'},h('tr',null,b.header.map((cell,k)=>h('th',{key:k,scope:'col',className:'px-3 py-2 font-semibold whitespace-normal max-w-[220px]'},inline(cell))))),
      h('tbody',null,b.rows.map((row,k)=>h('tr',{key:k,className:'border-t border-[var(--terra-border)]'},row.map((cell,j)=>h('td',{key:j,className:'px-3 py-2 align-top whitespace-normal max-w-[220px]'},inline(cell))))))));
   }
  }));

@@ -574,6 +574,26 @@ await scenario('AI assistant history survives close, reopen and page reload on m
    assert.ok(box.x>=-1&&box.y>=-1&&box.x+box.width<=view.width+1&&box.y+box.height<=view.height+1,'Chat must fit viewport');
    const composer=await d.getByTestId('terra-ai-composer').boundingBox();
    assert.ok(composer&&composer.y+composer.height<=view.height+1,'Composer must remain inside viewport');
+   const header=d.getByTestId('terra-ai-header'),stream=d.getByTestId('terra-ai-messages'),input=d.getByRole('textbox',{name:'Сообщение ассистенту'});
+   for(const [width,height] of desktop?[[1280,800]]:[[320,568],[390,844]]){
+    await page.setViewportSize({width,height});
+    await page.waitForFunction(()=>{const el=document.querySelector('[data-testid="terra-ai-header"]');return el&&el.getBoundingClientRect().height<=104;});
+    const geo=await d.evaluate(el=>{const h=el.querySelector('[data-testid="terra-ai-header"]'),m=el.querySelector('[data-testid="terra-ai-messages"]'),f=el.querySelector('[data-testid="terra-ai-composer"]');return {header:h.getBoundingClientRect().height,stream:m.getBoundingClientRect().height,footer:f.getBoundingClientRect().height,overflow:el.scrollWidth-el.clientWidth,headerOverflow:h.scrollWidth-h.clientWidth,streamOverflow:m.scrollWidth-m.clientWidth};});
+    assert.ok(geo.header<=104&&geo.stream>=220&&geo.overflow<=2&&geo.headerOverflow<=2&&geo.streamOverflow<=2,JSON.stringify(geo));
+    for(const name of ['Закрыть чат','Настройки ИИ','Очистить диалог']){const r=await btn(header,name).boundingBox();assert.ok(meetsTouchTarget(r),name+' '+JSON.stringify(r));}
+    const initial=await input.boundingBox();
+    await input.fill('Первая строка\nВторая строка\nТретья строка\nЧетвёртая строка');
+    await page.waitForFunction(()=>document.querySelector('[aria-label="Сообщение ассистенту"]').getBoundingClientRect().height>60);
+    assert.ok((await input.boundingBox()).height>initial.height);
+    await input.fill('');
+    await stream.evaluate(el=>{el.scrollTop=0;});
+    await btn(d,'К последнему сообщению').waitFor({state:'visible'});
+    await btn(d,'К последнему сообщению').click();
+    await btn(d,'К последнему сообщению').waitFor({state:'hidden'});
+    await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+    await d.screenshot({path:'artifacts/terra-v2-pilot/assistant-chat-'+width+'.png'});
+   }
+   await page.setViewportSize(view);
    await d.getByText('QA история 0',{exact:true}).waitFor({state:'visible'});
    await d.getByText('QA история 54',{exact:true}).waitFor({state:'visible'});
    await d.getByRole('textbox',{name:'Сообщение ассистенту'}).fill('QA новый вопрос');
@@ -605,11 +625,13 @@ await scenario('AI assistant history survives close, reopen and page reload on m
    const [beforeShopping,beforeEvents,beforeRows]=await Promise.all([snapshot(shoppingRef),snapshot(eventsRef),snapshot(rows)]);
    await sendText('QA продукты для рецепта');await d.getByText('Если хотите, могу добавить эти продукты в список покупок.',{exact:false}).waitFor({state:'visible'});
    const previousCalls=modelCalls,start=Date.now();await sendText('Давай');
-   const proposal=page.getByRole('alertdialog',{name:'Подтвердите действие Cloudflare'});
+   const proposal=page.getByRole('alertdialog',{name:'Добавить покупки?'});
    await proposal.waitFor({state:'visible',timeout:15000});
    console.log('QA shopping proposal elapsed ms '+(Date.now()-start)+'; upstream calls '+(modelCalls-previousCalls));
    assert.equal(modelCalls,previousCalls);
-   await proposal.getByText(/Сыр \(50 г\)/).waitFor({state:'visible'});
+   await proposal.getByTestId('terra-ai-proposal-details').getByText('Сыр',{exact:true}).waitFor({state:'visible'});
+   await proposal.getByTestId('terra-ai-proposal-details').getByText('50 г',{exact:true}).waitFor({state:'visible'});
+   await proposal.screenshot({path:'artifacts/terra-v2-pilot/assistant-shopping-'+view.width+'.png'});
    assert.equal(await snapshot(shoppingRef),beforeShopping);
    await btn(proposal,'Отмена').click();await proposal.waitFor({state:'hidden'});
    assert.equal(await snapshot(shoppingRef),beforeShopping);
@@ -621,14 +643,16 @@ await scenario('AI assistant history survives close, reopen and page reload on m
    await sendText('Какой баланс?');await d.getByText(/Основной баланс \(/).waitFor({state:'visible',timeout:15000});
    assert.equal(modelCalls,beforeDirect);
    console.log('QA two direct factual answers elapsed ms '+(Date.now()-directStart)+'; upstream calls 0');
-   await sendText('QA предложи событие');await proposal.waitFor({state:'visible',timeout:15000});
-   await proposal.getByText(/QA встреча ассистента/).waitFor({state:'visible'});
+   const eventProposal=page.getByRole('alertdialog',{name:'Создать событие?'});
+   await sendText('QA предложи событие');await eventProposal.waitFor({state:'visible',timeout:15000});
+   await eventProposal.getByText(/QA встреча ассистента/).waitFor({state:'visible'});
    assert.equal(await snapshot(eventsRef),beforeEvents);
-   await btn(proposal,'Отмена').click();await proposal.waitFor({state:'hidden'});
-   await sendText('QA предложи расход');await proposal.waitFor({state:'visible',timeout:15000});
-   await proposal.getByText(/QA черновик/).waitFor({state:'visible'});
+   await btn(eventProposal,'Отмена').click();await eventProposal.waitFor({state:'hidden'});
+   const txProposal=page.getByRole('alertdialog',{name:'Добавить операцию?'});
+   await sendText('QA предложи расход');await txProposal.waitFor({state:'visible',timeout:15000});
+   await txProposal.getByText(/QA черновик/).waitFor({state:'visible'});
    assert.equal(await snapshot(rows),beforeRows);
-   await btn(proposal,'Отмена').click();await proposal.waitFor({state:'hidden'});
+   await btn(txProposal,'Отмена').click();await txProposal.waitFor({state:'hidden'});
    assert.equal(await snapshot(eventsRef),beforeEvents);assert.equal(await snapshot(rows),beforeRows);
    assert.equal(await snapshot(shoppingRef),beforeShopping);
    await btn(d,'Очистить диалог').click();
@@ -638,7 +662,10 @@ await scenario('AI assistant history survives close, reopen and page reload on m
    await btn(d,'Очистить диалог').click();await btn(confirm,'Очистить историю').click();
    await confirm.waitFor({state:'hidden'});await close(d);
    d=await open();assert.equal(await d.getByText('QA новый вопрос',{exact:true}).count(),0);
-   await d.getByText('Чем помочь? Можно спросить о бюджете, покупках или планах.',{exact:true}).waitFor({state:'visible'});await close(d);
+   await d.getByText('Чем помочь? Можно спросить о бюджете, покупках или планах.',{exact:true}).waitFor({state:'visible'});
+   await d.getByTestId('terra-ai-starters').waitFor({state:'visible'});
+   await d.screenshot({path:'artifacts/terra-v2-pilot/assistant-welcome-'+view.width+'.png'});
+   await close(d);
   }finally{await page.unroute(url,handler);}
  }
 });

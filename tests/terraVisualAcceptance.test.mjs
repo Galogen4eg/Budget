@@ -50,9 +50,14 @@ test('assistant does not fabricate voice commands, file analysis or initial fami
 
 test('assistant respects reduced motion and does not display fake audio levels',()=>{
  const s=read('components/AIChat.tsx');
- assert.match(s,/matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches \? 'instant' : 'smooth'/);
+ // The conversation now follows the bottom without animated scrolling, and
+ // respects manual scrolling instead of forcing the reader back to the latest answer.
+ assert.match(s,/if\(el\)el\.scrollTop=el\.scrollHeight/);
+ assert.match(s,/if\(stickToBottomRef\.current\)jumpToLatest\(\)/);
+ assert.doesNotMatch(s,/scrollIntoView\(|behavior:\s*['"]smooth['"]/);
  assert.doesNotMatch(s,/animate-wave-[1-4]/);
- assert.equal((s.match(/animate-bounce motion-reduce:animate-none/g)||[]).length,3);
+ assert.match(s,/animate-spin motion-reduce:animate-none/);
+ assert.doesNotMatch(s,/animate-bounce/);
  assert.match(read('index.css'),/@media \(prefers-reduced-motion: reduce\) \{\s*\.msg-in, \.animate-msg-in \{ animation: none !important; \}/);
 });
 

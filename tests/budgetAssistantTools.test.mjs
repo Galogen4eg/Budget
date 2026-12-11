@@ -52,3 +52,13 @@ test('only validated create proposals; no mutation performed by decoder',()=>{
  assert.throws(()=>decodeAssistantPlan(JSON.stringify(p),{...base,financialReady:false}));
  assert.equal(base.transactions.length,5);
 });
+
+test('duplicate tool only identifies candidates and never grants deletion',()=>{
+ const d={...base,transactions:[tx('1',120,'Магнит','2026-12-11'),tx('2',120,'Магнит','2026-12-11'),tx('3',120,'Магнит','2026-12-11','other')]};
+ const p=plan([{tool:'duplicates'}],d);
+ const [r]=executeAssistantTools(p.requests,d);
+ assert.equal(r.count,1);assert.equal(r.items.shown,1);assert.equal(d.transactions.length,3);
+ assert.deepEqual(decodeAssistantPlan('{"kind":"reconcile"}',d),{kind:'reconcile'});
+ assert.throws(()=>decodeAssistantPlan('{"kind":"reconcile"}',{...d,privateView:true}));
+ assert.throws(()=>decodeAssistantPlan('{"kind":"delete","id":"1"}',d));
+});

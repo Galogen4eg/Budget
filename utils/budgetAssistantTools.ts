@@ -2,12 +2,14 @@ import type {Transaction,Category,FamilyMember,SavingsGoal,Debt,FamilyEvent,Shop
 import {budgetTransactionDay,budgetTransactionMonth,cents,money,cashFlowTotals,monthlyMoneyTotals,ledgerBalance,mandatoryPaymentStates,daysUntilNextSalary,budgetDailyLimit,isSavingsAccountTransfer} from './budgetFinancialMath.ts';
 import {upcomingAgenda} from './familyPlanEngine.ts';
 import {decodeGrokAction} from './grokActions.ts';
+import {planAssistantEdit,type EditProposal} from './assistantTransactionEdit.ts';
+import {isPotentialDuplicate} from './duplicateReview.ts';
 import type {AIAssistantOutput} from './aiAssistant';
 
-export const TOOLS=['overview','transactions','budget','debts','goals','payments','agenda','shopping','preferences'] as const;
+export const TOOLS=['overview','transactions','budget','debts','goals','payments','agenda','shopping','preferences','duplicates'] as const;
 type ToolName=typeof TOOLS[number];
 type Tool={tool:ToolName;from?:string;to?:string;terms?:string[];categoryId?:string;memberId?:string;type?:'income'|'expense';includeTransfers?:boolean};
-export type AssistantPlan={kind:'reply';reply:string}|{kind:'tools';requests:Tool[]}|{kind:'proposal';output:AIAssistantOutput};
+export type AssistantPlan={kind:'reply';reply:string}|{kind:'tools';requests:Tool[]}|{kind:'proposal';output:AIAssistantOutput}|{kind:'edit';edit:EditProposal}|{kind:'reconcile'};
 export type ChatHistory={role:'user'|'model';text:string;isError?:boolean;id?:string};
 export type AssistantData={
  privateView:boolean;personal:boolean;ownerId?:string;scope:'personal'|'family';today:string;currency:string;
@@ -41,11 +43,20 @@ export function plannerContext(data:AssistantData,history:readonly ChatHistory[]
  members:d.members.map(m=>({id:m.id,name:safeText(m.name,80)})),
  history:assistantMemory(history,d.privateView)};
 }
-export function decodeAssistantPlan(raw:string,d:AssistantData):AssistantPlan{
+export function decodeAssistantPlan(raw:string,source:AssistantData):AssistantPlan{
+ const d=scopedAssistantData(source);
  let value:any;try{value=JSON.parse(raw.trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,''));}catch{throw invalid();}
  if(!value||typeof value!=='object'||Array.isArray(value))throw invalid();
  if(value.kind==='reply'&&typeof value.reply==='string'&&value.reply.trim()&&value.reply.length<=5000)return {kind:'reply',reply:value.reply.trim()};
  if(d.privateView)throw new Error('Режим приватности: доступ к данным и действиям ИИ отключён.');
+ if(value.kind==='reconcile'){
+  if(!d.financialReady||!d.ownerId)throw new Error('Дождитесь синхронизации личной истории.');
+  return {kind:'reconcile'};
+ }
+ if(value.kind==='edit'){
+  if(!d.financialReady)throw new Error('Дождитесь синхронизации операций.');
+  return {kind:'edit',edit:planAssistantEdit(value,d.transactions,d.categories,d.ownerId)};
+ }
  if(value.kind==='proposal'){
   if(!['add_transaction','add_shopping','create_event'].includes(value.action))throw invalid();
   const output=decodeGrokAction(JSON.stringify({...value,reply:'Предлагаю действие. Проверьте данные перед сохранением.'}),d.categories);
@@ -87,7 +98,24 @@ export function executeAssistantTools(requests:Tool[],source:AssistantData){
  const paymentStates=mandatoryPaymentStates(bills,monthRows,d.settings.manualPaidExpenses?.[currentMonth]??[]);
  const paymentRows=bills.map(b=>({name:safeText(b.name),due:dueDate(currentMonth,b.day),amount:b.amount,...paymentStates.find(s=>s.id===b.id)})).map(({id,...r})=>r);
  return requests.map(r=>{
-  if(['overview','transactions','budget','debts','goals','payments'].includes(r.tool)&&!d.financialReady)return {tool:r.tool,error:'Финансовые данные ещё не подтверждены сервером.'};
+  if(['overview','transactions','budget','debts','goals','payments','duplicates'].includes(r.tool)&&!d.financialReady)return {tool:r.tool,error:'Финансовые данные ещё не подтверждены сервером.'};
+  if(r.tool==='duplicates'){
+   // Use the existing review predicate. Same-date/same-amount candidates are not proof.
+   const rows=d.transactions.filter(t=>{const day=budgetTransactionDay(t.date);return day&&(!r.from||day>=r.from)&&(!r.to||day<=r.to)&&(!r.memberId||t.memberId===r.memberId)&&(!r.categoryId||t.category===r.categoryId)&&(!r.type||t.type===r.type);});
+   const buckets=new Map<string,Transaction[]>();
+   for(const t of rows){const key=JSON.stringify([t.memberId,t.type,cents(t.amount)]);const bucket=buckets.get(key);if(bucket)bucket.push(t);else buckets.set(key,[t]);}
+   const ignored=new Set(d.settings.ignoredDuplicatePairs??[]);
+   let count=0;const items:any[]=[];
+   for(const bucket of buckets.values()){
+    const sorted=bucket.filter(t=>Number.isFinite(Date.parse(t.date))).sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
+    for(let i=0;i<sorted.length;i++)for(let j=i+1;j<sorted.length;j++){
+     const a=sorted[i],b=sorted[j];if(Date.parse(b.date)-Date.parse(a.date)>86400000)break;
+     if(ignored.has([a.id,b.id].sort().join('_'))||!isPotentialDuplicate(a,b))continue;
+     count++;if(items.length<20)items.push({day:budgetTransactionDay(a.date),amount:a.amount,type:a.type,member:owner(a.memberId),first:safeText(a.note,120),second:safeText(b.note,120)});
+    }
+   }
+   return {tool:r.tool,count,items:{total:count,shown:items.length,items},note:'Это только подозрительные пары; пары могут пересекаться. Не считать их подтверждёнными дублями и не суммировать возможное удаление. Для удаления нужна полная XLSX-выписка, сверка и подтверждение в Budget.'};
+  }
   if(r.tool==='transactions'){
    const terms=(r.terms??[]).map(normalize);
    const rows=d.transactions.filter(t=>{

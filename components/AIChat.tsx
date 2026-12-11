@@ -19,6 +19,8 @@ import { updateGrokSettings } from '../utils/grokClient';
 import { AssistantMessageText } from './AssistantMessageText';
 import {updateCloudflareAi} from '../utils/cloudflareAiClient';
 import {queryCloudflarePersonalAssistant} from '../utils/cloudflarePersonalAssistant';
+import type {EditProposal} from '../utils/assistantTransactionEdit';
+import {commitAssistantEdit} from '../utils/assistantTransactionEditStore';
 import {auth} from '../firebase';
 import {ledgerBalance,budgetTransactionDay} from '../utils/budgetFinancialMath';
 import { ConfirmationModal } from './ConfirmationModal';
@@ -55,6 +57,7 @@ interface Message {
 interface AIChatProps {
   readonly onClose?: () => void;
   readonly onOpenSettings?: () => void;
+  readonly onOpenReconciliation?: () => void;
 }
 
 const getCurrentFormattedTime = () => {
@@ -75,7 +78,7 @@ export const AIChat: React.FC<AIChatProps> = props=>{
  const scope=JSON.stringify([familyId??'local',user?.uid??'demo',householdPersonal,personalDisplayOnly,budgetMode,Boolean(settings.privacyMode)]);
  return <ScopedAIChat key={scope} {...props}/>;
 };
-const ScopedAIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
+const ScopedAIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings,onOpenReconciliation }) => {
   const { 
     transactions, setTransactions, 
     shoppingItems, setShoppingItems, 
@@ -88,6 +91,8 @@ const ScopedAIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
   const [provider,setProvider]=useState<'loading'|'existing'|'grok'|'cloudflare'|'unavailable'>(user&&!isOfflineMode?'loading':'existing');
   const [grokProposal,setGrokProposal]=useState<{id:string;output:AIAssistantOutput;description:string;provider:'grok'|'cloudflare'}|null>(null);
   const requestRef=useRef<AbortController|null>(null);
+  const [editProposal,setEditProposal]=useState<EditProposal|null>(null);
+  const [reconcileOffered,setReconcileOffered]=useState(false);
   useEffect(()=>{
     const controller=new AbortController();
     if(!user||isOfflineMode){setProvider('existing');return ()=>controller.abort();}
@@ -301,7 +306,7 @@ const ScopedAIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
   // Send message
   const handleSend = async (textToSend?: string) => {
     const prompt = (textToSend || input).trim();
-    if (!prompt || loading || grokProposal) return;
+    if (!prompt || loading || grokProposal || editProposal) return;
     if(provider==='loading'||provider==='unavailable'){toast.error('Подключение ИИ не подтверждено. Выберите доступный режим.');return;}
     if((provider==='grok'||provider==='cloudflare')&&(!user||!familyId||(!settings.privacyMode&&financialDataStatus!=='ready'))){toast.error('Дождитесь подтверждения данных бюджета');return;}
 
@@ -337,11 +342,18 @@ const ScopedAIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
         const scopedSettings=onlyFilter?{...displaySettings,mandatoryExpenses:financialSettings.personalMandatoryExpenses??[],manualPaidExpenses:financialSettings.personalManualPaidExpenses??{},manualReservedAmount:financialSettings.personalManualReservedAmount,enableSmartReserve:financialSettings.personalEnableSmartReserve,targetMonthlyBudget:financialSettings.personalMonthlyBudget}:displaySettings;
         const balance=onlyFilter?(own&&typeof financialSettings.personalInitialBalance==='number'?ledgerBalance(displayTransactions.filter(t=>t.memberId===own),financialSettings.personalInitialBalance,financialSettings.personalInitialBalanceDate):null):personalDisplayOnly&&!personalOpeningKnown?null:totalBalance;
         const assertScope=()=>{if(!activeScopeRef.current||controller.signal.aborted||auth.currentUser?.uid!==user.uid)throw new Error('Область данных изменилась.');};
-        assistantOutput=await queryCloudflarePersonalAssistant(user.uid,prompt,messages,{
+        const result=await queryCloudflarePersonalAssistant(user.uid,prompt,messages,{
           privateView:Boolean(settings.privacyMode),personal,ownerId:own,scope:personal?'personal':'family',today:budgetTransactionDay(new Date().toISOString())!,currency:context.currency,
           financialReady:financialDataStatus==='ready',plansReady:familyCalendarReady,shoppingReady,settings:scopedSettings,transactions:displayTransactions,categories,members:displayMembers,
-          goals:displayGoals,debts:displayDebts,events,shopping:shoppingItems,knowledge:aiKnowledge,balance
+          goals:displayGoals,debts:displayDebts,events,shopping:shoppingItems,knowledge:personal&&!householdPersonal?[]:aiKnowledge,balance
         },assertScope,controller.signal);
+        assertScope();
+        if(result.actionType==='assistant_edit'){setEditProposal(result.edit);return;}
+        if(result.actionType==='assistant_reconcile'){
+          setReconcileOffered(true);
+          setMessages(prev=>[...prev,{id:'reconcile_'+Date.now(),role:'model',text:'Для очистки дублей нужна свежая полная выписка Альфа-Банка. Откройте сверку: Budget покажет подтверждённые пары и изменение итога. Без вашего подтверждения записи не изменятся.',createdAt:Date.now(),timeStr:getCurrentFormattedTime()}]);return;
+        }
+        assistantOutput=result;
       }else assistantOutput=provider==='grok'&&user
         ?await queryGrokAssistant(user.uid,prompt,historyPayload,context,Boolean(settings.privacyMode))
         :await queryGeminiAssistant(prompt,historyPayload,context,activeApiKey);
@@ -590,6 +602,7 @@ const ScopedAIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
             );
           })}
 
+          {reconcileOffered&&onOpenReconciliation&&!settings.privacyMode&&<button type="button" className="self-start min-h-[44px] rounded-xl px-3 py-2 text-sm font-semibold bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)]" onClick={onOpenReconciliation}>Открыть сверку банковской выписки</button>}
           {/* Typing State Bubble */}
           {loading && (
             <div className="flex gap-2.5 items-center animate-msg-in">
@@ -725,7 +738,7 @@ const ScopedAIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
 
             <button 
               type="submit"
-              disabled={!input.trim() || loading || provider==='loading' || provider==='unavailable' || Boolean(grokProposal)}
+              disabled={!input.trim() || loading || provider==='loading' || provider==='unavailable' || Boolean(grokProposal||editProposal)}
               aria-label="Отправить сообщение" 
               className={`w-11 h-11 shrink-0 flex items-center justify-center rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] active:scale-95 transition-[color,background-color,border-color,box-shadow,transform] shadow-[0_2px_8px_rgba(74,124,89,0.25)] cursor-pointer ${
                 !input.trim() || loading ? 'opacity-50 cursor-not-allowed' : ''
@@ -737,6 +750,16 @@ const ScopedAIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
         </div>
       </footer>
 
+      {editProposal&&<ConfirmationModal isOpen title="Подтвердите исправление операции"
+        message={`${editProposal.before.date.slice(0,10)} · ${editProposal.before.amount.toLocaleString('ru-RU')} ₽ · ${editProposal.before.note}. ${editProposal.patch.category!==undefined?'Категория: '+(categories.find(c=>c.id===editProposal.before.category)?.label??editProposal.before.category)+' → '+(categories.find(c=>c.id===editProposal.patch.category)?.label??editProposal.patch.category)+'. ':''}${editProposal.patch.note!==undefined?'Описание: '+editProposal.before.note+' → '+editProposal.patch.note+'.':''} Сумма и дата не изменятся.`}
+        isDestructive={false} confirmText="Сохранить исправление" onClose={()=>setEditProposal(null)}
+        onConfirm={async()=>{
+          const uid=user?.uid,owner=members.find(m=>m.userId===uid)?.id;
+          const assertScope=()=>{if(!activeScopeRef.current||!uid||auth.currentUser?.uid!==uid||settings.privacyMode||financialDataStatus!=='ready')throw new Error('Область данных изменилась.');};
+          assertScope();if(!familyId||!uid||!owner)throw new Error('Личный профиль недоступен');
+          await commitAssistantEdit(familyId,uid,owner,editProposal,assertScope);
+          assertScope();setMessages(prev=>[...prev,{id:'edited_'+Date.now(),role:'model',text:'Исправление операции подтверждено сервером. Сумма и дата остались прежними.',createdAt:Date.now(),timeStr:getCurrentFormattedTime()}]);setEditProposal(null);
+        }}/>}
       {grokProposal&&<ConfirmationModal isOpen title={grokProposal.provider==='cloudflare'?'Подтвердите действие Cloudflare':'Подтвердите действие Grok'} message={grokProposal.description}
         isDestructive={false} confirmText="Сохранить" onClose={()=>setGrokProposal(null)}
         onConfirm={async()=>{

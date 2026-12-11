@@ -264,6 +264,7 @@ export default function App() {
   const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState<SavingsGoal|null>(null);
   const [isDuplicatesOpen, setIsDuplicatesOpen] = useState(false);
+  const [assistantReconciliation,setAssistantReconciliation]=useState(false);
   const reconcileStatementRef=useRef<{scope:string;fid:string;uid:string;memberId:string;rows:Transaction[]}|null>(null);
   const [importPreview, setImportPreview] = useState<Omit<Transaction, 'id'>[] | null>(null);
   const [alfaReviewOpen,setAlfaReviewOpen]=useState(false);
@@ -290,7 +291,7 @@ export default function App() {
   const [drillDownState, setDrillDownState] = useState<{categoryId: string, merchantName?: string, budgetMemberId?:string, budgetMonthScope?:boolean} | null>(null);
   const [memberFilter, setMemberFilter] = useState<string | 'all'>('all');
   useEffect(()=>{
-    setMemberFilter('all');setSelectedTx(null);setNewTransactionDate(null);setIsAddModalOpen(false);setSelectedMandatoryExpense(null);setIsMandatoryModalOpen(false);setEditingGoal(null);setIsGoalModalOpen(false);setImportPreview(null);setAlfaReviewOpen(false);setImportIssue(null);setImportReport(null);setDrillDownState(null);setIsDuplicatesOpen(false);
+    setMemberFilter('all');setSelectedTx(null);setNewTransactionDate(null);setIsAddModalOpen(false);setSelectedMandatoryExpense(null);setIsMandatoryModalOpen(false);setEditingGoal(null);setIsGoalModalOpen(false);setImportPreview(null);setAlfaReviewOpen(false);setImportIssue(null);setImportReport(null);setDrillDownState(null);setIsDuplicatesOpen(false);setAssistantReconciliation(false);
   },[familyId,user?.uid,householdPersonal]);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(()=>typeof window==='undefined'||window.innerWidth>=1024);
   
@@ -1283,13 +1284,14 @@ export default function App() {
                     if (familyId) await updateItemsBatch(familyId, 'transactions', updatedTxs); 
                 }} 
                 onDeleteTransactionsByPeriod={handleDeleteTransactionsByPeriod} 
-                onOpenDuplicates={() => setIsDuplicatesOpen(true)}
+                onOpenDuplicates={() => {setAssistantReconciliation(false);setIsDuplicatesOpen(true);}}
                 onEditGoal={goal=>{setEditingGoal(goal);setIsGoalModalOpen(true);}} 
             />}
             {isAIChatOpen && (
               <AIChatModal 
                 key={'ai-chat-modal-'+(user?.uid??'demo')+'-'+(familyId??'local')+'-'+(householdPersonal?'personal':personalDisplayOnly?'personal-display':'family')} 
                 onClose={() => setIsAIChatOpen(false)} 
+                onOpenReconciliation={()=>{setIsAIChatOpen(false);setAssistantReconciliation(true);setIsDuplicatesOpen(true);}}
                 onOpenSettings={() => {
                   setIsAIChatOpen(false);
                   setIsSettingsOpen(true);
@@ -1538,7 +1540,7 @@ export default function App() {
                 }}
             />}
 
-            {isDuplicatesOpen && <DuplicatesModal key="duplicates-modal" transactions={transactions} onClose={() => {reconcileStatementRef.current=null;setIsDuplicatesOpen(false);}} reconciliation={{categories,onRead:readReconciliation,onApply:applyReconciliation}} onDelete={handleBatchDelete} onIgnore={async (pairs) => { const ignored = [...(settings.ignoredDuplicatePairs || []), ...pairs]; await updateSettings({ ignoredDuplicatePairs: ignored }); }} ignoredPairs={settings.ignoredDuplicatePairs} />}
+            {isDuplicatesOpen && <DuplicatesModal key={assistantReconciliation?'assistant-reconcile':'duplicates-modal'} reconciliationOnly={assistantReconciliation} transactions={assistantReconciliation?[]:transactions} onClose={() => {reconcileStatementRef.current=null;setIsDuplicatesOpen(false);setAssistantReconciliation(false);}} reconciliation={{categories,onRead:readReconciliation,onApply:applyReconciliation}} onDelete={handleBatchDelete} onIgnore={async (pairs) => { const ignored = [...(settings.ignoredDuplicatePairs || []), ...pairs]; await updateSettings({ ignoredDuplicatePairs: ignored }); }} ignoredPairs={settings.ignoredDuplicatePairs} />}
             {isGoalModalOpen && <GoalModal key={editingGoal ? `edit-goal-${editingGoal.id}` : 'goal-modal'} goal={editingGoal} onClose={() => { setIsGoalModalOpen(false); setEditingGoal(null); }} onSave={handleGoalSave} onDelete={editingGoal ? () => handleGoalDelete(editingGoal.id) : undefined} settings={settings} />}
             {isAddEventModalOpen && (
                 <EventModal 

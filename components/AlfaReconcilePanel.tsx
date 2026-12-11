@@ -15,7 +15,7 @@ export default function AlfaReconcilePanel({categories,onRead,onApply,onBusy}:Pr
  const [done,setDone]=useState('');
  const lock=useRef(false);
  const selected=(report?.pairs??[]).flatMap(pair=>choices[pair.duplicate.id]?[{pair,metadata:choices[pair.duplicate.id]}]:[]);
- const category=(id?:string)=>categories.find(c=>c.id===id)?.name??id??'—';
+ const category=(id?:string)=>categories.find(c=>c.id===id)?.label??id??'—';
  const describe=(r:Transaction)=>[r.note,category(r.category),r.subcategory,r.payee].filter(Boolean).join(' · ');
  const load=async(file:File)=>{
   if(lock.current)return;lock.current=true;setBusy(true);onBusy(true);setError('');setDone('');setReport(null);setChoices({});setComplete(false);setConfirm(false);

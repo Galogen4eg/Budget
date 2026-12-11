@@ -12,8 +12,9 @@ export async function queryCloudflarePersonalAssistant(uid:string,prompt:string,
   assertScope();return {actionType:'general_chat',replyText:result.text};
  }
  if(receiptDetailsUnavailable(prompt,history))return {actionType:'general_chat',replyText:receiptUnavailableReply()};
- const wait=()=>waitForAssistant(2100,signal);
- const send:AssistantRequest=async(p,s,phase)=>(await generateCloudflareAi(uid,p,s,signal,phase)).text;
+ let lastRequestStarted=0;
+ const wait=()=>waitForAssistant(Math.max(0,2100-(Date.now()-lastRequestStarted)),signal);
+ const send:AssistantRequest=async(p,s,phase)=>{lastRequestStarted=Date.now();return (await generateCloudflareAi(uid,p,s,signal,phase)).text;};
  const followup=resolveShoppingFollowup(prompt,history,data);
  const plan=followup.plan??await recoverAssistantPlan(send,followup.prompt,JSON.stringify(plannerContext(data,history)),data,assertScope,wait);
  assertScope();

@@ -516,7 +516,7 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
                     {!isUser && isShoppingList && (
                       <div className="space-y-2">
                         <div className="text-xs font-bold text-[var(--terra-primary-text)] font-headline mb-2">
-                          Семейный список покупок
+                          Добавленные покупки
                         </div>
                         <div className="flex flex-col gap-1.5 mb-2">
                           {((m.shoppingPayload?.items && m.shoppingPayload.items.length > 0) 
@@ -538,7 +538,8 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
                                     toggleShoppingCheck(m.id, title);
                                   }
                                 }}
-                                className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white dark:bg-[#1C1F1E] border border-gray-200/50 dark:border-white/5 text-xs text-[var(--terra-ink)] text-left cursor-pointer transition-[color,background-color,border-color,box-shadow,transform] active:scale-[0.98]"
+                                aria-pressed={Boolean(isChecked)}
+                                className="flex min-h-[44px] items-center gap-2.5 px-2 py-2 rounded-lg border-b border-[var(--terra-border)] text-sm text-[var(--terra-ink)] text-left hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
                               >
                                 {isChecked ? (
                                   <CheckSquare size={16} className="text-[var(--terra-primary-text)] shrink-0" />
@@ -546,7 +547,7 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
                                   <Square size={16} className="text-[#74796e] shrink-0" />
                                 )}{' '}
                                 <span className={isChecked ? 'line-through text-[#74796e]' : ''}>
-                                  {title} {(!isDbItem && typeof item !== 'string' && item.amount) ? `(${item.amount} ${item.unit || 'шт'})` : ''}
+                                  {title} {typeof item !== 'string' && item.amount ? `(${item.amount} ${item.unit || 'шт'})` : ''}
                                 </span>
                               </button>
                             );
@@ -716,7 +717,11 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
           await commitAssistantEdit(familyId,uid,owner,editProposal,assertScope);
           assertScope();setMessages(prev=>[...prev,{id:'edited_'+Date.now(),role:'model',text:'Исправление операции подтверждено сервером. Сумма и дата остались прежними.',createdAt:Date.now(),timeStr:getCurrentFormattedTime()}]);setEditProposal(null);
         }}/>}
-      {grokProposal&&<ConfirmationModal isOpen title={grokProposal.provider==='cloudflare'?'Подтвердите действие Cloudflare':'Подтвердите действие Grok'} message={grokProposal.description}
+      {grokProposal&&<ConfirmationModal isOpen title={grokProposal.output.actionType==='add_shopping'?'Добавить покупки?':grokProposal.output.actionType==='create_event'?'Создать событие?':'Добавить операцию?'} message="Проверьте данные. Изменения вступят в силу только после сохранения."
+        details={<div data-testid="terra-ai-proposal-details" className="rounded-xl border border-[var(--terra-border)] p-3 text-sm text-[var(--terra-ink)]">
+          {grokProposal.output.shoppingPayload?.items?.length?<ul className="divide-y divide-[var(--terra-border)]">{grokProposal.output.shoppingPayload.items.map((item,i)=><li key={i} className="flex items-start gap-3 justify-between py-2"><span className="min-w-0 break-words">{item.title}</span><span className="shrink-0 text-[var(--terra-muted)] tabular-nums">{item.amount} {item.unit}</span></li>)}</ul>:
+           <p className="whitespace-pre-wrap break-words leading-relaxed">{grokProposal.description}</p>}
+        </div>}
         isDestructive={false} confirmText="Сохранить" onClose={()=>setGrokProposal(null)}
         onConfirm={async()=>{
           if(!activeScopeRef.current)throw new Error('Аккаунт изменился');

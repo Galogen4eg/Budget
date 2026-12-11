@@ -1,34 +1,54 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {MODEL,DAILY_LIMIT,createCloudflareAiService,requestCloudflare}=require('../cloudflareAiService.cjs');
+const {MODEL,MIN_INTERVAL_MS,REQUEST_LEASE_MS,createCloudflareAiService,requestCloudflare}=require('../cloudflareAiService.cjs');
 const account='a'.repeat(32),token='x'.repeat(40);
 function fixture(request=async(_a,_t,messages,probe)=>probe?'OK':'Ответ'){
  const data=new Map(),secret=Buffer.alloc(32,7);
  const store={read:async uid=>data.get(uid),change:async(uid,fn)=>{const s=fn(data.get(uid));data.set(uid,s);return s;}};
  let now=Date.parse('2026-12-11T00:00:00Z');
- return {data,service:createCloudflareAiService({store,secret,request,now:()=>now}),nextDay:()=>now+=86400000};
+ return {data,service:createCloudflareAiService({store,secret,request,now:()=>now}),advance:(ms=MIN_INTERVAL_MS)=>now+=ms};
 }
 test('connection proves inference, stores encrypted token, isolates users, never exposes credentials',async()=>{
- const {data,service}=fixture();const s=await service('a',{action:'connect',account,token});
- assert.equal(s.enabled,true);assert.equal(s.remaining,29);assert.equal(s.model,MODEL);
+ const {data,service,advance}=fixture();const s=await service('a',{action:'connect',account,token});
+ assert.equal(s.enabled,true);assert.equal('remaining' in s,false);assert.equal(s.model,MODEL);
  assert.equal(JSON.stringify(s).includes(token),false);assert.equal(JSON.stringify(data.get('a')).includes(token),false);
  assert.equal((await service('b',{action:'status'})).enabled,false);
  await assert.rejects(service('b',{action:'query',prompt:'hi',summary:''}),{code:'disabled'});
- assert.equal((await service('a',{action:'query',prompt:'hi',summary:''})).text,'Ответ');
+ advance();assert.equal((await service('a',{action:'query',prompt:'hi',summary:''})).text,'Ответ');
  assert.equal((await service('a',{action:'disconnect'})).configured,false);
  assert.equal(data.get('a').encrypted,undefined);
 });
-test('failed probe does not enable provider; attempt limit persists through disconnect',async()=>{
- const {service}=fixture(async()=>{throw Object.assign(Error('upstream'),{code:'quota'});});
- for(let i=0;i<DAILY_LIMIT;i++)await assert.rejects(service('a',{action:'connect',account,token}),{code:'quota'});
- await service('a',{action:'disconnect'});
- await assert.rejects(service('a',{action:'connect',account,token}),{code:'daily-limit'});
+test('over 30 requests succeed on the same UTC day; no synthetic daily quota',async()=>{
+ const {service,advance,data}=fixture();
+ await service('a',{action:'connect',account,token});
+ for(let i=0;i<100;i++){advance();assert.equal((await service('a',{action:'query',prompt:'hi',summary:''})).text,'Ответ');}
+ assert.equal('count' in data.get('a'),false);
 });
-test('quota resets on UTC day; invalid and long input rejected before network',async()=>{
- const {service,nextDay}=fixture();await assert.rejects(service('a',{action:'connect',account:'../',token}),{code:'bad-request'});
+test('failed probe releases lease but preserves cooldown and never enables provider',async()=>{
+ const {service,advance}=fixture(async()=>{throw Object.assign(Error('upstream'),{code:'quota'});});
+ await assert.rejects(service('a',{action:'connect',account,token}),{code:'quota'});
+ assert.equal((await service('a',{action:'status'})).enabled,false);
+ await service('a',{action:'disconnect'});
+ await assert.rejects(service('a',{action:'connect',account,token}),{code:'rate-limit'});
+ advance();await assert.rejects(service('a',{action:'connect',account,token}),{code:'quota'});
+});
+test('invalid input rejected; concurrent calls blocked across cooldown and expired leases recover',async()=>{
+ let release;
+ const {service,advance,data}=fixture(async(_a,_t,_m,probe)=>probe?'OK':new Promise(r=>{release=r;}));
+ await assert.rejects(service('a',{action:'connect',account:'../',token}),{code:'bad-request'});
  await service('a',{action:'connect',account,token});
  await assert.rejects(service('a',{action:'query',prompt:'x'.repeat(6001),summary:''}),{code:'bad-request'});
- nextDay();assert.equal((await service('a',{action:'status'})).remaining,DAILY_LIMIT);
+ await assert.rejects(service('a',{action:'query',prompt:'hi',summary:''}),{code:'rate-limit'});
+ advance();
+ const first=service('a',{action:'query',prompt:'hi',summary:''});
+ while(!release)await new Promise(r=>setImmediate(r));
+ advance();
+ await assert.rejects(service('a',{action:'query',prompt:'again',summary:''}),{code:'rate-limit'});
+ await assert.rejects(service('a',{action:'disconnect'}),{code:'rate-limit'});
+ release('Ответ');assert.equal((await first).text,'Ответ');
+ data.set('a',{...data.get('a'),leaseId:'crashed',leaseUntil:data.get('a').lastRequestAt+REQUEST_LEASE_MS});
+ advance(REQUEST_LEASE_MS);
+ assert.equal((await service('a',{action:'test'})).enabled,true);
 });
 test('transport uses fixed Cloudflare origin, bounded tokens and verifies text completion',async()=>{
  const result=await requestCloudflare(account,token,[{role:'user',content:'hello'}],false,async(url,o)=>{
@@ -38,7 +58,8 @@ test('transport uses fixed Cloudflare origin, bounded tokens and verifies text c
   return {ok:true,json:async()=>({choices:[{finish_reason:'stop',message:{content:'Ответ'}}]})};
  });assert.equal(result,'Ответ');
  await assert.rejects(requestCloudflare(account,token,[],false,async()=>({ok:true,json:async()=>({choices:[{finish_reason:'length',message:{content:'Partial'}}]})})),{code:'model-error'});
- await assert.rejects(requestCloudflare(account,token,[],false,async()=>({ok:false,status:429})),{code:'quota'});
+ await assert.rejects(requestCloudflare(account,token,[],false,async()=>({ok:false,status:429,json:async()=>({errors:[{code:3036}]})})),{code:'quota'});
+ await assert.rejects(requestCloudflare(account,token,[],false,async()=>({ok:false,status:429,json:async()=>({errors:[{code:3040}]})})),{code:'upstream-rate-limit'});
 });
 test('HTTP handler requires verified identity and does not trust body uid',async()=>{
  const {createCloudflareAiHandler}=await import('../../api/cloudflare-ai.js');let call;

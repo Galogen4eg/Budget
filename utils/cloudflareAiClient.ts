@@ -1,6 +1,6 @@
 import {Capacitor} from '@capacitor/core';
 import {auth} from '../firebase';
-export type CloudflareAiStatus={enabled:boolean;configured:boolean;accountLast4:string|null;tokenLast4:string|null;checkedAt:number|null;model:string;remaining:number;limit:number};
+export type CloudflareAiStatus={enabled:boolean;configured:boolean;accountLast4:string|null;tokenLast4:string|null;checkedAt:number|null;model:string };
 type SettingsAction={action:'status'|'test'|'disconnect'}|{action:'connect';account:string;token:string};
 async function request<T>(uid:string,body:SettingsAction|{action:'query';prompt:string;summary:string},signal?:AbortSignal):Promise<T>{
  const user=auth.currentUser;if(!user||user.uid!==uid)throw new Error('Войдите в Budget');

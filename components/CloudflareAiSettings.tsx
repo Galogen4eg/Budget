@@ -24,11 +24,11 @@ export default function CloudflareAiSettings(){
   finally{if(!controller.signal.aborted){pending.current=false;setBusy(false);}}
  }
  return <section className="terra-settings-group space-y-3" data-testid="cloudflare-ai-settings">
-  <p className="text-sm text-[var(--terra-muted)]">GPT-OSS 20B через Cloudflare Workers AI. После успешной проверки используется в ИИ-помощнике Budget. Ключ шифруется на сервере. Отдельный лимит Budget — 30 запросов в сутки UTC, включая проверки. Для отсутствия платных расходов используйте бесплатный тариф Cloudflare.</p>
+  <p className="text-sm text-[var(--terra-muted)]">GPT-OSS 20B через Cloudflare Workers AI. После успешной проверки используется в ИИ-помощнике Budget. Ключ шифруется на сервере. Суточного лимита запросов Budget нет. Действуют квота Cloudflare и защита от параллельных запросов. Используйте тариф Workers Free: на платном тарифе возможны расходы сверх бесплатной квоты.</p>
   <p className="text-sm text-[var(--terra-muted)]">Передаются текущий запрос и, вне режима приватности, итоги бюджета и суммы по категориям выбранного режима. Номера счетов, история операций и предыдущие сообщения автоматически не передаются. Модель не изменяет данные.</p>
   <a href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-[var(--terra-primary-text)]">Открыть Cloudflare</a>
   <div role="status" className="text-sm">{!uid||isOfflineMode?'Войдите в Budget':busy?'Проверка…':status?.enabled?'Подключён · '+status.model:status?'Не подключён':'Статус не подтверждён'}</div>
-  {status&&<p className="text-xs text-[var(--terra-muted)]">Запросов осталось: {status.remaining} из {status.limit}</p>}
+  <p className="text-xs text-[var(--terra-muted)]">Квота Cloudflare: 10 000 Neurons в сутки на аккаунт. Фактический остаток смотрите в Cloudflare Dashboard; Budget не оценивает его по числу сообщений.</p>
   {status?.configured&&<div className="space-y-2">
    <p className="text-sm">Account •••• {status.accountLast4} · Token •••• {status.tokenLast4}</p>
    <div className="flex flex-wrap gap-2"><button type="button" className={button} disabled={busy||!status.enabled} onClick={()=>void perform({action:'test'},'Ответ модели подтверждён')}>Проверить модель</button><button type="button" className={button} disabled={busy} onClick={()=>void perform({action:'disconnect'},'Ключ удалён, Cloudflare отключён')}>Отключить и удалить ключ</button></div>

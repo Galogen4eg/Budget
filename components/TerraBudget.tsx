@@ -17,6 +17,9 @@ import BrandIcon from './BrandIcon';
 import CategoriesModal from './CategoriesModal';
 import DayDetailModal from './DayDetailModal';
 import TerraMobileHeader from './TerraMobileHeader';
+import {AlfaSyncDialog} from './AlfaSyncDialog';
+import {TerraIconButton} from './TerraIconButton';
+import {RefreshCw} from 'lucide-react';
 import BudgetHistoryControls from './BudgetHistoryControls';
 import { FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, SURFACE_CARD, PAGE_HEADING, ICON_ACTION, TOOLBAR_ACTION, TOOLBAR_ACTION_IDLE, TOOLBAR_ACTION_PRIMARY } from './filterUiTokens';
 import BudgetPlanningPanel from './BudgetPlanningPanel';
@@ -56,6 +59,7 @@ interface TerraBudgetProps {
   onAddCategory?: (category:Category)=>void|Promise<void>;
   onOpenTrainModal?: () => void;
   onImportClick?: () => void;
+  onPreviewAlfaFile: (file:File)=>Promise<import('../utils/alfaPreview').AlfaPreviewRow[]>;
   onToggleMandatoryPaid?: (expenseId: string) => void;
   onQuickAddTransaction?: (title: string, amount: number, date: Date, memberId: string, categoryId: string) => Promise<boolean>;
   onEditMandatoryExpense?: (expense: MandatoryExpense) => void;
@@ -84,6 +88,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   onAddCategory,
   onOpenTrainModal,
   onImportClick,
+  onPreviewAlfaFile,
   onToggleMandatoryPaid,
   onQuickAddTransaction,
   onEditMandatoryExpense,
@@ -101,7 +106,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
     const title=Array.from(budgetRoot.current?.querySelectorAll<HTMLElement>('[data-money-budget-title]')||[]).find(node=>node.getClientRects().length>0);
     if(title){const scroller=title.closest<HTMLElement>('[data-terra-layout]');if(scroller)scroller.scrollTop=0;title.focus({preventScroll:true});}
   },[moneyArea,moneyActive]);
-  const { user } = useAuth();
+  const { user,familyId,isOfflineMode } = useAuth();
+  const [alfaSyncOpen,setAlfaSyncOpen]=useState(false);
   // Member filter: 'all' or memberId
   const [requestedMember, setSelectedMember] = useState<string>('all');
   const canSelectMember=!personalOnly&&members.length>1;
@@ -667,6 +673,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           addTitle="Добавить операцию"
           onImport={onImportClick}
           importTitle="Импорт выписки"
+          rightExtra={user&&!isOfflineMode&&onImportClick?<TerraIconButton label="Синхронизация Альфа-Банка" onClick={()=>setAlfaSyncOpen(true)}><RefreshCw size={18} aria-hidden="true"/></TerraIconButton>:undefined}
           onOpenSettings={onOpenSettings}
           onOpenNotifications={onOpenNotifications}
         />}
@@ -928,6 +935,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             <span className="whitespace-nowrap">Все операции ({monthTransactions.length})</span>
           </button>
 
+          {user&&!isOfflineMode&&onImportClick&&<button type="button" onClick={()=>setAlfaSyncOpen(true)} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' terra-press'} aria-label="Синхронизация Альфа-Банка"><RefreshCw size={16} aria-hidden="true"/><span>Синхронизация</span></button>}
           {onImportClick && (
             <button 
               onClick={onImportClick}
@@ -1267,6 +1275,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       </div>
 
       {/* Modals */}
+      {alfaSyncOpen&&user&&familyId&&!isOfflineMode&&<AlfaSyncDialog key={user.uid+':'+familyId} uid={user.uid} familyId={familyId} onPreviewFile={onPreviewAlfaFile} onClose={()=>setAlfaSyncOpen(false)}/>}
       {allCategoriesOpen&&<OverviewCategoriesModal moneyTheme={moneyTheme} items={fullCategoryItems} total={sumMoney(categoryBreakdown.map(cat=>cat.sum))} period={mobileMonthName} privacyMode={settings.privacyMode===true} testId="budget-all-categories" onClose={()=>setAllCategoriesOpen(false)} onSelect={id=>{setAllCategoriesOpen(false);openCategory(id);}}/>}
       <CategoriesModal 
         moneyTheme={moneyTheme}

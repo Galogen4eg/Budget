@@ -1,7 +1,10 @@
 import {collection,doc,getDocsFromServer,getDocFromServer,onSnapshot,runTransaction} from 'firebase/firestore';
 import {auth,db} from '../firebase';
 import type {Transaction} from '../types';
-import type {AlfaReviewEntry,AlfaReviewPlanRow} from './alfaReviewPlan';
+import type {AlfaReviewEntry,AlfaReviewPlanRow,AlfaReviewReason} from './alfaReviewPlan';
+import {isAlfaOwnAccountText,isAlfaSavingsEnabled,storedAlfaBankAccountRule,sameAlfaSavingsRule,type AlfaSavingsContext} from './alfaSavingsRule';
+import {assertSavingsTransferOpening,savingsAccountOpeningKey} from './savingsAccount';
+import {budgetTransactionDay} from './budgetFinancialMath';
 
 const inbox=(fid:string,uid:string)=>collection(db,'families',fid,'members',uid,'alfaReview');
 const transactionRef=(fid:string,id:string)=>doc(db,'families',fid,'transactions',id);
@@ -14,7 +17,7 @@ export function subscribeAlfaReview(fid:string,uid:string,receive:(rows:AlfaRevi
 }
 // Read both records before writing; an existing saved transaction always wins.
 // Previously queued rows are not silently recategorized or duplicated on retries.
-export async function stageAlfaReview(fid:string,uid:string,memberId:string,plan:readonly AlfaReviewPlanRow[],assertScope:()=>void=()=>{}){
+export async function stageAlfaReview(fid:string,uid:string,memberId:string,plan:readonly AlfaReviewPlanRow[],assertScope:()=>void=()=>{},autoSavings?:AlfaSavingsContext){
  assertAuth(uid);
  const created:Transaction[]=[];
  for(const {row,reason} of plan){
@@ -32,11 +35,28 @@ export async function stageAlfaReview(fid:string,uid:string,memberId:string,plan
     assertOwner((pending.data() as AlfaReviewEntry).row,memberId);
     return 'queued';
    }
-   if(reason){
-    const entry:AlfaReviewEntry={id:row.id,row,reason,createdAt:new Date().toISOString()};
+   let effectiveRow=row;
+   let effectiveReason:AlfaReviewReason|null=reason;
+   if(row.savingsAccountScope){
+    // Re-read user mapping, family policy, profile and opening inside the
+    // transaction; a stale/disabled mapping or invalid opening goes to review.
+    const scope=row.savingsAccountScope;
+    const configRef=scope==='personal'?doc(db,'families',fid,'members',uid,'config','settings'):doc(db,'families',fid,'config','settings');
+    const [user,family,profile,config]=await Promise.all([tx.get(doc(db,'users',uid)),tx.get(doc(db,'families',fid)),tx.get(doc(db,'families',fid,'members',memberId)),tx.get(configRef)]);
+    const household=family.data();
+    let valid=Boolean(!reason&&autoSavings?.uid===uid&&isAlfaSavingsEnabled(autoSavings.rule)&&autoSavings.rule.scope===scope&&autoSavings.rule.familyId===fid&&
+      user.data()?.familyId===fid&&sameAlfaSavingsRule(storedAlfaBankAccountRule(user.data(),fid),autoSavings.rule)&&
+      household?.members?.includes(uid)&&profile.data()?.userId===uid&&!(scope==='shared'&&household?.budgetPolicy==='personal')&&
+      isAlfaOwnAccountText(row.rawNote)&&row.category==='transfer');
+    try{assertSavingsTransferOpening(row,config.data()?.[savingsAccountOpeningKey(scope)],budgetTransactionDay(new Date().toISOString())??'');}catch{valid=false;}
+    if(!valid){const {savingsAccountScope:_scope,...ordinary}=row;effectiveRow={...ordinary,category:'savings'};effectiveReason='savings';}
+   }
+   assertScope();assertAuth(uid);
+   if(effectiveReason){
+    const entry:AlfaReviewEntry={id:row.id,row:effectiveRow,reason:effectiveReason,createdAt:new Date().toISOString()};
     tx.set(pendingRef,entry);return 'queued';
    }
-   tx.set(savedRef,{...row,userId:uid});return 'created';
+   tx.set(savedRef,{...effectiveRow,userId:uid});return 'created';
   });
   if(outcome==='created')created.push({...row,userId:uid});
  }

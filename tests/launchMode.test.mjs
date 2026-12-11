@@ -12,13 +12,19 @@ test('local mode is available in installed launch contexts only',()=>{
  assert.equal(isInstalledApp(false,browser([],true)),true);
  assert.equal(isInstalledApp(true,browser()),true);
 });
-test('website slow auth offers retry, not local data; both boot stages use same compact logo',()=>{
+test('slow startup offers retry, not local data, including installed mobile app',()=>{
  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
  const app=read('App.tsx'),splash=read('components/TerraSplash.tsx'),login=read('components/LoginScreen.tsx'),html=read('index.html'),css=read('public/terra-splash.css');
- assert.match(app,/onDemo=\{installedApp\?enterDemoMode:undefined\}/);
+ assert.match(app,/<TerraSplash slow=\{showSlowLoadFallback\} \/>/);
+ assert.match(app,/if\(user&&!familyId&&!isOfflineMode\)return <TerraSplash failed/);
+ assert.match(app,/setShowSlowLoadFallback\(true\);\}, 1500\)/);
  assert.match(app,/<LoginScreen installedApp=\{installedApp\}/);
  assert.match(login,/\{installedApp&&<footer/);
- assert.match(splash,/onDemo\?<button[^>]+onClick=\{onDemo\}/);
+ assert.doesNotMatch(splash,/onDemo|автономном режиме/);
+ assert.match(splash,/Повторить подключение/);
+ const data=read('contexts/DataContext.tsx');
+ assert.match(data,/if\(!isOfflineMode\)return unsubGlobal/);
+ assert.match(data,/!authLoading && !isInitialLoad.current && !familyId && isOfflineMode/);
  assert.match(splash,/window.location.reload\(\)/);
  for(const source of [splash,html])assert.match(source,/src="\/icons\/terra-icon.svg"/);
  assert.doesNotMatch(css,/terra-desktop\.webp/);

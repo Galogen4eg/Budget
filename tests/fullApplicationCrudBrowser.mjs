@@ -515,6 +515,187 @@ const openEvent=async(p,title)=>{
  const row=p.viewportSize().width<1024?btn(panel(p,'plans'),'Открыть событие: '+title):btn(panel(p,'plans'),new RegExp('^(?:Открыть событие: )?'+title+'(?:,|$|\\s)'),false);await row.click();
  await eventDialog(p).waitFor({state:'visible'});
 };
+await scenario('STARTUP mobile slow Firestore opens verified budget without demo substitution',async()=>{
+ phase='delayed Firestore during authenticated reload';
+ const routePattern='http://127.0.0.1:8080/**';
+ let release,held=0;
+ const gate=new Promise(resolve=>{release=resolve;});
+ const handler=async route=>{held++;await gate;await route.continue().catch(()=>{});};
+ await a.route(routePattern,handler);
+ try{
+  await a.reload({waitUntil:'domcontentloaded'});
+  const startup=a.getByTestId('terra-startup');
+  await startup.locator('button',{hasText:'Повторить подключение'}).waitFor({state:'visible',timeout:15000});
+  assert.equal(await startup.getAttribute('data-startup-state'),'connecting');
+  assert.equal(await a.locator('[data-terra-shell]').count(),0);
+  assert.equal(await startup.getByText(/автономном режиме/).count(),0);
+  assert.ok(held>0,'Expected at least one held emulator request');
+  await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+  await startup.screenshot({path:'artifacts/terra-v2-pilot/startup-connecting-mobile.png'});
+  const start=performance.now();
+  release();
+  await a.locator('[data-terra-shell]').waitFor({state:'visible',timeout:60000});
+  console.log('QA mobile startup after release to visible shell ms '+Math.round(performance.now()-start));
+  await a.waitForFunction(()=>window.__budgetAlfaSyncProtocol===2,null,{timeout:60000});
+  console.log('QA mobile startup after release to confirmed import-ready data ms '+Math.round(performance.now()-start));
+  assert.equal(await startup.count(),0);
+  assert.equal(await a.evaluate(()=>localStorage.getItem('cached_familyId')),fid);
+ }finally{release();await a.unroute(routePattern,handler);}
+});
+await scenario('AI assistant history survives close, reopen and page reload on mobile and desktop',async()=>{
+ for(const [page,user] of [[a,users[0]],[b,users[1]]]){
+  phase='history '+page.viewportSize().width;
+  const key='terra_ai_chat_history:'+JSON.stringify([fid,user.uid,'family']);
+  const seed=Array.from({length:55},(_,i)=>({id:'qa-history-'+i,role:i%2?'user':'model',text:'QA история '+i,createdAt:i+1,timeStr:'12:00'}));
+  await page.evaluate(({key,seed})=>localStorage.setItem(key,JSON.stringify(seed)),{key,seed});
+  // Real authenticated application UI, deterministic local model fixture; no Cloudflare traffic.
+  const url=origin+'/api/cloudflare-ai';
+  let retryCalls=0,modelCalls=0;
+  const offer='Ингредиенты:\n- Сыр — 50 г\n- Яйца — 2 шт.\n- Бекон — 100 г\nЕсли хотите, могу добавить эти продукты в список покупок.';
+  const handler=async route=>{
+   const body=route.request().postDataJSON();
+   if(body.action==='status')return route.fulfill({json:{enabled:true,configured:true,model:'fixture'}});
+   if(body.action==='query')modelCalls++;
+   if(body.action==='query'&&body.phase==='plan'&&body.prompt==='QA продукты для рецепта')return route.fulfill({json:{text:JSON.stringify({kind:'reply',reply:offer})}});
+   if(body.action==='query'&&body.phase==='plan'&&body.prompt==='QA дела на неделе')return route.fulfill({json:{text:JSON.stringify({kind:'tools',requests:[{tool:'agenda',from:'2026-12-07',to:'2026-12-13'}]})}});
+   if(body.action==='query'&&body.phase==='answer'&&body.prompt==='QA дела на неделе'){
+    const context=JSON.parse(body.summary);assert.equal(context.results[0].tool,'agenda');assert.equal(context.results[0].from,'2026-12-07');assert.equal(context.results[0].to,'2026-12-13');return route.fulfill({json:{text:'QA календарь проверен'}});
+   }
+   if(body.action==='query'&&body.phase==='plan'&&body.prompt==='QA проверенные данные при сбое')return route.fulfill({json:{text:JSON.stringify({kind:'tools',requests:[{tool:'transactions',type:'expense'}]})}});
+   if(body.action==='query'&&body.phase==='answer'&&body.prompt==='QA проверенные данные при сбое')return route.fulfill({status:503,json:{code:'unavailable',error:'Тестовый сбой модели'}});
+   if(body.action==='query'&&body.phase==='plan'&&body.prompt==='QA предложи событие')return route.fulfill({json:{text:JSON.stringify({kind:'proposal',action:'create_event',event:{title:'QA встреча ассистента',date:'2026-12-12',time:'14:30',description:''}})}});
+   if(body.action==='query'&&body.phase==='plan'&&body.prompt==='QA предложи расход')return route.fulfill({json:{text:JSON.stringify({kind:'proposal',action:'add_transaction',transaction:{amount:45.67,type:'expense',categoryId:'food',note:'QA черновик',date:'2026-12-11'}})}});
+   if(body.action==='query'&&body.phase==='plan'&&body.prompt==='QA финансовая сводка')return route.fulfill({json:{text:JSON.stringify({kind:'tools',requests:[{tool:'overview'},{tool:'transactions',type:'expense'}]})}});
+   if(body.action==='query'&&body.phase==='answer'&&body.prompt==='QA финансовая сводка'){
+    const context=JSON.parse(body.summary);assert.equal(context.results[0].tool,'overview');assert.equal(context.results[1].tool,'transactions');assert.equal(typeof context.results[1].expense,'number');return route.fulfill({json:{text:'QA финансовые данные проверены'}});
+   }
+   if(body.action==='query'&&body.phase==='plan'&&body.prompt.includes('QA исходный вопрос')){
+    retryCalls++;
+    if(retryCalls===1)return route.fulfill({status:422,json:{code:'truncated',error:'Ответ достиг лимита'}});
+    if(retryCalls===2)return route.fulfill({json:{text:'invalid JSON'}});
+    assert.equal(body.prompt,'QA исходный вопрос');
+    assert.ok(!body.summary.includes('ИИ не сформировал корректный запрос'));
+    return route.fulfill({json:{text:JSON.stringify({kind:'reply',reply:'QA восстановленный ответ'})}});
+   }
+   if(body.action==='query'&&body.phase==='plan')return route.fulfill({json:{text:JSON.stringify({kind:'reply',reply:'**QA ответ ассистента**'})}});
+   return route.abort();
+  };
+  await page.route(url,handler);
+  try{
+   const open=async()=>{await nav(page,'overview','Обзор');await btn(page,'AI Ассистент').click();const d=page.getByTestId('terra-ai-dialog');await d.waitFor({state:'visible'});return d;};
+   const close=async d=>{await btn(d,'Закрыть чат').click();await d.waitFor({state:'hidden'});};
+   let d=await open();
+   const desktop=page.viewportSize().width>=1024;
+   await d.getByTestId('terra-ai-composer').waitFor({state:'visible'});
+   // Wait for the entering panel to settle before measuring viewport bounds.
+   await page.waitForFunction(()=>{
+    const panel=document.querySelector('[data-testid="terra-ai-dialog"]');
+    if(!panel)return false;
+    const rect=panel.getBoundingClientRect();
+    return rect.top>=-1&&rect.bottom<=innerHeight+1&&rect.left>=-1&&rect.right<=innerWidth+1;
+   });
+   const box=await d.boundingBox();
+   const view=page.viewportSize();
+   assert.ok(box&&box.width>=(desktop?Math.min(1200,view.width-48)-2:view.width-2),'Chat must use available viewport width');
+   assert.ok(box&&box.height>=(desktop?view.height-50:view.height-2),'Chat must use available viewport height');
+   assert.ok(box.x>=-1&&box.y>=-1&&box.x+box.width<=view.width+1&&box.y+box.height<=view.height+1,'Chat must fit viewport');
+   const composer=await d.getByTestId('terra-ai-composer').boundingBox();
+   assert.ok(composer&&composer.y+composer.height<=view.height+1,'Composer must remain inside viewport');
+   const header=d.getByTestId('terra-ai-header'),stream=d.getByTestId('terra-ai-messages'),input=d.getByRole('textbox',{name:'Сообщение ассистенту'});
+   for(const [width,height] of desktop?[[1280,800]]:[[320,568],[390,844]]){
+    await page.setViewportSize({width,height});
+    await page.waitForFunction(()=>{const el=document.querySelector('[data-testid="terra-ai-header"]');return el&&el.getBoundingClientRect().height<=104;});
+    const geo=await d.evaluate(el=>{const h=el.querySelector('[data-testid="terra-ai-header"]'),m=el.querySelector('[data-testid="terra-ai-messages"]'),f=el.querySelector('[data-testid="terra-ai-composer"]');return {header:h.getBoundingClientRect().height,stream:m.getBoundingClientRect().height,footer:f.getBoundingClientRect().height,overflow:el.scrollWidth-el.clientWidth,headerOverflow:h.scrollWidth-h.clientWidth,streamOverflow:m.scrollWidth-m.clientWidth};});
+    assert.ok(geo.header<=104&&geo.stream>=220&&geo.overflow<=2&&geo.headerOverflow<=2&&geo.streamOverflow<=2,JSON.stringify(geo));
+    for(const name of ['Закрыть чат','Настройки ИИ','Очистить диалог']){const r=await btn(header,name).boundingBox();assert.ok(meetsTouchTarget(r),name+' '+JSON.stringify(r));}
+    const initial=await input.boundingBox();
+    await input.fill('Первая строка\nВторая строка\nТретья строка\nЧетвёртая строка');
+    await page.waitForFunction(()=>document.querySelector('[aria-label="Сообщение ассистенту"]').getBoundingClientRect().height>60);
+    assert.ok((await input.boundingBox()).height>initial.height);
+    await input.fill('');
+    await stream.evaluate(el=>{el.scrollTop=0;});
+    await btn(d,'К последнему сообщению').waitFor({state:'visible'});
+    await btn(d,'К последнему сообщению').click();
+    await btn(d,'К последнему сообщению').waitFor({state:'hidden'});
+    await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+    await d.screenshot({path:'artifacts/terra-v2-pilot/assistant-chat-'+width+'.png'});
+   }
+   await page.setViewportSize(view);
+   await d.getByText('QA история 0',{exact:true}).waitFor({state:'visible'});
+   await d.getByText('QA история 54',{exact:true}).waitFor({state:'visible'});
+   await d.getByRole('textbox',{name:'Сообщение ассистенту'}).fill('QA новый вопрос');
+   await btn(d,'Отправить сообщение').click({timeout:30000});
+   await d.getByText('QA ответ ассистента',{exact:true}).waitFor({state:'visible',timeout:30000});
+   await close(d);
+   const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+   assert.equal(saved.length,57);assert.equal(saved[0].text,'QA история 0');assert.equal(saved.at(-1).text,'**QA ответ ассистента**');
+   d=await open();
+   await d.getByText('QA новый вопрос',{exact:true}).waitFor({state:'visible'});
+   await d.getByText('QA ответ ассистента',{exact:true}).waitFor({state:'visible'});
+   await close(d);await reset(page);
+   d=await open();await d.getByText('QA история 0',{exact:true}).waitFor({state:'visible'});
+   await d.getByText('QA ответ ассистента',{exact:true}).waitFor({state:'visible'});
+   phase='retry original question '+page.viewportSize().width;
+   await d.getByRole('textbox',{name:'Сообщение ассистенту'}).fill('QA исходный вопрос');
+   await btn(d,'Отправить сообщение').click();
+   await btn(d,'Повторить вопрос').waitFor({state:'visible',timeout:30000});
+   assert.equal(retryCalls,2);
+   await btn(d,'Повторить вопрос').click();
+   await d.getByText('QA восстановленный ответ',{exact:true}).waitFor({state:'visible',timeout:30000});
+   assert.equal(retryCalls,3);
+   assert.equal(await d.getByText('QA исходный вопрос',{exact:true}).count(),1);
+   assert.equal(await btn(d,'Повторить вопрос').count(),0);
+   phase='contextual shopping offer, calendar and finance '+page.viewportSize().width;
+   const sendText=async text=>{await d.getByRole('textbox',{name:'Сообщение ассистенту'}).fill(text);await btn(d,'Отправить сообщение').click();};
+   const snapshot=async ref=>JSON.stringify((await ref.get()).docs.map(x=>[x.id,x.data()]).sort((a,b)=>a[0].localeCompare(b[0])));
+   const shoppingRef=family.collection('shopping'),eventsRef=family.collection('events');
+   const [beforeShopping,beforeEvents,beforeRows]=await Promise.all([snapshot(shoppingRef),snapshot(eventsRef),snapshot(rows)]);
+   await sendText('QA продукты для рецепта');await d.getByText('Если хотите, могу добавить эти продукты в список покупок.',{exact:false}).waitFor({state:'visible'});
+   const previousCalls=modelCalls,start=Date.now();await sendText('Давай');
+   const proposal=page.getByRole('alertdialog',{name:'Добавить покупки?'});
+   await proposal.waitFor({state:'visible',timeout:15000});
+   console.log('QA shopping proposal elapsed ms '+(Date.now()-start)+'; upstream calls '+(modelCalls-previousCalls));
+   assert.equal(modelCalls,previousCalls);
+   await proposal.getByTestId('terra-ai-proposal-details').getByText('Сыр',{exact:true}).waitFor({state:'visible'});
+   await proposal.getByTestId('terra-ai-proposal-details').getByText('50 г',{exact:true}).waitFor({state:'visible'});
+   await proposal.screenshot({path:'artifacts/terra-v2-pilot/assistant-shopping-'+view.width+'.png'});
+   assert.equal(await snapshot(shoppingRef),beforeShopping);
+   await btn(proposal,'Отмена').click();await proposal.waitFor({state:'hidden'});
+   assert.equal(await snapshot(shoppingRef),beforeShopping);
+   await sendText('QA дела на неделе');await d.getByText('QA календарь проверен',{exact:true}).waitFor({state:'visible',timeout:30000});
+   await sendText('QA финансовая сводка');await d.getByText('QA финансовые данные проверены',{exact:true}).waitFor({state:'visible',timeout:30000});
+   await sendText('QA проверенные данные при сбое');await d.getByText(/ИИ не смог сформулировать ответ/).waitFor({state:'visible',timeout:30000});
+   const beforeDirect=modelCalls,directStart=Date.now();
+   await sendText('Какие дела на неделе?');await d.getByText(/Планы на неделю /).waitFor({state:'visible',timeout:15000});
+   await sendText('Какой баланс?');await d.getByText(/Основной баланс \(/).waitFor({state:'visible',timeout:15000});
+   assert.equal(modelCalls,beforeDirect);
+   console.log('QA two direct factual answers elapsed ms '+(Date.now()-directStart)+'; upstream calls 0');
+   const eventProposal=page.getByRole('alertdialog',{name:'Создать событие?'});
+   await sendText('QA предложи событие');await eventProposal.waitFor({state:'visible',timeout:15000});
+   await eventProposal.getByText(/QA встреча ассистента/).waitFor({state:'visible'});
+   assert.equal(await snapshot(eventsRef),beforeEvents);
+   await btn(eventProposal,'Отмена').click();await eventProposal.waitFor({state:'hidden'});
+   const txProposal=page.getByRole('alertdialog',{name:'Добавить операцию?'});
+   await sendText('QA предложи расход');await txProposal.waitFor({state:'visible',timeout:15000});
+   await txProposal.getByText(/QA черновик/).waitFor({state:'visible'});
+   assert.equal(await snapshot(rows),beforeRows);
+   await btn(txProposal,'Отмена').click();await txProposal.waitFor({state:'hidden'});
+   assert.equal(await snapshot(eventsRef),beforeEvents);assert.equal(await snapshot(rows),beforeRows);
+   assert.equal(await snapshot(shoppingRef),beforeShopping);
+   await btn(d,'Очистить диалог').click();
+   const confirm=page.getByRole('alertdialog',{name:'Очистить историю ИИ-чата?'});
+   await btn(confirm,'Отмена').click();await confirm.waitFor({state:'hidden'});
+   await d.getByText('QA новый вопрос',{exact:true}).waitFor({state:'visible'});
+   await btn(d,'Очистить диалог').click();await btn(confirm,'Очистить историю').click();
+   await confirm.waitFor({state:'hidden'});await close(d);
+   d=await open();assert.equal(await d.getByText('QA новый вопрос',{exact:true}).count(),0);
+   await d.getByText('Чем помочь? Можно спросить о бюджете, покупках или планах.',{exact:true}).waitFor({state:'visible'});
+   await d.getByTestId('terra-ai-starters').waitFor({state:'visible'});
+   await d.screenshot({path:'artifacts/terra-v2-pilot/assistant-welcome-'+view.width+'.png'});
+   await close(d);
+  }finally{await page.unroute(url,handler);}
+ }
+});
 await scenario('ALFA partial import, replay, mobile review action and persistence',async()=>{
  phase='wait for review capability';
  const owner=users[0],inbox=family.collection('members').doc(owner.uid).collection('alfaReview');
@@ -1843,7 +2024,7 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
   for(const p of [a,b]){
    await openSettings(p);
    const navigation=modal(p).getByRole('navigation',{name:'Разделы настроек'}).filter({visible:true});
-   const expected=['accounts','budget','goals','categories','account','family','appearance','navigation','integrations','data','diagnostics'];
+   const expected=['accounts','bank-accounts','budget','goals','categories','account','family','appearance','navigation','integrations','data','diagnostics'];
    assert.deepEqual(await navigation.locator('[data-settings-nav]').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('data-settings-nav'))),expected);
    if(p===b){
     for(const row of await navigation.locator('[data-settings-nav]').all()){
@@ -1853,7 +2034,7 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
      assert.deepEqual(await row.boundingBox(),before,'Settings nav hover must not shift geometry');
     }
    }
-   for(const name of ['Счета и остатки','Параметры бюджета','Накопительные цели','Категории и правила','Мой профиль','Семья']){
+   for(const name of ['Счета и остатки','Банковские счета','Параметры бюджета','Накопительные цели','Категории и правила','Мой профиль','Семья']){
     await selectSection(p,new RegExp('^'+name));
     const content=modal(p).locator('[data-settings-section]').filter({visible:true});
     await content.waitFor({state:'visible'});
@@ -2057,6 +2238,170 @@ await scenario('SAVINGS Alfa explicit account disposition, persisted identity an
  }finally{
   const cleanup=await read();await Promise.all(cleanup.docs.map(d=>d.ref.delete()));
   await shared.update({savingsAccountOpening:before.savingsAccountOpening===undefined?FieldValue.delete():before.savingsAccountOpening});
+ }
+});
+await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account guard and replay',async()=>{
+ const shared=family.collection('config').doc('settings'),owner=users[0];
+ const userRef=db.collection('users').doc(owner.uid);
+ const inbox=family.collection('members').doc(owner.uid).collection('alfaReview');
+ const before=(await shared.get()).data(),oldUser=(await userRef.get()).data(),oldRule=oldUser?.alfaSavingsRule,oldRegistry=oldUser?.alfaBankAccounts;
+ const account='40817810000000001234',other='40817810000000011234',savingsNumbers=['40817810000000002234','40817810000000003234','40817810000000004234'];
+ const day=await a.evaluate(()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');});
+ const raw='Между своими счетами';
+ const exportFile=data=>{
+  const wb=XLSX.utils.book_new();
+  const header=['Дата операции','Дата проводки','Название счета','Номер счета','Название карты','Номер карты','Описание операции','Сумма','Валюта','Статус','Категория','MCC код','Тип','','Комментарий','Кэшбэк','Тип кэшбэка'];
+  const records=data.map(([time,number,amount,type])=>[day+' '+time,day,'Текущий зарплатный счёт',number,'','',raw,amount,'RUR','Выполнен',raw,'',type,'','','','']);
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([header,...records]),'Выписка');
+  return XLSX.write(wb,{type:'buffer',bookType:'xlsx'});
+ };
+ const send=async(buffer,expectError=false)=>{
+  await a.waitForFunction(()=>window.__budgetAlfaReviewProtocol===1,null,{timeout:60000});
+  const sha=createHash('sha256').update(buffer).digest('hex');
+  await a.evaluate(sha=>{
+   window.__budgetAlfaReviewRun=true;window.__qaAutoSavings=null;
+   window.addEventListener('budget:import-review-result',e=>{window.__qaAutoSavings={kind:'result',detail:e.detail}},{once:true});
+   window.addEventListener('budget:import-review-error',e=>{window.__qaAutoSavings={kind:'error',detail:e.detail}},{once:true});
+   window.__budgetAlfaReviewRequest={fileSha256:sha,scope:window.__budgetAlfaReviewScope,acceptEmpty:true};
+  },sha);
+  await a.locator('#import-input').setInputFiles({name:'alfa_auto_savings_qa.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer});
+  await a.waitForFunction(()=>window.__qaAutoSavings,null,{timeout:90000});
+  const result=await a.evaluate(()=>window.__qaAutoSavings);
+  assert.equal(result.kind,expectError?'error':'result',JSON.stringify(result));assert.equal(result.detail.fileSha256,sha);
+  if(expectError)return result.detail.code;
+  return [result.detail.requested,result.detail.created,result.detail.existing,result.detail.queued,result.detail.unverified];
+ };
+ const readMoney=async(locator)=>Number((await locator.innerText()).replace(/[^0-9,.-]/g,'').replace(',','.'));
+ const expectMoney=async(locator,value)=>{for(let i=0;i<80;i++){if(await locator.count()&&await readMoney(locator)===value)return;await new Promise(r=>setTimeout(r,250));}assert.equal(await readMoney(locator),value);};
+ const savings=p=>visible(panel(p,'overview').getByTestId('overview-savings-account')).locator('strong');
+ const balance=()=>a.getByTestId('overview-balance-value-mobile');
+ const monthly=()=>visible(panel(a,'overview').locator('[data-overview-month-money]'));
+ const existingIds=new Set((await rows.get()).docs.map(d=>d.id));
+ const existingPending=new Set((await inbox.get()).docs.map(d=>d.id));
+ const routeUrl=origin+'/api/alfa-sync';
+ const fixture=route=>route.fulfill({json:{paired:false,online:false,heartbeatAt:null,task:null,job:null,journal:[]}});
+ await a.route(routeUrl,fixture);
+ try{
+  phase='set initial balance and mapping through real UI';
+  await shared.update({initialBalance:45000,savingsAccountOpening:{amount:25000,date:day}});
+  await reset(a);await reset(b);await nav(a,'overview','Обзор');await nav(b,'overview','Обзор');
+  await expectMoney(savings(a),25000);await expectMoney(savings(b),25000);
+  const base=await readMoney(balance()),monthBefore=await monthly().innerText();
+  await nav(a,'budget','Бюджет');
+  await btn(panel(a,'budget'),'Синхронизация Альфа-Банка').click();
+  const dialog=a.getByRole('dialog',{name:'Синхронизация Альфа-Банка',exact:true});
+  await dialog.getByRole('button',{name:'Подключить компьютер',exact:true}).waitFor({state:'visible'});
+  assert.equal(await btn(dialog,'Синхронизировать сейчас').isDisabled(),true);
+  assert.equal(await dialog.getByLabel('Номер основного банковского счёта (20 цифр)').count(),0);
+  await btn(dialog,'Подключить компьютер').click();
+  assert.equal(await dialog.getByRole('link',{name:'Скачать установщик Windows'}).getAttribute('href'),'/Budget-AlfaSync-Setup.cmd');
+  await btn(dialog,'Назад').click();
+  assert.equal(await btn(dialog,'Настройки внутренних переводов').count(),0);
+  await btn(dialog,'Закрыть синхронизацию').click();await dialog.waitFor({state:'hidden'});
+  await nav(a,'overview','Обзор');
+  await btn(panel(a,'overview'),'Настройки и профиль').click();
+  const settings=a.locator('[data-terra-settings]');
+  await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Банковские счета/,false).click();
+  const accounts=settings.getByTestId('alfa-bank-accounts');
+  await btn(accounts,'Настроить банковские счета').click();
+  const settingsBefore=JSON.stringify((await shared.get()).data());
+  const rowsBefore=JSON.stringify((await rows.get()).docs.map(d=>[d.id,d.data()]));
+  const queueBefore=JSON.stringify((await inbox.get()).docs.map(d=>[d.id,d.data()]));
+  await accounts.getByLabel('Номер основного банковского счёта (20 цифр)').fill(account);
+  await accounts.getByLabel('Общий остаток накоплений',{exact:true}).selectOption('shared');
+  assert.equal(await btn(accounts,'Сохранить банковские счета').isDisabled(),true);
+  for(const number of savingsNumbers){
+   await btn(accounts,'Добавить накопительный счёт').click();
+   await accounts.getByLabel('Номер накопительного счёта (20 цифр)').fill(number);
+   await btn(accounts,'Добавить счёт').click();
+   await btn(accounts,'Добавить накопительный счёт').waitFor({state:'visible'});
+  }
+  // A duplicate and a primary account must never be registered as savings.
+  await btn(accounts,'Добавить накопительный счёт').click();
+  await accounts.getByLabel('Номер накопительного счёта (20 цифр)').fill(savingsNumbers[0]);
+  await btn(accounts,'Добавить счёт').click();
+  await accounts.getByRole('alert').filter({hasText:'Этот счёт уже добавлен.'}).waitFor({state:'visible'});
+  await btn(accounts,'Отмена добавления').click();
+  assert.equal(await btn(accounts,'Сохранить банковские счета').isDisabled(),true);
+  await accounts.getByRole('checkbox',{name:/Подтверждаю, что все операции/}).check();
+  await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+  await accounts.screenshot({path:'artifacts/terra-v2-pilot/bank-accounts-edit-mobile.png'});
+  await btn(accounts,'Сохранить банковские счета').click();
+  await accounts.getByText('Банковские счета сохранены. История и остатки не изменены.',{exact:true}).waitFor({state:'visible'});
+  const storedUser=(await userRef.get()).data(),stored=storedUser.alfaBankAccounts;
+  assert.equal(storedUser.alfaSavingsRule,undefined);
+  assert.equal(stored.accountSuffix,'1234');assert.equal(stored.scope,'shared');assert.equal(stored.enabled,true);
+  assert.equal(stored.accountHash,createHash('sha256').update('budget/alfa/main/v1\0'+owner.uid+'\0'+account).digest('hex'));
+  assert.deepEqual(stored.savingsAccounts,savingsNumbers.map(number=>({accountHash:createHash('sha256').update('budget/alfa/main/v1\0'+owner.uid+'\0'+number).digest('hex'),accountSuffix:number.slice(-4)})));
+  for(const n of [account,...savingsNumbers])assert.ok(!JSON.stringify(stored).includes(n));
+  assert.equal(JSON.stringify((await shared.get()).data()),settingsBefore);
+  assert.equal(JSON.stringify((await rows.get()).docs.map(d=>[d.id,d.data()])),rowsBefore);
+  assert.equal(JSON.stringify((await inbox.get()).docs.map(d=>[d.id,d.data()])),queueBefore);
+  await accounts.screenshot({path:'artifacts/terra-v2-pilot/bank-accounts-mobile.png'});
+  await btn(settings,'Закрыть настройки').click();await settings.waitFor({state:'hidden'});
+  await reset(a);await nav(a,'overview','Обзор');await btn(panel(a,'overview'),'Настройки и профиль').click();
+  await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Банковские счета/,false).click();
+  await accounts.getByText('Накопительный счёт 3',{exact:true}).waitFor({state:'visible'});
+  await btn(settings,'Закрыть настройки').click();await settings.waitFor({state:'hidden'});
+  await nav(a,'budget','Бюджет');
+  phase='automatic bank export of main account: deposit and withdrawal';
+  const file=exportFile([['10:51:01',account,'5000.00','Списание'],['10:51:02',account,'1500.00','Пополнение']]);
+  phase='read-only preview: no financial document or review queue changes';
+  const snapshot=async collection=>JSON.stringify((await collection.get()).docs.map(d=>[d.id,d.data()]).sort((a,b)=>a[0].localeCompare(b[0])));
+  const savedBefore=await snapshot(rows),queuedBefore=await snapshot(inbox);
+  await btn(panel(a,'budget'),'Синхронизация Альфа-Банка').click();
+  const sync=a.getByTestId('alfa-sync-dialog');
+  const viewport=a.viewportSize();
+  await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+  for(const [width,height] of [[320,568],[1280,800]]){
+   await a.setViewportSize({width,height});
+   const geo=await sync.evaluate(el=>{const b=el.getBoundingClientRect();const action=[...el.querySelectorAll('button')].find(x=>x.textContent.includes('Подключить компьютер'));const r=action.getBoundingClientRect();return {fits:b.left>=-1&&b.top>=-1&&b.right<=innerWidth+1&&b.bottom<=innerHeight+1,primaryVisible:r.top>=b.top&&r.bottom<=b.bottom,horizontal:el.scrollWidth-el.clientWidth};});
+   assert.ok(geo.fits&&geo.primaryVisible&&geo.horizontal<=2,JSON.stringify(geo));
+   await sync.screenshot({path:'artifacts/terra-v2-pilot/alfa-sync-'+width+'.png'});
+  }
+  if(viewport)await a.setViewportSize(viewport);
+  await btn(sync,'Предварительный просмотр импорта').click();
+  await sync.getByTestId('alfa-preview-file').setInputFiles({name:'alfa_preview_qa.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:file});
+  await sync.getByTestId('alfa-preview-result').waitFor({state:'visible',timeout:60000});
+  assert.equal(await sync.getByTestId('alfa-preview-filename').innerText(),'alfa_preview_qa.xlsx');
+  await sync.getByText('Операций в выписке: 2. Запись не выполнялась.',{exact:true}).waitFor({state:'visible'});
+  await sync.getByText(/На накопительный счёт/).waitFor({state:'visible'});
+  await sync.getByText(/С накопительного счёта/).waitFor({state:'visible'});
+  assert.equal(await snapshot(rows),savedBefore);
+  assert.equal(await snapshot(inbox),queuedBefore);
+  await sync.screenshot({path:'artifacts/terra-v2-pilot/alfa-sync-preview.png'});
+  await btn(sync,'Закрыть синхронизацию').click();await sync.waitFor({state:'hidden'});
+  phase='automatic bank export of main account: deposit and withdrawal';
+  assert.deepEqual(await send(file),[2,2,0,0,0]);
+  const imported=(await rows.where('rawNote','==',raw).get()).docs.filter(d=>!existingIds.has(d.id));
+  assert.equal(imported.length,2);
+  assert.deepEqual(imported.map(d=>[d.data().type,d.data().amount]).sort(),[['expense',5000],['income',1500]]);
+  for(const d of imported){assert.equal(d.data().savingsAccountScope,'shared');assert.equal(d.data().category,'transfer');assert.equal(d.data().linkedGoalId,undefined);assert.equal(d.data().memberId,'a');}
+  await nav(a,'overview','Обзор');await expectMoney(savings(a),28500);await expectMoney(savings(b),28500);await expectMoney(balance(),base-3500);
+  assert.equal(await monthly().innerText(),monthBefore);
+  phase='replay after reload';
+  await reset(a);assert.deepEqual(await send(file),[2,0,2,0,0]);
+  await nav(a,'overview','Обзор');await expectMoney(savings(a),28500);await expectMoney(balance(),base-3500);
+  assert.equal(await monthly().innerText(),monthBefore);
+  phase='registered savings statement and mixed statement blocked before any write';
+  const snapshotAfterMain=await snapshot(rows),queueAfterMain=await snapshot(inbox);
+  for(const n of savingsNumbers)assert.equal(await send(exportFile([['10:52:00',n,'5000.00','Пополнение']]),true),'IMPORT_BLOCKED');
+  assert.equal(await send(exportFile([['10:52:00',account,'400.00','Списание'],['10:52:00',savingsNumbers[0],'400.00','Пополнение']]),true),'IMPORT_BLOCKED');
+  assert.equal(await snapshot(rows),snapshotAfterMain);assert.equal(await snapshot(inbox),queueAfterMain);
+  phase='mixed account statement and suffix collision: hold both sides for review';
+  assert.deepEqual(await send(exportFile([['10:52:01',account,'222.00','Списание'],['10:52:01',other,'222.00','Пополнение']])),[2,0,0,2,0]);
+  const deferred=(await inbox.get()).docs.filter(d=>!existingPending.has(d.id));
+  assert.equal(deferred.length,2);
+  for(const d of deferred){assert.equal(d.data().reason,'savings');assert.equal(d.data().row.savingsAccountScope,undefined);assert.equal((await rows.doc(d.id).get()).exists,false);}
+  await expectMoney(savings(a),28500);await expectMoney(balance(),base-3500);assert.equal(await monthly().innerText(),monthBefore);
+  console.log('PASS automatic savings deposit, withdrawal, replay and mixed-account refusal');
+ }finally{
+  await a.unroute(routeUrl,fixture);
+  const added=(await rows.where('rawNote','==',raw).get()).docs.filter(d=>!existingIds.has(d.id));
+  const pending=(await inbox.get()).docs.filter(d=>!existingPending.has(d.id));
+  await Promise.all([...added,...pending].map(d=>d.ref.delete()));
+  await userRef.update({alfaSavingsRule:oldRule===undefined?FieldValue.delete():oldRule,alfaBankAccounts:oldRegistry===undefined?FieldValue.delete():oldRegistry});
+  await shared.update({initialBalance:before.initialBalance===undefined?FieldValue.delete():before.initialBalance,savingsAccountOpening:before.savingsAccountOpening===undefined?FieldValue.delete():before.savingsAccountOpening});
  }
 });
 await scenario('SET-goals create, edit without overwriting concurrent balance, delete',async()=>{

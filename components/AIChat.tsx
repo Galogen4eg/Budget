@@ -7,15 +7,23 @@
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { 
-  X, Trash2, CheckCircle2, User, PlusCircle, ArrowUp,
-  CheckSquare, Square, Lock, Sparkles, Volume2
+  X, Trash2, CheckCircle2, Settings2, PlusCircle, ArrowUp, ArrowDown, Mic, ShoppingCart,
+  CheckSquare, Square, Sparkles, Volume2
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { addItem, addItemsBatch, saveTransactionWithGoal } from '../utils/db';
+import { addItem, addItemsBatch, saveTransactionWithGoal,saveFamilyPlanEvent } from '../utils/db';
 import { queryGrokAssistant } from '../utils/grokAssistant';
 import { updateGrokSettings } from '../utils/grokClient';
+import { AssistantMessageText } from './AssistantMessageText';
+import {assistantHistoryKey,readAssistantHistory,persistAssistantHistory,browserAssistantHistoryStorage} from '../utils/assistantChatHistory';
+import {updateCloudflareAi} from '../utils/cloudflareAiClient';
+import {queryCloudflarePersonalAssistant} from '../utils/cloudflarePersonalAssistant';
+import type {EditProposal} from '../utils/assistantTransactionEdit';
+import {commitAssistantEdit} from '../utils/assistantTransactionEditStore';
+import {auth} from '../firebase';
+import {ledgerBalance,budgetTransactionDay} from '../utils/budgetFinancialMath';
 import { ConfirmationModal } from './ConfirmationModal';
 import {useModalSurface} from '../hooks/useDialogFocus';
 import useModalBackHandler from '../hooks/useModalBackHandler';
@@ -50,6 +58,7 @@ interface Message {
 interface AIChatProps {
   readonly onClose?: () => void;
   readonly onOpenSettings?: () => void;
+  readonly onOpenReconciliation?: () => void;
 }
 
 const getCurrentFormattedTime = () => {
@@ -64,28 +73,52 @@ const createWelcomeMessage = (): Message => ({
   timeStr: getCurrentFormattedTime(),
 });
 
-export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
+export const AIChat: React.FC<AIChatProps> = props=>{
+ const {familyId,user,isOfflineMode}=useAuth();
+ const {householdPersonal,personalDisplayOnly,budgetMode,settings,settingsReady}=useData();
+ // Do not hydrate or write a temporary family/policy scope while settings load.
+ if(user&&!isOfflineMode&&(!familyId||!settingsReady))return <div className="flex-1 min-h-0 p-4">
+  {props.onClose&&<button type="button" onClick={props.onClose} aria-label="Закрыть чат" className="min-w-[44px] min-h-[44px]"><X size={24}/></button>}
+  <p role="status" className="text-sm text-[var(--terra-muted)]">Подтверждаем аккаунт и режим бюджета, чтобы восстановить историю…</p>
+ </div>;
+ const scope=assistantHistoryKey({familyId,uid:user?.uid,householdPersonal,personalDisplayOnly,budgetMode,privateView:Boolean(settings.privacyMode)});
+ return <ScopedAIChat key={scope} historyKey={scope} {...props}/>;
+};
+const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOpenSettings,onOpenReconciliation,historyKey }) => {
   const { 
     transactions, setTransactions, 
     shoppingItems, setShoppingItems, 
     events, setEvents, 
     members, categories, 
     settings, householdPersonal, personalDisplayOnly,
-    currentMonthSpent, totalBalance, displayTransactions, displayMembers, financialDataStatus
+    currentMonthSpent, totalBalance, displayTransactions, displayMembers, financialDataStatus,displaySettings,displayGoals,displayDebts,budgetMode,financialSettings,personalOpeningKnown,shoppingReady,familyCalendarReady,aiKnowledge
   } = useData();
   const { familyId, user, isOfflineMode } = useAuth();
-  const [provider,setProvider]=useState<'loading'|'existing'|'grok'|'unavailable'>(user&&!isOfflineMode?'loading':'existing');
-  const [grokProposal,setGrokProposal]=useState<{id:string;output:AIAssistantOutput;description:string}|null>(null);
+  const [provider,setProvider]=useState<'loading'|'existing'|'grok'|'cloudflare'|'unavailable'>(user&&!isOfflineMode?'loading':'existing');
+  const [grokProposal,setGrokProposal]=useState<{id:string;output:AIAssistantOutput;description:string;provider:'grok'|'cloudflare'}|null>(null);
+  const requestRef=useRef<AbortController|null>(null);
+  const [editProposal,setEditProposal]=useState<EditProposal|null>(null);
+  const [reconcileOffered,setReconcileOffered]=useState(false);
   useEffect(()=>{
     const controller=new AbortController();
     if(!user||isOfflineMode){setProvider('existing');return ()=>controller.abort();}
     setProvider('loading');
-    updateGrokSettings(user.uid,{action:'status'},controller.signal).then(status=>{if(!controller.signal.aborted)setProvider(status.enabled?'grok':'existing');}).catch(()=>{if(!controller.signal.aborted)setProvider('unavailable');});
+    // Resolve Cloudflare independently; an unavailable Grok server cannot block it.
+    (async()=>{
+      try{
+        const cloud=await updateCloudflareAi(user.uid,{action:'status'},controller.signal);
+        if(controller.signal.aborted)return;
+        if(cloud.enabled){setProvider('cloudflare');return;}
+      }catch{if(controller.signal.aborted)return;}
+      try{
+        const status=await updateGrokSettings(user.uid,{action:'status'},controller.signal);
+        if(!controller.signal.aborted)setProvider(status.enabled?'grok':'existing');
+      }catch{if(!controller.signal.aborted)setProvider('unavailable');}
+    })();
     return ()=>controller.abort();
   },[user?.uid,isOfflineMode]);
-  const historyKey='terra_ai_chat_history:'+JSON.stringify([familyId??'local',user?.uid??'demo',householdPersonal?'personal':personalDisplayOnly?'personal-display':'family']);
   const activeScopeRef=useRef(true);
-  useEffect(()=>{activeScopeRef.current=true;return ()=>{activeScopeRef.current=false;};},[]);
+  useEffect(()=>{activeScopeRef.current=true;return ()=>{activeScopeRef.current=false;requestRef.current?.abort();};},[]);
 
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -95,6 +128,9 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
   const attachRef = useRef<HTMLButtonElement>(null);
 
   const bottomRef = useRef<HTMLDivElement>(null);
+  const messagesViewportRef=useRef<HTMLElement>(null);
+  const stickToBottomRef=useRef(true);
+  const [awayFromBottom,setAwayFromBottom]=useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const recognitionRef = useRef<any>(null);
   useEffect(()=>()=>{
@@ -112,36 +148,36 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
     );
   }, [settings.geminiApiKey]);
 
-  // Load chat history
-  const [messages, setMessages] = useState<Message[]>(() => {
-    try {
-      const saved = localStorage.getItem(historyKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          // Remove only the two known synthetic initial messages, never user-created history.
-          const actual=parsed.filter((m:Message)=>m.id!=='welcome_user_init'&&m.id!=='welcome_bot_init');
-          return actual.length?actual:[createWelcomeMessage()];
-        }
-      }
-    } catch (e) {
-      console.warn('Не удалось загрузить историю диалога AI:', e);
-    }
-    return [createWelcomeMessage()];
-  });
+  // Hydrate only on the confirmed scope. Never write a welcome message on mount.
+  const [restored]=useState(()=>readAssistantHistory<Message>(browserAssistantHistoryStorage,historyKey));
+  const [messages,renderMessages]=useState<Message[]>(()=>restored.messages.length?restored.messages:[createWelcomeMessage()]);
+  const messagesRef=useRef(messages);
+  const [historyWarning,setHistoryWarning]=useState(restored.warning);
+  const [clearHistoryOpen,setClearHistoryOpen]=useState(false);
+  const setMessages=(update:Message[]|((previous:Message[])=>Message[]))=>{
+    if(!activeScopeRef.current)return;
+    const next=typeof update==='function'?update(messagesRef.current):update;
+    messagesRef.current=next;
+    // Persist before React commits/unmounts: closing immediately after send or reply
+    // must not lose messages. Keep the existing per-account/per-mode storage keys.
+    setHistoryWarning(!persistAssistantHistory(browserAssistantHistoryStorage,historyKey,next));
+    renderMessages(next);
+  };
 
-  // Save history
-  useEffect(() => {
-    try {
-      localStorage.setItem(historyKey, JSON.stringify(messages.slice(-50)));
-    } catch (e) {
-      console.warn('Не удалось сохранить историю диалога AI:', e);
-    }
-  }, [messages,historyKey]);
-
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
-  }, [messages, loading]);
+  const jumpToLatest=()=>{
+    stickToBottomRef.current=true;
+    setAwayFromBottom(false);
+    const el=messagesViewportRef.current;
+    if(el)el.scrollTop=el.scrollHeight;
+  };
+  useEffect(()=>{
+    if(stickToBottomRef.current)jumpToLatest();
+  },[messages,loading]);
+  useEffect(()=>{
+    const el=textareaRef.current;if(!el)return;
+    el.style.height='auto';
+    el.style.height=Math.min(132,Math.max(24,el.scrollHeight))+'px';
+  },[input]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -212,9 +248,12 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
 
   // Assistant Actions
   const executeAssistantAction = async (output: AIAssistantOutput, proposalId?:string) => {
-    if(proposalId&&(!familyId||!activeScopeRef.current))throw new Error('Семейное пространство не подтверждено');
+    if(proposalId&&(!familyId||!activeScopeRef.current||auth.currentUser?.uid!==user?.uid))throw new Error('Семейное пространство не подтверждено');
+    const confirmedOwner=proposalId?members.find(m=>m.userId===user?.uid)?.id:undefined;
+    if(proposalId&&!confirmedOwner)throw new Error('Личный профиль не подтверждён');
     if (output.actionType === 'add_shopping' && output.shoppingPayload?.items?.length) {
-      const targetMemberId = members[0]?.id || user?.uid || 'all';
+      if(proposalId&&!shoppingReady)throw new Error('Список покупок не синхронизирован');
+      const targetMemberId = confirmedOwner || members[0]?.id || user?.uid || 'all';
       const newItems: ShoppingItem[] = output.shoppingPayload.items.map((item,index) => ({
         id: proposalId?'shop_'+proposalId+'_'+index:`shop_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         title: item.title,
@@ -240,11 +279,11 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
         description: output.eventPayload.description || 'Создано через AI-ассистента',
         date: output.eventPayload.date,
         time: output.eventPayload.time,
-        memberIds: members.map(m => m.id),
+        memberIds: confirmedOwner?[confirmedOwner]:members.map(m => m.id),
       };
 
       if (familyId) {
-        await addItem(familyId, 'events', newEvent);
+        if(proposalId){if(!familyCalendarReady)throw new Error('Календарь не синхронизирован');await saveFamilyPlanEvent(familyId,newEvent,null);}else await addItem(familyId, 'events', newEvent);
       }
       if(activeScopeRef.current)setEvents(prev => prev.some(e=>e.id===newEvent.id)?prev:[...prev,newEvent]);
       showToast(`Событие создано: «${newEvent.title}»`);
@@ -265,7 +304,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
       };
 
       if (!familyId) throw new Error('Семья не подключена');
-      if(proposalId)await saveTransactionWithGoal(familyId,newTx,false);
+      if(proposalId){if(financialDataStatus!=='ready'||!categories.some(c=>c.id===p.categoryId&&(!c.transactionType||c.transactionType===p.type)))throw new Error('Финансовые данные изменились');await saveTransactionWithGoal(familyId,newTx,false);}
       else await addItem(familyId, 'transactions', newTx);
       if(activeScopeRef.current)setTransactions(prev => prev.some(tx=>tx.id===newTx.id)?prev:[newTx, ...prev]);
       showToast(`Расход записан: ${newTx.amount.toLocaleString('ru-RU')} ₽`);
@@ -273,11 +312,13 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
   };
 
   // Send message
-  const handleSend = async (textToSend?: string) => {
+  const handleSend = async (textToSend?: string, retry=false) => {
     const prompt = (textToSend || input).trim();
-    if (!prompt || loading || grokProposal) return;
-    if(provider==='loading'||provider==='unavailable'){toast.error('Подключение Grok не подтверждено. Выберите доступный режим.');return;}
-    if(provider==='grok'&&(!user||!familyId||(!settings.privacyMode&&financialDataStatus!=='ready'))){toast.error('Дождитесь подтверждения данных бюджета');return;}
+    if (!prompt || loading || requestRef.current || grokProposal || editProposal) return;
+    if(retry&&(!messages.at(-1)?.isError||messages.at(-2)?.role!=='user'||messages.at(-2)?.text!==prompt))return;
+    const requestHistory=retry?messages.slice(0,-2):messages;
+    if(provider==='loading'||provider==='unavailable'){toast.error('Подключение ИИ не подтверждено. Выберите доступный режим.');return;}
+    if((provider==='grok'||provider==='cloudflare')&&(!user||!familyId||(!settings.privacyMode&&financialDataStatus!=='ready'))){toast.error('Дождитесь подтверждения данных бюджета');return;}
 
     if (showVoiceOverlay) closeVoiceModal();
 
@@ -290,30 +331,53 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
       timeStr: nowTime,
     };
 
-    setMessages(prev => [...prev, userMessage]);
+    stickToBottomRef.current=true;
+    setAwayFromBottom(false);
+    setMessages(prev => retry?prev.slice(0,-1):[...prev, userMessage]);
     setInput('');
     setLoading(true);
+    const controller=new AbortController();requestRef.current=controller;
 
     try {
-      const historyPayload = messages.map(m => ({ role: m.role, text: m.text }));
+      const historyPayload = requestHistory.filter(m=>!m.isError).map(m => ({ role: m.role, text: m.text }));
       const context={
         transactions:provider==='grok'?(settings.privacyMode?[]:displayTransactions):personalDisplayOnly?displayTransactions:transactions,
         categories,
         members:provider==='grok'||personalDisplayOnly?displayMembers:householdPersonal?members.filter(m=>m.userId&&m.userId===user?.uid):members,
         shoppingItems,events,currency:settings.currency||'₽',
       };
-      const assistantOutput=provider==='grok'&&user
+      let assistantOutput:AIAssistantOutput;
+      if(provider==='cloudflare'&&user){
+        const own=members.find(m=>m.userId===user.uid)?.id;
+        const personal=householdPersonal||personalDisplayOnly||budgetMode==='personal';
+        const onlyFilter=personal&&!householdPersonal&&!personalDisplayOnly;
+        const scopedSettings=onlyFilter?{...displaySettings,mandatoryExpenses:financialSettings.personalMandatoryExpenses??[],manualPaidExpenses:financialSettings.personalManualPaidExpenses??{},manualReservedAmount:financialSettings.personalManualReservedAmount,enableSmartReserve:financialSettings.personalEnableSmartReserve,targetMonthlyBudget:financialSettings.personalMonthlyBudget}:displaySettings;
+        const balance=onlyFilter?(own&&typeof financialSettings.personalInitialBalance==='number'?ledgerBalance(displayTransactions.filter(t=>t.memberId===own),financialSettings.personalInitialBalance,financialSettings.personalInitialBalanceDate):null):personalDisplayOnly&&!personalOpeningKnown?null:totalBalance;
+        const assertScope=()=>{if(!activeScopeRef.current||controller.signal.aborted||auth.currentUser?.uid!==user.uid)throw new Error('Область данных изменилась.');};
+        const result=await queryCloudflarePersonalAssistant(user.uid,prompt,requestHistory,{
+          privateView:Boolean(settings.privacyMode),personal,ownerId:own,scope:personal?'personal':'family',today:budgetTransactionDay(new Date().toISOString())!,currency:context.currency,
+          financialReady:financialDataStatus==='ready',plansReady:familyCalendarReady,shoppingReady,settings:scopedSettings,transactions:displayTransactions,categories,members:displayMembers,
+          goals:displayGoals,debts:displayDebts,events,shopping:shoppingItems,knowledge:personal&&!householdPersonal?[]:aiKnowledge,balance
+        },assertScope,controller.signal);
+        assertScope();
+        if(result.actionType==='assistant_edit'){setEditProposal(result.edit);return;}
+        if(result.actionType==='assistant_reconcile'){
+          setReconcileOffered(true);
+          setMessages(prev=>[...prev,{id:'reconcile_'+Date.now(),role:'model',text:'Для очистки дублей нужна свежая полная выписка Альфа-Банка. Откройте сверку: Budget покажет подтверждённые пары и изменение итога. Без вашего подтверждения записи не изменятся.',createdAt:Date.now(),timeStr:getCurrentFormattedTime()}]);return;
+        }
+        assistantOutput=result;
+      }else assistantOutput=provider==='grok'&&user
         ?await queryGrokAssistant(user.uid,prompt,historyPayload,context,Boolean(settings.privacyMode))
         :await queryGeminiAssistant(prompt,historyPayload,context,activeApiKey);
       if(!activeScopeRef.current)return;
-      if(provider==='grok'&&['add_transaction','add_shopping','create_event'].includes(assistantOutput.actionType)){
+      if((provider==='grok'||provider==='cloudflare')&&['add_transaction','add_shopping','create_event'].includes(assistantOutput.actionType)){
         const tx=assistantOutput.transactionPayload,ev=assistantOutput.eventPayload,items=assistantOutput.shoppingPayload?.items;
         const owner=members.find(m=>m.userId===user?.uid);
         if(tx&&!owner)throw new Error('Профиль участника не подтверждён');
         const description=tx
           ?(tx.type==='income'?'Доход: ':'Расход: ')+tx.amount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+context.currency+' · '+(categories.find(cat=>cat.id===tx.categoryId)?.label||tx.categoryId)+' · '+tx.date+' · '+owner?.name+(tx.note?' · '+tx.note:'')
           :ev?ev.title+' · '+ev.date+' '+ev.time:items?.map(item=>item.title+' ('+item.amount+' '+item.unit+')').join(', ')||'';
-        setGrokProposal({id:crypto.randomUUID(),output:assistantOutput,description});
+        setGrokProposal({id:crypto.randomUUID(),output:assistantOutput,description,provider});
         return;
       }
       await executeAssistantAction(assistantOutput);
@@ -334,6 +398,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
 
       setMessages(prev => [...prev, botMessage]);
     } catch (err: any) {
+      if(!activeScopeRef.current||controller.signal.aborted)return;
       let errorText = err instanceof Error ? err.message : 'Произошла ошибка связи с AI';
       setMessages(prev => [
         ...prev,
@@ -347,21 +412,19 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
         }
       ]);
     } finally {
-      setLoading(false);
+      if(requestRef.current===controller)requestRef.current=null;
+      if(activeScopeRef.current)setLoading(false);
     }
   };
 
   const handleClearHistory = () => {
-    setMessages([
-      {
-        id: `welcome_${Date.now()}`,
-        role: 'model',
-        text: 'История диалога успешно очищена. Я готов к новым задачам! Чем могу помочь вашей семье прямо сейчас?',
-        createdAt: Date.now(),
-        timeStr: getCurrentFormattedTime(),
-      }
-    ]);
-    showToast('Переписка очищена');
+    if(loading||grokProposal||editProposal)return;
+    setClearHistoryOpen(true);
+  };
+  const clearHistory=()=>{
+    stickToBottomRef.current=true;setAwayFromBottom(false);
+    setMessages([createWelcomeMessage()]);
+    setReconcileOffered(false);setClearHistoryOpen(false);
   };
 
   const toggleShoppingCheck = (msgId: string, itemTitle: string) => {
@@ -404,78 +467,40 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
         </div>
       )}
 
-      {/* Mobile Top Fixed Header */}
-      <header className="w-full z-40 pt-[env(safe-area-inset-top,0px)] bg-[var(--terra-surface)] border-b border-[var(--terra-border)] shrink-0">
-        <div className="min-h-[56px] px-3 sm:px-4 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            {onClose && (
-              <button 
-                type="button"
-                onClick={onClose}
-                aria-label="Закрыть чат" 
-                className="w-11 h-11 flex items-center justify-center rounded-full text-[var(--terra-ink)] hover:bg-[#f0ece4] dark:hover:bg-white/10 active:bg-[#eae6de] transition-colors cursor-pointer"
-              >
-                <X size={24} />
-              </button>
-            )}
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-full bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] flex items-center justify-center font-bold">
-                <Sparkles size={20} />
-              </div>
-              <div className="flex flex-col">
-                <h1 className="text-base font-headline font-semibold leading-tight text-[var(--terra-ink)] tracking-normal">
-                  ИИ-помощник
-                </h1>
-              </div>
+      <header data-testid="terra-ai-header" className="w-full z-40 pt-[env(safe-area-inset-top,0px)] bg-[var(--terra-surface)] border-b border-[var(--terra-border)] shrink-0">
+        <div className="min-h-[64px] px-2 sm:px-4 py-2 flex items-center gap-1 sm:gap-2">
+          {onClose&&<button type="button" onClick={onClose} aria-label="Закрыть чат" className="w-[44px] h-[44px] min-w-[44px] min-h-[44px] shrink-0 flex items-center justify-center rounded-lg text-[var(--terra-muted)] hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><X size={21}/></button>}
+          <div className="flex-1 min-w-0">
+            <h1 className="text-base sm:text-lg font-headline font-semibold leading-tight text-[var(--terra-ink)]">ИИ-помощник</h1>
+            <div className="flex flex-wrap gap-x-2 gap-y-0.5 mt-1 text-[11px] sm:text-xs leading-snug text-[var(--terra-muted)]">
+              <span role="status">{provider==='loading'?'Подключение…':provider==='cloudflare'?'GPT-OSS 20B':provider==='grok'?'Grok':provider==='unavailable'?'ИИ недоступен':activeApiKey?'Gemini / локальный':'Локальный режим'}</span>
+              {provider==='cloudflare'&&<span>{settings.privacyMode?'Без доступа к данным':budgetMode==='personal'||householdPersonal||personalDisplayOnly?'Личный бюджет':'Семейный бюджет'}</span>}
             </div>
           </div>
-
-          <div className="flex items-center gap-1">
-            <button 
-              type="button"
-              onClick={handleClearHistory}
-              aria-label="Очистить диалог" 
-              className="w-11 h-11 flex items-center justify-center rounded-full text-[#4a4e4a] dark:text-stone-300 hover:text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)] transition-colors cursor-pointer"
-            >
-              <Trash2 size={22} />
-            </button>
-            <div className="w-8 h-8 rounded-full bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] flex items-center justify-center">
-              <User size={18} />
-            </div>
+          <div className="flex shrink-0 items-center">
+            {onOpenSettings&&<button type="button" aria-label="Настройки ИИ" title="Настройки ИИ" onClick={onOpenSettings} className="w-[44px] h-[44px] min-w-[44px] min-h-[44px] shrink-0 flex items-center justify-center rounded-lg text-[var(--terra-muted)] hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><Settings2 size={20}/></button>}
+            <button type="button" onClick={handleClearHistory} disabled={loading||Boolean(grokProposal||editProposal)} aria-label="Очистить диалог" title="Очистить диалог" className="w-[44px] h-[44px] min-w-[44px] min-h-[44px] shrink-0 flex items-center justify-center rounded-lg text-[var(--terra-muted)] hover:text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><Trash2 size={19}/></button>
           </div>
         </div>
-        <div className="px-4 pb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--terra-muted)]">
-          <span role="status">{provider==='loading'?'Проверка Grok…':provider==='grok'?'Grok':provider==='unavailable'?'Grok недоступен':activeApiKey?'Gemini / локальный режим':'Локальный режим'}</span>
-          {provider==='unavailable'&&<button type="button" className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)]" onClick={()=>setProvider('existing')}>Использовать прежний режим</button>}
-          {onOpenSettings&&<button type="button" className="min-h-[44px] px-2 text-sm font-semibold text-[var(--terra-primary-text)]" onClick={onOpenSettings}>Настройки</button>}
-        </div>
+        {provider==='unavailable'&&<div className="px-4 pb-2"><button type="button" className="min-h-[44px] text-sm font-medium text-[var(--terra-primary-text)]" onClick={()=>setProvider('existing')}>Использовать прежний режим</button></div>}
       </header>
 
+      {historyWarning&&<p role="status" className="px-4 py-2 text-xs text-[var(--terra-danger-text)]">История не сохранена полностью в браузере. Новые сообщения доступны при повторном открытии чата на этой странице, но могут пропасть после перезагрузки. Проверьте свободное место и настройки хранения сайта.</p>}
       {/* Main Messages Stream Area */}
-      <main data-testid="terra-ai-messages" className="flex-1 min-h-0 flex flex-col relative w-full p-3 sm:p-4 overflow-y-auto overscroll-y-contain">
-        <div className="flex flex-col gap-3 max-w-2xl mx-auto w-full min-w-0 [overflow-wrap:anywhere]">
+      <main ref={messagesViewportRef} data-testid="terra-ai-messages" onScroll={e=>{const el=e.currentTarget;const near=el.scrollHeight-el.scrollTop-el.clientHeight<96;stickToBottomRef.current=near;setAwayFromBottom(!near);}} className="flex-1 min-h-0 flex flex-col relative w-full px-4 py-5 sm:px-6 sm:py-6 overflow-y-auto overscroll-y-contain">
+        <div className="flex flex-col gap-5 sm:gap-6 max-w-[760px] mx-auto w-full min-w-0 [overflow-wrap:anywhere]">
           
-          {messages.map((m) => {
+          {messages.map((m,index) => {
             const isUser = m.role === 'user';
             const isExpenseRecorded = !isUser&&!m.isError&&m.actionType==='add_transaction'&&Boolean(m.transactionPayload);
             const isShoppingList = !isUser&&!m.isError&&m.actionType==='add_shopping'&&Boolean(m.shoppingPayload);
 
             return (
-              <div key={m.id} className={`msg-in flex ${isUser ? 'justify-end' : 'gap-2.5 items-start'}`}>
+              <div key={m.id} data-message-role={m.role} className={`msg-in flex ${isUser ? 'justify-end' : 'items-start'}`}>
                 
-                {!isUser && (
-                  <div className="w-8 h-8 rounded-full bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] flex items-center justify-center shrink-0 mt-1 shadow-xs">
-                    <Sparkles size={18} />
-                  </div>
-                )}
-
-                <div className={isUser ? 'max-w-[82%]' : 'flex flex-col gap-2 max-w-[88%] w-full'}>
-                  <div className={`p-4 shadow-xs rounded-2xl ${
-                    isUser 
-                      ? 'bg-[var(--terra-soft)] text-[var(--terra-ink)] rounded-tr-xs' 
-                      : 'bg-[var(--terra-soft)] text-[var(--terra-ink)] rounded-tl-xs'
-                  }`}>
-                    
+                <div className={isUser?'max-w-[88%] sm:max-w-[78%]':'flex flex-col gap-1 min-w-0 flex-1'}>
+                  {!isUser&&<div className="flex items-center gap-2 text-[11px] text-[var(--terra-muted)] mb-1"><Sparkles size={14} className="text-[var(--terra-primary-text)]" aria-hidden="true"/><span className="font-medium">Terra</span><span className="tabular-nums">{m.timeStr}</span></div>}
+                  <div className={`min-w-0 ${isUser?'px-3.5 py-2.5 rounded-2xl rounded-br-sm bg-[var(--terra-soft)] text-[var(--terra-ink)]':m.isError?'border-l-2 border-[var(--terra-danger-text)] pl-3 py-1 text-[var(--terra-ink)]':'text-[var(--terra-ink)]'}`}>
                     {/* Expense Recorded Rich Card */}
                     {!isUser && isExpenseRecorded && (
                       <div className="space-y-3">
@@ -483,9 +508,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
                           <CheckCircle2 size={16} />
                           <span>Операция сохранена</span>
                         </div>
-                        <p className="text-sm leading-relaxed">
-                          {m.text}
-                        </p>
+                        <AssistantMessageText text={m.text}/>
                       </div>
                     )}
 
@@ -493,7 +516,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
                     {!isUser && isShoppingList && (
                       <div className="space-y-2">
                         <div className="text-xs font-bold text-[var(--terra-primary-text)] font-headline mb-2">
-                          Семейный список покупок
+                          Добавленные покупки
                         </div>
                         <div className="flex flex-col gap-1.5 mb-2">
                           {((m.shoppingPayload?.items && m.shoppingPayload.items.length > 0) 
@@ -515,7 +538,8 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
                                     toggleShoppingCheck(m.id, title);
                                   }
                                 }}
-                                className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white dark:bg-[#1C1F1E] border border-gray-200/50 dark:border-white/5 text-xs text-[var(--terra-ink)] text-left cursor-pointer transition-[color,background-color,border-color,box-shadow,transform] active:scale-[0.98]"
+                                aria-pressed={Boolean(isChecked)}
+                                className="flex min-h-[44px] items-center gap-2.5 px-2 py-2 rounded-lg border-b border-[var(--terra-border)] text-sm text-[var(--terra-ink)] text-left hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
                               >
                                 {isChecked ? (
                                   <CheckSquare size={16} className="text-[var(--terra-primary-text)] shrink-0" />
@@ -523,7 +547,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
                                   <Square size={16} className="text-[#74796e] shrink-0" />
                                 )}{' '}
                                 <span className={isChecked ? 'line-through text-[#74796e]' : ''}>
-                                  {title} {(!isDbItem && typeof item !== 'string' && item.amount) ? `(${item.amount} ${item.unit || 'шт'})` : ''}
+                                  {title} {typeof item !== 'string' && item.amount ? `(${item.amount} ${item.unit || 'шт'})` : ''}
                                 </span>
                               </button>
                             );
@@ -534,12 +558,13 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
 
                     {/* Standard Text */}
                     {(!isExpenseRecorded && !isShoppingList) && (
-                      <p className="text-sm leading-relaxed">{m.text}</p>
+                      isUser||m.isError
+                        ? <p role={m.isError?'alert':undefined} className="text-[15px] leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{m.text}</p>
+                        : <AssistantMessageText text={m.text}/>
                     )}
 
-                    <div className="text-[10px] text-[#4a4e4a]/70 dark:text-stone-400 text-right mt-2 font-semibold font-mono">
-                      {m.timeStr}
-                    </div>
+                    {!isUser&&m.isError&&index===messages.length-1&&messages[index-1]?.role==='user'&&provider==='cloudflare'&&<button type="button" className="mt-2 min-h-[44px] px-3 rounded-lg border border-[var(--terra-border)] text-sm font-medium disabled:opacity-50" disabled={loading||!!grokProposal||!!editProposal} onClick={()=>void handleSend(messages[index-1].text,true)}>Повторить вопрос</button>}
+                    {isUser&&<div className="text-[11px] text-[var(--terra-muted)] text-right mt-1 tabular-nums">{m.timeStr}</div>}
                   </div>
                 </div>
 
@@ -547,25 +572,11 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
             );
           })}
 
-          {/* Typing State Bubble */}
-          {loading && (
-            <div className="flex gap-2.5 items-center animate-msg-in">
-              <div className="w-8 h-8 rounded-full bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] flex items-center justify-center shrink-0 shadow-xs">
-                <Sparkles size={18} />
-              </div>
-              <div className="bg-[var(--terra-soft)] px-4 py-3 rounded-2xl rounded-tl-xs shadow-xs flex items-center gap-2">
-                <span className="text-xs text-[#4a4e4a] dark:text-stone-300 font-semibold">Terra думает</span>
-                <div className="flex items-center gap-1" aria-hidden="true">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#4a7c59] animate-bounce motion-reduce:animate-none" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#4a7c59] animate-bounce motion-reduce:animate-none [animation-delay:150ms]" />
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#4a7c59] animate-bounce motion-reduce:animate-none [animation-delay:300ms]" />
-                </div>
-              </div>
-            </div>
-          )}
-
-
-
+          {messages.length===1&&messages[0].id.startsWith('welcome')&&!settings.privacyMode&&provider==='cloudflare'&&<div data-testid="terra-ai-starters" className="flex flex-wrap gap-2">
+            {['Какие дела на неделе?','Покажи список покупок','Какой баланс?','Сколько потратил за этот месяц?'].map(question=><button type="button" key={question} onClick={()=>void handleSend(question)} disabled={loading||financialDataStatus!=='ready'} className="min-h-[44px] rounded-lg border border-[var(--terra-border)] px-3 py-2 text-left text-sm text-[var(--terra-ink)] hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] disabled:opacity-50">{question}</button>)}
+          </div>}
+          {reconcileOffered&&onOpenReconciliation&&!settings.privacyMode&&<button type="button" className="self-start min-h-[44px] rounded-xl px-3 py-2 text-sm font-semibold bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)]" onClick={onOpenReconciliation}>Открыть сверку банковской выписки</button>}
+          {loading&&<div role="status" aria-live="polite" className="flex gap-2 items-center text-sm text-[var(--terra-muted)] py-2"><span className="h-4 w-4 rounded-full border-2 border-[var(--terra-border)] border-t-[var(--terra-primary-text)] animate-spin motion-reduce:animate-none" aria-hidden="true"/><span>Готовлю ответ…</span></div>}
           <div ref={bottomRef} />
         </div>
       </main>
@@ -607,14 +618,15 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
       )}
 
       {/* Sticky Bottom Input Bar (Scoped to Chat Modal) */}
-      <footer data-testid="terra-ai-composer" className="w-full z-40 shrink-0 pb-[env(safe-area-inset-bottom,0px)] bg-[var(--terra-surface)] border-t border-[var(--terra-border)]">
-        <div className="px-4 py-3">
+      <footer data-testid="terra-ai-composer" className="relative w-full z-40 shrink-0 pb-[env(safe-area-inset-bottom,0px)] bg-[var(--terra-surface)] border-t border-[var(--terra-border)]">
+        {awayFromBottom&&<button type="button" aria-label="К последнему сообщению" title="К последнему сообщению" onClick={jumpToLatest} className="absolute -top-14 right-4 sm:right-6 w-11 h-11 flex items-center justify-center rounded-full border border-[var(--terra-border)] bg-[var(--terra-surface)] text-[var(--terra-ink)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><ArrowDown size={20}/></button>}
+        <div className="px-3 py-2 sm:px-6 sm:py-3 max-w-[808px] mx-auto">
           <form 
             onSubmit={(e) => {
               e.preventDefault();
               handleSend();
             }}
-            className="flex items-end gap-2 bg-[var(--terra-soft)] rounded-xl p-1.5 border border-[var(--terra-border)] focus-within:ring-2 focus-within:ring-[var(--terra-focus)]"
+            className="flex items-end gap-1 bg-[var(--terra-surface)] rounded-2xl p-1 border border-[var(--terra-border)] focus-within:border-[var(--terra-focus)]"
           >
             {/* Action Popover Menu for + Button */}
             <div className="relative">
@@ -640,7 +652,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
                     }}
                     className="flex min-h-[44px] items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#2e3230] dark:text-stone-200 hover:bg-[#f0ece4] dark:hover:bg-white/10 transition-colors text-left cursor-pointer"
                   >
-                    <span aria-hidden="true" className="text-base">🎙️</span>
+                    <Mic size={17} aria-hidden="true"/>
                     <span>Голосовой ввод / Запись</span>
                   </button>
 
@@ -655,14 +667,14 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
                     }}
                     className="flex min-h-[44px] items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#2e3230] dark:text-stone-200 hover:bg-[#f0ece4] dark:hover:bg-white/10 transition-colors text-left cursor-pointer"
                   >
-                    <span aria-hidden="true" className="text-base">🛒</span>
+                    <ShoppingCart size={17} aria-hidden="true"/>
                     <span>Быстрый список покупок</span>
                   </button>
                 </div>
               )}
             </div>
 
-            <div className="flex-1 min-h-[44px] flex items-center py-2 px-1">
+            <div className="flex-1 min-w-0 min-h-[44px] flex items-center py-2 px-1">
               <textarea 
                 ref={textareaRef}
                 value={input}
@@ -674,17 +686,17 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
                   }
                 }}
                 aria-label="Сообщение ассистенту"
-                placeholder="Сообщение"
-                rows={2}
-                className="w-full bg-transparent resize-none border-0 p-0 text-sm font-body text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] placeholder:opacity-100 focus:outline-none focus:ring-0 leading-snug"
+                placeholder="Спросите Terra"
+                rows={1}
+                className="w-full min-w-0 max-h-[132px] bg-transparent resize-none overflow-y-auto border-0 p-0 text-base sm:text-sm font-body text-[var(--terra-ink)] placeholder:text-[var(--terra-muted)] placeholder:opacity-100 focus:outline-none focus:ring-0 leading-relaxed"
               />
             </div>
 
             <button 
               type="submit"
-              disabled={!input.trim() || loading || provider==='loading' || provider==='unavailable' || Boolean(grokProposal)}
+              disabled={!input.trim() || loading || provider==='loading' || provider==='unavailable' || Boolean(grokProposal||editProposal)}
               aria-label="Отправить сообщение" 
-              className={`w-11 h-11 shrink-0 flex items-center justify-center rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] active:scale-95 transition-[color,background-color,border-color,box-shadow,transform] shadow-[0_2px_8px_rgba(74,124,89,0.25)] cursor-pointer ${
+              className={`w-11 h-11 shrink-0 flex items-center justify-center rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] active:scale-95 transition-[color,background-color,border-color,box-shadow,transform] cursor-pointer ${
                 !input.trim() || loading ? 'opacity-50 cursor-not-allowed' : ''
               }`}
             >
@@ -694,7 +706,22 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
         </div>
       </footer>
 
-      {grokProposal&&<ConfirmationModal isOpen title="Подтвердите действие Grok" message={grokProposal.description}
+      {clearHistoryOpen&&<ConfirmationModal isOpen title="Очистить историю ИИ-чата?" message="Переписка текущего режима бюджета будет удалена только на этом устройстве. Другие режимы и финансовые данные не изменятся." confirmText="Очистить историю" onClose={()=>setClearHistoryOpen(false)} onConfirm={clearHistory}/>}
+      {editProposal&&<ConfirmationModal isOpen title="Подтвердите исправление операции"
+        message={`${editProposal.before.date.slice(0,10)} · ${editProposal.before.amount.toLocaleString('ru-RU')} ₽ · ${editProposal.before.note}. ${editProposal.patch.category!==undefined?'Категория: '+(categories.find(c=>c.id===editProposal.before.category)?.label??editProposal.before.category)+' → '+(categories.find(c=>c.id===editProposal.patch.category)?.label??editProposal.patch.category)+'. ':''}${editProposal.patch.note!==undefined?'Описание: '+editProposal.before.note+' → '+editProposal.patch.note+'.':''} Сумма и дата не изменятся.`}
+        isDestructive={false} confirmText="Сохранить исправление" onClose={()=>setEditProposal(null)}
+        onConfirm={async()=>{
+          const uid=user?.uid,owner=members.find(m=>m.userId===uid)?.id;
+          const assertScope=()=>{if(!activeScopeRef.current||!uid||auth.currentUser?.uid!==uid||settings.privacyMode||financialDataStatus!=='ready')throw new Error('Область данных изменилась.');};
+          assertScope();if(!familyId||!uid||!owner)throw new Error('Личный профиль недоступен');
+          await commitAssistantEdit(familyId,uid,owner,editProposal,assertScope);
+          assertScope();setMessages(prev=>[...prev,{id:'edited_'+Date.now(),role:'model',text:'Исправление операции подтверждено сервером. Сумма и дата остались прежними.',createdAt:Date.now(),timeStr:getCurrentFormattedTime()}]);setEditProposal(null);
+        }}/>}
+      {grokProposal&&<ConfirmationModal isOpen title={grokProposal.output.actionType==='add_shopping'?'Добавить покупки?':grokProposal.output.actionType==='create_event'?'Создать событие?':'Добавить операцию?'} message="Проверьте данные. Изменения вступят в силу только после сохранения."
+        details={<div data-testid="terra-ai-proposal-details" className="rounded-xl border border-[var(--terra-border)] p-3 text-sm text-[var(--terra-ink)]">
+          {grokProposal.output.shoppingPayload?.items?.length?<ul className="divide-y divide-[var(--terra-border)]">{grokProposal.output.shoppingPayload.items.map((item,i)=><li key={i} className="flex items-start gap-3 justify-between py-2"><span className="min-w-0 break-words">{item.title}</span><span className="shrink-0 text-[var(--terra-muted)] tabular-nums">{item.amount} {item.unit}</span></li>)}</ul>:
+           <p className="whitespace-pre-wrap break-words leading-relaxed">{grokProposal.description}</p>}
+        </div>}
         isDestructive={false} confirmText="Сохранить" onClose={()=>setGrokProposal(null)}
         onConfirm={async()=>{
           if(!activeScopeRef.current)throw new Error('Аккаунт изменился');

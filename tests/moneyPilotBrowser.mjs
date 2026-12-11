@@ -27,6 +27,8 @@ try{
    const page=await browser.newPage({viewport:{width,height},colorScheme:theme,hasTouch:width<768,isMobile:width<768});
    const errors=[];
    page.on('pageerror',e=>errors.push(e.message));
+   const consoleErrors=[];
+   page.on('console',message=>{if(message.type()==='error')consoleErrors.push(message.text().slice(0,1200));});
    // Permit only loopback assets, no external data, Firebase, or AI endpoints.
    await page.route('**/*',route=>new URL(route.request().url()).origin===baseURL?route.continue():route.abort());
    await page.addInitScript(({theme,privacy,customized})=>{
@@ -62,6 +64,8 @@ try{
     assert.equal(await page.locator('[data-money-pilot]').count(),0,label+' legacy is default');
     await enter.click();
     const root=page.locator('[data-money-pilot]');
+    await page.locator('[data-money-pilot], .terra-boot-error').first().waitFor({state:'visible',timeout:30000});
+    assert.equal(await page.locator('.terra-boot-error').count(),0,label+' React startup error '+JSON.stringify({errors,consoleErrors:consoleErrors.slice(-8)}));
     await root.waitFor({state:'visible'});
     await page.waitForFunction(t=>document.querySelector('[data-money-pilot]')?.getAttribute('data-money-theme')===t,theme);
     const checkGeometry=async()=>{
@@ -735,7 +739,7 @@ try{
     console.log('PASS MONEY',label,'real React overview/journal, scopes, transfer, privacy, editor, fallback');
    }catch(error){
     await page.screenshot({path:artifacts+'/'+label+'-failure.png',animations:'disabled'}).catch(()=>{});
-    failures.push(label+': '+String(error));console.error('FAIL MONEY',label,error);
+    failures.push(label+': '+String(error));console.error('FAIL MONEY',label,error,JSON.stringify({errors,consoleErrors:consoleErrors.slice(-8)}));
    }finally{await page.close();}
   }
  }

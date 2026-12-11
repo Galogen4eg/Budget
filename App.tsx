@@ -31,6 +31,8 @@ import DrillDownModal from './components/DrillDownModal';
 import ImportModal from './components/ImportModal';
 import SettingsModal from './components/SettingsModal';
 import DuplicatesModal from './components/DuplicatesModal';
+import {planAlfaStatementReconcile,type AlfaReconcileChoice} from './utils/alfaStatementReconcile';
+import {readAlfaReconcileRows,commitAlfaReconcile} from './utils/alfaStatementReconcileStore';
 import AIChatModal from './components/AIChatModal';
 import GoalModal from './components/GoalModal';
 import MandatoryExpenseModal from './components/MandatoryExpenseModal';
@@ -55,6 +57,9 @@ import { confirmAlfaFile } from './utils/alfaFileConfirmation';
 import { createAlfaDuplicateLookup } from './utils/alfaDuplicates';
 import {assertAlfaFileSize} from './utils/alfaImportLimits';
 import { planAlfaReview, assertAlfaReviewResult, type AlfaReviewEntry } from './utils/alfaReviewPlan';
+import {readAlfaBankAccountSettings} from './utils/alfaSavingsRuleStore';
+import {isAlfaSavingsEnabled} from './utils/alfaSavingsRule';
+import {assertNoAlfaFormatConflicts,AlfaFormatConflictError,partitionAlfaFormatConflicts,findAlfaFormatConflicts} from './utils/alfaFormatConflicts';
 import { subscribeAlfaReview, stageAlfaReview, verifyAlfaReview, removeSavedAlfaReview, readAlfaReviewCount } from './utils/alfaReviewStore';
 import { AlfaStatementRowsError, type AlfaParseReport } from './utils/alfaRowValidation';
 import { isCategoryForType } from './utils/categoryCatalog';
@@ -117,7 +122,7 @@ const pageVariants = {
 
 export default function App() {
   const mobileViewport=useMobileViewport();
-  const { user, familyId, loading: isAuthLoading, logout, enterDemoMode } = useAuth();
+  const { user, familyId, loading: isAuthLoading, isOfflineMode, logout } = useAuth();
   const installedApp=isInstalledApp(Capacitor.isNativePlatform());
   const [showSlowLoadFallback, setShowSlowLoadFallback] = useState(false);
   const importFileDigestRef = useRef<string | null>(null);
@@ -129,9 +134,9 @@ export default function App() {
       setShowSlowLoadFallback(false);
       return;
     }
-    const timer = setTimeout(() => setShowSlowLoadFallback(true), installedApp?2500:8000);
+    const timer = setTimeout(() => {document.documentElement.dataset.terraStartupMode='compact';setShowSlowLoadFallback(true);}, 1500);
     return () => clearTimeout(timer);
-  }, [isAuthLoading,installedApp]);
+  }, [isAuthLoading]);
   const { 
     transactions, setTransactions,
     shoppingItems, setShoppingItems,
@@ -297,6 +302,8 @@ export default function App() {
   const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState<SavingsGoal|null>(null);
   const [isDuplicatesOpen, setIsDuplicatesOpen] = useState(false);
+  const [assistantReconciliation,setAssistantReconciliation]=useState(false);
+  const reconcileStatementRef=useRef<{scope:string;fid:string;uid:string;memberId:string;rows:Transaction[]}|null>(null);
   const [importPreview, setImportPreview] = useState<Omit<Transaction, 'id'>[] | null>(null);
   const [alfaReviewOpen,setAlfaReviewOpen]=useState(false);
   const openAlfaReview=()=>{
@@ -322,7 +329,7 @@ export default function App() {
   const [drillDownState, setDrillDownState] = useState<{categoryId: string, merchantName?: string, budgetMemberId?:string, budgetMonthScope?:boolean} | null>(null);
   const [memberFilter, setMemberFilter] = useState<string | 'all'>('all');
   useEffect(()=>{
-    setMemberFilter('all');setSelectedTx(null);setNewTransactionDate(null);setIsAddModalOpen(false);setSelectedMandatoryExpense(null);setIsMandatoryModalOpen(false);setEditingGoal(null);setIsGoalModalOpen(false);setImportPreview(null);setAlfaReviewOpen(false);setImportIssue(null);setImportReport(null);setDrillDownState(null);setIsDuplicatesOpen(false);
+    setMemberFilter('all');setSelectedTx(null);setNewTransactionDate(null);setIsAddModalOpen(false);setSelectedMandatoryExpense(null);setIsMandatoryModalOpen(false);setEditingGoal(null);setIsGoalModalOpen(false);setImportPreview(null);setAlfaReviewOpen(false);setImportIssue(null);setImportReport(null);setDrillDownState(null);setIsDuplicatesOpen(false);setAssistantReconciliation(false);
   },[familyId,user?.uid,householdPersonal]);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(()=>typeof window==='undefined'||window.innerWidth>=1024);
   
@@ -578,6 +585,22 @@ export default function App() {
       }
   };
 
+  // Separate read-only path: never call the import handler, stage writes or send an ACK.
+  const previewAlfaFile = async (file: File) => {
+    if(!familyId||!user?.uid||!importSourcesReady||!settingsReady||!alfaReviewReady||!navigator.onLine||importingRef.current||importPreview)throw new Error('Дождитесь загрузки Budget и завершения текущего импорта.');
+    const uid=user.uid,scope=tabScope;
+    const assertScope=()=>{if(alfaScopeRef.current!==scope||auth.currentUser?.uid!==uid)throw new Error('Аккаунт изменился. Откройте просмотр заново.');};
+    const memberId=resolveImportMemberId(members,uid);
+    const bankAccounts=await readAlfaBankAccountSettings(familyId,uid);
+    const autoSavings=bankAccounts&&isAlfaSavingsEnabled(bankAccounts.rule)?bankAccounts:undefined;
+    assertScope();
+    const parsed=await parseAlfaStatement(file,settings.alfaMapping,memberId,learnedRules,categories,[],undefined,true,autoSavings,bankAccounts);
+    assertScope();
+    const {buildAlfaPreview}=await import('./utils/alfaPreview');
+    assertScope();
+    return buildAlfaPreview(parsed,transactions,alfaReviewEntries.map(entry=>entry.row),categories,memberId,autoSavings);
+  };
+
   const handleImport = async (file: File) => {
     if(importingRef.current||importPreview)return;
     setImportReport(null);setImportIssue(null);setAlfaReviewOpen(false);
@@ -602,7 +625,10 @@ export default function App() {
           const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer());
           const fileSha256=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
           if((window as any).__budgetAlfaReviewRun!==true||reviewRequest?.fileSha256!==fileSha256||reviewRequest?.scope!==scope)throw new Error('ALFA_REVIEW_FILE_MISMATCH');
-          const allRows=await parseAlfaStatement(file,settings.alfaMapping,memberId,learnedRules,categories,[],reportIfCurrent,reviewRequest.acceptEmpty===true);
+          const bankAccounts=await readAlfaBankAccountSettings(familyId,uid);
+          const autoSavings=bankAccounts&&isAlfaSavingsEnabled(bankAccounts.rule)?bankAccounts:undefined;
+          assertScope();
+          const allRows=await parseAlfaStatement(file,settings.alfaMapping,memberId,learnedRules,categories,[],reportIfCurrent,reviewRequest.acceptEmpty===true,autoSavings,bankAccounts);
           if(allRows.length===0){
             assertScope();
             const result={fileSha256,requested:0,created:0,existing:0,queued:0,unverified:0,emptyVerified:true as const};
@@ -610,16 +636,21 @@ export default function App() {
             window.dispatchEvent(new CustomEvent('budget:import-review-result',{detail:result}));
             return;
           }
-          const plan=planAlfaReview(allRows,categories,memberId);
+          // Isolate ambiguous rows before writes. Do not block unrelated new
+          // operations, and do not acknowledge the original XLSX as complete.
+          const {allowed,blockedIds}=partitionAlfaFormatConflicts(allRows,[...transactions,...alfaReviewEntries.map(entry=>entry.row)]);
+          const plan=planAlfaReview(allRows,categories,memberId,autoSavings);
           assertScope();
           // Preserve legacy duplicate detection. Do not turn approximate matches into
           // confirmed server IDs or create replacements merely to acknowledge a file.
           const duplicate=createAlfaDuplicateLookup(transactions);
-          const candidates=plan.filter(({row})=>!duplicate(row));
+          const candidates=plan.filter(({row})=>!blockedIds.has(row.id)&&!duplicate(row));
           reviewWriteStarted=true;
-          const created=await stageAlfaReview(familyId,uid,memberId,candidates,assertScope);
+          const created=await stageAlfaReview(familyId,uid,memberId,candidates,assertScope,autoSavings);
           assertScope();
-          const result={...await verifyAlfaReview(familyId,uid,memberId,allRows.map(row=>row.id),new Set(created.map(row=>row.id)),assertScope),fileSha256};
+          const verified=await verifyAlfaReview(familyId,uid,memberId,allowed.map(row=>row.id),new Set(created.map(row=>row.id)),assertScope);
+          const result={...verified,requested:allRows.length,unverified:verified.unverified+blockedIds.size,fileSha256};
+          if(blockedIds.size)toast.warning('Возможные повторы: '+blockedIds.size+'. Эти операции не записаны, XLSX оставлен для сверки.');
           assertScope();assertAlfaReviewResult(result,fileSha256);
           setTransactions(prev=>[...created.filter(row=>!prev.some(saved=>saved.id===row.id)),...prev]);
           window.dispatchEvent(new CustomEvent('budget:import-review-result',{detail:result}));
@@ -627,7 +658,9 @@ export default function App() {
           if(!result.queued&&!result.unverified)window.dispatchEvent(new CustomEvent('budget:import-committed',{detail:{count:result.created,requested:result.requested,fileSha256}}));
           return;
         }
-        const data = await parseAlfaStatement(file, settings.alfaMapping, memberId, learnedRules, categories, transactions,reportIfCurrent);
+        const bankAccounts=familyId&&user?.uid?await readAlfaBankAccountSettings(familyId,user.uid):undefined;
+        if(!scopeStillCurrent())return;
+        const data = await parseAlfaStatement(file, settings.alfaMapping, memberId, learnedRules, categories, transactions,reportIfCurrent,false,undefined,bankAccounts);
         const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
         if(!scopeStillCurrent())return;
         importFileDigestRef.current = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
@@ -639,7 +672,7 @@ export default function App() {
           const code=reviewWriteStarted?'WRITE_UNVERIFIED':err instanceof AlfaStatementRowsError?'PARSE_ROWS':message==='Новых уникальных операций не найдено.'?'EMPTY_STATEMENT':message.startsWith('Неизвестное или неоднозначное значение столбца')||message.startsWith('Не удалось определить направление операции')?'DIRECTION':message==='Не удалось прочитать файл'?'READ_ERROR':'IMPORT_BLOCKED';
           window.dispatchEvent(new CustomEvent('budget:import-review-error',{detail:{fileSha256:reviewRequest?.fileSha256,code}}));
           if(err instanceof AlfaStatementRowsError)setImportIssue(err.report);
-          else toast.error('Автоимпорт остановлен. XLSX сохранён. '+code);
+          else toast.error('Автоимпорт остановлен. XLSX сохранён. '+(err instanceof AlfaFormatConflictError?err.message:code));
           return;
         }
         if(err instanceof AlfaStatementRowsError){setImportIssue(err.report);return;}
@@ -903,6 +936,33 @@ export default function App() {
       toast.success(`Удалено ${ids.length} операций`);
   };
 
+  const readReconciliation=async(file:File)=>{
+      reconcileStatementRef.current=null;
+      if(!familyId||!user?.uid||!importSourcesReady||!alfaReviewReady||importingRef.current||importPreview||!navigator.onLine)throw new Error('Дождитесь синхронизации и завершения импорта.');
+      if(!/\.xlsx$/i.test(file.name))throw new Error('Нужна выписка XLSX.');
+      assertAlfaFileSize(file.size);
+      const scope=tabScope,fid=familyId,uid=user.uid,memberId=resolveImportMemberId(members,uid);
+      const assertScope=()=>{if(alfaScopeRef.current!==scope||auth.currentUser?.uid!==uid)throw new Error('Аккаунт изменился.');};
+      const rows=await parseAlfaStatement(file,settings.alfaMapping,memberId,learnedRules,categories,[]);
+      const saved=await readAlfaReconcileRows(fid,uid,memberId,assertScope);
+      const report=planAlfaStatementReconcile(rows,saved,memberId);
+      assertScope();reconcileStatementRef.current={scope,fid,uid,memberId,rows};
+      return report;
+  };
+  const applyReconciliation=async(choices:AlfaReconcileChoice[])=>{
+      const session=reconcileStatementRef.current;
+      reconcileStatementRef.current=null;
+      if(!session||!familyId||!user?.uid||!importSourcesReady||!alfaReviewReady||importingRef.current||importPreview||!navigator.onLine||session.fid!==familyId||session.uid!==user.uid||session.memberId!==resolveImportMemberId(members,user.uid))throw new Error('Состояние изменилось. Загрузите выписку заново.');
+      const assertScope=()=>{if(alfaScopeRef.current!==session.scope||auth.currentUser?.uid!==session.uid)throw new Error('Аккаунт изменился.');};
+      // Prevent a concurrent importer from the same tab during the cleanup.
+      importingRef.current=true;
+      try{
+        const count=await commitAlfaReconcile(session.fid,session.uid,session.memberId,session.rows,choices,assertScope);
+        assertScope();
+        // The server-confirmed subscription updates history; no optimistic deletes.
+        return count;
+      }finally{importingRef.current=false;}
+  };
   const handleBatchDelete = async (ids: string[]): Promise<boolean> => {
       if (!familyId) {
         toast.error('Семья ещё не подключена');
@@ -1007,7 +1067,8 @@ export default function App() {
     return (shoppingItems || []).filter(i => !i.completed).length;
   }, [shoppingItems]);
 
-  if (isAuthLoading) return <TerraSplash slow={showSlowLoadFallback} onDemo={installedApp?enterDemoMode:undefined} />;
+  if (isAuthLoading) return <TerraSplash slow={showSlowLoadFallback} />;
+  if(user&&!familyId&&!isOfflineMode)return <TerraSplash failed onLogout={()=>void logout()} />;
   if (!user) return <LoginScreen installedApp={installedApp} />;
   if (pinMode === 'unlock') return <Suspense fallback={null}><PinScreen mode="unlock" savedPin={settings.pinCode} onSuccess={() => setPinMode(null)} onForgot={() => logout()} /></Suspense>;
 
@@ -1030,6 +1091,7 @@ export default function App() {
                     onAddCategory={handleAddCategory}
                     onOpenTrainModal={() => setDrillDownState({ categoryId: 'other' })}
                     onImportClick={() => {if(!importingRef.current)document.getElementById('import-input')?.click();}}
+                    onPreviewAlfaFile={previewAlfaFile}
                     onToggleMandatoryPaid={handleToggleMandatoryPaid}
                     onSelectCategory={(catId,memberId) => setDrillDownState({ categoryId: catId, budgetMemberId:memberId,budgetMonthScope:true })}
                     onAddMandatoryExpense={() => {
@@ -1242,7 +1304,7 @@ export default function App() {
             </div>
             
             <div key={tabScope+'-plans'} data-tab-panel="plans" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'plans' ? 'flex' : 'hidden'}`}>
-              {moneyPilot?<MoneyShell area="plans" active={moneyPlansShell} dark={resolvedTheme==='dark'} menuTabs={visibleTabs.map(tab=>tab.id)}
+              {moneyPilot?<Suspense fallback={<TabLoading/>}><MoneyShell area="plans" active={moneyPlansShell} dark={resolvedTheme==='dark'} menuTabs={visibleTabs.map(tab=>tab.id)}
                 reviewCount={pendingReviewCount} reviewDisabled={!moneyFinancialReady||!reviewCanOpen} importDisabled={!moneyFinancialReady||!importSourcesReady||isImporting||Boolean(importPreview)} operationDisabled={!moneyFinancialReady}
                 onMoney={()=>{setMoneyView('money');navigateMenu('overview');}}
                 onOperation={()=>{setMoneyTransferDirection(undefined);setNewTransactionDate(new Date());setSelectedTx(null);setIsAddModalOpen(true);}}
@@ -1250,7 +1312,7 @@ export default function App() {
                 onImport={()=>{if(moneyFinancialReady&&importSourcesReady&&!importingRef.current&&!importPreview)document.getElementById('import-input')?.click();}}
                 onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}>
                 <div className="money-workspace-body">{plansPage}</div>
-              </MoneyShell>:plansPage}
+              </MoneyShell></Suspense>:plansPage}
             </div>
 
             <div key={tabScope+'-shopping'} data-tab-panel="shopping" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'shopping' ? 'flex' : 'hidden'}`}>
@@ -1407,13 +1469,14 @@ export default function App() {
                     if (familyId) await updateItemsBatch(familyId, 'transactions', updatedTxs); 
                 }} 
                 onDeleteTransactionsByPeriod={handleDeleteTransactionsByPeriod} 
-                onOpenDuplicates={() => setIsDuplicatesOpen(true)}
+                onOpenDuplicates={() => {setAssistantReconciliation(false);setIsDuplicatesOpen(true);}}
                 onEditGoal={goal=>{setEditingGoal(goal);setIsGoalModalOpen(true);}} 
             />}
             {isAIChatOpen && (
               <AIChatModal 
                 key={'ai-chat-modal-'+(user?.uid??'demo')+'-'+(familyId??'local')+'-'+(householdPersonal?'personal':personalDisplayOnly?'personal-display':'family')} 
                 onClose={() => setIsAIChatOpen(false)} 
+                onOpenReconciliation={()=>{setIsAIChatOpen(false);setAssistantReconciliation(true);setIsDuplicatesOpen(true);}}
                 onOpenSettings={() => {
                   setIsAIChatOpen(false);
                   setIsSettingsOpen(true);
@@ -1493,6 +1556,19 @@ export default function App() {
                     // Known Alfa IDs are idempotent on retry; no speculative local
                     // goal balance updates and no extra post-import Firestore write.
                     if (!familyId) throw new Error('Семья не подключена. Импорт не выполнен.');
+                    // Recheck original bank identities before confirming a preview.
+                    // Edited display names/categories are not bank identity evidence.
+                    if(!importSourcesReady)throw new Error('Дождитесь синхронизации истории перед импортом.');
+                    if(alfaReviewOpen){
+                      const selectedIds=new Set(prepared.map(row=>row.id));
+                      assertNoAlfaFormatConflicts(alfaReviewEntries.filter(entry=>selectedIds.has(entry.id)).map(entry=>entry.row),transactions);
+                    }else if(originalFile&&originalDigest){
+                      const originalRows=await parseAlfaStatement(originalFile,settings.alfaMapping,importMemberId,learnedRules,categories,[]);
+                      if(!fileStillCurrent())return false;
+                      const selectedIds=new Set(prepared.map(row=>row.id));
+                      const conflicts=findAlfaFormatConflicts(originalRows,[...transactions,...alfaReviewEntries.map(entry=>entry.row)]).filter(c=>selectedIds.has(c.incomingId));
+                      if(conflicts.length)throw new AlfaFormatConflictError(conflicts.length);
+                    }
                     // Resolve every savings disposition before committing even ordinary rows.
                     const internalSavings=financialDataStatus==='ready'&&displaySettings.savingsAccountOpening?{scope:(householdPersonal||personalDisplayOnly?'personal':'shared') as 'personal'|'shared',opening:displaySettings.savingsAccountOpening}:undefined;
                     assertImportSavingsReady(prepared,goals,importMemberId,internalSavings);
@@ -1562,7 +1638,7 @@ export default function App() {
                     return true;
                   } catch (err: any) {
                     console.error("Import error:", err);
-                    toast.error("Сохранение не подтверждено. Проверьте историю операций перед повтором.");
+                    toast.error(err instanceof AlfaFormatConflictError?err.message:"Сохранение не подтверждено. Проверьте историю операций перед повтором.");
                     return false;
                   }
                 }}
@@ -1651,7 +1727,7 @@ export default function App() {
                 }}
             />}
 
-            {isDuplicatesOpen && <DuplicatesModal key="duplicates-modal" transactions={transactions} onClose={() => setIsDuplicatesOpen(false)} onDelete={handleBatchDelete} onIgnore={async (pairs) => { const ignored = [...(settings.ignoredDuplicatePairs || []), ...pairs]; await updateSettings({ ignoredDuplicatePairs: ignored }); }} ignoredPairs={settings.ignoredDuplicatePairs} />}
+            {isDuplicatesOpen && <DuplicatesModal key={assistantReconciliation?'assistant-reconcile':'duplicates-modal'} reconciliationOnly={assistantReconciliation} transactions={assistantReconciliation?[]:transactions} onClose={() => {reconcileStatementRef.current=null;setIsDuplicatesOpen(false);setAssistantReconciliation(false);}} reconciliation={{categories,onRead:readReconciliation,onApply:applyReconciliation}} onDelete={handleBatchDelete} onIgnore={async (pairs) => { const ignored = [...(settings.ignoredDuplicatePairs || []), ...pairs]; await updateSettings({ ignoredDuplicatePairs: ignored }); }} ignoredPairs={settings.ignoredDuplicatePairs} />}
             {isGoalModalOpen && <GoalModal key={editingGoal ? `edit-goal-${editingGoal.id}` : 'goal-modal'} goal={editingGoal} onClose={() => { setIsGoalModalOpen(false); setEditingGoal(null); }} onSave={handleGoalSave} onDelete={editingGoal ? () => handleGoalDelete(editingGoal.id) : undefined} settings={settings} />}
             {isAddEventModalOpen && (
                 <EventModal 

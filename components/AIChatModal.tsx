@@ -11,9 +11,10 @@ import {terraTransition} from '../utils/uiMotion';
 interface AIChatModalProps {
   onClose: () => void;
   onOpenSettings?: () => void;
+  onOpenReconciliation?: () => void;
 }
 
-const AIChatModal: React.FC<AIChatModalProps> = ({onClose,onOpenSettings}) => {
+const AIChatModal: React.FC<AIChatModalProps> = ({onClose,onOpenSettings,onOpenReconciliation}) => {
   useBodyScrollLock();
   useModalBackHandler(true,onClose);
   const surface=useModalSurface(onClose,{initialSelector:'[aria-label="Закрыть чат"]'});
@@ -30,9 +31,9 @@ const AIChatModal: React.FC<AIChatModalProps> = ({onClose,onOpenSettings}) => {
         data-testid="terra-ai-dialog" data-terra-settle-panel
         initial={reduced?false:{opacity:0,y:8}} animate={{opacity:1,y:0}} exit={{opacity:0,y:8}}
         transition={terraTransition(reduced,.20)}
-        className="relative bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-[860px] h-full md:h-[700px] max-h-full md:max-h-[90dvh] md:rounded-2xl md:border border-[var(--terra-border)] shadow-lg overflow-hidden flex flex-col min-h-0"
+        className="relative bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-[1200px] h-full max-h-full md:rounded-2xl md:border border-[var(--terra-border)] shadow-lg overflow-hidden flex flex-col min-h-0"
         onClick={e=>e.stopPropagation()}>
-        <AIChat onClose={onClose} onOpenSettings={onOpenSettings}/>
+        <AIChat onClose={onClose} onOpenSettings={onOpenSettings} onOpenReconciliation={onOpenReconciliation}/>
       </motion.div>
     </div>,document.body
   );

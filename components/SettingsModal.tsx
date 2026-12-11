@@ -31,6 +31,7 @@ import useAIKnowledgeBase from '../hooks/useAIKnowledgeBase';
 import CategoriesSettings from './CategoriesSettings';
 import BudgetSettingsSection from './BudgetSettingsSection';
 import SavingsAccountSettings from './SavingsAccountSettings';
+import {AlfaSavingsRuleSettings} from './AlfaSavingsRuleSettings';
 import {SettingsValue,SettingsTabs,SettingsDisclosure} from './SettingsEditors';
 import {saveSavingsAccountOpening} from '../utils/db';
 import BudgetWidgetSettings from './BudgetWidgetSettings';
@@ -41,6 +42,7 @@ import type { BudgetOwnershipIssue, BudgetLinkIssue, SavingsLinkIssue } from '..
 import { confirmExternalSavingsTransfer, restoreMissingSavingsLink, alignLinkedTransactionOwner, subscribeToHouseholdBudgetPolicy, assignLegacyFinancialOwner, previewHouseholdBudgetPolicy, saveHouseholdBudgetPolicy, subscribeToFamilySyncStatus, syncOwnMemberEmail } from '../utils/db';
 import AIKnowledgeTab from './AIKnowledgeTab';
 import GrokSettingsSection from './GrokSettingsSection';
+import CloudflareAiSettings from './CloudflareAiSettings';
 import TelegramInboundSettings from './TelegramInboundSettings';
 import { ConfirmationModal } from './ConfirmationModal';
 import { toast } from 'sonner';
@@ -77,7 +79,7 @@ interface SettingsModalProps {
 
 const OVERVIEW_WIDGET_LABELS:Record<OverviewWidgetId,string>={recent_transactions:'Последние операции',month_chart:'Динамика расходов',category_analysis:'Категории расходов',shopping:'Список покупок',week_events:'События недели'};
 
-type SectionType = 'accounts' | 'budget' | 'goals' | 'categories' | 'account' | 'family' | 'appearance' | 'navigation' | 'integrations' | 'data' | 'diagnostics';
+type SectionType = 'accounts' | 'bank-accounts' | 'budget' | 'goals' | 'categories' | 'account' | 'family' | 'appearance' | 'navigation' | 'integrations' | 'data' | 'diagnostics';
 type SettingsGroup='finance'|'personal'|'tools';
 
 interface SectionConfig {
@@ -96,6 +98,7 @@ const SETTINGS_GROUPS: {id:SettingsGroup;label:string}[]=[
 ];
 const SECTIONS: SectionConfig[] = [
   { id:'accounts', label:'Счета и остатки', subtitle:'Основной и накопительные счета', keywords:'начальный баланс деньги накопительный счёт счет копилка', group:'finance', icon:<Wallet size={18}/> },
+  { id:'bank-accounts', label:'Банковские счета', subtitle:'Альфа-Банк, накопления и внутренние переводы', keywords:'альфа банк номера счетов накопительные переводы между своими счетами', group:'finance', icon:<Wallet size={18}/> },
   { id:'budget', label:'Параметры бюджета', subtitle:'Лимиты, резерв, дни зарплаты', keywords:'деньги лимит финансовые личные семейные отчисления резерв', group:'finance', icon:<Calculator size={18}/> },
   { id:'goals', label:'Накопительные цели', subtitle:'Создание и управление целями', keywords:'накопления цель сбережения', group:'finance', icon:<Award size={18}/> },
   { id:'categories', label:'Категории и правила', subtitle:'Категории и автоматическая классификация', keywords:'траты доходы классификация', group:'finance', icon:<Tag size={18}/> },
@@ -103,7 +106,7 @@ const SECTIONS: SectionConfig[] = [
   { id:'family', label:'Семья', subtitle:'Участники, приглашения, права', keywords:'id пространство синхронизация владелец доступ set-12', group:'personal', icon:<Users size={18}/> },
   { id:'appearance', label:'Внешний вид', subtitle:'Тема и приватность', keywords:'оформление темная светлая системная совместный личный бюджет видимость скрытие сумм', group:'personal', icon:<Sun size={18}/> },
   { id:'navigation', label:'Персонализация', subtitle:'Меню, обзор, блоки бюджета', keywords:'навигация виджеты разделы блоки бюджет порядок покупки планы чат сервисы стартовый экран', group:'personal', icon:<LayoutGrid size={18}/> },
-  { id:'integrations', label:'Интеграции', subtitle:'Telegram, Grok и Gemini', keywords:'бот чат id ии api ассистент grok xai ключ', group:'tools', icon:<Send size={18}/> },
+  { id:'integrations', label:'Интеграции', subtitle:'Telegram и ИИ', keywords:'бот чат id ии api ассистент grok xai cloudflare gemini ключ', group:'tools', icon:<Send size={18}/> },
   { id:'data', label:'Управление данными', subtitle:'История, дубли, экспорт, удаление', keywords:'архив очистка аудит транзакции резервная копия выписка', group:'tools', icon:<FolderOpen size={18}/> },
   { id:'diagnostics', label:'Диагностика и установка', subtitle:'Синхронизация, сеть, PWA', keywords:'сервер данные офлайн android ios safari установка', group:'tools', icon:<Database size={18}/> },
 ];
@@ -624,6 +627,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const renderSectionContent = () => {
     switch (activeSection) {
+      case 'bank-accounts':
+        return currentUser?.uid&&currentFamilyId&&!isOfflineMode
+          ? <AlfaSavingsRuleSettings key={accountScope} uid={currentUser.uid} familyId={currentFamilyId} sharedAllowed={!householdPersonal&&!hideSharedBudget&&!personalDisplayOnly} disabled={!accountAvailable||!ownMember||!settingsReady||financialDataStatus!=='ready'||Boolean(settings.privacyMode)}/>
+          : <p className="terra-v62-lead" role="status">Для настройки банковских счетов войдите в Budget и подключитесь к сети.</p>;
       case 'appearance':
         return (
           <div className="terra-appearance-grid terra-settings-stack terra-v62-appearance">
@@ -1274,6 +1281,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </SettingsDisclosure></section>}
             <section className="terra-settings-group"><h3>Ассистент</h3>
+            <SettingsDisclosure title="Cloudflare Workers AI" description="Лёгкая модель и проверка подключения" icon={<BrainCircuit size={18}/>}><CloudflareAiSettings key={currentUser?.uid||'offline'}/></SettingsDisclosure>
             <SettingsDisclosure title="Grok (xAI)" description="Личные ключи и проверка подключения" icon={<BrainCircuit size={18}/>}><GrokSettingsSection key={currentUser?.uid||'offline'}/></SettingsDisclosure>
             <SettingsDisclosure title="Google Gemini" description={apiKey.trim()?'Ключ задан · не проверен':'Ключ не задан'} icon={<Sparkles size={18}/>} busy={aiTestStatus==='loading'} onClose={()=>setShowGeminiKey(false)}>
               <div className="flex items-center justify-between flex-wrap gap-2">

@@ -81,6 +81,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
+    let generation=0;
     let unsubscribe: (() => void) | undefined;
     let isMounted = true;
 
@@ -94,76 +95,68 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     try {
       unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-        if (!isMounted) return;
-
-        if (currentUser) {
-          setUser(currentUser);
-          
-          // A pending family ID is a request, not permission to join.
-          const pendingFid = localStorage.getItem('pending_join_family');
-          if (pendingFid) {
-            const accepted = window.confirm('Присоединиться к указанному семейному пространству? Для доступа требуется приглашение на email вашего аккаунта.');
-            if (!accepted) {
-              localStorage.removeItem('pending_join_family');
-            } else {
-              try {
-                await joinFamily(currentUser, pendingFid);
-                localStorage.removeItem('pending_join_family');
-                toast.success('Вы присоединились к семейному пространству');
-              } catch (e: any) {
-                console.error('Failed to join pending family:', e);
-                toast.error(`Не удалось присоединиться: ${e.message}`);
-              }
-            }
-          }
-
-          try {
-            // An email invitation is only an offer. Never move an existing
-            // account to another family without the user's explicit consent.
-            try {
-              const invitation = await getPendingFamilyInvitation(currentUser);
-              if (invitation && !pendingFid) {
-                const dismissedKey = `dismissed_family_invite_${currentUser.uid}_${invitation.familyId}`;
-                if (sessionStorage.getItem(dismissedKey) !== '1') {
-                  const accepted = window.confirm('Вас пригласили в общее семейное пространство. Присоединиться? Ваши прежние данные не будут перенесены автоматически.');
-                  if (accepted) {
-                    await joinFamily(currentUser, invitation.familyId);
-                    toast.success('Вы присоединились к общему семейному пространству');
-                  } else {
-                    sessionStorage.setItem(dismissedKey, '1');
-                  }
-                }
-              }
-            } catch (inviteError) {
-              // An invitation lookup/join failure must not block the user's
-              // existing family from loading.
-              console.error('Unable to process family invitation:', inviteError);
-              toast.error('Не удалось обработать приглашение. Ваше текущее пространство сохранено.');
-            }
-            const fid = await getOrInitUserFamily(currentUser);
-            if (fid && isMounted) {
-              setFamilyId(fid);
-              localStorage.setItem('cached_familyId', fid);
-              setIsOfflineMode(false);
-            }
-          } catch (e) {
-            console.error("Family initialization failed; refusing to use an unverified family ID:", e);
-            if (isMounted) {
-              setFamilyId(null);
-              setIsOfflineMode(false);
-              toast.error('Не удалось загрузить семейное пространство. Проверьте соединение и повторите вход.');
-            }
-          }
-        } else {
-          if (isMounted) {
-            setUser(null);
-            setFamilyId(null);
-            localStorage.removeItem('cached_familyId');
-          }
+        const run=++generation;
+        const active=()=>isMounted&&generation===run&&auth.currentUser?.uid===currentUser?.uid;
+        if(!active())return;
+        if(!currentUser){
+          setUser(null);setFamilyId(null);setIsOfflineMode(false);setLoading(false);
+          try{localStorage.removeItem('cached_familyId');}catch{}
+          return;
         }
-
-        if (isMounted) {
-          setLoading(false);
+        setLoading(true);setUser(currentUser);setFamilyId(null);setIsOfflineMode(false);
+        const publish=(fid:string)=>{
+          if(!active())return;
+          setFamilyId(fid);setIsOfflineMode(false);setLoading(false);
+          try{localStorage.setItem('cached_familyId',fid);}catch{}
+        };
+        // Explicit join requests retain priority; ordinary invitation discovery
+        // is not part of the critical path for an already signed-in account.
+        let pendingFid:string|null=null;
+        try{pendingFid=localStorage.getItem('pending_join_family');}catch{}
+        try{
+          if(pendingFid&&active()){
+            if(window.confirm('Присоединиться к указанному семейному пространству? Для доступа требуется приглашение на email вашего аккаунта.')){
+              try{
+                await joinFamily(currentUser,pendingFid);
+                if(!active())return;
+                toast.success('Вы присоединились к семейному пространству');
+              }catch(e){if(active())toast.error('Не удалось присоединиться к семейному пространству.');}
+            }
+            if(!active())return;
+            try{localStorage.removeItem('pending_join_family');}catch{}
+          }
+          const fid=await getOrInitUserFamily(currentUser);
+          if(!active())return;
+          publish(fid);
+          // Let React mount the verified workspace before nonessential work.
+          if(!pendingFid)void (async()=>{
+            try{
+              const invitation=await getPendingFamilyInvitation(currentUser);
+              if(!active()||!invitation||invitation.familyId===fid)return;
+              const key='dismissed_family_invite_'+currentUser.uid+'_'+invitation.familyId;
+              if(sessionStorage.getItem(key)==='1')return;
+              if(!window.confirm('Вас пригласили в общее семейное пространство. Присоединиться? Ваши прежние данные не будут перенесены автоматически.')){
+                sessionStorage.setItem(key,'1');return;
+              }
+              if(!active())return;
+              setLoading(true);setFamilyId(null);
+              try{
+                await joinFamily(currentUser,invitation.familyId);
+                if(!active())return;
+                publish(await getOrInitUserFamily(currentUser));
+              }catch(e){
+                if(!active())return;
+                // Re-read authoritative membership; do not restore an assumed family.
+                try{publish(await getOrInitUserFamily(currentUser));}
+                catch{if(active()){setFamilyId(null);setLoading(false);}}
+                if(active())toast.error('Не удалось обработать приглашение.');
+              }
+            }catch(e){if(active())console.warn('Background family invitation unavailable',e);}
+          })();
+        }catch(e){
+          if(!active())return;
+          console.error('Family initialization failed',e);
+          setFamilyId(null);setLoading(false);
         }
       });
     } catch (err) {

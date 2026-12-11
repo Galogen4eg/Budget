@@ -79,3 +79,78 @@ test('assistant recovery retries malformed plan once and preserves validation',a
  assert.equal(receiptDetailsUnavailable('добавь товары в список покупок',[]),false);
  assert.match(receiptUnavailableReply(),/Позиций кассового чека нет/);
 });
+
+test('shopping offer acceptance preserves quantities without another model call and never writes',async()=>{
+ const {resolveShoppingFollowup}=await import('../utils/assistantShoppingFollowup.ts');
+ const offer={role:'model',text:'Ингредиенты:\n- Пармезан (или Пекорино) — 50 г\n- Пекорино — 50 г\n- Пепперони или бекон — 100 г\n- Яйца — 2 шт.\n- Соль, черный перец — по вкусу\nЕсли хотите, могу добавить эти продукты в список покупок.'};
+ const before=JSON.stringify(base);
+ const result=resolveShoppingFollowup('Давай',[offer],base).plan;
+ assert.equal(result.kind,'proposal');
+ assert.deepEqual(result.output.shoppingPayload.items.slice(0,4).map(x=>[x.title,x.amount,x.unit]),[['Пармезан (или Пекорино)','50','г'],['Пекорино','50','г'],['Пепперони или бекон','100','г'],['Яйца','2','шт']]);
+ assert.equal(result.output.shoppingPayload.items.length,6);
+ assert.equal(resolveShoppingFollowup('Добавь это в список покупок',[offer,{role:'user',text:'Давай'},{role:'model',text:'Пожалуйста, уточните, что именно вы хотите сделать.'}],base).plan.kind,'proposal');
+ assert.equal(resolveShoppingFollowup('Давай',[offer,{role:'user',text:'Какая погода?'},{role:'model',text:'Не знаю.'}],base).plan,undefined);
+ assert.equal(resolveShoppingFollowup('Нет',[offer],base).plan,undefined);
+ assert.equal(resolveShoppingFollowup('Давай',[offer],{...base,privateView:true}).plan,undefined);
+ assert.throws(()=>resolveShoppingFollowup('Давай',[offer],{...base,shoppingReady:false}));
+ assert.equal(JSON.stringify(base),before);
+});
+test('invalid shopping action participates in bounded recovery; grams and numeric quantities supported',async()=>{
+ const {recoverAssistantPlan}=await import('../utils/assistantRecovery.ts');
+ let calls=0;
+ const plan=await recoverAssistantPlan(async()=>JSON.stringify({kind:'proposal',action:'add_shopping',shoppingItems:[{title:'Сыр',amount:50,unit:++calls===1?'invalid':'г'}]}),'добавь сыр','{}',base,()=>{},async()=>{});
+ assert.equal(calls,2);
+ assert.deepEqual(plan.output.shoppingPayload.items,[{title:'Сыр',amount:'50',unit:'г'}]);
+ const long='а'.repeat(1600)+'\nМогу добавить эти продукты в список покупок.';
+ assert.match(assistantMemory([{role:'model',text:long}],false)[0].text,/Могу добавить/);
+});
+
+test('direct factual responses use current week, scoped shopping and actual balance; no guessed data',async()=>{
+ const {directAssistantReply}=await import('../utils/budgetAssistantTools.ts');
+ assert.match(directAssistantReply('Какие дела на неделе?',base),/2026-12-07 — 2026-12-13/);
+ assert.match(directAssistantReply('Какие дела на неделе?',base),/Встреча/);
+ assert.doesNotMatch(directAssistantReply('Какие дела на неделе?',{...base,personal:true}),/Чужая встреча/);
+ assert.match(directAssistantReply('Покажи список покупок',base),/Молоко/);
+ assert.doesNotMatch(directAssistantReply('Покажи список покупок',{...base,personal:true}),/Чужое/);
+ assert.match(directAssistantReply('Какой баланс?',base),/5[\s\u00a0]000,00/);
+ assert.match(directAssistantReply('Какой баланс?',{...base,balance:null}),/не определён/);
+ assert.match(directAssistantReply('Какие дела на неделе?',{...base,plansReady:false}),/не синхронизирован/);
+ assert.match(directAssistantReply('Покажи список покупок',{...base,shoppingReady:false}),/не синхронизирован/);
+ assert.equal(directAssistantReply('Покажи список покупок',{...base,privateView:true}),undefined);
+ assert.equal(directAssistantReply('Давай',base),undefined);
+ assert.equal(directAssistantReply('Добавь в список покупок молоко',base),undefined);
+});
+test('large planner context fits server budget while retaining latest offer',()=>{
+ const catalog=Array.from({length:100},(_,i)=>({id:'c'+i,label:'Категория '+i+' '+ 'а'.repeat(65),transactionType:'expense'}));
+ const history=Array.from({length:8},(_,i)=>({role:i%2?'model':'user',text:'а'.repeat(2100)+(i===7?' Могу добавить продукты в список покупок.':'')}));
+ const c=plannerContext({...base,categories:catalog},history);
+ assert.ok(JSON.stringify(c).length<=24000);
+ assert.match(c.history.at(-1).text,/Могу добавить/);
+ assert.equal(c.categories.length,100);
+});
+
+test('direct financial questions and immediate period followups use actual scoped data',async()=>{
+ const {directAssistantReply}=await import('../utils/budgetAssistantTools.ts');
+ const previous=directAssistantReply('Сколько я потратил за этот месяц?',base);
+ assert.match(previous,/590,00/);
+ const history=[{role:'user',text:'Сколько я потратил за этот месяц?'},{role:'model',text:previous}];
+ assert.match(directAssistantReply('А за прошлый месяц?',base,history),/200,11/);
+ assert.match(directAssistantReply('Расходы за этот месяц',{...base,personal:true,scope:'personal'}),/500,00/);
+ assert.match(directAssistantReply('Сколько получил сегодня?',base),/0,00/);
+ assert.equal(directAssistantReply('А за прошлый месяц?',base,[]),undefined);
+ assert.equal(directAssistantReply('А за прошлый месяц?',base,[...history,{role:'user',text:'Расскажи рецепт'},{role:'model',text:'Рецепт'}]),undefined);
+ assert.equal(directAssistantReply('Сколько потратил сегодня?',{...base,privateView:true}),undefined);
+ assert.match(directAssistantReply('Сколько потратил сегодня?',{...base,financialReady:false}),/не подтверждены/);
+});
+test('verified tool fallback retains actual totals, scope, limitations and input results',async()=>{
+ const {verifiedAssistantFallback}=await import('../utils/budgetAssistantTools.ts');
+ const results=executeAssistantTools([{tool:'transactions',type:'expense'},{tool:'agenda'},{tool:'shopping'},{tool:'budget'}],base);
+ const before=JSON.stringify(results);
+ const answer=verifiedAssistantFallback(results,base);
+ assert.match(answer,/913,56/);assert.match(answer,/Встреча/);assert.match(answer,/Молоко/);
+ assert.match(answer,/Позиции кассовых чеков недоступны/);
+ assert.equal(JSON.stringify(results),before);
+ const huge=Array.from({length:8},(_,i)=>({role:i%2?'model':'user',text:'я'.repeat(2200)}));
+ buildAnswerContext([...results,...results,...results],huge,base);
+ assert.equal(JSON.stringify(results),before);
+});

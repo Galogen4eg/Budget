@@ -1,6 +1,7 @@
 import type {AIAssistantOutput} from './aiAssistant';
 import type {Category} from '../types';
-const bad=()=>new Error('Grok не вернул корректное действие. Данные не изменены.');
+export class AssistantActionError extends Error{constructor(){super('ИИ не вернул корректное действие. Данные не изменены.');this.name='AssistantActionError';}}
+const bad=()=>new AssistantActionError();
 function text(v:unknown,max:number,optional=false):string{
  if(optional&&(v===undefined||v===null||v===''))return '';
  if(typeof v!=='string'||!v.trim()||v.length>max)throw bad();
@@ -32,8 +33,9 @@ export function decodeGrokAction(raw:string,categories:Pick<Category,'id'|'trans
  if(v.action==='add_shopping'){
   if(!Array.isArray(v.shoppingItems)||v.shoppingItems.length===0||v.shoppingItems.length>30)throw bad();
   const items=v.shoppingItems.map((item:any)=>{
-   if(!item||!['шт','кг','уп','л'].includes(item.unit))throw bad();
-   return {title:text(item.title,200),amount:text(item.amount,30,true)||'1',unit:item.unit as 'шт'|'кг'|'уп'|'л'};
+   if(!item||!['шт','кг','уп','л','г','бут'].includes(item.unit))throw bad();
+   const amount=typeof item.amount==='number'&&Number.isFinite(item.amount)&&item.amount>0?String(item.amount):text(item.amount,30,true)||'1';
+   return {title:text(item.title,200),amount,unit:item.unit as 'шт'|'кг'|'уп'|'л'|'г'|'бут'};
   });
   return {actionType:'add_shopping',replyText,shoppingPayload:{items}};
  }

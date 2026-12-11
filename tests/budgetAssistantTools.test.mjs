@@ -128,3 +128,29 @@ test('large planner context fits server budget while retaining latest offer',()=
  assert.match(c.history.at(-1).text,/Могу добавить/);
  assert.equal(c.categories.length,100);
 });
+
+test('direct financial questions and immediate period followups use actual scoped data',async()=>{
+ const {directAssistantReply}=await import('../utils/budgetAssistantTools.ts');
+ const previous=directAssistantReply('Сколько я потратил за этот месяц?',base);
+ assert.match(previous,/590,00/);
+ const history=[{role:'user',text:'Сколько я потратил за этот месяц?'},{role:'model',text:previous}];
+ assert.match(directAssistantReply('А за прошлый месяц?',base,history),/200,11/);
+ assert.match(directAssistantReply('Расходы за этот месяц',{...base,personal:true,scope:'personal'}),/500,00/);
+ assert.match(directAssistantReply('Сколько получил сегодня?',base),/0,00/);
+ assert.equal(directAssistantReply('А за прошлый месяц?',base,[]),undefined);
+ assert.equal(directAssistantReply('А за прошлый месяц?',base,[...history,{role:'user',text:'Расскажи рецепт'},{role:'model',text:'Рецепт'}]),undefined);
+ assert.equal(directAssistantReply('Сколько потратил сегодня?',{...base,privateView:true}),undefined);
+ assert.match(directAssistantReply('Сколько потратил сегодня?',{...base,financialReady:false}),/не подтверждены/);
+});
+test('verified tool fallback retains actual totals, scope, limitations and input results',async()=>{
+ const {verifiedAssistantFallback}=await import('../utils/budgetAssistantTools.ts');
+ const results=executeAssistantTools([{tool:'transactions',type:'expense'},{tool:'agenda'},{tool:'shopping'},{tool:'budget'}],base);
+ const before=JSON.stringify(results);
+ const answer=verifiedAssistantFallback(results,base);
+ assert.match(answer,/913,56/);assert.match(answer,/Встреча/);assert.match(answer,/Молоко/);
+ assert.match(answer,/Позиции кассовых чеков недоступны/);
+ assert.equal(JSON.stringify(results),before);
+ const huge=Array.from({length:8},(_,i)=>({role:i%2?'model':'user',text:'я'.repeat(2200)}));
+ buildAnswerContext([...results,...results,...results],huge,base);
+ assert.equal(JSON.stringify(results),before);
+});

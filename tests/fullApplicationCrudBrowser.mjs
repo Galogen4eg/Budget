@@ -535,6 +535,14 @@ await scenario('AI assistant history survives close, reopen and page reload on m
    const close=async d=>{await btn(d,'Закрыть чат').click();await d.waitFor({state:'hidden'});};
    let d=await open();
    const desktop=page.viewportSize().width>=1024;
+   await d.getByTestId('terra-ai-composer').waitFor({state:'visible'});
+   // Wait for the entering panel to settle before measuring viewport bounds.
+   await page.waitForFunction(()=>{
+    const panel=document.querySelector('[data-testid="terra-ai-dialog"]');
+    if(!panel)return false;
+    const rect=panel.getBoundingClientRect();
+    return rect.top>=-1&&rect.bottom<=innerHeight+1&&rect.left>=-1&&rect.right<=innerWidth+1;
+   });
    const box=await d.boundingBox();
    const view=page.viewportSize();
    assert.ok(box&&box.width>=(desktop?Math.min(1200,view.width-48)-2:view.width-2),'Chat must use available viewport width');

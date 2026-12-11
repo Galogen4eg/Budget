@@ -21,7 +21,7 @@ export interface ShoppingActionPayload {
   readonly items: Array<{
     readonly title: string;
     readonly amount?: string;
-    readonly unit?: 'шт' | 'кг' | 'уп' | 'л';
+    readonly unit?: 'шт' | 'кг' | 'уп' | 'л' | 'г' | 'бут';
     readonly category?: string;
   }>;
 }

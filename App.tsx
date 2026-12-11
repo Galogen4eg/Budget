@@ -115,7 +115,7 @@ const pageVariants = {
 
 export default function App() {
   const mobileViewport=useMobileViewport();
-  const { user, familyId, loading: isAuthLoading, logout, enterDemoMode } = useAuth();
+  const { user, familyId, loading: isAuthLoading, isOfflineMode, logout } = useAuth();
   const installedApp=isInstalledApp(Capacitor.isNativePlatform());
   const [showSlowLoadFallback, setShowSlowLoadFallback] = useState(false);
   const importFileDigestRef = useRef<string | null>(null);
@@ -127,9 +127,9 @@ export default function App() {
       setShowSlowLoadFallback(false);
       return;
     }
-    const timer = setTimeout(() => setShowSlowLoadFallback(true), installedApp?2500:8000);
+    const timer = setTimeout(() => {document.documentElement.dataset.terraStartupMode='compact';setShowSlowLoadFallback(true);}, 1500);
     return () => clearTimeout(timer);
-  }, [isAuthLoading,installedApp]);
+  }, [isAuthLoading]);
   const { 
     transactions, setTransactions,
     shoppingItems, setShoppingItems,
@@ -979,7 +979,8 @@ export default function App() {
     return (shoppingItems || []).filter(i => !i.completed).length;
   }, [shoppingItems]);
 
-  if (isAuthLoading) return <TerraSplash slow={showSlowLoadFallback} onDemo={installedApp?enterDemoMode:undefined} />;
+  if (isAuthLoading) return <TerraSplash slow={showSlowLoadFallback} />;
+  if(user&&!familyId&&!isOfflineMode)return <TerraSplash failed onLogout={()=>void logout()} />;
   if (!user) return <LoginScreen installedApp={installedApp} />;
   if (pinMode === 'unlock') return <Suspense fallback={null}><PinScreen mode="unlock" savedPin={settings.pinCode} onSuccess={() => setPinMode(null)} onForgot={() => logout()} /></Suspense>;
 

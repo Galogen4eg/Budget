@@ -2207,6 +2207,7 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
   await btn(sync,'Предварительный просмотр импорта').click();
   await sync.getByTestId('alfa-preview-file').setInputFiles({name:'alfa_preview_qa.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:file});
   await sync.getByTestId('alfa-preview-result').waitFor({state:'visible',timeout:60000});
+  assert.equal(await sync.getByTestId('alfa-preview-filename').innerText(),'alfa_preview_qa.xlsx');
   await sync.getByText('Операций в выписке: 2. Запись не выполнялась.',{exact:true}).waitFor({state:'visible'});
   await sync.getByText(/На накопительный счёт/).waitFor({state:'visible'});
   await sync.getByText(/С накопительного счёта/).waitFor({state:'visible'});

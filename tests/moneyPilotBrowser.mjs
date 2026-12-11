@@ -437,6 +437,7 @@ try{
       }
       const plan=layout.getByTestId('budget-planning');
       await plan.waitFor({state:'visible'});
+      assert.deepEqual(await layout.locator('[data-money-budget-block]:visible').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('data-money-budget-block'))),['budget_limits'],label+' default plan contains only planning blocks');
       // Default Plan starts with the existing limits, not two full-height summaries.
       assert.equal(await layout.locator('[data-money-budget-block]:visible').first().getAttribute('data-money-budget-block'),'budget_limits',label+' plan hierarchy');
       if(width<768){
@@ -487,6 +488,7 @@ try{
       await bill.waitFor({state:'hidden'});
       await openArea('Аналитика','reports');
       assert.ok(await layout.locator('[data-budget-block="budget_categories"]').isVisible());
+      assert.equal(await plan.isVisible(),false,label+' analytics does not duplicate limit editing');
       await page.screenshot({path:artifacts+'/'+label+'-budget-reports.png',animations:'disabled'});
       const categoryPanel=layout.locator('[data-budget-block="budget_categories"]');
       await categoryPanel.getByRole('button',{name:'Аналитика трат',exact:true}).click();
@@ -568,6 +570,14 @@ try{
     const shopNav=shopping.getByRole('navigation',{name:navName,exact:true});
     assert.equal(await shopNav.getByRole('button',{name:'Покупки',exact:true}).getAttribute('aria-current'),'page');
     assert.equal(await page.locator('[data-terra-sidebar]:visible,[data-terra-tabbar]:visible').count(),0,label+' no legacy navigation in Money shopping');
+    if(width<=390&&height>420){
+      const toolbar=shopping.locator('.money-shopping-tools');
+      const fit=await toolbar.locator('button').evaluateAll(buttons=>buttons.length===4&&buttons.every(button=>{
+        const bounds=button.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(button);
+        return bounds.width>=44&&bounds.height>=44&&[...range.getClientRects()].filter(r=>r.width>0).every(r=>r.left>=bounds.left-1&&r.right<=bounds.right+1&&r.top>=bounds.top-1&&r.bottom<=bounds.bottom+1);
+      }));
+      assert.ok(fit,label+' shopping toolbar actions fit without clipping');
+    }
     const templates=shopping.getByRole('button',{name:'Быстрые списки',exact:true});
     await templates.click();
     assert.equal(await templates.getAttribute('aria-expanded'),'true',label+' real quick lists opened');
@@ -702,6 +712,16 @@ try{
     let moneyMenu=root.getByLabel('Дополнительные действия',{exact:true});
     await moneyMenu.waitFor({state:'visible'});
     assert.equal(await moneyMenu.getByRole('button',{name:'На разбор',exact:true}).isDisabled(),true,label+' empty review guarded');
+    await moneyMenu.getByRole('button',{name:'AI Ассистент',exact:true}).click();
+    const aiDialog=page.getByTestId('terra-ai-dialog');
+    await aiDialog.waitFor({state:'visible'});
+    assert.equal(await aiDialog.getAttribute('data-money-theme'),theme,label+' assistant inherits Money theme');
+    assert.equal(await aiDialog.getAttribute('data-money-ai-dialog'),'true');
+    await page.screenshot({path:artifacts+'/'+label+'-assistant.png',animations:'disabled'});
+    await aiDialog.getByRole('button',{name:'Закрыть чат',exact:true}).click();
+    await aiDialog.waitFor({state:'hidden'});
+    await actions.click();
+    moneyMenu=root.getByLabel('Дополнительные действия',{exact:true});
     await moneyMenu.getByRole('button',{name:'Настройки',exact:true}).click();
     const settingsDialog=page.getByRole('dialog',{name:'Настройки',exact:true});
     await settingsDialog.waitFor({state:'visible'});

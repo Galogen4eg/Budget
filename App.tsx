@@ -1473,6 +1473,7 @@ export default function App() {
             />}
             {isAIChatOpen && (
               <AIChatModal 
+                moneyTheme={moneyPilot?(resolvedTheme==='dark'?'dark':'light'):undefined}
                 key={'ai-chat-modal-'+(user?.uid??'demo')+'-'+(familyId??'local')+'-'+(householdPersonal?'personal':personalDisplayOnly?'personal-display':'family')} 
                 onClose={() => setIsAIChatOpen(false)} 
                 onOpenReconciliation={()=>{setIsAIChatOpen(false);setAssistantReconciliation(true);setIsDuplicatesOpen(true);}}

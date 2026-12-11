@@ -606,8 +606,11 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   </section>;
 
   const budgetBlocksVisible=(id:BudgetWidgetId)=>budgetWidgetVisible(settings.widgets,id);
-  const focusBlocks:Record<Exclude<MoneyBudgetArea,'plan'>,readonly BudgetWidgetId[]>={calendar:['budget_calendar','budget_day','budget_history'],payments:['budget_payments'],reports:['budget_categories','budget_limits']};
-  const moneyVisible=(id:BudgetWidgetId)=>!moneyArea||moneyArea==='plan'?budgetBlocksVisible(id):focusBlocks[moneyArea].includes(id);
+  const focusBlocks:Record<Exclude<MoneyBudgetArea,'plan'>,readonly BudgetWidgetId[]>={calendar:['budget_calendar','budget_day','budget_history'],payments:['budget_payments'],reports:['budget_categories']};
+  // Respect an explicitly customized budget workspace; default Money plan focuses on limits.
+  const customizedMoneyPlan=Boolean(settings.widgets?.some(w=>['budget_history','budget_calendar','budget_day','budget_payments','budget_categories','budget_limits'].includes(w.id)&&(Number.isInteger(w.budgetMobileOrder)||Number.isInteger(w.budgetDesktopOrder)||w.budgetColumn==='main'||w.budgetColumn==='aside'||w.isVisible===false)));
+  const focusedMoneyPlan=moneyArea==='plan'&&!customizedMoneyPlan;
+  const moneyVisible=(id:BudgetWidgetId)=>!moneyArea?budgetBlocksVisible(id):moneyArea==='plan'?budgetBlocksVisible(id)&&(!focusedMoneyPlan||id==='budget_limits'):focusBlocks[moneyArea].includes(id);
   const moneyOrder=(layout:BudgetWidgetLayout)=>{
     const order=budgetWidgetOrder(settings.widgets,layout);
     if(!moneyArea)return order;
@@ -648,11 +651,11 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       const first=moneyArea==='calendar'?budgetWidgetColumn(settings.widgets,'budget_calendar'):'main';
       const columns:readonly ('main'|'aside')[]=first==='aside'?['aside','main']:['main','aside'];
       const visibleColumns=columns.filter(column=>order.some(id=>moneyVisible(id)&&budgetWidgetColumn(settings.widgets,id)===column));
-      const metricsColumn=visibleColumns.length===2?'aside':visibleColumns[0]??'main';
+      const metricsColumn=focusedMoneyPlan?'aside':visibleColumns.length===2?'aside':visibleColumns[0]??'main';
       return <>{columns.map(column=>{
         const ids=order.filter(id=>budgetWidgetColumn(settings.widgets,id)===column);
         const showMetrics=moneyArea==='plan'&&column===metricsColumn;
-        return <div key={column} data-terra-stack={column} className="terra-layout-stack min-w-0" hidden={!ids.some(moneyVisible)&&!showMetrics}>{renderMoney(ids,showMetrics?(visibleColumns.length===2?'before':'after-first'):undefined)}</div>;
+        return <div key={column} data-terra-stack={column} className="terra-layout-stack min-w-0" hidden={!ids.some(moneyVisible)&&!showMetrics}>{renderMoney(ids,showMetrics?(focusedMoneyPlan||visibleColumns.length===2?'before':'after-first'):undefined)}</div>;
       })}{!order.some(moneyVisible)&&emptyBudgetBlocks}</>;
     }
     const render=(ids:readonly BudgetWidgetId[])=>ids.map(id=><React.Fragment key={id}>{blocks.get(id)}</React.Fragment>);
@@ -826,9 +829,9 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
               </div>
             </div>
-            <p className="text-xs text-[var(--terra-muted)]">Итог дня, ₽: доходы − расходы</p>
+            <p className="text-xs text-[var(--terra-muted)]">{moneyArea&&settings.privacyMode?'Суммы скрыты':'Итог дня, ₽: доходы − расходы'}</p>
             {/* Calendar Legend */}
-            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-1.5 text-xs text-[var(--terra-muted)] dark:text-gray-400">
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-1.5 text-xs text-[var(--terra-muted)] dark:text-gray-400" data-money-calendar-legend={moneyArea?true:undefined}>
               <div className="flex items-center gap-1.5">
                 <span className="w-2 h-2 rounded-full bg-[var(--terra-primary-text)]"></span>
                 <span>Итог +</span>
@@ -998,7 +1001,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       </section>}
 
       {/* 3. MAIN WORKSPACE: 7-col Interactive Calendar + 5-col Analytics Sidebar */}
-      <div className="terra-layout-grid terra-budget-columns" data-terra-grid="workspace" data-single-column={moneyArea?(!moneyOrder('desktop').some(id=>moneyVisible(id)&&budgetWidgetColumn(settings.widgets,id)==='main')||!moneyOrder('desktop').some(id=>moneyVisible(id)&&budgetWidgetColumn(settings.widgets,id)==='aside')):!desktopMain.length||!desktopAside.length}>
+      <div className="terra-layout-grid terra-budget-columns" data-terra-grid="workspace" data-single-column={moneyArea?(!focusedMoneyPlan&&(!moneyOrder('desktop').some(id=>moneyVisible(id)&&budgetWidgetColumn(settings.widgets,id)==='main')||!moneyOrder('desktop').some(id=>moneyVisible(id)&&budgetWidgetColumn(settings.widgets,id)==='aside'))):!desktopMain.length||!desktopAside.length}>
         {renderBudgetBlocks('desktop',<>
           {/* 3. Family Operations Feed: explicit day/month scope, never a silent fallback. */}
           <section className={`${SURFACE_CARD} terra-layout-surface min-w-0 flex flex-col gap-2`}
@@ -1047,7 +1050,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               </div>
             </div>
 
-            <p className="text-xs text-[var(--terra-muted)] mb-1">Итог дня, ₽: доходы − расходы</p>
+            <p className="text-xs text-[var(--terra-muted)] mb-1">{moneyArea&&settings.privacyMode?'Суммы скрыты':'Итог дня, ₽: доходы − расходы'}</p>
             <p className="terra-budget-calendar-scroll-hint text-xs text-[var(--terra-muted)]">Прокрутите календарь по горизонтали</p>
             <div className="min-w-0 overflow-x-auto overscroll-x-contain focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" role="region" aria-label="Сетка календаря расходов" tabIndex={0} data-testid="budget-calendar-grid-scroll-desktop">
               <div className="terra-budget-calendar-grid min-w-[346px]">

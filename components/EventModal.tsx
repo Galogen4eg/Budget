@@ -585,6 +585,7 @@ export const EventModal: React.FC<EventModalProps> = ({
                       <input 
                         ref={dateInputRef}
                         aria-label="Дата события"
+                        lang={moneyTheme?"ru-RU":undefined}
                         type="date"
                         value={date}
                         onChange={e => setDate(e.target.value)}
@@ -608,6 +609,7 @@ export const EventModal: React.FC<EventModalProps> = ({
                       <input 
                         ref={timeInputRef}
                         aria-label="Время начала"
+                        lang={moneyTheme?"ru-RU":undefined}
                         type="time"
                         value={time}
                         onChange={e => setTime(e.target.value)}

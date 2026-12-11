@@ -25,6 +25,18 @@ export function parseAlfaSavingsRule(raw:unknown,familyId:string):AlfaSavingsRul
  if(hashes.size!==r.savingsAccounts.length+1)return null;
  return {...base,enabled:r.enabled,savingsAccounts:r.savingsAccounts.map(a=>({accountHash:a.accountHash,accountSuffix:a.accountSuffix}))};
 }
+// Old cached clients only understand alfaSavingsRule. Once a new account registry
+// is explicitly saved, retire that field so old clients cannot auto-map disabled rules.
+export function storedAlfaBankAccountRule(data:unknown,familyId:string):AlfaSavingsRule|null{
+ if(!data||typeof data!=='object')return null;
+ const raw=data as {alfaBankAccounts?:unknown;alfaSavingsRule?:unknown};
+ if(raw.alfaBankAccounts!==undefined){
+  const rule=parseAlfaSavingsRule(raw.alfaBankAccounts,familyId);
+  if(rule&&typeof rule.enabled==='boolean'&&Array.isArray(rule.savingsAccounts))return rule;
+  return null;
+ }
+ return parseAlfaSavingsRule(raw.alfaSavingsRule,familyId);
+}
 export function sameAlfaSavingsRule(a:AlfaSavingsRule|null,b:AlfaSavingsRule|null){
  return a===null||b===null?a===b:JSON.stringify(parseAlfaSavingsRule(a,a.familyId))===JSON.stringify(parseAlfaSavingsRule(b,b.familyId));
 }

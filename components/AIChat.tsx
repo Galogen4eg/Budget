@@ -16,6 +16,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { addItem, addItemsBatch, saveTransactionWithGoal } from '../utils/db';
 import { queryGrokAssistant } from '../utils/grokAssistant';
 import { updateGrokSettings } from '../utils/grokClient';
+import { AssistantMessageText } from './AssistantMessageText';
 import {updateCloudflareAi,generateCloudflareAi} from '../utils/cloudflareAiClient';
 import { ConfirmationModal } from './ConfirmationModal';
 import {useModalSurface} from '../hooks/useDialogFocus';
@@ -488,8 +489,8 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
                   </div>
                 )}
 
-                <div className={isUser ? 'max-w-[82%]' : 'flex flex-col gap-2 max-w-[88%] w-full'}>
-                  <div className={`p-4 shadow-xs rounded-2xl ${
+                <div className={isUser ? 'max-w-[82%]' : 'flex flex-col gap-2 min-w-0 flex-1'}>
+                  <div className={`min-w-0 p-3 sm:p-4 shadow-xs rounded-2xl ${
                     isUser 
                       ? 'bg-[var(--terra-soft)] text-[var(--terra-ink)] rounded-tr-xs' 
                       : 'bg-[var(--terra-soft)] text-[var(--terra-ink)] rounded-tl-xs'
@@ -502,9 +503,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
                           <CheckCircle2 size={16} />
                           <span>Операция сохранена</span>
                         </div>
-                        <p className="text-sm leading-relaxed">
-                          {m.text}
-                        </p>
+                        <AssistantMessageText text={m.text}/>
                       </div>
                     )}
 
@@ -553,7 +552,9 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
 
                     {/* Standard Text */}
                     {(!isExpenseRecorded && !isShoppingList) && (
-                      <p className="text-sm leading-relaxed">{m.text}</p>
+                      isUser||m.isError
+                        ? <p className="text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{m.text}</p>
+                        : <AssistantMessageText text={m.text}/>
                     )}
 
                     <div className="text-[10px] text-[#4a4e4a]/70 dark:text-stone-400 text-right mt-2 font-semibold font-mono">

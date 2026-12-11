@@ -523,10 +523,21 @@ await scenario('AI assistant history survives close, reopen and page reload on m
   await page.evaluate(({key,seed})=>localStorage.setItem(key,JSON.stringify(seed)),{key,seed});
   // Real authenticated application UI, deterministic local model fixture; no Cloudflare traffic.
   const url=origin+'/api/cloudflare-ai';
-  let retryCalls=0;
+  let retryCalls=0,modelCalls=0;
+  const offer='Ингредиенты:\n- Сыр — 50 г\n- Яйца — 2 шт.\n- Бекон — 100 г\nЕсли хотите, могу добавить эти продукты в список покупок.';
   const handler=async route=>{
    const body=route.request().postDataJSON();
    if(body.action==='status')return route.fulfill({json:{enabled:true,configured:true,model:'fixture'}});
+   if(body.action==='query')modelCalls++;
+   if(body.action==='query'&&body.phase==='plan'&&body.prompt==='QA продукты для рецепта')return route.fulfill({json:{text:JSON.stringify({kind:'reply',reply:offer})}});
+   if(body.action==='query'&&body.phase==='plan'&&body.prompt==='QA дела на неделе')return route.fulfill({json:{text:JSON.stringify({kind:'tools',requests:[{tool:'agenda',from:'2026-12-07',to:'2026-12-13'}]})}});
+   if(body.action==='query'&&body.phase==='answer'&&body.prompt==='QA дела на неделе'){
+    const context=JSON.parse(body.summary);assert.equal(context.results[0].tool,'agenda');assert.equal(context.results[0].from,'2026-12-07');assert.equal(context.results[0].to,'2026-12-13');return route.fulfill({json:{text:'QA календарь проверен'}});
+   }
+   if(body.action==='query'&&body.phase==='plan'&&body.prompt==='QA финансовая сводка')return route.fulfill({json:{text:JSON.stringify({kind:'tools',requests:[{tool:'overview'},{tool:'transactions',type:'expense'}]})}});
+   if(body.action==='query'&&body.phase==='answer'&&body.prompt==='QA финансовая сводка'){
+    const context=JSON.parse(body.summary);assert.equal(context.results[0].tool,'overview');assert.equal(context.results[1].tool,'transactions');assert.equal(typeof context.results[1].expense,'number');return route.fulfill({json:{text:'QA финансовые данные проверены'}});
+   }
    if(body.action==='query'&&body.phase==='plan'&&body.prompt.includes('QA исходный вопрос')){
     retryCalls++;
     if(retryCalls===1)return route.fulfill({status:422,json:{code:'truncated',error:'Ответ достиг лимита'}});
@@ -583,6 +594,25 @@ await scenario('AI assistant history survives close, reopen and page reload on m
    assert.equal(retryCalls,3);
    assert.equal(await d.getByText('QA исходный вопрос',{exact:true}).count(),1);
    assert.equal(await btn(d,'Повторить вопрос').count(),0);
+   phase='contextual shopping offer, calendar and finance '+page.viewportSize().width;
+   const sendText=async text=>{await d.getByRole('textbox',{name:'Сообщение ассистенту'}).fill(text);await btn(d,'Отправить сообщение').click();};
+   const snapshot=async ref=>JSON.stringify((await ref.get()).docs.map(x=>[x.id,x.data()]).sort((a,b)=>a[0].localeCompare(b[0])));
+   const shoppingRef=family.collection('shopping'),eventsRef=family.collection('events');
+   const [beforeShopping,beforeEvents,beforeRows]=await Promise.all([snapshot(shoppingRef),snapshot(eventsRef),snapshot(rows)]);
+   await sendText('QA продукты для рецепта');await d.getByText('Если хотите, могу добавить эти продукты в список покупок.',{exact:false}).waitFor({state:'visible'});
+   const previousCalls=modelCalls,start=Date.now();await sendText('Давай');
+   const proposal=page.getByRole('alertdialog',{name:'Подтвердите действие Cloudflare'});
+   await proposal.waitFor({state:'visible',timeout:15000});
+   console.log('QA shopping proposal elapsed ms '+(Date.now()-start)+'; upstream calls '+(modelCalls-previousCalls));
+   assert.equal(modelCalls,previousCalls);
+   await proposal.getByText(/Сыр \(50 г\)/).waitFor({state:'visible'});
+   assert.equal(await snapshot(shoppingRef),beforeShopping);
+   await btn(proposal,'Отмена').click();await proposal.waitFor({state:'hidden'});
+   assert.equal(await snapshot(shoppingRef),beforeShopping);
+   await sendText('QA дела на неделе');await d.getByText('QA календарь проверен',{exact:true}).waitFor({state:'visible',timeout:30000});
+   await sendText('QA финансовая сводка');await d.getByText('QA финансовые данные проверены',{exact:true}).waitFor({state:'visible',timeout:30000});
+   assert.equal(await snapshot(eventsRef),beforeEvents);assert.equal(await snapshot(rows),beforeRows);
+   assert.equal(await snapshot(shoppingRef),beforeShopping);
    await btn(d,'Очистить диалог').click();
    const confirm=page.getByRole('alertdialog',{name:'Очистить историю ИИ-чата?'});
    await btn(confirm,'Отмена').click();await confirm.waitFor({state:'hidden'});

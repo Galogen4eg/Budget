@@ -62,3 +62,20 @@ test('duplicate tool only identifies candidates and never grants deletion',()=>{
  assert.throws(()=>decodeAssistantPlan('{"kind":"reconcile"}',{...d,privateView:true}));
  assert.throws(()=>decodeAssistantPlan('{"kind":"delete","id":"1"}',d));
 });
+
+
+test('assistant recovery retries malformed plan once and preserves validation',async()=>{
+ const {recoverAssistantPlan,requestAssistantPhase,receiptDetailsUnavailable,receiptUnavailableReply}=await import('../utils/assistantRecovery.ts');
+ const signal=[];let calls=0;const wait=async()=>{signal.push('wait');};const scope=()=>{};
+ const send=async(p,s,phase)=>{assert.equal(phase,'plan');calls++;return calls===1?'not JSON':JSON.stringify({kind:'tools',requests:[{tool:'agenda',from:'2026-12-07',to:'2026-12-13'}]});};
+ const plan=await recoverAssistantPlan(send,'какие дела на неделе?','{}',base,scope,wait);
+ assert.equal(plan.requests[0].tool,'agenda');assert.equal(calls,2);assert.equal(signal.length,1);
+ assert.equal(executeAssistantTools(plan.requests,base)[0].items.total,2);
+ calls=0;await assert.rejects(recoverAssistantPlan(async()=>{calls++;return '{"kind":"tools","requests":[{"tool":"delete_all"}]}';},'x','{}',base,scope,wait));assert.equal(calls,2);
+ calls=0;await assert.rejects(requestAssistantPhase(async()=>{calls++;throw Object.assign(Error('active'),{code:'request-in-progress'});},'x','{}','answer',scope,wait));assert.equal(calls,1);
+ calls=0;assert.equal(await requestAssistantPhase(async()=>{if(++calls===1)throw Object.assign(Error('cooldown'),{code:'rate-limit'});return 'OK';},'x','{}','answer',scope,wait),'OK');assert.equal(calls,2);
+ assert.equal(receiptDetailsUnavailable('давай список товаров',[{role:'model',text:'Список товаров из Магнита'}]),true);
+ assert.equal(receiptDetailsUnavailable('покажи список покупок',[]),false);
+ assert.equal(receiptDetailsUnavailable('добавь товары в список покупок',[]),false);
+ assert.match(receiptUnavailableReply(),/Позиций кассового чека нет/);
+});

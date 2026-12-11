@@ -77,15 +77,29 @@ try{
      assert.ok(issue.overflow<=2&&issue.documentOverflow<=2&&!issue.clipped,label+' horizontal geometry '+JSON.stringify(issue));
      assert.deepEqual(issue.small,[],label+' touch targets');
     };
-    const financeNav=root.getByRole('navigation',{name:'Финансовая навигация'});
-    const compactFinance=width<768&&height>420;
-    const financeSelect=financeNav.getByRole('combobox',{name:'Финансовый раздел'});
-    const openFinance=async(name)=>{if(compactFinance)await financeSelect.selectOption({label:name});else await financeNav.getByRole('button',{name,exact:true}).click();};
-    const activeFinance=async(name)=>compactFinance?(await financeSelect.evaluate(el=>el.selectedOptions[0]?.textContent)===name?'page':null):await financeNav.getByRole('button',{name,exact:true}).getAttribute('aria-current');
-    if(compactFinance){
-      assert.ok(await financeSelect.isVisible(),label+' grouped mobile finance navigation');
-      assert.deepEqual(await financeSelect.locator('optgroup').evaluateAll(groups=>groups.map(group=>group.label)),['Деньги','Бюджет','Накопления и долги']);
-      assert.equal(await financeNav.locator('button:visible').count(),0);
+    const financeNav=root.locator('.money-heritage-budget-nav nav');
+    const mainNav=root.getByRole('navigation',{name:width<1024?'Основная навигация Money':'Основные разделы Money',exact:true});
+    const routeKeys={'Сводка':'money','Журнал':'journal','Счета':'accounts','Цели':'goals','Долги':'debts'};
+    const budgetKeys={'План':'plan','Календарь':'calendar','Обязательства':'payments','Аналитика':'reports'};
+    const openFinance=async(name)=>{
+      if(budgetKeys[name]){
+        if(await root.getAttribute('data-heritage-section')!=='budget'){
+          const budget=mainNav.getByRole('button',{name:'Бюджет',exact:true});
+          if(await budget.isVisible())await budget.click();
+          else{await root.getByRole('button',{name:'Действия и настройки Money'}).click();await root.getByRole('group',{name:'Другие разделы'}).getByRole('button',{name:'Бюджет',exact:true}).click();}
+        }
+        await financeNav.getByRole('button',{name,exact:true}).click();
+      }else{
+        const main=mainNav.getByRole('button',{name:name==='Сводка'?'Обзор':name,exact:true});
+        if(await main.isVisible())await main.click();
+        else{await root.getByRole('button',{name:'Действия и настройки Money'}).click();await root.getByRole('group',{name:'Финансовые разделы'}).getByRole('button',{name,exact:true}).click();}
+      }
+    };
+    const activeFinance=async(name)=>budgetKeys[name]?await financeNav.getByRole('button',{name,exact:true}).getAttribute('aria-current'):(await root.getAttribute('data-heritage-section')===routeKeys[name]?'page':null);
+    if(width<1024){
+      assert.ok(await mainNav.isVisible(),label+' primary mobile navigation');
+      assert.equal(await mainNav.getByRole('button',{name:'Обзор',exact:true}).getAttribute('aria-current'),'page');
+      assert.equal(await financeNav.isVisible(),false,label+' no duplicate finance navigation on overview');
       await openFinance('Журнал');assert.equal(await activeFinance('Журнал'),'page');
       await openFinance('Сводка');assert.equal(await activeFinance('Сводка'),'page');
     }
@@ -119,7 +133,7 @@ try{
     if(privacy)assert.equal(await root.locator('.money-bar').count(),0,label+' hidden chart');
     assert.equal(await page.locator('[data-terra-sidebar]:visible,[data-terra-tabbar]:visible').count(),0,label+' no duplicate legacy navigation');
     if(customized){
-      assert.equal(await root.locator('.money-summary .money-chart-section').count(),0);
+      assert.equal(await root.locator('[data-heritage-layout="custom"]').count(),1,label+' saved widget order retained');
       assert.deepEqual(await root.locator('[data-money-widget]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('data-money-widget'))),['recent_transactions','month_chart','shopping']);
       assert.equal(await root.locator('[data-money-panel="category_analysis"]').count(),0);
       assert.equal(await root.locator('.money-main-nav').getByRole('button',{name:'Планы',exact:true}).count(),0);
@@ -177,6 +191,14 @@ try{
       const heading=root.locator('.money-chart-section h2');
       assert.ok(await heading.evaluate(el=>el.getBoundingClientRect().height<=parseFloat(getComputedStyle(el).lineHeight)+2),label+' chart heading is compact');
     }
+    const composition=await root.evaluate(el=>{
+      const box=selector=>el.querySelector(selector)?.getBoundingClientRect();
+      const hero=box('.money-balance-hero'),metrics=box('.money-heritage-metrics'),plan=box('[data-money-panel="plan"]'),chart=box('.money-chart-section');
+      return {hero:hero?.toJSON(),metrics:metrics?.toJSON(),plan:plan?.toJSON(),chart:chart?.toJSON(),font:getComputedStyle(el.querySelector('.money-balance-hero>strong')).fontFamily};
+    });
+    assert.match(composition.font,/Literata/,label+' Heritage heading font family');
+    if(!customized&&width>=1024)assert.ok(composition.hero.right<composition.metrics.left&&Math.abs(composition.hero.top-composition.metrics.top)<3&&composition.plan.top>=composition.hero.bottom&&composition.chart.top>=composition.metrics.bottom,label+' approved independent columns '+JSON.stringify(composition));
+    if(!customized&&width<768)assert.ok(composition.hero.bottom<=composition.metrics.top&&composition.metrics.bottom<=composition.plan.top&&composition.plan.bottom<=composition.chart.top,label+' approved mobile hierarchy');
     await page.screenshot({path:artifacts+'/'+label+'-overview.png',animations:'disabled'});
     if(!customized&&height>420){
       const nav=root.getByRole('navigation',{name:'Финансовая навигация'});

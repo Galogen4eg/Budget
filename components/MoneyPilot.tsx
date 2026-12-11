@@ -191,7 +191,6 @@ export default function MoneyPilot(p:MoneyPilotProps){
   const [chartMode,setChartMode]=useState<'week'|'day'>('week');
   const [chartDaySelection,setChartDaySelection]=useState<number|null>(null);
   const navRail=useRef<HTMLElement>(null);
-  const [navScroll,setNavScroll]=useState({overflow:false,atEnd:false});
   const scroll=useRef<HTMLDivElement>(null);
   const heading=useRef<HTMLHeadingElement>(null);
   const changed=useRef(false);
@@ -240,20 +239,6 @@ export default function MoneyPilot(p:MoneyPilotProps){
   const monthKey=p.currentMonth.getFullYear()+'-'+p.currentMonth.getMonth();
   useEffect(()=>{setLimit(60);setSelectedId(null);},[monthKey,type,query,categoryId,memberId,p.scope]);
   useEffect(()=>{setChartSelection(null);setChartDaySelection(null);setChartMode('week');},[monthKey,p.scope]);
-  useEffect(()=>{
-    const rail=navRail.current;if(!rail)return;
-    const sync=()=>{const overflow=rail.scrollWidth>rail.clientWidth+2;const atEnd=overflow&&rail.scrollLeft+rail.clientWidth>=rail.scrollWidth-2;setNavScroll(old=>old.overflow===overflow&&old.atEnd===atEnd?old:{overflow,atEnd});};
-    sync();rail.addEventListener('scroll',sync,{passive:true});
-    const observer=new ResizeObserver(sync);observer.observe(rail);
-    return ()=>{rail.removeEventListener('scroll',sync);observer.disconnect();};
-  },[]);
-  useEffect(()=>{
-    const rail=navRail.current,active=rail?.querySelector<HTMLElement>('[aria-current="page"]');
-    if(!rail||!active)return;
-    const r=rail.getBoundingClientRect(),a=active.getBoundingClientRect();
-    if(a.left<r.left)rail.scrollLeft-=r.left-a.left;
-    else if(a.right>r.right)rail.scrollLeft+=a.right-r.right;
-  },[view,p.budgetActive,p.budgetArea]);
   useEffect(()=>{if(changed.current&&!p.budgetActive){scroll.current?.scrollTo({top:0});heading.current?.focus({preventScroll:true});changed.current=false;}},[view,p.budgetActive]);
   const wasActive=useRef(p.active);
   useEffect(()=>{
@@ -267,13 +252,12 @@ export default function MoneyPilot(p:MoneyPilotProps){
   }
   function money(value:number){return formatSignedBudgetMoney(value,p.privacy);}
   const visible=(id:string)=>p.widgets?.find(w=>w.id===id)?.isVisible!==false;
-  const budgetEnabled=p.menuTabs.includes('budget');
   const budgetLink=(label:string,area:MoneyBudgetArea='plan')=><MoneyButton variant="quiet" onClick={()=>p.onBudget(area)}>{label}<ChevronRight size={16} aria-hidden="true"/></MoneyButton>;
   const widgetIds=overviewWidgetOrder(p.widgets).filter(visible);
   const customOverview=Boolean(p.widgets?.some(w=>Number.isInteger(w.overviewOrder)&&widgetIds.includes(w.id as typeof widgetIds[number])));
   const chartInSummary=customOverview&&widgetIds[0]==='month_chart';
   const chart=<section key="month_chart" data-money-widget="month_chart" className={'money-chart-section'+(chartInSummary?'':' money-section money-chart-standalone')} aria-label="Движение расходов">
-    <div className="money-section-head"><h2>Движение расходов</h2>{budgetLink('Аналитика','reports')}</div>
+    <div className="money-section-head"><h2>Динамика расходов</h2>{budgetLink('Аналитика','reports')}</div>
     {p.privacy?<p className="money-muted money-chart-empty">График скрыт в режиме приватности.</p>:maxWeek>0?<><div className="money-chart-scale"><span>{chartMode==='week'?'По неделям месяца':'Дни выбранной недели'}</span><span>{chartMaximum>0?'Макс. '+money(chartMaximum):'Без расходов'}</span></div>
       <div className="money-chart" role="group" aria-label={chartMode==='week'?'Расходы по неделям':'Расходы по дням'}>{chartPoints.map(point=><button type="button" className="money-chart-cell" key={point.id} aria-pressed={activePoint?.id===point.id} aria-label={point.caption+': '+money(point.amount)} onClick={()=>{if(chartMode==='week'){setChartSelection(point.id);setChartDaySelection(null);}else setChartDaySelection(point.id);}}><span className="money-bar-space"><span className="money-bar" style={{height:(chartMaximum>0?Math.max(0,point.amount)/chartMaximum*100:0)+'%'}}/></span><small>{point.label}</small></button>)}</div>
       <div className="money-chart-readout"><div aria-live="polite"><span>{activePoint?.caption}</span><strong>{activePoint?money(activePoint.amount):''}</strong></div><MoneyButton variant="quiet" onClick={()=>{setChartDaySelection(null);setChartMode(mode=>mode==='week'?'day':'week');}}>{chartMode==='week'?'По дням':'По неделям'}</MoneyButton></div></>:<MoneyEmpty title="Нет расходов">За выбранный месяц</MoneyEmpty>}
@@ -320,23 +304,16 @@ export default function MoneyPilot(p:MoneyPilotProps){
   </MoneyPanel>;
   const extraWidgets=widgetIds.map(id=>id==='month_chart'?(chartInSummary?null:chart):<div key={id} data-money-widget={id} className="money-widget-slot">{id==='recent_transactions'?recent:id==='category_analysis'?categories:id==='shopping'?<MoneyShoppingWidget onNavigate={p.onNavigate}/>:<MoneyEventsWidget onNavigate={p.onNavigate} onAdd={p.onAddEvent} onEdit={p.onEditEvent}/>}</div>);
   return <MoneyShell area="money" active={p.active} dark={p.dark} menuTabs={p.menuTabs} reviewCount={p.reviewCount} reviewDisabled={p.reviewDisabled} importDisabled={p.importDisabled}
-    financeView={p.budgetActive?'budget':view} privacy={p.privacy} onPrivacy={p.onPrivacy} onFinance={changeView} onBudget={()=>p.onBudget('plan')} onMoney={()=>changeView('money')} onOperation={()=>p.onAdd(overviewNewOperationDate(p.currentMonth,new Date()))} onNavigate={p.onNavigate} onReview={p.onReview} onImport={p.onImport} onSettings={()=>p.onSettings()} onNotifications={p.onNotifications} onAssistant={p.onAssistant} onExit={p.onExit}>
+    financeView={p.budgetActive?'budget':view} headerTitle={!p.budgetActive&&(view==='money'||view==='journal')?(view==='money'?'Обзор':'Журнал'):undefined} headerHeadingRef={heading} privacy={p.privacy} onPrivacy={p.onPrivacy} onFinance={changeView} onBudget={()=>p.onBudget('plan')} onMoney={()=>changeView('money')} onOperation={()=>p.onAdd(overviewNewOperationDate(p.currentMonth,new Date()))} onNavigate={p.onNavigate} onReview={p.onReview} onImport={p.onImport} onSettings={()=>p.onSettings()} onNotifications={p.onNotifications} onAssistant={p.onAssistant} onExit={p.onExit}>
     <div className={'money-scroll'+(p.budgetActive?' money-budget-active':'')} ref={scroll}>
       <div className="money-content">
-        <div className="money-subnav-wrap"><nav ref={navRail} id="money-financial-rail" className="money-subnav" aria-label="Финансовая навигация">
-          <div className="money-mobile-finance-nav"><label htmlFor="money-finance-section">Раздел</label><TerraSelect id="money-finance-section" aria-label="Финансовый раздел" value={p.budgetActive?'budget:'+p.budgetArea:view} onChange={event=>{const route=event.target.value;if(route.startsWith('budget:'))p.onBudget(route.slice(7) as MoneyBudgetArea);else changeView(route as MoneyView);}}>
-          <optgroup label="Деньги"><option value="money">Сводка</option><option value="journal">Журнал</option><option value="accounts">Счета</option></optgroup>
-          {(budgetEnabled||p.budgetActive)&&<optgroup label="Бюджет"><option value="budget:plan">План</option><option value="budget:calendar">Календарь</option><option value="budget:payments">Обязательства</option><option value="budget:reports">Аналитика</option></optgroup>}
-          <optgroup label="Накопления и долги"><option value="goals">Цели</option><option value="debts">Долги</option></optgroup></TerraSelect></div>
-          <button type="button" aria-current={!p.budgetActive&&view==='money'?'page':undefined} onClick={()=>changeView('money')}>Сводка</button>
-          <button type="button" aria-current={!p.budgetActive&&view==='journal'?'page':undefined} onClick={()=>changeView('journal')}>Журнал</button>
-          {(budgetEnabled||p.budgetActive)&&<><button type="button" aria-current={p.budgetActive&&p.budgetArea==='plan'?'page':undefined} onClick={()=>p.onBudget('plan')}>План</button><button type="button" aria-current={p.budgetActive&&p.budgetArea==='calendar'?'page':undefined} onClick={()=>p.onBudget('calendar')}>Календарь</button></>}<button type="button" aria-current={!p.budgetActive&&view==='accounts'?'page':undefined} onClick={()=>changeView('accounts')}>Счета</button><button type="button" aria-current={!p.budgetActive&&view==='goals'?'page':undefined} onClick={()=>changeView('goals')}>Цели</button><button type="button" aria-current={!p.budgetActive&&view==='debts'?'page':undefined} onClick={()=>changeView('debts')}>Долги</button>{(budgetEnabled||p.budgetActive)&&<><button type="button" aria-current={p.budgetActive&&p.budgetArea==='payments'?'page':undefined} onClick={()=>p.onBudget('payments')}>Обязательства</button><button type="button" aria-current={p.budgetActive&&p.budgetArea==='reports'?'page':undefined} onClick={()=>p.onBudget('reports')}>Аналитика</button></>}
-          <button type="button" disabled={p.importDisabled} onClick={p.onImport}>Импорт</button>
-        </nav>{navScroll.overflow&&<MoneyButton variant="icon" className="money-subnav-step" aria-controls="money-financial-rail" aria-label={navScroll.atEnd?'К началу финансовых разделов':'Следующие финансовые разделы'} onClick={()=>{const rail=navRail.current;if(rail)rail.scrollTo({left:navScroll.atEnd?0:Math.min(rail.scrollWidth,rail.scrollLeft+rail.clientWidth*.8),behavior:'auto'});}}>{navScroll.atEnd?<ChevronLeft size={20} aria-hidden="true"/>:<ChevronRight size={20} aria-hidden="true"/>}</MoneyButton>}</div>
+        <div className="money-subnav-wrap money-heritage-budget-nav" hidden={!p.budgetActive}><nav ref={navRail} id="money-financial-rail" className="money-subnav" aria-label="Финансовая навигация">
+          {(['plan','calendar','payments','reports'] as const).map(area=><button type="button" key={area} aria-current={p.budgetActive&&p.budgetArea===area?'page':undefined} onClick={()=>p.onBudget(area)}>{{plan:'План',calendar:'Календарь',payments:'Обязательства',reports:'Аналитика'}[area]}</button>)}
+        </nav></div>
         <div className="money-overview-body" hidden={Boolean(p.budgetActive)}>
         {view==='accounts'?<MoneyAccountsWorkspace p={p} heading={heading} onGoals={()=>changeView('goals')}/>:view==='goals'?<MoneyGoalsWorkspace p={p} heading={heading} onAccounts={()=>changeView('accounts')}/>:view==='debts'?(p.budgetActive?null:<MoneyDebtsWorkspace heading={heading}/>):<>
-        <div className="money-title-row">
-          <div className="money-title-copy"><div className="money-period" aria-label="Период"><MoneyButton variant="icon" aria-label="Предыдущий месяц" onClick={()=>p.onMonthChange(shiftCalendarMonth(p.currentMonth,-1))}><ChevronLeft size={17} aria-hidden="true"/></MoneyButton><span aria-live="polite">{p.currentMonth.toLocaleDateString('ru-RU',{month:'long',year:'numeric'})}</span><MoneyButton variant="icon" aria-label="Следующий месяц" onClick={()=>p.onMonthChange(shiftCalendarMonth(p.currentMonth,1))}><ChevronRight size={17} aria-hidden="true"/></MoneyButton></div><h1 ref={heading} tabIndex={-1}>{view==='money'?'Обзор':'Журнал операций'}</h1></div>
+        <div className="money-title-row money-heritage-period-row">
+          <div className="money-title-copy"><div className="money-period" aria-label="Период"><MoneyButton variant="icon" aria-label="Предыдущий месяц" onClick={()=>p.onMonthChange(shiftCalendarMonth(p.currentMonth,-1))}><ChevronLeft size={17} aria-hidden="true"/></MoneyButton><span aria-live="polite">{p.currentMonth.toLocaleDateString('ru-RU',{month:'long',year:'numeric'})}</span><MoneyButton variant="icon" aria-label="Следующий месяц" onClick={()=>p.onMonthChange(shiftCalendarMonth(p.currentMonth,1))}><ChevronRight size={17} aria-hidden="true"/></MoneyButton></div></div>
           {!p.personalOnly&&p.members.length>1?<TerraSelect className="money-scope-select" aria-label="Область операций" value={p.scope} onChange={e=>p.onScopeChange(e.target.value as 'personal'|'family')}><option value="family">Семейный</option><option value="personal">Личный</option></TerraSelect>:<span className="money-caption">{p.personalOnly?'Личный бюджет':'Бюджет'}</span>}
         </div>
         {!p.budgetActive&&p.reviewCount>0&&<div className="money-notice" aria-label="Операции на разбор"><Inbox size={20} aria-hidden="true"/><div><strong>На разбор: {p.reviewCount}</strong><small>Проверьте новые операции до учёта.</small></div><MoneyButton variant="secondary" data-testid="alfa-review-open" disabled={p.reviewDisabled} onClick={p.onReview}>Разобрать <ChevronRight size={16} aria-hidden="true"/></MoneyButton></div>}

@@ -731,3 +731,46 @@
  .money-heritage-overview .money-balance-hero>strong{font-size:28px}
  .money-heritage-overview .money-balance-details{margin-top:2px;padding-top:3px;gap:2px}
 }
+
+/* Heritage navigation: one global rail, one contextual budget selector. */
+[data-heritage-shell] .money-heritage-title{font-family:var(--money-font-heading);font-weight:650;font-size:26px;line-height:1.2;letter-spacing:-.03em;min-width:0;margin:0;color:var(--money-ink)}
+.money-heritage-title:focus{outline:none}
+.money-heritage-budget-nav[hidden]{display:none!important}
+.money-heritage-budget-nav .money-subnav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;overflow:visible}
+.money-pilot .money-heritage-budget-nav .money-subnav>button{display:block;min-width:44px;white-space:normal;overflow-wrap:normal;border-bottom:2px solid transparent;border-radius:6px;padding:8px 4px;line-height:1.2}
+.money-pilot .money-heritage-budget-nav .money-subnav>button[aria-current]{background:var(--money-selection);border-color:transparent;border-bottom-color:var(--money-primary);font-weight:700}
+.money-heritage-period-row{padding-bottom:12px;border-bottom:1px solid var(--money-divider);margin-bottom:20px;align-items:center}
+.money-account-workspace .money-section,.money-goals-workspace .money-section{border:0;border-bottom:1px solid var(--money-divider);background:transparent;border-radius:0;padding:0 0 16px}
+.money-account-workspace .money-account-main{font-family:var(--money-font-heading)}
+.money-account-workspace .money-account-stack>section:first-child{background:var(--money-selection);border:0;border-radius:12px;padding:16px}
+.money-goals-workspace .money-progress{background:var(--money-progress-track)}
+.money-debts-workspace [data-debt-screen]>section[aria-label="Сводка по долгам"]{background:var(--money-obligation);border:0}
+.money-debts-workspace .terra-debt-grid>article{background:transparent;border:0;border-bottom:1px solid var(--money-divider);border-radius:0}
+[data-heritage-shell] .terra-shopping-library{background:transparent;border:0}
+[data-heritage-shell] [data-terra-shopping-item]{box-shadow:none;border-radius:8px}
+[data-heritage-shell] [data-service-id]{box-shadow:none}
+[data-heritage-shell] .terra-plans-inspector{background:var(--money-surface)}
+[data-money-event-dialog] [data-terra-dialog-header],[data-money-settings-dialog]>header,[data-money-notifications-dialog] [data-terra-dialog-header],[data-money-ai-dialog] [data-testid="terra-ai-header"]{background:var(--money-surface);border-color:var(--money-divider)}
+@media(min-width:1024px){
+ [data-heritage-shell] .money-heritage-title{grid-column:2;grid-row:1;align-self:center;justify-self:start;margin:12px 0 4px 32px;font-size:34px}
+ [data-heritage-shell] .money-heritage-period-row .money-title-copy{display:block}
+ [data-heritage-shell] .money-heritage-period-row{padding-block:8px 12px}
+}
+@media(min-width:768px) and (max-width:1023px){
+ [data-heritage-shell] .money-heritage-title{font-size:30px}
+}
+@media(max-width:767px){
+ [data-heritage-shell] .money-heritage-title{font-size:25px}
+ [data-heritage-shell] .money-header-actions .money-add-operation{min-width:44px;padding:0}
+ .money-add-operation span{display:none}
+ [data-heritage-shell] .money-privacy-toggle{display:inline-flex!important}
+ [data-heritage-shell] .money-heritage-period-row{grid-template-rows:auto;padding-bottom:8px;margin-bottom:12px}
+ .money-heritage-budget-nav .money-subnav{grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}
+ .money-pilot .money-heritage-budget-nav .money-subnav>button{font-size:12px}
+}
+@media(max-width:360px){[data-heritage-shell] .money-heritage-title{font-size:23px}}
+@media(max-width:767px) and (max-height:420px) and (orientation:landscape){
+ [data-heritage-shell] .money-heritage-title{font-size:22px}
+ .money-heritage-budget-nav .money-subnav{grid-template-columns:repeat(4,minmax(0,1fr))}
+ [data-heritage-shell] .money-heritage-period-row{padding-bottom:3px;margin-bottom:5px}
+}

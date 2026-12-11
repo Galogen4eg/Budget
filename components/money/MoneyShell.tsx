@@ -18,6 +18,8 @@ interface MoneyShellProps {
   onFinance:(view:MoneyView)=>void;
   onBudget:()=>void;
   financeView?:MoneyView|'budget';
+  headerTitle?:string;
+  headerHeadingRef?:React.RefObject<HTMLHeadingElement>;
   privacy?:boolean;
   onPrivacy?:()=>void;
   onOperation:()=>void;
@@ -51,7 +53,7 @@ export default function MoneyShell(p:MoneyShellProps){
   const navEntry=(label:string,Icon:typeof Wallet,active:boolean,action:()=>void)=><button type="button" aria-current={active?'page':undefined} className={active?'money-main-active':undefined} onClick={action}><Icon size={18} aria-hidden="true"/><span>{label}</span></button>;
   return <div data-money-pilot={p.area==='money'?true:undefined} data-money-workspace-shell={p.area==='money'?undefined:p.area} data-money-theme={p.dark?'dark':'light'} data-heritage-shell data-heritage-section={activeFinance??p.area} className={'money-pilot'+(p.area==='shopping'?' money-shopping-shell':services?' money-services-shell':p.area==='plans'?' money-plans-shell':p.area==='chat'?' money-chat-shell':'')} onKeyDown={event=>{if(actionsOpen&&event.key==='Escape'&&event.target instanceof Element&&event.target.closest('.money-header,.money-bottom-nav')){event.stopPropagation();closeActions();}}}>
     <header className="money-header">
-      <div className="money-brand"><Leaf size={22} aria-hidden="true"/> Terra</div>
+      {p.headerTitle?<h1 className="money-heritage-title" ref={p.headerHeadingRef} tabIndex={-1}>{p.headerTitle}</h1>:<div className="money-brand"><Leaf size={22} aria-hidden="true"/> Terra</div>}
       <nav className="money-main-nav" aria-label="Основные разделы Money">
         <div className="money-sidebar-brand"><span><Leaf size={19} aria-hidden="true"/></span>Terra</div>
         <div className="money-sidebar-group"><p>Финансы</p>
@@ -67,14 +69,13 @@ export default function MoneyShell(p:MoneyShellProps){
         </div>}
         <div className="money-sidebar-group"><p>Инструменты</p>
           {p.menuTabs.includes('services')&&navEntry('Сервисы',MoreHorizontal,services,()=>p.onNavigate('services'))}
-          <MoneyButton onClick={toggleActions} aria-expanded={actionsOpen} aria-controls={actionsId}><MoreHorizontal size={18} aria-hidden="true"/>Ещё</MoneyButton>
         </div>
       </nav>
       <div className="money-header-actions">
         {p.onPrivacy&&<button type="button" className="money-icon-button money-privacy-toggle" aria-label={p.privacy?"Показать суммы":"Скрыть суммы"} aria-pressed={p.privacy} onClick={p.onPrivacy}>{p.privacy?<EyeOff size={20} aria-hidden="true"/>:<Eye size={20} aria-hidden="true"/>}</button>}
-        <button type="button" className="money-primary" disabled={p.operationDisabled} onClick={p.onOperation}><Plus size={18} aria-hidden="true"/>Операция</button>
+        <button type="button" className="money-primary money-add-operation" aria-label="Операция" disabled={p.operationDisabled} onClick={p.onOperation}><Plus size={18} aria-hidden="true"/><span>Операция</span></button>
         <button type="button" className="money-icon-button money-direct-notifications" aria-label="Открыть уведомления" onClick={p.onNotifications}><Bell size={20} aria-hidden="true"/></button>
-        <button type="button" className="money-icon-button" aria-label="Действия и настройки Money" title="Действия и настройки" aria-controls={actionsId} aria-expanded={actionsOpen} onClick={toggleActions}><MoreHorizontal size={20} aria-hidden="true"/></button>
+        <button type="button" className="money-icon-button" aria-label="Действия и настройки Money" title="Действия и настройки" aria-controls={actionsId} aria-expanded={actionsOpen} onClick={toggleActions}><Settings2 size={20} aria-hidden="true"/></button>
       </div>
       {actionsOpen&&<div id={actionsId} className="money-action-panel" aria-label="Дополнительные действия">
         <MoneyButton disabled={p.reviewDisabled||p.reviewCount===0} onClick={()=>runAction(p.onReview)}><Inbox size={18} aria-hidden="true"/>На разбор{p.reviewCount?' · '+p.reviewCount:''}</MoneyButton>

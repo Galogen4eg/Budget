@@ -353,10 +353,13 @@ try{
  // Preserve the original transaction CRUD fixture until its acceptance is complete.
  await family.collection('config').doc('settings').set({savingsAccountOpening:{amount:500,date:'2020-01-01'}},{merge:true});
  async function openMoneyFinance(page,name){
-  const nav=page.locator('[data-money-pilot]').getByRole('navigation',{name:'Финансовая навигация'});
-  const select=nav.getByRole('combobox',{name:'Финансовый раздел'});
-  if(await select.isVisible())await select.selectOption({label:name});
-  else await nav.getByRole('button',{name,exact:true}).click();
+  const root=page.locator('[data-money-pilot]');
+  const main=root.locator('.money-main-nav:visible,.money-bottom-nav:visible').getByRole('button',{name,exact:true});
+  if(await main.isVisible())await main.click();
+  else{
+   await root.getByRole('button',{name:'Действия и настройки Money'}).click();
+   await root.getByRole('group',{name:'Финансовые разделы'}).getByRole('button',{name,exact:true}).click();
+  }
  }
  async function openMoneyAccounts(page){
   await page.goto(origin+'/?money=1',{waitUntil:'domcontentloaded'});
@@ -451,10 +454,7 @@ try{
   // Wait for server-confirmed financial data after the write; never reopen the route.
   const root=page.locator('[data-money-pilot]');
   await root.waitFor({state:'visible',timeout:20000});
-  const nav=root.getByRole('navigation',{name:'Финансовая навигация'});
-  const select=nav.getByRole('combobox',{name:'Финансовый раздел'});
-  const active=await select.isVisible()?await select.evaluate(el=>el.selectedOptions[0]?.textContent):await nav.locator('button[aria-current="page"]').innerText();
-  assert.equal(active,'Цели',stage+': write reset the selected financial route');
+  assert.equal(await root.getAttribute('data-heritage-section'),'goals',stage+': write reset the selected financial route');
   await root.locator('[data-money-goals]').waitFor({state:'visible',timeout:20000});
  }
  await goalsA.getByRole('button',{name:'Добавить цель',exact:true}).click();

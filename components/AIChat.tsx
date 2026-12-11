@@ -13,17 +13,20 @@ import {
 import { toast } from 'sonner';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { addItem, addItemsBatch, saveTransactionWithGoal } from '../utils/db';
+import { addItem, addItemsBatch, saveTransactionWithGoal,saveFamilyPlanEvent } from '../utils/db';
 import { queryGrokAssistant } from '../utils/grokAssistant';
 import { updateGrokSettings } from '../utils/grokClient';
 import { AssistantMessageText } from './AssistantMessageText';
-import {updateCloudflareAi,generateCloudflareAi} from '../utils/cloudflareAiClient';
+import {updateCloudflareAi} from '../utils/cloudflareAiClient';
+import {queryCloudflarePersonalAssistant} from '../utils/cloudflarePersonalAssistant';
+import {auth} from '../firebase';
+import {ledgerBalance,budgetTransactionDay} from '../utils/budgetFinancialMath';
 import { ConfirmationModal } from './ConfirmationModal';
 import {useModalSurface} from '../hooks/useDialogFocus';
 import useModalBackHandler from '../hooks/useModalBackHandler';
 import { detectProductCategory } from '../utils/categorizer';
 import { 
-  queryGeminiAssistant, calculateFinancialSummary, 
+  queryGeminiAssistant, 
   AIAssistantOutput, 
   ShoppingActionPayload, 
   EventActionPayload, 
@@ -66,18 +69,25 @@ const createWelcomeMessage = (): Message => ({
   timeStr: getCurrentFormattedTime(),
 });
 
-export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
+export const AIChat: React.FC<AIChatProps> = props=>{
+ const {familyId,user}=useAuth();
+ const {householdPersonal,personalDisplayOnly,budgetMode,settings}=useData();
+ const scope=JSON.stringify([familyId??'local',user?.uid??'demo',householdPersonal,personalDisplayOnly,budgetMode,Boolean(settings.privacyMode)]);
+ return <ScopedAIChat key={scope} {...props}/>;
+};
+const ScopedAIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
   const { 
     transactions, setTransactions, 
     shoppingItems, setShoppingItems, 
     events, setEvents, 
     members, categories, 
     settings, householdPersonal, personalDisplayOnly,
-    currentMonthSpent, totalBalance, displayTransactions, displayMembers, financialDataStatus
+    currentMonthSpent, totalBalance, displayTransactions, displayMembers, financialDataStatus,displaySettings,displayGoals,displayDebts,budgetMode,financialSettings,personalOpeningKnown,shoppingReady,familyCalendarReady,aiKnowledge
   } = useData();
   const { familyId, user, isOfflineMode } = useAuth();
   const [provider,setProvider]=useState<'loading'|'existing'|'grok'|'cloudflare'|'unavailable'>(user&&!isOfflineMode?'loading':'existing');
-  const [grokProposal,setGrokProposal]=useState<{id:string;output:AIAssistantOutput;description:string}|null>(null);
+  const [grokProposal,setGrokProposal]=useState<{id:string;output:AIAssistantOutput;description:string;provider:'grok'|'cloudflare'}|null>(null);
+  const requestRef=useRef<AbortController|null>(null);
   useEffect(()=>{
     const controller=new AbortController();
     if(!user||isOfflineMode){setProvider('existing');return ()=>controller.abort();}
@@ -96,9 +106,9 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
     })();
     return ()=>controller.abort();
   },[user?.uid,isOfflineMode]);
-  const historyKey='terra_ai_chat_history:'+JSON.stringify([familyId??'local',user?.uid??'demo',householdPersonal?'personal':personalDisplayOnly?'personal-display':'family']);
+  const historyKey='terra_ai_chat_history:'+JSON.stringify([familyId??'local',user?.uid??'demo',householdPersonal?'personal':personalDisplayOnly?'personal-display':budgetMode==='personal'?'personal-filter':'family',...(settings.privacyMode?['private']:[])]);
   const activeScopeRef=useRef(true);
-  useEffect(()=>{activeScopeRef.current=true;return ()=>{activeScopeRef.current=false;};},[]);
+  useEffect(()=>{activeScopeRef.current=true;return ()=>{activeScopeRef.current=false;requestRef.current?.abort();};},[]);
 
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -225,9 +235,12 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
 
   // Assistant Actions
   const executeAssistantAction = async (output: AIAssistantOutput, proposalId?:string) => {
-    if(proposalId&&(!familyId||!activeScopeRef.current))throw new Error('Семейное пространство не подтверждено');
+    if(proposalId&&(!familyId||!activeScopeRef.current||auth.currentUser?.uid!==user?.uid))throw new Error('Семейное пространство не подтверждено');
+    const confirmedOwner=proposalId?members.find(m=>m.userId===user?.uid)?.id:undefined;
+    if(proposalId&&!confirmedOwner)throw new Error('Личный профиль не подтверждён');
     if (output.actionType === 'add_shopping' && output.shoppingPayload?.items?.length) {
-      const targetMemberId = members[0]?.id || user?.uid || 'all';
+      if(proposalId&&!shoppingReady)throw new Error('Список покупок не синхронизирован');
+      const targetMemberId = confirmedOwner || members[0]?.id || user?.uid || 'all';
       const newItems: ShoppingItem[] = output.shoppingPayload.items.map((item,index) => ({
         id: proposalId?'shop_'+proposalId+'_'+index:`shop_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         title: item.title,
@@ -253,11 +266,11 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
         description: output.eventPayload.description || 'Создано через AI-ассистента',
         date: output.eventPayload.date,
         time: output.eventPayload.time,
-        memberIds: members.map(m => m.id),
+        memberIds: confirmedOwner?[confirmedOwner]:members.map(m => m.id),
       };
 
       if (familyId) {
-        await addItem(familyId, 'events', newEvent);
+        if(proposalId){if(!familyCalendarReady)throw new Error('Календарь не синхронизирован');await saveFamilyPlanEvent(familyId,newEvent,null);}else await addItem(familyId, 'events', newEvent);
       }
       if(activeScopeRef.current)setEvents(prev => prev.some(e=>e.id===newEvent.id)?prev:[...prev,newEvent]);
       showToast(`Событие создано: «${newEvent.title}»`);
@@ -278,7 +291,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
       };
 
       if (!familyId) throw new Error('Семья не подключена');
-      if(proposalId)await saveTransactionWithGoal(familyId,newTx,false);
+      if(proposalId){if(financialDataStatus!=='ready'||!categories.some(c=>c.id===p.categoryId&&(!c.transactionType||c.transactionType===p.type)))throw new Error('Финансовые данные изменились');await saveTransactionWithGoal(familyId,newTx,false);}
       else await addItem(familyId, 'transactions', newTx);
       if(activeScopeRef.current)setTransactions(prev => prev.some(tx=>tx.id===newTx.id)?prev:[newTx, ...prev]);
       showToast(`Расход записан: ${newTx.amount.toLocaleString('ru-RU')} ₽`);
@@ -306,6 +319,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
     setMessages(prev => [...prev, userMessage]);
     setInput('');
     setLoading(true);
+    const controller=new AbortController();requestRef.current=controller;
 
     try {
       const historyPayload = messages.map(m => ({ role: m.role, text: m.text }));
@@ -317,23 +331,29 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
       };
       let assistantOutput:AIAssistantOutput;
       if(provider==='cloudflare'&&user){
-        // No raw transactions, member names, previous messages or mutation payloads leave Budget.
-        const stats=settings.privacyMode?null:calculateFinancialSummary(displayTransactions,categories);
-        const summary=stats?JSON.stringify({currency:context.currency,balance:totalBalance,period:'текущий месяц',income:stats.currentMonthTotalIncome,expense:stats.currentMonthTotalExpense,categories:stats.categoryBreakdown.slice(0,20).map(c=>({name:c.categoryName,amount:c.amount}))}):'';
-        const result=await generateCloudflareAi(user.uid,prompt,summary);
-        assistantOutput={actionType:'general_chat',replyText:result.text};
+        const own=members.find(m=>m.userId===user.uid)?.id;
+        const personal=householdPersonal||personalDisplayOnly||budgetMode==='personal';
+        const onlyFilter=personal&&!householdPersonal&&!personalDisplayOnly;
+        const scopedSettings=onlyFilter?{...displaySettings,mandatoryExpenses:financialSettings.personalMandatoryExpenses??[],manualPaidExpenses:financialSettings.personalManualPaidExpenses??{},manualReservedAmount:financialSettings.personalManualReservedAmount,enableSmartReserve:financialSettings.personalEnableSmartReserve,targetMonthlyBudget:financialSettings.personalMonthlyBudget}:displaySettings;
+        const balance=onlyFilter?(own&&typeof financialSettings.personalInitialBalance==='number'?ledgerBalance(displayTransactions.filter(t=>t.memberId===own),financialSettings.personalInitialBalance,financialSettings.personalInitialBalanceDate):null):personalDisplayOnly&&!personalOpeningKnown?null:totalBalance;
+        const assertScope=()=>{if(!activeScopeRef.current||controller.signal.aborted||auth.currentUser?.uid!==user.uid)throw new Error('Область данных изменилась.');};
+        assistantOutput=await queryCloudflarePersonalAssistant(user.uid,prompt,messages,{
+          privateView:Boolean(settings.privacyMode),personal,ownerId:own,scope:personal?'personal':'family',today:budgetTransactionDay(new Date().toISOString())!,currency:context.currency,
+          financialReady:financialDataStatus==='ready',plansReady:familyCalendarReady,shoppingReady,settings:scopedSettings,transactions:displayTransactions,categories,members:displayMembers,
+          goals:displayGoals,debts:displayDebts,events,shopping:shoppingItems,knowledge:aiKnowledge,balance
+        },assertScope,controller.signal);
       }else assistantOutput=provider==='grok'&&user
         ?await queryGrokAssistant(user.uid,prompt,historyPayload,context,Boolean(settings.privacyMode))
         :await queryGeminiAssistant(prompt,historyPayload,context,activeApiKey);
       if(!activeScopeRef.current)return;
-      if(provider==='grok'&&['add_transaction','add_shopping','create_event'].includes(assistantOutput.actionType)){
+      if((provider==='grok'||provider==='cloudflare')&&['add_transaction','add_shopping','create_event'].includes(assistantOutput.actionType)){
         const tx=assistantOutput.transactionPayload,ev=assistantOutput.eventPayload,items=assistantOutput.shoppingPayload?.items;
         const owner=members.find(m=>m.userId===user?.uid);
         if(tx&&!owner)throw new Error('Профиль участника не подтверждён');
         const description=tx
           ?(tx.type==='income'?'Доход: ':'Расход: ')+tx.amount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+context.currency+' · '+(categories.find(cat=>cat.id===tx.categoryId)?.label||tx.categoryId)+' · '+tx.date+' · '+owner?.name+(tx.note?' · '+tx.note:'')
           :ev?ev.title+' · '+ev.date+' '+ev.time:items?.map(item=>item.title+' ('+item.amount+' '+item.unit+')').join(', ')||'';
-        setGrokProposal({id:crypto.randomUUID(),output:assistantOutput,description});
+        setGrokProposal({id:crypto.randomUUID(),output:assistantOutput,description,provider});
         return;
       }
       await executeAssistantAction(assistantOutput);
@@ -354,6 +374,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
 
       setMessages(prev => [...prev, botMessage]);
     } catch (err: any) {
+      if(!activeScopeRef.current||controller.signal.aborted)return;
       let errorText = err instanceof Error ? err.message : 'Произошла ошибка связи с AI';
       setMessages(prev => [
         ...prev,
@@ -367,7 +388,8 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
         }
       ]);
     } finally {
-      setLoading(false);
+      if(requestRef.current===controller)requestRef.current=null;
+      if(activeScopeRef.current)setLoading(false);
     }
   };
 
@@ -465,6 +487,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
           </div>
         </div>
         <div className="px-4 pb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--terra-muted)]">
+          {provider==='cloudflare'&&<span className="text-xs">{settings.privacyMode?'Приватный режим: без данных и памяти':budgetMode==='personal'||householdPersonal||personalDisplayOnly?'Личный бюджет · доступ к данным':'Семейный бюджет · доступ к данным'}</span>}
           <span role="status">{provider==='loading'?'Проверка ИИ…':provider==='cloudflare'?'Cloudflare · GPT-OSS 20B':provider==='grok'?'Grok':provider==='unavailable'?'ИИ недоступен':activeApiKey?'Gemini / локальный режим':'Локальный режим'}</span>
           {provider==='unavailable'&&<button type="button" className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)]" onClick={()=>setProvider('existing')}>Использовать прежний режим</button>}
           {onOpenSettings&&<button type="button" className="min-h-[44px] px-2 text-sm font-semibold text-[var(--terra-primary-text)]" onClick={onOpenSettings}>Настройки</button>}
@@ -714,7 +737,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
         </div>
       </footer>
 
-      {grokProposal&&<ConfirmationModal isOpen title="Подтвердите действие Grok" message={grokProposal.description}
+      {grokProposal&&<ConfirmationModal isOpen title={grokProposal.provider==='cloudflare'?'Подтвердите действие Cloudflare':'Подтвердите действие Grok'} message={grokProposal.description}
         isDestructive={false} confirmText="Сохранить" onClose={()=>setGrokProposal(null)}
         onConfirm={async()=>{
           if(!activeScopeRef.current)throw new Error('Аккаунт изменился');

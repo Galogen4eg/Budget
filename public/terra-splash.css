@@ -5,8 +5,6 @@
   overflow:hidden;margin:0;background:var(--terra-canvas,#F6F1E8);color:var(--terra-ink,#1F2A24);
 }
 html.dark .terra-splash {background:var(--terra-canvas,#151716);color:var(--terra-ink,#F3F1EC);}
-.terra-splash-art {display:none;position:relative;min-width:0;min-height:0;}
-.terra-splash-image {position:absolute;inset:0;background:center / 100% 100% no-repeat;}
 .terra-splash-compact {display:flex;flex-direction:column;align-items:center;gap:8px;max-width:calc(100% - 32px);text-align:center;font:14px/1.4 system-ui,sans-serif;}
 .terra-splash-logo {display:block;width:56px;height:56px;object-fit:contain;margin-bottom:4px;}
 .terra-splash-brand {font-size:22px;font-weight:650;letter-spacing:-.02em;line-height:1.2;}
@@ -14,25 +12,17 @@ html.dark .terra-splash {background:var(--terra-canvas,#151716);color:var(--terr
 html.dark .terra-splash-caption {color:var(--terra-muted,#A4ADA7);}
 .terra-splash-compact .terra-splash-dots {margin-top:5px;gap:6px;}
 .terra-splash-compact .terra-splash-dots i {width:6px;height:6px;}
-.terra-splash-art,.terra-splash-compact {visibility:hidden;}
-html[data-terra-startup-visible] .terra-splash-art,html[data-terra-startup-visible] .terra-splash-compact {visibility:visible;}
+ .terra-splash-compact {visibility:hidden;}
+html[data-terra-startup-visible] .terra-splash-compact {visibility:visible;}
 .terra-splash-dots {display:flex;gap:8px;}
 .terra-splash-dots i {display:block;width:9px;height:9px;border-radius:50%;background:#9ba98b;animation:terra-dot-pulse 1.2s ease-in-out infinite;}
 .terra-splash-dots i:nth-child(2) {animation-delay:.16s;}
 .terra-splash-dots i:nth-child(3) {animation-delay:.32s;}
-/* Keep the original portrait art only on the first narrow mobile navigation.
-   A desktop/tablet (including a resized startup) never requests the large raster. */
-@media (max-width:767px) and (orientation:portrait) {
- html[data-terra-startup-mode="illustrated"] .terra-splash-art {display:block;width:min(100%,calc(100vh * 928 / 1648));width:min(100%,calc(100dvh * 928 / 1648));aspect-ratio:928 / 1648;}
- html[data-terra-startup-mode="illustrated"] .terra-splash-compact {display:none;}
- html[data-terra-startup-mode="illustrated"] .terra-splash-image {background-image:url('/terra-mobile.webp');}
- html[data-terra-startup-visible][data-terra-startup-mode="illustrated"] .terra-splash {background:#f4ecdf;}
- html.dark[data-terra-startup-visible][data-terra-startup-mode="illustrated"] .terra-splash {background:#181c19;}
- html.dark .terra-splash-image {filter:brightness(.62) saturate(.88);}
- .terra-splash-art .terra-splash-dots {position:absolute;inset:0;}
- .terra-splash-art .terra-splash-dots i {position:absolute;top:91.78%;left:44.93%;width:2.85%;height:auto;aspect-ratio:1;transform:translate(-50%,-50%);}
- .terra-splash-art .terra-splash-dots i:nth-child(2) {left:50%;}
- .terra-splash-art .terra-splash-dots i:nth-child(3) {left:55.05%;}
+/* Mobile: only the existing loading animation, in both boot stages. */
+@media(max-width:767px){
+ .terra-splash-logo,.terra-splash-brand,.terra-splash-caption{display:none;}
+ .terra-splash-compact .terra-splash-dots{margin:0;gap:8px;}
+ .terra-splash-compact .terra-splash-dots i{width:9px;height:9px;}
 }
 @keyframes terra-dot-pulse {0%,100% {background-color:#a3af93;}45% {background-color:#315b40;}}
 html.dark .terra-splash-dots i {animation-name:terra-dot-pulse-dark;background-color:#747d68;}

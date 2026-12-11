@@ -130,11 +130,10 @@ export default function App() {
 
   useEffect(() => {
     if(!isAuthLoading){
-      document.documentElement.dataset.terraStartupMode='compact';
       setShowSlowLoadFallback(false);
       return;
     }
-    const timer = setTimeout(() => {document.documentElement.dataset.terraStartupMode='compact';setShowSlowLoadFallback(true);}, 1500);
+    const timer = setTimeout(() => {setShowSlowLoadFallback(true);}, 1500);
     return () => clearTimeout(timer);
   }, [isAuthLoading]);
   const { 

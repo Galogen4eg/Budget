@@ -104,3 +104,27 @@ test('invalid shopping action participates in bounded recovery; grams and numeri
  const long='а'.repeat(1600)+'\nМогу добавить эти продукты в список покупок.';
  assert.match(assistantMemory([{role:'model',text:long}],false)[0].text,/Могу добавить/);
 });
+
+test('direct factual responses use current week, scoped shopping and actual balance; no guessed data',async()=>{
+ const {directAssistantReply}=await import('../utils/budgetAssistantTools.ts');
+ assert.match(directAssistantReply('Какие дела на неделе?',base),/2026-12-07 — 2026-12-13/);
+ assert.match(directAssistantReply('Какие дела на неделе?',base),/Встреча/);
+ assert.doesNotMatch(directAssistantReply('Какие дела на неделе?',{...base,personal:true}),/Чужая встреча/);
+ assert.match(directAssistantReply('Покажи список покупок',base),/Молоко/);
+ assert.doesNotMatch(directAssistantReply('Покажи список покупок',{...base,personal:true}),/Чужое/);
+ assert.match(directAssistantReply('Какой баланс?',base),/5[\s\u00a0]000,00/);
+ assert.match(directAssistantReply('Какой баланс?',{...base,balance:null}),/не определён/);
+ assert.match(directAssistantReply('Какие дела на неделе?',{...base,plansReady:false}),/не синхронизирован/);
+ assert.match(directAssistantReply('Покажи список покупок',{...base,shoppingReady:false}),/не синхронизирован/);
+ assert.equal(directAssistantReply('Покажи список покупок',{...base,privateView:true}),undefined);
+ assert.equal(directAssistantReply('Давай',base),undefined);
+ assert.equal(directAssistantReply('Добавь в список покупок молоко',base),undefined);
+});
+test('large planner context fits server budget while retaining latest offer',()=>{
+ const catalog=Array.from({length:100},(_,i)=>({id:'c'+i,label:'Категория '+i+' '+ 'а'.repeat(65),transactionType:'expense'}));
+ const history=Array.from({length:8},(_,i)=>({role:i%2?'model':'user',text:'а'.repeat(2100)+(i===7?' Могу добавить продукты в список покупок.':'')}));
+ const c=plannerContext({...base,categories:catalog},history);
+ assert.ok(JSON.stringify(c).length<=24000);
+ assert.match(c.history.at(-1).text,/Могу добавить/);
+ assert.equal(c.categories.length,100);
+});

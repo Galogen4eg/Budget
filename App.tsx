@@ -548,6 +548,21 @@ export default function App() {
       }
   };
 
+  // Separate read-only path: never call the import handler, stage writes or send an ACK.
+  const previewAlfaFile = async (file: File) => {
+    if(!familyId||!user?.uid||!importSourcesReady||!settingsReady||!alfaReviewReady||!navigator.onLine||importingRef.current||importPreview)throw new Error('Дождитесь загрузки Budget и завершения текущего импорта.');
+    const uid=user.uid,scope=tabScope;
+    const assertScope=()=>{if(alfaScopeRef.current!==scope||auth.currentUser?.uid!==uid)throw new Error('Аккаунт изменился. Откройте просмотр заново.');};
+    const memberId=resolveImportMemberId(members,uid);
+    const autoSavings=await readAlfaSavingsRule(familyId,uid);
+    assertScope();
+    const parsed=await parseAlfaStatement(file,settings.alfaMapping,memberId,learnedRules,categories,[],undefined,true,autoSavings);
+    assertScope();
+    const {buildAlfaPreview}=await import('./utils/alfaPreview');
+    assertScope();
+    return buildAlfaPreview(parsed,transactions,alfaReviewEntries.map(entry=>entry.row),categories,memberId,autoSavings);
+  };
+
   const handleImport = async (file: File) => {
     if(importingRef.current||importPreview)return;
     setImportReport(null);setImportIssue(null);setAlfaReviewOpen(false);
@@ -1089,6 +1104,7 @@ export default function App() {
                     onAddCategory={handleAddCategory}
                     onOpenTrainModal={() => setDrillDownState({ categoryId: 'other' })}
                     onImportClick={() => {if(!importingRef.current)document.getElementById('import-input')?.click();}}
+                    onPreviewAlfaFile={previewAlfaFile}
                     onToggleMandatoryPaid={handleToggleMandatoryPaid}
                     onSelectCategory={(catId,memberId) => setDrillDownState({ categoryId: catId, budgetMemberId:memberId,budgetMonthScope:true })}
                     onAddMandatoryExpense={() => {

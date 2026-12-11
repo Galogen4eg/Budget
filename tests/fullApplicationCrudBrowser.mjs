@@ -2142,7 +2142,7 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
  const shared=family.collection('config').doc('settings'),owner=users[0];
  const userRef=db.collection('users').doc(owner.uid);
  const inbox=family.collection('members').doc(owner.uid).collection('alfaReview');
- const before=(await shared.get()).data(),oldRule=(await userRef.get()).data()?.alfaSavingsRule;
+ const before=(await shared.get()).data(),oldUser=(await userRef.get()).data(),oldRule=oldUser?.alfaSavingsRule,oldRegistry=oldUser?.alfaBankAccounts;
  const account='40817810000000001234',other='40817810000000011234',savingsNumbers=['40817810000000002234','40817810000000003234','40817810000000004234'];
  const day=await a.evaluate(()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');});
  const raw='Между своими счетами';
@@ -2226,7 +2226,8 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
   await accounts.screenshot({path:'artifacts/terra-v2-pilot/bank-accounts-edit-mobile.png'});
   await btn(accounts,'Сохранить банковские счета').click();
   await accounts.getByText('Банковские счета сохранены. История и остатки не изменены.',{exact:true}).waitFor({state:'visible'});
-  const stored=(await userRef.get()).data().alfaSavingsRule;
+  const storedUser=(await userRef.get()).data(),stored=storedUser.alfaBankAccounts;
+  assert.equal(storedUser.alfaSavingsRule,undefined);
   assert.equal(stored.accountSuffix,'1234');assert.equal(stored.scope,'shared');assert.equal(stored.enabled,true);
   assert.equal(stored.accountHash,createHash('sha256').update('budget/alfa/main/v1\0'+owner.uid+'\0'+account).digest('hex'));
   assert.deepEqual(stored.savingsAccounts,savingsNumbers.map(number=>({accountHash:createHash('sha256').update('budget/alfa/main/v1\0'+owner.uid+'\0'+number).digest('hex'),accountSuffix:number.slice(-4)})));
@@ -2297,7 +2298,7 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
   const added=(await rows.where('rawNote','==',raw).get()).docs.filter(d=>!existingIds.has(d.id));
   const pending=(await inbox.get()).docs.filter(d=>!existingPending.has(d.id));
   await Promise.all([...added,...pending].map(d=>d.ref.delete()));
-  await userRef.update({alfaSavingsRule:oldRule===undefined?FieldValue.delete():oldRule});
+  await userRef.update({alfaSavingsRule:oldRule===undefined?FieldValue.delete():oldRule,alfaBankAccounts:oldRegistry===undefined?FieldValue.delete():oldRegistry});
   await shared.update({initialBalance:before.initialBalance===undefined?FieldValue.delete():before.initialBalance,savingsAccountOpening:before.savingsAccountOpening===undefined?FieldValue.delete():before.savingsAccountOpening});
  }
 });

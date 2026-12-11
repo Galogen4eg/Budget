@@ -1,7 +1,7 @@
 import type {Transaction,Category,FamilyMember,SavingsGoal,Debt,FamilyEvent,ShoppingItem,AppSettings,AIKnowledgeItem} from '../types';
 import {budgetTransactionDay,budgetTransactionMonth,cents,money,cashFlowTotals,monthlyMoneyTotals,ledgerBalance,mandatoryPaymentStates,daysUntilNextSalary,budgetDailyLimit,isSavingsAccountTransfer} from './budgetFinancialMath.ts';
 import {upcomingAgenda} from './familyPlanEngine.ts';
-import {decodeGrokAction} from './grokActions.ts';
+import {decodeGrokAction,AssistantActionError} from './grokActions.ts';
 import {planAssistantEdit,type EditProposal} from './assistantTransactionEdit.ts';
 import {isPotentialDuplicate} from './duplicateReview.ts';
 import type {AIAssistantOutput} from './aiAssistant';
@@ -35,7 +35,7 @@ export function scopedAssistantData(d:AssistantData):AssistantData{
 export function assistantMemory(history:readonly ChatHistory[],privateView:boolean){
  if(privateView)return [];
  return history.filter(m=>!m.isError&&!m.id?.startsWith('welcome')&&['user','model'].includes(m.role)&&typeof m.text==='string').slice(-8)
- .map(m=>({role:m.role==='model'?'assistant':'user',text:m.text.slice(0,900)}));
+ .map(m=>({role:m.role==='model'?'assistant':'user',text:m.text.length>2200?m.text.slice(0,1100)+'\n…\n'+m.text.slice(-1100):m.text}));
 }
 export function plannerContext(data:AssistantData,history:readonly ChatHistory[]){
  const d=scopedAssistantData(data);
@@ -60,7 +60,8 @@ export function decodeAssistantPlan(raw:string,source:AssistantData):AssistantPl
  }
  if(value.kind==='proposal'){
   if(!['add_transaction','add_shopping','create_event'].includes(value.action))throw invalid();
-  const output=decodeGrokAction(JSON.stringify({...value,reply:'Предлагаю действие. Проверьте данные перед сохранением.'}),d.categories);
+  let output:AIAssistantOutput;
+  try{output=decodeGrokAction(JSON.stringify({...value,reply:'Предлагаю действие. Проверьте данные перед сохранением.'}),d.categories);}catch(e){if(e instanceof AssistantActionError)throw invalid();throw e;}
   if(!d.ownerId)throw new Error('Личный профиль не подтверждён.');
   if(output.actionType==='add_transaction'&&!d.financialReady||output.actionType==='add_shopping'&&!d.shoppingReady||output.actionType==='create_event'&&!d.plansReady)throw new Error('Дождитесь синхронизации нужного раздела.');
   return {kind:'proposal',output};

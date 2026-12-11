@@ -1,0 +1,7 @@
+# Cloudflare Workers AI for Budget
+
+Settings → Integrations → Cloudflare Workers AI. Enter the Cloudflare account ID and an account-scoped API token with Workers AI permissions. Do not send tokens in chat or commit them. Use Workers Free to avoid charges. The application cannot confirm your Cloudflare billing plan; Paid accounts can incur overage charges.
+
+The API verifies Firebase ID tokens. Credentials live in the server-only users/{uid}/privateIntegrations/cloudflareAi document. Encryption uses BUDGET_CLOUDFLARE_KEY_ENCRYPTION_KEY (32 bytes as hex), or the existing BUDGET_GROK_KEY_ENCRYPTION_KEY with a distinct HMAC-derived key. BUDGET_FIREBASE_SERVICE_ACCOUNT is required. Do not rotate encryption credentials without a migration or reconnection.
+
+Connection requires a successful live inference response. The user can test or disconnect. No application daily cap. One in-flight request per Budget user, minimum two seconds between request starts, 35-second crash recovery lease. Free allocation is 10,000 Neurons per Cloudflare account per day; Cloudflare 3036 is distinguished from temporary HTTP 429 throttling/capacity errors. No automatic provider fallback or retry. No autonomous actions, raw transactions or past chat history are passed by this provider. In privacy mode only the current user request is sent. Cloudflare is preferred when connected; other providers remain available after disconnect. Actual upstream response requires the user's Cloudflare token.

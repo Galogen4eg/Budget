@@ -580,7 +580,7 @@ await scenario('AI assistant history survives close, reopen and page reload on m
     await page.waitForFunction(()=>{const el=document.querySelector('[data-testid="terra-ai-header"]');return el&&el.getBoundingClientRect().height<=104;});
     const geo=await d.evaluate(el=>{const h=el.querySelector('[data-testid="terra-ai-header"]'),m=el.querySelector('[data-testid="terra-ai-messages"]'),f=el.querySelector('[data-testid="terra-ai-composer"]');return {header:h.getBoundingClientRect().height,stream:m.getBoundingClientRect().height,footer:f.getBoundingClientRect().height,overflow:el.scrollWidth-el.clientWidth,headerOverflow:h.scrollWidth-h.clientWidth,streamOverflow:m.scrollWidth-m.clientWidth};});
     assert.ok(geo.header<=104&&geo.stream>=220&&geo.overflow<=2&&geo.headerOverflow<=2&&geo.streamOverflow<=2,JSON.stringify(geo));
-    for(const name of ['Закрыть чат','Настройки ИИ','Очистить диалог']){const r=await btn(header,name).boundingBox();assert.ok(r&&r.width>=44&&r.height>=44,name);}
+    for(const name of ['Закрыть чат','Настройки ИИ','Очистить диалог']){const r=await btn(header,name).boundingBox();assert.ok(meetsTouchTarget(r),name+' '+JSON.stringify(r));}
     const initial=await input.boundingBox();
     await input.fill('Первая строка\nВторая строка\nТретья строка\nЧетвёртая строка');
     await page.waitForFunction(()=>document.querySelector('[aria-label="Сообщение ассистенту"]').getBoundingClientRect().height>60);

@@ -54,6 +54,7 @@ interface TerraBudgetProps {
   onAddCategory?: (category:Category)=>void|Promise<void>;
   onOpenTrainModal?: () => void;
   onImportClick?: () => void;
+  onPreviewAlfaFile: (file:File)=>Promise<import('../utils/alfaPreview').AlfaPreviewRow[]>;
   onToggleMandatoryPaid?: (expenseId: string) => void;
   onQuickAddTransaction?: (title: string, amount: number, date: Date, memberId: string, categoryId: string) => Promise<boolean>;
   onEditMandatoryExpense?: (expense: MandatoryExpense) => void;
@@ -82,6 +83,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   onAddCategory,
   onOpenTrainModal,
   onImportClick,
+  onPreviewAlfaFile,
   onToggleMandatoryPaid,
   onQuickAddTransaction,
   onEditMandatoryExpense,
@@ -1195,7 +1197,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       </div>
 
       {/* Modals */}
-      {alfaSyncOpen&&user&&familyId&&!isOfflineMode&&<AlfaSyncDialog key={user.uid+':'+familyId} uid={user.uid} familyId={familyId} onClose={()=>setAlfaSyncOpen(false)}/>}
+      {alfaSyncOpen&&user&&familyId&&!isOfflineMode&&<AlfaSyncDialog key={user.uid+':'+familyId} uid={user.uid} familyId={familyId} onPreviewFile={onPreviewAlfaFile} onClose={()=>setAlfaSyncOpen(false)}/>}
       {allCategoriesOpen&&<OverviewCategoriesModal items={fullCategoryItems} total={sumMoney(categoryBreakdown.map(cat=>cat.sum))} period={mobileMonthName} privacyMode={settings.privacyMode===true} testId="budget-all-categories" onClose={()=>setAllCategoriesOpen(false)} onSelect={id=>{setAllCategoriesOpen(false);openCategory(id);}}/>}
       <CategoriesModal 
         isOpen={isCatModalOpen}

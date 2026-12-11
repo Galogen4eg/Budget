@@ -2,7 +2,7 @@ const crypto=require('node:crypto');
 const QUEUE_MS=5*60*1000,RUN_MS=20*60*1000,ONLINE_MS=150000;
 const TASK_STATES=['ready','running','disabled','missing','unsafe','unavailable'];
 const OUTCOMES=['verified','failed','unverified'];
-const CODES=['OK','TASK_EXIT','LOG_UNVERIFIED','TASK_MISSING','TASK_UNSAFE','TASK_DISABLED','START_FAILED','START_UNVERIFIED','RUN_TIMEOUT','REVIEW_WRITE_UNVERIFIED','REVIEW_TIMEOUT','PARSE_ROWS','DIRECTION','READ_ERROR','EMPTY_STATEMENT','ALREADY_RUNNING','EXPIRED'];
+const CODES=['OK','TASK_EXIT','LOG_UNVERIFIED','TASK_MISSING','TASK_UNSAFE','TASK_DISABLED','START_FAILED','START_UNVERIFIED','RUN_TIMEOUT','REVIEW_WRITE_UNVERIFIED','WRITE_UNVERIFIED','ERR_CONNECTION_TIMED_OUT','REVIEW_TIMEOUT','PARSE_ROWS','DIRECTION','READ_ERROR','EMPTY_STATEMENT','ALREADY_RUNNING','EXPIRED'];
 class SyncError extends Error{constructor(code,status=400){super(code);this.code=code;this.status=status;}}
 const fail=(code,status)=>{throw new SyncError(code,status);};
 const hash=s=>crypto.createHash('sha256').update(s).digest('hex');

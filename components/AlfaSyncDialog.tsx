@@ -1,19 +1,18 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {RefreshCw,Monitor,Landmark,ChevronRight,ChevronLeft,FileSearch,ArrowLeftRight,History} from 'lucide-react';
+import {RefreshCw,Monitor,Landmark,ChevronRight,ChevronLeft,FileSearch,History} from 'lucide-react';
 import type {AlfaPreviewRow} from '../utils/alfaPreview';
 import {useModalSurface} from '../hooks/useDialogFocus';
 import useBodyScrollLock from '../hooks/useBodyScrollLock';
 import useModalBackHandler from '../hooks/useModalBackHandler';
 import {TerraCloseButton} from './TerraIconButton';
 import {alfaSyncRequest,type AlfaSyncStatus} from '../utils/alfaSyncClient';
-import {AlfaSavingsRuleSettings} from './AlfaSavingsRuleSettings';
 const stamp=(n?:number|null)=>n?new Date(n).toLocaleString('ru-RU'):'—';
 const codes:Record<string,string>={OK:'Импорт подтверждён локальным журналом',TASK_EXIT:'Задача завершилась с ошибкой',LOG_UNVERIFIED:'Нет подтверждения импорта в журнале',TASK_MISSING:'Задача AlfaSync-Daily не найдена',TASK_UNSAFE:'Конфигурация задачи не соответствует Full / Commit / IgnoreNew',TASK_DISABLED:'Задача отключена',START_FAILED:'Windows не запустила задачу',START_UNVERIFIED:'Запуск не подтверждён',RUN_TIMEOUT:'Результат не подтверждён за отведённое время',REVIEW_WRITE_UNVERIFIED:'Запись операций не подтверждена',WRITE_UNVERIFIED:'Запись операций не подтверждена',ERR_CONNECTION_TIMED_OUT:'Не удалось соединиться с Альфа-Банком',REVIEW_TIMEOUT:'Истекло время ожидания разбора',PARSE_ROWS:'Ошибки строк выписки',DIRECTION:'Не определено направление операции',READ_ERROR:'Ошибка чтения выписки',EMPTY_STATEMENT:'Выписка без новых операций; требуется проверка',ALREADY_RUNNING:'Задача уже выполнялась; повторного запуска нет',EXPIRED:'Запрос отменён или истёк'};
 const states:Record<string,string>={ready:'Готов к запуску',running:'Задача выполняется',disabled:'Задача отключена',missing:'Задача не найдена',unsafe:'Проверьте конфигурацию задачи',unavailable:'Состояние задачи неизвестно'};
 const stages:Record<string,string>={waiting:'Ожидание компьютера (до 5 минут)',starting:'Запуск Windows-задачи',running:'Скачивание / обработка выписки',importing:'Импорт в Budget'};
 const button='min-h-[44px] rounded-xl px-3 py-2 text-sm font-semibold border border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] disabled:opacity-50';
-type View='home'|'connect'|'preview'|'transfers'|'journal';
+type View='home'|'connect'|'preview'|'journal';
 const navClass='w-full min-h-[48px] flex items-center gap-3 text-left px-2 py-2 rounded-lg hover:bg-[var(--terra-surface-alt)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]';
 const primary=button+' bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)]';
 export function AlfaSyncDialog({uid,familyId,onClose,onPreviewFile}:{uid:string;familyId:string;onClose:()=>void;onPreviewFile:(file:File)=>Promise<AlfaPreviewRow[]>}){
@@ -47,7 +46,7 @@ export function AlfaSyncDialog({uid,familyId,onClose,onPreviewFile}:{uid:string;
  };
  const canRun=Boolean(status?.paired&&status.online&&status.task?.state==='ready'&&!status.job&&!busy);
  const lastVerified=status?.journal.filter(row=>row.outcome==='verified').sort((a,b)=>b.finishedAt-a.finishedAt)[0];
- const heading={home:'Синхронизация Альфа-Банка',connect:'Подключение компьютера',preview:'Предварительный просмотр',transfers:'Внутренние переводы',journal:'История синхронизаций'}[view];
+ const heading={home:'Синхронизация Альфа-Банка',connect:'Подключение компьютера',preview:'Предварительный просмотр',journal:'История синхронизаций'}[view];
  const counts=preview?.reduce((result,item)=>{result[item.kind]++;return result;},{new:0,transfer:0,duplicate:0,queued:0,review:0});
  return createPortal(<div className="fixed inset-0 z-[3000] flex items-end md:items-center justify-center p-0 md:p-4">
   <div className="absolute inset-0 bg-black/40" onClick={onClose} aria-hidden="true"/>
@@ -72,7 +71,6 @@ export function AlfaSyncDialog({uid,familyId,onClose,onPreviewFile}:{uid:string;
     </div>
     <nav aria-label="Действия синхронизации" className="divide-y divide-[var(--terra-border)]">
      <button className={navClass} type="button" onClick={()=>go('preview')}><FileSearch size={19} aria-hidden="true"/><span className="flex-1">Предварительный просмотр импорта</span><ChevronRight size={17} aria-hidden="true"/></button>
-     <button className={navClass} type="button" onClick={()=>go('transfers')}><ArrowLeftRight size={19} aria-hidden="true"/><span className="flex-1">Настройки внутренних переводов</span><ChevronRight size={17} aria-hidden="true"/></button>
      <button className={navClass} type="button" onClick={()=>go('journal')}><History size={19} aria-hidden="true"/><span className="flex-1">История синхронизаций</span><ChevronRight size={17} aria-hidden="true"/></button>
      {status?.paired&&<button className={navClass} type="button" onClick={()=>go('connect')}><Monitor size={19} aria-hidden="true"/><span className="flex-1">Подключение компьютера</span><ChevronRight size={17} aria-hidden="true"/></button>}
     </nav>
@@ -85,7 +83,6 @@ export function AlfaSyncDialog({uid,familyId,onClose,onPreviewFile}:{uid:string;
     {key&&<div className="space-y-2"><label htmlFor="alfa-pair-key">Ключ подключения (показывается один раз)</label><input id="alfa-pair-key" className="block w-full min-h-[44px] rounded-lg border border-[var(--terra-border)] bg-[var(--terra-surface)] p-2" readOnly value={key} onFocus={e=>e.target.select()}/><button type="button" className={button} onClick={()=>setKey('')}>Скрыть ключ</button></div>}
     {status?.paired&&<><p>Последняя связь: {stamp(status.heartbeatAt)}</p><button type="button" className={button+' text-[var(--terra-danger-text)]'} disabled={busy||!!status.job||status.online&&status.task?.state==='running'} onClick={()=>void action('revoke')}>Отключить компьютер</button></>}
    </div>}
-   {view==='transfers'&&<AlfaSavingsRuleSettings key={familyId+':'+uid} uid={uid} familyId={familyId}/>}
    {view==='preview'&&<div className="space-y-3">
     <p className="text-sm text-[var(--terra-muted)]">Выберите выписку XLSX или XLS, скачанную из банка. Сравним операции с текущими данными Budget. Никакие операции, правила или записи на разбор не сохраняются.</p>
     <div className="space-y-2 text-sm"><label className={button+' relative flex items-center justify-center cursor-pointer focus-within:ring-2 focus-within:ring-[var(--terra-focus)]'+(previewBusy?' opacity-50 cursor-not-allowed':'')}><span>{previewBusy?'Проверяем выписку…':previewName?'Выбрать другой файл':'Выбрать файл выписки'}</span><input aria-label="Файл выписки" data-testid="alfa-preview-file" type="file" accept=".xlsx,.xls" disabled={previewBusy} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void inspect(file);}}/></label>{previewName&&<p data-testid="alfa-preview-filename" className="break-all text-[var(--terra-muted)]">{previewName}</p>}</div>

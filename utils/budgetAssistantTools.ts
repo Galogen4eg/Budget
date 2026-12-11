@@ -17,7 +17,8 @@ export type AssistantData={
  transactions:Transaction[];categories:Category[];members:FamilyMember[];goals:SavingsGoal[];debts:Debt[];
  events:FamilyEvent[];shopping:ShoppingItem[];knowledge:AIKnowledgeItem[];balance:number|null;
 };
-const invalid=()=>new Error('ИИ не сформировал корректный запрос к Budget. Данные не изменены.');
+export class AssistantPlanError extends Error{constructor(){super('ИИ не сформировал корректный запрос к Budget. Данные не изменены.');this.name='AssistantPlanError';}}
+const invalid=()=>new AssistantPlanError();
 const normalize=(s:string)=>s.toLocaleLowerCase('ru-RU').replace(/ё/g,'е').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const safeText=(s:unknown,max=200)=>typeof s==='string'?s.slice(0,max):'';
 const dateValid=(s:unknown):s is string=>{
@@ -126,7 +127,7 @@ export function executeAssistantTools(requests:Tool[],source:AssistantData){
    }).sort((a,b)=>(budgetTransactionDay(b.date)??'').localeCompare(budgetTransactionDay(a.date)??''));
    const byMonth=groupTotals(rows,t=>budgetTransactionMonth(t.date)??'').sort((a,b)=>a.name.localeCompare(b.name));
    const byCategory=groupTotals(rows,t=>category(t.category)).sort((a,b)=>b.expense-a.expense||b.income-a.income);
-   return {tool:r.tool,filters:r,scope:d.scope,count:rows.length,...cashFlowTotals(rows),byMonth:limitRows(byMonth,36),byCategory:limitRows(byCategory,20),recent:limitRows(rows.map(t=>({day:budgetTransactionDay(t.date),type:t.type,amount:t.amount,category:category(t.category),merchant:safeText(t.payee||t.note,120),member:owner(t.memberId)})),12),note:'Итоги вычислены по всем совпадениям; список операций ограничен. Внутренние переводы исключены, если не запрошены явно.'};
+   return {tool:r.tool,filters:r,scope:d.scope,count:rows.length,...cashFlowTotals(rows),byMonth:limitRows(byMonth,36),byCategory:limitRows(byCategory,20),recent:limitRows(rows.map(t=>({day:budgetTransactionDay(t.date),type:t.type,amount:t.amount,category:category(t.category),merchant:safeText(t.payee||t.note,120),member:owner(t.memberId)})),12),note:'Итоги вычислены по всем совпадениям; список операций ограничен. Внутренние переводы исключены, если не запрошены явно. Позиции кассовых чеков недоступны; merchant — продавец или описание платежа, не товар.'};
   }
   if(r.tool==='overview')return {tool:r.tool,scope:d.scope,month:currentMonth,balance:d.balance,...monthlyMoneyTotals(monthRows),allHistoryCount:d.transactions.length,firstDay:d.transactions.map(t=>budgetTransactionDay(t.date)).filter(Boolean).sort()[0]??null};
   if(r.tool==='payments')return {tool:r.tool,month:currentMonth,items:limitRows(paymentRows,30),note:'Только обязательные платежи текущего месяца; оплаченные и остаток по правилам Budget. Подписки из кошелька здесь не учтены.'};

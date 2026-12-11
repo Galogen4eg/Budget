@@ -17,6 +17,7 @@ import { addItem, addItemsBatch, saveTransactionWithGoal,saveFamilyPlanEvent } f
 import { queryGrokAssistant } from '../utils/grokAssistant';
 import { updateGrokSettings } from '../utils/grokClient';
 import { AssistantMessageText } from './AssistantMessageText';
+import {assistantHistoryKey,readAssistantHistory,persistAssistantHistory,browserAssistantHistoryStorage} from '../utils/assistantChatHistory';
 import {updateCloudflareAi} from '../utils/cloudflareAiClient';
 import {queryCloudflarePersonalAssistant} from '../utils/cloudflarePersonalAssistant';
 import type {EditProposal} from '../utils/assistantTransactionEdit';
@@ -73,12 +74,17 @@ const createWelcomeMessage = (): Message => ({
 });
 
 export const AIChat: React.FC<AIChatProps> = props=>{
- const {familyId,user}=useAuth();
- const {householdPersonal,personalDisplayOnly,budgetMode,settings}=useData();
- const scope=JSON.stringify([familyId??'local',user?.uid??'demo',householdPersonal,personalDisplayOnly,budgetMode,Boolean(settings.privacyMode)]);
- return <ScopedAIChat key={scope} {...props}/>;
+ const {familyId,user,isOfflineMode}=useAuth();
+ const {householdPersonal,personalDisplayOnly,budgetMode,settings,settingsReady}=useData();
+ // Do not hydrate or write a temporary family/policy scope while settings load.
+ if(user&&!isOfflineMode&&(!familyId||!settingsReady))return <div className="flex-1 min-h-0 p-4">
+  {props.onClose&&<button type="button" onClick={props.onClose} aria-label="Закрыть чат" className="min-w-[44px] min-h-[44px]"><X size={24}/></button>}
+  <p role="status" className="text-sm text-[var(--terra-muted)]">Подтверждаем аккаунт и режим бюджета, чтобы восстановить историю…</p>
+ </div>;
+ const scope=assistantHistoryKey({familyId,uid:user?.uid,householdPersonal,personalDisplayOnly,budgetMode,privateView:Boolean(settings.privacyMode)});
+ return <ScopedAIChat key={scope} historyKey={scope} {...props}/>;
 };
-const ScopedAIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings,onOpenReconciliation }) => {
+const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOpenSettings,onOpenReconciliation,historyKey }) => {
   const { 
     transactions, setTransactions, 
     shoppingItems, setShoppingItems, 
@@ -111,7 +117,6 @@ const ScopedAIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings,onOpenRec
     })();
     return ()=>controller.abort();
   },[user?.uid,isOfflineMode]);
-  const historyKey='terra_ai_chat_history:'+JSON.stringify([familyId??'local',user?.uid??'demo',householdPersonal?'personal':personalDisplayOnly?'personal-display':budgetMode==='personal'?'personal-filter':'family',...(settings.privacyMode?['private']:[])]);
   const activeScopeRef=useRef(true);
   useEffect(()=>{activeScopeRef.current=true;return ()=>{activeScopeRef.current=false;requestRef.current?.abort();};},[]);
 
@@ -140,32 +145,21 @@ const ScopedAIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings,onOpenRec
     );
   }, [settings.geminiApiKey]);
 
-  // Load chat history
-  const [messages, setMessages] = useState<Message[]>(() => {
-    try {
-      const saved = localStorage.getItem(historyKey);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          // Remove only the two known synthetic initial messages, never user-created history.
-          const actual=parsed.filter((m:Message)=>m.id!=='welcome_user_init'&&m.id!=='welcome_bot_init');
-          return actual.length?actual:[createWelcomeMessage()];
-        }
-      }
-    } catch (e) {
-      console.warn('Не удалось загрузить историю диалога AI:', e);
-    }
-    return [createWelcomeMessage()];
-  });
-
-  // Save history
-  useEffect(() => {
-    try {
-      localStorage.setItem(historyKey, JSON.stringify(messages.slice(-50)));
-    } catch (e) {
-      console.warn('Не удалось сохранить историю диалога AI:', e);
-    }
-  }, [messages,historyKey]);
+  // Hydrate only on the confirmed scope. Never write a welcome message on mount.
+  const [restored]=useState(()=>readAssistantHistory<Message>(browserAssistantHistoryStorage,historyKey));
+  const [messages,renderMessages]=useState<Message[]>(()=>restored.messages.length?restored.messages:[createWelcomeMessage()]);
+  const messagesRef=useRef(messages);
+  const [historyWarning,setHistoryWarning]=useState(restored.warning);
+  const [clearHistoryOpen,setClearHistoryOpen]=useState(false);
+  const setMessages=(update:Message[]|((previous:Message[])=>Message[]))=>{
+    if(!activeScopeRef.current)return;
+    const next=typeof update==='function'?update(messagesRef.current):update;
+    messagesRef.current=next;
+    // Persist before React commits/unmounts: closing immediately after send or reply
+    // must not lose messages. Keep the existing per-account/per-mode storage keys.
+    setHistoryWarning(!persistAssistantHistory(browserAssistantHistoryStorage,historyKey,next));
+    renderMessages(next);
+  };
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
@@ -406,16 +400,12 @@ const ScopedAIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings,onOpenRec
   };
 
   const handleClearHistory = () => {
-    setMessages([
-      {
-        id: `welcome_${Date.now()}`,
-        role: 'model',
-        text: 'История диалога успешно очищена. Я готов к новым задачам! Чем могу помочь вашей семье прямо сейчас?',
-        createdAt: Date.now(),
-        timeStr: getCurrentFormattedTime(),
-      }
-    ]);
-    showToast('Переписка очищена');
+    if(loading||grokProposal||editProposal)return;
+    setClearHistoryOpen(true);
+  };
+  const clearHistory=()=>{
+    setMessages([createWelcomeMessage()]);
+    setReconcileOffered(false);setClearHistoryOpen(false);
   };
 
   const toggleShoppingCheck = (msgId: string, itemTitle: string) => {
@@ -488,6 +478,7 @@ const ScopedAIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings,onOpenRec
             <button 
               type="button"
               onClick={handleClearHistory}
+              disabled={loading||Boolean(grokProposal||editProposal)}
               aria-label="Очистить диалог" 
               className="w-11 h-11 flex items-center justify-center rounded-full text-[#4a4e4a] dark:text-stone-300 hover:text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)] transition-colors cursor-pointer"
             >
@@ -506,6 +497,7 @@ const ScopedAIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings,onOpenRec
         </div>
       </header>
 
+      {historyWarning&&<p role="status" className="px-4 py-2 text-xs text-[var(--terra-danger-text)]">История не сохранена полностью в браузере. Новые сообщения доступны при повторном открытии чата на этой странице, но могут пропасть после перезагрузки. Проверьте свободное место и настройки хранения сайта.</p>}
       {/* Main Messages Stream Area */}
       <main data-testid="terra-ai-messages" className="flex-1 min-h-0 flex flex-col relative w-full p-3 sm:p-4 overflow-y-auto overscroll-y-contain">
         <div className="flex flex-col gap-3 max-w-2xl mx-auto w-full min-w-0 [overflow-wrap:anywhere]">
@@ -750,6 +742,7 @@ const ScopedAIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings,onOpenRec
         </div>
       </footer>
 
+      {clearHistoryOpen&&<ConfirmationModal isOpen title="Очистить историю ИИ-чата?" message="Переписка текущего режима бюджета будет удалена только на этом устройстве. Другие режимы и финансовые данные не изменятся." confirmText="Очистить историю" onClose={()=>setClearHistoryOpen(false)} onConfirm={clearHistory}/>}
       {editProposal&&<ConfirmationModal isOpen title="Подтвердите исправление операции"
         message={`${editProposal.before.date.slice(0,10)} · ${editProposal.before.amount.toLocaleString('ru-RU')} ₽ · ${editProposal.before.note}. ${editProposal.patch.category!==undefined?'Категория: '+(categories.find(c=>c.id===editProposal.before.category)?.label??editProposal.before.category)+' → '+(categories.find(c=>c.id===editProposal.patch.category)?.label??editProposal.patch.category)+'. ':''}${editProposal.patch.note!==undefined?'Описание: '+editProposal.before.note+' → '+editProposal.patch.note+'.':''} Сумма и дата не изменятся.`}
         isDestructive={false} confirmText="Сохранить исправление" onClose={()=>setEditProposal(null)}

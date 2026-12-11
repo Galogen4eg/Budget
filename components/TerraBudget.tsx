@@ -17,6 +17,9 @@ import BrandIcon from './BrandIcon';
 import CategoriesModal from './CategoriesModal';
 import DayDetailModal from './DayDetailModal';
 import TerraMobileHeader from './TerraMobileHeader';
+import {AlfaSyncDialog} from './AlfaSyncDialog';
+import {TerraIconButton} from './TerraIconButton';
+import {RefreshCw} from 'lucide-react';
 import BudgetHistoryControls from './BudgetHistoryControls';
 import { FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, SURFACE_CARD, PAGE_HEADING, ICON_ACTION, TOOLBAR_ACTION, TOOLBAR_ACTION_IDLE, TOOLBAR_ACTION_PRIMARY } from './filterUiTokens';
 import BudgetPlanningPanel from './BudgetPlanningPanel';
@@ -89,7 +92,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 }) => {
   const { displayGoals:goals, debts, householdPersonal, personalDisplayOnly, personalOpeningKnown, financialSettings, transactions:allTransactions } = useData();
   const personalOnly=householdPersonal||personalDisplayOnly;
-  const { user } = useAuth();
+  const { user,familyId,isOfflineMode } = useAuth();
+  const [alfaSyncOpen,setAlfaSyncOpen]=useState(false);
   // Member filter: 'all' or memberId
   const [requestedMember, setSelectedMember] = useState<string>('all');
   const canSelectMember=!personalOnly&&members.length>1;
@@ -590,6 +594,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           addTitle="Добавить операцию"
           onImport={onImportClick}
           importTitle="Импорт выписки"
+          rightExtra={user&&!isOfflineMode&&onImportClick?<TerraIconButton label="Синхронизация Альфа-Банка" onClick={()=>setAlfaSyncOpen(true)}><RefreshCw size={18} aria-hidden="true"/></TerraIconButton>:undefined}
           onOpenSettings={onOpenSettings}
           onOpenNotifications={onOpenNotifications}
         />
@@ -850,6 +855,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             <span className="whitespace-nowrap">Все операции ({monthTransactions.length})</span>
           </button>
 
+          {user&&!isOfflineMode&&onImportClick&&<button type="button" onClick={()=>setAlfaSyncOpen(true)} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' terra-press'} aria-label="Синхронизация Альфа-Банка"><RefreshCw size={16} aria-hidden="true"/><span>Синхронизация</span></button>}
           {onImportClick && (
             <button 
               onClick={onImportClick}
@@ -1189,6 +1195,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       </div>
 
       {/* Modals */}
+      {alfaSyncOpen&&user&&familyId&&!isOfflineMode&&<AlfaSyncDialog key={user.uid+':'+familyId} uid={user.uid} familyId={familyId} onClose={()=>setAlfaSyncOpen(false)}/>}
       {allCategoriesOpen&&<OverviewCategoriesModal items={fullCategoryItems} total={sumMoney(categoryBreakdown.map(cat=>cat.sum))} period={mobileMonthName} privacyMode={settings.privacyMode===true} testId="budget-all-categories" onClose={()=>setAllCategoriesOpen(false)} onSelect={id=>{setAllCategoriesOpen(false);openCategory(id);}}/>}
       <CategoriesModal 
         isOpen={isCatModalOpen}

@@ -11,6 +11,7 @@ import {assertAlfaFileSize,assertAlfaSheetRange,ALFA_MAX_SHEETS} from './alfaImp
 import { analyzeTransaction, matchMerchantBrand } from './analyzerHelper';
 import { isCategoryForType } from './categoryCatalog';
 import { isEligibleForImport } from './importSafety';
+import {isAlfaOwnAccountText,isExactAlfaOwnTransfer,matchesAlfaMainStatement,type AlfaSavingsContext} from './alfaSavingsRule';
 import { newAlfaReport, AlfaStatementRowsError, parseAlfaDate, parseAlfaAmount, rowIsBlank, isAlfaServiceRow, isVerifiedEmptyAlfaSheets, type AlfaParseReport } from './alfaRowValidation';
 
 export const parseAlfaStatement = (
@@ -21,7 +22,8 @@ export const parseAlfaStatement = (
   categories: Category[],
   existingTransactions: Transaction[] = [],
   onReport?: (report:AlfaParseReport)=>void,
-  allowVerifiedEmpty = false
+  allowVerifiedEmpty = false,
+  autoSavings?:AlfaSavingsContext
 ): Promise<Transaction[]> => {
   return new Promise((resolve, reject) => {
     assertAlfaFileSize(file.size);
@@ -46,11 +48,15 @@ export const parseAlfaStatement = (
         const report=newAlfaReport();
         const issue=(sheet:string,row:number,reason:string)=>{report.errors.push({sheet,row,reason});};
         const occurrenceBySignature = new Map<string, number>();
+        const statementAccounts=new Set<string>();
+        const exactTransfers=new Set<string>();
+        let invalidAccount=false;
 
         if(workbook.SheetNames.length>ALFA_MAX_SHEETS)throw new Error('Слишком много листов выписки. Разделите файл.');
         let usedCells=0;
         for (const sheetName of workbook.SheetNames) {
           const sheet = workbook.Sheets[sheetName];
+          const sheetOrigin=sheet['!ref']?XLSX.utils.decode_range(sheet['!ref']).s:{r:0,c:0};
           if(sheet['!ref']){
             const range=XLSX.utils.decode_range(sheet['!ref']);
             usedCells=assertAlfaSheetRange(range.e.r-range.s.r+1,range.e.c-range.s.c+1,usedCells);
@@ -142,6 +148,11 @@ export const parseAlfaStatement = (
               colType >= 0
             );
 
+            if(autoSavings){
+              const cell=colAccount<0?undefined:sheet[XLSX.utils.encode_cell({r:sheetOrigin.r+i,c:sheetOrigin.c+colAccount})];
+              if(typeof cell?.v==='string'&&!cell.f&&!cell.F&&/^\d{20}$/.test(cell.v.trim()))statementAccounts.add(cell.v.trim());
+              else invalidAccount=true;
+            }
             const absAmount = Math.abs(amount);
             let note = cleanMerchantName(rawNote, learnedRules);
             // Alfa XLSX provides both bank category and MCC: use them before
@@ -171,6 +182,11 @@ export const parseAlfaStatement = (
               categoryId = suggestion.suggestedCategoryId;
             }
 
+            // The bank labels own-account transfers generically. Never let a
+            // learned merchant rule turn them into consumption or income.
+            const ownTransfer=isAlfaOwnAccountText(rawNote)||isAlfaOwnAccountText(bankCategory);
+            if(ownTransfer)categoryId='savings';
+            const exactTransfer=effectiveColNote===colNote&&colNote>=0&&colBankCategory>=0&&colType>=0&&colCurrency>=0&&colCard>=0&&colMcc>=0&&isExactAlfaOwnTransfer({note:rawNote,bankCategory,bankType:row[colType],currency:row[colCurrency],card:row[colCard],mcc:rawMcc,type});
             const sourceFields = [
               dateStr, Number(absAmount.toFixed(2)), type, rawNote,
               colCard >= 0 ? String(row[colCard] ?? '') : '',
@@ -201,11 +217,19 @@ export const parseAlfaStatement = (
                 ...(mcc ? { mcc } : {})
               };
               allParsedTransactions.push(transaction);
-              if(isEligibleForImport(transaction,categories))report.ready++;else report.needsReview++;
+              if(exactTransfer)exactTransfers.add(id);
+              if(!ownTransfer&&isEligibleForImport(transaction,categories))report.ready++;else report.needsReview++;
             }
           }
         }
 
+        if(!report.errors.length&&autoSavings&&await matchesAlfaMainStatement(statementAccounts,invalidAccount,autoSavings)){
+          allParsedTransactions=allParsedTransactions.map(row=>{
+            if(!exactTransfers.has(row.id))return row;
+            report.ready++;report.needsReview--;
+            return {...row,category:'transfer',savingsAccountScope:autoSavings.rule.scope};
+          });
+        }
         onReport?.(report);
         if(report.errors.length)throw new AlfaStatementRowsError(report);
         // Do not silently discard or write an unmatched cross-format bank ID.

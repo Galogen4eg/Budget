@@ -1,5 +1,6 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
-import {Bell,ChevronRight,Inbox,MoreHorizontal,Plus,Settings2,ShoppingBag,Sparkles,Upload,Users,Wallet} from 'lucide-react';
+import {Bell,CalendarDays,ChevronRight,Eye,EyeOff,Inbox,LayoutGrid,Leaf,MessageCircle,MoreHorizontal,Plus,Settings2,ShoppingBag,Sparkles,Target,Upload,Users,Wallet} from 'lucide-react';
+import type {MoneyView} from '../../utils/moneyPilot';
 import {MENU_TABS} from '../../utils/menuNavigation';
 import {MoneyButton} from './MoneyPrimitives';
 import '../moneyPilot.css';
@@ -14,6 +15,11 @@ interface MoneyShellProps {
   importDisabled:boolean;
   operationDisabled?:boolean;
   onMoney:()=>void;
+  onFinance:(view:MoneyView)=>void;
+  onBudget:()=>void;
+  financeView?:MoneyView|'budget';
+  privacy?:boolean;
+  onPrivacy?:()=>void;
   onOperation:()=>void;
   onNavigate:(tab:string)=>void;
   onReview:()=>void;
@@ -39,19 +45,33 @@ export default function MoneyShell(p:MoneyShellProps){
   const runAction=(action:()=>void)=>{closeActions();action();};
   useEffect(()=>{if(!p.active)setActionsOpen(false);},[p.active]);
   const hiddenTabs=MENU_TABS.filter(tab=>!p.menuTabs.includes(tab.id));
-  const purchases=p.area==='shopping'||p.area==='wallet';
   const services=p.area==='wallet'||p.area==='services';
-  const family=p.area==='plans'||p.area==='chat';
-  return <div data-money-pilot={p.area==='money'?true:undefined} data-money-workspace-shell={p.area==='money'?undefined:p.area} data-money-theme={p.dark?'dark':'light'} className={'money-pilot'+(p.area==='shopping'?' money-shopping-shell':services?' money-services-shell':p.area==='plans'?' money-plans-shell':p.area==='chat'?' money-chat-shell':'')} onKeyDown={event=>{if(actionsOpen&&event.key==='Escape'&&event.target instanceof Element&&event.target.closest('.money-header,.money-bottom-nav')){event.stopPropagation();closeActions();}}}>
+  const activeFinance=p.area==='money'?p.financeView??'money':null;
+  const moreActive=p.area==='chat'||services||p.area==='money'&&activeFinance!=='money'&&activeFinance!=='budget';
+  const navEntry=(label:string,Icon:typeof Wallet,active:boolean,action:()=>void)=><button type="button" aria-current={active?'page':undefined} className={active?'money-main-active':undefined} onClick={action}><Icon size={18} aria-hidden="true"/><span>{label}</span></button>;
+  return <div data-money-pilot={p.area==='money'?true:undefined} data-money-workspace-shell={p.area==='money'?undefined:p.area} data-money-theme={p.dark?'dark':'light'} data-heritage-shell data-heritage-section={activeFinance??p.area} className={'money-pilot'+(p.area==='shopping'?' money-shopping-shell':services?' money-services-shell':p.area==='plans'?' money-plans-shell':p.area==='chat'?' money-chat-shell':'')} onKeyDown={event=>{if(actionsOpen&&event.key==='Escape'&&event.target instanceof Element&&event.target.closest('.money-header,.money-bottom-nav')){event.stopPropagation();closeActions();}}}>
     <header className="money-header">
-      <div className="money-brand">budget<span>.</span></div>
+      <div className="money-brand"><Leaf size={22} aria-hidden="true"/> Terra</div>
       <nav className="money-main-nav" aria-label="Основные разделы Money">
-        <button type="button" className={p.area==='money'?'money-main-active':undefined} onClick={p.onMoney} aria-current={p.area==='money'?'page':undefined}>Деньги</button>
-        {p.menuTabs.includes('plans')&&<button type="button" className={family?'money-main-active':undefined} aria-current={family?'page':undefined} onClick={()=>p.onNavigate('plans')}>Семья</button>}
-        {p.menuTabs.includes('shopping')&&<button type="button" className={purchases?'money-main-active':undefined} aria-current={purchases?'page':undefined} onClick={()=>p.onNavigate('shopping')}>Покупки</button>}
-        <MoneyButton disabled={p.reviewDisabled||p.reviewCount===0} title={p.reviewCount===0?'Нет операций на разбор':undefined} onClick={p.onReview}>На разбор{p.reviewCount?' · '+p.reviewCount:''}</MoneyButton><MoneyButton onClick={toggleActions} aria-expanded={actionsOpen} aria-controls={actionsId}>Ещё</MoneyButton>
+        <div className="money-sidebar-brand"><span><Leaf size={19} aria-hidden="true"/></span>Terra</div>
+        <div className="money-sidebar-group"><p>Финансы</p>
+          {navEntry('Обзор',LayoutGrid,activeFinance==='money',p.onMoney)}
+          {navEntry('Журнал',Wallet,activeFinance==='journal',()=>p.onFinance('journal'))}
+          {p.menuTabs.includes('budget')&&navEntry('Бюджет',CalendarDays,activeFinance==='budget',p.onBudget)}
+          {navEntry('Счета',Target,activeFinance==='accounts',()=>p.onFinance('accounts'))}
+        </div>
+        {(p.menuTabs.includes('plans')||p.menuTabs.includes('shopping')||p.menuTabs.includes('chat'))&&<div className="money-sidebar-group"><p>Семья</p>
+          {p.menuTabs.includes('plans')&&navEntry('Планы',CalendarDays,p.area==='plans',()=>p.onNavigate('plans'))}
+          {p.menuTabs.includes('shopping')&&navEntry('Покупки',ShoppingBag,p.area==='shopping',()=>p.onNavigate('shopping'))}
+          {p.menuTabs.includes('chat')&&navEntry('Чат',MessageCircle,p.area==='chat',()=>p.onNavigate('chat'))}
+        </div>}
+        <div className="money-sidebar-group"><p>Инструменты</p>
+          {p.menuTabs.includes('services')&&navEntry('Сервисы',MoreHorizontal,services,()=>p.onNavigate('services'))}
+          <MoneyButton onClick={toggleActions} aria-expanded={actionsOpen} aria-controls={actionsId}><MoreHorizontal size={18} aria-hidden="true"/>Ещё</MoneyButton>
+        </div>
       </nav>
       <div className="money-header-actions">
+        {p.onPrivacy&&<button type="button" className="money-icon-button money-privacy-toggle" aria-label={p.privacy?"Показать суммы":"Скрыть суммы"} aria-pressed={p.privacy} onClick={p.onPrivacy}>{p.privacy?<EyeOff size={20} aria-hidden="true"/>:<Eye size={20} aria-hidden="true"/>}</button>}
         <button type="button" className="money-primary" disabled={p.operationDisabled} onClick={p.onOperation}><Plus size={18} aria-hidden="true"/>Операция</button>
         <button type="button" className="money-icon-button money-direct-notifications" aria-label="Открыть уведомления" onClick={p.onNotifications}><Bell size={20} aria-hidden="true"/></button>
         <button type="button" className="money-icon-button" aria-label="Действия и настройки Money" title="Действия и настройки" aria-controls={actionsId} aria-expanded={actionsOpen} onClick={toggleActions}><MoreHorizontal size={20} aria-hidden="true"/></button>
@@ -59,6 +79,12 @@ export default function MoneyShell(p:MoneyShellProps){
       {actionsOpen&&<div id={actionsId} className="money-action-panel" aria-label="Дополнительные действия">
         <MoneyButton disabled={p.reviewDisabled||p.reviewCount===0} onClick={()=>runAction(p.onReview)}><Inbox size={18} aria-hidden="true"/>На разбор{p.reviewCount?' · '+p.reviewCount:''}</MoneyButton>
         <button type="button" className="money-quiet" disabled={p.importDisabled} onClick={()=>runAction(p.onImport)}><Upload size={18} aria-hidden="true"/>Импорт</button>
+        <div className="money-menu-finance" role="group" aria-label="Финансовые разделы">
+          <MoneyButton onClick={()=>runAction(()=>p.onFinance('journal'))}>Журнал</MoneyButton>
+          <MoneyButton onClick={()=>runAction(()=>p.onFinance('accounts'))}>Счета</MoneyButton>
+          <MoneyButton onClick={()=>runAction(()=>p.onFinance('goals'))}>Цели</MoneyButton>
+          <MoneyButton onClick={()=>runAction(()=>p.onFinance('debts'))}>Долги</MoneyButton>
+        </div>
         {p.menuTabs.includes('plans')&&<MoneyButton onClick={()=>runAction(()=>p.onNavigate('plans'))}><Users size={18} aria-hidden="true"/>Семейные планы</MoneyButton>}
         {p.menuTabs.includes('shopping')&&<MoneyButton onClick={()=>runAction(()=>p.onNavigate('shopping'))}><ShoppingBag size={18} aria-hidden="true"/>Все покупки</MoneyButton>}
         <MoneyButton onClick={()=>runAction(()=>p.onNavigate('wallet'))}><Wallet size={18} aria-hidden="true"/>Карты лояльности</MoneyButton>
@@ -73,10 +99,11 @@ export default function MoneyShell(p:MoneyShellProps){
     </header>
     {p.children}
     <nav className="money-bottom-nav" aria-label="Основная навигация Money">
-      <button type="button" aria-current={p.area==='money'?'page':undefined} onClick={p.onMoney}><Wallet size={20} aria-hidden="true"/>Деньги</button>
-      {p.menuTabs.includes('plans')&&<button type="button" aria-current={family?'page':undefined} onClick={()=>p.onNavigate('plans')}><Users size={20} aria-hidden="true"/>Семья</button>}
-      {p.menuTabs.includes('shopping')&&<button type="button" aria-current={purchases?'page':undefined} onClick={()=>p.onNavigate('shopping')}><ShoppingBag size={20} aria-hidden="true"/>Покупки</button>}
-      <button type="button" aria-controls={actionsId} aria-expanded={actionsOpen} onClick={toggleActions}><MoreHorizontal size={20} aria-hidden="true"/>Ещё</button>
+      <button type="button" aria-current={activeFinance==='money'?'page':undefined} onClick={p.onMoney}><LayoutGrid size={20} aria-hidden="true"/>Обзор</button>
+      {p.menuTabs.includes('budget')&&<button type="button" aria-current={activeFinance==='budget'?'page':undefined} onClick={p.onBudget}><Wallet size={20} aria-hidden="true"/>Бюджет</button>}
+      {p.menuTabs.includes('plans')&&<button type="button" aria-current={p.area==='plans'?'page':undefined} onClick={()=>p.onNavigate('plans')}><CalendarDays size={20} aria-hidden="true"/>Планы</button>}
+      {p.menuTabs.includes('shopping')&&<button type="button" aria-current={p.area==='shopping'?'page':undefined} onClick={()=>p.onNavigate('shopping')}><ShoppingBag size={20} aria-hidden="true"/>Покупки</button>}
+      <button type="button" aria-current={moreActive?'page':undefined} aria-controls={actionsId} aria-expanded={actionsOpen} onClick={toggleActions}><MoreHorizontal size={20} aria-hidden="true"/>Ещё</button>
     </nav>
   </div>;
 }

@@ -1,10 +1,10 @@
 /* Money 4.1: isolated pilot. No selector changes legacy Terra screens. */
 [data-money-pilot], [data-money-workspace-shell], [data-money-editor], [data-money-budget-dialog], [data-money-wallet-dialog], [data-money-event-dialog], [data-money-settings-dialog], [data-money-notifications-dialog], [data-money-ai-dialog] {
- --money-canvas:#f4f5f2;--money-surface:#fff;--money-ink:#172926;--money-muted:#586965;--money-divider:#d7dfd9;--money-selection:#eaf0ec;--money-primary:#11685a;--money-on-primary:#fff;--money-danger:#a3333e;--money-field:#788c83;--money-focus:#11685a;
+ --money-canvas:#F4F0E7;--money-surface:#FBF8F0;--money-ink:#29352B;--money-muted:#5F695D;--money-divider:#DCD8CB;--money-selection:#DFEADF;--money-primary:#3B7052;--money-on-primary:#FFFFFF;--money-danger:#9A353D;--money-field:#7A8171;--money-focus:#34715A;--money-progress-track:#E3DDCF;--money-obligation:#EEE5D7;--money-obligation-text:#735746;--money-expense-chart:#A26D61;--money-expense-text:#895145;--money-font-body:'Nunito Sans',system-ui,sans-serif;--money-font-heading:'Literata',Georgia,serif;
  --terra-canvas:var(--money-canvas);--terra-surface:var(--money-surface);--terra-ink:var(--money-ink);--terra-muted:var(--money-muted);--terra-border:var(--money-divider);--terra-soft:var(--money-selection);--terra-primary-soft:var(--money-selection);--terra-primary-solid:var(--money-primary);--terra-primary-text:var(--money-primary);--terra-on-primary:var(--money-on-primary);--terra-focus:var(--money-focus);--terra-control-border:var(--money-field);--terra-danger-text:var(--money-danger);
- color:var(--money-ink);font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+ color:var(--money-ink);font-family:var(--money-font-body);
 }
-[data-money-theme="dark"] {--money-canvas:#151d1b;--money-surface:#1d2825;--money-ink:#e9f1eb;--money-muted:#a9bab1;--money-divider:#394a43;--money-selection:#2c3c35;--money-primary:#8bd2ba;--money-on-primary:#102a22;--money-danger:#ffa7ae;--money-field:#7e9489;--money-focus:#9ce7cb}
+[data-money-theme="dark"] {--money-canvas:#1C241E;--money-surface:#242E26;--money-ink:#EEE9DF;--money-muted:#B0B8A9;--money-divider:#465447;--money-selection:#304436;--money-primary:#A4CBB0;--money-on-primary:#1C241E;--money-danger:#FFB3B7;--money-field:#819180;--money-focus:#A4CBB0;--money-progress-track:#465447;--money-obligation:#3B342B;--money-obligation-text:#DFC0A6;--money-expense-chart:#C28A79;--money-expense-text:#E0A695}
 
 /* Money 4.1: contract foundations, shared controls, summary, record and inspector. */
 [data-money-pilot],[data-money-workspace-shell],[data-money-editor],[data-money-budget-dialog],[data-money-wallet-dialog],[data-money-event-dialog],[data-money-settings-dialog],[data-money-notifications-dialog],[data-money-ai-dialog]{--money-warn:#795416;--money-warnbg:#f7ecd4;color-scheme:light}
@@ -159,7 +159,7 @@
 /* Money 4.1 §§4–5: use the same semantic typography and surfaces in the portal.
    Only presentation changes: Terra validation, mutation, focus and footer remain shared. */
 [data-money-editor] [role=dialog]{font-family:inherit;box-shadow:none}
-[data-money-editor] .font-headline{font-family:inherit!important}
+[data-money-editor] .font-headline{font-family:var(--money-font-body)!important}
 [data-money-editor] [data-terra-dialog-header] h2{font-size:18px;font-weight:650;line-height:1.3}
 [data-money-editor] [data-money-editor-layout]{grid-template-columns:minmax(0,1fr)}
 [data-money-editor] [data-money-editor-layout]>*{grid-column:1/-1;min-width:0}
@@ -205,7 +205,7 @@
 [data-money-editor] [data-money-editor-amount]{padding:10px 0 8px;border:0;border-bottom:1px solid var(--money-divider);border-radius:0;box-shadow:none;--money-amount-size:32px}
 [data-money-editor] [data-money-amount-length="medium"]{--money-amount-size:25px}
 [data-money-editor] [data-money-amount-length="long"]{--money-amount-size:19px}
-[data-money-editor] [data-money-amount-input],[data-money-editor] [data-money-amount-measure]{font-size:var(--money-amount-size)!important;font-family:inherit!important;font-weight:600!important;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
+[data-money-editor] [data-money-amount-input],[data-money-editor] [data-money-amount-measure]{font-size:var(--money-amount-size)!important;font-family:var(--money-font-body)!important;font-weight:600!important;font-variant-numeric:tabular-nums;letter-spacing:-.025em}
 [data-money-editor] [data-money-amount-currency]{font-size:22px!important;font-weight:500!important}
 [data-money-editor] [data-money-quick-amounts]{display:grid;grid-template-columns:repeat(auto-fit,minmax(44px,1fr));gap:4px;padding-top:5px}
 [data-money-editor] [data-money-quick-amounts] button{min-width:44px;min-height:44px;padding:4px 3px;font-size:12px;font-weight:500;white-space:nowrap;border-radius:8px}
@@ -298,7 +298,7 @@
 .money-budget-active>.money-content{display:flex;flex-direction:column;flex:1;min-height:0;margin:0 auto;padding-bottom:0}
 .money-budget-active .money-subnav-wrap{flex:none}
 .money-budget-host{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;overflow:hidden}
-.money-pilot .money-shopping-widget .font-headline{font-family:inherit!important}
+.money-pilot .money-shopping-widget .font-headline{font-family:var(--money-font-body)!important}
 [data-money-pilot] [data-money-budget],[data-money-budget-dialog]{
  --terra-income-chart:var(--money-primary);--terra-expense-chart:var(--money-danger);
  --terra-primary:var(--money-primary);--terra-danger-solid:var(--money-danger);
@@ -306,7 +306,7 @@
  --terra-offline-text:var(--money-warn);--terra-offline-soft:var(--money-warnbg);
  font-family:inherit;color:var(--money-ink)
 }
-[data-money-pilot] [data-money-budget] .font-headline,[data-money-budget-dialog] .font-headline{font-family:inherit!important}
+[data-money-pilot] [data-money-budget] .font-headline,[data-money-budget-dialog] .font-headline{font-family:var(--money-font-body)!important}
 [data-money-pilot] [data-money-budget] [data-terra-layout]{padding:0 0 24px;max-width:none;gap:18px;background:var(--money-canvas);color:var(--money-ink)}
 [data-money-pilot] [data-money-budget] [data-terra-grid="mobile"]{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding:0;max-width:none}
 [data-money-pilot] [data-money-budget] [data-terra-grid="workspace"]{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);align-items:start;gap:20px}
@@ -344,7 +344,7 @@
 [data-money-pilot] [data-money-budget] .terra-budget-limit-row:last-child{border-bottom:0}
 [data-money-pilot] [data-money-budget] .terra-budget-limit-heading button{font-weight:550}
 [data-money-pilot] [data-money-budget] .terra-budget-history-list{overscroll-behavior:contain}
-[data-money-budget-dialog]{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif!important;box-shadow:none!important;border-radius:12px}
+[data-money-budget-dialog]{font-family:var(--money-font-body)!important;box-shadow:none!important;border-radius:12px}
 [data-money-budget-dialog] h2{font-size:18px;line-height:1.3;font-weight:600}
 [data-money-budget-dialog] h3{font-size:16px;line-height:1.3;font-weight:600}
 [data-money-budget-dialog] button{min-height:44px}
@@ -624,3 +624,110 @@
 .money-balance-caption>span:first-child{color:var(--money-ink);font-weight:550}
 .money-balance-caption>span:last-child{font-size:11px}
 @media(max-width:767px){.money-balance-caption{display:grid;gap:2px}}
+
+/* Terra Heritage 1.0 — presentation-only, scoped to the opt-in workspace and its portals. */
+[data-heritage-shell]{position:relative;--terra-income-chart:var(--money-primary);--terra-expense-chart:var(--money-expense-chart)}
+[data-heritage-shell] h1,[data-heritage-shell] h2,[data-heritage-shell] .font-headline,
+:is([data-money-editor],[data-money-budget-dialog],[data-money-wallet-dialog],[data-money-event-dialog],[data-money-settings-dialog],[data-money-notifications-dialog],[data-money-ai-dialog]) :is(h1,h2,.font-headline){font-family:var(--money-font-heading)!important;font-weight:600;letter-spacing:-.025em}
+.money-pilot h1:where(:not(.money-workspace-body *)){font-size:clamp(24px,3vw,34px);line-height:1.24;letter-spacing:-.035em}
+.money-pilot h2:where(:not(.money-workspace-body *)){font-size:21px;line-height:1.3}
+.money-pilot h3.money-journal-day{font-family:var(--money-font-body);font-size:12px;letter-spacing:0;font-weight:600}
+.money-pilot button:where(:not(.money-workspace-body *)){border-radius:8px}
+.money-brand{display:flex;align-items:center;gap:8px;font-family:var(--money-font-heading);font-size:23px;letter-spacing:-.04em;color:var(--money-ink)}
+.money-brand svg{color:var(--money-primary)}
+.money-sidebar-brand{display:none}
+.money-sidebar-group{display:contents}
+.money-sidebar-group>p{display:none}
+.money-menu-finance{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-block:1px solid var(--money-divider);padding-block:5px}
+.money-menu-finance button{min-width:0}
+.money-pilot .money-section{box-shadow:none}
+.money-heritage-overview{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);align-items:start;gap:24px;min-width:0}
+.money-heritage-left,.money-heritage-right,.money-heritage-custom,.money-heritage-extras{display:grid;align-content:start;gap:20px;min-width:0}
+.money-heritage-custom,.money-heritage-extras{grid-column:1/-1}
+.money-heritage-custom{grid-template-columns:minmax(0,1fr)}
+.money-heritage-extras:empty{display:none}
+.money-heritage-overview .money-section,.money-heritage-overview .money-chart-section{background:transparent;border:0;border-bottom:1px solid var(--money-divider);border-radius:0;padding:0 0 16px}
+.money-heritage-overview [data-money-panel="obligations"]{background:var(--money-obligation);border:0;border-radius:12px;padding:14px 18px}
+.money-heritage-overview [data-money-panel="obligations"] .money-row-icon{background:var(--money-surface);color:var(--money-obligation-text)}
+.money-heritage-overview [data-money-panel="accounts"]{border:0}
+.money-heritage-overview .money-balance-hero{background:var(--money-selection);padding:20px 22px;border-radius:12px;gap:6px;color:var(--money-ink)}
+.money-heritage-overview .money-balance-hero>strong{font-family:var(--money-font-heading);font-size:clamp(36px,4vw,52px);font-weight:650;line-height:1.18;letter-spacing:-.035em}
+.money-balance-caption>span:first-child{font-size:13px;font-weight:700}
+.money-heritage-overview .money-balance-details{margin-top:8px;padding-top:10px;border-top:1px solid var(--money-field);gap:7px}
+.money-heritage-overview .money-balance-details dt{color:var(--money-ink);font-size:13px}
+.money-heritage-overview .money-hero-reserve{padding-top:8px;margin-top:2px;border-top:1px solid var(--money-divider)}
+.money-heritage-overview .money-hero-reserve dt,.money-heritage-overview .money-hero-reserve dd{font-size:12px;font-weight:500}
+.money-heritage-overview .money-heritage-metrics{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);align-items:start;padding:5px 0 16px;margin:0;border:0;border-bottom:1px solid var(--money-divider);gap:0}
+.money-heritage-metrics .money-totals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0;gap:0}
+.money-heritage-metrics .money-totals>div,.money-heritage-metrics .money-result{padding:0 10px 0 12px;border:0;border-left:1px solid var(--money-divider);gap:3px;display:grid;grid-template-columns:1fr;text-align:left;min-width:0}
+.money-heritage-metrics .money-totals>div:first-child{padding-left:0;border:0}
+.money-heritage-metrics .money-result>strong,.money-heritage-metrics .money-totals dd{font-family:var(--money-font-body);font-weight:700;font-size:clamp(14px,1.5vw,19px);letter-spacing:-.025em;text-align:left;line-height:1.35;margin:0;overflow-wrap:anywhere}
+.money-heritage-metrics .money-result>span,.money-heritage-metrics dt{font-size:12px;color:var(--money-muted)}
+.money-heritage-overview .money-chart{height:124px;border-bottom:0}
+.money-heritage-overview .money-bar{background:var(--money-expense-chart);opacity:1}
+.money-heritage-overview .money-progress{background:var(--money-progress-track);height:6px}
+.money-plan-caption{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.money-heritage-overview .money-category{padding-block:8px}
+.money-heritage-overview .money-journal-day{padding:5px 0;color:var(--money-muted);border:0}
+.money-heritage-overview .money-record{min-height:54px}
+.money-heritage-overview .money-row-icon{border-radius:8px}
+.money-heritage-overview .money-section-head{margin-bottom:3px}
+.money-pilot .money-journal{background:transparent;border:0;padding-inline:0}
+.money-pilot .money-journal .money-record{border-color:var(--money-divider)}
+.money-pilot .money-inspector{background:var(--money-surface)}
+[data-money-pilot] [data-money-budget] .terra-layout-surface{background:transparent;border:0;border-bottom:1px solid var(--money-divider);border-radius:0;padding-inline:0}
+[data-money-pilot] [data-money-budget] [data-budget-block="budget_payments"]{background:var(--money-obligation);border-radius:12px;padding:12px 16px}
+[data-money-pilot] [data-money-budget] h3{font-family:var(--money-font-heading);font-size:19px}
+@media(min-width:1024px){
+ [data-heritage-shell]{display:grid;grid-template-columns:198px minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+ [data-heritage-shell] .money-header{display:contents}
+ [data-heritage-shell] .money-header>.money-brand{display:none}
+ [data-heritage-shell] .money-main-nav{grid-column:1;grid-row:1/3;min-height:0;overflow-y:auto;display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:22px;background:var(--money-surface);border-right:1px solid var(--money-divider);padding:20px 12px}
+ .money-sidebar-brand{display:flex;align-items:center;gap:10px;font:650 25px/1.3 var(--money-font-heading);padding:4px 10px 13px;color:var(--money-ink)}
+ .money-sidebar-brand>span{display:grid;place-items:center;width:35px;height:35px;background:var(--money-selection);color:var(--money-primary);border-radius:12px}
+ .money-sidebar-group{display:grid;gap:1px}
+ .money-sidebar-group>p{display:block;font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--money-muted);padding:0 10px 5px}
+ .money-pilot .money-main-nav button{display:flex;justify-content:flex-start;align-items:center;gap:10px;white-space:normal;min-height:44px;text-align:left;padding:8px 10px;border-radius:8px}
+ .money-pilot .money-main-nav .money-main-active{background:var(--money-selection);border-color:transparent;color:var(--money-primary);font-weight:700}
+ [data-heritage-shell] .money-header-actions{grid-column:2;grid-row:1;justify-self:end;padding:12px 24px 4px;z-index:5}
+ [data-heritage-shell]>.money-scroll,[data-heritage-shell]>.money-workspace-body{grid-column:2;grid-row:2;height:100%;min-width:0;min-height:0}
+ [data-heritage-shell] .money-action-panel{top:64px;right:24px;z-index:50}
+ [data-heritage-shell] .money-bottom-nav{display:none}
+ [data-heritage-shell] .money-content{max-width:1370px;padding:0 32px 32px}
+ [data-heritage-shell] .money-title-row{padding-bottom:12px;border-bottom:1px solid var(--money-divider)}
+ [data-heritage-shell] .money-title-copy{display:flex;flex-direction:column-reverse;gap:8px}
+}
+@media(min-width:768px) and (max-width:1023px){
+ [data-heritage-shell] .money-main-nav{display:none}
+ [data-heritage-shell] .money-bottom-nav{display:flex;flex:none;gap:4px;border-top:1px solid var(--money-divider);padding:5px;background:var(--money-surface)}
+ [data-heritage-shell] .money-bottom-nav button{flex:1;display:grid;justify-items:center;gap:2px;min-height:48px;min-width:44px}
+ [data-heritage-shell] .money-bottom-nav button[aria-current]{background:var(--money-selection);color:var(--money-primary)}
+}
+@media(max-width:767px){
+ .money-brand{font-size:20px}
+ .money-header-actions{gap:0}
+ .money-header-actions .money-primary{padding-inline:7px}
+ .money-pilot .money-bottom-nav button{font-size:11px;padding-inline:0}
+ .money-heritage-overview{display:flex;flex-direction:column;gap:16px}
+ .money-heritage-left,.money-heritage-right{display:contents}
+ .money-heritage-overview .money-balance-hero{order:0;width:100%;padding:16px;gap:4px}
+ .money-heritage-overview .money-balance-hero>strong{font-size:38px}
+ .money-heritage-overview .money-heritage-metrics{order:1;width:100%;padding-bottom:12px}
+ .money-heritage-overview [data-money-panel="plan"]{order:2;width:100%}
+ .money-heritage-overview .money-chart-section{order:3;width:100%}
+ .money-heritage-overview [data-money-widget="recent_transactions"]{order:4;width:100%}
+ .money-heritage-overview [data-money-panel="obligations"]{order:5;width:100%}
+ .money-heritage-overview [data-money-widget="category_analysis"]{order:6;width:100%}
+ .money-heritage-overview [data-money-panel="accounts"]{order:7;width:100%}
+ .money-heritage-custom,.money-heritage-extras{order:8;width:100%}
+ .money-heritage-overview .money-chart{height:84px}
+ .money-pilot h2:where(:not(.money-workspace-body *)){font-size:19px}
+ .money-heritage-overview .money-heritage-metrics .money-result>strong,.money-heritage-overview .money-totals dd{font-size:14px}
+ .money-heritage-metrics dt,.money-heritage-metrics .money-result>span{font-size:11px}
+}
+@media(max-width:360px){.money-heritage-overview .money-balance-hero>strong{font-size:32px}.money-privacy-toggle{display:none!important}.money-brand svg{display:none}}
+@media(max-width:767px) and (max-height:420px) and (orientation:landscape){
+ .money-heritage-overview .money-balance-hero{padding:8px 12px;gap:2px}
+ .money-heritage-overview .money-balance-hero>strong{font-size:28px}
+ .money-heritage-overview .money-balance-details{margin-top:2px;padding-top:3px;gap:2px}
+}

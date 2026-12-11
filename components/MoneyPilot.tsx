@@ -30,7 +30,7 @@ interface MoneyPilotProps {
   active:boolean; view:MoneyView; onViewChange:(view:MoneyView)=>void;
   transactions:Transaction[]; categories:Category[]; members:FamilyMember[];
   currentMonth:Date; onMonthChange:(month:Date)=>void;
-  privacy:boolean; dark:boolean; scope:'personal'|'family'; personalOnly:boolean;
+  privacy:boolean; onPrivacy:()=>void; dark:boolean; scope:'personal'|'family'; personalOnly:boolean;
   onScopeChange:(scope:'personal'|'family')=>void;
   widgets?:WidgetConfig[]; categoryBudgets?:Record<string,number>; plannedPayments:MandatoryExpense[]; paymentStates:MandatoryPaymentState[];
   onAddEvent:()=>void; onEditEvent:(event:FamilyEvent)=>void;
@@ -270,7 +270,8 @@ export default function MoneyPilot(p:MoneyPilotProps){
   const budgetEnabled=p.menuTabs.includes('budget');
   const budgetLink=(label:string,area:MoneyBudgetArea='plan')=><MoneyButton variant="quiet" onClick={()=>p.onBudget(area)}>{label}<ChevronRight size={16} aria-hidden="true"/></MoneyButton>;
   const widgetIds=overviewWidgetOrder(p.widgets).filter(visible);
-  const chartInSummary=widgetIds[0]==='month_chart';
+  const customOverview=Boolean(p.widgets?.some(w=>Number.isInteger(w.overviewOrder)&&widgetIds.includes(w.id as typeof widgetIds[number])));
+  const chartInSummary=customOverview&&widgetIds[0]==='month_chart';
   const chart=<section key="month_chart" data-money-widget="month_chart" className={'money-chart-section'+(chartInSummary?'':' money-section money-chart-standalone')} aria-label="Движение расходов">
     <div className="money-section-head"><h2>Движение расходов</h2>{budgetLink('Аналитика','reports')}</div>
     {p.privacy?<p className="money-muted money-chart-empty">График скрыт в режиме приватности.</p>:maxWeek>0?<><div className="money-chart-scale"><span>{chartMode==='week'?'По неделям месяца':'Дни выбранной недели'}</span><span>{chartMaximum>0?'Макс. '+money(chartMaximum):'Без расходов'}</span></div>
@@ -281,10 +282,10 @@ export default function MoneyPilot(p:MoneyPilotProps){
     {!categoryRows.length?<MoneyEmpty title="Расходов пока нет"/>:categoryRows.slice(0,4).map(c=><div key={c.id} className="money-category"><div className="money-data-line"><span>{c.label}</span><strong>{money(c.sum)}</strong></div>{!p.privacy&&<div className="money-progress" aria-hidden="true"><span style={{width:Math.min(100,Math.max(0,totals.expense>0?c.sum/totals.expense*100:0))+'%'}}/></div>}</div>)}
   </MoneyPanel>;
   const plan=<MoneyPanel title="План месяца" action={budgetLink('К бюджету')} id="plan">
-    {!planApplicable?<MoneyEmpty title="Личные операции">Лимиты семейного бюджета не применяются к личному списку.</MoneyEmpty>:!planRows.length?<MoneyEmpty title="Лимиты не заданы">Настройте лимиты по категориям в бюджете.</MoneyEmpty>:planRows.slice(0,3).map(row=><div className="money-category money-plan-row" key={row.categoryId}><div className="money-data-line"><span>{row.label}</span><strong>{p.privacy?'•••':money(row.spent)+' / '+money(row.limit)}</strong></div>{!p.privacy&&<><div className={'money-progress '+(row.overLimit?'money-over-limit':'')} role="progressbar" aria-label={'Лимит: '+row.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={row.percentage}><span style={{width:row.percentage+'%'}}/></div><small>{row.overLimit?'Лимит превышен':'Осталось '+money(row.remaining)}</small></>}</div>)}
+    {!planApplicable?<MoneyEmpty title="Личные операции">Лимиты семейного бюджета не применяются к личному списку.</MoneyEmpty>:!planRows.length?<MoneyEmpty title="Лимиты не заданы">Настройте лимиты по категориям в бюджете.</MoneyEmpty>:planRows.slice(0,3).map(row=><div className="money-category money-plan-row" key={row.categoryId}><div className="money-data-line"><span>{row.label}</span><strong>{p.privacy?'•••':money(row.spent)+' / '+money(row.limit)}</strong></div>{!p.privacy&&<><div className={'money-progress '+(row.overLimit?'money-over-limit':'')} role="progressbar" aria-label={'Лимит: '+row.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={row.percentage}><span style={{width:row.percentage+'%'}}/></div><div className="money-plan-caption"><small>{row.overLimit?'Лимит превышен':'Осталось '+money(row.remaining)}</small><small>{row.percentage}%</small></div></>}</div>)}
   </MoneyPanel>;
-  const recent=<MoneyPanel title="Последние операции" action={<MoneyButton variant="quiet" onClick={()=>changeView('journal')}>Весь журнал <ChevronRight size={16} aria-hidden="true"/></MoneyButton>} id="recent_transactions">
-    {monthRows.length?monthRows.slice(0,3).map(tx=><MoneyRow key={tx.id} tx={tx} category={categoryMap.get(tx.category)} member={canSelectMember?memberMap.get(tx.memberId):undefined} privacy={p.privacy} selected={false} hideAccountScope={p.personalOnly} onOpen={()=>p.onEdit(tx)}/>):<MoneyEmpty title="Операций пока нет"/>}
+  const recent=<MoneyPanel title="История операций" action={<MoneyButton variant="quiet" onClick={()=>changeView('journal')}>Весь журнал <ChevronRight size={16} aria-hidden="true"/></MoneyButton>} id="recent_transactions">
+    {monthRows.length?monthRows.slice(0,4).map((tx,index)=><React.Fragment key={tx.id}>{(index===0||budgetTransactionDay(monthRows[index-1].date)!==budgetTransactionDay(tx.date))&&<h3 className="money-journal-day">{dateLabel(tx.date)}</h3>}<MoneyRow tx={tx} category={categoryMap.get(tx.category)} member={canSelectMember?memberMap.get(tx.memberId):undefined} privacy={p.privacy} selected={false} hideAccountScope={p.personalOnly} showDate={false} onOpen={()=>p.onEdit(tx)}/></React.Fragment>):<MoneyEmpty title="Операций пока нет"/>}
   </MoneyPanel>;
   const savings=p.accountSummary?.savings;
   const accounts=<MoneyPanel title="Счета и накопления" id="accounts">
@@ -319,7 +320,7 @@ export default function MoneyPilot(p:MoneyPilotProps){
   </MoneyPanel>;
   const extraWidgets=widgetIds.map(id=>id==='month_chart'?(chartInSummary?null:chart):<div key={id} data-money-widget={id} className="money-widget-slot">{id==='recent_transactions'?recent:id==='category_analysis'?categories:id==='shopping'?<MoneyShoppingWidget onNavigate={p.onNavigate}/>:<MoneyEventsWidget onNavigate={p.onNavigate} onAdd={p.onAddEvent} onEdit={p.onEditEvent}/>}</div>);
   return <MoneyShell area="money" active={p.active} dark={p.dark} menuTabs={p.menuTabs} reviewCount={p.reviewCount} reviewDisabled={p.reviewDisabled} importDisabled={p.importDisabled}
-    onMoney={()=>changeView('money')} onOperation={()=>p.onAdd(overviewNewOperationDate(p.currentMonth,new Date()))} onNavigate={p.onNavigate} onReview={p.onReview} onImport={p.onImport} onSettings={()=>p.onSettings()} onNotifications={p.onNotifications} onAssistant={p.onAssistant} onExit={p.onExit}>
+    financeView={p.budgetActive?'budget':view} privacy={p.privacy} onPrivacy={p.onPrivacy} onFinance={changeView} onBudget={()=>p.onBudget('plan')} onMoney={()=>changeView('money')} onOperation={()=>p.onAdd(overviewNewOperationDate(p.currentMonth,new Date()))} onNavigate={p.onNavigate} onReview={p.onReview} onImport={p.onImport} onSettings={()=>p.onSettings()} onNotifications={p.onNotifications} onAssistant={p.onAssistant} onExit={p.onExit}>
     <div className={'money-scroll'+(p.budgetActive?' money-budget-active':'')} ref={scroll}>
       <div className="money-content">
         <div className="money-subnav-wrap"><nav ref={navRail} id="money-financial-rail" className="money-subnav" aria-label="Финансовая навигация">
@@ -335,23 +336,27 @@ export default function MoneyPilot(p:MoneyPilotProps){
         <div className="money-overview-body" hidden={Boolean(p.budgetActive)}>
         {view==='accounts'?<MoneyAccountsWorkspace p={p} heading={heading} onGoals={()=>changeView('goals')}/>:view==='goals'?<MoneyGoalsWorkspace p={p} heading={heading} onAccounts={()=>changeView('accounts')}/>:view==='debts'?(p.budgetActive?null:<MoneyDebtsWorkspace heading={heading}/>):<>
         <div className="money-title-row">
-          <div className="money-title-copy"><div className="money-period" aria-label="Период"><MoneyButton variant="icon" aria-label="Предыдущий месяц" onClick={()=>p.onMonthChange(shiftCalendarMonth(p.currentMonth,-1))}><ChevronLeft size={17} aria-hidden="true"/></MoneyButton><span aria-live="polite">{p.currentMonth.toLocaleDateString('ru-RU',{month:'long',year:'numeric'})}</span><MoneyButton variant="icon" aria-label="Следующий месяц" onClick={()=>p.onMonthChange(shiftCalendarMonth(p.currentMonth,1))}><ChevronRight size={17} aria-hidden="true"/></MoneyButton></div><h1 ref={heading} tabIndex={-1}>{view==='money'?'Ваши деньги':'Журнал операций'}</h1></div>
+          <div className="money-title-copy"><div className="money-period" aria-label="Период"><MoneyButton variant="icon" aria-label="Предыдущий месяц" onClick={()=>p.onMonthChange(shiftCalendarMonth(p.currentMonth,-1))}><ChevronLeft size={17} aria-hidden="true"/></MoneyButton><span aria-live="polite">{p.currentMonth.toLocaleDateString('ru-RU',{month:'long',year:'numeric'})}</span><MoneyButton variant="icon" aria-label="Следующий месяц" onClick={()=>p.onMonthChange(shiftCalendarMonth(p.currentMonth,1))}><ChevronRight size={17} aria-hidden="true"/></MoneyButton></div><h1 ref={heading} tabIndex={-1}>{view==='money'?'Обзор':'Журнал операций'}</h1></div>
           {!p.personalOnly&&p.members.length>1?<TerraSelect className="money-scope-select" aria-label="Область операций" value={p.scope} onChange={e=>p.onScopeChange(e.target.value as 'personal'|'family')}><option value="family">Семейный</option><option value="personal">Личный</option></TerraSelect>:<span className="money-caption">{p.personalOnly?'Личный бюджет':'Бюджет'}</span>}
         </div>
         {!p.budgetActive&&p.reviewCount>0&&<div className="money-notice" aria-label="Операции на разбор"><Inbox size={20} aria-hidden="true"/><div><strong>На разбор: {p.reviewCount}</strong><small>Проверьте новые операции до учёта.</small></div><MoneyButton variant="secondary" data-testid="alfa-review-open" disabled={p.reviewDisabled} onClick={p.onReview}>Разобрать <ChevronRight size={16} aria-hidden="true"/></MoneyButton></div>}
         {view==='money'?<>
-          <section className="money-summary" aria-label="Текущие остатки и результат месяца">
-            <div className="money-summary-numbers"><div className="money-balance-hero">
-              <div className="money-balance-caption"><span>Доступно после резерва</span><span data-testid="money-hero-scope">{p.personalOnly?'Личные счета':'Семейные счета'} · текущий остаток</span></div>
-              <strong data-testid="money-available-hero" className={p.accountSummary?.availableBalance!=null&&p.balanceKnown&&!p.privacy?'money-positive':undefined}>{p.privacy?'•••':p.balanceKnown&&p.accountSummary?.availableBalance!=null?money(p.accountSummary.availableBalance):'—'}</strong>
+          <div className="money-heritage-overview" data-heritage-layout={customOverview?'custom':'default'}>
+            <div className="money-heritage-left"><div className="money-balance-hero">
+              <div className="money-balance-caption"><span>Доступно после резерва</span></div>
+              <strong data-testid="money-available-hero" className={p.accountSummary?.availableBalance!=null&&p.accountSummary.availableBalance<0&&p.balanceKnown&&!p.privacy?'money-negative':undefined}>{p.privacy?'•••':p.balanceKnown&&p.accountSummary?.availableBalance!=null?money(p.accountSummary.availableBalance):'—'}</strong>
+              <small data-testid="money-hero-scope">{p.personalOnly?'Личные счета':'Семейные счета'} · текущий остаток</small>
               {!p.balanceKnown&&!p.privacy&&<small>Укажите начальный остаток в настройках счетов.</small>}
-              <dl className="money-balance-details"><div><dt>Основной баланс</dt><dd data-testid="money-main-hero">{p.privacy?'•••':p.balanceKnown?money(p.balance):'—'}</dd></div><div><dt>Накопительный счёт</dt><dd data-testid="money-savings-hero">{p.privacy?'•••':p.accountSummary?.savings.balance!=null?money(p.accountSummary.savings.balance):'—'}</dd></div></dl>
-              </div><div className="money-month-summary"><div className="money-result"><span>Результат месяца</span><strong className={!p.privacy?(totals.net<0?'money-negative':totals.net>0?'money-positive':undefined):undefined}>{money(totals.net)}</strong><small>Без внутренних переводов</small></div>
-            <dl className="money-totals"><div><dt>Доходы</dt><dd>{money(totals.income)}</dd></div><div><dt>Расходы</dt><dd>{money(totals.expense)}</dd></div></dl></div></div>
-            {chartInSummary&&chart}
-          </section>
-          <div className="money-overview-grid"><div className="money-stack">{plan}{extraWidgets}</div><div className="money-stack">{accounts}{obligations}</div></div>
-          
+              <dl className="money-balance-details"><div><dt>Основной баланс</dt><dd data-testid="money-main-hero">{p.privacy?'•••':p.balanceKnown?money(p.balance):'—'}</dd></div><div><dt>Накопительный счёт</dt><dd data-testid="money-savings-hero">{p.privacy?'•••':p.accountSummary?.savings.balance!=null?money(p.accountSummary.savings.balance):'—'}</dd></div><div className="money-hero-reserve"><dt>Резерв</dt><dd data-testid="money-hero-reserve">{p.privacy?'•••':p.balanceKnown&&p.accountSummary?money(p.accountSummary.reservedAmount):'—'}</dd></div></dl></div>{plan}
+              {!customOverview&&visible('category_analysis')&&<div data-money-widget="category_analysis">{categories}</div>}
+              {!customOverview&&<>{obligations}{accounts}</>}
+            </div>
+            <div className="money-heritage-right"><section className="money-month-summary money-heritage-metrics" aria-label="Результат месяца, без внутренних переводов"><dl className="money-totals"><div><dt>Доходы</dt><dd className={!p.privacy?'money-positive':undefined}>{money(totals.income)}</dd></div><div><dt>Расходы</dt><dd>{money(totals.expense)}</dd></div></dl><div className="money-result"><span>Итог месяца</span><strong className={!p.privacy?(totals.net<0?'money-negative':totals.net>0?'money-positive':undefined):undefined}>{money(totals.net)}</strong></div></section>
+              {!customOverview&&visible('month_chart')&&chart}
+              {!customOverview&&visible('recent_transactions')&&<div data-money-widget="recent_transactions">{recent}</div>}
+            </div>
+            {customOverview?<div className="money-heritage-custom">{chartInSummary&&chart}{extraWidgets}{accounts}{obligations}</div>:<div className="money-heritage-extras">{extraWidgets.filter((_,index)=>['shopping','week_events'].includes(widgetIds[index]))}</div>}
+          </div>
         </>:<div className="money-workspace">
           <section className="money-section money-journal" aria-label="Список операций">
             <div className="money-compact-journal-toolbar"><span role="status">Операций: {journalRows.length}</span><MoneyButton aria-label="Фильтры операций" aria-controls="money-journal-filters" aria-expanded={compactFiltersOpen} onClick={()=>setCompactFiltersOpen(v=>!v)}>Фильтры{type!=='all'||query.trim()||categoryId!=='all'||memberId!=='all'?' · активны':''}<ChevronRight size={16} aria-hidden="true" className={compactFiltersOpen?'money-filter-chevron-open':undefined}/></MoneyButton></div>

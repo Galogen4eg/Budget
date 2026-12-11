@@ -1256,7 +1256,7 @@ export default function App() {
                     view={moneyView} onViewChange={setMoneyView}
                     transactions={filteredTransactions} categories={categories} members={displayMembers}
                     currentMonth={currentMonth} onMonthChange={setCurrentMonth}
-                    privacy={Boolean(settings.privacyMode)} dark={resolvedTheme==='dark'}
+                    privacy={Boolean(settings.privacyMode)} onPrivacy={()=>void updateSettings({privacyMode:!settings.privacyMode})} dark={resolvedTheme==='dark'}
                     scope={budgetMode} personalOnly={householdPersonal||personalDisplayOnly} onScopeChange={setBudgetMode}
                     widgets={displaySettings.widgets} categoryBudgets={displaySettings.categoryBudgets} plannedPayments={displaySettings.mandatoryExpenses||[]} paymentStates={moneyPaymentStates}
                     onAddEvent={()=>{setSelectedEvent(null);setIsAddEventModalOpen(true);}} onEditEvent={ev=>{setSelectedEvent(ev);setIsAddEventModalOpen(true);}}
@@ -1306,6 +1306,7 @@ export default function App() {
               {moneyPilot?<Suspense fallback={<TabLoading/>}><MoneyShell area="plans" active={moneyPlansShell} dark={resolvedTheme==='dark'} menuTabs={visibleTabs.map(tab=>tab.id)}
                 reviewCount={pendingReviewCount} reviewDisabled={!moneyFinancialReady||!reviewCanOpen} importDisabled={!moneyFinancialReady||!importSourcesReady||isImporting||Boolean(importPreview)} operationDisabled={!moneyFinancialReady}
                 onMoney={()=>{setMoneyView('money');navigateMenu('overview');}}
+                  onFinance={view=>{setMoneyView(view);navigateMenu('overview');}} onBudget={()=>openMoneyBudget('plan')}
                 onOperation={()=>{setMoneyTransferDirection(undefined);setNewTransactionDate(new Date());setSelectedTx(null);setIsAddModalOpen(true);}}
                 onNavigate={navigateMenu} onReview={openAlfaReview}
                 onImport={()=>{if(moneyFinancialReady&&importSourcesReady&&!importingRef.current&&!importPreview)document.getElementById('import-input')?.click();}}
@@ -1319,6 +1320,7 @@ export default function App() {
                 {moneyPilot?<MoneyShell area="shopping" active={moneyShoppingShell} dark={resolvedTheme==='dark'} menuTabs={visibleTabs.map(tab=>tab.id)}
                   reviewCount={pendingReviewCount} reviewDisabled={!moneyFinancialReady||!reviewCanOpen} importDisabled={!moneyFinancialReady||!importSourcesReady||isImporting||Boolean(importPreview)} operationDisabled={!moneyFinancialReady}
                   onMoney={()=>{setMoneyView('money');navigateMenu('overview');}}
+                  onFinance={view=>{setMoneyView(view);navigateMenu('overview');}} onBudget={()=>openMoneyBudget('plan')}
                   onOperation={()=>{setMoneyTransferDirection(undefined);setNewTransactionDate(new Date());setSelectedTx(null);setIsAddModalOpen(true);}}
                   onNavigate={navigateMenu} onReview={openAlfaReview}
                   onImport={()=>{if(moneyFinancialReady&&importSourcesReady&&!importingRef.current&&!importPreview)document.getElementById('import-input')?.click();}}
@@ -1333,6 +1335,7 @@ export default function App() {
                 {moneyPilot?<MoneyShell area="chat" active={moneyChatShell} dark={resolvedTheme==='dark'} menuTabs={visibleTabs.map(tab=>tab.id)}
                   reviewCount={pendingReviewCount} reviewDisabled={!moneyFinancialReady||!reviewCanOpen} importDisabled={!moneyFinancialReady||!importSourcesReady||isImporting||Boolean(importPreview)} operationDisabled={!moneyFinancialReady}
                   onMoney={()=>{setMoneyView('money');navigateMenu('overview');}}
+                  onFinance={view=>{setMoneyView(view);navigateMenu('overview');}} onBudget={()=>openMoneyBudget('plan')}
                   onOperation={()=>{setMoneyTransferDirection(undefined);setNewTransactionDate(new Date());setSelectedTx(null);setIsAddModalOpen(true);}}
                   onNavigate={navigateMenu} onReview={openAlfaReview}
                   onImport={()=>{if(moneyFinancialReady&&importSourcesReady&&!importingRef.current&&!importPreview)document.getElementById('import-input')?.click();}}
@@ -1348,6 +1351,7 @@ export default function App() {
                 {moneyPilot?<MoneyShell area={moneyServiceView==='wallet'?'wallet':'services'} active={moneyServicesShell} dark={resolvedTheme==='dark'} menuTabs={visibleTabs.map(tab=>tab.id)}
                   reviewCount={pendingReviewCount} reviewDisabled={!moneyFinancialReady||!reviewCanOpen} importDisabled={!moneyFinancialReady||!importSourcesReady||isImporting||Boolean(importPreview)} operationDisabled={!moneyFinancialReady}
                   onMoney={()=>{setMoneyView('money');navigateMenu('overview');}}
+                  onFinance={view=>{setMoneyView(view);navigateMenu('overview');}} onBudget={()=>openMoneyBudget('plan')}
                   onOperation={()=>{setMoneyTransferDirection(undefined);setNewTransactionDate(new Date());setSelectedTx(null);setIsAddModalOpen(true);}}
                   onNavigate={navigateMenu} onReview={openAlfaReview}
                   onImport={()=>{if(moneyFinancialReady&&importSourcesReady&&!importingRef.current&&!importPreview)document.getElementById('import-input')?.click();}}

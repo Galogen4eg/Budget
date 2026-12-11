@@ -114,13 +114,15 @@ try{
     assert.match(await available.innerText(),privacy?/^•••$/:/1\s*509,77/);
     assert.match(await root.getByTestId('money-main-hero').innerText(),privacy?/^•••$/:/1\s*629,77/);
     assert.match(await root.getByTestId('money-savings-hero').innerText(),privacy?/^•••$/:/500 ₽/);
+    assert.match(await root.getByTestId('money-hero-reserve').innerText(),privacy?/^•••$/:/120 ₽/);
+    assert.equal(await root.evaluate(el=>getComputedStyle(el).getPropertyValue('--money-canvas').trim()),theme==='dark'?'#1C241E':'#F4F0E7');
     if(privacy)assert.equal(await root.locator('.money-bar').count(),0,label+' hidden chart');
     assert.equal(await page.locator('[data-terra-sidebar]:visible,[data-terra-tabbar]:visible').count(),0,label+' no duplicate legacy navigation');
     if(customized){
       assert.equal(await root.locator('.money-summary .money-chart-section').count(),0);
       assert.deepEqual(await root.locator('[data-money-widget]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('data-money-widget'))),['recent_transactions','month_chart','shopping']);
       assert.equal(await root.locator('[data-money-panel="category_analysis"]').count(),0);
-      assert.equal(await root.locator('.money-main-nav').getByRole('button',{name:'Семья',exact:true}).count(),0);
+      assert.equal(await root.locator('.money-main-nav').getByRole('button',{name:'Планы',exact:true}).count(),0);
       const menu=root.getByRole('button',{name:'Действия и настройки Money'});
       await menu.click();
       const hidden=root.getByRole('group',{name:'Другие разделы'});
@@ -129,12 +131,12 @@ try{
       await hidden.getByRole('button',{name:'Сервисы',exact:true}).waitFor();
       await page.screenshot({path:artifacts+'/'+label+'-catalog.png',animations:'disabled'});
       await page.keyboard.press('Escape');
-    }else assert.ok(await root.locator('.money-summary .money-chart-section').count(),label+' chart belongs to summary');
+    }else assert.equal(await root.locator('[data-heritage-layout="default"] .money-chart-section').count(),1,label+' chart belongs to Heritage overview');
     const plan=root.locator('[data-money-panel="plan"]');
     await plan.getByRole('heading',{name:'План месяца'}).waitFor({state:'visible'});
     assert.match(await plan.innerText(),/Продукты/);
     const recents=root.locator('[data-money-panel="recent_transactions"]');
-    assert.equal(await recents.locator('[data-money-row]').count(),3,label+' overview recent rows');
+    assert.equal(await recents.locator('[data-money-row]').count(),4,label+' overview recent rows');
     const obligations=root.locator('[data-money-panel="obligations"]');
     const due=obligations.getByRole('button',{name:/Интернет/});
     assert.match(await due.innerText(),/Частично оплачено/);
@@ -272,7 +274,7 @@ try{
       await openFinance('Сводка');
       await debtPage.waitFor({state:'hidden'});
       await pageAccounts.waitFor({state:'hidden'});
-      await root.getByRole('heading',{name:'Ваши деньги',exact:true}).waitFor();
+      await root.getByRole('heading',{name:'Обзор',exact:true}).waitFor();
     }
     if(!privacy){
       assert.match(await plan.innerText(),/170,22/);
@@ -560,10 +562,10 @@ try{
       assert.ok(issue.overflow<=2&&issue.documentOverflow<=2,label+' budget geometry '+JSON.stringify(issue));
       await openFinance('Сводка');
       await budget.waitFor({state:'hidden'});
-      await root.getByRole('heading',{name:'Ваши деньги',exact:true}).waitFor();
+      await root.getByRole('heading',{name:'Обзор',exact:true}).waitFor();
     }
     // Money shopping shell shares navigation but keeps the real shopping module and its data lifecycle.
-    const navName=width<768?'Основная навигация Money':'Основные разделы Money';
+    const navName=width<1024?'Основная навигация Money':'Основные разделы Money';
     const moneyNavigation=root.getByRole('navigation',{name:navName,exact:true});
     await moneyNavigation.getByRole('button',{name:'Покупки',exact:true}).click();
     const shopping=page.locator('[data-money-workspace-shell="shopping"]');
@@ -586,7 +588,7 @@ try{
     await shopping.locator('#shopping-template-options').waitFor({state:'visible'});
     await templates.click();
     assert.equal(await templates.getAttribute('aria-expanded'),'false');
-    const more=width<768?shopNav.getByRole('button',{name:'Ещё',exact:true}):shopping.getByRole('button',{name:'Действия и настройки Money'});
+    const more=width<1024?shopNav.getByRole('button',{name:'Ещё',exact:true}):shopping.getByRole('button',{name:'Действия и настройки Money'});
     await more.click();
     const actionPanel=shopping.getByLabel('Дополнительные действия',{exact:true});
     await actionPanel.waitFor({state:'visible'});
@@ -626,7 +628,7 @@ try{
     await wallet.waitFor({state:'visible'});
     await wallet.getByRole('heading',{name:'Мои карты',exact:true}).waitFor();
     assert.equal(await page.locator('[data-terra-sidebar]:visible,[data-terra-tabbar]:visible').count(),0,label+' Wallet keeps Money navigation');
-    assert.equal(await wallet.getByRole('navigation',{name:navName,exact:true}).getByRole('button',{name:'Покупки',exact:true}).getAttribute('aria-current'),'page');
+    assert.equal(await wallet.getByRole('navigation',{name:navName,exact:true}).getByRole('button',{name:width<1024?'Ещё':'Сервисы',exact:true}).getAttribute('aria-current'),'page');
     const card=wallet.getByRole('button',{name:'Показать код: QA карта',exact:true});
     const walletSearch=wallet.getByRole('textbox',{name:'Поиск карт',exact:true});
     await walletSearch.fill('not-found-wallet-qa');
@@ -682,15 +684,15 @@ try{
     await page.screenshot({path:artifacts+'/'+label+'-wallet.png',animations:'disabled'});
     await wallet.getByRole('button',{name:'К покупкам',exact:true}).click();
     await shopping.waitFor({state:'visible'});
-    await shopNav.getByRole('button',{name:'Деньги',exact:true}).click();
-    await root.getByRole('heading',{name:'Ваши деньги',exact:true}).waitFor({state:'visible'});
+    await shopNav.getByRole('button',{name:'Обзор',exact:true}).click();
+    await root.getByRole('heading',{name:'Обзор',exact:true}).waitFor({state:'visible'});
     await shopping.waitFor({state:'hidden'});
     if(!customized){
-      await moneyNavigation.getByRole('button',{name:'Семья',exact:true}).click();
+      await moneyNavigation.getByRole('button',{name:'Планы',exact:true}).click();
       const familyPlans=page.locator('[data-money-workspace-shell="plans"]');
       await familyPlans.waitFor({state:'visible'});
       const planNav=familyPlans.getByRole('navigation',{name:navName,exact:true});
-      assert.equal(await planNav.getByRole('button',{name:'Семья',exact:true}).getAttribute('aria-current'),'page');
+      assert.equal(await planNav.getByRole('button',{name:'Планы',exact:true}).getAttribute('aria-current'),'page');
       assert.equal(await page.locator('[data-terra-sidebar]:visible,[data-terra-tabbar]:visible').count(),0,label+' Money family navigation');
       const mode=familyPlans.getByRole('combobox',{name:'Вид календаря',exact:true});
       for(const value of ['week','day','list','month']){
@@ -706,8 +708,8 @@ try{
       await page.screenshot({path:artifacts+'/'+label+'-family-event-editor.png',animations:'disabled'});
       await eventEditor.getByRole('button',{name:'Закрыть редактор события',exact:true}).click();
       await eventEditor.waitFor({state:'hidden'});
-      await planNav.getByRole('button',{name:'Деньги',exact:true}).click();
-      await root.getByRole('heading',{name:'Ваши деньги',exact:true}).waitFor({state:'visible'});
+      await planNav.getByRole('button',{name:'Обзор',exact:true}).click();
+      await root.getByRole('heading',{name:'Обзор',exact:true}).waitFor({state:'visible'});
     }
     // Existing settings catalog and notifications retain their actual handlers.
     await actions.click();
@@ -757,8 +759,8 @@ try{
         await chatShell.getByRole('button',{name:/Общий семейный чат/}).click();
       }
       await page.screenshot({path:artifacts+'/'+label+'-family-chat.png',animations:'disabled'});
-      await chatShell.getByRole('navigation',{name:navName,exact:true}).getByRole('button',{name:'Деньги',exact:true}).click();
-      await root.getByRole('heading',{name:'Ваши деньги',exact:true}).waitFor({state:'visible'});
+      await chatShell.getByRole('navigation',{name:navName,exact:true}).getByRole('button',{name:'Обзор',exact:true}).click();
+      await root.getByRole('heading',{name:'Обзор',exact:true}).waitFor({state:'visible'});
     }
     await actions.click();
     await root.getByRole('button',{name:'Старый интерфейс',exact:true}).click();

@@ -39,10 +39,14 @@ export function assistantMemory(history:readonly ChatHistory[],privateView:boole
 }
 export function plannerContext(data:AssistantData,history:readonly ChatHistory[]){
  const d=scopedAssistantData(data);
- return {today:d.today,currency:d.currency,scope:d.scope,privateView:d.privateView,
+ const context={today:d.today,currency:d.currency,scope:d.scope,privateView:d.privateView,
  categories:d.privateView?[]:d.categories.slice(0,250).map(c=>({id:c.id,name:safeText(c.label,80),type:c.transactionType})),
  members:d.members.map(m=>({id:m.id,name:safeText(m.name,80)})),
  history:assistantMemory(history,d.privateView)};
+ // Respect the actual server limit, even with large catalogs and long chat history.
+ while(context.history.length>1&&JSON.stringify(context).length>24000)context.history.shift();
+ if(JSON.stringify(context).length>24000)throw new Error('Слишком большой контекст. Сократите каталог категорий или вопрос.');
+ return context;
 }
 export function decodeAssistantPlan(raw:string,source:AssistantData):AssistantPlan{
  const d=scopedAssistantData(source);

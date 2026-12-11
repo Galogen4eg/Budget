@@ -31,8 +31,9 @@ export function receiptDetailsUnavailable(prompt:string,history:readonly ChatHis
  const q=prompt.toLocaleLowerCase('ru-RU').replace(/ё/g,'е');
  if(/(?:добав|запиш|состав|созда|запланир|надо купить|нужно купить)/u.test(q))return false;
  const detail=/(?:список|перечень|позици[яий]|какие|что именно|расшифр).{0,35}(?:товар|продукт|покупок)|(?:товар|продукт).{0,30}(?:купил|куплен)|что (?:я |мы )?купил/u.test(q);
+ if(/(?:список покупок|что нужно купить|что купить)/u.test(q)&&!/(?:чек|купил|вчера|сегодня купил|потратил)/u.test(q))return false;
  const receipt=/кассов[а-я]* чек|позици[а-я]* чек|состав чек|расшифр[а-я]* чек/u.test(q);
  const last=history.filter(m=>!m.isError&&!m.id?.startsWith('welcome')).slice(-4).map(m=>m.text).join(' ').toLocaleLowerCase('ru-RU');
- return receipt||detail&&/(?:чек|магазин|магнит|пятероч|пятёроч|покупк|расход|потрат|купил|товар)/u.test(q+' '+last);
+ return receipt||detail&&/(?:чек|магазин|магнит|пятероч|пятёроч|покупк|расход|потрат|купил)/u.test(q+' '+last);
 }
 export function receiptUnavailableReply(){return 'В Budget доступны суммы, даты, категории и названия продавцов из банковских операций. Позиций кассового чека нет, поэтому перечислить фактически купленные товары не могу. Список покупок — это отдельный план, а не содержимое чека.';}

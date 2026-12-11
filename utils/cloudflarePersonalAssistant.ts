@@ -1,6 +1,7 @@
 import {generateCloudflareAi} from './cloudflareAiClient';
 import {plannerContext,executeAssistantTools,buildAnswerContext,type AssistantData,type ChatHistory} from './budgetAssistantTools';
 import {recoverAssistantPlan,requestAssistantPhase,waitForAssistant,isIncompleteAssistantAnswer,receiptDetailsUnavailable,receiptUnavailableReply,type AssistantRequest} from './assistantRecovery';
+import {resolveShoppingFollowup} from './assistantShoppingFollowup';
 import type {AIAssistantOutput} from './aiAssistant';
 import type {EditProposal} from './assistantTransactionEdit';
 export type CloudflareAssistantOutput=AIAssistantOutput|{actionType:'assistant_edit';edit:EditProposal}|{actionType:'assistant_reconcile'};
@@ -13,7 +14,8 @@ export async function queryCloudflarePersonalAssistant(uid:string,prompt:string,
  if(receiptDetailsUnavailable(prompt,history))return {actionType:'general_chat',replyText:receiptUnavailableReply()};
  const wait=()=>waitForAssistant(2100,signal);
  const send:AssistantRequest=async(p,s,phase)=>(await generateCloudflareAi(uid,p,s,signal,phase)).text;
- const plan=await recoverAssistantPlan(send,prompt,JSON.stringify(plannerContext(data,history)),data,assertScope,wait);
+ const followup=resolveShoppingFollowup(prompt,history,data);
+ const plan=followup.plan??await recoverAssistantPlan(send,followup.prompt,JSON.stringify(plannerContext(data,history)),data,assertScope,wait);
  assertScope();
  if(plan.kind==='reply')return {actionType:'general_chat',replyText:plan.reply};
  if(plan.kind==='proposal')return plan.output;

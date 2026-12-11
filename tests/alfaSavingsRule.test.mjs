@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {alfaMainAccountHash,matchesAlfaMainStatement,isExactAlfaOwnTransfer,parseAlfaSavingsRule,alfaAccountIdentity,isAlfaSavingsEnabled,sameAlfaSavingsRule,assertAlfaStatementSource} from '../utils/alfaSavingsRule.ts';
+import {alfaMainAccountHash,matchesAlfaMainStatement,isExactAlfaOwnTransfer,parseAlfaSavingsRule,alfaAccountIdentity,isAlfaSavingsEnabled,sameAlfaSavingsRule,storedAlfaBankAccountRule,assertAlfaStatementSource} from '../utils/alfaSavingsRule.ts';
 import {planAlfaReview} from '../utils/alfaReviewPlan.ts';
 import {ledgerBalance,monthlyMoneyTotals} from '../utils/budgetFinancialMath.ts';
 import {projectSavingsAccount} from '../utils/savingsAccount.ts';
@@ -66,4 +66,7 @@ test('three savings accounts share one aggregate; only the primary statement can
  assert.equal(parseAlfaSavingsRule({...rule,savingsAccounts:[]},fid),null);
  assert.ok(parseAlfaSavingsRule({...disabled,savingsAccounts:[]},fid));
  assert.ok(parseAlfaSavingsRule(context.rule,fid)); // no migration of legacy data
+ assert.deepEqual(storedAlfaBankAccountRule({alfaSavingsRule:context.rule},fid),context.rule);
+ assert.deepEqual(storedAlfaBankAccountRule({alfaSavingsRule:context.rule,alfaBankAccounts:disabled},fid),disabled);
+ assert.equal(storedAlfaBankAccountRule({alfaSavingsRule:context.rule,alfaBankAccounts:{enabled:true}},fid),null);
 });

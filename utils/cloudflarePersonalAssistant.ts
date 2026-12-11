@@ -1,5 +1,5 @@
 import {generateCloudflareAi} from './cloudflareAiClient';
-import {plannerContext,executeAssistantTools,buildAnswerContext,type AssistantData,type ChatHistory} from './budgetAssistantTools';
+import {plannerContext,executeAssistantTools,buildAnswerContext,directAssistantReply,type AssistantData,type ChatHistory} from './budgetAssistantTools';
 import {recoverAssistantPlan,requestAssistantPhase,waitForAssistant,isIncompleteAssistantAnswer,receiptDetailsUnavailable,receiptUnavailableReply,type AssistantRequest} from './assistantRecovery';
 import {resolveShoppingFollowup} from './assistantShoppingFollowup';
 import type {AIAssistantOutput} from './aiAssistant';
@@ -11,6 +11,8 @@ export async function queryCloudflarePersonalAssistant(uid:string,prompt:string,
   const result=await generateCloudflareAi(uid,prompt,'',signal);
   assertScope();return {actionType:'general_chat',replyText:result.text};
  }
+ const direct=directAssistantReply(prompt,data);
+ if(direct!==undefined)return {actionType:'general_chat',replyText:direct};
  if(receiptDetailsUnavailable(prompt,history))return {actionType:'general_chat',replyText:receiptUnavailableReply()};
  let lastRequestStarted=0;
  const wait=()=>waitForAssistant(Math.max(0,2100-(Date.now()-lastRequestStarted)),signal);

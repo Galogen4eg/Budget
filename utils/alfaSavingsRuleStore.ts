@@ -1,6 +1,5 @@
 import {doc,getDocFromServer,runTransaction} from 'firebase/firestore';
 import {auth,db} from '../firebase';
-import type {SavingsAccountScope} from '../types';
 import {parseAlfaSavingsRule,sameAlfaSavingsRule,isAlfaSavingsEnabled,type AlfaSavingsRule,type AlfaSavingsContext} from './alfaSavingsRule';
 import {assertSavingsAccountOpening,savingsAccountOpeningKey} from './savingsAccount';
 import {budgetTransactionDay} from './budgetFinancialMath';
@@ -21,6 +20,7 @@ export async function saveAlfaBankAccountSettings(fid:string,uid:string,expected
  assertAuth(uid);
  const next=parseAlfaSavingsRule(requested,fid);
  if(!next||typeof next.enabled!=='boolean'||!next.savingsAccounts)throw new Error('Проверьте список банковских счетов.');
+ const scope=next.scope;
  const userRef=doc(db,'users',uid);
  await runTransaction(db,async tx=>{
   assertAuth(uid);

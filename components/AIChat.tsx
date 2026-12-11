@@ -16,12 +16,13 @@ import { useAuth } from '../contexts/AuthContext';
 import { addItem, addItemsBatch, saveTransactionWithGoal } from '../utils/db';
 import { queryGrokAssistant } from '../utils/grokAssistant';
 import { updateGrokSettings } from '../utils/grokClient';
+import {updateCloudflareAi,generateCloudflareAi} from '../utils/cloudflareAiClient';
 import { ConfirmationModal } from './ConfirmationModal';
 import {useModalSurface} from '../hooks/useDialogFocus';
 import useModalBackHandler from '../hooks/useModalBackHandler';
 import { detectProductCategory } from '../utils/categorizer';
 import { 
-  queryGeminiAssistant, 
+  queryGeminiAssistant, calculateFinancialSummary, 
   AIAssistantOutput, 
   ShoppingActionPayload, 
   EventActionPayload, 
@@ -74,13 +75,24 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
     currentMonthSpent, totalBalance, displayTransactions, displayMembers, financialDataStatus
   } = useData();
   const { familyId, user, isOfflineMode } = useAuth();
-  const [provider,setProvider]=useState<'loading'|'existing'|'grok'|'unavailable'>(user&&!isOfflineMode?'loading':'existing');
+  const [provider,setProvider]=useState<'loading'|'existing'|'grok'|'cloudflare'|'unavailable'>(user&&!isOfflineMode?'loading':'existing');
   const [grokProposal,setGrokProposal]=useState<{id:string;output:AIAssistantOutput;description:string}|null>(null);
   useEffect(()=>{
     const controller=new AbortController();
     if(!user||isOfflineMode){setProvider('existing');return ()=>controller.abort();}
     setProvider('loading');
-    updateGrokSettings(user.uid,{action:'status'},controller.signal).then(status=>{if(!controller.signal.aborted)setProvider(status.enabled?'grok':'existing');}).catch(()=>{if(!controller.signal.aborted)setProvider('unavailable');});
+    // Resolve Cloudflare independently; an unavailable Grok server cannot block it.
+    (async()=>{
+      try{
+        const cloud=await updateCloudflareAi(user.uid,{action:'status'},controller.signal);
+        if(controller.signal.aborted)return;
+        if(cloud.enabled){setProvider('cloudflare');return;}
+      }catch{if(controller.signal.aborted)return;}
+      try{
+        const status=await updateGrokSettings(user.uid,{action:'status'},controller.signal);
+        if(!controller.signal.aborted)setProvider(status.enabled?'grok':'existing');
+      }catch{if(!controller.signal.aborted)setProvider('unavailable');}
+    })();
     return ()=>controller.abort();
   },[user?.uid,isOfflineMode]);
   const historyKey='terra_ai_chat_history:'+JSON.stringify([familyId??'local',user?.uid??'demo',householdPersonal?'personal':personalDisplayOnly?'personal-display':'family']);
@@ -276,8 +288,8 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
   const handleSend = async (textToSend?: string) => {
     const prompt = (textToSend || input).trim();
     if (!prompt || loading || grokProposal) return;
-    if(provider==='loading'||provider==='unavailable'){toast.error('Подключение Grok не подтверждено. Выберите доступный режим.');return;}
-    if(provider==='grok'&&(!user||!familyId||(!settings.privacyMode&&financialDataStatus!=='ready'))){toast.error('Дождитесь подтверждения данных бюджета');return;}
+    if(provider==='loading'||provider==='unavailable'){toast.error('Подключение ИИ не подтверждено. Выберите доступный режим.');return;}
+    if((provider==='grok'||provider==='cloudflare')&&(!user||!familyId||(!settings.privacyMode&&financialDataStatus!=='ready'))){toast.error('Дождитесь подтверждения данных бюджета');return;}
 
     if (showVoiceOverlay) closeVoiceModal();
 
@@ -302,7 +314,14 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
         members:provider==='grok'||personalDisplayOnly?displayMembers:householdPersonal?members.filter(m=>m.userId&&m.userId===user?.uid):members,
         shoppingItems,events,currency:settings.currency||'₽',
       };
-      const assistantOutput=provider==='grok'&&user
+      let assistantOutput:AIAssistantOutput;
+      if(provider==='cloudflare'&&user){
+        // No raw transactions, member names, previous messages or mutation payloads leave Budget.
+        const stats=settings.privacyMode?null:calculateFinancialSummary(displayTransactions,categories);
+        const summary=stats?JSON.stringify({currency:context.currency,balance:totalBalance,period:'текущий месяц',income:stats.currentMonthTotalIncome,expense:stats.currentMonthTotalExpense,categories:stats.categoryBreakdown.slice(0,20).map(c=>({name:c.categoryName,amount:c.amount}))}):'';
+        const result=await generateCloudflareAi(user.uid,prompt,summary);
+        assistantOutput={actionType:'general_chat',replyText:result.text};
+      }else assistantOutput=provider==='grok'&&user
         ?await queryGrokAssistant(user.uid,prompt,historyPayload,context,Boolean(settings.privacyMode))
         :await queryGeminiAssistant(prompt,historyPayload,context,activeApiKey);
       if(!activeScopeRef.current)return;
@@ -445,7 +464,7 @@ export const AIChat: React.FC<AIChatProps> = ({ onClose, onOpenSettings }) => {
           </div>
         </div>
         <div className="px-4 pb-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--terra-muted)]">
-          <span role="status">{provider==='loading'?'Проверка Grok…':provider==='grok'?'Grok':provider==='unavailable'?'Grok недоступен':activeApiKey?'Gemini / локальный режим':'Локальный режим'}</span>
+          <span role="status">{provider==='loading'?'Проверка ИИ…':provider==='cloudflare'?'Cloudflare · GPT-OSS 20B':provider==='grok'?'Grok':provider==='unavailable'?'ИИ недоступен':activeApiKey?'Gemini / локальный режим':'Локальный режим'}</span>
           {provider==='unavailable'&&<button type="button" className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)]" onClick={()=>setProvider('existing')}>Использовать прежний режим</button>}
           {onOpenSettings&&<button type="button" className="min-h-[44px] px-2 text-sm font-semibold text-[var(--terra-primary-text)]" onClick={onOpenSettings}>Настройки</button>}
         </div>

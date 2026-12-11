@@ -41,6 +41,7 @@ import type { BudgetOwnershipIssue, BudgetLinkIssue, SavingsLinkIssue } from '..
 import { confirmExternalSavingsTransfer, restoreMissingSavingsLink, alignLinkedTransactionOwner, subscribeToHouseholdBudgetPolicy, assignLegacyFinancialOwner, previewHouseholdBudgetPolicy, saveHouseholdBudgetPolicy, subscribeToFamilySyncStatus, syncOwnMemberEmail } from '../utils/db';
 import AIKnowledgeTab from './AIKnowledgeTab';
 import GrokSettingsSection from './GrokSettingsSection';
+import CloudflareAiSettings from './CloudflareAiSettings';
 import TelegramInboundSettings from './TelegramInboundSettings';
 import { ConfirmationModal } from './ConfirmationModal';
 import { toast } from 'sonner';
@@ -101,7 +102,7 @@ const SECTIONS: SectionConfig[] = [
   { id:'family', label:'Семья', subtitle:'Участники, приглашения, права', keywords:'id пространство синхронизация владелец доступ set-12', group:'personal', icon:<Users size={18}/> },
   { id:'appearance', label:'Внешний вид', subtitle:'Тема и приватность', keywords:'оформление темная светлая системная совместный личный бюджет видимость скрытие сумм', group:'personal', icon:<Sun size={18}/> },
   { id:'navigation', label:'Персонализация', subtitle:'Меню, обзор, блоки бюджета', keywords:'навигация виджеты разделы блоки бюджет порядок покупки планы чат сервисы стартовый экран', group:'personal', icon:<LayoutGrid size={18}/> },
-  { id:'integrations', label:'Интеграции', subtitle:'Telegram, Grok и Gemini', keywords:'бот чат id ии api ассистент grok xai ключ', group:'tools', icon:<Send size={18}/> },
+  { id:'integrations', label:'Интеграции', subtitle:'Telegram и ИИ', keywords:'бот чат id ии api ассистент grok xai cloudflare gemini ключ', group:'tools', icon:<Send size={18}/> },
   { id:'data', label:'Управление данными', subtitle:'История, дубли, экспорт, удаление', keywords:'архив очистка аудит транзакции резервная копия выписка', group:'tools', icon:<FolderOpen size={18}/> },
   { id:'diagnostics', label:'Диагностика и установка', subtitle:'Синхронизация, сеть, PWA', keywords:'сервер данные офлайн android ios safari установка', group:'tools', icon:<Database size={18}/> },
 ];
@@ -1272,6 +1273,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </SettingsDisclosure></section>}
             <section className="terra-settings-group"><h3>Ассистент</h3>
+            <SettingsDisclosure title="Cloudflare Workers AI" description="Лёгкая модель и проверка подключения" icon={<BrainCircuit size={18}/>}><CloudflareAiSettings key={currentUser?.uid||'offline'}/></SettingsDisclosure>
             <SettingsDisclosure title="Grok (xAI)" description="Личные ключи и проверка подключения" icon={<BrainCircuit size={18}/>}><GrokSettingsSection key={currentUser?.uid||'offline'}/></SettingsDisclosure>
             <SettingsDisclosure title="Google Gemini" description={apiKey.trim()?'Ключ задан · не проверен':'Ключ не задан'} icon={<Sparkles size={18}/>} busy={aiTestStatus==='loading'} onClose={()=>setShowGeminiKey(false)}>
               <div className="flex items-center justify-between flex-wrap gap-2">

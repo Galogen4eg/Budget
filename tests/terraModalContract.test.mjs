@@ -59,7 +59,7 @@ test('legacy goal, duplicate and loyalty windows share focus and accessible dial
   assert.match(s,/useBodyScrollLock\(true\)/,name);
  }
  assert.match(read('components/GoalModal.tsx'),/if\(!busy\)onClose\(\)/);
- assert.match(read('components/DuplicatesModal.tsx'),/if\(!deleting&&!isIgnoring\)onClose\(\)/);
+ assert.match(read('components/DuplicatesModal.tsx'),/if\(!deleting&&!isIgnoring&&!reconcileBusy\)onClose\(\)/);
 });
 test('all category lists use the shared precise percentage label',()=>{
  const s=read('components/overview/OverviewCategoriesModal.tsx');

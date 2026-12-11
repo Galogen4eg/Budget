@@ -7,10 +7,12 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import useBodyScrollLock from '../hooks/useBodyScrollLock';
 import { terraTransition } from '../utils/uiMotion';
-import { X, Copy, Trash2, CheckCircle2, ArrowRight, ShieldCheck, AlertCircle } from 'lucide-react';
+import { X, Copy, Trash2, CheckCircle2, ShieldCheck, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
-import { Transaction } from '../types';
-import { isPotentialDuplicate } from '../utils/duplicateReview';
+import { Transaction,Category } from '../types';
+import AlfaReconcilePanel from './AlfaReconcilePanel';
+import type {AlfaReconcileReport,AlfaReconcileChoice} from '../utils/alfaStatementReconcile';
+import { isPotentialDuplicate, isDuplicateSelectionSafe } from '../utils/duplicateReview';
 
 interface DuplicatesModalProps {
   transactions: Transaction[];
@@ -18,9 +20,12 @@ interface DuplicatesModalProps {
   onDelete: (ids: string[]) => void | boolean | Promise<void | boolean>;
   onIgnore?: (pairIds: string[]) => void | Promise<void>; // New prop for ignoring
   ignoredPairs?: string[];
+  reconciliation?: {categories:Category[];onRead:(file:File)=>Promise<AlfaReconcileReport>;onApply:(choices:AlfaReconcileChoice[])=>Promise<number>};
 }
 
-const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose, onDelete, onIgnore, ignoredPairs = [] }) => {
+const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose, onDelete, onIgnore, ignoredPairs = [],reconciliation }) => {
+  const [reconcileOpen,setReconcileOpen]=useState(false);
+  const [reconcileBusy,setReconcileBusy]=useState(false);
   const [selectedToDelete, setSelectedToDelete] = useState<Set<string>>(new Set());
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isIgnoring, setIsIgnoring] = useState(false);
@@ -78,11 +83,15 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
       const newSet = new Set(selectedToDelete);
       if (newSet.has(id)) newSet.delete(id);
       else newSet.add(id);
+      if(!isDuplicateSelectionSafe(duplicateGroups,newSet)){
+          toast.error('В каждой группе должна остаться хотя бы одна операция.');
+          return;
+      }
       setSelectedToDelete(newSet);
   };
 
   const [deleting,setDeleting] = useState(false);
-  const requestClose=()=>{if(!deleting&&!isIgnoring)onClose();};
+  const requestClose=()=>{if(!deleting&&!isIgnoring&&!reconcileBusy)onClose();};
   const surface=useModalSurface(requestClose,{initialSelector:'[aria-label="Закрыть проверку дублей"]'});
   const closeButtonRef=React.useRef<HTMLButtonElement>(null);
   // Move focus before a conditional action removes its own focused DOM node.
@@ -91,6 +100,11 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
   const reduced=Boolean(useReducedMotion());
   const handleExecute = async () => {
       if (!selectedToDelete.size || deleting || isIgnoring) return;
+      if(!isDuplicateSelectionSafe(duplicateGroups,selectedToDelete)){
+          setIsConfirmingDelete(false);
+          toast.error('Список изменился. Проверьте выбор: в каждой группе должна остаться операция.');
+          return;
+      }
       if (!isConfirmingDelete) { setIsConfirmingDelete(true); return; }
       setDeleting(true);
       try {
@@ -140,7 +154,7 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
       />
       
       <motion.div
-        {...surface} aria-busy={deleting||isIgnoring}
+        {...surface} aria-busy={deleting||isIgnoring||reconcileBusy}
         initial={reduced?false:{opacity:0,y:4}}
         animate={{opacity:1,y:0}}
         exit={{opacity:0}}
@@ -162,11 +176,12 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
                   </p>
               </div>
           </div>
-          <TerraCloseButton ref={closeButtonRef} label="Закрыть проверку дублей" disabled={deleting || isIgnoring} onClick={requestClose}/>
+          <TerraCloseButton ref={closeButtonRef} label="Закрыть проверку дублей" disabled={deleting || isIgnoring || reconcileBusy} onClick={requestClose}/>
         </TerraDialogHeader>
 
         <TerraDialogBody className="space-y-4">
-            {duplicateGroups.length === 0 ? (
+            {reconciliation&&<button type="button" disabled={deleting||isIgnoring||reconcileBusy} className="min-h-[44px] w-full rounded-xl border border-[var(--terra-border)] text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" onClick={()=>{setSelectedToDelete(new Set());setIsConfirmingDelete(false);setReconcileOpen(v=>!v);}}>{reconcileOpen?'Вернуться к обычной проверке':'Сверка и очистка по банковской выписке'}</button>}
+            {reconcileOpen&&reconciliation?<AlfaReconcilePanel {...reconciliation} onBusy={setReconcileBusy}/>:duplicateGroups.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-6 text-[var(--terra-muted)]">
                     <CheckCircle2 size={48} className="mb-4 text-green-500 opacity-50" />
                     <p className="font-semibold text-sm">Похожих операций не найдено</p>
@@ -189,24 +204,8 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
                         </div>
                         
                         <div className="p-2 space-y-2">
-                            {/* First comparison item is retained, but is not a verified original */}
-                            <div className="relative p-3 rounded-2xl border-2 border-[var(--terra-border)] bg-[var(--terra-soft)]">
-                                <div className="text-xs font-medium text-[var(--terra-primary-text)] mb-1">Запись для сравнения · останется без изменений</div>
-                                <div className="text-sm font-semibold text-[var(--terra-ink)] mb-1 break-words">{group.items[0].note || 'Без описания'}</div>
-                                <div className="flex flex-wrap gap-2 text-xs text-[var(--terra-muted)] tabular-nums">
-                                    <span>{new Date(group.items[0].date).toLocaleTimeString()}</span>
-                                    <span>{new Date(group.items[0].date).toLocaleDateString()}</span>
-                                </div>
-                            </div>
-
-                            <div className="flex justify-center -my-3 relative z-10">
-                                <div className="bg-gray-100 dark:bg-[#3A3A3C] rounded-full p-1 border-4 border-white dark:border-[#1C1C1E]">
-                                    <ArrowRight size={14} className="text-[var(--terra-muted)] rotate-90" />
-                                </div>
-                            </div>
-
-                            {/* Potential Duplicates */}
-                            {group.items.slice(1).map(item => {
+                            <p className="px-1 text-xs text-[var(--terra-muted)]">Запись для сравнения выбирается по выписке. Отметьте только подтверждённые лишние операции.</p>
+                            {group.items.map(item => {
                                 const isSelected = selectedToDelete.has(item.id);
                                 return (
                                     <button type="button"
@@ -229,6 +228,9 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
                                             </span>
                                             <span>{new Date(item.date).toLocaleDateString()}</span>
                                         </div>
+                                        {item.rawNote && <div className="mt-1 text-xs break-words [overflow-wrap:anywhere] text-[var(--terra-muted)]">{item.rawNote}</div>}
+                                        <div className="mt-1 text-[10px] break-words [overflow-wrap:anywhere] text-[var(--terra-muted)]">ID: {item.id}</div>
+                                        {item.payee && <div className="mt-1 text-xs break-words text-[var(--terra-muted)]">Получатель: {item.payee}</div>}
                                         {item.category !== group.items[0].category && (
                                             <div className="mt-1 text-[9px] text-[var(--terra-muted)] flex items-center gap-1">
                                                 <AlertCircle size={10} /> Категория отличается
@@ -243,12 +245,12 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
             )}
         </TerraDialogBody>
         
-        {duplicateGroups.length > 0 && (
+        {!reconcileOpen&&duplicateGroups.length > 0 && (
             <TerraDialogFooter layout="stack">
                 <p className="text-sm leading-relaxed text-[var(--terra-muted)] mb-3" role="status">
                     {isConfirmingDelete
                       ? `Будут окончательно удалены ${selectedToDelete.size} выбранных записей из общего бюджета. Это действие нельзя отменить.`
-                      : 'Это только возможные дубли. Ничего не выбрано заранее: отметьте операции после сверки.'}
+                      : 'Это только возможные дубли. Ничего не выбрано заранее. Сверьте ID и описание с выпиской; в каждой группе должна остаться хотя бы одна операция.'}
                 </p>
                 {selectedToDelete.size > 0 && !isConfirmingDelete && (
                   <button type="button"

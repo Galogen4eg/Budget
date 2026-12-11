@@ -10,6 +10,7 @@ interface ConfirmationModalProps {
   onConfirm: () => void | Promise<void>;
   title: string;
   message: string;
+  details?: React.ReactNode;
   confirmText?: string;
   cancelText?: string;
   isDestructive?: boolean;
@@ -21,6 +22,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   onConfirm,
   title,
   message,
+  details,
   confirmText = 'Подтвердить',
   cancelText = 'Отмена',
   isDestructive = true
@@ -90,6 +92,7 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
               </button>
             </div>
 
+            {details&&<div className="min-w-0">{details}</div>}
             {error&&<p role="alert" className="text-sm text-[var(--terra-danger-text)]">{error}</p>}
             {/* Buttons Row */}
             <div className="flex flex-wrap items-center gap-2 pt-1 justify-end">

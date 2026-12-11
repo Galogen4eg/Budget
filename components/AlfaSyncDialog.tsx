@@ -20,6 +20,7 @@ export function AlfaSyncDialog({uid,familyId,onClose,onPreviewFile}:{uid:string;
  const [status,setStatus]=useState<AlfaSyncStatus|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[key,setKey]=useState(''),[confirmPair,setConfirmPair]=useState(false);
  const [view,setView]=useState<View>('home'),[confirmRun,setConfirmRun]=useState(false);
  const [preview,setPreview]=useState<AlfaPreviewRow[]|null>(null),[previewBusy,setPreviewBusy]=useState(false),[previewError,setPreviewError]=useState(''),[limit,setLimit]=useState(50);
+ const [previewName,setPreviewName]=useState('');
  const lock=useRef(false),active=useRef(true),previewLock=useRef(false),previewGeneration=useRef(0);
  useBodyScrollLock(true);useModalBackHandler(true,onClose);
  const surface=useModalSurface(onClose,{initialSelector:'[aria-label="Закрыть синхронизацию"]'});
@@ -35,11 +36,11 @@ export function AlfaSyncDialog({uid,familyId,onClose,onPreviewFile}:{uid:string;
   catch(e){if(active.current)setError(e instanceof Error?e.message:'Не удалось выполнить запрос');}
   finally{lock.current=false;if(active.current)setBusy(false);}
  };
- const go=(next:View)=>{setView(next);setConfirmPair(false);setConfirmRun(false);setKey('');setPreview(null);setPreviewError('');previewGeneration.current++;};
+ const go=(next:View)=>{setView(next);setConfirmPair(false);setConfirmRun(false);setKey('');setPreview(null);setPreviewName('');setPreviewError('');previewGeneration.current++;};
  const inspect=async(file:File)=>{
   if(previewLock.current)return;
   previewLock.current=true;const generation=++previewGeneration.current;
-  setPreviewBusy(true);setPreview(null);setPreviewError('');setLimit(50);
+  setPreviewBusy(true);setPreviewName(file.name);setPreview(null);setPreviewError('');setLimit(50);
   try{const rows=await onPreviewFile(file);if(active.current&&previewGeneration.current===generation)setPreview(rows);}
   catch(e){if(active.current&&previewGeneration.current===generation)setPreviewError(e instanceof Error?e.message:'Не удалось прочитать выписку.');}
   finally{previewLock.current=false;if(active.current)setPreviewBusy(false);}
@@ -87,7 +88,7 @@ export function AlfaSyncDialog({uid,familyId,onClose,onPreviewFile}:{uid:string;
    {view==='transfers'&&<AlfaSavingsRuleSettings key={familyId+':'+uid} uid={uid} familyId={familyId}/>}
    {view==='preview'&&<div className="space-y-3">
     <p className="text-sm text-[var(--terra-muted)]">Выберите выписку XLSX или XLS, скачанную из банка. Сравним операции с текущими данными Budget. Никакие операции, правила или записи на разбор не сохраняются.</p>
-    <label className="block text-sm font-semibold space-y-2">Файл выписки<input data-testid="alfa-preview-file" type="file" accept=".xlsx,.xls" disabled={previewBusy} className="block w-full min-h-[44px] text-sm rounded-lg border border-[var(--terra-border)] p-2" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void inspect(file);}}/></label>
+    <div className="space-y-2 text-sm"><label className={button+' relative flex items-center justify-center cursor-pointer focus-within:ring-2 focus-within:ring-[var(--terra-focus)]'+(previewBusy?' opacity-50 cursor-not-allowed':'')}><span>{previewBusy?'Проверяем выписку…':previewName?'Выбрать другой файл':'Выбрать файл выписки'}</span><input aria-label="Файл выписки" data-testid="alfa-preview-file" type="file" accept=".xlsx,.xls" disabled={previewBusy} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-not-allowed" onChange={e=>{const file=e.currentTarget.files?.[0];e.currentTarget.value='';if(file)void inspect(file);}}/></label>{previewName&&<p data-testid="alfa-preview-filename" className="break-all text-[var(--terra-muted)]">{previewName}</p>}</div>
     {previewBusy&&<p role="status">Проверяем выписку…</p>}
     {previewError&&<p role="alert" className="text-sm text-[var(--terra-danger-text)]">{previewError}</p>}
     {preview&&counts&&<div data-testid="alfa-preview-result" className="space-y-3">

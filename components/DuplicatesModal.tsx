@@ -20,11 +20,12 @@ interface DuplicatesModalProps {
   onDelete: (ids: string[]) => void | boolean | Promise<void | boolean>;
   onIgnore?: (pairIds: string[]) => void | Promise<void>; // New prop for ignoring
   ignoredPairs?: string[];
+  reconciliationOnly?:boolean;
   reconciliation?: {categories:Category[];onRead:(file:File)=>Promise<AlfaReconcileReport>;onApply:(choices:AlfaReconcileChoice[])=>Promise<number>};
 }
 
-const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose, onDelete, onIgnore, ignoredPairs = [],reconciliation }) => {
-  const [reconcileOpen,setReconcileOpen]=useState(false);
+const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose, onDelete, onIgnore, ignoredPairs = [],reconciliation,reconciliationOnly=false }) => {
+  const [reconcileOpen,setReconcileOpen]=useState(reconciliationOnly);
   const [reconcileBusy,setReconcileBusy]=useState(false);
   const [selectedToDelete, setSelectedToDelete] = useState<Set<string>>(new Set());
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
@@ -34,6 +35,7 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
   // Find duplicates logic with improved smart matching
   const duplicateGroups = useMemo(() => {
     const groups: { key: string, items: Transaction[] }[] = [];
+    if(reconciliationOnly)return groups;
     const processedIds = new Set<string>();
 
     // Sort by date to compare sequential items
@@ -70,7 +72,7 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
         }
     }
     return groups;
-  }, [transactions, ignoredPairs, locallyIgnoredPairs]);
+  }, [transactions, ignoredPairs, locallyIgnoredPairs,reconciliationOnly]);
 
   // Similar payments are review candidates, never pre-approved for deletion.
   React.useEffect(() => {
@@ -172,7 +174,7 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
               <div className="min-w-0">
                   <h3 id="duplicate-review-heading" className="text-xl font-bold font-headline text-[var(--terra-ink)]">Проверка возможных дублей</h3>
                   <p className="text-xs font-medium text-[var(--terra-muted)]">
-                      Найдено групп: {duplicateGroups.length}
+                      {reconciliationOnly?'Сверка с полной банковской выпиской':`Найдено групп: ${duplicateGroups.length}`}
                   </p>
               </div>
           </div>
@@ -180,7 +182,7 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
         </TerraDialogHeader>
 
         <TerraDialogBody className="space-y-4">
-            {reconciliation&&<button type="button" disabled={deleting||isIgnoring||reconcileBusy} className="min-h-[44px] w-full rounded-xl border border-[var(--terra-border)] text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" onClick={()=>{setSelectedToDelete(new Set());setIsConfirmingDelete(false);setReconcileOpen(v=>!v);}}>{reconcileOpen?'Вернуться к обычной проверке':'Сверка и очистка по банковской выписке'}</button>}
+            {reconciliation&&!reconciliationOnly&&<button type="button" disabled={deleting||isIgnoring||reconcileBusy} className="min-h-[44px] w-full rounded-xl border border-[var(--terra-border)] text-sm font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" onClick={()=>{setSelectedToDelete(new Set());setIsConfirmingDelete(false);setReconcileOpen(v=>!v);}}>{reconcileOpen?'Вернуться к обычной проверке':'Сверка и очистка по банковской выписке'}</button>}
             {reconcileOpen&&reconciliation?<AlfaReconcilePanel {...reconciliation} onBusy={setReconcileBusy}/>:duplicateGroups.length === 0 ? (
                 <div className="flex flex-col items-center justify-center py-6 text-[var(--terra-muted)]">
                     <CheckCircle2 size={48} className="mb-4 text-green-500 opacity-50" />

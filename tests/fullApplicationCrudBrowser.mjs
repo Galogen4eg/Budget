@@ -515,6 +515,66 @@ const openEvent=async(p,title)=>{
  const row=p.viewportSize().width<1024?btn(panel(p,'plans'),'Открыть событие: '+title):btn(panel(p,'plans'),new RegExp('^(?:Открыть событие: )?'+title+'(?:,|$|\\s)'),false);await row.click();
  await eventDialog(p).waitFor({state:'visible'});
 };
+await scenario('AI assistant history survives close, reopen and page reload on mobile and desktop',async()=>{
+ for(const [page,user] of [[a,users[0]],[b,users[1]]]){
+  phase='history '+page.viewportSize().width;
+  const key='terra_ai_chat_history:'+JSON.stringify([fid,user.uid,'family']);
+  const seed=Array.from({length:55},(_,i)=>({id:'qa-history-'+i,role:i%2?'user':'model',text:'QA история '+i,createdAt:i+1,timeStr:'12:00'}));
+  await page.evaluate(({key,seed})=>localStorage.setItem(key,JSON.stringify(seed)),{key,seed});
+  // Real authenticated application UI, deterministic local model fixture; no Cloudflare traffic.
+  const url=origin+'/api/cloudflare-ai';
+  const handler=async route=>{
+   const body=route.request().postDataJSON();
+   if(body.action==='status')return route.fulfill({json:{enabled:true,configured:true,model:'fixture'}});
+   if(body.action==='query'&&body.phase==='plan')return route.fulfill({json:{text:JSON.stringify({kind:'reply',reply:'**QA ответ ассистента**'})}});
+   return route.abort();
+  };
+  await page.route(url,handler);
+  try{
+   const open=async()=>{await nav(page,'overview','Обзор');await btn(page,'AI Ассистент').click();const d=page.getByTestId('terra-ai-dialog');await d.waitFor({state:'visible'});return d;};
+   const close=async d=>{await btn(d,'Закрыть чат').click();await d.waitFor({state:'hidden'});};
+   let d=await open();
+   const desktop=page.viewportSize().width>=1024;
+   await d.getByTestId('terra-ai-composer').waitFor({state:'visible'});
+   // Wait for the entering panel to settle before measuring viewport bounds.
+   await page.waitForFunction(()=>{
+    const panel=document.querySelector('[data-testid="terra-ai-dialog"]');
+    if(!panel)return false;
+    const rect=panel.getBoundingClientRect();
+    return rect.top>=-1&&rect.bottom<=innerHeight+1&&rect.left>=-1&&rect.right<=innerWidth+1;
+   });
+   const box=await d.boundingBox();
+   const view=page.viewportSize();
+   assert.ok(box&&box.width>=(desktop?Math.min(1200,view.width-48)-2:view.width-2),'Chat must use available viewport width');
+   assert.ok(box&&box.height>=(desktop?view.height-50:view.height-2),'Chat must use available viewport height');
+   assert.ok(box.x>=-1&&box.y>=-1&&box.x+box.width<=view.width+1&&box.y+box.height<=view.height+1,'Chat must fit viewport');
+   const composer=await d.getByTestId('terra-ai-composer').boundingBox();
+   assert.ok(composer&&composer.y+composer.height<=view.height+1,'Composer must remain inside viewport');
+   await d.getByText('QA история 0',{exact:true}).waitFor({state:'visible'});
+   await d.getByText('QA история 54',{exact:true}).waitFor({state:'visible'});
+   await d.getByRole('textbox',{name:'Сообщение ассистенту'}).fill('QA новый вопрос');
+   await btn(d,'Отправить сообщение').click({timeout:30000});
+   await d.getByText('QA ответ ассистента',{exact:true}).waitFor({state:'visible',timeout:30000});
+   await close(d);
+   const saved=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),key);
+   assert.equal(saved.length,57);assert.equal(saved[0].text,'QA история 0');assert.equal(saved.at(-1).text,'**QA ответ ассистента**');
+   d=await open();
+   await d.getByText('QA новый вопрос',{exact:true}).waitFor({state:'visible'});
+   await d.getByText('QA ответ ассистента',{exact:true}).waitFor({state:'visible'});
+   await close(d);await reset(page);
+   d=await open();await d.getByText('QA история 0',{exact:true}).waitFor({state:'visible'});
+   await d.getByText('QA ответ ассистента',{exact:true}).waitFor({state:'visible'});
+   await btn(d,'Очистить диалог').click();
+   const confirm=page.getByRole('alertdialog',{name:'Очистить историю ИИ-чата?'});
+   await btn(confirm,'Отмена').click();await confirm.waitFor({state:'hidden'});
+   await d.getByText('QA новый вопрос',{exact:true}).waitFor({state:'visible'});
+   await btn(d,'Очистить диалог').click();await btn(confirm,'Очистить историю').click();
+   await confirm.waitFor({state:'hidden'});await close(d);
+   d=await open();assert.equal(await d.getByText('QA новый вопрос',{exact:true}).count(),0);
+   await d.getByText('Чем помочь? Можно спросить о бюджете, покупках или планах.',{exact:true}).waitFor({state:'visible'});await close(d);
+  }finally{await page.unroute(url,handler);}
+ }
+});
 await scenario('ALFA partial import, replay, mobile review action and persistence',async()=>{
  phase='wait for review capability';
  const owner=users[0],inbox=family.collection('members').doc(owner.uid).collection('alfaReview');

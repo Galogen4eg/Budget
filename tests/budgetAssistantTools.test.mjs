@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {scopedAssistantData,assistantMemory,plannerContext,decodeAssistantPlan,executeAssistantTools,buildAnswerContext} from '../utils/budgetAssistantTools.ts';
+const tx=(id,amount,note,date,memberId='me',patch={})=>({id,amount,note,date,memberId,type:'expense',category:'food',...patch});
+const base={privateView:false,personal:false,ownerId:'me',scope:'family',today:'2026-12-11',currency:'₽',financialReady:true,plansReady:true,shoppingReady:true,balance:5000,
+ settings:{mandatoryExpenses:[{id:'bill',name:'Интернет',amount:600,day:20}],manualPaidExpenses:{},salaryDates:[20],enableSmartReserve:true},
+ transactions:[tx('1',123.45,'Магнит','2026-10-01'),tx('2',200.11,'MAGNIT','2026-11-10'),tx('3',90,'Магнит','2026-12-02','other'),tx('4',500,'Интернет','2026-12-03'),tx('5',999,'Магнит','2026-12-04','me',{savingsAccountScope:'shared'})],
+ categories:[{id:'food',label:'Продукты',transactionType:'expense'}],members:[{id:'me',name:'Я'},{id:'other',name:'Другой'}],goals:[{memberId:'me',title:'Цель',currentAmount:100,targetAmount:200}],debts:[],
+ events:[{id:'e',title:'Встреча',date:'2026-12-12',time:'12:00',memberIds:['me']},{id:'other',title:'Чужая встреча',date:'2026-12-12',time:'12:00',memberIds:['other']}],
+ shopping:[{title:'Молоко',memberId:'me'},{title:'Чужое',memberId:'other'}],knowledge:[{text:'Люблю кофе'}]};
+const plan=(requests,d=base)=>decodeAssistantPlan(JSON.stringify({kind:'tools',requests}),scopedAssistantData(d));
+test('exact cross-month merchant search, filters and savings exclusions',()=>{
+ const p=plan([{tool:'transactions',from:'2026-10-01',to:'2026-12-11',terms:['магнит','magnit'],type:'expense'}]);
+ const [r]=executeAssistantTools(p.requests,base);
+ assert.equal(r.count,3);assert.equal(r.expense,413.56);assert.equal(r.byMonth.total,3);
+ assert.equal(r.recent.items.length,3);
+ const [personal]=executeAssistantTools(p.requests,{...base,personal:true,scope:'personal'});
+ assert.equal(personal.expense,323.56);assert.equal(personal.count,2);
+});
+test('all matches counted even when sample truncated',()=>{
+ const d={...base,transactions:Array.from({length:100},(_,i)=>tx(String(i),1.01,'Магнит','2026-12-01'))};
+ const [r]=executeAssistantTools(plan([{tool:'transactions'}],d).requests,d);
+ assert.equal(r.count,100);assert.equal(r.expense,101);assert.equal(r.recent.shown,12);
+});
+test('readiness, private isolation, scoped memory and forbidden filters',()=>{
+ const privateData={...base,privateView:true};
+ assert.deepEqual(assistantMemory([{role:'user',text:'секрет'}],true),[]);
+ assert.equal(plannerContext(privateData,[]).members.length,0);
+ assert.throws(()=>executeAssistantTools([{tool:'transactions'}],privateData));
+ assert.throws(()=>plan([{tool:'transactions',memberId:'other'}],{...base,personal:true}));
+ assert.throws(()=>plan([{tool:'transactions',from:'2026-02-31'}]));
+ assert.throws(()=>plan([{tool:'delete_all'}]));
+ assert.ok(executeAssistantTools([{tool:'transactions'}],{...base,financialReady:false})[0].error);
+ const scoped=scopedAssistantData({...base,personal:true});
+ assert.equal(scoped.events.length,1);assert.equal(scoped.shopping.length,1);
+ const mem=assistantMemory(Array.from({length:12},(_,i)=>({role:'user',text:String(i)})),false);assert.equal(mem.length,8);assert.equal(mem[0].text,'4');
+});
+test('budget reserve, calendar, payment state, goals and shopping use app data',()=>{
+ const results=executeAssistantTools([{tool:'payments'},{tool:'budget'},{tool:'agenda'},{tool:'goals'},{tool:'shopping'}],base);
+ assert.equal(results[0].items.items[0].amountNeeded,100);
+ assert.equal(results[1].available,4900);assert.equal(results[1].daysUntilSalary,9);
+ assert.equal(results[2].items.total,2);assert.equal(results[3].items.items[0].remaining,100);
+ assert.equal(results[4].items.total,2);
+ assert.ok(JSON.parse(buildAnswerContext(results,[],base)).results.length===5);
+});
+test('only validated create proposals; no mutation performed by decoder',()=>{
+ const p={kind:'proposal',action:'add_transaction',transaction:{amount:12.34,type:'expense',categoryId:'food',date:'2026-12-11',note:'Кофе'}};
+ assert.equal(decodeAssistantPlan(JSON.stringify(p),base).output.transactionPayload.amount,12.34);
+ assert.throws(()=>decodeAssistantPlan(JSON.stringify({...p,action:'delete_all'}),base));
+ assert.throws(()=>decodeAssistantPlan(JSON.stringify({...p,transaction:{...p.transaction,amount:12.345}}),base));
+ assert.throws(()=>decodeAssistantPlan(JSON.stringify(p),{...base,privateView:true}));
+ assert.throws(()=>decodeAssistantPlan(JSON.stringify(p),{...base,financialReady:false}));
+ assert.equal(base.transactions.length,5);
+});
+
+test('duplicate tool only identifies candidates and never grants deletion',()=>{
+ const d={...base,transactions:[tx('1',120,'Магнит','2026-12-11'),tx('2',120,'Магнит','2026-12-11'),tx('3',120,'Магнит','2026-12-11','other')]};
+ const p=plan([{tool:'duplicates'}],d);
+ const [r]=executeAssistantTools(p.requests,d);
+ assert.equal(r.count,1);assert.equal(r.items.shown,1);assert.equal(d.transactions.length,3);
+ assert.deepEqual(decodeAssistantPlan('{"kind":"reconcile"}',d),{kind:'reconcile'});
+ assert.throws(()=>decodeAssistantPlan('{"kind":"reconcile"}',{...d,privateView:true}));
+ assert.throws(()=>decodeAssistantPlan('{"kind":"delete","id":"1"}',d));
+});

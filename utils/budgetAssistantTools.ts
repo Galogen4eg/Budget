@@ -1,0 +1,162 @@
+import type {Transaction,Category,FamilyMember,SavingsGoal,Debt,FamilyEvent,ShoppingItem,AppSettings,AIKnowledgeItem} from '../types';
+import {budgetTransactionDay,budgetTransactionMonth,cents,money,cashFlowTotals,monthlyMoneyTotals,ledgerBalance,mandatoryPaymentStates,daysUntilNextSalary,budgetDailyLimit,isSavingsAccountTransfer} from './budgetFinancialMath.ts';
+import {upcomingAgenda} from './familyPlanEngine.ts';
+import {decodeGrokAction} from './grokActions.ts';
+import {planAssistantEdit,type EditProposal} from './assistantTransactionEdit.ts';
+import {isPotentialDuplicate} from './duplicateReview.ts';
+import type {AIAssistantOutput} from './aiAssistant';
+
+export const TOOLS=['overview','transactions','budget','debts','goals','payments','agenda','shopping','preferences','duplicates'] as const;
+type ToolName=typeof TOOLS[number];
+type Tool={tool:ToolName;from?:string;to?:string;terms?:string[];categoryId?:string;memberId?:string;type?:'income'|'expense';includeTransfers?:boolean};
+export type AssistantPlan={kind:'reply';reply:string}|{kind:'tools';requests:Tool[]}|{kind:'proposal';output:AIAssistantOutput}|{kind:'edit';edit:EditProposal}|{kind:'reconcile'};
+export type ChatHistory={role:'user'|'model';text:string;isError?:boolean;id?:string};
+export type AssistantData={
+ privateView:boolean;personal:boolean;ownerId?:string;scope:'personal'|'family';today:string;currency:string;
+ financialReady:boolean;plansReady:boolean;shoppingReady:boolean;settings:AppSettings;
+ transactions:Transaction[];categories:Category[];members:FamilyMember[];goals:SavingsGoal[];debts:Debt[];
+ events:FamilyEvent[];shopping:ShoppingItem[];knowledge:AIKnowledgeItem[];balance:number|null;
+};
+const invalid=()=>new Error('ИИ не сформировал корректный запрос к Budget. Данные не изменены.');
+const normalize=(s:string)=>s.toLocaleLowerCase('ru-RU').replace(/ё/g,'е').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const safeText=(s:unknown,max=200)=>typeof s==='string'?s.slice(0,max):'';
+const dateValid=(s:unknown):s is string=>{
+ if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;
+ const d=new Date(s+'T00:00:00Z');return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===s;
+};
+export function scopedAssistantData(d:AssistantData):AssistantData{
+ const own=(r:{memberId?:string|null})=>!!d.ownerId&&r.memberId===d.ownerId;
+ if(d.privateView)return {...d,transactions:[],members:[],goals:[],debts:[],events:[],shopping:[],knowledge:[],balance:null};
+ if(!d.personal)return d;
+ return {...d,transactions:d.transactions.filter(own),members:d.members.filter(m=>m.id===d.ownerId),goals:d.goals.filter(own),debts:d.debts.filter(own),
+ events:d.events.filter(e=>!!d.ownerId&&e.memberIds?.includes(d.ownerId)),shopping:d.shopping.filter(own)};
+}
+export function assistantMemory(history:readonly ChatHistory[],privateView:boolean){
+ if(privateView)return [];
+ return history.filter(m=>!m.isError&&!m.id?.startsWith('welcome')&&['user','model'].includes(m.role)&&typeof m.text==='string').slice(-8)
+ .map(m=>({role:m.role==='model'?'assistant':'user',text:m.text.slice(0,900)}));
+}
+export function plannerContext(data:AssistantData,history:readonly ChatHistory[]){
+ const d=scopedAssistantData(data);
+ return {today:d.today,currency:d.currency,scope:d.scope,privateView:d.privateView,
+ categories:d.privateView?[]:d.categories.slice(0,250).map(c=>({id:c.id,name:safeText(c.label,80),type:c.transactionType})),
+ members:d.members.map(m=>({id:m.id,name:safeText(m.name,80)})),
+ history:assistantMemory(history,d.privateView)};
+}
+export function decodeAssistantPlan(raw:string,source:AssistantData):AssistantPlan{
+ const d=scopedAssistantData(source);
+ let value:any;try{value=JSON.parse(raw.trim().replace(/^\x60{3}(?:json)?\s*/i,'').replace(/\s*\x60{3}$/,''));}catch{throw invalid();}
+ if(!value||typeof value!=='object'||Array.isArray(value))throw invalid();
+ if(value.kind==='reply'&&typeof value.reply==='string'&&value.reply.trim()&&value.reply.length<=5000)return {kind:'reply',reply:value.reply.trim()};
+ if(d.privateView)throw new Error('Режим приватности: доступ к данным и действиям ИИ отключён.');
+ if(value.kind==='reconcile'){
+  if(!d.financialReady||!d.ownerId)throw new Error('Дождитесь синхронизации личной истории.');
+  return {kind:'reconcile'};
+ }
+ if(value.kind==='edit'){
+  if(!d.financialReady)throw new Error('Дождитесь синхронизации операций.');
+  return {kind:'edit',edit:planAssistantEdit(value,d.transactions,d.categories,d.ownerId)};
+ }
+ if(value.kind==='proposal'){
+  if(!['add_transaction','add_shopping','create_event'].includes(value.action))throw invalid();
+  const output=decodeGrokAction(JSON.stringify({...value,reply:'Предлагаю действие. Проверьте данные перед сохранением.'}),d.categories);
+  if(!d.ownerId)throw new Error('Личный профиль не подтверждён.');
+  if(output.actionType==='add_transaction'&&!d.financialReady||output.actionType==='add_shopping'&&!d.shoppingReady||output.actionType==='create_event'&&!d.plansReady)throw new Error('Дождитесь синхронизации нужного раздела.');
+  return {kind:'proposal',output};
+ }
+ if(value.kind!=='tools'||!Array.isArray(value.requests)||value.requests.length<1||value.requests.length>4)throw invalid();
+ const requests:Tool[]=value.requests.map((r:any)=>{
+  if(!r||!TOOLS.includes(r.tool)||Object.keys(r).some(k=>!['tool','from','to','terms','categoryId','memberId','type','includeTransfers'].includes(k)))throw invalid();
+  if(r.from!==undefined&&!dateValid(r.from)||r.to!==undefined&&!dateValid(r.to)||r.from&&r.to&&r.from>r.to)throw invalid();
+  if(r.terms!==undefined&&(!Array.isArray(r.terms)||r.terms.length>8||r.terms.some((v:unknown)=>typeof v!=='string'||!normalize(v)||v.length>80)))throw invalid();
+  if(r.categoryId!==undefined&&!d.categories.some(c=>c.id===r.categoryId)||r.memberId!==undefined&&!d.members.some(m=>m.id===r.memberId))throw invalid();
+  if(r.type!==undefined&&!['income','expense'].includes(r.type)||r.includeTransfers!==undefined&&typeof r.includeTransfers!=='boolean')throw invalid();
+  return {tool:r.tool,...(r.from?{from:r.from}:{}),...(r.to?{to:r.to}:{}),...(r.terms?{terms:r.terms}:{}),...(r.categoryId?{categoryId:r.categoryId}:{}),...(r.memberId?{memberId:r.memberId}:{}),...(r.type?{type:r.type}:{}),...(r.includeTransfers?{includeTransfers:true}:{})};
+ });
+ return {kind:'tools',requests};
+}
+function groupTotals(rows:Transaction[],key:(t:Transaction)=>string){
+ const groups=new Map<string,Transaction[]>();
+ for(const row of rows){const k=key(row);const list=groups.get(k);if(list)list.push(row);else groups.set(k,[row]);}
+ return [...groups].map(([name,items])=>({name,count:items.length,...cashFlowTotals(items)}));
+}
+const limitRows=<T,>(rows:T[],max:number)=>({total:rows.length,shown:Math.min(rows.length,max),items:rows.slice(0,max)});
+const monthStart=(day:string)=>day.slice(0,7)+'-01';
+const addDays=(day:string,n:number)=>{const d=new Date(day+'T00:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
+function dueDate(month:string,day:number){
+ const [y,m]=month.split('-').map(Number);const end=new Date(Date.UTC(y,m,0)).getUTCDate();
+ return month+'-'+String(Math.max(1,Math.min(day,end))).padStart(2,'0');
+}
+export function executeAssistantTools(requests:Tool[],source:AssistantData){
+ const d=scopedAssistantData(source);
+ if(d.privateView)throw new Error('Доступ к данным скрыт режимом приватности.');
+ const category=(id:string)=>safeText(d.categories.find(c=>c.id===id)?.label||id,80);
+ const owner=(id?:string)=>safeText(d.members.find(m=>m.id===id)?.name,80);
+ const currentMonth=d.today.slice(0,7);
+ const monthRows=d.transactions.filter(t=>budgetTransactionMonth(t.date)===currentMonth);
+ const bills=d.settings.mandatoryExpenses??[];
+ const paymentStates=mandatoryPaymentStates(bills,monthRows,d.settings.manualPaidExpenses?.[currentMonth]??[]);
+ const paymentRows=bills.map(b=>({name:safeText(b.name),due:dueDate(currentMonth,b.day),amount:b.amount,...paymentStates.find(s=>s.id===b.id)})).map(({id,...r})=>r);
+ return requests.map(r=>{
+  if(['overview','transactions','budget','debts','goals','payments','duplicates'].includes(r.tool)&&!d.financialReady)return {tool:r.tool,error:'Финансовые данные ещё не подтверждены сервером.'};
+  if(r.tool==='duplicates'){
+   // Use the existing review predicate. Same-date/same-amount candidates are not proof.
+   const rows=d.transactions.filter(t=>{const day=budgetTransactionDay(t.date);return day&&(!r.from||day>=r.from)&&(!r.to||day<=r.to)&&(!r.memberId||t.memberId===r.memberId)&&(!r.categoryId||t.category===r.categoryId)&&(!r.type||t.type===r.type);});
+   const buckets=new Map<string,Transaction[]>();
+   for(const t of rows){const key=JSON.stringify([t.memberId,t.type,cents(t.amount)]);const bucket=buckets.get(key);if(bucket)bucket.push(t);else buckets.set(key,[t]);}
+   const ignored=new Set(d.settings.ignoredDuplicatePairs??[]);
+   let count=0;const items:any[]=[];
+   for(const bucket of buckets.values()){
+    const sorted=bucket.filter(t=>Number.isFinite(Date.parse(t.date))).sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
+    for(let i=0;i<sorted.length;i++)for(let j=i+1;j<sorted.length;j++){
+     const a=sorted[i],b=sorted[j];if(Date.parse(b.date)-Date.parse(a.date)>86400000)break;
+     if(ignored.has([a.id,b.id].sort().join('_'))||!isPotentialDuplicate(a,b))continue;
+     count++;if(items.length<20)items.push({day:budgetTransactionDay(a.date),amount:a.amount,type:a.type,member:owner(a.memberId),first:safeText(a.note,120),second:safeText(b.note,120)});
+    }
+   }
+   return {tool:r.tool,count,items:{total:count,shown:items.length,items},note:'Это только подозрительные пары; пары могут пересекаться. Не считать их подтверждёнными дублями и не суммировать возможное удаление. Для удаления нужна полная XLSX-выписка, сверка и подтверждение в Budget.'};
+  }
+  if(r.tool==='transactions'){
+   const terms=(r.terms??[]).map(normalize);
+   const rows=d.transactions.filter(t=>{
+    const day=budgetTransactionDay(t.date);
+    if(!day||r.from&&day<r.from||r.to&&day>r.to||r.categoryId&&t.category!==r.categoryId||r.memberId&&t.memberId!==r.memberId||r.type&&t.type!==r.type||!r.includeTransfers&&isSavingsAccountTransfer(t))return false;
+    const hay=normalize([t.note,t.payee,t.rawNote,category(t.category)].filter(Boolean).join(' '));
+    return !terms.length||terms.some(term=>hay.includes(term));
+   }).sort((a,b)=>(budgetTransactionDay(b.date)??'').localeCompare(budgetTransactionDay(a.date)??''));
+   const byMonth=groupTotals(rows,t=>budgetTransactionMonth(t.date)??'').sort((a,b)=>a.name.localeCompare(b.name));
+   const byCategory=groupTotals(rows,t=>category(t.category)).sort((a,b)=>b.expense-a.expense||b.income-a.income);
+   return {tool:r.tool,filters:r,scope:d.scope,count:rows.length,...cashFlowTotals(rows),byMonth:limitRows(byMonth,36),byCategory:limitRows(byCategory,20),recent:limitRows(rows.map(t=>({day:budgetTransactionDay(t.date),type:t.type,amount:t.amount,category:category(t.category),merchant:safeText(t.payee||t.note,120),member:owner(t.memberId)})),12),note:'Итоги вычислены по всем совпадениям; список операций ограничен. Внутренние переводы исключены, если не запрошены явно.'};
+  }
+  if(r.tool==='overview')return {tool:r.tool,scope:d.scope,month:currentMonth,balance:d.balance,...monthlyMoneyTotals(monthRows),allHistoryCount:d.transactions.length,firstDay:d.transactions.map(t=>budgetTransactionDay(t.date)).filter(Boolean).sort()[0]??null};
+  if(r.tool==='payments')return {tool:r.tool,month:currentMonth,items:limitRows(paymentRows,30),note:'Только обязательные платежи текущего месяца; оплаченные и остаток по правилам Budget. Подписки из кошелька здесь не учтены.'};
+  if(r.tool==='budget'){
+   const reserve=d.settings.enableSmartReserve?money(paymentRows.reduce((n,b)=>n+cents(b.amountNeeded??0),0)):Math.max(0,d.settings.manualReservedAmount??0);
+   const salaryDates=d.settings.salaryDates??[];
+   const days=salaryDates.length?daysUntilNextSalary(new Date(d.today+'T00:00:00'),salaryDates):null;
+   const available=d.balance===null?null:money(Math.max(0,cents(d.balance)-cents(reserve)));
+   return {tool:r.tool,balance:d.balance,reserve,available,daysUntilSalary:days,dailyUntilSalary:available===null||days===null?null:budgetDailyLimit(available,0,days),monthlyTarget:d.settings.targetMonthlyBudget??null,month:currentMonth,...monthlyMoneyTotals(monthRows),note:'Резерв и свободные средства — расчёт по указанным обязательствам/ручному резерву, не гарантия будущих поступлений.'};
+  }
+  if(r.tool==='debts')return {tool:r.tool,totalBalance:money(d.debts.reduce((n,x)=>n+cents(x.currentBalance),0)),items:limitRows(d.debts.map(x=>({name:safeText(x.name),balance:x.currentBalance,total:x.totalAmount,interest:x.interestRate,minPayment:x.minPayment,monthlyPayment:x.monthlyPayment,dueDate:x.dueDate,paymentDay:x.paymentDay})),25)};
+  if(r.tool==='goals')return {tool:r.tool,items:limitRows(d.goals.map(x=>({name:safeText(x.title),saved:x.currentAmount,target:x.targetAmount,remaining:money(Math.max(0,cents(x.targetAmount)-cents(x.currentAmount)))})),25)};
+  if(r.tool==='agenda'){
+   if(!d.plansReady)return {tool:r.tool,error:'Календарь ещё не синхронизирован.'};
+   const start=r.from??d.today,end=r.to??addDays(start,29),days=Math.floor((Date.parse(end)-Date.parse(start))/86400000)+1;
+   if(days<1||days>90)return {tool:r.tool,error:'Период календаря должен составлять от 1 до 90 дней.'};
+   return {tool:r.tool,from:start,to:end,items:limitRows(upcomingAgenda(d.events,start,days).map(e=>({title:safeText(e.title),day:e.date,time:e.time,kind:e.kind??'event'})),40)};
+  }
+  if(r.tool==='shopping')return d.shoppingReady?{tool:r.tool,items:limitRows(d.shopping.filter(s=>!s.completed).map(s=>({title:safeText(s.title),amount:s.amount,unit:s.unit,price:s.estimatedPrice})),40)}:{tool:r.tool,error:'Список покупок ещё не синхронизирован.'};
+  return {tool:r.tool,items:limitRows(d.knowledge.map(k=>safeText(k.text,300)),15)};
+ });
+}
+export function buildAnswerContext(results:ReturnType<typeof executeAssistantTools>,history:readonly ChatHistory[],d:AssistantData){
+ // Preserve exact aggregate totals even when samples must be reduced to fit.
+ const compact=results.map(r=>r);
+ const memory=assistantMemory(history,d.privateView);
+ const wrap=()=>JSON.stringify({today:d.today,currency:d.currency,scope:d.scope,history:memory,results:compact});
+ if(wrap().length<=24000)return wrap();
+ while(memory.length&&wrap().length>24000)memory.shift();
+ for(const r of compact){for(const field of ['recent','items','byMonth','byCategory'] as const){const v=(r as any)[field];while(v?.items?.length>0&&wrap().length>24000){v.items.pop();v.shown=v.items.length;}}}
+ if(wrap().length>24000)throw new Error('Слишком большая выборка. Уточните вопрос.');
+ return wrap();
+}

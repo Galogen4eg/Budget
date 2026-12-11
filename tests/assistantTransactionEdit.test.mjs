@@ -23,3 +23,13 @@ test('assistant reconciliation reuses the established statement flow, not an AI 
  assert.match(modal,/reconciliation&&!reconciliationOnly&&<button/);
  assert.match(chat,/onConfirm=\{async\(\)=>\{[\s\S]*await commitAssistantEdit/);
 });
+
+test('category edits follow the shared direction and subcategory rules',()=>{
+ const catalog=[...cats,{id:'child',label:'Подкатегория',parentId:'food'},{id:'bonus',label:'Премия',parentId:'salary'}];
+ const child=validateAssistantEdit(row,{category:'child'},catalog,'me');
+ assert.equal(child.subcategory,'Подкатегория');
+ const top=validateAssistantEdit(child,{category:'other'},catalog,'me');
+ assert.equal('subcategory' in top,false);
+ assert.throws(()=>validateAssistantEdit(row,{category:'bonus'},catalog,'me'));
+ assert.throws(()=>validateAssistantEdit(row,{category:'transfer'},[...catalog,{id:'transfer'}],'me'));
+});

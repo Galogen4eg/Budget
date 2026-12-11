@@ -1,4 +1,4 @@
-import {doc,runTransaction,getDocFromServer} from 'firebase/firestore';
+import {doc,runTransaction,getDocFromServer,deleteField} from 'firebase/firestore';
 import {auth,db} from '../firebase';
 import type {Transaction,Category} from '../types';
 import {validateAssistantEdit,assertAssistantEditUnchanged,type EditProposal} from './assistantTransactionEdit';
@@ -15,13 +15,20 @@ export async function commitAssistantEdit(fid:string,uid:string,ownerId:string,p
   assertAssistantEditUnchanged(proposal.before,current);
   const categories:Category[]=[];
   if(proposal.patch.category!==undefined){
-   const cat=await tx.get(doc(db,'families',fid,'categories',proposal.patch.category));
-   if(!cat.exists())throw new Error('Категория изменилась.');
-   categories.push({...cat.data(),id:cat.id} as Category);
+   let categoryId:string|undefined=proposal.patch.category;
+   const seen=new Set<string>();
+   while(categoryId){
+    if(seen.has(categoryId)||seen.size>=16)throw new Error('Некорректная иерархия категорий.');
+    seen.add(categoryId);
+    const cat=await tx.get(doc(db,'families',fid,'categories',categoryId));
+    if(!cat.exists())throw new Error('Категория изменилась.');
+    const category={...cat.data(),id:cat.id} as Category;
+    categories.push(category);categoryId=category.parentId;
+   }
   }
   const after=validateAssistantEdit(current,proposal.patch,categories,ownerId);
   assertScope();if(auth.currentUser?.uid!==uid)throw new Error('Аккаунт изменился.');
-  tx.update(ref,proposal.patch);
+  tx.update(ref,{...proposal.patch,...(proposal.patch.category!==undefined&&proposal.patch.category!==current.category?{subcategory:after.subcategory??deleteField()}:{})});
   return after;
  });
  assertScope();

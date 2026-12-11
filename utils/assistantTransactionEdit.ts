@@ -2,15 +2,21 @@ import type {Transaction,Category} from '../types';
 import {budgetTransactionDay,cents} from './budgetFinancialMath.ts';
 import {isSavingsTransfer} from './savingsSync.ts';
 import {sameReconcileSnapshot} from './alfaStatementReconcile.ts';
+import {isCategoryForType} from './categoryCatalog.ts';
 export type EditProposal={before:Transaction;patch:{category?:string;note?:string}};
 const bad=()=>new Error('Не удалось однозначно определить безопасное исправление. Уточните операцию.');
 const norm=(s:string)=>s.toLocaleLowerCase('ru-RU').replace(/ё/g,'е').trim();
 const eligible=(r:Transaction)=>!isSavingsTransfer(r)&&!r.projectId&&!r.linkedGoalId&&!r.linkedDebtId&&!r.linkedExpenseId&&!r.savingsAccountScope&&!r.externalSavingsConfirmed;
 export function validateAssistantEdit(before:Transaction,patch:EditProposal['patch'],categories:readonly Category[],ownerId:string){
  if(!ownerId||before.memberId!==ownerId||!eligible(before)||!patch||!Object.keys(patch).length||Object.keys(patch).some(k=>!['category','note'].includes(k)))throw bad();
- if(patch.category!==undefined&&(!categories.some(c=>c.id===patch.category&&(!c.transactionType||c.transactionType===before.type))))throw bad();
+ if(patch.category!==undefined&&(['transfer','transfer_savings','savings'].includes(patch.category)||!isCategoryForType(patch.category,categories,before.type)))throw bad();
  if(patch.note!==undefined&&(typeof patch.note!=='string'||!patch.note.trim()||patch.note.length>500))throw bad();
  const after={...before,...patch};
+ if(patch.category!==undefined&&patch.category!==before.category){
+  const selected=categories.find(c=>c.id===patch.category)!;
+  if(selected.parentId){if(!categories.some(c=>c.id===selected.parentId))throw bad();after.subcategory=selected.label;}
+  else delete after.subcategory;
+ }
  if(!eligible(after)||sameReconcileSnapshot(before,after))throw bad();
  return after;
 }

@@ -73,7 +73,8 @@ test('wallet surface redirects focus to its actual code button and duplicates pr
  assert.match(wallet,/<button type="button" data-wallet-code-trigger onClick=/);
  assert.match(read('tests/fullApplicationCrudBrowser.mjs'),/wallet surface opener focus not restored/);
  assert.equal((wallet.match(/data-wallet-code-trigger\s+onClick/g)||[]).length,1);
- assert.match(read('App.tsx'),/onOpenDuplicates=\{\(\) => setIsDuplicatesOpen\(true\)\}/);
+ assert.match(read('App.tsx'),/onOpenDuplicates=\{\(\) => \{setAssistantReconciliation\(false\);setIsDuplicatesOpen\(true\);\}\}/);
+ assert.match(read('App.tsx'),/onOpenReconciliation=\{\(\)=>\{setIsAIChatOpen\(false\);setAssistantReconciliation\(true\);setIsDuplicatesOpen\(true\);\}\}/);
 });
 
 

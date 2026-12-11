@@ -2187,6 +2187,13 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
   await nav(a,'budget','Бюджет');
   await btn(panel(a,'budget'),'Синхронизация Альфа-Банка').click();
   const dialog=a.getByRole('dialog',{name:'Синхронизация Альфа-Банка',exact:true});
+  await dialog.getByRole('button',{name:'Подключить компьютер',exact:true}).waitFor({state:'visible'});
+  assert.equal(await btn(dialog,'Синхронизировать сейчас').isDisabled(),true);
+  assert.equal(await dialog.getByLabel('Номер основного банковского счёта (20 цифр)').count(),0);
+  await btn(dialog,'Подключить компьютер').click();
+  assert.equal(await dialog.getByRole('link',{name:'Скачать установщик Windows'}).getAttribute('href'),'/Budget-AlfaSync-Setup.cmd');
+  await btn(dialog,'Назад').click();
+  await btn(dialog,'Настройки внутренних переводов').click();
   await dialog.getByText('Переводы на накопительный счёт · не настроено',{exact:true}).click();
   await btn(dialog,'Настроить автоматический учёт').click();
   await dialog.getByLabel('Номер основного банковского счёта (20 цифр)').fill(account);
@@ -2202,6 +2209,32 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
   await btn(dialog,'Закрыть синхронизацию').click();await dialog.waitFor({state:'hidden'});
   phase='automatic bank export of main account: deposit and withdrawal';
   const file=exportFile([['10:51:01',account,'5000.00','Списание'],['10:51:02',account,'1500.00','Пополнение']]);
+  phase='read-only preview: no financial document or review queue changes';
+  const snapshot=async collection=>JSON.stringify((await collection.get()).docs.map(d=>[d.id,d.data()]).sort((a,b)=>a[0].localeCompare(b[0])));
+  const savedBefore=await snapshot(rows),queuedBefore=await snapshot(inbox);
+  await btn(panel(a,'budget'),'Синхронизация Альфа-Банка').click();
+  const sync=a.getByTestId('alfa-sync-dialog');
+  const viewport=a.viewportSize();
+  await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+  for(const [width,height] of [[320,568],[1280,800]]){
+   await a.setViewportSize({width,height});
+   const geo=await sync.evaluate(el=>{const b=el.getBoundingClientRect();const action=[...el.querySelectorAll('button')].find(x=>x.textContent.includes('Подключить компьютер'));const r=action.getBoundingClientRect();return {fits:b.left>=-1&&b.top>=-1&&b.right<=innerWidth+1&&b.bottom<=innerHeight+1,primaryVisible:r.top>=b.top&&r.bottom<=b.bottom,horizontal:el.scrollWidth-el.clientWidth};});
+   assert.ok(geo.fits&&geo.primaryVisible&&geo.horizontal<=2,JSON.stringify(geo));
+   await sync.screenshot({path:'artifacts/terra-v2-pilot/alfa-sync-'+width+'.png'});
+  }
+  if(viewport)await a.setViewportSize(viewport);
+  await btn(sync,'Предварительный просмотр импорта').click();
+  await sync.getByTestId('alfa-preview-file').setInputFiles({name:'alfa_preview_qa.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:file});
+  await sync.getByTestId('alfa-preview-result').waitFor({state:'visible',timeout:60000});
+  assert.equal(await sync.getByTestId('alfa-preview-filename').innerText(),'alfa_preview_qa.xlsx');
+  await sync.getByText('Операций в выписке: 2. Запись не выполнялась.',{exact:true}).waitFor({state:'visible'});
+  await sync.getByText(/На накопительный счёт/).waitFor({state:'visible'});
+  await sync.getByText(/С накопительного счёта/).waitFor({state:'visible'});
+  assert.equal(await snapshot(rows),savedBefore);
+  assert.equal(await snapshot(inbox),queuedBefore);
+  await sync.screenshot({path:'artifacts/terra-v2-pilot/alfa-sync-preview.png'});
+  await btn(sync,'Закрыть синхронизацию').click();await sync.waitFor({state:'hidden'});
+  phase='automatic bank export of main account: deposit and withdrawal';
   assert.deepEqual(await send(file),[2,2,0,0,0]);
   const imported=(await rows.where('rawNote','==',raw).get()).docs.filter(d=>!existingIds.has(d.id));
   assert.equal(imported.length,2);

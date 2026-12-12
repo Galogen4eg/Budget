@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
-import {mkdir} from 'node:fs/promises';
+import {mkdir,writeFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 
 // Real Budget React + existing local demo. Never connect to live financial data.
@@ -9,6 +9,47 @@ const child=spawn('npm',['run','preview','--','--host','127.0.0.1','--port','417
 let browser;
 const failures=[];
 const artifacts='artifacts/budget-browser/money-pilot';
+
+const verifyHeritageFonts=async(page,label)=>{
+ const samples=[
+  {family:'Terra Literata',descriptor:'650 25px "Terra Literata"',text:'Обзор 1 509,77 ₽'},
+  {family:'Terra Nunito Sans',descriptor:'500 14px "Terra Nunito Sans"',text:'Семейный 1 509,77 ₽'}
+ ];
+ const loaded=await page.evaluate(async samples=>{
+  const result=await Promise.all(samples.map(async sample=>{
+   const faces=await document.fonts.load(sample.descriptor,sample.text);
+   return {...sample,faces:faces.map(face=>({family:face.family,status:face.status,weight:face.weight,unicodeRange:face.unicodeRange}))};
+  }));
+  await document.fonts.ready;
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  return result;
+ },samples);
+ const cdp=await page.context().newCDPSession(page);
+ const rendered=[];
+ try{
+  await cdp.send('DOM.enable');
+  await cdp.send('CSS.enable');
+  const {root}=await cdp.send('DOM.getDocument',{depth:0});
+  for(const sample of [
+   {selector:'[data-money-pilot] h1.money-heritage-title',family:'Literata'},
+   {selector:'[data-money-pilot] .money-scope-segments button[aria-pressed="true"]',family:'Nunito Sans'},
+   {selector:'[data-money-pilot] .money-balance-hero>strong',family:'Literata'}
+  ]){
+   await page.locator(sample.selector).waitFor({state:'visible'});
+   const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:root.nodeId,selector:sample.selector});
+   assert.ok(nodeId,label+' visible font sample '+sample.selector);
+   const {fonts}=await cdp.send('CSS.getPlatformFontsForNode',{nodeId});
+   rendered.push({...sample,fonts});
+  }
+ }finally{await cdp.detach();}
+ await writeFile(artifacts+'/'+label+'-heritage-fonts.json',JSON.stringify({loaded,rendered},null,2));
+ for(const sample of loaded)assert.ok(sample.faces.length>0&&sample.faces.every(face=>face.status==='loaded'),label+' local Cyrillic/Latin font faces loaded '+JSON.stringify(sample));
+ for(const sample of rendered){
+  const used=sample.fonts.filter(font=>font.glyphCount>0);
+  assert.ok(used.length>0&&used.every(font=>font.isCustomFont&&font.familyName.toLowerCase().includes(sample.family.toLowerCase())),label+' actual rendered Heritage glyphs '+JSON.stringify(sample));
+ }
+};
+
 const waitServer=async()=>{
  for(let i=0;i<60;i++){
   try{if((await fetch(baseURL,{signal:AbortSignal.timeout(1500)})).ok)return;}catch{}
@@ -68,6 +109,7 @@ try{
     assert.equal(await page.locator('.terra-boot-error').count(),0,label+' React startup error '+JSON.stringify({errors,consoleErrors:consoleErrors.slice(-8)}));
     await root.waitFor({state:'visible'});
     await page.waitForFunction(t=>document.querySelector('[data-money-pilot]')?.getAttribute('data-money-theme')===t,theme);
+    await verifyHeritageFonts(page,label);
     const checkGeometry=async()=>{
      const issue=await root.evaluate(el=>{
       const r=el.getBoundingClientRect();
@@ -201,6 +243,19 @@ try{
     if(!customized&&width>=1024)assert.ok(composition.hero.right<composition.metrics.left&&Math.abs(composition.hero.top-composition.metrics.top)<3&&composition.plan.top>=composition.hero.bottom&&composition.chart.top>=composition.metrics.bottom,label+' approved independent columns '+JSON.stringify(composition));
     if(!customized&&width<768)assert.ok(composition.hero.bottom<=composition.metrics.top&&composition.metrics.bottom<=composition.plan.top&&composition.plan.bottom<=composition.chart.top,label+' approved mobile hierarchy');
     await page.screenshot({path:artifacts+'/'+label+'-overview.png',animations:'disabled'});
+    if(!privacy&&!customized&&width<768&&height>420){
+      const readout=root.locator('.money-chart-readout');
+      await readout.scrollIntoViewIfNeeded();
+      const access=await readout.evaluate(el=>{
+        const scroll=el.closest('.money-scroll'),nav=el.closest('[data-heritage-shell]').querySelector('.money-bottom-nav'),r=el.getBoundingClientRect(),s=scroll.getBoundingClientRect(),n=nav.getBoundingClientRect();
+        const button=el.querySelector('button'),b=button.getBoundingClientRect(),hit=document.elementFromPoint(b.x+b.width/2,b.y+b.height/2);
+        return {top:r.top,bottom:r.bottom,scrollTop:scroll.scrollTop,scrollBounds:{top:s.top,bottom:s.bottom},navTop:n.top,hit:!!hit&&button.contains(hit)};
+      });
+      await writeFile(artifacts+'/'+label+'-chart-readout-geometry.json',JSON.stringify(access,null,2));
+      assert.ok(access.top>=access.scrollBounds.top-1&&access.bottom<=Math.min(access.scrollBounds.bottom,access.navTop)+1&&access.hit,label+' chart readout reachable above navigation '+JSON.stringify(access));
+      await page.screenshot({path:artifacts+'/'+label+'-chart-readout-reachable.png',animations:'disabled'});
+      await root.locator('.money-scroll').evaluate(el=>el.scrollTop=0);
+    }
     if(!customized&&height>420){
       const nav=root.getByRole('navigation',{name:'Финансовая навигация'});
       await openFinance('Счета');
@@ -492,6 +547,13 @@ try{
       const day=calendar.locator('[data-budget-date-button][aria-current="date"]');
       await day.click();
       assert.equal(await day.getAttribute('aria-pressed'),'true');
+      const calendarGeometry=await calendar.locator('[data-budget-calendar-amount]').evaluateAll(nodes=>nodes.map(el=>{
+        const cell=el.closest('button[data-budget-date-button]').getBoundingClientRect(),range=document.createRange();range.selectNodeContents(el);
+        const text=range.getBoundingClientRect(),style=getComputedStyle(el);
+        return {fontSize:parseFloat(style.fontSize),lines:new Set([...range.getClientRects()].filter(r=>r.width>0).map(r=>Math.round(r.top))).size,fits:text.left>=cell.left-1&&text.right<=cell.right+1};
+      }));
+      await writeFile(artifacts+'/'+label+'-calendar-amount-geometry.json',JSON.stringify(calendarGeometry,null,2));
+      assert.ok(calendarGeometry.length>0&&calendarGeometry.every(g=>g.fontSize>=12&&g.lines<=1&&g.fits),label+' readable unsplit calendar amounts '+JSON.stringify(calendarGeometry));
       await page.screenshot({path:artifacts+'/'+label+'-budget-calendar.png',animations:'disabled'});
       await layout.getByRole('button',{name:width<768?'Операции за выбранный день':'Операции за день',exact:true}).click();
       const detail=page.getByTestId('terra-day-detail');
@@ -506,6 +568,7 @@ try{
       await detail.waitFor({state:'hidden'});
       await openArea('Обязательства','payments');
       const payments=layout.locator('[data-budget-block="budget_payments"]');
+      assert.equal(await layout.getByRole('heading',{name:'Обязательные платежи',exact:true}).count(),1,label+' one payments title');
       assert.match(await payments.innerText(),/Частичная оплата/);
       assert.match(await payments.innerText(),/Отмечено вручную/);
       await page.screenshot({path:artifacts+'/'+label+'-budget-payments.png',animations:'disabled'});

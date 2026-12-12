@@ -1,6 +1,254 @@
+/* Locally served Heritage faces. Unchanged Fontsource WOFF2 assets (SIL OFL); see public/fonts/heritage/README.md. */
+/* literata-cyrillic-ext-standard-normal */
+@font-face {
+  font-family: 'Terra Literata';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(/fonts/heritage/literata-cyrillic-ext-standard-normal.woff2) format('woff2-variations');
+  unicode-range: U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;
+}
+
+/* literata-cyrillic-standard-normal */
+@font-face {
+  font-family: 'Terra Literata';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(/fonts/heritage/literata-cyrillic-standard-normal.woff2) format('woff2-variations');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+
+/* literata-greek-ext-standard-normal */
+@font-face {
+  font-family: 'Terra Literata';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(/fonts/heritage/literata-greek-ext-standard-normal.woff2) format('woff2-variations');
+  unicode-range: U+1F00-1FFF;
+}
+
+/* literata-greek-standard-normal */
+@font-face {
+  font-family: 'Terra Literata';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(/fonts/heritage/literata-greek-standard-normal.woff2) format('woff2-variations');
+  unicode-range: U+0370-0377,U+037A-037F,U+0384-038A,U+038C,U+038E-03A1,U+03A3-03FF;
+}
+
+/* literata-vietnamese-standard-normal */
+@font-face {
+  font-family: 'Terra Literata';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(/fonts/heritage/literata-vietnamese-standard-normal.woff2) format('woff2-variations');
+  unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;
+}
+
+/* literata-latin-ext-standard-normal */
+@font-face {
+  font-family: 'Terra Literata';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(/fonts/heritage/literata-latin-ext-standard-normal.woff2) format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+/* literata-latin-standard-normal */
+@font-face {
+  font-family: 'Terra Literata';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(/fonts/heritage/literata-latin-standard-normal.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+/* literata-cyrillic-ext-standard-italic */
+@font-face {
+  font-family: 'Terra Literata';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(/fonts/heritage/literata-cyrillic-ext-standard-italic.woff2) format('woff2-variations');
+  unicode-range: U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;
+}
+
+/* literata-cyrillic-standard-italic */
+@font-face {
+  font-family: 'Terra Literata';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(/fonts/heritage/literata-cyrillic-standard-italic.woff2) format('woff2-variations');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+
+/* literata-greek-ext-standard-italic */
+@font-face {
+  font-family: 'Terra Literata';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(/fonts/heritage/literata-greek-ext-standard-italic.woff2) format('woff2-variations');
+  unicode-range: U+1F00-1FFF;
+}
+
+/* literata-greek-standard-italic */
+@font-face {
+  font-family: 'Terra Literata';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(/fonts/heritage/literata-greek-standard-italic.woff2) format('woff2-variations');
+  unicode-range: U+0370-0377,U+037A-037F,U+0384-038A,U+038C,U+038E-03A1,U+03A3-03FF;
+}
+
+/* literata-vietnamese-standard-italic */
+@font-face {
+  font-family: 'Terra Literata';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(/fonts/heritage/literata-vietnamese-standard-italic.woff2) format('woff2-variations');
+  unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;
+}
+
+/* literata-latin-ext-standard-italic */
+@font-face {
+  font-family: 'Terra Literata';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(/fonts/heritage/literata-latin-ext-standard-italic.woff2) format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+/* literata-latin-standard-italic */
+@font-face {
+  font-family: 'Terra Literata';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 200 900;
+  src: url(/fonts/heritage/literata-latin-standard-italic.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+/* nunito-sans-cyrillic-ext-standard-normal */
+@font-face {
+  font-family: 'Terra Nunito Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 1000;
+  font-stretch: 75% 125%;
+  src: url(/fonts/heritage/nunito-sans-cyrillic-ext-standard-normal.woff2) format('woff2-variations');
+  unicode-range: U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;
+}
+
+/* nunito-sans-cyrillic-standard-normal */
+@font-face {
+  font-family: 'Terra Nunito Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 1000;
+  font-stretch: 75% 125%;
+  src: url(/fonts/heritage/nunito-sans-cyrillic-standard-normal.woff2) format('woff2-variations');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+
+/* nunito-sans-vietnamese-standard-normal */
+@font-face {
+  font-family: 'Terra Nunito Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 1000;
+  font-stretch: 75% 125%;
+  src: url(/fonts/heritage/nunito-sans-vietnamese-standard-normal.woff2) format('woff2-variations');
+  unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;
+}
+
+/* nunito-sans-latin-ext-standard-normal */
+@font-face {
+  font-family: 'Terra Nunito Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 1000;
+  font-stretch: 75% 125%;
+  src: url(/fonts/heritage/nunito-sans-latin-ext-standard-normal.woff2) format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+/* nunito-sans-latin-standard-normal */
+@font-face {
+  font-family: 'Terra Nunito Sans';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 200 1000;
+  font-stretch: 75% 125%;
+  src: url(/fonts/heritage/nunito-sans-latin-standard-normal.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+/* nunito-sans-cyrillic-ext-standard-italic */
+@font-face {
+  font-family: 'Terra Nunito Sans';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 200 1000;
+  font-stretch: 75% 125%;
+  src: url(/fonts/heritage/nunito-sans-cyrillic-ext-standard-italic.woff2) format('woff2-variations');
+  unicode-range: U+0460-052F,U+1C80-1C8A,U+20B4,U+2DE0-2DFF,U+A640-A69F,U+FE2E-FE2F;
+}
+
+/* nunito-sans-cyrillic-standard-italic */
+@font-face {
+  font-family: 'Terra Nunito Sans';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 200 1000;
+  font-stretch: 75% 125%;
+  src: url(/fonts/heritage/nunito-sans-cyrillic-standard-italic.woff2) format('woff2-variations');
+  unicode-range: U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116;
+}
+
+/* nunito-sans-vietnamese-standard-italic */
+@font-face {
+  font-family: 'Terra Nunito Sans';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 200 1000;
+  font-stretch: 75% 125%;
+  src: url(/fonts/heritage/nunito-sans-vietnamese-standard-italic.woff2) format('woff2-variations');
+  unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;
+}
+
+/* nunito-sans-latin-ext-standard-italic */
+@font-face {
+  font-family: 'Terra Nunito Sans';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 200 1000;
+  font-stretch: 75% 125%;
+  src: url(/fonts/heritage/nunito-sans-latin-ext-standard-italic.woff2) format('woff2-variations');
+  unicode-range: U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF;
+}
+
+/* nunito-sans-latin-standard-italic */
+@font-face {
+  font-family: 'Terra Nunito Sans';
+  font-style: italic;
+  font-display: swap;
+  font-weight: 200 1000;
+  font-stretch: 75% 125%;
+  src: url(/fonts/heritage/nunito-sans-latin-standard-italic.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+
 /* Money 4.1: isolated pilot. No selector changes legacy Terra screens. */
 [data-money-pilot], [data-money-workspace-shell], [data-money-editor], [data-money-budget-dialog], [data-money-wallet-dialog], [data-money-event-dialog], [data-money-settings-dialog], [data-money-notifications-dialog], [data-money-ai-dialog] {
- --money-canvas:#F4F0E7;--money-surface:#FBF8F0;--money-ink:#29352B;--money-muted:#5F695D;--money-divider:#DCD8CB;--money-selection:#DFEADF;--money-primary:#3B7052;--money-on-primary:#FFFFFF;--money-danger:#9A353D;--money-field:#7A8171;--money-focus:#34715A;--money-progress-track:#E3DDCF;--money-obligation:#EEE5D7;--money-obligation-text:#735746;--money-expense-chart:#A26D61;--money-expense-text:#895145;--money-font-body:'Nunito Sans',system-ui,sans-serif;--money-font-heading:'Literata',Georgia,serif;
+ --money-canvas:#F4F0E7;--money-surface:#FBF8F0;--money-ink:#29352B;--money-muted:#5F695D;--money-divider:#DCD8CB;--money-selection:#DFEADF;--money-primary:#3B7052;--money-on-primary:#FFFFFF;--money-danger:#9A353D;--money-field:#7A8171;--money-focus:#34715A;--money-progress-track:#E3DDCF;--money-obligation:#EEE5D7;--money-obligation-text:#735746;--money-expense-chart:#A26D61;--money-expense-text:#895145;--money-font-body:'Terra Nunito Sans','Nunito Sans',system-ui,sans-serif;--money-font-heading:'Terra Literata','Literata',Georgia,serif;
  --terra-canvas:var(--money-canvas);--terra-surface:var(--money-surface);--terra-ink:var(--money-ink);--terra-muted:var(--money-muted);--terra-border:var(--money-divider);--terra-soft:var(--money-selection);--terra-primary-soft:var(--money-selection);--terra-primary-solid:var(--money-primary);--terra-primary-text:var(--money-primary);--terra-on-primary:var(--money-on-primary);--terra-focus:var(--money-focus);--terra-control-border:var(--money-field);--terra-danger-text:var(--money-danger);
  color:var(--money-ink);font-family:var(--money-font-body);
 }
@@ -612,9 +860,13 @@
 [data-money-event-dialog] .terra-event-timing input,[data-money-event-dialog] .terra-event-timing select{color:var(--money-ink);font-weight:600;font-variant-numeric:tabular-nums}
 [data-money-pilot] [data-money-budget] [data-money-calendar-legend]{justify-content:flex-start;padding-top:0;font-size:12px}
 [data-money-pilot] [data-money-budget] [data-money-calendar-legend]>div:nth-child(-n+2){display:none}
-[data-money-pilot] [data-money-budget] [data-budget-calendar-amount]{font-size:11px;letter-spacing:-.025em;font-weight:550}
+[data-money-pilot] [data-money-budget] .terra-budget-calendar-grid [data-budget-calendar-amount]{font-size:12px;line-height:1.2;letter-spacing:-.025em;font-weight:550;white-space:nowrap;overflow-wrap:normal}
+[data-money-pilot] [data-money-budget] [data-testid="budget-calendar-grid-scroll"] .terra-budget-calendar-grid{min-width:360px}
+[data-money-pilot] [data-money-budget] [data-testid="budget-calendar-grid-scroll-desktop"] .terra-budget-calendar-grid{min-width:376px}
+[data-money-pilot] [data-money-budget] .terra-budget-calendar-grid button[data-budget-date-button]{padding-inline:1px}
+@media(min-width:768px){@container(width < 376px){[data-money-pilot] [data-money-budget] .terra-budget-calendar-scroll-hint{display:block}}}
 @media(max-width:767px){
- [data-money-pilot] [data-money-budget] [data-budget-calendar-amount]{font-size:10px}
+ @container(width < 360px){[data-money-pilot] [data-money-budget] .terra-budget-calendar-scroll-hint{display:block}}
  [data-money-settings-dialog] .terra-settings-menu{padding:10px 14px}
  [data-money-settings-dialog] .terra-settings-menu nav{display:grid;gap:8px}
  [data-money-settings-dialog] .terra-settings-menu nav>section{margin-top:0}

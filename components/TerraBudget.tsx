@@ -470,7 +470,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   const renderMandatoryPayments=(layout:'mobile'|'desktop')=><section id={'budget-payments-'+layout} tabIndex={-1} data-testid={'budget-payments-'+layout} data-budget-block="budget_payments" className={SURFACE_CARD+' terra-layout-surface min-w-0 space-y-3'}>
     <header className="flex flex-wrap items-center justify-between gap-2">
       <div className="min-w-0">
-        <h3 className="font-headline text-base font-semibold text-[var(--terra-ink)]">Обязательные платежи</h3>
+        {moneyArea!=='payments'&&<h3 className="font-headline text-base font-semibold text-[var(--terra-ink)]">Обязательные платежи</h3>}
         <p className="text-xs text-[var(--terra-muted)]">{mobileMonthName}{personalOnly?'':' · Общие платежи семьи'}</p>
       </div>
       {onAddMandatoryExpense&&<button type="button" onClick={onAddMandatoryExpense} aria-label="Добавить обязательный платёж" className="min-h-[44px] px-3 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">Добавить</button>}

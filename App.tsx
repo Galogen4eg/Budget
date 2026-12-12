@@ -40,6 +40,7 @@ import MandatoryExpenseModal from './components/MandatoryExpenseModal';
 import { MemberMarker } from './constants';
 import { sendTelegramMessage as dispatchTelegramMessage } from './utils/telegram';
 import { alfaImportNotificationHtml } from './lib/telegramNotificationCopy.js';
+import { syncShoppingTelegram } from './utils/shoppingTelegramSync';
 import { enqueueTelegramMessage, initTelegramQueueSync } from './utils/telegramQueue';
 
 const TerraBudget = React.lazy(() => import('./components/TerraBudget'));
@@ -73,7 +74,7 @@ import { assertImportBatchReady, assertImportSavingsReady } from './utils/import
 import { 
   addItem, updateItem, deleteItem, saveTransactionWithGoal, deleteTransactionWithGoal, 
   addItemsBatch, addAlfaItemsIdempotent, addImportedSavingsItemIdempotent, deleteUnlinkedSavingsGoal, updateSavingsGoalDetails, areAlfaItemsSavedOnServer, updateItemsBatch, deleteItemsBatch, joinFamily, moveShoppingToPantry, generateUniqueId,
-  saveFamilyPlanEvent, deleteFamilyPlanEvent, saveFamilyPlanOccurrence 
+  saveFamilyPlanEvent, deleteFamilyPlanEvent, saveFamilyPlanOccurrence, subscribeToWorkspaceCollection 
 } from './utils/db';
 
 import { useAuth } from './contexts/AuthContext';
@@ -708,67 +709,45 @@ export default function App() {
     return result;
   };
 
-  const handleSendShoppingToTelegram = async (itemsListToUse?: ShoppingItem[]) => {
-      const sourceItems = itemsListToUse && itemsListToUse.length > 0 ? itemsListToUse : shoppingItems;
-      const activeItems = sourceItems.filter(i => !i.completed);
-      const dateStr = new Date().toLocaleDateString('ru-RU');
-      let text = settings.shoppingTemplate || `🛒 *Список покупок* ({date})\n\n{items}`;
-      
-      let itemsList = activeItems.map(i => `• ${i.title}${i.amount ? ` (${i.amount} ${i.unit})` : ''}`).join('\n');
-      if (activeItems.length === 0) itemsList = "✅ Все куплено!";
-      
-      text = text.replace('{date}', dateStr)
-                 .replace('{items}', itemsList)
-                 .replace('{total}', activeItems.length.toString());
-
-      const loadingToast = toast.loading('Отправка в Telegram...');
-      
-      // Check if we can edit previous message for today
-      const todayStr = new Date().toDateString();
-      let messageIdToEdit = settings.telegramState?.lastShoppingDate === todayStr 
-        ? settings.telegramState.lastShoppingMessageId 
-        : undefined;
-
-      if (!messageIdToEdit && typeof localStorage !== 'undefined') {
-        try {
-          const cached = JSON.parse(localStorage.getItem('terra_tg_shopping_state') || '{}');
-          if (cached.lastShoppingDate === todayStr && cached.lastShoppingMessageId) {
-            messageIdToEdit = cached.lastShoppingMessageId;
-          }
-        } catch {}
-      }
-
-      const result = await sendTelegramMessage(text, messageIdToEdit, 'shopping');
-      
-      toast.dismiss(loadingToast);
-      
-      if (result.success) {
-          const finalMessageId = ('messageId' in result ? result.messageId : null) || messageIdToEdit;
-          if (messageIdToEdit && finalMessageId === messageIdToEdit) {
-            toast.success("Список покупок в Telegram обновлен!");
-          } else {
-            toast.success("Список покупок отправлен в Telegram!");
-          }
-
-          if (finalMessageId) {
-            const newState = {
-              lastShoppingMessageId: finalMessageId,
-              lastShoppingDate: todayStr
-            };
-            try {
-              localStorage.setItem('terra_tg_shopping_state', JSON.stringify(newState));
-            } catch {}
-
-            await updateSettings({
-              telegramState: newState
-            });
-          }
-          return true;
-      } else {
-          toast.error(('error' in result ? result.error : null) || "Не удалось отправить список в Telegram.");
-          return false;
-      }
+  const shoppingTelegramConfig=useMemo(()=>({botToken:settings.telegramBotToken,chatId:settings.telegramChatId,apiUrl:settings.telegramApiUrl}),[settings.telegramBotToken,settings.telegramChatId,settings.telegramApiUrl]);
+  const shoppingTelegramReady=Boolean(familyId&&user?.uid&&!isAuthLoading&&settingsReady&&workspaceStatuses.shopping==='ready');
+  const shoppingTelegramBinding=settings.telegramState?.binding;
+  const shoppingTelegramId=settings.telegramState?.lastShoppingMessageId;
+  const handleSendShoppingToTelegram = async (_itemsListToUse?: ShoppingItem[]) => {
+    if(!shoppingTelegramReady||!familyId||!user?.uid){toast.error('Дождитесь загрузки списка и настроек Telegram.');return false;}
+    const loading=toast.loading('Синхронизация списка с Telegram…');
+    const result=await syncShoppingTelegram(familyId,user.uid,shoppingTelegramConfig,true).catch(()=>({status:'failed' as const,error:'Не удалось синхронизировать список'}));
+    toast.dismiss(loading);
+    if(result.status==='sent'||result.status==='edited'){
+      toast.success(result.status==='sent'?'Список отправлен. Автообновление включено.':'Список в Telegram обновлён.');
+      return true;
+    }
+    toast.error(result.error||(result.status==='offline'?'Нет интернета. Повторите первую отправку после подключения.':result.status==='busy'?'Список уже синхронизируется. Повторите чуть позже.':'Настройте Telegram и повторите отправку.'));
+    return false;
   };
+  useEffect(()=>{
+    if(!shoppingTelegramReady||!familyId||!user?.uid||!shoppingTelegramBinding||!shoppingTelegramId)return;
+    const uid=user.uid, fid=familyId;
+    let disposed=false, timer:ReturnType<typeof setTimeout>|undefined, retries=0;
+    const schedule=(delay=1200)=>{if(timer)clearTimeout(timer);timer=setTimeout(run,delay);};
+    const run=async()=>{
+      if(disposed||!navigator.onLine)return;
+      const result=await syncShoppingTelegram(fid,uid,shoppingTelegramConfig,false).catch(()=>({status:'failed' as const}));
+      if(disposed)return;
+      if(result.status==='busy'&&retries<6)schedule(2000*2**retries++);
+      if(result.status==='failed')toast.error('Не удалось обновить список в Telegram. Для повторной попытки нажмите кнопку отправки.');
+    };
+    const online=()=>{retries=0;schedule();};
+    let signature:string|undefined;
+    const stop=subscribeToWorkspaceCollection(fid,'shopping',(items,metadata)=>{
+      if(disposed||metadata.fromCache||metadata.hasPendingWrites)return;
+      const next=JSON.stringify(items.map(i=>[i.id,i.title,i.amount,i.unit,Boolean(i.completed)]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));
+      if(next===signature)return;
+      signature=next;retries=0;schedule();
+    },()=>{});
+    window.addEventListener('online',online);
+    return ()=>{disposed=true;stop();if(timer)clearTimeout(timer);window.removeEventListener('online',online);};
+  },[shoppingTelegramReady,familyId,user?.uid,shoppingTelegramConfig,shoppingTelegramBinding,shoppingTelegramId,settings.shoppingTemplate]);
 
   const handleSendEventToTelegram = async (event: FamilyEvent) => {
       // Use richer default template and include {description} for flexibility

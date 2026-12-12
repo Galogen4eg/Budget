@@ -167,6 +167,8 @@ export const processTelegramQueue = async (
     const sortedItems = [...items].sort((a, b) => a.createdAt - b.createdAt);
 
     for (const item of sortedItems) {
+      // Legacy shopping payloads are stale by design. The live shopping sync reads the server list instead.
+      if (item.tag === 'shopping') { await removeQueuedTelegramMessage(item.id); continue; }
       const result = await sendTelegramMessage({
         config: item.config,
         text: item.text,

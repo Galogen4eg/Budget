@@ -244,6 +244,18 @@ async function runFocusedOverview(page,label,width,theme){
   await assertR3Activity(page,label+'-populated',width,4,4);
   const chart=root.getByTestId(width<768?'overview-chart-mobile':'overview-chart-desktop');
   const periods=chart.getByRole('group',{name:'Период динамики расходов'});
+  // Relative coordinates exclude Playwright's own scrolling into view.
+  const stableLayout=()=>chart.evaluate(el=>{
+    const origin=el.getBoundingClientRect();
+    const rect=n=>{const r=n.getBoundingClientRect();return {x:r.x-origin.x,y:r.y-origin.y,width:r.width,height:r.height};};
+    const controls=el.querySelector('[aria-label="Период динамики расходов"]');
+    const plot=el.querySelector('[data-testid="overview-chart-plot"]');
+    return {controls:rect(controls),plot:rect(plot)};
+  });
+  const settle=()=>page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  await periods.getByRole('button',{name:'День',exact:true}).click();
+  await settle();
+  const stableBefore=await stableLayout();
   for(const name of ['Неделя','Месяц','День']){
     const tab=periods.getByRole('button',{name,exact:true});
     await tab.click();
@@ -283,6 +295,12 @@ async function runFocusedOverview(page,label,width,theme){
       console.log('PASS CHART COMPACT '+label+' '+name+' '+view+' '+JSON.stringify(g));
     };
     await check('chart');
+    await settle();
+    const stableAfter=await stableLayout();
+    for(const key of ['controls','plot'])for(const axis of ['x','y','width','height']){
+      assert.ok(Math.abs(stableBefore[key][axis]-stableAfter[key][axis])<=2,label+' period layout shift '+name+' '+key+'.'+axis+' '+JSON.stringify({before:stableBefore,after:stableAfter}));
+    }
+    console.log('PASS CHART PERIOD STABILITY '+label+' '+name);
     if(await modes.count()){
       await modes.getByRole('button',{name:'Таблица',exact:true}).click();
       await chart.getByTestId('overview-chart-values').waitFor({state:'visible'});

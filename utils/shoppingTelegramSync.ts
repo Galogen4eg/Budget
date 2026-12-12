@@ -41,7 +41,7 @@ export async function syncShoppingTelegram(familyId:string,uid:string,config:Tel
   if(!manual&&acquired.previous?.digest===digest)return {status:'unchanged'};
   // Recheck the authenticated destination and the lease just before dispatch.
   const current=(await getDocFromServer(ref)).data() as Partial<AppSettings>|undefined;
-  if(!current||auth.currentUser?.uid!==uid||destination(storedConfig(current))!==scope||current.telegramState?.lease?.owner!==owner||Date.now()+20000>=expires)return {status:'busy'};
+  if(!current||auth.currentUser?.uid!==uid||destination(storedConfig(current))!==scope||current.telegramState?.lease?.owner!==owner||Date.now()+30000>=expires)return {status:'busy'};
   const result=await sendTelegramMessage({config,text:shoppingTelegramHtml(body),parseMode:'HTML',
     messageIdToEdit:acquired.previous?.lastShoppingMessageId,editFallback:manual?'missing-only':'never'});
   if(!result.success)return {status:'failed',error:'error' in result?result.error:'Telegram не подтвердил отправку'};

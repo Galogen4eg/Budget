@@ -39,6 +39,7 @@ import MandatoryExpenseModal from './components/MandatoryExpenseModal';
 
 import { MemberMarker } from './constants';
 import { sendTelegramMessage as dispatchTelegramMessage } from './utils/telegram';
+import { alfaImportNotificationHtml } from './lib/telegramNotificationCopy.js';
 import { enqueueTelegramMessage, initTelegramQueueSync } from './utils/telegramQueue';
 
 const TerraBudget = React.lazy(() => import('./components/TerraBudget'));
@@ -199,8 +200,8 @@ export default function App() {
       const pending=await readAlfaReviewCount(familyId,uid,resolveImportMemberId(members,uid));
       if(alfaScopeRef.current!==scope||auth.currentUser?.uid!==uid)throw new Error('ALFA_REVIEW_AUTH');
       if(!pending&&!summary.unverified&&!summary.deferred)return {status:'not-needed',pending};
-      const text='Budget · Импорт Альфа-Банка\n\nДобавлено: '+summary.created+' операций.\nСовпадений с сохранёнными: '+summary.existing+'.\nНа разбор: '+pending+'.'+(summary.unverified?'\nСтрок без подтверждения: '+summary.unverified+'.':'')+(summary.deferred?'\nВыписок с ошибкой: '+summary.deferred+'.':'')+'\n\nОткройте Budget: https://budget-omega-jade.vercel.app/';
-      const result=await dispatchTelegramMessage({config:{botToken:settings.telegramBotToken,chatId:settings.telegramChatId,apiUrl:settings.telegramApiUrl},text});
+      const text=alfaImportNotificationHtml(summary,pending);
+      const result=await dispatchTelegramMessage({config:{botToken:settings.telegramBotToken,chatId:settings.telegramChatId,apiUrl:settings.telegramApiUrl},text,parseMode:'HTML'});
       return {status:result.success?'sent':'failed',pending};
     };
     (window as any).__budgetAlfaReviewFinish=finish;

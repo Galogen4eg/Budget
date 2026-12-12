@@ -21,6 +21,7 @@ import { parseCustomCalendarReminder } from '../utils/calendarReminders';
 import { buildCalendarOccurrences } from '../utils/familyPlanEngine';
 
 interface EventModalProps {
+  moneyTheme?:'light'|'dark';
   event: FamilyEvent | null;
   prefill?: any;
   members: FamilyMember[];
@@ -74,7 +75,7 @@ export const EventModal: React.FC<EventModalProps> = ({
   onDelete, 
   onSendToTelegram, 
   templates = [], 
-  allEvents = [] 
+  allEvents = [],moneyTheme
 }) => {
   const currentUserMemberId = useMemo(() => {
     return members.find(m => m.userId && m.userId === auth.currentUser?.uid)?.id;
@@ -382,6 +383,7 @@ export const EventModal: React.FC<EventModalProps> = ({
     >
       <main {...surface}
         role="dialog"
+        data-money-event-dialog={moneyTheme?true:undefined} data-money-theme={moneyTheme}
         aria-modal="true" aria-label={event?'Редактировать план':'Новый план'}
         onClick={e => e.stopPropagation()}
         className="terra-editor-shell w-full max-w-[520px] md:max-w-3xl h-full sm:h-auto max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] rounded-none sm:rounded-2xl pt-[env(safe-area-inset-top,0px)] sm:pt-0 shadow-2xl flex flex-col border-0 md:border border-[var(--terra-border)] relative animate-in fade-in duration-200 motion-reduce:animate-none text-[var(--terra-ink)] overflow-hidden"
@@ -583,6 +585,7 @@ export const EventModal: React.FC<EventModalProps> = ({
                       <input 
                         ref={dateInputRef}
                         aria-label="Дата события"
+                        lang={moneyTheme?"ru-RU":undefined}
                         type="date"
                         value={date}
                         onChange={e => setDate(e.target.value)}
@@ -606,6 +609,7 @@ export const EventModal: React.FC<EventModalProps> = ({
                       <input 
                         ref={timeInputRef}
                         aria-label="Время начала"
+                        lang={moneyTheme?"ru-RU":undefined}
                         type="time"
                         value={time}
                         onChange={e => setTime(e.target.value)}

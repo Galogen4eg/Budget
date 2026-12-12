@@ -22,6 +22,8 @@ import FamilyPlansDesktop from './FamilyPlansDesktop';
 import { filterEventsForCalendarMonth, parseLocalCalendarDate } from '../utils/calendarDates';
 
 interface FamilyPlansProps {
+  moneyTheme?:'light'|'dark';
+  moneyActive?:boolean;
   events: FamilyEvent[];
   setEvents: (events: FamilyEvent[] | ((prev: FamilyEvent[]) => FamilyEvent[])) => void;
   settings: AppSettings;
@@ -44,7 +46,7 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
   onOpenSettings,
   onOpenNotifications,
   onOpenBudget,
-  focusEvent
+  focusEvent,moneyTheme,moneyActive
 }) => {
   const [currentDate, setCurrentDate] = useState(new Date()); 
   const [selectedDate, setSelectedDate] = useState(new Date());
@@ -445,6 +447,13 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
     }
   };
 
+  const plansRoot=useRef<HTMLDivElement>(null);
+  useEffect(()=>{
+    if(!moneyActive)return;
+    const heading=plansRoot.current?.querySelector<HTMLElement>('h1');
+    if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+  },[moneyActive,isDesktop]);
+
   const commonProps = {
       events:visibleEvents,
       filterMemberId,setFilterMemberId,
@@ -476,7 +485,7 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
   };
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-y-auto overscroll-y-contain touch-pan-y" data-testid="plans-scroll-container">
+    <div ref={plansRoot} className="flex h-full min-h-0 w-full flex-col overflow-y-auto overscroll-y-contain touch-pan-y" data-testid="plans-scroll-container">
         <div className="flex-none min-w-0">
         {isDesktop ? (
             <FamilyPlansDesktop 
@@ -512,6 +521,7 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
         <AnimatePresence>
             {activeEvent && (
             <EventModal 
+                moneyTheme={moneyTheme}
                 event={activeEvent.event} 
                 prefill={activeEvent.prefill} 
                 members={members} 

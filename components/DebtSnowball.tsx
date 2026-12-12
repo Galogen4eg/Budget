@@ -33,6 +33,7 @@ interface Props {
   settings: AppSettings;
   transactions?: Transaction[];
   onClose?: () => void;
+  moneyHeadingRef?: React.RefObject<HTMLHeadingElement>;
 }
 
 type CalculationMode = 'manual' | 'auto';
@@ -86,7 +87,8 @@ const DebtSnowball: React.FC<Props> = ({
   setDebts, 
   settings, 
   transactions = [], 
-  onClose 
+  onClose,
+  moneyHeadingRef
 }) => {
   const money=(value:number)=>privateAmount(value,Boolean(settings.privacyMode),formatCurrencyWithKopecks);
   const ratio=(value:number)=>privatePercentage(value,Boolean(settings.privacyMode));
@@ -527,7 +529,7 @@ const DebtSnowball: React.FC<Props> = ({
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           {onClose&&<button type="button" onClick={onClose} aria-label="Все сервисы" title="Все сервисы" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}><ChevronLeft size={18} aria-hidden="true"/><span className="hidden md:inline"><span>Все сервисы</span></span></button>}
-          <h1 className={PAGE_HEADING}>Мои долги</h1>
+          <h1 ref={moneyHeadingRef} tabIndex={moneyHeadingRef?-1:undefined} className={PAGE_HEADING}>Мои долги</h1>
         </div>
         <button type="button" onClick={handleOpenAddModal} data-debt-add aria-label="Добавить долг" title="Добавить долг" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY}>
           <Plus size={16} aria-hidden="true"/><span className="hidden min-[360px]:inline">Добавить долг</span>

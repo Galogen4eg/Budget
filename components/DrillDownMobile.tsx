@@ -8,7 +8,7 @@ import type {AnalyticsPoint,AnalyticsSeriesFilter} from '../utils/analyticsPrese
 import { chartBarPercent, formatAnalyticsShare } from '../utils/analyticsPresentation';
 import { formatBudgetMoney, sumMoney, formatSignedBudgetMoney } from '../utils/budgetFinancialMath';
 import { useModalSurface } from '../hooks/useDialogFocus';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { 
   ArrowLeft, Search, SlidersHorizontal, ArrowUpRight, ArrowDownLeft,
@@ -20,6 +20,7 @@ import BrandIcon from './BrandIcon';
 import { getMerchantBrandKey } from '../utils/categorizer';
 
 interface DrillDownMobileProps {
+  moneyTheme?:'light'|'dark';
   privacyMode:boolean;
   payeeFilter:string|null;
   payeeOptions:string[];
@@ -76,7 +77,7 @@ interface DrillDownMobileProps {
 }
 
 export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
-  privacyMode,
+  privacyMode,moneyTheme,
   payeeFilter,
   payeeOptions,
   setPayeeFilter,
@@ -121,6 +122,15 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
   const formatAmount=(value:number)=>privacyMode?'•••':formatBudgetMoney(value);
   const [showFilterOptions, setShowFilterOptions] = useState(false);
   const surface=useModalSurface(()=>{if(viewMode==='analytics')setViewMode('inspector');else onClose();},{initialSelector:'[aria-label="Закрыть или вернуться назад"]'});
+  // The mobile subview replaces the previously focused button. Keep keyboard
+  // events inside the existing modal, without remounting its focus/inert stack.
+  useEffect(()=>{
+    const root=surface.ref.current;
+    if(!root||root.closest('[inert]'))return;
+    const label=viewMode==='analytics'?'Назад к операциям':'Закрыть или вернуться назад';
+    const target=root.querySelector<HTMLElement>('[aria-label="'+label+'"]');
+    (target??root).focus({preventScroll:true});
+  },[viewMode,surface.ref]);
 
 
   const memberInitial = (currentMember?.name || 'П').charAt(0).toUpperCase();
@@ -136,7 +146,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
   );
 
   return (
-    <motion.div {...surface} role="dialog" aria-modal="true" aria-label="Аналитика операций" data-testid="transaction-drilldown" data-view={viewMode}
+    <motion.div {...surface} data-money-budget-dialog={moneyTheme?true:undefined} data-money-theme={moneyTheme} role="dialog" aria-modal="true" aria-label="Аналитика операций" data-testid="transaction-drilldown" data-view={viewMode}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}

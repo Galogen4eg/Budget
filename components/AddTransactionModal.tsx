@@ -30,7 +30,10 @@ import { transactionEditorDay, transactionEditorTimestamp } from '../utils/trans
 interface AddTransactionModalProps {
   onClose: () => void;
   previewMode?: boolean;
+  /** Pilot changes the presentation only; save, category and transfer behavior are shared. */
+  moneyPilotTheme?: 'light'|'dark';
   savingsScope?: 'shared'|'personal';
+  initialSavingsDirection?: 'income'|'expense';
   onSubmit: (tx: Omit<Transaction, 'id'>) => Promise<void>;
   settings: AppSettings;
   members: FamilyMember[];
@@ -88,7 +91,7 @@ const SubHeader = ({ title, onBack }: { title: string; onBack: () => void }) => 
 );
 
 export default function AddTransactionModal({
-  onClose, onSubmit, previewMode=false, savingsScope, settings, members, categories, learnedRules = [], initialTransaction, initialDate, onDelete, onLearnRule, transactions = [], onAddCategory
+  onClose, onSubmit, previewMode=false, moneyPilotTheme, savingsScope, initialSavingsDirection, settings, members, categories, learnedRules = [], initialTransaction, initialDate, onDelete, onLearnRule, transactions = [], onAddCategory
 }: AddTransactionModalProps) {
   // Lock body scroll with scrollbar compensation when modal is open
   useBodyScrollLock();
@@ -104,8 +107,8 @@ export default function AddTransactionModal({
   
   // Form State
   const [amount, setAmount] = useState(() => initialTransaction ? initialTransaction.amount.toString() : '');
-  const [type, setType] = useState<'expense' | 'income'>(() => initialTransaction ? initialTransaction.type : 'expense');
-  const [transferScope,setTransferScope]=useState<Transaction['savingsAccountScope']>(initialTransaction?.savingsAccountScope);
+  const [type, setType] = useState<'expense' | 'income'>(() => initialTransaction ? initialTransaction.type : (!previewMode&&savingsScope&&initialSavingsDirection?initialSavingsDirection:'expense'));
+  const [transferScope,setTransferScope]=useState<Transaction['savingsAccountScope']>(initialTransaction?.savingsAccountScope??(!previewMode&&!initialTransaction&&initialSavingsDirection?savingsScope:undefined));
   const fixedTransfer=Boolean(initialTransaction?.savingsAccountScope);
   const canChooseTransfer=!previewMode&&!initialTransaction&&Boolean(savingsScope);
   const transferTitle=type==='expense'?'На накопительный счёт':'С накопительного счёта';
@@ -153,9 +156,35 @@ export default function AddTransactionModal({
   const mutationPending=useRef(false);
   const savedMutation=useRef(false);
   const [saveConfirmed,setSaveConfirmed]=useState(false);
-  const requestClose=()=>{if(mutationPending.current)return;if(currentView!=='main'){setCurrentView('main');return;}onClose();};
+  // Contract §§3,6: compare the editable values, not focus/validation state.
+  // Keep the draft in memory; no persistent copies of financial data.
+  const draftSignature=JSON.stringify([amount,type,transferScope,note,isLearningEnabled,cleanKeyword,renamedTitle,categoryId,memberId,boundExpenseId,date,notifyTelegram]);
+  const initialDraft=useRef(draftSignature);
+  const draftDirty=Boolean(moneyPilotTheme)&&!saveConfirmed&&draftSignature!==initialDraft.current;
+  const [discardOpen,setDiscardOpen]=useState(false);
+  const continueRef=useRef<HTMLButtonElement>(null);
+  const returnFromDiscard=useRef<HTMLElement|null>(null);
+  useEffect(()=>{
+    if(discardOpen)continueRef.current?.focus({preventScroll:true});
+    else if(returnFromDiscard.current){const node=returnFromDiscard.current;returnFromDiscard.current=null;if(node.isConnected&&!node.matches(':disabled'))node.focus({preventScroll:true});}
+  },[discardOpen]);
+  useEffect(()=>{
+    if(!draftDirty)return;
+    const warn=(event:BeforeUnloadEvent)=>{if(savedMutation.current)return;event.preventDefault();event.returnValue='';};
+    window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);
+  },[draftDirty]);
+  const requestClose=()=>{
+    if(mutationPending.current)return false;
+    if(currentView!=='main'){setCurrentView('main');return false;}
+    if(discardOpen){setDiscardOpen(false);return false;}
+    if(draftDirty&&!savedMutation.current){
+      returnFromDiscard.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
+      setDiscardOpen(true);return false;
+    }
+    onClose();
+  };
   // A subview has its own history entry: Back returns to the editor without consuming its registration.
-  useModalBackHandler(true,()=>{if(!mutationPending.current)onClose();});
+  useModalBackHandler(true,()=>{if(moneyPilotTheme)return requestClose();if(!mutationPending.current)onClose();},Boolean(moneyPilotTheme));
   useModalBackHandler(currentView!=='main',()=>setCurrentView('main'));
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isDesktopCategoryPickerOpen, setIsDesktopCategoryPickerOpen] = useState(false);
@@ -208,7 +237,7 @@ export default function AddTransactionModal({
 
   // Keep the original text so a malformed pasted amount is never silently altered.
   const handleSave = async () => {
-    if (mutationPending.current || savedMutation.current || isConfirmingDelete) return;
+    if (mutationPending.current || savedMutation.current || isConfirmingDelete || discardOpen) return;
     setValidationError(null);
     if (!members.some(m => m.id === memberId)) {
       setValidationError(members.length>1?'Выберите участника, для которого сохраняется операция.':'Не удалось определить владельца операции. Проверьте профиль.');
@@ -328,7 +357,7 @@ export default function AddTransactionModal({
   };
 
   const handleDeleteAction = async () => {
-    if (mutationPending.current || savedMutation.current || !initialTransaction || !onDelete) return;
+    if (mutationPending.current || savedMutation.current || discardOpen || !initialTransaction || !onDelete) return;
     if (!isConfirmingDelete) {
       setIsConfirmingDelete(true);
       return;
@@ -349,7 +378,7 @@ export default function AddTransactionModal({
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[3000] flex items-end sm:items-center justify-center p-0 sm:p-4" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
+    <div data-money-editor={moneyPilotTheme?true:undefined} data-money-theme={moneyPilotTheme} className={moneyPilotTheme?'fixed inset-0 z-[3000] flex items-stretch justify-end p-0':'fixed inset-0 z-[3000] flex items-end sm:items-center justify-center p-0 sm:p-4'} style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
       {/* Backdrop */}
       <motion.div 
         initial={{ opacity: 0 }} 
@@ -366,7 +395,7 @@ export default function AddTransactionModal({
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 8 }}
         transition={{ duration: reducedMotion?0:0.18, ease: 'easeOut' }}
-        className={`terra-editor-shell relative w-full h-full max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-none sm:rounded-2xl shadow-xl overflow-hidden flex flex-col border-0 sm:border border-[var(--terra-border)] z-10 pt-[env(safe-area-inset-top,0px)] sm:pt-0 pb-[env(safe-area-inset-bottom,0px)] ${currentView==='main'?'max-w-4xl lg:max-w-5xl sm:h-[min(620px,88dvh)]':'sm:max-w-lg sm:h-auto'}`}
+        className={`terra-editor-shell relative w-full h-full max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-none sm:rounded-2xl shadow-xl overflow-hidden flex flex-col border-0 sm:border border-[var(--terra-border)] z-10 pt-[env(safe-area-inset-top,0px)] sm:pt-0 pb-[env(safe-area-inset-bottom,0px)] ${moneyPilotTheme?'!h-full !max-h-full !rounded-none md:max-w-[560px]':currentView==='main'?'max-w-4xl lg:max-w-5xl sm:h-[min(620px,88dvh)]':'sm:max-w-lg sm:h-auto'}`}
         onClick={e => e.stopPropagation()}
       >
 
@@ -398,10 +427,10 @@ export default function AddTransactionModal({
               <TerraDialogBody data-testid="terra-transaction-scroll" className="space-y-3 bg-[var(--terra-canvas)]" onClickCapture={e=>{if(mutationPending.current){e.preventDefault();e.stopPropagation();}}}>
                 
                 {/* Top Row: Segmented Toggle & Sum Card */}
-                <fieldset disabled={isSubmitting||saveConfirmed} className="min-w-0 border-0 p-0 space-y-3 sm:space-y-3.5">
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-2 sm:gap-3 items-center">
+                <fieldset disabled={isSubmitting||saveConfirmed||discardOpen} className="min-w-0 border-0 p-0 space-y-3 sm:space-y-3.5">
+                <div data-money-editor-layout={moneyPilotTheme?true:undefined} className="grid grid-cols-1 md:grid-cols-12 gap-2 sm:gap-3 items-center">
                   {/* Segmented Toggle */}
-                  <div className="md:col-span-5 p-1 rounded-xl bg-[#EAE6DE] dark:bg-[#2C2C2E] flex items-center gap-1 border border-surface-border/60 dark:border-white/5">
+                  <div data-money-editor-segment={moneyPilotTheme?true:undefined} className="md:col-span-5 p-1 rounded-xl bg-[#EAE6DE] dark:bg-[#2C2C2E] flex items-center gap-1 border border-surface-border/60 dark:border-white/5">
                     <button 
                       type="button"
                       onClick={() => changeTransactionType('expense')}
@@ -450,7 +479,7 @@ export default function AddTransactionModal({
                     </div>}
                   </div>}
                   {/* Sum Card */}
-                  <div className="md:col-span-7 bg-[var(--terra-surface)] px-4 py-2 rounded-2xl border border-surface-border dark:border-white/10 shadow-sm flex flex-col justify-between gap-1.5 min-h-[50px]">
+                  <div data-money-editor-amount={moneyPilotTheme?true:undefined} data-money-amount-length={moneyPilotTheme?(amount.length>9?'long':amount.length>6?'medium':'short'):undefined} className="md:col-span-7 bg-[var(--terra-surface)] px-4 py-2 rounded-2xl border border-surface-border dark:border-white/10 shadow-sm flex flex-col justify-between gap-1.5 min-h-[50px]">
                     <div className="flex items-center justify-between gap-2 sm:gap-3">
                       <div className="min-w-0 flex-1">
                         <span className="text-sm font-medium text-[var(--terra-muted)] block mb-1">
@@ -461,6 +490,7 @@ export default function AddTransactionModal({
                             type="text" 
                             inputMode="decimal"
                             aria-label="Сумма операции"
+                            data-money-amount-input={moneyPilotTheme?true:undefined}
                             value={amount}
                             onChange={(e) => setAmount(e.target.value)}
                             onFocus={(e) => e.target.scrollIntoView({ behavior: reducedMotion?'auto':'smooth', block: 'center' })}
@@ -477,7 +507,7 @@ export default function AddTransactionModal({
                                 : 'text-2xl sm:text-3xl'
                             }`}
                           />
-                          <span ref={spanRef} className={`absolute invisible whitespace-pre font-headline font-bold ${
+                          <span ref={spanRef} data-money-amount-measure={moneyPilotTheme?true:undefined} className={`absolute invisible whitespace-pre font-headline font-bold ${
                             amount.length > 9 
                               ? 'text-lg sm:text-xl' 
                               : amount.length > 6 
@@ -486,7 +516,7 @@ export default function AddTransactionModal({
                           }`}>
                             {amount || '0'}
                           </span>
-                          <span className={`font-headline font-extrabold shrink-0 ${
+                          <span data-money-amount-currency={moneyPilotTheme?true:undefined} className={`font-headline font-extrabold shrink-0 ${
                             amount.length > 9 
                               ? 'text-base sm:text-lg' 
                               : amount.length > 6 
@@ -517,7 +547,7 @@ export default function AddTransactionModal({
                     </div>
 
                     {/* Frequent amount adjustments wrap within the available card width. */}
-                    <div role="group" aria-label="Быстрое изменение суммы" className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[var(--terra-border)]">
+                    <div role="group" aria-label="Быстрое изменение суммы" data-money-quick-amounts={moneyPilotTheme?true:undefined} className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-[var(--terra-border)]">
                       {[100, 500, 1000, 5000].map(addVal => (
                         <button
                           key={addVal}
@@ -555,13 +585,13 @@ export default function AddTransactionModal({
                 </div>
 
                 {/* Main Grid: 2 Columns of Fields */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
+                <div data-money-editor-layout={moneyPilotTheme?true:undefined} data-money-editor-fields={moneyPilotTheme?true:undefined} className="grid grid-cols-1 md:grid-cols-2 gap-3 items-start">
                   
                   {/* Left Block: Name & Rules & Category */}
-                  <div className="space-y-3">
+                  <div data-money-editor-group={moneyPilotTheme?true:undefined} className="space-y-3">
                     {/* Название в истории */}
-                    <div className="bg-[var(--terra-surface)] rounded-2xl p-3 border border-surface-border dark:border-white/10 shadow-sm flex items-center gap-3">
-                      <div className="w-8 h-8 rounded-xl bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] flex items-center justify-center font-headline font-bold text-sm shrink-0">
+                    <div data-money-editor-field="name" className="bg-[var(--terra-surface)] rounded-2xl p-3 border border-surface-border dark:border-white/10 shadow-sm flex items-center gap-3">
+                      <div data-money-name-avatar={moneyPilotTheme?true:undefined} className="w-8 h-8 rounded-xl bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] flex items-center justify-center font-headline font-bold text-sm shrink-0">
                         {renamedTitle ? renamedTitle.charAt(0).toUpperCase() : 'Т'}
                       </div>
                       <div className="flex-1 min-w-0">
@@ -599,7 +629,7 @@ export default function AddTransactionModal({
                     )}
 
                     {/* Запомнить правило */}
-                    <div className="bg-[var(--terra-surface)] rounded-2xl p-3 border border-surface-border dark:border-white/10 shadow-sm flex items-center justify-between gap-3">
+                    <div data-money-editor-field="rule" className="bg-[var(--terra-surface)] rounded-2xl p-3 border border-surface-border dark:border-white/10 shadow-sm flex items-center justify-between gap-3">
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-8 h-8 rounded-xl bg-[var(--terra-soft)] text-[var(--terra-muted)] flex items-center justify-center shrink-0">
                           <Sparkles size={16} />
@@ -693,7 +723,7 @@ export default function AddTransactionModal({
                     </AnimatePresence>
 
                     {/* Категория (Выбор) */}
-                    <button type="button" aria-label="Выбрать категорию" aria-haspopup="dialog" aria-expanded={isDesktopCategoryPickerOpen||isMobileCategoryPickerOpen}
+                    <button type="button" aria-label="Выбрать категорию" aria-haspopup="dialog" aria-expanded={isDesktopCategoryPickerOpen||isMobileCategoryPickerOpen} data-money-editor-field="category"
                       onClick={() => {
                         if (typeof window !== 'undefined' && window.innerWidth >= 768) {
                           setIsDesktopCategoryPickerOpen(true);
@@ -730,8 +760,8 @@ export default function AddTransactionModal({
                   </div>
 
                   {/* Right Block: Metadata Details & Notes */}
-                  <div className="space-y-3">
-                    <div className="bg-[var(--terra-surface)] rounded-2xl border border-surface-border dark:border-white/10 shadow-sm divide-y divide-surface-border/60 dark:divide-white/5 overflow-hidden">
+                  <div data-money-editor-group={moneyPilotTheme?true:undefined} className="space-y-3">
+                    <div data-money-editor-field="metadata" className="bg-[var(--terra-surface)] rounded-2xl border border-surface-border dark:border-white/10 shadow-sm divide-y divide-surface-border/60 dark:divide-white/5 overflow-hidden">
                       {/* Detail 1: Привязать к платежу */}
                       {!transferScope&&<button type="button" aria-label="Привязать к платежу" ref={node=>restoreSubviewFocus('monthly_binding',node)}
                         onClick={() => openSubview('monthly_binding')}
@@ -797,7 +827,7 @@ export default function AddTransactionModal({
                     </div>
 
                     {/* Compact Card: Заметка и банковский оригинал */}
-                    <div className="bg-[var(--terra-surface)] rounded-2xl p-3.5 border border-surface-border dark:border-white/10 shadow-sm space-y-2.5">
+                    <div data-money-editor-field="note" className="bg-[var(--terra-surface)] rounded-2xl p-3.5 border border-surface-border dark:border-white/10 shadow-sm space-y-2.5">
                       <div className="flex items-center justify-between">
                         <span className="text-xs font-medium text-[var(--terra-muted)]">
                           Заметка / Банковский оригинал
@@ -834,18 +864,19 @@ export default function AddTransactionModal({
               </TerraDialogBody>
 
               {/* Bottom Actions Footer */}
-              <TerraDialogFooter layout="split">
+              <TerraDialogFooter layout="split" data-money-confirming={moneyPilotTheme?String(isConfirmingDelete||discardOpen):undefined}>
+                {discardOpen?<div data-money-draft-guard role="group" aria-label="Несохранённые изменения" className="money-draft-guard"><div role="status"><strong>Не сохранять изменения?</strong><p>Черновик операции будет потерян.</p></div><div className="money-draft-actions"><button type="button" ref={continueRef} onClick={()=>setDiscardOpen(false)} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY}>Продолжить редактирование</button><button type="button" onClick={()=>{if(!mutationPending.current)onClose();}} className="min-h-[44px] rounded-lg border border-[var(--terra-border)] text-[var(--terra-danger-text)]">Не сохранять</button></div></div>:<>
                 {/* Left Side: Compact Destructive Action */}
-                <div>
+                <div data-money-editor-delete={moneyPilotTheme?true:undefined}>
                   {initialTransaction && onDelete && (
                     !isConfirmingDelete ? (
                       <button 
                         type="button"
-                        onClick={() => setIsConfirmingDelete(true)} disabled={isSubmitting||saveConfirmed}
+                        onClick={() => setIsConfirmingDelete(true)} aria-label={moneyPilotTheme?'Удалить операцию':undefined} disabled={isSubmitting||saveConfirmed}
                         className="min-h-[44px] px-3.5 py-1.5 text-xs font-semibold text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)] border border-[var(--terra-border)] rounded-xl transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                       >
                         <Trash2 size={14} />
-                        <span>Удалить операцию</span>
+                        <span>{moneyPilotTheme?'Удалить':'Удалить операцию'}</span>
                       </button>
                     ) : (
                       <div className="flex items-center gap-2 animate-in fade-in">
@@ -870,7 +901,7 @@ export default function AddTransactionModal({
                 </div>
 
                 {/* Right Side: Compact Action Buttons (Cancel + Save) */}
-                <div className="flex items-center justify-end gap-2 ml-auto min-w-0 flex-wrap">
+                <div data-money-editor-actions={moneyPilotTheme?true:undefined} className="flex items-center justify-end gap-2 ml-auto min-w-0 flex-wrap">
                   <button 
                     type="button"
                     onClick={requestClose} disabled={isSubmitting}
@@ -882,6 +913,7 @@ export default function AddTransactionModal({
                   <button 
                     type="button"
                     onClick={handleSave}
+                    aria-label={moneyPilotTheme&&!isSubmitting?(initialTransaction?'Сохранить изменения':'Добавить операцию'):undefined}
                     disabled={isSubmitting||saveConfirmed||isConfirmingDelete}
                     className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY+' terra-press'}
                   >
@@ -893,11 +925,12 @@ export default function AddTransactionModal({
                     ) : (
                       <>
                         <Check size={14} strokeWidth={2.5} />
-                        <span>{initialTransaction ? 'Сохранить изменения' : 'Добавить операцию'}</span>
+                        <span>{initialTransaction?(moneyPilotTheme?'Сохранить':'Сохранить изменения'):(moneyPilotTheme?'Добавить':'Добавить операцию')}</span>
                       </>
                     )}
                   </button>
                 </div>
+                </>}
               </TerraDialogFooter>
 
             </div>

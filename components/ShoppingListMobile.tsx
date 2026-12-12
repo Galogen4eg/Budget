@@ -529,7 +529,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
         )}
       </AnimatePresence>
 
-      <div className="flex flex-col w-full max-w-3xl mx-auto px-4 pt-3 gap-2.5">
+      <div className="flex flex-col w-full max-w-3xl mx-auto px-4 pt-3 gap-2.5 money-shopping-mobile-content">
         
         {/* Status Counters Strip */}
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
@@ -542,7 +542,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
         </div>
 
         {/* Quick Add Box */}
-        <div className="flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5 money-shopping-mobile-add">
           <form onSubmit={handleQuickAddSubmit} className="flex items-center gap-1.5 rounded-xl border border-[var(--terra-control-border)] bg-[var(--terra-surface)] pl-3 pr-1 py-1">
             <input 
               ref={quickInputRef}
@@ -576,7 +576,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
         </div>
 
 
-        <TerraSearchField label="Поиск по товарам в семейном списке" value={searchQuery} onValueChange={setSearchQuery} placeholder="Поиск товаров" clearLabel="Очистить поиск товаров"/>
+        <TerraSearchField className="money-shopping-mobile-search" label="Поиск по товарам в семейном списке" value={searchQuery} onValueChange={setSearchQuery} placeholder="Поиск товаров" clearLabel="Очистить поиск товаров"/>
 
         {beforeContent}
 

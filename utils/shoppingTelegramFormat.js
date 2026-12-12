@@ -10,7 +10,7 @@ export function shoppingTelegramBody(items,template=''){
    const label=esc(row.title)+(row.amount?' · '+esc(row.amount)+(row.unit?' '+esc(row.unit):''):'');
    const line=row.done?'✓ <s>'+label+'</s>':'☐ '+label;
    if(size+line.length>2850){omitted++;continue;}
-   if(row.done&&lines.length&&rows[lines.length-1]&&!lines.some(l=>l.startsWith('✓')))lines.push('');
+   if(row.done&&lines.length&&!lines.some(l=>l.startsWith('✓')))lines.push('');
    lines.push(line);size+=line.length+1;
  }
  if(omitted)lines.push('… Ещё позиций: '+omitted+'. Полный список в Budget.');
@@ -20,7 +20,7 @@ export function shoppingTelegramBody(items,template=''){
  // Keep a custom template, but escape user-entered HTML and support legacy bold.
  const pattern=esc(template.slice(0,500)).replace(/\*([^*\n]+)\*/g,'<b>$1</b>');
  // Limit repeated placeholders so Telegram never receives an oversized message.
- const custom=pattern.replace('{items}',list).replaceAll('{total}',String(remaining)).replaceAll('{date}','Список актуален');
+ const custom=pattern.replace('{items}',list).replaceAll('{total}',String(remaining)).replaceAll('{date}',new Date().toLocaleDateString('ru-RU'));
  return (pattern.includes('{items}')?custom:custom+'\n\n'+list);
 }
 export function shoppingTelegramHtml(body,date=new Date()){

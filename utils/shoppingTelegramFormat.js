@@ -20,7 +20,7 @@ export function shoppingTelegramBody(items,template=''){
  // Keep a custom template, but escape user-entered HTML and support legacy bold.
  const pattern=esc(template.slice(0,500)).replace(/\*([^*\n]+)\*/g,'<b>$1</b>');
  // Limit repeated placeholders so Telegram never receives an oversized message.
- const custom=pattern.replace('{items}',list).replaceAll('{total}',String(remaining)).replaceAll('{date}',new Date().toLocaleDateString('ru-RU'));
+ const custom=pattern.replaceAll('{total}',String(remaining)).replaceAll('{date}',new Date().toLocaleDateString('ru-RU')).replace('{items}',()=>list);
  return (pattern.includes('{items}')?custom:custom+'\n\n'+list);
 }
 export function shoppingTelegramHtml(body,date=new Date()){

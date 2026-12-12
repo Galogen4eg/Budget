@@ -74,7 +74,7 @@ import { assertImportBatchReady, assertImportSavingsReady } from './utils/import
 import { 
   addItem, updateItem, deleteItem, saveTransactionWithGoal, deleteTransactionWithGoal, 
   addItemsBatch, addAlfaItemsIdempotent, addImportedSavingsItemIdempotent, deleteUnlinkedSavingsGoal, updateSavingsGoalDetails, areAlfaItemsSavedOnServer, updateItemsBatch, deleteItemsBatch, joinFamily, moveShoppingToPantry, generateUniqueId,
-  saveFamilyPlanEvent, deleteFamilyPlanEvent, saveFamilyPlanOccurrence 
+  saveFamilyPlanEvent, deleteFamilyPlanEvent, saveFamilyPlanOccurrence, subscribeToWorkspaceCollection 
 } from './utils/db';
 
 import { useAuth } from './contexts/AuthContext';
@@ -711,7 +711,6 @@ export default function App() {
 
   const shoppingTelegramConfig=useMemo(()=>({botToken:settings.telegramBotToken,chatId:settings.telegramChatId,apiUrl:settings.telegramApiUrl}),[settings.telegramBotToken,settings.telegramChatId,settings.telegramApiUrl]);
   const shoppingTelegramReady=Boolean(familyId&&user?.uid&&!isAuthLoading&&settingsReady&&workspaceStatuses.shopping==='ready');
-  const shoppingTelegramSignature=useMemo(()=>JSON.stringify(shoppingItems.map(i=>[i.id,i.title,i.amount,i.unit,Boolean(i.completed)]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))),[shoppingItems]);
   const shoppingTelegramBinding=settings.telegramState?.binding;
   const shoppingTelegramId=settings.telegramState?.lastShoppingMessageId;
   const handleSendShoppingToTelegram = async (_itemsListToUse?: ShoppingItem[]) => {
@@ -735,14 +734,20 @@ export default function App() {
       if(disposed||!navigator.onLine)return;
       const result=await syncShoppingTelegram(fid,uid,shoppingTelegramConfig,false).catch(()=>({status:'failed' as const}));
       if(disposed)return;
-      if(result.status==='busy'&&retries++<4)schedule(3000);
+      if(result.status==='busy'&&retries<6)schedule(2000*2**retries++);
       if(result.status==='failed')toast.error('Не удалось обновить список в Telegram. Для повторной попытки нажмите кнопку отправки.');
     };
     const online=()=>{retries=0;schedule();};
-    schedule();
+    let signature:string|undefined;
+    const stop=subscribeToWorkspaceCollection(fid,'shopping',(items,metadata)=>{
+      if(disposed||metadata.fromCache||metadata.hasPendingWrites)return;
+      const next=JSON.stringify(items.map(i=>[i.id,i.title,i.amount,i.unit,Boolean(i.completed)]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));
+      if(next===signature)return;
+      signature=next;retries=0;schedule();
+    },()=>{});
     window.addEventListener('online',online);
-    return ()=>{disposed=true;if(timer)clearTimeout(timer);window.removeEventListener('online',online);};
-  },[shoppingTelegramReady,familyId,user?.uid,shoppingTelegramConfig,shoppingTelegramBinding,shoppingTelegramId,shoppingTelegramSignature,settings.shoppingTemplate]);
+    return ()=>{disposed=true;stop();if(timer)clearTimeout(timer);window.removeEventListener('online',online);};
+  },[shoppingTelegramReady,familyId,user?.uid,shoppingTelegramConfig,shoppingTelegramBinding,shoppingTelegramId,settings.shoppingTemplate]);
 
   const handleSendEventToTelegram = async (event: FamilyEvent) => {
       // Use richer default template and include {description} for flexibility

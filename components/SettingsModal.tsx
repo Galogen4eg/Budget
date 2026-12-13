@@ -1,3 +1,4 @@
+import {savingsGoalProgress} from '../utils/savingsGoalProgress';
 import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
 import {TerraSearchField,TerraSelect} from './TerraFields';
 import {TerraCloseButton} from './TerraIconButton';
@@ -1132,7 +1133,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               <button type="button" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY} disabled={!onEditGoal||!accountAvailable||!ownMember||financialDataStatus!=='ready'} onClick={()=>onEditGoal?.(null)}>Добавить цель</button>
             </div>
             {financialDataStatus!=='ready'?<p role="status" className="text-sm text-[var(--terra-muted)]">Дождитесь синхронизации бюджета.</p>:displayGoals.length===0?<p className="text-sm text-[var(--terra-muted)]">Нет накопительных целей.</p>:<div className="divide-y divide-[var(--terra-border)]">
-              {displayGoals.map(goal=><article key={goal.id} className="terra-v62-goal">
+              {displayGoals.map(goal=>{const progress=savingsGoalProgress(goal.targetAmount,goal.currentAmount);return <article key={goal.id} className="terra-v62-goal">
                 <div className="flex items-center justify-between gap-3">
                 <span aria-hidden="true" className="terra-settings-glyph shrink-0" style={{'--settings-glyph-color':goal.color||'#4A7C59'} as React.CSSProperties}>{getIconById(goal.icon,20)}</span>
                 <div className="min-w-0 flex-1">
@@ -1142,9 +1143,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 {!settings.privacyMode&&<button type="button" aria-label={'Редактировать цель: '+goal.title} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE} disabled={!onEditGoal||!accountAvailable||!ownMember||financialDataStatus!=='ready'} onClick={()=>onEditGoal?.(goal)}>Изменить</button>}
                 </div>
                 <div className="terra-v62-goal-money"><span className="tabular-nums break-words [overflow-wrap:anywhere]"><strong>{settings.privacyMode?'•••':goal.currentAmount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+settings.currency}</strong> / {settings.privacyMode?'•••':goal.targetAmount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+settings.currency}</span>
-                {!settings.privacyMode&&goal.targetAmount>0&&<small>{Math.round(goal.currentAmount/goal.targetAmount*100)}%</small>}</div>
-                {!settings.privacyMode&&Number.isFinite(goal.targetAmount)&&goal.targetAmount>0&&Number.isFinite(goal.currentAmount)&&<div className="terra-settings-goal-progress" role="progressbar" aria-label={'Прогресс: '+goal.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0,Math.min(100,goal.currentAmount/goal.targetAmount*100))}><span style={{width:Math.max(0,Math.min(100,goal.currentAmount/goal.targetAmount*100))+'%'}}/></div>}
-              </article>)}
+                {!settings.privacyMode&&progress&&<small>{progress.displayPercent}%</small>}</div>
+                {!settings.privacyMode&&progress&&<div className="terra-settings-goal-progress" role="progressbar" aria-label={'Прогресс: '+goal.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent}><span style={{width:progress.percent+'%'}}/></div>}
+                {!settings.privacyMode&&!progress&&<p className="text-sm text-[var(--terra-muted)]">Прогресс недоступен из-за некорректных сумм цели.</p>}
+              </article>;})}
             </div>}
           </section>
         </div>;

@@ -3,6 +3,7 @@ import React from 'react';
 import { motion } from 'framer-motion';
 import { Plus, Target, TrendingUp, CheckCircle2, PiggyBank } from 'lucide-react';
 import { SavingsGoal, AppSettings } from '../types';
+import {savingsGoalProgress} from '../utils/savingsGoalProgress';
 import { getIconById } from '../constants';
 
 interface GoalsSectionProps {
@@ -56,9 +57,8 @@ const GoalsSection: React.FC<GoalsSectionProps> = ({ goals, settings, onEditGoal
                 </div>
             ) : (
                 displayedGoals.map((goal, i) => {
-                    const percent = Math.min(100, Math.round((goal.currentAmount / goal.targetAmount) * 100));
-                    const remaining = Math.max(0, goal.targetAmount - goal.currentAmount);
-                    const isCompleted = percent >= 100;
+                    const progress = savingsGoalProgress(goal.targetAmount, goal.currentAmount);
+                    const isCompleted = progress?.complete ?? false;
 
                     return (
                         <motion.div
@@ -86,7 +86,7 @@ const GoalsSection: React.FC<GoalsSectionProps> = ({ goals, settings, onEditGoal
                                     <div className="flex justify-between items-center mb-0.5">
                                         <h4 className="font-bold text-xs text-[#1C1C1E] dark:text-white truncate pr-2 leading-tight">{goal.title}</h4>
                                         <span className={`text-[9px] font-black px-1.5 py-0.5 rounded-md tabular-nums ${isCompleted&&!settings.privacyMode ? 'bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400' : 'bg-white dark:bg-black/20 text-gray-400 shadow-sm'}`}>
-                                            {settings.privacyMode?'•••':percent+'%'}
+                                            {settings.privacyMode?'•••':progress?progress.displayPercent+'%':'—'}
                                         </span>
                                     </div>
                                     <div className="flex justify-between items-baseline">
@@ -102,10 +102,10 @@ const GoalsSection: React.FC<GoalsSectionProps> = ({ goals, settings, onEditGoal
                             </div>
 
                             {/* Progress Bar */}
-                            {!settings.privacyMode&&<div className="h-2.5 w-full bg-white dark:bg-black/20 rounded-full overflow-hidden shadow-inner ring-1 ring-black/5 dark:ring-white/5">
+                            {!settings.privacyMode&&progress&&<div className="h-2.5 w-full bg-white dark:bg-black/20 rounded-full overflow-hidden shadow-inner ring-1 ring-black/5 dark:ring-white/5">
                                 <motion.div 
                                     initial={{ width: 0 }}
-                                    animate={{ width: `${percent}%` }}
+                                    animate={{ width: `${progress.percent}%` }}
                                     transition={{ duration: 1, ease: "easeOut" }}
                                     className="h-full rounded-full relative"
                                     style={{ backgroundColor: goal.color }}
@@ -115,12 +115,12 @@ const GoalsSection: React.FC<GoalsSectionProps> = ({ goals, settings, onEditGoal
                             </div>}
                             
                             {/* Remaining Hint (Visible on Hover/Touch) */}
-                            {!isCompleted && !settings.privacyMode && (
+                            {progress && !isCompleted && !settings.privacyMode && (
                                 <div className="h-0 overflow-hidden group-hover/card:h-auto transition-all duration-300">
                                     <div className="pt-2 flex items-center gap-1.5">
                                         <TrendingUp size={10} className="text-purple-400" />
                                         <span className="text-[9px] font-bold text-gray-400 dark:text-gray-500 uppercase tracking-wide">
-                                            Ещё {remaining.toLocaleString()}
+                                            Ещё {(progress.remainingCents / 100).toLocaleString()}
                                         </span>
                                     </div>
                                 </div>

@@ -5,6 +5,7 @@ import {TerraSearchField,TerraSelect} from './TerraFields';
 import {getIconById} from '../constants';
 import type {SavingsAccountProjection} from '../utils/savingsAccount';
 import {budgetTransactionDay,cents,money as fromCents,formatBudgetMoney,formatSignedBudgetMoney,isSavingsAccountTransfer,monthlyMoneyTotals,sumMoney} from '../utils/budgetFinancialMath';
+import {savingsGoalProgress} from '../utils/savingsGoalProgress';
 import {buildBudgetCategoryBreakdown,budgetCategoryDescendantIds} from '../utils/budgetCategoryBreakdown';
 import {shiftCalendarMonth} from '../utils/calendarMonthNavigation';
 import {overviewNewOperationDate,overviewWidgetOrder,overviewUpcomingWeek,overviewEventMembers} from '../utils/overviewPresentation';
@@ -125,9 +126,7 @@ function MoneyGoalsWorkspace({p,heading,onAccounts}:{p:MoneyPilotProps;heading:R
     <div className="money-overview-grid money-goals-grid">
       <MoneyPanel title={p.personalOnly?'Мои цели':'Мои и общие цели'}>
         {!p.goals.length?<MoneyEmpty title="Пока нет целей">{p.canManageGoals?'Создайте цель, чтобы отслеживать накопления на конкретную покупку или событие.':'Здесь появятся цели накоплений.'}</MoneyEmpty>:p.goals.map(goal=>{
-          const target=cents(goal.targetAmount),current=cents(goal.currentAmount);
-          const valid=Number.isFinite(goal.targetAmount)&&Number.isFinite(goal.currentAmount)&&Number.isSafeInteger(target)&&Number.isSafeInteger(current)&&target>0&&current>=0;
-          const percent=valid?Math.min(100,current/target*100):0;
+          const progress=savingsGoalProgress(goal.targetAmount,goal.currentAmount);
           return <article key={goal.id} data-money-goal={goal.id} className="money-goal-row">
             <div className="money-goal-head">
               <span className="money-row-icon" aria-hidden="true">{getIconById(goal.icon,20)}</span>
@@ -135,9 +134,9 @@ function MoneyGoalsWorkspace({p,heading,onAccounts}:{p:MoneyPilotProps;heading:R
               {!p.privacy&&<MoneyButton variant="secondary" aria-label={'Редактировать цель: '+goal.title} disabled={!p.canManageGoals} onClick={()=>p.onEditGoal(goal)}>Изменить</MoneyButton>}
             </div>
             <div className="money-goal-money"><div><small>Накоплено</small><strong data-money-goal-current>{money(goal.currentAmount)}</strong></div><div><small>Цель</small><strong data-money-goal-target>{money(goal.targetAmount)}</strong></div></div>
-            {!p.privacy&&valid&&<><div className="money-progress" role="progressbar" aria-label={'Прогресс: '+goal.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}><span style={{width:percent+'%'}}/></div>
-              <div className="money-goal-progress-label"><span>{current>=target?'Цель достигнута':'Осталось '+money(fromCents(target-current))}</span><strong>{Math.floor(percent)}%</strong></div></>}
-            {!p.privacy&&!valid&&<p role="status" className="money-muted">{p.canManageGoals?'Проверьте суммы цели в редакторе.':'Прогресс недоступен из-за некорректных сумм цели.'}</p>}
+            {!p.privacy&&progress&&<><div className="money-progress" role="progressbar" aria-label={'Прогресс: '+goal.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent}><span style={{width:progress.percent+'%'}}/></div>
+              <div className="money-goal-progress-label"><span>{progress.complete?'Цель достигнута':'Осталось '+money(fromCents(progress.remainingCents))}</span><strong>{progress.displayPercent}%</strong></div></>}
+            {!p.privacy&&!progress&&<p role="status" className="money-muted">{p.canManageGoals?'Проверьте суммы цели в редакторе.':'Прогресс недоступен из-за некорректных сумм цели.'}</p>}
           </article>;
         })}
         {p.privacy&&<p className="money-caption">Суммы и прогресс скрыты. Отключите приватность для редактирования.</p>}

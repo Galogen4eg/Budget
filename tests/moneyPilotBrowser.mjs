@@ -355,6 +355,7 @@ try{
         assert.equal(await goalPage.getByRole('button',{name:/Редактировать цель:/}).count(),0);
       }else{
         assert.ok(Math.abs(Number(await goal.getByRole('progressbar').getAttribute('aria-valuenow'))-12.555)<1e-8);
+        assert.match(await goal.innerText(),/\b12%/);
         assert.equal(await goalPage.locator('[data-money-goal="qa-money-goal-done"]').getByRole('progressbar').getAttribute('aria-valuenow'),'100');
         assert.equal(await goalPage.locator('[data-money-goal="qa-money-goal-invalid"]').getByRole('progressbar').count(),0);
       }
@@ -892,6 +893,17 @@ try{
     const settingsDialog=page.getByRole('dialog',{name:'Настройки',exact:true});
     await settingsDialog.waitFor({state:'visible'});
     assert.equal(await settingsDialog.getAttribute('data-money-theme'),theme);
+    if(width===1440&&!customized){
+      await settingsDialog.locator('[data-settings-nav="goals"]:visible').click();
+      const goalsSettings=settingsDialog.getByRole('region',{name:'Накопительные цели',exact:true});
+      const partial=goalsSettings.locator('article').filter({hasText:'QA отпуск'});
+      const completed=goalsSettings.locator('article').filter({hasText:'QA покупка'});
+      const invalid=goalsSettings.locator('article').filter({hasText:'QA старая цель'});
+      assert.match(await partial.innerText(),/\b12%/);
+      assert.match(await completed.innerText(),/\b100%/);
+      assert.equal(await invalid.getByRole('progressbar').count(),0);
+      assert.match(await invalid.innerText(),/Прогресс недоступен/);
+    }
     const appearanceLink=settingsDialog.locator('[data-settings-nav="appearance"]:visible');
     if(width===390){
       await appearanceLink.focus();

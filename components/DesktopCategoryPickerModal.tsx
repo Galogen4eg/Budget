@@ -599,7 +599,7 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
                               <div key={sub.id} className="relative group/sub flex items-center gap-1 min-w-0">
                                 <button 
                                   type="button"
-                                  onClick={() => handleSelect(sub.id)}
+                                  aria-pressed={isSubSelected} onClick={() => handleSelect(sub.id)}
                                   className={`flex-1 text-left p-3 rounded-xl border flex items-center justify-between transition-all cursor-pointer ${
                                     isSubSelected
                                       ? 'border-[#3E6543] bg-[#3E6543] text-white shadow-xs'

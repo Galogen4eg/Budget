@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { terraTransition } from '../utils/uiMotion';
 import { User, Lock, Eye, EyeOff, ShieldCheck, ArrowRight, UserPlus, LogIn, X, Mail, KeyRound, Loader2, CheckCircle2, Leaf } from 'lucide-react';
@@ -27,6 +27,14 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
   const [resetError,setResetError]=useState('');
   const closeReset=()=>{if(isSendingReset)return;setIsResetModalOpen(false);setResetSuccess(false);setResetError('');};
   const resetSurface=useModalSurface(closeReset,{enabled:isResetModalOpen,initialSelector:'#budget-reset-login'});
+  const resetEmailField=useRef<HTMLInputElement>(null);
+  const closeResetSuccess=useRef<HTMLButtonElement>(null);
+  useLayoutEffect(()=>{
+    if(isResetModalOpen&&!isSendingReset){
+      if(resetSuccess)closeResetSuccess.current?.focus();
+      else if(resetError)resetEmailField.current?.focus();
+    }
+  },[isResetModalOpen,isSendingReset,resetError,resetSuccess]);
 
   // Helper to format short login (e.g. "alex") into internal format
   const formatLoginToEmail = (loginInput: string) => {
@@ -49,14 +57,11 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
 
   const handleSendResetLink = async (e: React.FormEvent) => {
     e.preventDefault();
-    const clean = resetInput.trim();
-    if (!clean) {
-      setResetError('Введите ваш логин или email');
+    const formattedLogin=resetInput.trim().toLowerCase();
+    if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formattedLogin)||formattedLogin.endsWith('@family.local')){
+      setResetError('Введите реальный e-mail, привязанный к аккаунту. Короткий логин не принимает письма.');
       return;
     }
-
-    const formattedLogin = formatLoginToEmail(clean);
-
     if(isSendingReset)return;
     setResetError('');
     setIsSendingReset(true);
@@ -281,7 +286,7 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
                 </div>
                 <button
                   type="button"
-                  aria-label="Закрыть восстановление пароля" onClick={closeReset}
+                  aria-label="Закрыть восстановление пароля" disabled={isSendingReset} onClick={closeReset}
                   className="p-1.5 rounded-full hover:bg-[var(--terra-soft)] text-[#78857a] hover:text-[var(--terra-ink)] transition-colors cursor-pointer"
                 >
                   <X size={18} />
@@ -291,21 +296,21 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
               {!resetSuccess ? (
                 <form onSubmit={handleSendResetLink} className="space-y-4">
                   <p className="text-xs text-[var(--terra-muted)] leading-relaxed">
-                    Введите логин или e-mail от вашего аккаунта. Мы отправим ссылку для сброса пароля.
+                    Укажите e-mail, привязанный к аккаунту. Мы отправим ссылку для сброса пароля.
                   </p>
 
                   <div className="space-y-1.5">
-                    <label htmlFor="budget-reset-login" className="block text-xs font-bold text-[var(--terra-ink)]">Логин или E-mail</label>
+                    <label htmlFor="budget-reset-login" className="block text-xs font-bold text-[var(--terra-ink)]">E-mail аккаунта</label>
                     <div className="relative">
                       <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#78857a]">
                         <User size={16} />
                       </span>
                       <input
-                        id="budget-reset-login" type="text"
+                        ref={resetEmailField} id="budget-reset-login" inputMode="email" autoComplete="email" type="text" disabled={isSendingReset}
                         required
                         value={resetInput}
                         onChange={e => {setResetInput(e.target.value);setResetError('');}}
-                        placeholder="например: alexander или user@gmail.com"
+                        placeholder="name@example.com"
                         className="w-full pl-10 pr-4 py-2.5 bg-[var(--terra-soft)] border border-[var(--terra-control-border)] rounded-xl text-sm placeholder-[#9ba59d] text-[var(--terra-ink)] focus:bg-[var(--terra-surface)] focus:border-[#3e6b48] focus:ring-2 focus:ring-[#3e6b48]/15 focus:outline-none transition-colors"
                       />
                     </div>
@@ -315,7 +320,7 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
                   <div className="flex gap-2.5 pt-1">
                     <button
                       type="button"
-                      onClick={closeReset}
+                      disabled={isSendingReset} onClick={closeReset}
                       className="flex-1 py-2.5 px-4 bg-[var(--terra-soft)] hover:bg-[#e2dcd3] text-[#354037] font-bold text-xs rounded-xl transition-colors cursor-pointer"
                     >
                       Отмена
@@ -341,7 +346,7 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
                   </p>
                   <button
                     type="button"
-                    onClick={closeReset}
+                    ref={closeResetSuccess} onClick={closeReset}
                     className="w-full py-2.5 bg-[#3e6b48] text-white font-bold text-xs rounded-xl cursor-pointer"
                   >
                     Понятно, закрыть

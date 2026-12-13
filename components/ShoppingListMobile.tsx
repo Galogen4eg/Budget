@@ -1,3 +1,4 @@
+import { useMoneyShoppingEditor } from '../hooks/useMoneyShoppingEditor';
 import {TerraIconButton} from './TerraIconButton';
 import {TerraShoppingCopy,TerraShoppingQuantity} from './TerraShoppingRowParts';
 import { TerraEmptyState } from './TerraEmptyState';
@@ -34,6 +35,7 @@ import { resolveShoppingMemberId } from '../utils/shoppingMember';
 import { captureCompletedSelection, resolveCompletedDeletion } from '../utils/shoppingClearSelection';
 
 export interface ShoppingListMobileProps {
+  moneyActive?: boolean;
   items: ShoppingItem[];
   setItems: React.Dispatch<React.SetStateAction<ShoppingItem[]>>;
   settings: AppSettings;
@@ -73,7 +75,8 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
   onSendToTelegram,
   onOpenSettings,
   onOpenNotifications,
-  beforeContent
+  beforeContent,
+  moneyActive
 }) => {
   const { familyId, user } = useAuth();
 
@@ -120,15 +123,22 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
 
   const apiKey = settings.geminiApiKey || process.env.API_KEY;
 
+  const moneyEdit = useMoneyShoppingEditor({
+    itemId: moneyActive && isAddModalOpen ? editingItem?.id : undefined,
+    draft: [newItemTitle, newItemAmount, newItemUnit, selectedAisle, newItemPriority, newItemMemberId],
+    busy: isSavingModal,
+    onClose: () => { if (!modalSaving.current) setIsAddModalOpen(false); }
+  });
+
   // Focus modal input when modal opens or after adding
   useEffect(() => {
-    if (isAddModalOpen) {
+    if (isAddModalOpen && !moneyEdit.active) {
       const timer = setTimeout(() => {
         modalTitleInputRef.current?.focus();
       }, 150);
       return () => clearTimeout(timer);
     }
-  }, [isAddModalOpen]);
+  }, [isAddModalOpen, moneyEdit.active]);
 
   // Common family list; search is the same on both devices.
   const filteredItems=useMemo(()=>filterShoppingItems(items,searchQuery),[items,searchQuery]);
@@ -693,11 +703,12 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
       <AnimatePresence>
         {isAddModalOpen && (
           <div className="fixed inset-0 z-[2500] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 font-body">
-            <div className="fixed inset-0 -z-10" onClick={() => {if(!modalSaving.current)setIsAddModalOpen(false);}} />
+            <div className="fixed inset-0 -z-10" onClick={moneyEdit.requestClose} />
             <motion.div 
               initial={{ y: 50, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: 50, opacity: 0 }}
+              {...moneyEdit.dialog}
               data-testid="terra-shopping-editor" className="w-full max-w-md bg-[var(--terra-surface)] rounded-t-2xl sm:rounded-2xl shadow-2xl border-0 sm:border border-[var(--terra-border)] flex flex-col min-h-0 h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[90dvh] overflow-hidden pt-[env(safe-area-inset-top,0px)] sm:pt-0"
             >
               <TerraDialogHeader>
@@ -713,7 +724,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                 </div>
                 <button 
                   type="button"
-                  disabled={isSavingModal} onClick={() => setIsAddModalOpen(false)}
+                  disabled={isSavingModal} onClick={moneyEdit.requestClose}
                   aria-label="Закрыть редактор товара"
                   className="min-w-[44px] min-h-[44px] rounded-xl bg-[#EEE9DF] dark:bg-white/10 flex items-center justify-center text-[var(--terra-ink)] dark:text-white cursor-pointer"
                 >
@@ -742,6 +753,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                   </label>
                   <input 
                     ref={modalTitleInputRef}
+                    data-shopping-editor-name aria-label="Название товара"
                     type="text"
                     required
                     value={newItemTitle}
@@ -768,7 +780,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                       Единица
                     </label>
                     <select 
-                      value={newItemUnit}
+                      aria-label="Единица" value={newItemUnit}
                       onChange={e => setNewItemUnit(e.target.value as any)}
                       className="min-h-[44px] w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[var(--terra-soft)] text-sm text-[var(--terra-ink)] dark:text-white border border-[var(--terra-border)] dark:border-white/10 focus:outline-none focus:border-[var(--terra-primary)]"
                     >
@@ -784,7 +796,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                     Отдел / Категория
                   </label>
                   <select 
-                    value={selectedAisle}
+                    aria-label="Отдел / Категория" value={selectedAisle}
                     onChange={e => setSelectedAisle(e.target.value)}
                     className="min-h-[44px] w-full px-3.5 py-2.5 rounded-xl bg-white dark:bg-[var(--terra-soft)] text-sm text-[var(--terra-ink)] dark:text-white border border-[var(--terra-border)] dark:border-white/10 focus:outline-none focus:border-[var(--terra-primary)]"
                   >
@@ -855,6 +867,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
           </div>
         )}
       </AnimatePresence>
+      {moneyEdit.prompt}
 
     </div>
   );

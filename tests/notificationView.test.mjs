@@ -31,6 +31,15 @@ test('notification storage isolates user and family, waits for auth and keeps de
  assert.equal(localNotificationKey({...scope,uid:undefined}),null);
  assert.notEqual(key,localNotificationKey({familyId:null,authLoading:false,isOfflineMode:true}));
 });
+test('explicit offline demo can read only its own notification slot',()=>{
+ const demo={familyId:null,uid:'demo-local-user',authLoading:false,isOfflineMode:true};
+ assert.equal(localNotificationKey(demo),'terra:notifications:v1:demo');
+ assert.equal(localNotificationKey({...demo,authLoading:true}),null);
+ assert.equal(localNotificationKey({...demo,familyId:'unexpected-family'}),null);
+ assert.equal(localNotificationKey({...demo,isOfflineMode:false}),null);
+ assert.equal(localNotificationKey({...demo,uid:'real-user'}),null);
+ assert.notEqual(localNotificationKey({...demo,uid:'real-user',familyId:'real-family'}),localNotificationKey(demo));
+});
 test('delivery, read and dismissal survive reload without duplicates',()=>{
  const initial={...emptyLocalNotifications(),reminders:[{id:'one',text:'QA',createdAt:0,targetTime:10},{id:'two',text:'Later',createdAt:0,targetTime:100}]};
  const result=deliverDueReminders(initial,10);

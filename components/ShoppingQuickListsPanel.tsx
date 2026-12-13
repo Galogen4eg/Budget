@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BookMarked, RotateCcw, Plus, Trash2, Loader2, ChevronUp, Package } from 'lucide-react';
+import { BookMarked, RotateCcw, Plus, Trash2, Loader2, ChevronUp, Package, CreditCard } from 'lucide-react';
 import { TOOLBAR_ACTION, TOOLBAR_ACTION_IDLE, TOOLBAR_ACTION_PRIMARY, SURFACE_CARD } from './filterUiTokens';
 import { toast } from 'sonner';
 import { useAuth } from '../contexts/AuthContext';
@@ -19,6 +19,7 @@ import {
 interface Props {
   items: ShoppingItem[];
   members: FamilyMember[];
+  onOpenWallet?:()=>void;
 }
 
 const BUILTIN: Pick<SavedShoppingList,'id'|'name'|'items'>[] = [
@@ -40,7 +41,7 @@ const BUILTIN: Pick<SavedShoppingList,'id'|'name'|'items'>[] = [
   ] }
 ];
 
-export const ShoppingQuickListsPanel: React.FC<Props> = ({ items, members }) => {
+export const ShoppingQuickListsPanel: React.FC<Props> = ({ items, members,onOpenWallet }) => {
   const { familyId, user } = useAuth();
   const { shoppingReady, pantry } = useData();
   const [section, setSection] = useState<'templates' | 'history' | 'pantry' | null>(null);
@@ -141,7 +142,7 @@ export const ShoppingQuickListsPanel: React.FC<Props> = ({ items, members }) => 
 
   return (
     <div data-testid="shopping-library" className="min-w-0 terra-shopping-library space-y-2">
-      <div className="terra-shopping-tools">
+      <div className={'terra-shopping-tools'+(onOpenWallet?' money-shopping-tools':'')}>
         <button type="button" onClick={()=>toggleSection('templates')}
           aria-label="Быстрые списки" title="Быстрые списки" aria-expanded={section === 'templates'}
           aria-controls="shopping-template-options"
@@ -155,6 +156,7 @@ export const ShoppingQuickListsPanel: React.FC<Props> = ({ items, members }) => 
           <RotateCcw size={16} aria-hidden="true"/> Повторить {section === 'history' && <ChevronUp size={14}/>}
         </button>
         <button type="button" onClick={()=>toggleSection('pantry')} aria-expanded={section==='pantry'} aria-controls="shopping-pantry-options" className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_IDLE+" grow"}><Package size={16}/> Кладовая <span className="tabular-nums">{pantry.length}</span></button>
+        {onOpenWallet&&<button type="button" onClick={onOpenWallet} aria-label="Карты лояльности" className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_IDLE+" grow"}><CreditCard size={16} aria-hidden="true"/> Карты</button>}
       </div>
 
       {section === 'templates' && (

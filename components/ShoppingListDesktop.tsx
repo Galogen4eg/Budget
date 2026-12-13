@@ -1,3 +1,4 @@
+import { useMoneyShoppingEditor } from '../hooks/useMoneyShoppingEditor';
 import {TerraShoppingCopy,TerraShoppingQuantity} from './TerraShoppingRowParts';
 import { TerraEmptyState } from './TerraEmptyState';
 import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
@@ -56,6 +57,7 @@ import { resolveShoppingMemberId } from '../utils/shoppingMember';
 import { captureCompletedSelection, resolveCompletedDeletion } from '../utils/shoppingClearSelection';
 
 interface ShoppingListProps {
+  moneyActive?: boolean;
   items: ShoppingItem[];
   setItems: React.Dispatch<React.SetStateAction<ShoppingItem[]>>;
   settings: AppSettings;
@@ -199,7 +201,8 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
   members,
   onMoveToPantry,
   onSendToTelegram,
-  beforeContent
+  beforeContent,
+  moneyActive
 }) => {
   const { familyId, user } = useAuth();
   const [isSendingTelegram, setIsSendingTelegram] = useState(false);
@@ -236,6 +239,14 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
   const [isUrgent, setIsUrgent] = useState(false);
   const [itemEstimatedPrice, setItemEstimatedPrice] = useState<number>(100);
   
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+  const moneyEdit = useMoneyShoppingEditor({
+    itemId: moneyActive && isModalOpen ? editingItem?.id : undefined,
+    draft: [itemName, String(itemAmount), itemUnit, itemCategory, itemMemberId, isUrgent, itemEstimatedPrice],
+    busy: isSavingEdit,
+    onClose: () => setIsModalOpen(false)
+  });
+
   const validModalAmount = parseShoppingQuantity(itemAmount, itemUnit);
   const modalStep = shoppingQuantityStep(itemUnit);
 
@@ -884,7 +895,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                     }}
                     placeholder="Например, молоко 1 л"
                     aria-label="Быстрое добавление товаров"
-                    className="w-full min-w-0 bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] border border-[var(--terra-border)] dark:border-white/10 rounded-xl text-xs sm:text-sm font-medium text-[var(--terra-ink)] dark:text-white placeholder-[#74796E] min-h-[48px] py-2.5 sm:py-3 pl-3.5 sm:pl-4 pr-14 focus:outline-none focus:ring-2 focus:ring-[#4A7C59]/40 focus:bg-white dark:focus:bg-[var(--terra-soft)] transition"
+                    className="w-full min-w-0 bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] border border-[var(--terra-border)] dark:border-white/10 rounded-xl text-xs sm:text-sm font-medium text-[var(--terra-ink)] dark:text-white placeholder:text-[var(--terra-muted)] min-h-[48px] py-2.5 sm:py-3 pl-3.5 sm:pl-4 pr-14 focus:outline-none focus:ring-2 focus:ring-[#4A7C59]/40 focus:bg-white dark:focus:bg-[var(--terra-soft)] transition"
                   />
                   <button 
                     type="submit"
@@ -1015,7 +1026,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                       if (!confirmClearCompleted) setClearSelection(captureCompletedSelection(completedItems));
                       else void handleClearCompleted();
                     }}
-                    className="min-h-[44px] px-3 text-xs text-[#B83230] hover:underline font-semibold flex items-center gap-1 transition cursor-pointer disabled:opacity-50"
+                    className="min-h-[44px] px-3 text-xs text-[var(--terra-danger-text)] hover:underline font-semibold flex items-center gap-1 transition cursor-pointer disabled:opacity-50"
                   >
                     <Trash2 size={13} />
                     <span>{isClearingCompleted ? 'Удаление…' : confirmClearCompleted ? `Удалить ${clearSelection?.length ?? 0}?` : 'Очистить купленные'}</span>
@@ -1024,7 +1035,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
 
                 {confirmClearCompleted && (
                   <div role="status" className="flex items-center gap-3 rounded-xl bg-rose-50 dark:bg-rose-950/20 p-3 text-xs text-red-700 dark:text-red-300">
-                    Удалить показанные купленные товары из общего списка?
+                    Удалить выбранные купленные позиции из общего списка?
                     <button type="button" disabled={isClearingCompleted} onClick={() => setClearSelection(null)}
                       className="min-h-[44px] px-3 underline font-semibold">Отмена</button>
                   </div>
@@ -1102,7 +1113,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
       {/* Interactive Add/Edit Item Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 ">
-          <div data-testid="terra-shopping-editor" className="relative w-full max-w-xl bg-[var(--terra-surface)] rounded-2xl shadow-2xl border border-[var(--terra-border)] overflow-hidden flex flex-col min-h-0 max-h-[calc(100dvh-2rem)]">
+          <div {...moneyEdit.dialog} data-testid="terra-shopping-editor" className="relative w-full max-w-xl bg-[var(--terra-surface)] rounded-2xl shadow-2xl border border-[var(--terra-border)] overflow-hidden flex flex-col min-h-0 max-h-[calc(100dvh-2rem)]">
             
             {/* Modal Header */}
             <TerraDialogHeader>
@@ -1119,7 +1130,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
               </div>
 
               <button 
-                onClick={() => setIsModalOpen(false)}
+                disabled={isSavingEdit} onClick={moneyEdit.requestClose}
                 aria-label="Закрыть редактор товара"
                 className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[var(--terra-muted)] hover:bg-[var(--terra-soft)] dark:hover:bg-stone-800 transition cursor-pointer"
               >
@@ -1162,7 +1173,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                     }}
                     placeholder="Например: Сыр маасдам, Хлеб, Яблоки..."
                     className="flex-1 px-4 py-3 rounded-xl bg-white dark:bg-[var(--terra-soft)] text-sm font-semibold text-[var(--terra-ink)] dark:text-white placeholder-[#74796E] border border-[var(--terra-border)] dark:border-white/5 focus:outline-none focus:ring-2 focus:ring-[#4A7C59]"
-                    autoFocus
+                    data-shopping-editor-name aria-label="Наименование товара" autoFocus={!moneyEdit.active}
                   />
                   <button
                     type="button"
@@ -1276,7 +1287,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                 </label>
                 <div className="relative">
                   <select 
-                    value={itemCategory}
+                    aria-label="Отдел / Категория" value={itemCategory}
                     onChange={(e) => {
                       setItemCategory(e.target.value);
                       const dept = DEPARTMENTS.find(d => d.id === e.target.value);
@@ -1314,13 +1325,19 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
             {/* Modal Footer */}
             <TerraDialogFooter>
               <button 
-                onClick={() => setIsModalOpen(false)}
+                disabled={isSavingEdit} onClick={moneyEdit.requestClose}
                 className="px-4 py-2.5 rounded-xl bg-transparent hover:bg-[var(--terra-soft)] dark:hover:bg-stone-800 text-[var(--terra-muted)] dark:text-stone-300 text-sm font-semibold transition cursor-pointer"
               >
                 Отмена
               </button>
               <button 
-                onClick={() => handleSaveModal()}
+                disabled={isSavingEdit}
+                onClick={async () => {
+                  if (!moneyEdit.active) return handleSaveModal();
+                  if (isSavingEdit) return;
+                  setIsSavingEdit(true);
+                  try { await handleSaveModal(); } finally { setIsSavingEdit(false); }
+                }}
                 className="px-5 py-2.5 rounded-xl bg-[#4A7C59] text-white text-sm font-semibold hover:bg-[#3D694B] transition  cursor-pointer"
               >
                 {editingItem ? 'Сохранить изменения' : 'Добавить в список'}
@@ -1330,6 +1347,8 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
           </div>
         </div>
       )}
+
+      {moneyEdit.prompt}
 
       {/* Voice Recording HUD / Modal */}
       {isVoiceModalOpen && (

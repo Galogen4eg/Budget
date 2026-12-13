@@ -17,6 +17,7 @@ import { getIconById } from '../constants';
 import { toast } from 'sonner';
 
 interface GoalModalProps {
+  moneyTheme?: 'light'|'dark';
   goal: SavingsGoal | null;
   onClose: () => void;
   onSave: (goal: SavingsGoal) => void | Promise<void>;
@@ -39,7 +40,7 @@ const PRESET_COLORS = [
   '#FF3B30', '#5856D6', '#00C7BE', '#FFCC00', '#5AC8FA'
 ];
 
-const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, settings }) => {
+const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, settings, moneyTheme }) => {
   const [title, setTitle] = useState(goal?.title || '');
   const [targetAmount, setTargetAmount] = useState(goal?.targetAmount.toString() || '');
   const [currentAmount, setCurrentAmount] = useState(goal?.currentAmount.toString() || '');
@@ -49,6 +50,8 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
   const [busy,setBusy]=useState(false);
   const [draftId]=useState(()=>goal?.id||generateUniqueId());
   const [formError,setFormError]=useState('');
+  const titleField=React.useRef<HTMLInputElement>(null);
+  const targetField=React.useRef<HTMLInputElement>(null);
   const viewport=useMobileViewport();
   const requestClose=()=>{if(!busy)onClose();};
   const surface=useModalSurface(requestClose,{initialSelector:'[aria-label="Закрыть редактор цели"]'});
@@ -59,6 +62,7 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
     setFormError('');
     if (!title.trim() || !targetAmount) {
       setFormError('Заполните название и целевую сумму');
+      (!title.trim()?titleField:targetField).current?.focus();
       return;
     }
 
@@ -97,7 +101,7 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
         animate={{opacity:1,y:0}}
         exit={{opacity:0}}
         transition={terraTransition(reduced)}
-        data-testid="terra-goal-dialog" data-terra-settle-panel
+        data-testid="terra-goal-dialog" data-terra-settle-panel data-money-settings-dialog={moneyTheme?true:undefined} data-money-theme={moneyTheme}
         className="relative bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-lg h-full md:h-auto max-h-full md:max-h-[90dvh] md:rounded-2xl md:border border-[var(--terra-border)] shadow-lg overflow-hidden flex flex-col min-h-0 pt-[env(safe-area-inset-top,0px)]"
       >
         <TerraDialogHeader>
@@ -108,16 +112,16 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
           <TerraDialogBody className="space-y-4">
             <label className="block space-y-1 text-sm font-medium">
               <span>Название цели</span>
-              <TerraInput type="text" aria-label="Название цели" placeholder="Например, отпуск" value={title} disabled={busy} onChange={event=>setTitle(event.target.value)} className="!text-base"/>
+              <TerraInput type="text" ref={titleField} aria-label="Название цели" placeholder="Например, отпуск" value={title} disabled={busy} onChange={event=>{setFormError('');setTitle(event.target.value);}} className="!text-base"/>
             </label>
             <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-3">
               <label className="block min-w-0 space-y-1 text-sm font-medium">
                 <span>Целевая сумма ({settings.currency})</span>
-                <TerraInput type="number" inputMode="decimal" min="0.01" step="0.01" aria-label="Целевая сумма" value={targetAmount} disabled={busy} onChange={event=>setTargetAmount(event.target.value)} className="!text-base"/>
+                <TerraInput type="number" inputMode="decimal" min="0.01" step="0.01" ref={targetField} aria-label="Целевая сумма" value={targetAmount} disabled={busy} onChange={event=>{setFormError('');setTargetAmount(event.target.value);}} className="!text-base"/>
               </label>
               <label className="block min-w-0 space-y-1 text-sm font-medium">
                 <span>Накоплено ({settings.currency})</span>
-                <TerraInput type="number" inputMode="decimal" min="0" step="0.01" aria-label="Накоплено" value={currentAmount} disabled={busy} onChange={event=>setCurrentAmount(event.target.value)} className="!text-base"/>
+                <TerraInput type="number" inputMode="decimal" min="0" step="0.01" aria-label="Накоплено" value={currentAmount} disabled={busy} onChange={event=>{setFormError('');setCurrentAmount(event.target.value);}} className="!text-base"/>
               </label>
             </div>
             <fieldset className="min-w-0 space-y-2" disabled={busy}>

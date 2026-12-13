@@ -14,8 +14,8 @@ import {CategoryShareRail} from '../CategoryShareRail';
 import {ICON_ACTION,TOOLBAR_ACTION_IDLE} from '../filterUiTokens';
 
 type Item={id:string;name:string;amount:number;percent:number;color:string};
-type Props={items:Item[];total:number;period:string;privacyMode:boolean;onClose:()=>void;onSelect:(id:string)=>void;testId?:string};
-export function OverviewCategoriesModal({items,total,period,privacyMode,onClose,onSelect,testId='overview-all-categories'}:Props){
+type Props={moneyTheme?:'light'|'dark';items:Item[];total:number;period:string;privacyMode:boolean;onClose:()=>void;onSelect:(id:string)=>void;testId?:string};
+export function OverviewCategoriesModal({items,total,period,privacyMode,onClose,onSelect,testId='overview-all-categories',moneyTheme}:Props){
  useBodyScrollLock(true);
  useModalBackHandler(true,onClose);
  const surface=useModalSurface(onClose,{initialSelector:'[aria-label="Закрыть список категорий"]'});
@@ -23,7 +23,7 @@ export function OverviewCategoriesModal({items,total,period,privacyMode,onClose,
  const amount=(value:number)=>privacyMode?'••••••':formatBudgetMoney(value)+' ₽';
  return createPortal(
   <div className="fixed inset-0 z-[70] bg-black/40 flex items-end sm:items-center justify-center sm:p-4" onClick={onClose}>
-   <motion.div {...surface} role="dialog" aria-modal="true" aria-labelledby="overview-all-categories-title" data-testid={testId}
+   <motion.div {...surface} data-money-budget-dialog={moneyTheme?true:undefined} data-money-theme={moneyTheme} role="dialog" aria-modal="true" aria-labelledby="overview-all-categories-title" data-testid={testId}
     initial={reduced?false:{opacity:0,y:6}} animate={{opacity:1,y:0}} transition={terraTransition(reduced,.20)}
     className="terra-editor-shell flex flex-col w-full max-w-xl h-full sm:h-auto max-h-full sm:max-h-[90dvh] overflow-hidden bg-[var(--terra-surface)] text-[var(--terra-ink)] sm:rounded-2xl border border-[var(--terra-border)] shadow-xl pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]" onClick={event=>event.stopPropagation()}>
     <TerraDialogHeader align="start">

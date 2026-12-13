@@ -13,9 +13,9 @@ import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useDialogFocus } from '../hooks/useDialogFocus';
 import { notificationView, markNotificationsRead, type NotificationFilter } from '../utils/notificationView';
 
-interface NotificationsModalProps { readonly onClose: () => void; readonly pendingReviewCount?: number; readonly onOpenReview?: () => void; readonly reviewAvailable?: boolean; readonly onOpenEvent?: (id:string,date:string)=>void; }
+interface NotificationsModalProps { readonly moneyTheme?:'light'|'dark'; readonly onClose: () => void; readonly pendingReviewCount?: number; readonly onOpenReview?: () => void; readonly reviewAvailable?: boolean; readonly onOpenEvent?: (id:string,date:string)=>void; }
 const control = 'min-h-[44px] min-w-[44px] rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors motion-reduce:transition-none';
-export const NotificationsModal: React.FC<NotificationsModalProps> = ({ onClose, pendingReviewCount = 0, onOpenReview, reviewAvailable = true, onOpenEvent }) => {
+export const NotificationsModal: React.FC<NotificationsModalProps> = ({ onClose, pendingReviewCount = 0, onOpenReview, reviewAvailable = true, onOpenEvent,moneyTheme }) => {
  const { notifications, setNotifications, dismissNotification } = useData();
  const [filter,setFilter] = useState<NotificationFilter>('all');
  const {items,unread} = notificationView(notifications,filter);
@@ -33,7 +33,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({ onClose,
    <motion.div initial={reduced?false:{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={terraTransition(reduced,.18)} onClick={onClose} aria-hidden="true" className="absolute inset-0 bg-black/40"/>
    <motion.div ref={dialogRef} tabIndex={-1} data-terra-dialog role="dialog" aria-modal="true" aria-labelledby={headingId}
     onKeyDown={onDialogKeyDown}
-    data-terra-settle-panel data-testid="terra-notifications-dialog"
+    data-terra-settle-panel data-money-notifications-dialog={moneyTheme?true:undefined} data-money-theme={moneyTheme} data-testid="terra-notifications-dialog"
     initial={reduced?false:{opacity:0,y:8}} animate={{opacity:1,y:0}} exit={{opacity:0,y:8}} transition={terraTransition(reduced,.18)}
     className="relative w-full max-w-[480px] h-[100dvh] sm:h-auto sm:max-h-[85dvh] bg-[var(--terra-surface)] text-[var(--terra-ink)] sm:rounded-2xl sm:border border-[var(--terra-border)] flex flex-col overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
     <TerraDialogHeader className="flex-wrap">
@@ -49,7 +49,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({ onClose,
      )}
     </div>
     <TerraDialogBody padding="list" className="divide-y divide-[var(--terra-border)]">
-     {visibleCount===0 ? <TerraEmptyState align="center" message={filter==='unread'?'Нет новых уведомлений':'Нет уведомлений'}/> :
+     {visibleCount===0 ? <TerraEmptyState align="center" message={filter==='unread'?'Нет новых уведомлений':'Нет уведомлений'} detail={moneyTheme?(filter==='unread'?'Все уведомления прочитаны.':'Здесь появятся напоминания о платежах, планах и операциях на разбор.'):undefined}/> :
       <>{hasReview && <article data-testid="pending-review-notification" className="py-3 flex gap-2 items-start"><div className="flex-1 min-w-0"><h3 className="text-sm font-semibold">Операции требуют разбора</h3><p className="text-sm mt-1">На разбор: {pendingReviewCount}</p><button type="button" data-testid="notification-open-review" disabled={!reviewAvailable || !onOpenReview} onClick={onOpenReview} className={control+' mt-2 px-3 text-sm font-semibold bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] disabled:opacity-50'}>Перейти к разбору</button></div></article>}{items.map(item=><article key={item.id} className="py-3 flex gap-2 items-start">
        <div className="flex-1 min-w-0 break-words">
         <h3 className="text-sm font-semibold">{item.title}</h3>

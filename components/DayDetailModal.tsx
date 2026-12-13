@@ -17,6 +17,7 @@ import { monthlyMoneyTotals, formatBudgetMoney, formatSignedBudgetMoney, parseBu
 import {ICON_ACTION,TOOLBAR_ACTION,TOOLBAR_ACTION_IDLE,TOOLBAR_ACTION_PRIMARY} from './filterUiTokens';
 
 interface DayDetailModalProps {
+  moneyTheme?:'light'|'dark';
   isOpen: boolean;
   onClose: () => void;
   date: Date;
@@ -43,7 +44,7 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
   onEditTransaction,
   onAddTransactionForDay,
   dailySafeLimit,
-  privacyMode
+  privacyMode,moneyTheme
 }) => {
   useBodyScrollLock(isOpen);
   useModalBackHandler(isOpen,onClose);
@@ -75,7 +76,7 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
         onClick={onClose}
       >
         <motion.div 
-          {...surface} role="dialog" aria-modal="true" aria-labelledby="terra-day-detail-heading" data-testid="terra-day-detail"
+          {...surface} data-money-budget-dialog={moneyTheme?true:undefined} data-money-theme={moneyTheme} role="dialog" aria-modal="true" aria-labelledby="terra-day-detail-heading" data-testid="terra-day-detail"
           initial={reduced?false:{ y: 6, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: 6, opacity: 0 }}

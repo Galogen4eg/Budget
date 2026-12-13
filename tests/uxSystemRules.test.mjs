@@ -138,7 +138,7 @@ test('shopping, plan and settings editors use shared dialog regions',()=>{
   for(const part of ['Header','Body','Footer'])assert.ok(source.includes('<TerraDialog'+part),name+' missing '+part);
  }
  const mobile=read('components/ShoppingListMobile.tsx');
- assert.match(mobile,/<form onSubmit=\{\(e\) => handleSaveModalItem\(e, false\)\}[\s\S]*?<TerraDialogBody[\s\S]*?<\/TerraDialogBody>[\s\S]*?<TerraDialogFooter[\s\S]*?type="submit"[\s\S]*?<\/TerraDialogFooter>[\s\S]*?<\/form>/);
+ assert.match(mobile,/<form onSubmit=\{\(e\) => handleSaveModalItem\(e, [^\n]+submitter[^\n]+\)\}[\s\S]*?<TerraDialogBody[\s\S]*?<\/TerraDialogBody>[\s\S]*?<TerraDialogFooter[\s\S]*?type="submit"[\s\S]*?<\/TerraDialogFooter>[\s\S]*?<\/form>/);
  assert.match(read('components/EventModal.tsx'),/<TerraDialogBody ref=\{eventScrollRef\}/);
 });
 test('native checks and input-backed switches share semantic styling',()=>{

@@ -36,6 +36,7 @@
     "components/moneyPilot.css",
     "components/overview/OverviewCategoriesModal.tsx",
     "contexts/AuthContext.tsx",
+    "docs/money-default-preview.md",
     "docs/terra-heritage-implementation.md",
     "hooks/useModalBackHandler.ts",
     "public/fonts/heritage/README.md",
@@ -71,7 +72,9 @@
     "tests/budgetReleaseP1Browser.mjs",
     "tests/fullApplicationCrudBrowser.mjs",
     "tests/money-pilot.test.mjs",
+    "tests/moneyNotificationNavigationBrowser.mjs",
     "tests/moneyPilotBrowser.mjs",
+    "tests/notificationView.test.mjs",
     "tests/savingsGoalProgress.test.mjs",
     "tests/shoppingIteration75.test.mjs",
     "tests/terraV2PilotBrowser.mjs",
@@ -79,8 +82,11 @@
     "tests/uxSystemAuditBrowser.mjs",
     "tests/uxSystemRules.test.mjs",
     "utils/analyticsPresentation.ts",
+    "utils/localDemoIdentity.ts",
+    "utils/localNotificationState.ts",
     "utils/moneyPilot.ts",
-    "utils/savingsGoalProgress.ts"
+    "utils/savingsGoalProgress.ts",
+    "vite.config.ts"
   ],
   "directSections": [
     "overview",
@@ -97,6 +103,8 @@
     "Verify recovery and exit when finance data is pending, stale or failed.",
     "Check keyboard, touch and responsive navigation with populated synthetic data; review screenshots on both themes.",
     "Verify consistent savings goal display, privacy, and invalid amounts across views.",
-    "Verify critical existing ledger, import, wallet, receipt and integration paths without production data."
+    "Verify critical existing ledger, import, wallet, receipt and integration paths without production data.",
+    "Validate actual Money notification navigation in the explicit local demo; keep production and demo notification stores separate.",
+    "Validate the preview-only default with reversible URL fallback; keep the standard production build opt-in."
   ]
 }

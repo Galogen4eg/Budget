@@ -1,7 +1,16 @@
 import {budgetTransactionMonth,parseBudgetTransactionDate,isSavingsAccountTransfer} from './budgetFinancialMath.ts';
 
-export function moneyPilotEnabled(available:boolean,search:string):boolean {
-  return available && new URLSearchParams(search).get('money')==='1';
+export function moneyPilotEnabled(available:boolean,search:string,defaultOn=false):boolean {
+  if(!available)return false;
+  const selections=new URLSearchParams(search).getAll('money');
+  return selections.length===0?defaultOn:selections.length===1&&selections[0]==='1';
+}
+
+export function setMoneyPilotUrl(url:URL,enabled:boolean,defaultOn=false):URL {
+  const next=new URL(url);
+  if(enabled||defaultOn)next.searchParams.set('money',enabled?'1':'0');
+  else next.searchParams.delete('money');
+  return next;
 }
 
 export function moneyMonthRows<T extends {date:string}>(rows:readonly T[],month:Date):T[]{

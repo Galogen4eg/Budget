@@ -47,6 +47,7 @@ const TerraBudget = React.lazy(() => import('./components/TerraBudget'));
 const MoneyPilot = React.lazy(() => import('./components/MoneyPilot'));
 const MoneyShell = React.lazy(() => import('./components/money/MoneyShell'));
 const moneyPilotAvailable = import.meta.env.DEV || import.meta.env.VITE_MONEY_PILOT === '1';
+const moneyDefaultTrial = import.meta.env.VITE_MONEY_DEFAULT_TRIAL === true;
 const ShoppingList = React.lazy(() => import('./components/ShoppingList'));
 const FamilyChat = React.lazy(() => import('./components/FamilyChat'));
 const ServicesHub = React.lazy(() => import('./components/ServicesHub'));
@@ -84,7 +85,7 @@ import { useAuth } from './contexts/AuthContext';
 import { useData, DEFAULT_SETTINGS } from './contexts/DataContext';
 
 import { MENU_TABS, visibleMenuTabs, resolvedStartTab } from './utils/menuNavigation';
-import { moneyPilotEnabled, type MoneyBudgetArea, type MoneyView } from './utils/moneyPilot';
+import { moneyPilotEnabled,setMoneyPilotUrl, type MoneyBudgetArea, type MoneyView } from './utils/moneyPilot';
 import {calculateFamilyBudgetProjection} from './utils/familyBudgetProjection';
 import {projectSavingsAccount} from './utils/savingsAccount';
 import {budgetTransactionDay,budgetTransactionMonth,mandatoryPaymentStates,parseBudgetTransactionDate} from './utils/budgetFinancialMath';
@@ -173,7 +174,7 @@ export default function App() {
   // Opt-in presentation only. No persistent preference, data migration, or production default.
   const [moneyBudgetArea,setMoneyBudgetArea]=useState<MoneyBudgetArea>('plan');
   const openMoneyBudget=(area:MoneyBudgetArea='plan')=>{setMoneyBudgetArea(area);setActiveTab('budget');};
-  const [moneyPilot,setMoneyPilot]=useState(()=>moneyPilotEnabled(moneyPilotAvailable,typeof window==='undefined'?'':window.location.search));
+  const [moneyPilot,setMoneyPilot]=useState(()=>moneyPilotEnabled(moneyPilotAvailable,typeof window==='undefined'?'':window.location.search,moneyDefaultTrial));
   const tabScope=JSON.stringify([user?.uid??null,familyId??null]);
   // The financial readiness gate may unmount Money during a local write.
   // Retain only the non-sensitive presentation route, scoped to the current identity and policy.
@@ -186,8 +187,7 @@ export default function App() {
     if(!moneyPilotAvailable)return;
     setMoneyPilot(enabled);
     if(!enabled)setMoneyView('money');
-    const url=new URL(window.location.href);
-    if(enabled)url.searchParams.set('money','1');else url.searchParams.delete('money');
+    const url=setMoneyPilotUrl(new URL(window.location.href),enabled,moneyDefaultTrial);
     window.history.replaceState(window.history.state,'',url.toString());
   };
   const alfaScopeRef=useRef(tabScope);alfaScopeRef.current=tabScope;

@@ -1,5 +1,6 @@
 import type { AppNotification,Reminder } from '../types';
 import type { DueReminder } from './calendarReminders';
+import { LOCAL_DEMO_UID } from './localDemoIdentity.ts';
 
 export function calendarNotificationFromDue(due:DueReminder,date:string):AppNotification{
  return {id:'calendar_'+due.id,title:'Напоминание о событии',message:due.title,date,type:'info',isRead:false,target:{kind:'plan-event',eventId:due.eventId,date:due.date}};
@@ -10,6 +11,7 @@ export type LocalNotificationState={notifications:AppNotification[];dismissedIds
 export const emptyLocalNotifications=():LocalNotificationState=>({notifications:[],dismissedIds:[],reminders:[]});
 export function localNotificationKey({familyId,uid,authLoading,isOfflineMode}:{familyId:string|null;uid?:string;authLoading:boolean;isOfflineMode:boolean}):string|null{
  if(authLoading)return null;
+ if(uid===LOCAL_DEMO_UID)return isOfflineMode&&!familyId?'terra:notifications:v1:demo':null;
  if(familyId&&uid)return 'terra:notifications:v1:'+JSON.stringify([familyId,uid]);
  return isOfflineMode&&!uid?'terra:notifications:v1:demo':null;
 }

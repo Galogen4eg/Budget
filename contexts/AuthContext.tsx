@@ -14,6 +14,7 @@ import {
 } from 'firebase/auth';
 import { auth, googleProvider, messaging } from '../firebase';
 import { onMessage } from 'firebase/messaging';
+import { LOCAL_DEMO_UID } from '../utils/localDemoIdentity';
 import { disableCalendarPush } from '../utils/calendarPush';
 import { getOrInitUserFamily, getPendingFamilyInvitation, joinFamily } from '../utils/db';
 import { toast } from 'sonner';
@@ -66,7 +67,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const enterDemoMode = () => {
       const mockUser = {
-          uid: 'demo-local-user',
+          uid: LOCAL_DEMO_UID,
           displayName: 'Демо Пользователь',
           email: 'demo@local',
           isAnonymous: true,

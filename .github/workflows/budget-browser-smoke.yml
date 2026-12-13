@@ -50,6 +50,8 @@ jobs:
         run: node tests/budgetReleaseP1Browser.mjs
       - name: Money pilot browser scenarios
         run: node tests/moneyPilotBrowser.mjs
+      - name: Money calendar notification navigation
+        run: node tests/moneyNotificationNavigationBrowser.mjs
       - name: Upload screenshots when available
         if: always()
         uses: actions/upload-artifact@v6

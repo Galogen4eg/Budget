@@ -412,6 +412,23 @@ try{
     await filters.getByRole('button',{name:'Переводы',exact:true}).click();
     assert.equal(await rows.count(),1,label+' internal transfer filter');
     assert.match(await rows.first().innerText(),/Личный/);
+    if(!customized && (width===390 || width===1440)){
+     await rows.first().click();
+     if(width>=1200) await root.getByRole('complementary',{name:'Детали операции'}).getByRole('button',{name:'Редактировать',exact:true}).click();
+     const transferEditor=page.getByRole('dialog',{name:'Редактирование операции',exact:true});
+     const title=transferEditor.getByRole('textbox',{name:'Название в истории'});
+     const direction=transferEditor.getByRole('combobox',{name:'Направление перевода'});
+     assert.equal(await title.inputValue(),'QA накопления',label+' saved transfer name remains intact');
+     await title.fill('');
+     assert.equal(await title.getAttribute('placeholder'),'На накопительный счёт');
+     await direction.selectOption('income');
+     assert.equal(await title.getAttribute('placeholder'),'С накопительного счёта');
+     await page.screenshot({path:artifacts+'/'+label+'-transfer-editor.png',animations:'disabled'});
+     await direction.selectOption('expense');
+     await title.fill('QA накопления');
+     await transferEditor.getByRole('button',{name:'Закрыть модальное окно'}).click();
+     await transferEditor.waitFor({state:'hidden'});
+    }
     await filters.getByRole('button',{name:'Все',exact:true}).click();
     await setScope('personal');
     assert.equal(await rows.count(),3,label+' personal history');

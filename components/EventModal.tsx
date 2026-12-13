@@ -494,7 +494,7 @@ export const EventModal: React.FC<EventModalProps> = ({
             <div className="md:col-span-7 space-y-3.5">
               
               {/* Event Name & Notes */}
-              <section className="bg-[var(--terra-soft)] rounded-xl p-3 border border-[#EAE5DB] dark:border-white/10 space-y-2">
+              <section data-event-field-group className="bg-[var(--terra-soft)] rounded-xl p-3 border border-[#EAE5DB] dark:border-white/10 space-y-2">
                 <div className="flex items-center justify-between">
                   <label htmlFor="event-title-input" className="text-xs font-semibold text-[var(--terra-muted)]">
                     Название события
@@ -563,7 +563,7 @@ export const EventModal: React.FC<EventModalProps> = ({
               </label>}
           </section>
               {/* Timing Grid: All 3 components completely unified in icon, layout, click handling */}
-              <section className="bg-[var(--terra-soft)] rounded-xl p-3 border border-[#EAE5DB] dark:border-white/10 space-y-2">
+              <section data-event-field-group className="bg-[var(--terra-soft)] rounded-xl p-3 border border-[#EAE5DB] dark:border-white/10 space-y-2">
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-400 dark:text-gray-400 block">
                   Дата и время
                 </span>
@@ -652,7 +652,7 @@ export const EventModal: React.FC<EventModalProps> = ({
               </section>
 
               {/* Participants */}
-              <section className="bg-[var(--terra-soft)] rounded-xl p-3 border border-[#EAE5DB] dark:border-white/10 space-y-2">
+              <section data-event-field-group className="bg-[var(--terra-soft)] rounded-xl p-3 border border-[#EAE5DB] dark:border-white/10 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-400 dark:text-gray-400">
                     Участники события
@@ -698,7 +698,7 @@ export const EventModal: React.FC<EventModalProps> = ({
             <div className="md:col-span-5 space-y-3.5">
               
               {/* Telegram Reminders */}
-              <section className="bg-[var(--terra-soft)] rounded-xl p-3 border border-[#EAE5DB] dark:border-white/10 space-y-2">
+              <section data-event-field-group className="bg-[var(--terra-soft)] rounded-xl p-3 border border-[#EAE5DB] dark:border-white/10 space-y-2">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1">
                     <Bell size={12} className="text-[#4A7C59]" />
@@ -793,7 +793,7 @@ export const EventModal: React.FC<EventModalProps> = ({
               </section>
 
               {/* Checklist */}
-              <section className="bg-[var(--terra-soft)] rounded-xl p-3 border border-[#EAE5DB] dark:border-white/10 space-y-2">
+              <section data-event-field-group className="bg-[var(--terra-soft)] rounded-xl p-3 border border-[#EAE5DB] dark:border-white/10 space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-400 dark:text-gray-400">
                     Чек-лист

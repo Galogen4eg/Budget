@@ -300,6 +300,9 @@ export interface AppSettings {
   telegramState?: {
     lastShoppingMessageId: number;
     lastShoppingDate: string;
+    binding?: string;
+    digest?: string;
+    lease?: { owner: string; until: number };
   };
   autoSendEventsToTelegram: boolean;
   

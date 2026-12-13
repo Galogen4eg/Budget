@@ -1135,6 +1135,71 @@ await scenario('SHP-02/03 shopping create, mobile rename, quantity, bought/resto
  await currentDoc(saved.ref,x=>!x.exists,'shopping deletion');
  await btn(panel(a,'shopping'),'Редактировать товар: QA молоко изменено').waitFor({state:'hidden'});
 });
+await scenario('SHP-TG live shopping message edits confirmed full list without duplicates',async()=>{
+ const shopping=family.collection('shopping');
+ const personal=family.collection('members').doc(users[0].uid).collection('config').doc('settings');
+ const prior=(await personal.get()).data()||{};
+ const token='123456:emulator-only-shopping', chatId='123456789';
+ const fixtureIds=['qa-telegram-milk','qa-telegram-bread'];
+ const calls=[];
+ let messageId=721;
+ const ledgerBefore=JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()]));
+ const pattern='https://api.telegram.org/**';
+ const fakeTelegram=async route=>{
+  const req=route.request(),method=new URL(req.url()).pathname.split('/').at(-1);
+  const headers={'access-control-allow-origin':'*','access-control-allow-methods':'POST, OPTIONS','access-control-allow-headers':'content-type'};
+  if(req.method()==='OPTIONS')return route.fulfill({status:204,headers});
+  if(!['sendMessage','editMessageText'].includes(method))return route.fulfill({status:400,headers,contentType:'application/json',body:JSON.stringify({ok:false,description:'unexpected fake method'})});
+  const payload=req.postDataJSON();
+  calls.push({method,payload});
+  return route.fulfill({status:200,headers,contentType:'application/json',body:JSON.stringify({ok:true,result:{message_id:method==='sendMessage'?messageId++:payload.message_id}})});
+ };
+ await a.route(pattern,fakeTelegram);
+ try{
+  phase='activate personal Telegram settings and seed confirmed list';
+  await personal.set({telegramBotToken:token,telegramChatId:chatId,telegramApiUrl:'',telegramState:FieldValue.delete()},{merge:true});
+  const make=(id,title,amount,completed)=>({id,title,amount,unit:'шт',category:'other',priority:'medium',memberId:'a',completed});
+  await Promise.all([shopping.doc(fixtureIds[0]).set(make(fixtureIds[0],'QA TG Молоко','2',false)),shopping.doc(fixtureIds[1]).set(make(fixtureIds[1],'QA TG Хлеб','1',true))]);
+  await reset(a);await nav(a,'shopping','Покупки');
+  await btn(panel(a,'shopping'),'Редактировать товар: QA TG Молоко').waitFor({state:'visible'});
+  phase='first manual send includes completed items';
+  await btn(a,'Отправить список в Telegram').click();
+  let state=(await currentDoc(personal,s=>s.data()?.telegramState?.lastShoppingMessageId===721&&!s.data()?.telegramState?.lease,'first Telegram message')).data().telegramState;
+  assert.ok(state.binding&&state.digest);assert.equal(calls.filter(c=>c.method==='sendMessage').length,1);
+  assert.match(calls[0].payload.text,/☐ QA TG Молоко · 2 шт/);
+  assert.match(calls[0].payload.text,/✓ <s>QA TG Хлеб · 1 шт<\/s>/);
+  phase='quantity changed from another account';
+  await nav(b,'shopping','Покупки');
+  await btn(panel(b,'shopping'),'Увеличить количество: QA TG Молоко').click();
+  await currentDoc(shopping.doc(fixtureIds[0]),s=>s.data()?.amount==='3','shopping amount saved');
+  state=(await currentDoc(personal,s=>s.data()?.telegramState?.digest!==state.digest&&!s.data()?.telegramState?.lease,'automatic Telegram update')).data().telegramState;
+  assert.equal(state.lastShoppingMessageId,721);
+  assert.match(calls.at(-1).payload.text,/☐ QA TG Молоко · 3 шт/);
+  assert.equal(calls.at(-1).payload.message_id,721);
+  phase='bought item is struck through';
+  await panel(b,'shopping').getByRole('checkbox',{name:'Отметить купленным: QA TG Молоко',exact:true}).locator('xpath=..').click();
+  state=(await currentDoc(personal,s=>s.data()?.telegramState?.digest!==state.digest&&!s.data()?.telegramState?.lease,'completed Telegram update')).data().telegramState;
+  assert.match(calls.at(-1).payload.text,/✓ <s>QA TG Молоко · 3 шт<\/s>/);
+  phase='reload does not send or edit unchanged list';
+  const beforeReload=calls.length;
+  await reset(a);await nav(a,'shopping','Покупки');
+  await a.waitForTimeout(1800);
+  assert.equal(calls.length,beforeReload);
+  phase='confirmed item deletion after reload';
+  await shopping.doc(fixtureIds[1]).delete();
+  state=(await currentDoc(personal,s=>s.data()?.telegramState?.digest!==state.digest&&!s.data()?.telegramState?.lease,'delete Telegram update')).data().telegramState;
+  assert.doesNotMatch(calls.at(-1).payload.text,/QA TG Хлеб/);
+  assert.equal(calls.filter(c=>c.method==='sendMessage').length,1);
+  assert.ok(calls.slice(1).every(c=>c.method==='editMessageText'&&c.payload.message_id===721));
+  assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),ledgerBefore,'Telegram sync changed ledger');
+  console.log('PASS shopping Telegram first send, cross-account edit, completion, reload and delete with one message ID');
+ }finally{
+  const restore=Object.fromEntries(['telegramBotToken','telegramChatId','telegramApiUrl','telegramState'].map(k=>[k,prior[k]===undefined?FieldValue.delete():prior[k]]));
+  await personal.set(restore,{merge:true});
+  await Promise.all(fixtureIds.map(id=>shopping.doc(id).delete()));
+  await a.unroute(pattern,fakeTelegram);
+ }
+});
 await scenario('SHP Terra filtered clear, template preview and pantry transfer',async()=>{
  const shopping=family.collection('shopping'),stock=family.collection('pantry');
  const ledgerBefore=JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()]));

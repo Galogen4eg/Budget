@@ -2,6 +2,7 @@ import {QueueClient} from '@vercel/queue';
 import {redis} from '../../lib/redis.js';
 import {decryptSecret,userKey,familyKey,deliveryKey} from '../../lib/calendarTelegramBackend.js';
 import {getSlot,syncOneUser} from '../../lib/calendarScheduleManager.js';
+import {calendarNotificationHtml} from '../../lib/telegramNotificationCopy.js';
 
 async function sendTelegram(botToken,chatId,text){
  const controller=new AbortController();
@@ -9,7 +10,7 @@ async function sendTelegram(botToken,chatId,text){
  try{
   const response=await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`,{
    method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({chat_id:chatId,text}),signal:controller.signal
+   body:JSON.stringify({chat_id:chatId,text,parse_mode:'HTML'}),signal:controller.signal
   });
   const result=await response.json();
   if(!response.ok||!result.ok)throw new Error('Telegram refused a calendar reminder');
@@ -34,7 +35,7 @@ export default queue.handleNodeCallback(async(message)=>{
  if(claimed!==null){
   try{
    await sendTelegram(token,subscription.chatId,
-    `🔔 Budget: ${reminder.title}\n📅 ${reminder.date}\n⏰ ${reminder.lead===0?'Сейчас':`За ${reminder.lead} мин до события`}`);
+    calendarNotificationHtml(reminder,when,subscription.timeZone));
   }catch(error){
    await redis.del(marker);
    throw error; // Queue retries with its at-least-once semantics

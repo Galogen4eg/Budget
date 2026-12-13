@@ -269,7 +269,7 @@
 .money-pilot button:where(:not(.money-workspace-body *)){cursor:pointer;min-height:44px;min-width:44px;border:1px solid transparent;border-radius:10px;padding:8px 12px;background:transparent;font-weight:500;line-height:1.25;overflow-wrap:anywhere;transition:background-color 120ms,color 120ms}
 .money-pilot button:where(:not(.money-workspace-body *)) svg{flex:none}
 .money-pilot button:where(:not(.money-workspace-body *)):disabled{opacity:.5;cursor:not-allowed}
-.money-pilot button:where(:not(.money-workspace-body *)):focus-visible,.money-pilot summary:where(:not(.money-workspace-body *)):focus-visible,.money-pilot input:where(:not(.money-workspace-body *)):focus-visible,.money-pilot select:where(:not(.money-workspace-body *)):focus-visible{outline:2px solid var(--money-focus);outline-offset:2px}
+.money-pilot button:where(:not(.money-workspace-body *)):focus-visible,.money-pilot summary:where(:not(.money-workspace-body *)):focus-visible,.money-pilot input:where(:not(.money-workspace-body *)):focus-visible,.money-pilot select:where(:not(.money-workspace-body *)):focus-visible{outline:2px solid var(--money-primary);outline-offset:2px}
 .money-pilot h1:where(:not(.money-workspace-body *)):focus{outline:none}
 @media(hover:hover){.money-pilot button:where(:not(.money-workspace-body *)):not(:disabled):hover{background:var(--money-selection)}}
 .money-pilot .money-primary,.money-pilot .money-secondary,.money-pilot .money-quiet,.money-pilot .money-icon-button{display:inline-flex;align-items:center;justify-content:center;gap:8px}
@@ -1052,3 +1052,25 @@
 
 /* Keep the editor's measured input and its invisible width probe in the same body face. */
 [data-money-editor] input[data-money-amount-input],[data-money-editor] span[data-money-amount-measure]{font-family:var(--money-font-body)!important}
+
+/* Heritage editor polish: keep accents on amount, selection and primary actions. */
+[data-money-editor] [data-money-transfer-controls]:has(select)>button[aria-pressed="true"]{
+ background:var(--money-selection);border:1px solid var(--money-divider);color:var(--money-ink);box-shadow:none;
+}
+[data-money-editor] [data-money-transfer-controls] select{border-color:var(--money-field);background:var(--money-surface)}
+[data-money-event-dialog] [data-event-field-group]{background:transparent;border:0;border-top:1px solid var(--money-divider);border-radius:0;padding:12px 0 0}
+[data-money-event-dialog] [data-event-field-group] .terra-event-timing>div{background:var(--money-surface);border-color:var(--money-field)}
+[data-money-event-dialog] [data-event-field-group] .terra-event-timing>div:hover{background:var(--money-selection)}
+.money-debts-workspace .terra-debt-grid>article button[aria-label="Редактировать параметры долга"]{
+ background:transparent;border:1px solid var(--money-field);box-shadow:none;
+}
+.money-debts-workspace .terra-debt-grid>article button[aria-label="Редактировать параметры долга"]:hover{background:var(--money-selection)}
+.money-debts-workspace dialog[aria-labelledby="debt-editor-title"] [role="group"]{background:var(--money-selection)}
+[data-heritage-shell].money-shopping-shell .money-shopping-mobile-add form:focus-within{
+ outline:2px solid var(--money-primary);outline-offset:2px;
+}
+@media(max-width:767px){
+ [data-heritage-shell] .money-journal .money-filter-rail{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;overflow:visible}
+ [data-heritage-shell] .money-journal .money-filter-rail>button{min-width:0;min-height:44px;white-space:normal}
+ [data-heritage-shell] .money-journal .money-advanced-filters summary{display:flex;align-items:center;min-height:44px;gap:4px}
+}

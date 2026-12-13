@@ -322,9 +322,9 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
     if (isSendingTelegram) return;
     setIsSendingTelegram(true);
     try {
-      const success = await onSendToTelegram(activeItems);
+      const success = await onSendToTelegram(items);
       if (success) {
-        setTelegramNotification('Список успешно отправлен в Telegram!');
+        setTelegramNotification('Список синхронизирован с Telegram!');
       } else {
         setTelegramNotification('Не удалось отправить список в Telegram');
       }

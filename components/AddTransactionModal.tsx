@@ -461,7 +461,7 @@ export default function AddTransactionModal({
                     </button>
                   </div>
 
-                  {(canChooseTransfer||fixedTransfer)&&<div className="md:col-span-12 min-w-0 space-y-2">
+                  {(canChooseTransfer||fixedTransfer)&&<div data-money-transfer-controls={moneyPilotTheme?true:undefined} className="md:col-span-12 min-w-0 space-y-2">
                     <button type="button" aria-pressed={Boolean(transferScope)} onClick={()=>{
                       if(fixedTransfer||!savingsScope)return;
                       setTransferScope(savingsScope);setBoundExpenseId('');setIsLearningEnabled(false);
@@ -603,7 +603,7 @@ export default function AddTransactionModal({
                           aria-label="Название в истории"
                           value={renamedTitle}
                           onChange={(e) => setRenamedTitle(e.target.value)}
-                          placeholder={selectedCategory.label || 'Магнит, Такси...'}
+                          placeholder={transferScope && moneyPilotTheme ? transferTitle : selectedCategory.label || 'Магнит, Такси...'}
                           className="w-full min-h-[44px] bg-transparent text-[var(--terra-ink)] font-semibold text-sm rounded-lg border-none p-0 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] placeholder:text-[var(--terra-muted)]"
                         />
                       </div>

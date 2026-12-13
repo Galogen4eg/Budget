@@ -16,6 +16,7 @@ export interface SendTelegramMessageOptions {
   readonly text: string;
   readonly messageIdToEdit?: number;
   readonly parseMode?: 'Markdown' | 'HTML';
+  readonly editFallback?: 'always' | 'missing-only' | 'never';
 }
 
 export type TelegramErrorCode =
@@ -263,7 +264,7 @@ export const testTelegramBotConnection = async (
 export const sendTelegramMessage = async (
   options: SendTelegramMessageOptions
 ): Promise<TelegramResult> => {
-  const { config, text, messageIdToEdit, parseMode = 'Markdown' } = options;
+  const { config, text, messageIdToEdit, parseMode = 'Markdown', editFallback = 'always' } = options;
   const token = cleanTelegramBotToken(config.botToken);
   const chatId = cleanTelegramChatId(config.chatId);
 
@@ -304,7 +305,12 @@ export const sendTelegramMessage = async (
       return { success: true, messageId: messageIdToEdit };
     }
 
-    // Если сообщение слишком старое или было удалено, продолжаем отправку новым сообщением
+    // Shopping synchronization must not create a duplicate on network/rate-limit errors.
+    const missing = /message to edit not found|message can.t be edited|message identifier is not specified/i.test(editResponse.errorDescription || '');
+    if (editFallback === 'never' || (editFallback === 'missing-only' && !missing)) {
+      return { success: false, code: 'TELEGRAM_API_ERROR', error: editResponse.errorDescription || 'Не удалось обновить сообщение в Telegram.' };
+    }
+    // Legacy callers retain the original fallback behavior.
   }
 
   // 2. Отправка нового сообщения

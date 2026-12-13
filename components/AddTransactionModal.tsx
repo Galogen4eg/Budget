@@ -211,6 +211,9 @@ export default function AddTransactionModal({
   // Derived Data
   const selectedCategory = categories.find(c => c.id === categoryId) || categories[0] || { id: 'other', label: 'Другое', color: '#4A7C59', icon: 'tag' };
   const parentOfSelected = selectedCategory?.parentId ? categories.find(c => c.id === selectedCategory.parentId) : null;
+  // Do not display the first catalog entry as the category of an unassigned
+  // review row. This is only a label: selection and submission use categoryId.
+  const unassignedPreview=previewMode&&moneyPilotTheme&&(categoryId==='other'||selectedCategory.id!==categoryId);
   const selectedMember = members.find(m => m.id === memberId) || { id: '', name: 'Выберите участника', color: '#4A7C59' };
   const boundExpense = settings.mandatoryExpenses?.find(e => e.id === boundExpenseId);
   const mandatoryExpenses = settings.mandatoryExpenses || [];
@@ -621,7 +624,7 @@ export default function AddTransactionModal({
                           aria-label="Название в истории"
                           value={renamedTitle}
                           onChange={(e) => setRenamedTitle(e.target.value)}
-                          placeholder={transferScope && moneyPilotTheme ? transferTitle : selectedCategory.label || 'Магнит, Такси...'}
+                          placeholder={transferScope && moneyPilotTheme ? transferTitle : unassignedPreview?'Название операции':selectedCategory.label || 'Магнит, Такси...'}
                           className="w-full min-h-[44px] bg-transparent text-[var(--terra-ink)] font-semibold text-sm rounded-lg border-none p-0 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] placeholder:text-[var(--terra-muted)]"
                         />
                       </div>
@@ -754,15 +757,15 @@ export default function AddTransactionModal({
                       <div className="flex items-center gap-3 min-w-0">
                         <div 
                           className="w-9 h-9 rounded-xl flex items-center justify-center text-white shrink-0 shadow-xs transition-colors"
-                          style={{ backgroundColor: selectedCategory.color || '#4A7C59' }}
+                          style={{ backgroundColor: unassignedPreview?'var(--terra-muted)':selectedCategory.color || '#4A7C59' }}
                         >
-                          {getIconById(selectedCategory.icon, 18)}
+                          {getIconById(unassignedPreview?'tag':selectedCategory.icon, 18)}
                         </div>
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-gray-900 dark:text-white group-hover:text-primary transition truncate">
-                            {selectedCategory.label}
+                            {unassignedPreview?'Не определено':selectedCategory.label}
                           </div>
-                          {parentOfSelected ? (
+                          {!unassignedPreview&&parentOfSelected ? (
                             <div className="text-[10px] text-graphite-muted dark:text-gray-400 truncate">
                               в категории {parentOfSelected.label}
                             </div>

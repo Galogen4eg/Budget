@@ -324,6 +324,17 @@ export default function App() {
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
   const [pinMode, setPinMode] = useState<'unlock' | null>(null);
   const [showNotifications, setShowNotifications] = useState(false);
+  // Money disables the review button on open; the browser blurs it before the
+  // dialog mounts. Notifications also unmount during the hand-off. Keep only
+  // the stable source button, never a financial record or a transient menu item.
+  const reviewOrigin=useRef<HTMLButtonElement|null>(null);
+  const fromMoney=(open:()=>void)=>(event?:React.MouseEvent<HTMLButtonElement>)=>{
+    const trigger=event?.currentTarget??document.activeElement;
+    reviewOrigin.current=trigger instanceof HTMLButtonElement?trigger:null;
+    open();
+  };
+  const openMoneyReview=fromMoney(openAlfaReview);
+  const openMoneyNotifications=fromMoney(()=>setShowNotifications(true));
   const [notificationFocusEvent,setNotificationFocusEvent]=useState<{id:string;date:string;request:number}|null>(null);
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
@@ -1242,13 +1253,13 @@ export default function App() {
                     onAddEvent={()=>{setSelectedEvent(null);setIsAddEventModalOpen(true);}} onEditEvent={ev=>{setSelectedEvent(ev);setIsAddEventModalOpen(true);}}
                     goals={displayGoals} currency={settings.currency} canManageGoals={Boolean(familyId&&user?.uid&&members.some(m=>m.userId===user.uid))}
                     onEditGoal={goal=>{setEditingGoal(goal);setIsGoalModalOpen(true);}}
-                    balance={totalBalance} balanceKnown={personalOpeningKnown} accountSummary={moneyAccountSummary} reviewCount={pendingReviewCount} reviewDisabled={!reviewCanOpen} onReview={openAlfaReview}
+                    balance={totalBalance} balanceKnown={personalOpeningKnown} accountSummary={moneyAccountSummary} reviewCount={pendingReviewCount} reviewDisabled={!reviewCanOpen} onReview={openMoneyReview}
                     importDisabled={!importSourcesReady||isImporting||Boolean(importPreview)}
                     onAdd={date=>{setMoneyTransferDirection(undefined);setNewTransactionDate(date);setSelectedTx(null);setIsAddModalOpen(true);}}
                     onTransfer={direction=>{if(!moneyAccountSummary||!['ready','overdrawn'].includes(moneyAccountSummary.savings.status)||settings.privacyMode)return;setMoneyTransferDirection(direction);setNewTransactionDate(new Date());setSelectedTx(null);setIsAddModalOpen(true);}}
                     onEdit={handleEditTransaction}
                     onImport={()=>{if(importSourcesReady&&!importingRef.current&&!importPreview)document.getElementById('import-input')?.click();}}
-                    onBudget={openMoneyBudget} budgetActive={moneyShell&&activeTab==='budget'} budgetArea={moneyBudgetArea} budgetContent={moneyFinancialReady?budgetPage:undefined} onNavigate={navigateMenu} menuTabs={visibleTabs.map(tab=>tab.id)} onSettings={section=>{setMoneySettingsSection(section);setIsSettingsOpen(true);}} onNotifications={()=>setShowNotifications(true)} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}
+                    onBudget={openMoneyBudget} budgetActive={moneyShell&&activeTab==='budget'} budgetArea={moneyBudgetArea} budgetContent={moneyFinancialReady?budgetPage:undefined} onNavigate={navigateMenu} menuTabs={visibleTabs.map(tab=>tab.id)} onSettings={section=>{setMoneySettingsSection(section);setIsSettingsOpen(true);}} onNotifications={openMoneyNotifications} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}
                 /></Suspense>:<TerraOverview 
                     onOpenNotifications={()=>setShowNotifications(true)}
                     onOpenAddModal={()=>{setNewTransactionDate(null);setSelectedTx(null);setIsAddModalOpen(true);}}
@@ -1288,9 +1299,9 @@ export default function App() {
                 onMoney={()=>{setMoneyView('money');navigateMenu('overview');}}
                   onFinance={view=>{setMoneyView(view);navigateMenu('overview');}} onBudget={()=>openMoneyBudget('plan')}
                 onOperation={()=>{setMoneyTransferDirection(undefined);setNewTransactionDate(new Date());setSelectedTx(null);setIsAddModalOpen(true);}}
-                onNavigate={navigateMenu} onReview={openAlfaReview}
+                onNavigate={navigateMenu} onReview={openMoneyReview}
                 onImport={()=>{if(moneyFinancialReady&&importSourcesReady&&!importingRef.current&&!importPreview)document.getElementById('import-input')?.click();}}
-                onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}>
+                onSettings={()=>setIsSettingsOpen(true)} onNotifications={openMoneyNotifications} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}>
                 <div className="money-workspace-body">{plansPage}</div>
               </MoneyShell></Suspense>:plansPage}
             </div>
@@ -1302,9 +1313,9 @@ export default function App() {
                   onMoney={()=>{setMoneyView('money');navigateMenu('overview');}}
                   onFinance={view=>{setMoneyView(view);navigateMenu('overview');}} onBudget={()=>openMoneyBudget('plan')}
                   onOperation={()=>{setMoneyTransferDirection(undefined);setNewTransactionDate(new Date());setSelectedTx(null);setIsAddModalOpen(true);}}
-                  onNavigate={navigateMenu} onReview={openAlfaReview}
+                  onNavigate={navigateMenu} onReview={openMoneyReview}
                   onImport={()=>{if(moneyFinancialReady&&importSourcesReady&&!importingRef.current&&!importPreview)document.getElementById('import-input')?.click();}}
-                  onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}>
+                  onSettings={()=>setIsSettingsOpen(true)} onNotifications={openMoneyNotifications} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}>
                   <div className="money-workspace-body">{shoppingPage}</div>
                 </MoneyShell>:shoppingPage}
               </Suspense>}
@@ -1317,9 +1328,9 @@ export default function App() {
                   onMoney={()=>{setMoneyView('money');navigateMenu('overview');}}
                   onFinance={view=>{setMoneyView(view);navigateMenu('overview');}} onBudget={()=>openMoneyBudget('plan')}
                   onOperation={()=>{setMoneyTransferDirection(undefined);setNewTransactionDate(new Date());setSelectedTx(null);setIsAddModalOpen(true);}}
-                  onNavigate={navigateMenu} onReview={openAlfaReview}
+                  onNavigate={navigateMenu} onReview={openMoneyReview}
                   onImport={()=>{if(moneyFinancialReady&&importSourcesReady&&!importingRef.current&&!importPreview)document.getElementById('import-input')?.click();}}
-                  onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}>
+                  onSettings={()=>setIsSettingsOpen(true)} onNotifications={openMoneyNotifications} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}>
                   <div className="money-workspace-body">{chatPage}</div>
                 </MoneyShell>:chatPage}
                 </Suspense>}
@@ -1333,9 +1344,9 @@ export default function App() {
                   onMoney={()=>{setMoneyView('money');navigateMenu('overview');}}
                   onFinance={view=>{setMoneyView(view);navigateMenu('overview');}} onBudget={()=>openMoneyBudget('plan')}
                   onOperation={()=>{setMoneyTransferDirection(undefined);setNewTransactionDate(new Date());setSelectedTx(null);setIsAddModalOpen(true);}}
-                  onNavigate={navigateMenu} onReview={openAlfaReview}
+                  onNavigate={navigateMenu} onReview={openMoneyReview}
                   onImport={()=>{if(moneyFinancialReady&&importSourcesReady&&!importingRef.current&&!importPreview)document.getElementById('import-input')?.click();}}
-                  onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}>
+                  onSettings={()=>setIsSettingsOpen(true)} onNotifications={openMoneyNotifications} onAssistant={()=>setIsAIChatOpen(true)} onExit={()=>toggleMoneyPilot(false)}>
                   <div className="money-workspace-body">{servicesPage}</div>
                 </MoneyShell>:servicesPage}
               </Suspense>}
@@ -1489,6 +1500,8 @@ export default function App() {
               <ImportModal 
                 key="import-modal"
                 preview={importPreview} report={importReport} reviewMode={alfaReviewOpen}
+                moneyReviewOrigin={moneyPilot&&alfaReviewOpen?reviewOrigin.current:null}
+                moneyReviewTheme={moneyPilot&&alfaReviewOpen?(resolvedTheme==='dark'?'dark':'light'):undefined}
                 internalSavings={financialDataStatus==='ready'&&displaySettings.savingsAccountOpening?{scope:householdPersonal||personalDisplayOnly?'personal':'shared',opening:displaySettings.savingsAccountOpening}:undefined}
                 onCancel={() => {setImportPreview(null);setAlfaReviewOpen(false);}} 
                 onConfirm={async (finalItems) => {

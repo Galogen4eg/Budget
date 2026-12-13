@@ -654,10 +654,10 @@ export const EventModal: React.FC<EventModalProps> = ({
               {/* Participants */}
               <section data-event-field-group className="bg-[var(--terra-soft)] rounded-xl p-3 border border-[#EAE5DB] dark:border-white/10 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-stone-400 dark:text-gray-400">
+                  <span data-event-participant-label className="text-[10px] font-extrabold uppercase tracking-wider text-stone-400 dark:text-gray-400">
                     Участники события
                   </span>
-                  <span className="text-[10px] font-bold text-[#4A7C59]">
+                  <span data-event-participant-count className="text-[10px] font-bold text-[#4A7C59]">
                     {mIds.length} выбрано
                   </span>
                 </div>

@@ -1074,3 +1074,11 @@
  [data-heritage-shell] .money-journal .money-filter-rail>button{min-width:0;min-height:44px;white-space:normal}
  [data-heritage-shell] .money-journal .money-advanced-filters summary{display:flex;align-items:center;min-height:44px;gap:4px}
 }
+
+/* Keep the chosen payment mode and quiet editor text legible in both themes. */
+.money-debts-workspace dialog[aria-labelledby="debt-editor-title"] [role="group"] button[aria-pressed="true"]{
+ background:var(--money-surface);color:var(--money-ink);box-shadow:inset 0 0 0 2px var(--money-primary);font-weight:750;
+}
+[data-money-event-dialog] [data-event-participant-label]{color:var(--money-muted)}
+[data-money-event-dialog] [data-event-participant-count]{color:var(--money-ink)}
+[data-money-editor] [data-money-editor-field="note"] textarea::placeholder{color:var(--money-muted);opacity:1}

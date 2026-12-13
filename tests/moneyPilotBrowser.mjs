@@ -8,8 +8,25 @@ const baseURL='http://127.0.0.1:4174';
 const child=spawn('npm',['run','preview','--','--host','127.0.0.1','--port','4174','--strictPort','--outDir','dist-money'],{stdio:'inherit',shell:process.platform==='win32'});
 let browser;
 const failures=[];
+let passed=0;
 const artifacts='artifacts/budget-browser/money-pilot';
 
+const editorContrast=(locator,pseudo=null)=>locator.evaluate((node,pseudo)=>{
+ const channels=value=>(value.match(/[0-9.]+/g)??[]).map(Number);
+ const luminance=rgb=>rgb.slice(0,3).map(value=>value/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
+   .reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+ let background=[];
+ for(let el=node;el;el=el.parentElement){
+   background=channels(getComputedStyle(el).backgroundColor);
+   if(background.length===3||background[3]===1)break;
+ }
+ const style=getComputedStyle(node,pseudo);
+ const foreground=channels(style.color);
+ if(![3,4].includes(background.length)||![3,4].includes(foreground.length)||Number(style.opacity)!==1||
+    (foreground.length===4&&foreground[3]!==1))throw Error('Editor contrast requires opaque colors');
+ const [hi,lo]=[luminance(background),luminance(foreground)].sort((a,b)=>b-a);
+ return (hi+.05)/(lo+.05);
+},pseudo);
 const verifyHeritageFonts=async(page,label)=>{
  const samples=[
   {family:'Terra Literata',descriptor:'650 25px "Terra Literata"',text:'Обзор 1 509,77 ₽'},
@@ -346,6 +363,13 @@ try{
       await debtPage.getByRole('button',{name:'Добавить долг',exact:true}).click();
       const debtDialog=debtPage.getByRole('dialog',{name:'Новый долг',exact:true});
       await debtDialog.waitFor({state:'visible'});
+      const debtMode=debtDialog.getByRole('group',{name:'Расчёт взноса'});
+      assert.equal(await debtMode.getByRole('button',{name:'Вручную'}).getAttribute('aria-pressed'),'true');
+      const modeStyles=await debtMode.getByRole('button').evaluateAll(nodes=>nodes.map(el=>({
+        background:getComputedStyle(el).backgroundColor,outline:getComputedStyle(el).boxShadow
+      })));
+      assert.notDeepEqual(modeStyles[0],modeStyles[1],label+' debt mode shows selected state');
+
       await page.screenshot({path:artifacts+'/'+label+'-debts-editor.png',animations:'disabled'});
       await debtDialog.getByRole('button',{name:'Отмена',exact:true}).click();
       await debtDialog.waitFor({state:'hidden'});
@@ -423,6 +447,9 @@ try{
      assert.equal(await title.getAttribute('placeholder'),'На накопительный счёт');
      await direction.selectOption('income');
      assert.equal(await title.getAttribute('placeholder'),'С накопительного счёта');
+     const noteContrast=await editorContrast(transferEditor.locator('[data-money-editor-field="note"] textarea'),'::placeholder');
+     assert.ok(noteContrast>=4.5,label+' transfer note placeholder contrast '+noteContrast.toFixed(2));
+
      await page.screenshot({path:artifacts+'/'+label+'-transfer-editor.png',animations:'disabled'});
      await direction.selectOption('expense');
      await title.fill('QA накопления');
@@ -810,6 +837,11 @@ try{
       const eventEditor=page.getByRole('dialog',{name:'Новый план',exact:true});
       await eventEditor.waitFor({state:'visible'});
       assert.equal(await eventEditor.getAttribute('data-money-theme'),theme,label+' event portal uses Money theme');
+      for(const field of ['label','count']){
+        const ratio=await editorContrast(eventEditor.locator('[data-event-participant-'+field+']'));
+        assert.ok(ratio>=4.5,label+' event participant '+field+' contrast '+ratio.toFixed(2));
+      }
+
       await page.screenshot({path:artifacts+'/'+label+'-family-event-editor.png',animations:'disabled'});
       await eventEditor.getByRole('button',{name:'Закрыть редактор события',exact:true}).click();
       await eventEditor.waitFor({state:'hidden'});
@@ -873,7 +905,7 @@ try{
     await enter.waitFor({state:'visible'});
     assert.equal(new URL(page.url()).searchParams.has('money'),false,label+' opt-out');
     assert.deepEqual(errors,[],label+' runtime errors');
-    console.log('PASS MONEY',label,'real React overview/journal, scopes, transfer, privacy, editor, fallback');
+    passed++;console.log('PASS MONEY',label,'real React overview/journal, scopes, transfer, privacy, editor, fallback');
    }catch(error){
     await page.screenshot({path:artifacts+'/'+label+'-failure.png',animations:'disabled'}).catch(()=>{});
     failures.push(label+': '+String(error));console.error('FAIL MONEY',label,error,JSON.stringify({errors,consoleErrors:consoleErrors.slice(-8)}));
@@ -881,7 +913,7 @@ try{
   }
  }
  assert.deepEqual(failures,[],'Money pilot failures across viewport/theme scenarios');
- console.log('Money pilot: 11/11 viewport/theme/preference scenarios PASS (local demo, no real writes)');
+ console.log('Money pilot: '+passed+' viewport/theme/preference scenarios PASS (local demo, no real writes)');
 }finally{
  await browser?.close();
  child.kill('SIGTERM');

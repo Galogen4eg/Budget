@@ -11,22 +11,29 @@ const failures=[];
 let passed=0;
 const artifacts='artifacts/budget-browser/money-pilot';
 
-const editorContrast=(locator,pseudo=null)=>locator.evaluate((node,pseudo)=>{
+const editorContrast=(locator,pseudo=null,channel='color')=>locator.evaluate((node,{pseudo,channel})=>{
  const channels=value=>(value.match(/[0-9.]+/g)??[]).map(Number);
  const luminance=rgb=>rgb.slice(0,3).map(value=>value/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4)
    .reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
- let background=[];
- for(let el=node;el;el=el.parentElement){
-   background=channels(getComputedStyle(el).backgroundColor);
-   if(background.length===3||background[3]===1)break;
+ const stack=[];
+ for(let el=channel==='backgroundColor'?node.parentElement:node;el;el=el.parentElement){
+   const rgb=channels(getComputedStyle(el).backgroundColor);
+   stack.push(rgb);
+   if(rgb.length===3||rgb[3]===1)break;
+ }
+ let background=stack.pop();
+ if(!background||background.length<3||(background[3]??1)!==1)throw Error('Missing opaque background');
+ while(stack.length){
+   const layer=stack.pop(),alpha=layer[3]??1;
+   background=background.slice(0,3).map((value,index)=>value*(1-alpha)+layer[index]*alpha);
  }
  const style=getComputedStyle(node,pseudo);
- const foreground=channels(style.color);
- if(![3,4].includes(background.length)||![3,4].includes(foreground.length)||Number(style.opacity)!==1||
-    (foreground.length===4&&foreground[3]!==1))throw Error('Editor contrast requires opaque colors');
+ const foreground=channels(style[channel]);
+ if(![3,4].includes(foreground.length)||Number(style.opacity)!==1||
+    (foreground.length===4&&foreground[3]!==1))throw Error('Contrast requires an opaque foreground');
  const [hi,lo]=[luminance(background),luminance(foreground)].sort((a,b)=>b-a);
  return (hi+.05)/(lo+.05);
-},pseudo);
+},{pseudo,channel});
 const verifyHeritageFonts=async(page,label)=>{
  const samples=[
   {family:'Terra Literata',descriptor:'650 25px "Terra Literata"',text:'Обзор 1 509,77 ₽'},
@@ -99,6 +106,9 @@ try{
      {id:'qa-money-transfer',amount:200.12,type:'expense',category:'saving',memberId:'m1',note:'QA накопления',savingsAccountScope:'personal',date:day(0)}
     ];
     localStorage.setItem('local_transactions',JSON.stringify(rows));
+    localStorage.setItem('local_shopping',JSON.stringify([false,true].map((completed,index)=>({
+      id:'qa-money-shopping-'+index,title:completed?'QA куплено':'QA товар',amount:'1',unit:'шт',completed,memberId:'m1',priority:'medium',category:'other'
+    }))));
     localStorage.setItem('local_loyalty',JSON.stringify([{id:'qa-money-loyalty',name:'QA карта',number:'123456789012',barcodeFormat:'code128',category:'groceries',icon:'ShoppingBag',color:'#11685A'}]));
     localStorage.setItem('local_goals',JSON.stringify([
       {id:'qa-money-goal',memberId:'m1',title:'QA отпуск',targetAmount:1000,currentAmount:125.55,icon:'Plane',color:'#11685A'},
@@ -744,6 +754,21 @@ try{
       });
       assert.ok(measure.sideBySide&&measure.visible>=Math.min(24,measure.height),label+' landscape first product and compact controls '+JSON.stringify(measure));
     }
+    if([390,1440].includes(width)){
+      const clear=shopping.getByRole('button',{name:'Очистить купленные товары',exact:true});
+      await clear.waitFor();
+      const clearRatio=await editorContrast(clear);
+      assert.ok(clearRatio>=4.5,label+' completed clear contrast '+clearRatio.toFixed(2));
+      if(width===390){
+        const checkbox=shopping.getByRole('button',{name:'Отметить как купленное: QA товар',exact:true});
+        const checkRatio=await editorContrast(checkbox,null,'borderTopColor');
+        assert.ok(checkRatio>=3,label+' shopping checkbox contrast '+checkRatio.toFixed(2));
+      }else{
+        const quickAdd=shopping.getByRole('textbox',{name:'Быстрое добавление товаров',exact:true});
+        const placeholderRatio=await editorContrast(quickAdd,'::placeholder');
+        assert.ok(placeholderRatio>=4.5,label+' quick add placeholder contrast '+placeholderRatio.toFixed(2));
+      }
+    }
     await page.screenshot({path:artifacts+'/'+label+'-shopping.png',animations:'disabled'});
     // Exercise the actual affected tablet interval (901–1023), not only the 768px layout.
     if(width===768&&!customized){
@@ -867,7 +892,32 @@ try{
     const settingsDialog=page.getByRole('dialog',{name:'Настройки',exact:true});
     await settingsDialog.waitFor({state:'visible'});
     assert.equal(await settingsDialog.getAttribute('data-money-theme'),theme);
-    await settingsDialog.locator('[data-settings-nav="appearance"]:visible').click();
+    const appearanceLink=settingsDialog.locator('[data-settings-nav="appearance"]:visible');
+    if(width===390){
+      await appearanceLink.focus();
+      await page.keyboard.press('Enter');
+      const back=settingsDialog.getByRole('button',{name:'Назад',exact:true});
+      await back.waitFor();
+      assert.ok(await back.evaluate(el=>el===document.activeElement),label+' focus enters mobile settings section');
+      await page.keyboard.press('Enter');
+      await appearanceLink.waitFor();
+      assert.ok(await appearanceLink.evaluate(el=>el===document.activeElement),label+' focus returns to mobile settings catalog');
+    }
+    await appearanceLink.click();
+    if([390,1440].includes(width)){
+      const toggle=settingsDialog.getByRole('switch',{name:/Скрывать суммы/});
+      const original=await toggle.getAttribute('aria-checked');
+      for(const checked of ['true','false']){
+        if(await toggle.getAttribute('aria-checked')!==checked)await toggle.click();
+        await toggle.locator('.terra-settings-switch-track').evaluate(async el=>{
+          await Promise.all(el.getAnimations({subtree:true}).map(animation=>animation.finished.catch(()=>{})));
+        });
+        assert.equal(await toggle.getAttribute('aria-checked'),checked);
+        const ratio=await editorContrast(toggle.locator('.terra-settings-switch-track > span'),null,'backgroundColor');
+        assert.ok(ratio>=3,label+' settings switch contrast ('+checked+') '+ratio.toFixed(2));
+      }
+      if(await toggle.getAttribute('aria-checked')!==original)await toggle.click();
+    }
     await page.screenshot({path:artifacts+'/'+label+'-settings.png',animations:'disabled'});
     await settingsDialog.getByRole('button',{name:'Закрыть настройки',exact:true}).click();
     await settingsDialog.waitFor({state:'hidden'});

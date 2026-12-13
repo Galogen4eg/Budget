@@ -2,7 +2,7 @@ import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDi
 import {TerraSearchField,TerraSelect} from './TerraFields';
 import {TerraCloseButton} from './TerraIconButton';
 import { useModalSurface } from '../hooks/useDialogFocus';
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import {accountLoginFromEmail,normalizeAccountLogin} from '../utils/accountIdentity';
 import {TOOLBAR_ACTION,TOOLBAR_ACTION_PRIMARY,TOOLBAR_ACTION_IDLE} from './filterUiTokens';
 import { createPortal } from 'react-dom';
@@ -137,6 +137,15 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const [financeTab,setFinanceTab]=useState<'shared'|'personal'>('shared');
   const [personalizationTab,setPersonalizationTab]=useState<'menu'|'overview'|'budget'>('menu');
   const [showMobileMenu, setShowMobileMenu] = useState(!initialSection&&typeof window !== 'undefined' ? window.innerWidth < 768 : false);
+  const mobileBack=useRef<HTMLButtonElement>(null);
+  const mobileMenu=useRef<HTMLDivElement>(null);
+  const mobileFocus=useRef<SectionType|'back'|null>(null);
+  useLayoutEffect(()=>{
+    const target=mobileFocus.current;
+    mobileFocus.current=null;
+    if(target==='back')mobileBack.current?.focus();
+    else if(target)mobileMenu.current?.querySelector<HTMLButtonElement>(`[data-settings-nav="${target}"]`)?.focus();
+  },[showMobileMenu,activeSection]);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
   const [installBusy,setInstallBusy]=useState(false);
   const [installStatus,setInstallStatus]=useState('');
@@ -1410,7 +1419,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="flex items-center gap-2 min-w-0">
               <button 
                 type="button" 
-                aria-label="Назад" onClick={() => {setSearchQuery('');setShowMobileMenu(true);}} 
+                ref={mobileBack} aria-label="Назад" onClick={() => {mobileFocus.current=activeSection;setSearchQuery('');setShowMobileMenu(true);}}
                 className="min-w-[44px] min-h-[44px] flex items-center gap-1.5 px-2 rounded-xl text-[var(--terra-primary-text)] hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors cursor-pointer text-xs font-semibold shrink-0"
               >
                 <ArrowLeft size={16} />
@@ -1431,7 +1440,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="terra-settings-workspace flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
           {/* MOBILE MENU HUB (Only on screens < md when showMobileMenu is true) */}
           {showMobileMenu && (
-            <div data-testid="settings-menu-scroll-container" className="terra-settings-menu md:hidden flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-3 space-y-3 bg-[var(--terra-surface)] pb-6">
+            <div ref={mobileMenu} data-testid="settings-menu-scroll-container" className="terra-settings-menu md:hidden flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-3 space-y-3 bg-[var(--terra-surface)] pb-6">
               {renderSettingsSearch()}
               <nav aria-label="Разделы настроек" className="space-y-3">
                 {SETTINGS_GROUPS.map(group=>{
@@ -1440,7 +1449,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   return <section key={group.id}>
                     <h3 className="px-1 pb-2 text-xs font-semibold text-[var(--terra-muted)]">{personalOnly&&group.id==='personal'?'Личное':group.label}</h3>
                     <div className="terra-settings-menu-list divide-y divide-[var(--terra-border)]">
-                      {entries.map(item=><button key={item.id} type="button" data-settings-nav={item.id} onClick={()=>selectSection(item.id)}
+                      {entries.map(item=><button key={item.id} type="button" data-settings-nav={item.id} onClick={()=>{mobileFocus.current='back';selectSection(item.id);}}
                         aria-current={activeSection===item.id?'page':undefined}
                         className="terra-settings-nav-row w-full min-h-[49px] px-0 py-2 flex items-center gap-3 text-left focus-visible:ring-2 focus-visible:ring-primary transition-colors motion-reduce:transition-none">
                         <span className="terra-settings-nav-icon shrink-0" aria-hidden="true">{item.icon}</span>

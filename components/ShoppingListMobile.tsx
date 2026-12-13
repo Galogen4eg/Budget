@@ -653,7 +653,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                 disabled={isClearingCompleted}
                 aria-label={confirmClearCompleted ? `Подтвердить удаление ${clearSelection?.length ?? 0} купленных товаров` : 'Очистить купленные товары'}
                 onClick={() => { if (!confirmClearCompleted) setClearSelection(captureCompletedSelection(completedItems)); else void handleClearCompleted(); }}
-                className="min-h-[44px] px-2 text-xs font-semibold text-[#C62828] hover:underline cursor-pointer disabled:opacity-50"
+                className="min-h-[44px] px-2 text-xs font-semibold text-[var(--terra-danger-text)] hover:underline cursor-pointer disabled:opacity-50"
               >
                 {isClearingCompleted ? 'Удаление…' : confirmClearCompleted ? `Удалить ${clearSelection?.length ?? 0}?` : 'Очистить купленные'}
               </button>
@@ -925,7 +925,7 @@ const SwipeableShoppingItem: React.FC<SwipeableShoppingItemProps> = ({
               onToggle(item);
             }}
             aria-label={`Отметить как купленное: ${item.title}`}
-            className="min-w-[44px] min-h-[44px] rounded-lg border-2 border-[#D6CFC1] dark:border-stone-600 bg-white dark:bg-transparent hover:border-[var(--terra-primary)]  flex items-center justify-center shrink-0 transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
+            className="min-w-[44px] min-h-[44px] rounded-lg border-2 border-[var(--terra-control-border)] bg-white dark:bg-transparent hover:border-[var(--terra-primary-text)]  flex items-center justify-center shrink-0 transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
           >
             <Check size={14} className="text-transparent" />
           </button>

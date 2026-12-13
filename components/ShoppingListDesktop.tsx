@@ -884,7 +884,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                     }}
                     placeholder="Например, молоко 1 л"
                     aria-label="Быстрое добавление товаров"
-                    className="w-full min-w-0 bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] border border-[var(--terra-border)] dark:border-white/10 rounded-xl text-xs sm:text-sm font-medium text-[var(--terra-ink)] dark:text-white placeholder-[#74796E] min-h-[48px] py-2.5 sm:py-3 pl-3.5 sm:pl-4 pr-14 focus:outline-none focus:ring-2 focus:ring-[#4A7C59]/40 focus:bg-white dark:focus:bg-[var(--terra-soft)] transition"
+                    className="w-full min-w-0 bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] border border-[var(--terra-border)] dark:border-white/10 rounded-xl text-xs sm:text-sm font-medium text-[var(--terra-ink)] dark:text-white placeholder:text-[var(--terra-muted)] min-h-[48px] py-2.5 sm:py-3 pl-3.5 sm:pl-4 pr-14 focus:outline-none focus:ring-2 focus:ring-[#4A7C59]/40 focus:bg-white dark:focus:bg-[var(--terra-soft)] transition"
                   />
                   <button 
                     type="submit"
@@ -1015,7 +1015,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                       if (!confirmClearCompleted) setClearSelection(captureCompletedSelection(completedItems));
                       else void handleClearCompleted();
                     }}
-                    className="min-h-[44px] px-3 text-xs text-[#B83230] hover:underline font-semibold flex items-center gap-1 transition cursor-pointer disabled:opacity-50"
+                    className="min-h-[44px] px-3 text-xs text-[var(--terra-danger-text)] hover:underline font-semibold flex items-center gap-1 transition cursor-pointer disabled:opacity-50"
                   >
                     <Trash2 size={13} />
                     <span>{isClearingCompleted ? 'Удаление…' : confirmClearCompleted ? `Удалить ${clearSelection?.length ?? 0}?` : 'Очистить купленные'}</span>

@@ -73,7 +73,11 @@ export default function SavingsAccountSettings({scope,opening,disabled,privacy,o
   </div>
   {status&&!privacy&&<p role="status" className="text-sm text-[var(--terra-primary-text)]">{status}</p>}
   <div id={formId} hidden={!editing||privacy}>
-   {editing&&!privacy&&<form noValidate onSubmit={event=>{event.preventDefault();void save();}} className="terra-savings-editor" aria-busy={busy}>
+   {editing&&!privacy&&<form noValidate onKeyDown={event=>{
+     if(event.key!=='Escape'||event.nativeEvent.isComposing)return;
+     event.preventDefault();event.stopPropagation();
+     if(!busy&&!pending.current)cancel();
+    }} onSubmit={event=>{event.preventDefault();void save();}} className="terra-savings-editor" aria-busy={busy}>
     <div className="terra-settings-field-grid grid">
      <label className="block min-w-0 space-y-1 text-sm font-medium">
       <span>Начальный остаток, ₽</span>

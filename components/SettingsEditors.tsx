@@ -9,6 +9,9 @@ import {parseSettingAmount} from '../utils/settingsValueDraft';
 import {budgetTransactionDay,formatBudgetMoney} from '../utils/budgetFinancialMath';
 import {TOOLBAR_ACTION,TOOLBAR_ACTION_IDLE,TOOLBAR_ACTION_PRIMARY} from './filterUiTokens';
 
+// React context crosses portals, CSS inheritance does not.
+export const SettingsMoneyTheme=React.createContext<'light'|'dark'|undefined>(undefined);
+
 export const SettingsEditButton=({label,onClick,disabled=false}: {label:string;onClick:()=>void;disabled?:boolean})=><button type="button" className="terra-v62-icon-button" aria-label={label} title={label} disabled={disabled} onClick={onClick}><Pencil size={17} aria-hidden="true"/></button>;
 export function SettingsTabs<T extends string>({label,value,items,onChange}:{label:string;value:T;items:readonly {id:NoInfer<T>;label:string}[];onChange:(id:NoInfer<T>)=>void}){
  return <div role="group" aria-label={label} className="terra-v62-tabs">{items.map(item=><button type="button" key={item.id} aria-pressed={value===item.id} onClick={()=>onChange(item.id)}>{item.label}</button>)}</div>;
@@ -53,12 +56,13 @@ export function SettingsValue({label,description,value,suffix='₽',min=-Infinit
 /** Existing focus stack and mobile Back handling, independent of the settings scroll area. */
 export function SettingsEditorDialog({title,children,onClose,busy=false}:{title:string;children:React.ReactNode;onClose:()=>void;busy?:boolean}){
  const close=()=>{if(!busy)onClose();};
+ const moneyTheme=React.useContext(SettingsMoneyTheme);
  const surface=useModalSurface(close);
  useModalBackHandler(true,close);
  const reduced=Boolean(useReducedMotion());
  return createPortal(<div data-terra-settings="editor" data-settings-design="v6.2" className="terra-v62-editor-overlay">
  <div aria-hidden="true" className="terra-v62-editor-backdrop" onClick={close}/>
- <motion.div {...surface} role="dialog" aria-modal="true" aria-label={title} aria-busy={busy} className="terra-v62-editor-dialog" initial={reduced?false:{opacity:0}} animate={{opacity:1}} transition={{duration:reduced?0:0.16,ease:'easeOut'}}>
+ <motion.div {...surface} data-money-settings-dialog={moneyTheme?true:undefined} data-money-theme={moneyTheme} role="dialog" aria-modal="true" aria-label={title} aria-busy={busy} className="terra-v62-editor-dialog" initial={reduced?false:{opacity:0}} animate={{opacity:1}} transition={{duration:reduced?0:0.16,ease:'easeOut'}}>
   <TerraDialogHeader><h3 className="font-headline text-lg font-semibold min-w-0 break-words">{title}</h3><button type="button" className="terra-v62-icon-button" aria-label="Закрыть форму" onClick={close} disabled={busy}><X size={20}/></button></TerraDialogHeader>
   <TerraDialogBody className="terra-settings-editorial terra-v62-dialog-body">{children}</TerraDialogBody>
  </motion.div></div>,document.body);

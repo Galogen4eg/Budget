@@ -3,11 +3,12 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import useModalBackHandler from '../hooks/useModalBackHandler';
-import {SettingsEditorDialog,SettingsDisclosure} from './SettingsEditors';
+import {TerraInput,TerraSelect} from './TerraFields';
+import {SettingsEditorDialog,SettingsDisclosure,SettingsMoneyTheme} from './SettingsEditors';
 import { 
   Users, UserPlus, Mail, Check, X, 
   Trash2, Copy, AlertCircle, ChevronRight, Link as LinkIcon, 
-  Send, User, CheckCircle2, Palette, Sparkles, ChevronDown, RefreshCw, ShieldAlert,
+  Send, User, CheckCircle2, Palette, Sparkles, RefreshCw, ShieldAlert,
   ArrowRight
 } from 'lucide-react';
 import { FamilyMember, Transaction } from '../types';
@@ -97,6 +98,8 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
   const currentUserEmail = user?.email || 'Локальный пользователь';
   const currentUserId = user?.uid || null;
 
+  const profileFieldId=React.useId();
+  const moneyTheme=React.useContext(SettingsMoneyTheme);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
 
@@ -304,28 +307,28 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
               {mappedMember ? mappedMember.name.slice(0, 2).toUpperCase() : 'Г'}
             </div>
             <div className="flex-1 min-w-0">
-              <span className="text-[10px] font-bold tracking-wider text-gray-400 dark:text-gray-500 uppercase block">
+              <span className="block text-xs font-semibold text-[var(--terra-muted)]">
                 Ваша текущая роль
               </span>
-              <p className="text-sm font-bold text-gray-900 dark:text-white truncate">
+              <p className="text-sm font-bold text-[var(--terra-ink)] [overflow-wrap:anywhere]">
                 {mappedMember ? mappedMember.name : 'Гость / Наблюдатель'}
               </p>
             </div>
           </div>
-          <p className="text-xs text-gray-500 dark:text-gray-400 leading-relaxed">
+          {!mappedMember&&<p className="text-sm text-[var(--terra-muted)] leading-relaxed">
             Новые операции можно сохранять только после привязки вашего аккаунта к участнику семьи.
-          </p>
+          </p>}
           
           <div className="flex flex-col gap-1.5 pt-1">
-            <label className="text-[10px] font-bold tracking-wider text-gray-400 dark:text-gray-500 uppercase">
+            <label htmlFor={profileFieldId} className="text-sm font-medium text-[var(--terra-ink)]">
               Сменить активный профиль:
             </label>
-            <div className="relative w-full">
-              <select 
+            <div className="w-full min-w-0">
+              <TerraSelect id={profileFieldId}
                 aria-label="Профиль для новых операций" value={mappedMember ? mappedMember.id : GUEST_MODE_ID}
                 onChange={(e) => void handleBindProfile(e.target.value)}
-                    disabled={isBindingProfile||householdPersonal}
-                className="w-full min-h-[46px] appearance-none bg-gray-50 dark:bg-[#18191C] text-gray-900 dark:text-white border border-gray-200/50 dark:border-white/5 text-xs sm:text-sm font-bold rounded-xl px-3.5 pr-10 focus:outline-none focus:bg-gray-100 dark:focus:bg-[#1E2023] transition-colors cursor-pointer"
+                disabled={isBindingProfile||householdPersonal}
+                className="!text-base text-ellipsis"
               >
                 {members.map(m => (
                   <option key={m.id} value={m.id} disabled={Boolean(m.userId && m.userId !== currentUserId)}>
@@ -333,8 +336,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                   </option>
                 ))}
                 <option value={GUEST_MODE_ID}>Гостевой режим</option>
-              </select>
-              <ChevronDown size={18} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+              </TerraSelect>
             </div>
           </div>
         </SettingsDisclosure>
@@ -343,7 +345,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
         <section className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-gray-400 dark:text-gray-500">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--terra-muted)]">
                 Список участников
               </h3>
               <span className="text-xs text-[var(--terra-muted)]">
@@ -387,7 +389,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                             </span>
                           )}
                         </div>
-                        <span className="text-[11px] text-gray-400 dark:text-gray-500 truncate mt-0.5">
+                        <span className="text-[11px] text-[var(--terra-muted)] truncate mt-0.5">
                           {m.email || 'Локальный профиль'} · Операций: {stats.transactionCount}
                         </span>
                       </div>
@@ -403,27 +405,24 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
         {/* Card: Панель параметров участника (Mobile version of the drawer) */}
         {selectedMember && (
           <SettingsEditorDialog title="Редактирование участника" busy={isSavingMember||isDeletingMember} onClose={()=>setEditingMemberId(null)}><div className="terra-settings-group">
-            <div className="flex flex-col">
-              <h3 className="text-base font-semibold text-[var(--terra-ink)]">Редактирование участника</h3>
-              <span className="text-xs text-gray-400 dark:text-gray-500 font-semibold">
-                Редактируется: {selectedMember.name}
-              </span>
-            </div>
+            <p className="text-sm text-[var(--terra-muted)] [overflow-wrap:anywhere]">
+              Редактируется: {selectedMember.name}
+            </p>
 
             <div className="flex flex-col gap-3.5">
               {/* Displayed Name */}
               <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                <label className="text-xs font-semibold text-[var(--terra-ink)]">
                   Отображаемое имя
                 </label>
-                <input 
+                <TerraInput
                   type="text"
                   aria-label="Отображаемое имя" value={editName}
                   onChange={e => handleNameChange(e.target.value)}
-                  className="w-full min-h-[46px] px-3.5 bg-gray-50 dark:bg-[#18191C] text-gray-900 dark:text-white border border-gray-200 dark:border-white/5 text-xs sm:text-sm font-semibold rounded-xl focus:outline-none focus:bg-gray-100 dark:focus:bg-[#1E2023] transition-colors"
+                  className="!text-base"
                 />
                 {errors.name && (
-                  <p className="text-[11px] text-red-500 flex items-center gap-1 pt-0.5">
+                  <p className="text-[11px] text-[var(--terra-danger-text)] flex items-center gap-1 pt-0.5">
                     <AlertCircle size={11} />
                     <span>{errors.name}</span>
                   </p>
@@ -432,17 +431,17 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
 
               {/* Email Invitation */}
               <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                <label className="text-xs font-semibold text-[var(--terra-ink)]">
                   Email для приглашения
                 </label>
-                <input 
+                <TerraInput
                   type="email"
                   aria-label="Email для приглашения" value={editEmail}
                   onChange={e => handleEmailChange(e.target.value)}
-                  className="w-full min-h-[46px] px-3.5 bg-gray-50 dark:bg-[#18191C] text-gray-900 dark:text-white border border-gray-200 dark:border-white/5 text-xs sm:text-sm rounded-xl focus:outline-none focus:bg-gray-100 dark:focus:bg-[#1E2023] transition-colors"
+                  className="!text-base"
                 />
                 {errors.email && (
-                  <p className="text-[11px] text-red-500 flex items-center gap-1 pt-0.5">
+                  <p className="text-[11px] text-[var(--terra-danger-text)] flex items-center gap-1 pt-0.5">
                     <AlertCircle size={11} />
                     <span>{errors.email}</span>
                   </p>
@@ -451,7 +450,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
 
               {/* Swatches color picker */}
               <div className="flex flex-col gap-2">
-                <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
+                <label className="text-xs font-semibold text-[var(--terra-ink)]">
                   Цветовой маркер
                 </label>
                 <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 py-1">
@@ -461,6 +460,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                       <button
                         key={c}
                         type="button"
+                        aria-label={'Цвет участника '+(MEMBER_PRESET_COLORS.indexOf(c)+1)} aria-pressed={isSelected}
                         onClick={() => handleColorChange(c)}
                         className={`h-9 rounded-xl transition-all cursor-pointer flex items-center justify-center relative ${
                           isSelected 
@@ -484,7 +484,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                 type="button"
                 onClick={handleDeleteMember}
                        disabled={isDeletingMember || isSavingMember || householdPersonal || !isHouseholdOwner}
-                className="min-h-[44px] w-full inline-flex items-center justify-center gap-1.5 text-red-500 font-bold text-xs py-2 px-2 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-xl transition-colors cursor-pointer"
+                className="min-h-[44px] w-full inline-flex items-center justify-center gap-1.5 text-[var(--terra-danger-text)] font-bold text-xs py-2 px-2 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-xl transition-colors cursor-pointer"
               >
                 <Trash2 size={16} />
                 <span>Удалить профиль</span>
@@ -496,7 +496,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                   onClick={() => {
                     setEditingMemberId(null);setErrors({});
                   }}
-                  className="min-h-[44px] px-4 py-2.5 bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 hover:bg-gray-100 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                  className="min-h-[44px] px-4 py-2.5 bg-[var(--terra-surface)] border border-[var(--terra-control-border)] hover:bg-[var(--terra-soft)] text-[var(--terra-ink)] text-xs font-bold rounded-xl transition-colors cursor-pointer"
                 >
                   Отменить
                 </button>
@@ -504,7 +504,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                   type="button"
                   onClick={handleSaveMemberDetails}
                          disabled={isSavingMember}
-                  className="min-h-[44px] min-w-0 px-2 py-2.5 bg-[#4A7C59] hover:bg-[#3d6749] text-white text-xs font-bold rounded-xl transition-colors whitespace-normal break-words flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="min-h-[44px] min-w-0 px-2 py-2.5 bg-[var(--terra-primary-solid)] hover:bg-[var(--terra-primary-hover)] text-[var(--terra-on-primary)] text-xs font-bold rounded-xl transition-colors whitespace-normal break-words flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Check size={14} className="shrink-0"/>
                   <span className="min-w-0 [overflow-wrap:anywhere]">Сохранить участника</span>
@@ -522,7 +522,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
         {isInviteModalOpen && (
           <div className="fixed inset-0 z-[1100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs">
             <motion.div
-              {...inviteSurface} role="dialog" aria-modal="true" aria-label="Приглашение участника" aria-busy={isSendingInvite}
+              {...inviteSurface} data-money-settings-dialog={moneyTheme?true:undefined} data-money-theme={moneyTheme} role="dialog" aria-modal="true" aria-label="Приглашение участника" aria-busy={isSendingInvite}
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
@@ -533,7 +533,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                   <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-[#4A7C59] flex items-center justify-center">
                     <UserPlus size={18} />
                   </div>
-                  <h3 className="text-base font-bold text-gray-900 dark:text-white font-headline">
+                  <h3 className="text-base font-bold text-[var(--terra-ink)] font-headline">
                     Приглашение участника
                   </h3>
                 </div>
@@ -549,15 +549,15 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
               <form onSubmit={handleCreateNewMember} className="space-y-4 pt-1">
                 <div className="space-y-1">
                   <label htmlFor="invite-member-name" className="block text-sm font-medium">
-                    Имя участника <span className="text-red-500">*</span>
+                    Имя участника <span className="text-[var(--terra-danger-text)]">*</span>
                   </label>
-                  <input
+                  <TerraInput
                     id="invite-member-name" type="text"
                     required
                     value={inviteName}
                     onChange={(e) => setInviteName(e.target.value)}
                     placeholder="Например: Мария"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-[#18191C] border border-gray-200 dark:border-white/10 text-xs sm:text-sm font-semibold text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#4A7C59]"
+                    className="!text-base"
                   />
                 </div>
 
@@ -566,17 +566,17 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                     Email для приглашения (необязательно)
                   </label>
                   <p className="text-xs text-[var(--terra-muted)]">Приглашение появится при входе с этим email. Письмо не отправляется.</p>
-                  <input
+                  <TerraInput
                     id="invite-member-email" type="email"
                     value={inviteEmail}
                     onChange={(e) => setInviteEmail(e.target.value)}
                     placeholder="maria@example.com"
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-gray-50 dark:bg-[#18191C] border border-gray-200 dark:border-white/10 text-xs sm:text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#4A7C59]"
+                    className="!text-base"
                   />
                 </div>
 
                 <div className="space-y-2">
-                  <label className="block text-xs font-bold text-gray-700 dark:text-gray-300">
+                  <label className="block text-xs font-bold text-[var(--terra-ink)]">
                     Цвет маркера участника
                   </label>
                   <div className="grid grid-cols-4 gap-2">
@@ -602,7 +602,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                   <button
                     type="button"
                     onClick={closeInvite} disabled={isSendingInvite}
-                    className="min-h-[44px] px-4 py-2.5 rounded-xl border border-gray-200 dark:border-white/10 text-gray-700 dark:text-gray-300 text-xs font-bold transition-all cursor-pointer"
+                    className="min-h-[44px] px-4 py-2.5 rounded-xl border border-gray-200 dark:border-white/10 text-[var(--terra-ink)] text-xs font-bold transition-all cursor-pointer"
                   >
                     Отмена
                   </button>

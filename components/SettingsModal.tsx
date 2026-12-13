@@ -33,7 +33,7 @@ import CategoriesSettings from './CategoriesSettings';
 import BudgetSettingsSection from './BudgetSettingsSection';
 import SavingsAccountSettings from './SavingsAccountSettings';
 import {AlfaSavingsRuleSettings} from './AlfaSavingsRuleSettings';
-import {SettingsValue,SettingsTabs,SettingsDisclosure} from './SettingsEditors';
+import {SettingsValue,SettingsTabs,SettingsDisclosure,SettingsMoneyTheme} from './SettingsEditors';
 import {saveSavingsAccountOpening} from '../utils/db';
 import BudgetWidgetSettings from './BudgetWidgetSettings';
 import { overviewWidgetOrder, moveOverviewWidget, type OverviewWidgetId } from '../utils/overviewPresentation';
@@ -1003,8 +1003,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               <SettingsDisclosure title="Разграничение финансового доступа" description={currentHouseholdPolicy?.policy==='personal'?'Личный бюджет':currentHouseholdPolicy?.policy==='family'?'Совместный бюджет':'Режим не подтверждён'} icon={<Shield size={18}/>} busy={policyBusy||readinessBusy||Boolean(ownershipBusy)}>
               <div className="pt-3 space-y-3">
               <p className="text-sm text-gray-500 dark:text-gray-400">Для простого скрытия совместного бюджета используйте «Внешний вид». Проверка и перенос нужны только для реального запрета доступа к чужим данным.</p>
-              {householdPolicyError ? <p role="status" className="text-sm text-gray-500">Не удалось получить настройки семьи.</p> :
-                !currentHouseholdPolicy ? <p role="status" className="text-sm text-gray-500">Режим семьи пока не подтверждён.</p> :
+              {householdPolicyError ? <p role="status" className="text-sm text-[var(--terra-muted)]">Не удалось получить настройки семьи.</p> :
+                !currentHouseholdPolicy ? <p role="status" className="text-sm text-[var(--terra-muted)]">Режим семьи пока не подтверждён.</p> :
                 <p className="text-sm">Сохранённый режим: <strong>{currentHouseholdPolicy.policy==='personal'?'Личный бюджет':'Совместный бюджет'}</strong></p>}
               {isHouseholdOwner && <div className="space-y-2">
                 <p className="text-sm text-gray-500 dark:text-gray-400">При личном бюджете каждому участнику доступны только его финансовые записи. Покупки, планы и календарь остаются общими.</p>
@@ -1516,7 +1516,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* Scrollable Section Content Canvas with prevent-clipping bottom padding */}
             <div data-testid="settings-section-scroll-container" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-3 md:p-5 pb-6 terra-settings-content">
-              <div data-settings-section={currentSection.id} key={currentSection.id} className="terra-settings-body terra-settings-editorial">{renderSectionContent()}</div>
+              <div data-settings-section={currentSection.id} key={currentSection.id} className="terra-settings-body terra-settings-editorial"><SettingsMoneyTheme.Provider value={moneyTheme}>{renderSectionContent()}</SettingsMoneyTheme.Provider></div>
             </div>
           </main>
         </div>
@@ -1527,7 +1527,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         {showInstallGuide && (
           <div className="fixed inset-0 z-[1100] flex items-center justify-center p-6">
             <motion.div initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={terraTransition(reduced)} onClick={() => setShowInstallGuide(false)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-            <motion.div initial={reduced ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={terraTransition(reduced)} {...guideSurface} role="dialog" aria-modal="true" aria-label="Установка приложения" className="relative bg-[var(--terra-surface)] rounded-2xl max-w-sm w-full max-h-[85dvh] min-h-0 flex flex-col overflow-hidden">
+            <motion.div initial={reduced ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={terraTransition(reduced)} {...guideSurface} data-money-settings-dialog={moneyTheme?true:undefined} data-money-theme={moneyTheme} role="dialog" aria-modal="true" aria-label="Установка приложения" className="relative bg-[var(--terra-surface)] rounded-2xl max-w-sm w-full max-h-[85dvh] min-h-0 flex flex-col overflow-hidden">
               <TerraDialogHeader><h3 className="text-base font-bold text-gray-900 dark:text-white">Установка приложения</h3></TerraDialogHeader>
               <TerraDialogBody className="space-y-4">
               <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900/30 text-blue-600 rounded-xl flex items-center justify-center mx-auto">
@@ -1535,7 +1535,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
               <div className="text-center">
 
-                <p className="text-xs text-gray-500 mt-1">Добавьте иконку Terra Hub на домашний экран мобильного устройства.</p>
+                <p className="text-sm text-[var(--terra-muted)] mt-1">Добавьте иконку Terra Hub на домашний экран мобильного устройства.</p>
               </div>
               <div className="space-y-2 text-xs text-gray-700 dark:text-gray-300">
                 <div className="p-3 bg-gray-50 dark:bg-white/5 rounded-xl flex items-center gap-3">
@@ -1576,7 +1576,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
               transition={terraTransition(reduced)}
-              {...logoutSurface} role="alertdialog" aria-modal="true" aria-label="Выйти из профиля?" className="relative w-full max-w-lg bg-[var(--terra-surface)] rounded-2xl shadow-xl flex flex-col min-h-0 max-h-[90dvh] overflow-hidden border border-[var(--terra-border)] z-10"
+              {...logoutSurface} data-money-settings-dialog={moneyTheme?true:undefined} data-money-theme={moneyTheme} role="alertdialog" aria-modal="true" aria-label="Выйти из профиля?" className="relative w-full max-w-lg bg-[var(--terra-surface)] rounded-2xl shadow-xl flex flex-col min-h-0 max-h-[90dvh] overflow-hidden border border-[var(--terra-border)] z-10"
             >
 
 
@@ -1596,7 +1596,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   type="button"
                   disabled={isLoggingOut}
                   onClick={() => setShowLogoutConfirm(false)} aria-label="Отмена выхода"
-                  className="w-11 h-11 rounded-xl bg-gray-100 dark:bg-white/10 hover:bg-gray-200 dark:hover:bg-white/20 text-gray-500 dark:text-gray-300 flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-11 h-11 shrink-0 rounded-xl bg-gray-100 dark:bg-white/10 hover:bg-gray-200 dark:hover:bg-white/20 text-gray-500 dark:text-gray-300 flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <X size={18} />
                 </button>
@@ -1626,7 +1626,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   type="button"
                   disabled={isLoggingOut}
                   onClick={() => setShowLogoutConfirm(false)}
-                  className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-white/10 dark:hover:bg-white/15 text-gray-700 dark:text-gray-200 font-semibold text-sm transition-[color,background-color,border-color,box-shadow,transform] cursor-pointer text-center active:scale-[0.98]"
+                  className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-white/10 dark:hover:bg-white/15 text-gray-700 dark:text-gray-200 font-semibold text-sm transition-[color,background-color,border-color,box-shadow,transform] cursor-pointer text-center active:scale-[0.98]"
                 >
                   Остаться
                 </button>
@@ -1634,7 +1634,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   type="button"
                   disabled={isLoggingOut}
                   onClick={handleConfirmLogout}
-                  className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center gap-2 cursor-pointer shadow-md active:scale-[0.98]"
+                  className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center gap-2 cursor-pointer shadow-md active:scale-[0.98]"
                 >
                   {isLoggingOut ? <Loader2 size={16} className="animate-spin" /> : <LogOut size={16} />}
                   <span>{isLoggingOut ? 'Выход...' : 'Да, выйти'}</span>

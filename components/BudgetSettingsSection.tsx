@@ -6,6 +6,7 @@ import {
 import { AppSettings, Transaction } from '../types';
 import { toast } from 'sonner';
 import {SettingsValue,SettingsEditorDialog} from './SettingsEditors';
+import {useSettingsEditorFocus} from '../hooks/useSettingsEditorFocus';
 
 /** Константы по умолчанию для параметров финансового контура */
 export const DEFAULT_INITIAL_BALANCE = 125000;
@@ -107,6 +108,8 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
   const [salaryBusy,setSalaryBusy]=useState(false);
   const [salaryError,setSalaryError]=useState('');
   const [salaryBase,setSalaryBase]=useState('');
+  const salaryFocus=useSettingsEditorFocus<HTMLButtonElement>(salaryEditing);
+  const confirmFocus=useSettingsEditorFocus<HTMLButtonElement>(isConfirmingDelete);
   const salaryStale=salaryEditing&&salaryBase!==JSON.stringify(salaryDates);
   const beginSalary=()=>{setSalaryDraft([...salaryDates]);setSalaryBase(JSON.stringify(salaryDates));setSalaryError('');setSalaryEditing(true);};
   const toggleSalaryDay = (day:number)=>setSalaryDraft(prev=>prev.includes(day)?prev.filter(n=>n!==day):[...prev,day].sort((a,b)=>a-b));
@@ -166,10 +169,14 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
     </section>}
     <section className="terra-settings-group"><h3>Календарь выплат</h3>
      <div className="terra-v62-row"><div className="min-w-0 flex-1"><h4>Дни зарплаты</h4><p>Для расчёта дневного лимита.</p></div><strong className="text-sm tabular-nums">{formatSalaryDaysText(salaryDates)}</strong>
-      {!salaryEditing&&<button type="button" className="terra-v62-text-action" disabled={disabled} aria-label="Изменить дни зарплаты" onClick={beginSalary}>Изменить</button>}
+      {!salaryEditing&&<button type="button" className="terra-v62-text-action" disabled={disabled} aria-label="Изменить дни зарплаты" ref={salaryFocus.trigger} onClick={beginSalary}>Изменить</button>}
      </div>
-     {salaryEditing&&<div className="terra-v62-inline-editor" aria-busy={salaryBusy}>
-      <div className="terra-settings-salary-grid grid gap-1" role="group" aria-label="Дни выплаты зарплаты">{Array.from({length:TOTAL_MONTH_DAYS},(_,i)=>i+1).map(day=><button key={day} type="button" aria-label={'День выплаты: '+day} aria-pressed={salaryDraft.includes(day)} disabled={salaryBusy||disabled} className="terra-v62-day" onClick={()=>toggleSalaryDay(day)}>{day}</button>)}</div>
+     {salaryEditing&&<div className="terra-v62-inline-editor" aria-busy={salaryBusy} onKeyDown={event=>{
+       if(event.key!=='Escape'||event.nativeEvent.isComposing)return;
+       event.preventDefault();event.stopPropagation();
+       if(!salaryBusy)setSalaryEditing(false);
+      }}>
+      <div className="terra-settings-salary-grid grid gap-1" role="group" aria-label="Дни выплаты зарплаты">{Array.from({length:TOTAL_MONTH_DAYS},(_,i)=>i+1).map(day=><button key={day} ref={day===1?salaryFocus.field:undefined} type="button" aria-label={'День выплаты: '+day} aria-pressed={salaryDraft.includes(day)} disabled={salaryBusy||disabled} className="terra-v62-day" onClick={()=>toggleSalaryDay(day)}>{day}</button>)}</div>
       {salaryStale&&!salaryBusy&&<p role="alert">Дни изменились в другой сессии. Откройте редактор снова.</p>}
       {salaryError&&<p role="alert">{salaryError}</p>}
       {!salaryDraft.length&&<p role="status">Выберите хотя бы один день.</p>}
@@ -183,9 +190,9 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
     <section className="terra-settings-group"><h3>Экспорт</h3><button type="button" className="terra-v62-row terra-v62-action-row" aria-expanded={dataAction==='export'} onClick={()=>{if(!isDeleting){setDataAction(dataAction==='export'?null:'export');setIsConfirmingDelete(false);}}}><span className="min-w-0 flex-1 text-left"><strong>Экспорт операций</strong><span className="terra-v62-description">JSON-файл за выбранный период</span></span><FolderZip size={18}/></button></section>
     {!hideUnscopedHistoryActions&&<section className="terra-settings-group"><h3>Удаление данных</h3><button type="button" className="terra-v62-row terra-v62-action-row terra-v62-danger" aria-expanded={dataAction==='delete'} disabled={isDeleting||!onDeleteTransactionsByPeriod} onClick={()=>{setDataAction(dataAction==='delete'?null:'delete');setIsConfirmingDelete(false);}}><span className="min-w-0 flex-1 text-left"><strong>Удалить операции за период</strong><span className="terra-v62-description">Выбор дат и отдельное подтверждение</span></span><DeleteSweep size={18}/></button></section>}
     {dataAction&&(dataAction==='export'||!hideUnscopedHistoryActions)&&<SettingsEditorDialog title={dataAction==='export'?'Период экспорта':'Период удаления'} busy={isDeleting} onClose={()=>{setDataAction(null);setIsConfirmingDelete(false);}}><section className="terra-settings-group terra-v62-inline-editor">
-      <h3>{dataAction==='export'?'Период экспорта':'Период удаления'}</h3>{rangeFields}
+      {rangeFields}
       <p role="status" className="text-sm">{validRange?`Операций за период: ${matchedCount}`:'Проверьте диапазон дат.'}</p>
-      {dataAction==='export'?<button type="button" className="terra-v62-primary" onClick={handleArchiveExport} disabled={!validRange||isDeleting}>Экспортировать JSON</button>:isConfirmingDelete?<div className="space-y-2"><p role="alert" className="text-sm text-[var(--terra-danger-text)]">Будут удалены операции за выбранный период: {matchedCount}. Экспортируйте их перед удалением.</p><div className="terra-v62-actions"><button type="button" className="terra-v62-secondary" disabled={isDeleting} onClick={()=>setIsConfirmingDelete(false)}>Отмена</button><button type="button" className="terra-v62-danger-button" disabled={isDeleting||!validRange||matchedCount===0} onClick={()=>void handleDeletePeriod()}>{isDeleting?'Удаление…':`Удалить (${matchedCount})?`}</button></div></div>:<button type="button" className="terra-v62-danger-button" onClick={()=>setIsConfirmingDelete(true)} disabled={!validRange||matchedCount===0||!onDeleteTransactionsByPeriod}>Очистить историю за период</button>}
+      {dataAction==='export'?<button type="button" className="terra-v62-primary" onClick={handleArchiveExport} disabled={!validRange||isDeleting}>Экспортировать JSON</button>:isConfirmingDelete?<div className="space-y-2"><p role="alert" className="text-sm text-[var(--terra-danger-text)]">Будут удалены операции за выбранный период: {matchedCount}. Экспортируйте их перед удалением.</p><div className="terra-v62-actions"><button type="button" className="terra-v62-secondary" ref={confirmFocus.field} disabled={isDeleting} onClick={()=>setIsConfirmingDelete(false)}>Отмена</button><button type="button" className="terra-v62-danger-button" disabled={isDeleting||!validRange||matchedCount===0} onClick={()=>void handleDeletePeriod()}>{isDeleting?'Удаление…':`Удалить (${matchedCount})?`}</button></div></div>:<button type="button" className="terra-v62-danger-button" ref={confirmFocus.trigger} onClick={()=>setIsConfirmingDelete(true)} disabled={!validRange||matchedCount===0||!onDeleteTransactionsByPeriod}>Очистить историю за период</button>}
     </section></SettingsEditorDialog>}
     <p className="text-sm text-[var(--terra-muted)]">{hideUnscopedHistoryActions?'Экспортируются только отображаемые операции.':'Перед удалением сохраните копию операций.'} Банковский импорт и его правила не изменяются.</p>
    </>}

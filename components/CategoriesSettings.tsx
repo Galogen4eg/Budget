@@ -1,3 +1,4 @@
+import { useMoneyDraftGuard } from '../hooks/useMoneyDraftGuard';
 import React, { useState, useMemo, useEffect } from 'react';
 import {Plus,Check,ChevronDown,Tag,Phone} from 'lucide-react';
 import { Category, LearnedRule, AppSettings, Transaction } from '../types';
@@ -5,7 +6,7 @@ import { DEFAULT_RULES } from '../constants';
 import { toast } from 'sonner';
 
 import {categoryScope} from '../utils/categoryCatalog';
-import {SettingsTabs,SettingsEditorDialog,SettingsEditButton} from './SettingsEditors';
+import {SettingsTabs,SettingsEditorDialog,SettingsEditButton,SettingsMoneyTheme} from './SettingsEditors';
 import {INITIAL_CATEGORIES,getIconById} from '../constants';
 import {resolveCategoryIconId} from '../utils/categoryIconId';
 export interface CategoriesSettingsProps {
@@ -94,6 +95,12 @@ export const CategoriesSettings:React.FC<CategoriesSettingsProps>=({categories,o
  };
  const visibleRules=rulePool.filter(ruleMatches);
  const close=()=>{if(!savePending.current){setCatDraft(null);setRuleDraft(null);setError('');}};
+ const moneyTheme=React.useContext(SettingsMoneyTheme);
+ const guardNewCategory=Boolean(moneyTheme&&catDraft?.creating);
+ const categoryGuard=useMoneyDraftGuard({
+  active:guardNewCategory,title:'Не сохранять новую категорию?',
+  snapshot:()=>catDraft,busy:()=>savePending.current,onClose:close
+ });
  const editCat=(cat?:Category,parent?:Category)=>{
   if(savePending.current)return;setError('');setStatus('');
   setCatDraft(cat?{id:cat.id,label:cat.label,color:cat.color,icon:cat.icon,parentId:cat.parentId??'',transactionType:categoryType(cat)==='income'?'income':'expense',creating:false}:{id:makeId(parent?'subcat':'cat'),label:'',color:parent?.color??'#3E6B4E',icon:'ShoppingBasket',parentId:parent?.id??'',transactionType:parent?categoryType(parent)==='income'?'income':'expense':catFilter==='income'?'income':'expense',creating:true});
@@ -124,6 +131,11 @@ export const CategoriesSettings:React.FC<CategoriesSettingsProps>=({categories,o
   savePending.current=true;setBusy(true);
   try{await onDeleteCategory(catDraft.id);setCatDraft(null);setStatus('Категория удалена');}catch{setError('Не удалось удалить категорию.');}finally{savePending.current=false;setBusy(false);}
  };
+ const guardNewRule=Boolean(moneyTheme&&ruleDraft&&!ruleDraft.original);
+ const ruleGuard=useMoneyDraftGuard({
+  active:guardNewRule,title:'Не сохранять новое правило?',
+  snapshot:()=>ruleDraft,busy:()=>savePending.current,onClose:close
+ });
  const editRule=(rule?:LearnedRule,phone=false)=>{
   setError('');setStatus('');
   setRuleDraft(rule?{id:rule.id,keywords:(rule.keywords?.length?rule.keywords:[rule.keyword]).join('\n'),target:rule.subCategoryId||rule.categoryId,phone:phoneRule(rule),payee:rule.payee??'',original:rule}:{id:makeId(phone?'phone':'rule'),keywords:'',target:'',phone,payee:''});
@@ -172,16 +184,17 @@ export const CategoriesSettings:React.FC<CategoriesSettingsProps>=({categories,o
    <div>{visibleRules.map(rule=><div key={rule.id+':'+rule.keyword} className="terra-v62-row"><span className="terra-settings-glyph shrink-0">{phoneRule(rule)?<Phone size={18}/>:<Tag size={18}/>}</span><div className="min-w-0 flex-1"><h4>{rule.cleanName||rule.payee||rule.keyword}</h4><p>{targetLabel(rule)} · {(rule.keywords?.length?rule.keywords:[rule.keyword]).join(', ')}</p></div><SettingsEditButton label={'Редактировать правило: '+rule.keyword} onClick={()=>editRule(rule)}/></div>)}</div>
   </>}
   <p role="status" className="text-sm text-[var(--terra-primary-text)]">{status}</p>
-  {catDraft&&<SettingsEditorDialog key={catDraft.id} title={catDraft.creating?'Новая категория':'Редактирование категории'} onClose={close} busy={busy}><form data-testid="mobile-category-editor" className="terra-v62-form" onSubmit={event=>{event.preventDefault();void saveCat();}}>
+  {catDraft&&<SettingsEditorDialog key={catDraft.id} title={catDraft.creating?'Новая категория':'Редактирование категории'} managedBack={guardNewCategory} onClose={categoryGuard.requestClose} busy={busy}><form data-testid="mobile-category-editor" className="terra-v62-form" onSubmit={event=>{event.preventDefault();void saveCat();}}>
    <label className="terra-v62-field">Название категории<input aria-label="Название категории" value={catDraft.label} onChange={event=>setCatDraft({...catDraft,label:event.target.value})} disabled={busy}/></label>
    <label className="terra-v62-field">Тип операции<select aria-label="Тип операции категории" disabled={!catDraft.creating||Boolean(catDraft.parentId)||busy} value={catDraft.transactionType} onChange={event=>setCatDraft({...catDraft,transactionType:event.target.value as 'income'|'expense',parentId:''})}><option value="expense">Расход</option><option value="income">Доход</option></select></label>
    <label className="terra-v62-field">Родительская категория<select aria-label="Родительская категория" value={catDraft.parentId} disabled={busy||children(catDraft.id).length>0} onChange={event=>setCatDraft({...catDraft,parentId:event.target.value})}><option value="">Основная категория</option>{roots.filter(cat=>cat.id!==catDraft.id&&(categoryType(cat)==='both'||categoryType(cat)===catDraft.transactionType)).map(cat=><option key={cat.id} value={cat.id}>{cat.label}</option>)}</select></label>
    <details><summary className="terra-settings-summary">Цвет и значок</summary><div className="flex flex-wrap gap-2 pt-2" role="group" aria-label="Цвет категории">{PRESET_COLORS.map((color,i)=><button type="button" key={color} aria-label={'Цвет '+(i+1)} aria-pressed={catDraft.color===color} disabled={busy} onClick={()=>setCatDraft({...catDraft,color})} style={{backgroundColor:color}} className="w-11 h-11 rounded-lg flex items-center justify-center text-white">{catDraft.color===color&&<Check size={18}/>}</button>)}</div><div className="terra-category-icon-grid grid gap-2 pt-3" role="group" aria-label="Значок категории">{categoryIconOptions(catDraft.icon).map(item=><button type="button" key={item.id} data-icon-id={item.id} aria-label={item.label} aria-pressed={resolveCategoryIconId(catDraft.icon)===item.id} disabled={busy} onClick={()=>setCatDraft({...catDraft,icon:resolveCategoryIconId(catDraft.icon)===item.id?catDraft.icon:item.id})} className="terra-v62-icon-button">{getIconById(item.id,20)}</button>)}</div></details>
    {error&&<p role="alert" className="text-[var(--terra-danger-text)] text-sm">{error}</p>}
    {!catDraft.creating&&<><button type="button" className="terra-v62-text-action" disabled={busy||Boolean(catDraft.parentId)} onClick={()=>editCat(undefined,categories.find(cat=>cat.id===catDraft.id))}>Добавить подкатегорию</button><button type="button" className="terra-v62-danger-button" disabled={busy||!onDeleteCategory||blockedCategory(catDraft.id)} onClick={()=>void removeCat()}>Удалить категорию</button>{blockedCategory(catDraft.id)&&<p className="text-xs text-[var(--terra-muted)]">Встроенные, связанные или ещё не проверенные категории удалять нельзя.</p>}</>}
-   <div className="terra-v62-actions" data-testid="settings-category-actions"><button type="button" className="terra-v62-secondary" disabled={busy} onClick={close}>Отмена</button><button type="submit" className="terra-v62-primary" disabled={busy||!catDraft.label.trim()}>{busy?'Сохранение…':'Сохранить изменения'}</button></div>
+   <div className="terra-v62-actions" data-testid="settings-category-actions"><button type="button" className="terra-v62-secondary" disabled={busy} onClick={categoryGuard.requestClose}>Отмена</button><button type="submit" className="terra-v62-primary" disabled={busy||!catDraft.label.trim()}>{busy?'Сохранение…':'Сохранить изменения'}</button></div>
   </form></SettingsEditorDialog>}
-  {ruleDraft&&<SettingsEditorDialog title={ruleDraft.original?'Редактирование правила':'Новое правило'} onClose={close} busy={busy}><form className="terra-v62-form" onSubmit={event=>{event.preventDefault();void saveRule();}}>
+  {categoryGuard.prompt}
+  {ruleDraft&&<SettingsEditorDialog title={ruleDraft.original?'Редактирование правила':'Новое правило'} managedBack={guardNewRule} onClose={ruleGuard.requestClose} busy={busy}><form className="terra-v62-form" onSubmit={event=>{event.preventDefault();void saveRule();}}>
    <label className="terra-v62-field">Ключевые фразы<textarea aria-label="Ключевые фразы" rows={4} disabled={busy} value={ruleDraft.keywords} onChange={event=>setRuleDraft({...ruleDraft,keywords:event.target.value})} placeholder="Каждая фраза с новой строки"/></label>
    <label className="terra-v62-field">Категория правила<select aria-label="Категория правила" disabled={busy} value={ruleDraft.target} onChange={event=>setRuleDraft({...ruleDraft,target:event.target.value})}><option value="">Выберите категорию</option>{categories.map(cat=><option key={cat.id} value={cat.id}>{cat.parentId?(categories.find(parent=>parent.id===cat.parentId)?.label??'')+' / ':''}{cat.label}</option>)}</select></label>
    <label className="flex items-center gap-2 min-h-[44px]"><input type="checkbox" checked={ruleDraft.phone} disabled={busy} onChange={event=>setRuleDraft({...ruleDraft,phone:event.target.checked})}/> Правило по номеру телефона</label>
@@ -189,8 +202,9 @@ export const CategoriesSettings:React.FC<CategoriesSettingsProps>=({categories,o
    {ruleDraft.original&&!localRuleIds.includes(ruleDraft.id)&&<p className="text-sm text-[var(--terra-muted)]">Встроенное правило можно переопределить, но нельзя удалить из справочника.</p>}
    {ruleDraft.original&&localRuleIds.includes(ruleDraft.id)&&<button type="button" className="terra-v62-danger-button" disabled={busy||!onDeleteRule} onClick={()=>void removeRule()}>Удалить сохранённое правило</button>}
    {error&&<p role="alert" className="text-sm text-[var(--terra-danger-text)]">{error}</p>}
-   <div className="terra-v62-actions"><button type="button" className="terra-v62-secondary" disabled={busy} onClick={close}>Отмена</button><button type="submit" className="terra-v62-primary" disabled={busy||!ruleDraft.keywords.trim()||!ruleDraft.target}>{busy?'Сохранение…':'Сохранить правило'}</button></div>
+   <div className="terra-v62-actions"><button type="button" className="terra-v62-secondary" disabled={busy} onClick={ruleGuard.requestClose}>Отмена</button><button type="submit" className="terra-v62-primary" disabled={busy||!ruleDraft.keywords.trim()||!ruleDraft.target}>{busy?'Сохранение…':'Сохранить правило'}</button></div>
   </form></SettingsEditorDialog>}
+  {ruleGuard.prompt}
  </div>;
 };
 export default CategoriesSettings;

@@ -159,7 +159,7 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
     <label className="terra-v62-field">По<input type="date" aria-label="Конец периода" disabled={isDeleting} value={archiveEnd} onChange={e => {setArchiveEnd(e.target.value);setIsConfirmingDelete(false);}}/></label>
    </div>;
   return <div className="terra-settings-stack w-full min-w-0 pb-2 font-body text-[var(--terra-ink)]">
-   {mode !== 'history' && mode !== 'rules' && <SettingsValue label="Начальный баланс" description="Общий основной счёт" value={initialBalance} date={initialDate} dateLabel="Дата начала учета" onSaveDate privacy={Boolean(settings.privacyMode)} disabled={disabled} onSave={(n,d)=>onSavePatch({initialBalance:n,initialBalanceDate:d})}/>}
+   {mode !== 'history' && mode !== 'rules' && <SettingsValue protectDraft label="Начальный баланс" description="Общий основной счёт" value={initialBalance} date={initialDate} dateLabel="Дата начала учета" onSaveDate privacy={Boolean(settings.privacyMode)} disabled={disabled} onSave={(n,d)=>onSavePatch({initialBalance:n,initialBalanceDate:d})}/>}
    {mode !== 'history' && mode !== 'accounts' && <>
     {!onlySalary&&<section className="terra-settings-group"><h3>Резерв и отчисления</h3>
       {!omitRate&&<SettingsValue label="Процент отчислений в копилку" description="Учитывается при расчёте резерва с доходов." value={savingsRate} suffix="%" min={MIN_SAVINGS_PERCENT} max={MAX_SAVINGS_PERCENT} disabled={disabled} onSave={n=>onSavePatch({savingsRate:n})}/>}

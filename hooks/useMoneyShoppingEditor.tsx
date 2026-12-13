@@ -35,8 +35,15 @@ export function useMoneyShoppingEditor({ itemId, draft, onClose, busy = false }:
     return true;
   }
   const surface = useModalSurface(requestClose, { enabled: active, initialSelector: '[data-shopping-editor-name]' });
-  useModalBackHandler(active, requestClose, true);
-  useModalBackHandler(active && confirming, () => setConfirming(false));
+  // The prompt is a state of this editor, not another browser history entry.
+  // Back on the prompt resumes the same draft; Continue must not leave a stale step.
+  useModalBackHandler(active, () => {
+    if (confirming) {
+      setConfirming(false);
+      return false;
+    }
+    return requestClose();
+  }, true, { releaseRootOnClose: true });
 
   // A touch on the row background, or a move to another aisle, can leave no live opener.
   useEffect(() => {

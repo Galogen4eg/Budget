@@ -33,7 +33,7 @@ import CategoriesSettings from './CategoriesSettings';
 import BudgetSettingsSection from './BudgetSettingsSection';
 import SavingsAccountSettings from './SavingsAccountSettings';
 import {AlfaSavingsRuleSettings} from './AlfaSavingsRuleSettings';
-import {SettingsValue,SettingsTabs,SettingsDisclosure,SettingsMoneyTheme} from './SettingsEditors';
+import {SettingsValue,SettingsTabs,SettingsDisclosure,SettingsMoneyTheme,SettingsDraftExit,type SettingsExit} from './SettingsEditors';
 import {saveSavingsAccountOpening} from '../utils/db';
 import BudgetWidgetSettings from './BudgetWidgetSettings';
 import { overviewWidgetOrder, moveOverviewWidget, type OverviewWidgetId } from '../utils/overviewPresentation';
@@ -553,7 +553,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   useBodyScrollLock();
   const viewport=useMobileViewport();
   const reduced = Boolean(useReducedMotion());
-  const surface=useModalSurface(onClose,{initialSelector:'[aria-label="Закрыть настройки"]'});
+  const inlineDraft=useRef<SettingsExit|null>(null);
+  const leaveSection=(after:()=>void)=>{if(inlineDraft.current)inlineDraft.current(after);else after();};
+  const closeSettings=()=>leaveSection(onClose);
+  const surface=useModalSurface(()=>{if(inlineDraft.current)inlineDraft.current();else onClose();},{initialSelector:'[aria-label="Закрыть настройки"]'});
   const guideSurface=useModalSurface(()=>setShowInstallGuide(false),{enabled:showInstallGuide});
   const logoutSurface=useModalSurface(()=>{if(!isLoggingOut)setShowLogoutConfirm(false);},{enabled:showLogoutConfirm,initialSelector:'[aria-label="Отмена выхода"]'});
 
@@ -622,10 +625,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const filteredSections = SECTIONS.filter(item=>(!personalDisplayOnly||item.id!=='family')&&settingsSearchMatches(item,searchQuery));
   useEffect(()=>{if(personalDisplayOnly&&activeSection==='family')setActiveSection('appearance');},[personalDisplayOnly,activeSection]);
   const selectSection=(id:SectionType)=>{
-    if(id==='navigation')setPersonalizationTab('menu');
-    setActiveSection(id);
-    setShowMobileMenu(false);
-    setSearchQuery('');
+    const select=()=>{
+      if(id==='navigation')setPersonalizationTab('menu');
+      setActiveSection(id);
+      setShowMobileMenu(false);
+      setSearchQuery('');
+    };
+    if(id===activeSection)select();else leaveSection(select);
   };
   useEffect(()=>{
     const viewport=document.querySelector('[data-testid="settings-section-scroll-container"]');
@@ -1391,7 +1397,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     <div className="fixed inset-0 z-[1000] flex items-center justify-center p-0 md:p-3 lg:p-4" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
       {/* Backdrop */}
       <div 
-        onClick={onClose} 
+        onClick={closeSettings}
         className="absolute inset-0 bg-black/50 transition-opacity duration-200" 
       />
 
@@ -1407,7 +1413,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           <div className="flex items-center gap-3">
-            <TerraCloseButton label="Закрыть настройки" onClick={onClose}/>
+            <TerraCloseButton label="Закрыть настройки" onClick={closeSettings}/>
           </div>
         </header>
 
@@ -1421,7 +1427,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="flex items-center gap-2 min-w-0">
               <button 
                 type="button" 
-                ref={mobileBack} aria-label="Назад" onClick={() => {mobileFocus.current=activeSection;setSearchQuery('');setShowMobileMenu(true);}}
+                ref={mobileBack} aria-label="Назад" onClick={()=>leaveSection(()=>{mobileFocus.current=activeSection;setSearchQuery('');setShowMobileMenu(true);})}
                 className="min-w-[44px] min-h-[44px] flex items-center gap-1.5 px-2 rounded-xl text-[var(--terra-primary-text)] hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors cursor-pointer text-xs font-semibold shrink-0"
               >
                 <ArrowLeft size={16} />
@@ -1434,7 +1440,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
 
           <div className="flex items-center gap-2">
-            <TerraCloseButton label="Закрыть настройки" onClick={onClose}/>
+            <TerraCloseButton label="Закрыть настройки" onClick={closeSettings}/>
           </div>
         </header>
 
@@ -1516,7 +1522,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* Scrollable Section Content Canvas with prevent-clipping bottom padding */}
             <div data-testid="settings-section-scroll-container" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-3 md:p-5 pb-6 terra-settings-content">
-              <div data-settings-section={currentSection.id} key={currentSection.id} className="terra-settings-body terra-settings-editorial"><SettingsMoneyTheme.Provider value={moneyTheme}>{renderSectionContent()}</SettingsMoneyTheme.Provider></div>
+              <div data-settings-section={currentSection.id} key={currentSection.id} className="terra-settings-body terra-settings-editorial"><SettingsMoneyTheme.Provider value={moneyTheme}><SettingsDraftExit.Provider value={inlineDraft}>{renderSectionContent()}</SettingsDraftExit.Provider></SettingsMoneyTheme.Provider></div>
             </div>
           </main>
         </div>

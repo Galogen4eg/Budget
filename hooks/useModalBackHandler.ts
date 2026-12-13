@@ -20,11 +20,21 @@ function onPopState(event:PopStateEvent){
   }
  }
 }
-export function useModalBackHandler(isOpen:boolean,onClose:()=>unknown,retainOnVeto=false){
+export function useModalBackHandler(isOpen:boolean,onClose:()=>unknown,retainOnVeto=false,{releaseRootOnClose=false}={}){
+ const ownedRoot=useRef<{id:string;href:string}|null>(null);
  const onCloseRef=useRef(onClose);
  onCloseRef.current=onClose;
  useEffect(()=>{
-  if(!isOpen)return;
+  if(!isOpen){
+   // Opt-in only: release our own root entry after X/Escape/save, never on unmount.
+   // Browser Back already consumed it; a different URL, modal or parent is not ours.
+   const root=ownedRoot.current;
+   ownedRoot.current=null;
+   if(root&&entries.length===0&&window.location.href===root.href&&window.history.state?.modalId===root.id){
+    try{window.history.back();}catch(error){console.warn('Failed to release modal history:',error);}
+   }
+   return;
+  }
   const id='terra-modal-'+Date.now()+'-'+(++sequence);
   try{
    window.history.pushState({...window.history.state,modalId:id},'');
@@ -32,6 +42,7 @@ export function useModalBackHandler(isOpen:boolean,onClose:()=>unknown,retainOnV
    console.warn('Failed to push modal history state:',error);
    return;
   }
+  if(releaseRootOnClose&&entries.length===0)ownedRoot.current={id,href:window.location.href};
   const entry:Entry={id,close:()=>onCloseRef.current(),retainOnVeto};
   if(entries.length===0)window.addEventListener('popstate',onPopState);
   entries.push(entry);
@@ -39,8 +50,8 @@ export function useModalBackHandler(isOpen:boolean,onClose:()=>unknown,retainOnV
    const index=entries.indexOf(entry);
    if(index>=0)entries.splice(index,1);
    if(entries.length===0)window.removeEventListener('popstate',onPopState);
-   // Do not call history.back() on ordinary close: that could close a parent.
+   // Cleanup also runs on unmount. It must not navigate or dismiss a parent.
   };
- },[isOpen,retainOnVeto]);
+ },[isOpen,retainOnVeto,releaseRootOnClose]);
 }
 export default useModalBackHandler;

@@ -1,3 +1,4 @@
+import { useMoneyDraftGuard } from '../hooks/useMoneyDraftGuard';
 import { TerraEmptyState } from './TerraEmptyState';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {createPortal} from 'react-dom';
@@ -211,7 +212,14 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose,moneyTheme 
   const mutationRef=useRef(false);
   const [busy,setBusy]=useState(false);
   const [saveStatus,setSaveStatus]=useState('');
-  const closeEditor=()=>{if(!mutationRef.current){setIsScannerOpen(false);setEditingCard(null);}};
+  const {requestClose:closeEditor,prompt:cardPrompt}=useMoneyDraftGuard({
+    active:Boolean(moneyTheme&&editingCard&&!editingCard.id),
+    title:'Не сохранять новую карту?',
+    snapshot:()=>[formName,formCategory,formNumber,formColor,formIcon,formFormat,formSubtitle,formDiscount,formBalance],
+    busy:()=>mutationRef.current,
+    closeChild:()=>{if(!isScannerOpen)return false;setIsScannerOpen(false);return true;},
+    onClose:()=>{if(!mutationRef.current){setIsScannerOpen(false);setEditingCard(null);}}
+  });
   const closeDelete=()=>{if(!mutationRef.current)setCardToDelete(null);};
   const editorSurface=useModalSurface(closeEditor,{enabled:!!editingCard,initialSelector:'[data-wallet-editor-close]'});
   const deleteSurface=useModalSurface(closeDelete,{enabled:!!cardToDelete,initialSelector:'#cancelDeleteBtn'});
@@ -677,6 +685,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose,moneyTheme 
         </div>,document.body
       )}
 
+      {cardPrompt}
       {/* 7. Delete Confirmation Dialog (Terra Design Spec) */}
       {cardToDelete && createPortal(
         <div id="deleteConfirmDialog" className="fixed inset-0 z-[2000] flex items-center justify-center p-4 bg-black/40">

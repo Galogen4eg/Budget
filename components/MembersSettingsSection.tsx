@@ -1,3 +1,4 @@
+import { useMoneyDraftGuard } from '../hooks/useMoneyDraftGuard';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
@@ -124,14 +125,15 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
     return members.find(m => m.id === editingMemberId) || null;
   }, [members, editingMemberId]);
 
-  useEffect(() => {
-    if (selectedMember) {
-      setName(selectedMember.name);
-      setEmail(selectedMember.email || '');
-      setColor(selectedMember.color || MEMBER_PRESET_COLORS[0]);
-      setErrors({});
-    }
-  }, [selectedMember, editingMemberId]);
+  const loadMemberFields=useCallback((member:FamilyMember)=>{
+    setName(member.name);
+    setEmail(member.email || '');
+    setColor(member.color || MEMBER_PRESET_COLORS[0]);
+    setErrors({});
+  },[]);
+  useEffect(()=>{
+    if(selectedMember)loadMemberFields(selectedMember);
+  },[selectedMember,editingMemberId,loadMemberFields]);
 
   // Profile attribution must follow Firebase UID, never a display-name/email guess.
   const mappedMember = useMemo(() => (
@@ -215,6 +217,14 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
 
   // Delete family member profile
   const [isDeletingMember,setIsDeletingMember]=useState(false);
+  const guardMember=Boolean(moneyTheme&&selectedMember);
+  const memberGuard=useMoneyDraftGuard({
+    active:guardMember,title:'Не сохранять изменения участника?',
+    snapshot:()=>[editName,editEmail,editColor.toLowerCase()],
+    busy:()=>isSavingMember||isDeletingMember,
+    onClose:()=>{setEditingMemberId(null);setErrors({});}
+  });
+
   const handleDeleteMember = async () => {
     if (!editingMemberId || isDeletingMember || isSavingMember || householdPersonal || !isHouseholdOwner) return;
     if (members.length <= 1 || !currentFamilyId) {
@@ -366,6 +376,8 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                   key={m.id}
                   onClick={() => {
                     triggerHaptic();
+                    // Snapshot the selected profile on open, not the last editor's state.
+                    if(moneyTheme)loadMemberFields(m);
                     setEditingMemberId(m.id);
                   }}
                   className="terra-member-row w-full text-left min-h-[56px] py-3 cursor-pointer transition-colors motion-reduce:transition-none"
@@ -404,7 +416,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
 
         {/* Card: Панель параметров участника (Mobile version of the drawer) */}
         {selectedMember && (
-          <SettingsEditorDialog title="Редактирование участника" busy={isSavingMember||isDeletingMember} onClose={()=>setEditingMemberId(null)}><div className="terra-settings-group">
+          <SettingsEditorDialog title="Редактирование участника" managedBack={guardMember} busy={isSavingMember||isDeletingMember} onClose={memberGuard.requestClose}><div className="terra-settings-group">
             <p className="text-sm text-[var(--terra-muted)] [overflow-wrap:anywhere]">
               Редактируется: {selectedMember.name}
             </p>
@@ -493,9 +505,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
               <div className="grid grid-cols-2 gap-2">
                 <button 
                   type="button"
-                  onClick={() => {
-                    setEditingMemberId(null);setErrors({});
-                  }}
+                  onClick={memberGuard.requestClose}
                   className="min-h-[44px] px-4 py-2.5 bg-[var(--terra-surface)] border border-[var(--terra-control-border)] hover:bg-[var(--terra-soft)] text-[var(--terra-ink)] text-xs font-bold rounded-xl transition-colors cursor-pointer"
                 >
                   Отменить
@@ -513,6 +523,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
             </div>
           </div></SettingsEditorDialog>
         )}
+        {memberGuard.prompt}
       </div>
 
       {/* ──────────────────────────────────────────────────────────── */}

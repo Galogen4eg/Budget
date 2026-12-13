@@ -169,6 +169,26 @@ try{
     safe(label+': only title/quantity fields; family, members, other item, transaction unchanged',true);
   };
   for(const c of clients){step='enter-'+c.w;await c.select();await c.checkRow('entered',initial,'1');await c.shot('list');}
+  // The confirmation belongs to the editor. Continue cannot add an invisible Back step.
+  const historyEntry=p=>p.evaluate(()=>({index:navigation.currentEntry.index,length:history.length,id:history.state?.modalId??null}));
+  if(mode==='after')for(const {w,r,p,qty,tap,open,hidden,row} of clients){
+    step='continued-draft-'+w;
+    const h=r.history={list:await historyEntry(p)};
+    const guard=p.getByRole('alertdialog'),resume=button(guard,'Продолжить редактирование');
+    const back=()=>p.goBack({waitUntil:'commit'});
+    await open(initial,'1');h.open=await historyEntry(p);
+    safe(w+': one editor entry',h.open.index===h.list.index+1&&!!h.open.id);
+    await qty.fill('2,45');await back();await guard.waitFor();
+    await tap(resume);await guard.waitFor({state:'hidden'});h.resume=await historyEntry(p);
+    safe(w+': Continue preserves draft without adding an entry',await qty.inputValue()==='2,45'&&
+      h.resume.index===h.open.index&&h.resume.id===h.open.id&&h.resume.length===h.open.length);
+    await back();await guard.waitFor();
+    safe(w+': first subsequent Back prompts if still dirty',await qty.inputValue()==='2,45');
+    await tap(resume);await guard.waitFor({state:'hidden'});
+    await qty.fill('1');await back();await hidden();h.reverted=await historyEntry(p);
+    safe(w+': first Back after revert returns to row and restores focus',h.reverted.index===h.list.index&&
+      h.reverted.id===h.list.id&&h.reverted.length===h.open.length&&await row.evaluate(el=>el.contains(document.activeElement)));
+  }
   for(const c of clients){
     const {w,i,r,p,editor,title,qty,save,tap,shot,open,hidden}=c;
     step='edit-'+w;
@@ -180,6 +200,12 @@ try{
     r.layout=await save.evaluate(el=>{const box=el.getBoundingClientRect();return {x:Math.round(box.x),y:Math.round(box.y),width:Math.round(box.width),height:Math.round(box.height),visible:box.x>=0&&box.y>=0&&box.bottom<=innerHeight+1&&box.right<=innerWidth+1,overflow:document.documentElement.scrollWidth-innerWidth};});
     safe(w+': visible save control and no horizontal page overflow',r.layout.visible&&r.layout.overflow<=1);
     step='save-'+w;await tap(save);await hidden();r.probes.afterSave=await active(p);
+    if(mode==='after'){
+      const h=r.history;
+      await p.waitForFunction(index=>navigation.currentEntry.index===index,h.list.index,{timeout:2000});
+      h.saved=await historyEntry(p);
+      safe(w+': save consumes only the editor entry',h.saved.id===h.list.id&&h.saved.length===h.open.length);
+    }
     for(const peer of clients){step='sync-'+w+'-to-'+peer.w;await peer.checkRow('saved-by-'+w,updated,next);}
     await verifyServer('saved-by-'+w,updated,next);
     await shot('saved');
@@ -236,6 +262,11 @@ try{
     r.trace=(await p.evaluate(()=>window.__shop_trace))??r.beforeBack;
     if(await c.shop.isVisible())await c.checkRow('back',updated,'2.125');
     if(z.backClosed)await shot('back-list');
+    if(mode==='after'){
+      const h=r.history;h.final=await historyEntry(p);
+      safe(w+': dismissals leave no stale history markers',h.final.id===h.list.id&&
+        h.final.index===h.list.index&&h.final.length===h.open.length);
+    }
     console.log(w,JSON.stringify(z),JSON.stringify(r.trace));
     for(const [k,v] of Object.entries({afterSave:z.afterSave==='Редактировать товар: '+updated,semanticDialog:z.semanticDialog,namedTitle:z.namedTitle,
         reverseInside:z.reverseInside,forwardInside:z.forwardInside,escapeClosed:z.escapeClosed,afterDismiss:z.afterDismiss==='Редактировать товар: '+updated,

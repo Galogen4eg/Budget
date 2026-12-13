@@ -80,6 +80,10 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
 
   // Moving subcategory state
   const [movingSubcategory, setMovingSubcategory] = useState<Category | null>(null);
+  const closeMove=()=>setMovingSubcategory(null);
+  useModalBackHandler(isOpen&&Boolean(movingSubcategory),closeMove);
+  const moveSurface=useModalSurface(closeMove,{enabled:isOpen&&Boolean(movingSubcategory),initialSelector:'[data-category-move-cancel]'});
+  useEffect(()=>{if(!isOpen)closeMove();},[isOpen]);
 
   // Initialize selection and expand relevant category on open
   useEffect(() => {
@@ -524,11 +528,10 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
                   }`}
                 >
                   {/* Category Header */}
-                  <div 
-                    onClick={() => toggleAccordion(parent.id)}
-                    className="flex items-center justify-between cursor-pointer select-none"
-                  >
-                    <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <button type="button" onClick={()=>toggleAccordion(parent.id)} aria-label={parent.label} aria-expanded={isExpanded}
+                      className="flex flex-1 min-w-0 items-center justify-between gap-2 min-h-[44px] text-left rounded-lg cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--terra-focus)]">
+                      <div className="flex items-center gap-3.5 min-w-0">
                       <div 
                         className="w-11 h-11 rounded-2xl bg-[#F5F1EA] dark:bg-white/10 flex items-center justify-center text-[var(--terra-primary-text)] shrink-0"
                         style={parent.color ? { color: parent.color } : undefined}
@@ -544,9 +547,12 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
                         </p>
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-1.5 shrink-0 ml-2">
-                      <button 
+                      <ChevronDown
+                        size={18}
+                        className={`text-[var(--terra-muted)] transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`}
+                      />
+                    </button>
+                    <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
@@ -557,11 +563,6 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
                       >
                         <Plus size={16} />
                       </button>
-                      <ChevronDown 
-                        size={18} 
-                        className={`text-[var(--terra-muted)] transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`} 
-                      />
-                    </div>
                   </div>
 
                   {/* Accordion Content with smooth AnimatePresence */}
@@ -577,7 +578,7 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
                         <div className="grid grid-cols-2 gap-2 text-xs font-body pt-3 mt-1">
                           
                           {/* Main Category Whole Option */}
-                          <div 
+                          <button type="button" aria-pressed={activeSelectedId===parent.id}
                             onClick={() => handleSelect(parent.id)}
                             className={`subcat-card subcat-item p-3 rounded-xl cursor-pointer flex flex-col justify-between min-h-[64px] border ${
                               activeSelectedId === parent.id
@@ -598,7 +599,7 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
                             <span className={`text-[10px] ${activeSelectedId === parent.id ? 'text-[#DCE7DA]' : 'text-stone-500 dark:text-[var(--terra-muted)]'}`}>
                               Общая категория
                             </span>
-                          </div>
+                          </button>
 
                           {/* Subcategories */}
                           {subcats.map(sub => {
@@ -611,38 +612,17 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
                                     ? 'is-selected bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] shadow-xs border-[#4A7C59]'
                                     : 'bg-[#F5F1EA] dark:bg-[#252528] text-[#2E3230] dark:text-stone-200 border-transparent hover:bg-[#EAE6DE]'
                                 }`}
-                                onClick={() => handleSelect(sub.id)}
                               >
-                                <div className="flex items-start justify-between">
-                                  <span className={`font-semibold text-xs truncate pr-1 ${isSubSelected ? 'text-white' : 'text-[#2E3230] dark:text-white'}`}>
-                                    {sub.label}
-                                  </span>
-                                  <div className="flex items-center gap-1 shrink-0">
-                                    <button
-                                      type="button"
-                                      title="Перенести подкатегорию"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setMovingSubcategory(sub);
-                                      }}
-                                      className={`p-1 rounded-md transition-colors ${
-                                        isSubSelected 
-                                          ? 'hover:bg-white/20 text-white' 
-                                          : 'hover:bg-stone-200 dark:hover:bg-stone-700 text-[var(--terra-muted)]'
-                                      }`}
-                                    >
-                                      <FolderOutput size={13} />
-                                    </button>
-                                    {isSubSelected ? (
-                                      <Check size={16} className="text-white shrink-0" />
-                                    ) : (
-                                      <div className="w-4 h-4 rounded-full border border-stone-300 dark:border-stone-600 shrink-0" />
-                                    )}
-                                  </div>
-                                </div>
-                                <span className={`text-[10px] truncate ${isSubSelected ? 'text-[#DCE7DA]' : 'text-stone-500 dark:text-[var(--terra-muted)]'}`}>
-                                  {parent.label}
-                                </span>
+                                <button type="button" aria-pressed={isSubSelected} onClick={()=>handleSelect(sub.id)}
+                                  className="flex min-w-0 flex-1 w-full flex-col items-start text-left rounded-md focus-visible:outline-2 focus-visible:outline-[var(--terra-focus)]">
+                                  <span className="text-xs font-semibold max-w-full truncate">{sub.label}</span>
+                                  <span className="text-[10px] max-w-full truncate">{parent.label}</span>
+                                </button>
+                                <button type="button" onClick={()=>setMovingSubcategory(sub)}
+                                  aria-label={`Перенести подкатегорию: ${sub.label}`}
+                                  className="min-w-[44px] min-h-[44px] self-end inline-flex items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-[var(--terra-focus)]">
+                                  <FolderOutput size={15} aria-hidden="true"/>
+                                </button>
                               </div>
                             );
                           })}
@@ -716,7 +696,7 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
         {/* Modal Dialog for Moving Subcategory */}
         {movingSubcategory && (
           <div className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-[var(--terra-surface)] rounded-2xl border border-[var(--terra-border)] shadow-2xl p-4 max-w-sm w-full space-y-3">
+            <div {...moveSurface} role="dialog" aria-modal="true" aria-label="Перенос подкатегории" className="bg-[var(--terra-surface)] rounded-2xl border border-[var(--terra-border)] shadow-2xl p-4 max-w-sm w-full space-y-3">
               <div className="flex items-center justify-between border-b border-[var(--terra-border)] pb-2">
                 <div>
                   <h3 className="text-xs font-bold text-[#1E261E] dark:text-white">
@@ -728,7 +708,7 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
                 </div>
                 <button 
                   type="button" 
-                  onClick={() => setMovingSubcategory(null)}
+                  aria-label="Закрыть перенос" onClick={closeMove}
                   className="text-[var(--terra-muted)] hover:text-stone-700 dark:hover:text-white cursor-pointer"
                 >
                   <X size={16} />
@@ -756,7 +736,7 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
               <div className="flex justify-end pt-1">
                 <button
                   type="button"
-                  onClick={() => setMovingSubcategory(null)}
+                  data-category-move-cancel onClick={closeMove}
                   className="px-3 py-1.5 border border-[var(--terra-control-border)] text-stone-700 dark:text-stone-300 font-semibold text-xs rounded-xl hover:bg-[#EAE6DE] cursor-pointer"
                 >
                   Отмена

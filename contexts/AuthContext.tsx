@@ -211,47 +211,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const loginWithEmail = async (email: string, pass: string) => {
-      setLoading(true);
-      try {
-          await signInWithEmailAndPassword(auth, email, pass);
-          toast.success('С возвращением!');
-      } catch (e: any) {
-          setLoading(false);
-          throw e;
-      }
+      // The form owns submission feedback. The auth listener owns startup/membership loading.
+      await signInWithEmailAndPassword(auth, email, pass);
   };
 
   const registerWithEmail = async (email: string, pass: string, targetFamilyId?: string) => {
-      setLoading(true);
-      try {
-          const res = await createUserWithEmailAndPassword(auth, email, pass);
-          if (targetFamilyId && targetFamilyId.trim()) {
-              localStorage.setItem('pending_join_family',targetFamilyId.trim());
-              try{await sendEmailVerification(res.user);toast.info('Подтвердите email по письму, затем войдите повторно для присоединения к семье.');}
-              catch{toast.error('Аккаунт создан. Отправьте письмо подтверждения в настройках семьи.');}
-          } else {
-              toast.success('Добро пожаловать!');
-          }
-      } catch (e: any) {
-          let msg = 'Ошибка при регистрации';
-          if (e.code === 'auth/email-already-in-use') msg = 'Этот email уже занят';
-          if (e.code === 'auth/weak-password') msg = 'Слишком слабый пароль (мин. 6 симв.)';
-          setLoading(false);
-          throw new Error(msg);
+      const res = await createUserWithEmailAndPassword(auth, email, pass);
+      if (targetFamilyId?.trim()) {
+          localStorage.setItem('pending_join_family',targetFamilyId.trim());
+          try{await sendEmailVerification(res.user);toast.info('Подтвердите email по письму, затем войдите повторно для присоединения к семье.');}
+          catch{toast.error('Аккаунт создан. Отправьте письмо подтверждения в настройках семьи.');}
       }
   };
 
   const resetPassword = async (email: string) => {
-      if (!email.trim()) {
-          toast.error('Введите ваш email');
-          return;
-      }
-      try {
-          await sendPasswordResetEmail(auth, email.trim());
-          toast.success(`Ссылка для сброса/задания пароля отправлена на ${email}`);
-      } catch (e: any) {
-          toast.error(`Ошибка отправки: ${e.message || 'Не удалось отправить письмо'}`);
-      }
+      if (!email.trim()) throw new Error('Введите ваш email');
+      await sendPasswordResetEmail(auth, email.trim());
   };
 
   const loginAnonymously = async () => {

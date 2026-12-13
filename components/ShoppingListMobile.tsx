@@ -82,6 +82,8 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
 
   // Modal State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const modalSaving=useRef(false);
+  const [isSavingModal,setIsSavingModal]=useState(false);
   const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null);
   const [newItemTitle, setNewItemTitle] = useState('');
   const [newItemAmount, setNewItemAmount] = useState('1');
@@ -204,12 +206,13 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
   const handleSaveModalItem = async (e: React.FormEvent, closeAfterSave = false) => {
     e.preventDefault();
     const title = newItemTitle.trim();
-    if (!title) return;
+    if (!title||modalSaving.current) return;
     const parsedQuantity = parseShoppingQuantity(newItemAmount.trim() || '1', newItemUnit);
     if (parsedQuantity === null) { toast.error('Введите количество от 0 до 10 000 (больше нуля): до 3 знаков после запятой для кг и л, до 1 для остальных единиц'); return; }
-    try {
     const validMemberId = getShoppingMember(newItemMemberId);
     if (!validMemberId) return;
+    modalSaving.current=true;setIsSavingModal(true);
+    try {
 
     if (editingItem) {
       const updated: ShoppingItem = {
@@ -259,6 +262,8 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
     } catch (error) {
       console.error('Shopping item save failed:', error);
       toast.error('Не удалось сохранить товар. Повторите попытку.');
+    } finally {
+      modalSaving.current=false;setIsSavingModal(false);
     }
   };
 
@@ -661,7 +666,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
 
             {confirmClearCompleted && (
               <div role="status" className="rounded-xl bg-rose-50 dark:bg-rose-950/20 p-3 text-xs text-red-700 dark:text-red-300">
-                Удалить показанные купленные товары из общего списка?
+                Удалить выбранные купленные позиции из общего списка?
                 <button type="button" disabled={isClearingCompleted} onClick={() => setClearSelection(null)}
                   className="ml-3 min-h-[44px] px-3 font-semibold underline">Отмена</button>
               </div>
@@ -688,7 +693,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
       <AnimatePresence>
         {isAddModalOpen && (
           <div className="fixed inset-0 z-[2500] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 font-body">
-            <div className="fixed inset-0 -z-10" onClick={() => setIsAddModalOpen(false)} />
+            <div className="fixed inset-0 -z-10" onClick={() => {if(!modalSaving.current)setIsAddModalOpen(false);}} />
             <motion.div 
               initial={{ y: 50, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
@@ -708,14 +713,14 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                 </div>
                 <button 
                   type="button"
-                  onClick={() => setIsAddModalOpen(false)}
+                  disabled={isSavingModal} onClick={() => setIsAddModalOpen(false)}
                   aria-label="Закрыть редактор товара"
                   className="min-w-[44px] min-h-[44px] rounded-xl bg-[#EEE9DF] dark:bg-white/10 flex items-center justify-center text-[var(--terra-ink)] dark:text-white cursor-pointer"
                 >
                   <X size={15} />
                 </button>
               </TerraDialogHeader>
-              <form onSubmit={(e) => handleSaveModalItem(e, false)} className="flex-1 min-h-0 flex flex-col">
+              <form onSubmit={(e) => handleSaveModalItem(e, (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value')!=='add-another')} className="flex-1 min-h-0 flex flex-col">
                 <TerraDialogBody className="space-y-3.5">
 
               {/* Just Added Success Banner */}
@@ -811,14 +816,14 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                     <>
                       <button 
                         type="button"
-                        onClick={() => handleDelete(editingItem.id)}
+                        disabled={isSavingModal} onClick={() => handleDelete(editingItem.id)}
                         className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 hover:bg-red-100 transition cursor-pointer"
                         title="Удалить"
                       >
                         <Trash2 size={18} />
                       </button>
                       <button 
-                        type="submit"
+                        type="submit" disabled={isSavingModal||!newItemTitle.trim()}
                         className="flex-1 bg-[#4A7C59] hover:bg-[#3F6B4D]  text-white font-bold text-sm py-3 px-4 rounded-xl transition-colors cursor-pointer"
                       >
                         Сохранить изменения
@@ -827,14 +832,15 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                   ) : (
                     <>
                       <button 
-                        type="button"
-                        onClick={() => setIsAddModalOpen(false)}
+                        type="submit" value="save-and-close"
+                        disabled={isSavingModal||!newItemTitle.trim()}
                         className="px-4 py-3 rounded-xl bg-[#EAE4D6] dark:bg-white/10 text-[var(--terra-ink)] dark:text-white font-bold text-sm hover:bg-[#DED7C7] transition cursor-pointer"
                       >
-                        Готово
+                        Сохранить и закрыть
                       </button>
                       <button 
-                        type="submit"
+                        type="submit" value="add-another"
+                        disabled={isSavingModal||!newItemTitle.trim()}
                         className="flex-1 bg-[#4A7C59] hover:bg-[#3F6B4D]  text-white font-bold text-sm py-3 px-4 rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                       >
                         <Plus size={16} strokeWidth={2.5} />

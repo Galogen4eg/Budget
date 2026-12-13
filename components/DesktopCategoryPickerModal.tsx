@@ -80,6 +80,10 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
 
   // Moving subcategory state
   const [movingSubcategory, setMovingSubcategory] = useState<Category | null>(null);
+  const closeMove=()=>setMovingSubcategory(null);
+  useModalBackHandler(isOpen&&Boolean(movingSubcategory),closeMove);
+  const moveSurface=useModalSurface(closeMove,{enabled:isOpen&&Boolean(movingSubcategory),initialSelector:'[data-category-move-cancel]'});
+  useEffect(()=>{if(!isOpen)closeMove();},[isOpen]);
 
   // Initialize selection and expand relevant category on open
   useEffect(() => {
@@ -517,14 +521,10 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
                 }`}
               >
                 {/* Accordion Trigger Header */}
-                <div 
-                  onClick={() => toggleAccordion(parent.id)}
-                  className="flex items-center justify-between p-4 cursor-pointer select-none hover:bg-stone-50/70 dark:hover:bg-white/5 transition-colors"
-                  role="button"
-                  tabIndex={0}
-                  aria-expanded={isExpanded}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
+                <div className="flex items-center justify-between p-4 gap-2">
+                    <button type="button" onClick={()=>toggleAccordion(parent.id)} aria-label={parent.label} aria-expanded={isExpanded}
+                      className="flex flex-1 min-w-0 items-center justify-between gap-2 min-h-[44px] text-left rounded-lg cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--terra-focus)]">
+                      <div className="flex items-center gap-3 min-w-0">
                     <div 
                       className="w-10 h-10 rounded-xl bg-[#EFECE3] dark:bg-white/10 text-[#3E6543] dark:text-emerald-400 flex items-center justify-center shrink-0 transition-transform hover:scale-105"
                       style={parent.color ? { color: parent.color } : undefined}
@@ -541,8 +541,11 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
                       </p>
                     </div>
                   </div>
-
-                  <div className="flex items-center gap-2 shrink-0">
+                      <ChevronDown
+                      size={18}
+                      className={`text-[var(--terra-muted)] transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`}
+                    />
+                    </button>
                     <button 
                       type="button"
                       onClick={(e) => {
@@ -554,12 +557,7 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
                       <Plus size={13} />
                       <span>Подкатегория</span>
                     </button>
-                    <ChevronDown 
-                      size={18} 
-                      className={`text-[var(--terra-muted)] transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`} 
-                    />
                   </div>
-                </div>
 
                 {/* Smooth Framer Motion Accordion Content */}
                 <AnimatePresence initial={false}>
@@ -694,7 +692,7 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
         {/* Modal Dialog for Moving Subcategory */}
         {movingSubcategory && (
           <div className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-            <div className="bg-[var(--terra-surface)] rounded-2xl border border-[var(--terra-border)] shadow-2xl p-5 max-w-md w-full space-y-4">
+            <div {...moveSurface} role="dialog" aria-modal="true" aria-label="Перенос подкатегории" className="bg-[var(--terra-surface)] rounded-2xl border border-[var(--terra-border)] shadow-2xl p-5 max-w-md w-full space-y-4">
               <div className="flex items-center justify-between border-b border-[var(--terra-border)] pb-3">
                 <div>
                   <h3 className="text-sm font-bold text-[#1E261E] dark:text-white">
@@ -706,7 +704,7 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
                 </div>
                 <button 
                   type="button" 
-                  onClick={() => setMovingSubcategory(null)}
+                  aria-label="Закрыть перенос" onClick={closeMove}
                   className="text-[var(--terra-muted)] hover:text-stone-700 dark:hover:text-white cursor-pointer"
                 >
                   <X size={18} />
@@ -734,7 +732,7 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
               <div className="flex justify-end pt-2">
                 <button
                   type="button"
-                  onClick={() => setMovingSubcategory(null)}
+                  data-category-move-cancel onClick={closeMove}
                   className="px-4 py-2 border border-[var(--terra-control-border)] text-stone-700 dark:text-stone-300 font-semibold text-xs rounded-xl hover:bg-[#EAE6DE] cursor-pointer"
                 >
                   Отмена

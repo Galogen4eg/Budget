@@ -1,7 +1,7 @@
 import {TerraDialogHeader,TerraDialogBody,TerraDialogFooter} from './TerraDialogParts';
 import {TerraCloseButton} from './TerraIconButton';
 import { useModalSurface } from '../hooks/useDialogFocus';
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { TOOLBAR_ACTION, TOOLBAR_ACTION_PRIMARY } from './filterUiTokens';
@@ -176,6 +176,7 @@ export default function AddTransactionModal({
   const requestClose=()=>{
     if(mutationPending.current)return false;
     if(currentView!=='main'){setCurrentView('main');return false;}
+    if(isConfirmingDelete){setIsConfirmingDelete(false);return false;}
     if(discardOpen){setDiscardOpen(false);return false;}
     if(draftDirty&&!savedMutation.current){
       returnFromDiscard.current=document.activeElement instanceof HTMLElement?document.activeElement:null;
@@ -187,6 +188,14 @@ export default function AddTransactionModal({
   useModalBackHandler(true,()=>{if(moneyPilotTheme)return requestClose();if(!mutationPending.current)onClose();},Boolean(moneyPilotTheme));
   useModalBackHandler(currentView!=='main',()=>setCurrentView('main'));
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const deleteTrigger=useRef<HTMLButtonElement>(null);
+  const cancelDelete=useRef<HTMLButtonElement>(null);
+  const wasConfirmingDelete=useRef(false);
+  useLayoutEffect(()=>{
+    if(isConfirmingDelete)cancelDelete.current?.focus({preventScroll:true});
+    else if(wasConfirmingDelete.current)deleteTrigger.current?.focus({preventScroll:true});
+    wasConfirmingDelete.current=isConfirmingDelete;
+  },[isConfirmingDelete]);
   const [isDesktopCategoryPickerOpen, setIsDesktopCategoryPickerOpen] = useState(false);
   const [isMobileCategoryPickerOpen, setIsMobileCategoryPickerOpen] = useState(false);
   const surface=useModalSurface(requestClose,{initialSelector:'[aria-label="Закрыть модальное окно"]'});
@@ -235,6 +244,20 @@ export default function AddTransactionModal({
     }
   }, [amount]);
 
+  const AMOUNT_ERROR='Введите положительную сумму с точностью до копейки или корректное выражение.';
+  function readPositiveAmount(raw:string){
+    const normalized=raw.replace(/\s/g,'').replace(',', '.');
+    const hasMathOperators=/[+*/]/.test(normalized)||/-(?!^)/.test(normalized);
+    const value=hasMathOperators?evaluateMathExpression(raw):Number(normalized);
+    if(value===null||!normalized||!Number.isFinite(value)||value<=0||
+      !Number.isSafeInteger(Math.round(value*100))||
+      (!hasMathOperators&&(!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(normalized)||Math.abs(value*100-Math.round(value*100))>0.000001)))return null;
+    return Math.round(value*100)/100;
+  }
+  useEffect(()=>{
+    if(validationError===AMOUNT_ERROR&&readPositiveAmount(amount)!==null)setValidationError(null);
+  },[amount,validationError]);
+
   // Keep the original text so a malformed pasted amount is never silently altered.
   const handleSave = async () => {
     if (mutationPending.current || savedMutation.current || isConfirmingDelete || discardOpen) return;
@@ -247,17 +270,12 @@ export default function AddTransactionModal({
     
     // Number() rejects trailing garbage that parseFloat accepts ("12abc").
     // Expressions are allowed, but their result is always stored in kopecks.
-    const normalizedAmount=amount.replace(/\s/g,'').replace(',', '.');
-    const hasMathOperators=/[+*/]/.test(normalizedAmount) || /-(?!^)/.test(normalizedAmount);
-    let finalAmount=hasMathOperators ? evaluateMathExpression(amount) : Number(normalizedAmount);
-    if (finalAmount === null || !normalizedAmount || !Number.isFinite(finalAmount) ||
-        finalAmount <= 0 || !Number.isSafeInteger(Math.round(finalAmount*100)) ||
-        (!hasMathOperators && (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(normalizedAmount) || Math.abs(finalAmount*100-Math.round(finalAmount*100))>0.000001))) {
-      setValidationError('Введите положительную сумму с точностью до копейки или корректное выражение.');
+    const finalAmount=readPositiveAmount(amount);
+    if(finalAmount===null){
+      setValidationError(AMOUNT_ERROR);
       setIsSubmitting(false);
       return;
     }
-    finalAmount=Math.round(finalAmount*100)/100;
     if(!previewMode&&typeof navigator!=='undefined'&&!navigator.onLine){
       setValidationError('Нет соединения. Операция не отправлена. Восстановите сеть, не закрывая форму.');
       return;
@@ -802,7 +820,7 @@ export default function AddTransactionModal({
                       </button>}
 
                       {/* Detail 3: Дата */}
-                      <div className="relative p-3 flex items-center justify-between cursor-pointer hover:bg-[#FAF9F6] dark:hover:bg-[#252528] transition group">
+                      <div className="relative p-3 flex items-center justify-between cursor-pointer hover:bg-[#FAF9F6] dark:hover:bg-[#252528] transition group focus-within:ring-2 focus-within:ring-inset focus-within:ring-[var(--terra-focus)]">
                         <div className="flex items-center gap-2.5 pointer-events-none">
                           <div className="w-7 h-7 rounded-lg bg-[#FAF6F0] dark:bg-[#2C2C2E] text-graphite-muted group-hover:text-primary flex items-center justify-center shrink-0 transition">
                             <Calendar size={14} />
@@ -820,7 +838,7 @@ export default function AddTransactionModal({
                           aria-label="Дата операции"
                           value={date}
                           onChange={(e) => setDate(e.target.value)}
-                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10 focus-visible:opacity-20 focus-visible:ring-2 focus-visible:ring-primary"
+                          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
                           required
                         />
                       </div>
@@ -872,7 +890,7 @@ export default function AddTransactionModal({
                     !isConfirmingDelete ? (
                       <button 
                         type="button"
-                        onClick={() => setIsConfirmingDelete(true)} aria-label={moneyPilotTheme?'Удалить операцию':undefined} disabled={isSubmitting||saveConfirmed}
+                        ref={deleteTrigger} onClick={() => setIsConfirmingDelete(true)} aria-label={moneyPilotTheme?'Удалить операцию':undefined} disabled={isSubmitting||saveConfirmed}
                         className="min-h-[44px] px-3.5 py-1.5 text-xs font-semibold text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)] border border-[var(--terra-border)] rounded-xl transition cursor-pointer flex items-center gap-1.5 active:scale-95"
                       >
                         <Trash2 size={14} />
@@ -890,7 +908,7 @@ export default function AddTransactionModal({
                         </button>
                         <button 
                           type="button"
-                          onClick={() => setIsConfirmingDelete(false)} disabled={isSubmitting}
+                          ref={cancelDelete} onClick={() => setIsConfirmingDelete(false)} disabled={isSubmitting}
                           className="min-h-[44px] px-2.5 py-1.5 text-xs text-graphite-muted hover:text-graphite dark:text-gray-400 dark:hover:text-white rounded-lg transition cursor-pointer"
                         >
                           Отмена
@@ -902,13 +920,13 @@ export default function AddTransactionModal({
 
                 {/* Right Side: Compact Action Buttons (Cancel + Save) */}
                 <div data-money-editor-actions={moneyPilotTheme?true:undefined} className="flex items-center justify-end gap-2 ml-auto min-w-0 flex-wrap">
-                  <button 
+                  {!isConfirmingDelete&&<button
                     type="button"
                     onClick={requestClose} disabled={isSubmitting}
                     className="min-h-[44px] px-3.5 py-2 text-xs font-semibold text-graphite-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary hover:text-graphite dark:text-gray-400 dark:hover:text-white rounded-xl hover:bg-black/5 dark:hover:bg-white/5 transition cursor-pointer"
                   >
                     Отмена
-                  </button>
+                  </button>}
 
                   <button 
                     type="button"

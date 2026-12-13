@@ -1024,7 +1024,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
 
                 {confirmClearCompleted && (
                   <div role="status" className="flex items-center gap-3 rounded-xl bg-rose-50 dark:bg-rose-950/20 p-3 text-xs text-red-700 dark:text-red-300">
-                    Удалить показанные купленные товары из общего списка?
+                    Удалить выбранные купленные позиции из общего списка?
                     <button type="button" disabled={isClearingCompleted} onClick={() => setClearSelection(null)}
                       className="min-h-[44px] px-3 underline font-semibold">Отмена</button>
                   </div>

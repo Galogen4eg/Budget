@@ -46,6 +46,8 @@ jobs:
         env:
           VITE_MONEY_PILOT: '1'
         run: npx vite build --outDir dist-money
+      - name: Release-blocker auth and keyboard regression
+        run: node tests/budgetReleaseP1Browser.mjs
       - name: Money pilot browser scenarios
         run: node tests/moneyPilotBrowser.mjs
       - name: Upload screenshots when available

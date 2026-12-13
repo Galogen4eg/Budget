@@ -3,7 +3,7 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { terraTransition } from '../utils/uiMotion';
 import { User, Lock, Eye, EyeOff, ShieldCheck, ArrowRight, UserPlus, LogIn, X, Mail, KeyRound, Loader2, CheckCircle2, Leaf } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { toast } from 'sonner';
+import { useModalSurface } from '../hooks/useDialogFocus';
 
 export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=false}) => {
   const reduced = Boolean(useReducedMotion());
@@ -23,6 +23,10 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
   const [resetInput, setResetInput] = useState('');
   const [isSendingReset, setIsSendingReset] = useState(false);
   const [resetSuccess, setResetSuccess] = useState(false);
+  const [formError,setFormError]=useState('');
+  const [resetError,setResetError]=useState('');
+  const closeReset=()=>{if(isSendingReset)return;setIsResetModalOpen(false);setResetSuccess(false);setResetError('');};
+  const resetSurface=useModalSurface(closeReset,{enabled:isResetModalOpen,initialSelector:'#budget-reset-login'});
 
   // Helper to format short login (e.g. "alex") into internal format
   const formatLoginToEmail = (loginInput: string) => {
@@ -38,6 +42,7 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
     e.preventDefault();
     e.stopPropagation();
     setResetInput(username);
+    setResetError('');
     setResetSuccess(false);
     setIsResetModalOpen(true);
   };
@@ -46,18 +51,20 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
     e.preventDefault();
     const clean = resetInput.trim();
     if (!clean) {
-      toast.error('Введите ваш логин или email');
+      setResetError('Введите ваш логин или email');
       return;
     }
 
     const formattedLogin = formatLoginToEmail(clean);
 
+    if(isSendingReset)return;
+    setResetError('');
     setIsSendingReset(true);
     try {
       await resetPassword(formattedLogin);
       setResetSuccess(true);
-    } catch (err: any) {
-      toast.error(err?.message || 'Не удалось отправить письмо для сброса пароля');
+    } catch {
+      setResetError('Не удалось отправить письмо. Проверьте адрес и повторите попытку.');
     } finally {
       setIsSendingReset(false);
     }
@@ -68,17 +75,19 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
     const cleanUsername = username.trim();
 
     if (!cleanUsername || !password) {
-      toast.error('Пожалуйста, введите логин и пароль');
+      setFormError('Введите логин и пароль');
       return;
     }
 
     if (password.length < 6) {
-      toast.error('Пароль должен содержать минимум 6 символов');
+      setFormError('Пароль должен содержать минимум 6 символов');
       return;
     }
 
     const formattedLogin = formatLoginToEmail(cleanUsername);
 
+    if(isLoading)return;
+    setFormError('');
     setIsLoading(true);
     try {
       if (mode === 'login') {
@@ -88,9 +97,9 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
       }
     } catch (err: any) {
       if (mode === 'register' && err?.code === 'auth/email-already-in-use') {
-        toast.error('Логин уже занят, выберите другой');
+        setFormError('Логин уже занят, выберите другой');
       } else {
-        toast.error(err?.message || (mode === 'login' ? 'Неверный логин или пароль' : 'Ошибка регистрации'));
+        setFormError(err?.code==='auth/network-request-failed'?'Не удалось подключиться. Повторите попытку.':mode==='login'?'Не удалось войти. Проверьте логин и пароль.':'Не удалось зарегистрироваться. Проверьте данные и повторите попытку.');
       }
     } finally {
       setIsLoading(false);
@@ -128,7 +137,7 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
           <div className="mt-5 p-1 bg-[var(--terra-soft)] rounded-xl flex items-center text-xs font-semibold text-[var(--terra-muted)] relative">
             <button
               type="button"
-              onClick={() => setMode('login')}
+              disabled={isLoading} onClick={() => {setFormError('');setMode('login');}}
               className={`flex-1 py-2 rounded-lg text-center transition-colors duration-200 cursor-pointer ${
                 mode === 'login'
                   ? 'bg-[var(--terra-surface)] text-[var(--terra-ink)] shadow-xs font-bold'
@@ -139,7 +148,7 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
             </button>
             <button
               type="button"
-              onClick={() => setMode('register')}
+              disabled={isLoading} onClick={() => {setFormError('');setMode('register');}}
               className={`flex-1 py-2 rounded-lg text-center transition-colors duration-200 cursor-pointer ${
                 mode === 'register'
                   ? 'bg-[var(--terra-surface)] text-[var(--terra-ink)] shadow-xs font-bold'
@@ -154,7 +163,7 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
           <form onSubmit={handleSubmit} className="mt-5 space-y-3.5 relative z-10">
             {/* Поле Логин */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-[#354037] ml-1">
+              <label htmlFor="budget-login-name" className="block text-xs font-bold text-[var(--terra-ink)] ml-1">
                 {mode === 'login' ? 'Логин' : 'Придумайте логин'}
               </label>
               <div className="relative">
@@ -162,7 +171,7 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
                   <User size={16} />
                 </span>
                 <input
-                  type="text"
+                  id="budget-login-name" autoComplete="username" type="text"
                   required
                   value={username}
                   onChange={e => setUsername(e.target.value)}
@@ -174,7 +183,7 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
 
             {/* Поле Пароль */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-bold text-[#354037] ml-1">
+              <label htmlFor="budget-login-password" className="block text-xs font-bold text-[var(--terra-ink)] ml-1">
                 {mode === 'login' ? 'Пароль' : 'Придумайте пароль'}
               </label>
               <div className="relative">
@@ -182,7 +191,7 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
                   <Lock size={16} />
                 </span>
                 <input
-                  type={showPassword ? 'text' : 'password'}
+                  id="budget-login-password" autoComplete={mode==='login'?'current-password':'new-password'} type={showPassword ? 'text' : 'password'}
                   required
                   minLength={6}
                   value={password}
@@ -225,6 +234,7 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
               </div>
             )}
 
+            {formError&&<p role="alert" className="text-sm text-[var(--terra-danger-text)]">{formError}</p>}
             {/* Кнопка действия */}
             <button
               type="submit"
@@ -255,22 +265,23 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
         {isResetModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
             <motion.div
+              {...resetSurface} role="dialog" aria-modal="true" aria-labelledby="budget-reset-title"
               initial={reduced ? false : { opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
               transition={terraTransition(reduced)}
-              className="bg-[#faf7f2] border border-[#e8e2d8] rounded-[2rem] p-6 sm:p-7 shadow-2xl max-w-sm w-full relative overflow-hidden"
+              className="bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-[2rem] p-6 sm:p-7 shadow-2xl max-w-sm w-full relative overflow-hidden"
             >
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-2.5">
                   <div className="w-9 h-9 rounded-xl bg-[#3e6b48]/10 text-[#3e6b48] flex items-center justify-center font-bold">
                     <KeyRound size={18} />
                   </div>
-                  <h3 className="text-lg font-extrabold text-[var(--terra-ink)]">Восстановление пароля</h3>
+                  <h3 id="budget-reset-title" className="text-lg font-extrabold text-[var(--terra-ink)]">Восстановление пароля</h3>
                 </div>
                 <button
                   type="button"
-                  onClick={() => { setIsResetModalOpen(false); setResetSuccess(false); }}
+                  aria-label="Закрыть восстановление пароля" onClick={closeReset}
                   className="p-1.5 rounded-full hover:bg-[var(--terra-soft)] text-[#78857a] hover:text-[var(--terra-ink)] transition-colors cursor-pointer"
                 >
                   <X size={18} />
@@ -279,31 +290,32 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
 
               {!resetSuccess ? (
                 <form onSubmit={handleSendResetLink} className="space-y-4">
-                  <p className="text-xs text-[#525e55] leading-relaxed">
+                  <p className="text-xs text-[var(--terra-muted)] leading-relaxed">
                     Введите логин или e-mail от вашего аккаунта. Мы отправим ссылку для сброса пароля.
                   </p>
 
                   <div className="space-y-1.5">
-                    <label className="block text-xs font-bold text-[#354037]">Логин или E-mail</label>
+                    <label htmlFor="budget-reset-login" className="block text-xs font-bold text-[var(--terra-ink)]">Логин или E-mail</label>
                     <div className="relative">
                       <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-[#78857a]">
                         <User size={16} />
                       </span>
                       <input
-                        type="text"
+                        id="budget-reset-login" type="text"
                         required
                         value={resetInput}
-                        onChange={e => setResetInput(e.target.value)}
+                        onChange={e => {setResetInput(e.target.value);setResetError('');}}
                         placeholder="например: alexander или user@gmail.com"
                         className="w-full pl-10 pr-4 py-2.5 bg-[var(--terra-soft)] border border-[var(--terra-control-border)] rounded-xl text-sm placeholder-[#9ba59d] text-[var(--terra-ink)] focus:bg-[var(--terra-surface)] focus:border-[#3e6b48] focus:ring-2 focus:ring-[#3e6b48]/15 focus:outline-none transition-colors"
                       />
                     </div>
                   </div>
 
+                  {resetError&&<p role="alert" className="text-sm text-[var(--terra-danger-text)]">{resetError}</p>}
                   <div className="flex gap-2.5 pt-1">
                     <button
                       type="button"
-                      onClick={() => setIsResetModalOpen(false)}
+                      onClick={closeReset}
                       className="flex-1 py-2.5 px-4 bg-[var(--terra-soft)] hover:bg-[#e2dcd3] text-[#354037] font-bold text-xs rounded-xl transition-colors cursor-pointer"
                     >
                       Отмена
@@ -324,12 +336,12 @@ export const LoginScreen: React.FC<{installedApp?:boolean}> = ({installedApp=fal
                     <CheckCircle2 size={24} />
                   </div>
                   <h4 className="font-bold text-sm text-[var(--terra-ink)]">Письмо отправлено!</h4>
-                  <p className="text-xs text-[#525e55] leading-relaxed">
+                  <p className="text-xs text-[var(--terra-muted)] leading-relaxed">
                     Инструкции по сбросу пароля отправлены. Проверьте почту (включая папку «Спам»).
                   </p>
                   <button
                     type="button"
-                    onClick={() => setIsResetModalOpen(false)}
+                    onClick={closeReset}
                     className="w-full py-2.5 bg-[#3e6b48] text-white font-bold text-xs rounded-xl cursor-pointer"
                   >
                     Понятно, закрыть

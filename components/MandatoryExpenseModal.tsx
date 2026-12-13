@@ -393,7 +393,7 @@ export const MandatoryExpenseModal: React.FC<MandatoryExpenseModalProps> = ({
               </div>
               <div>
                 <div className="text-sm font-semibold text-stone-900 dark:text-white">Отметить оплаченным вручную</div>
-                <div className="text-xs text-[var(--terra-muted)]">{monthName}. Не создаёт расходную операцию</div>
+                <div className="text-xs text-[var(--terra-muted)]">{monthName} · Не создаёт расходную операцию</div>
               </div>
             </div>
 

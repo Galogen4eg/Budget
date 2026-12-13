@@ -291,7 +291,7 @@ export default function App() {
   const [isAddEventModalOpen, setIsAddEventModalOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<FamilyEvent | null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  const [moneySettingsSection,setMoneySettingsSection]=useState<'accounts'|'goals'|'budget'|undefined>(undefined);
+  const [moneySettingsSection,setMoneySettingsSection]=useState<'accounts'|'goals'|'budget'|'integrations'|undefined>(undefined);
   const [isAIChatOpen, setIsAIChatOpen] = useState(false);
   const [isMandatoryModalOpen, setIsMandatoryModalOpen] = useState(false);
   const [selectedMandatoryExpense, setSelectedMandatoryExpense] = useState<MandatoryExpense | null>(null);
@@ -1439,7 +1439,7 @@ export default function App() {
                   }
                 }}
                 categories={categories} 
-                onUpdateCategories={async (c) => { if (familyId) await updateItemsBatch(familyId, 'categories', c); }} 
+                onUpdateCategories={async (c) => { if (!familyId) throw new Error('Семейное пространство не загружено'); await updateItemsBatch(familyId, 'categories', c); }}
                 onDeleteCategory={async id => { if (familyId) await deleteItem(familyId, 'categories', id); }} 
                 learnedRules={learnedRules} 
                 onUpdateRules={setLearnedRules} 
@@ -1463,6 +1463,7 @@ export default function App() {
                 onOpenReconciliation={()=>{setIsAIChatOpen(false);setAssistantReconciliation(true);setIsDuplicatesOpen(true);}}
                 onOpenSettings={() => {
                   setIsAIChatOpen(false);
+                  setMoneySettingsSection('integrations');
                   setIsSettingsOpen(true);
                 }}
               />

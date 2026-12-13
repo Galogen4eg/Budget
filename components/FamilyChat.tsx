@@ -552,6 +552,7 @@ export default function FamilyChat({active=true,moneyActive=false,onOpenSettings
 
         {/* Composer Bar */}
         <footer className="shrink-0 bg-surface-container-lowest dark:bg-[var(--terra-surface)] border-t border-[var(--terra-border)] pb-1 md:pb-2">
+          {!familyId&&<p role="status" className="px-3 pt-2 text-sm text-[var(--terra-muted)]">Отправка доступна после входа в семейное пространство.</p>}
           <form className="p-2 sm:p-3 flex items-end gap-1.5 sm:gap-2" onSubmit={handleSendMessage}>
             <div className="flex-1 min-w-0 bg-[var(--terra-surface)] rounded-xl border border-[var(--terra-control-border)] px-3 py-1 flex items-center focus-within:ring-2 focus-within:ring-[var(--terra-focus)]">
               <textarea ref={composerRef} rows={1} value={inputText}

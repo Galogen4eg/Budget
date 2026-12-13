@@ -50,7 +50,7 @@ import { testTelegramBotConnection, sendTelegramMessage, cleanTelegramBotToken, 
 import { getQueuedTelegramMessages, processTelegramQueue } from '../utils/telegramQueue';
 
 interface SettingsModalProps {
-  initialSection?: 'accounts'|'goals'|'budget';
+  initialSection?: 'accounts'|'goals'|'budget'|'integrations';
   moneyTheme?:'light'|'dark';
   settings: AppSettings;
   onClose: () => void;

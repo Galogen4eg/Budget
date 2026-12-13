@@ -64,8 +64,9 @@ test('iteration 73: zero data renders stable empty charts without fake curves',(
 });
 test('iteration 73: desktop graph axis respects privacy mode',()=>{
  assert.match(chart,/\{privacyMode \? <p role="status"[\s\S]*?:\s*\n\s*!hasExpenses \? <p role="status"[\s\S]*?:\s*\n\s*<ResponsiveContainer/);
- assert.match(chart,/\{!privacyMode\s*&&\s*!hasExpenses\s*&&\s*limit\s*>\s*0\s*&&\s*<p/);
- assert.match(chart,/\{!privacyMode\s*&&\s*hasExpenses\s*&&\s*limit\s*>\s*0\s*&&\s*<div\s+data-testid="overview-chart-guide"/);
+ assert.match(chart,/\{!privacyMode\s*&&\s*!hasExpenses\s*&&\s*!retainWeekPlot\s*&&\s*limit\s*>\s*0\s*&&\s*<p/);
+ assert.match(chart,/\{!privacyMode\s*&&\s*\(hasExpenses\|\|retainWeekPlot\)\s*&&\s*limit\s*>\s*0\s*&&\s*<div\s+data-testid="overview-chart-guide"/);
+ assert.match(chart,/const retainWeekPlot=!privacyMode&&!hasExpenses&&scale==='week'&&\(monthExpenseTotal\?\?0\)>0/);
  assert.match(chart,/const showTable=!privacyMode&&hasExpenses&&view==='table'/);
  assert.match(chart,/\{showTable&&<div/);
  assert.match(chart,/\{!showTable&&<>/);

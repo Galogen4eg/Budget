@@ -44,6 +44,9 @@ export function OverviewExpenseChart({
   const activePoint=points[activeIndex];
   const hasExpenses = points.some(point => point.amount > 0);
   const hasFutureAmounts=points.some(point=>Boolean(point.futureAmount));
+  // An empty week in a populated month must not collapse the chart.
+  const retainWeekPlot=!privacyMode&&!hasExpenses&&scale==='week'&&(monthExpenseTotal??0)>0;
+  const periodDescription=[periodLabel,subtitle].filter(Boolean).join(' · ')||scaleLabels[scale];
   const showTable=!privacyMode&&hasExpenses&&view==='table';
   // The table is elapsed history, not a calendar of future placeholders.
   // Keep the original chart dataset (including recorded future operations).
@@ -65,32 +68,39 @@ export function OverviewExpenseChart({
       <div data-chart-heading data-overview-section-head className="terra-chart-toolbar terra-overview-section-head flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h3 className={SECTION_HEADING}>Динамика расходов</h3>
-          {(periodLabel||subtitle)&&<p className="mt-0.5 text-xs text-[var(--terra-muted)]">{[periodLabel,subtitle].filter(Boolean).join(' · ')}</p>}
+
         </div>
         <button type="button" onClick={onOpenBudget} className="terra-overview-chart-budget min-h-[44px] px-2 inline-flex items-center justify-end gap-1 text-sm font-semibold rounded-lg text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
           К бюджету<ChevronRight size={15} aria-hidden="true"/>
         </button>
       </div>
       <div data-chart-actions className="terra-editorial-chart-summary terra-chart-compact-actions">
-        {!privacyMode&&hasExpenses&&<p data-chart-control-group data-duplicate-month-total={repeatsMonthTotal} className={repeatsMonthTotal?"sr-only":"terra-chart-period-total"}><span className="text-xs text-[var(--terra-muted)]">{hasFutureAmounts?(showTable?'По сегодня':'Включая будущие'):'За период'}</span><strong data-testid="overview-chart-total" className="text-xl font-headline font-semibold tabular-nums [overflow-wrap:anywhere]">{amount(periodTotal)}</strong></p>}
+        <div className="terra-chart-context-row" data-chart-context-row>
+          <div className="terra-chart-context" data-chart-control-group>
+            <p className="terra-chart-context-description text-xs text-[var(--terra-muted)]" title={periodDescription}>{periodDescription}</p>
+        {!privacyMode&&hasExpenses&&<p data-duplicate-month-total={repeatsMonthTotal} className={repeatsMonthTotal?"sr-only":"terra-chart-period-total"}><span className="text-xs text-[var(--terra-muted)]">{hasFutureAmounts?(showTable?'По сегодня':'Включая будущие'):'За период'}</span><strong data-testid="overview-chart-total" className="text-xl font-headline font-semibold tabular-nums [overflow-wrap:anywhere]">{amount(periodTotal)}</strong></p>}
+          </div>
         {scale==='week'&&<div data-chart-control-group data-testid="overview-chart-week-controls" className="terra-chart-week-compact flex items-center gap-1 min-w-0" role="group" aria-label="Выбор недели">
           <button type="button" aria-label="Предыдущая неделя" disabled={!weekWindow.previous} onClick={()=>{setHover(null);if(weekWindow.previous)onWeekSelect(weekWindow.previous);}} className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-[var(--terra-primary-text)] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><ChevronLeft size={18} aria-hidden="true"/></button>
           <span data-testid="overview-chart-week-range" className="text-sm font-semibold text-center tabular-nums min-w-0">{weekWindow.start.toLocaleDateString('ru-RU',{day:'numeric',month:'short'})} – {weekWindow.end.toLocaleDateString('ru-RU',{day:'numeric',month:'short'})}</span>
           <button type="button" aria-label="Следующая неделя" disabled={!weekWindow.next} onClick={()=>{setHover(null);if(weekWindow.next)onWeekSelect(weekWindow.next);}} className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-[var(--terra-primary-text)] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><ChevronRight size={18} aria-hidden="true"/></button>
         </div>}
+        </div>
+        <div className="terra-chart-control-row" data-chart-control-row>
         <div data-chart-control-group role="group" aria-label="Период динамики расходов" className={FILTER_RAIL+" terra-chart-rail"}>
           {scales.map(value => <button key={value} type="button" aria-pressed={scale === value}
             className={FILTER_CHIP + ' terra-press ' + (scale === value ? FILTER_CHIP_ACTIVE : FILTER_CHIP_IDLE)}
             onClick={() => {setHover(null);setScale(value);}}>{scaleLabels[value]}</button>)}
         </div>
         {!privacyMode&&hasExpenses&&<div data-chart-control-group className="terra-editorial-chart-mode" role="group" aria-label="Представление динамики расходов">{(['chart','table'] as const).map(mode=><button type="button" key={mode} aria-pressed={view===mode} className="terra-editorial-text-action" onClick={()=>{setHover(null);setView(mode);}}>{mode==='chart'?'График':'Таблица'}</button>)}</div>}
+        </div>
       </div>
     </div>
-    {!privacyMode&&!hasExpenses&&limit>0&&<p className="flex flex-wrap justify-between gap-2 text-xs text-[var(--terra-muted)]"><span>{scale==="month"?"Лимит на месяц":"Ориентир на день"}</span><strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></p>}
+    {!privacyMode&&!hasExpenses&&!retainWeekPlot&&limit>0&&<p className="flex flex-wrap justify-between gap-2 text-xs text-[var(--terra-muted)]"><span>{scale==="month"?"Лимит на месяц":"Ориентир на день"}</span><strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></p>}
     {!privacyMode&&hasFutureAmounts&&<p data-testid="overview-future-amounts" className="text-xs text-[var(--terra-muted)]">{showTable?'Таблица — по сегодня. Будущие операции доступны в графике.':'Учтены внесённые будущие операции. Среднее и максимум — по сегодня.'}</p>}
         {!showTable&&<>
     
-    <div onMouseLeave={()=>setHover(null)} data-testid="overview-chart-plot" data-terra-chart-visual={!privacyMode&&hasExpenses?"true":undefined} aria-hidden={!privacyMode&&hasExpenses?true:undefined} className={privacyMode||!hasExpenses?'terra-overview-chart-empty min-h-[32px] flex items-center w-full min-w-0':'terra-overview-chart-plot w-full min-w-0'}>
+    <div onMouseLeave={()=>setHover(null)} data-testid="overview-chart-plot" data-terra-chart-visual={!privacyMode&&hasExpenses?"true":undefined} aria-hidden={!privacyMode&&hasExpenses?true:undefined} className={retainWeekPlot?'terra-overview-chart-plot terra-overview-chart-period-empty w-full min-w-0 flex items-center justify-center':privacyMode||!hasExpenses?'terra-overview-chart-empty min-h-[32px] flex items-center w-full min-w-0':'terra-overview-chart-plot w-full min-w-0'}>
       {privacyMode ? <p role="status" className="py-1 text-sm text-[var(--terra-muted)]">График скрыт в режиме приватности</p> :
         !hasExpenses ? <p role="status" className="py-1 text-sm text-[var(--terra-muted)]">За выбранный период расходов нет</p> :
         <ResponsiveContainer width="100%" height="100%">
@@ -131,7 +141,7 @@ export function OverviewExpenseChart({
         </button>)}
       </div>
     </div>}
-    {!privacyMode&&hasExpenses&&limit>0&&<div data-testid="overview-chart-guide" className="flex items-baseline flex-wrap gap-x-2 gap-y-1 text-xs text-[var(--terra-muted)]"><span className="inline-block w-4 border-t border-dashed border-[var(--terra-offline-text)] self-center" aria-hidden="true"/><span>{scale==="month"?"Лимит на месяц":"Ориентир на день"}: <strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></span></div>}
+    {!privacyMode&&(hasExpenses||retainWeekPlot)&&limit>0&&<div data-testid="overview-chart-guide" className="flex items-baseline flex-wrap gap-x-2 gap-y-1 text-xs text-[var(--terra-muted)]"><span className="inline-block w-4 border-t border-dashed border-[var(--terra-offline-text)] self-center" aria-hidden="true"/><span>{scale==="month"?"Лимит на месяц":"Ориентир на день"}: <strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></span></div>}
       </>;
 }
 export default OverviewExpenseChart;

@@ -46,7 +46,7 @@ jobs:
   transaction-crud:
     needs: scope
     if: needs.scope.outputs.profile == 'full' || needs.scope.outputs.profile == 'ui-related'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -70,7 +70,7 @@ jobs:
   modules:
     needs: scope
     if: needs.scope.outputs.profile == 'full' || needs.scope.outputs.profile == 'ui-related'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -101,7 +101,7 @@ jobs:
   navigation:
     needs: scope
     if: needs.scope.outputs.profile != 'unit-development'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -138,7 +138,7 @@ jobs:
   geometry:
     needs: scope
     if: needs.scope.outputs.geometry_sections != ''
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5

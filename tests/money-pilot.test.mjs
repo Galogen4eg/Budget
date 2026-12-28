@@ -50,3 +50,12 @@ test('existing money totals exclude internal transfers and keep kopecks',()=>{
  const month=moneyMonthRows(rows,new Date(2026,11,1));
  assert.deepEqual(monthlyMoneyTotals(month),{income:1000.11,expense:150.22,net:849.89});
 });
+
+test('blank journal query preserves order and filters transfers without text lookup',()=>{
+ const month=moneyMonthRows(rows,new Date(2026,11,1));
+ const all=moneyJournalRows(month,'all','  ',cats,members);
+ assert.deepEqual(all,month);
+ assert.notEqual(all,month);
+ assert.deepEqual(moneyJournalRows(month,'income','  ',cats,members).map(r=>r.id),['income']);
+ assert.deepEqual(moneyJournalRows(month,'transfer','  ',cats,members).map(r=>r.id),['transfer']);
+});

@@ -11,9 +11,10 @@ const __dirname = path.dirname(__filename);
 
 export default defineConfig(({ mode }) => {
     const env = loadEnv(mode, '.', '');
-    // This mode is deliberately not the production command. A production Vercel
-    // build stays off even if someone passes the trial mode by mistake.
-    const moneyDefaultTrial = mode === 'money-preview'
+    const moneyBranchPreview = process.env.VERCEL_ENV === 'preview'
+      && process.env.VERCEL_GIT_COMMIT_REF === 'design/money-4-1-i01'
+      && (process.env.VITE_MONEY_PILOT ?? env.VITE_MONEY_PILOT) !== '0';
+    const moneyDefaultTrial = moneyBranchPreview || mode === 'money-preview'
       && (process.env.VITE_MONEY_PILOT ?? env.VITE_MONEY_PILOT) === '1'
       && (process.env.VERCEL_ENV === undefined || process.env.VERCEL_ENV === 'preview');
     
@@ -60,6 +61,7 @@ export default defineConfig(({ mode }) => {
         }
       ],
       define: {
+        ...(moneyBranchPreview ? { 'import.meta.env.VITE_MONEY_PILOT': JSON.stringify('1') } : {}),
         'import.meta.env.VITE_MONEY_DEFAULT_TRIAL': JSON.stringify(moneyDefaultTrial),
         'process.env.API_KEY': JSON.stringify(process.env.GEMINI_API_KEY || env.GEMINI_API_KEY),
         'process.env.GEMINI_API_KEY': JSON.stringify(process.env.GEMINI_API_KEY || env.GEMINI_API_KEY)

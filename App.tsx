@@ -44,7 +44,8 @@ import { syncShoppingTelegram } from './utils/shoppingTelegramSync';
 import { enqueueTelegramMessage, initTelegramQueueSync } from './utils/telegramQueue';
 
 const TerraBudget = React.lazy(() => import('./components/TerraBudget'));
-const MoneyPilot = React.lazy(() => import('./components/MoneyPilot'));
+const loadMoneyPilot = () => import('./components/MoneyPilot');
+const MoneyPilot = React.lazy(loadMoneyPilot);
 const MoneyShell = React.lazy(() => import('./components/money/MoneyShell'));
 const moneyPilotAvailable = import.meta.env.DEV || import.meta.env.VITE_MONEY_PILOT === '1';
 const moneyDefaultTrial = import.meta.env.VITE_MONEY_DEFAULT_TRIAL === true;
@@ -175,6 +176,13 @@ export default function App() {
   const [moneyBudgetArea,setMoneyBudgetArea]=useState<MoneyBudgetArea>('plan');
   const openMoneyBudget=(area:MoneyBudgetArea='plan')=>{setMoneyBudgetArea(area);setActiveTab('budget');};
   const [moneyPilot,setMoneyPilot]=useState(()=>moneyPilotEnabled(moneyPilotAvailable,typeof window==='undefined'?'':window.location.search,moneyDefaultTrial));
+  // Fetch the view while the financial data gate is pending. A failed
+  // speculative request must not prevent React.lazy from retrying on entry.
+  useEffect(()=>{
+    if(moneyPilot && (activeTab==='overview'||activeTab==='budget')) {
+      void loadMoneyPilot().catch(()=>undefined);
+    }
+  },[moneyPilot,activeTab]);
   const tabScope=JSON.stringify([user?.uid??null,familyId??null]);
   // The financial readiness gate may unmount Money during a local write.
   // Retain only the non-sensitive presentation route, scoped to the current identity and policy.

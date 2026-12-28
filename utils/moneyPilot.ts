@@ -23,6 +23,7 @@ export type MoneyJournalType='all'|'expense'|'income'|'transfer';
 type JournalRow={type:string;note?:string;rawNote?:string;payee?:string;category:string;subcategory?:string;memberId:string;savingsAccountScope?:unknown};
 
 export function moneyJournalRows<T extends JournalRow>(rows:readonly T[],type:MoneyJournalType,search:string,categories:readonly {id:string;label:string}[],members:readonly {id:string;name:string}[]):T[]{
+  if(!search.trim())return type==='all'?[...rows]:rows.filter(row=>(isSavingsAccountTransfer(row)?'transfer':row.type)===type);
   const categoryNames=new Map(categories.map(c=>[c.id,c.label]));
   const memberNames=new Map(members.map(m=>[m.id,m.name]));
   const normalize=(value:string)=>value.toLocaleLowerCase('ru-RU').replace(/ё/g,'е').trim();

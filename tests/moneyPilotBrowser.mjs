@@ -476,6 +476,16 @@ try{
     await search.fill('QA продукты');
     // Both grocery rows have the "Продукты" category and a QA title.
     assert.deepEqual((await rows.evaluateAll(nodes=>nodes.map(n=>n.dataset.moneyRow))).sort(),['qa-money-family','qa-money-food'],label+' category-aware search');
+    const resetJournal=root.getByRole('button',{name:'Сбросить фильтры',exact:true});
+    await resetJournal.click();
+    assert.equal(await search.inputValue(),'');
+    assert.equal(await resetJournal.count(),0);
+    const unfilteredCount=await rows.count();
+    assert.ok(unfilteredCount>=2);
+    await search.fill('no-such-operation-872901');
+    assert.equal(await rows.count(),0);
+    await resetJournal.click();
+    assert.equal(await rows.count(),unfilteredCount);
     await search.fill('семейная покупка');
     assert.equal(await rows.count(),1,label+' unique title search');
     assert.equal(await rows.first().getAttribute('data-money-row'),'qa-money-family');

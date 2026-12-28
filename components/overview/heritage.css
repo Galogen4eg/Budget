@@ -6,12 +6,6 @@
   grid-template-columns:minmax(0,1fr);
   row-gap:20px;
 }
-[data-heritage="overview"] .terra-overview-activity-grid > .terra-layout-surface + .terra-layout-surface {
-  border-inline-start:0;
-  padding-inline-start:0;
-  border-top:1px solid var(--terra-border);
-  padding-top:14px;
-}
 [data-heritage="overview"] .heritage-ledger,
 [data-heritage="overview"] .heritage-plan-head {
   display:flex;
@@ -79,7 +73,7 @@
   }
 }
 @media(max-width:767px) {
-  [data-heritage="overview"] .terra-overview-month-mobile [data-heritage-plan] {padding-block:4px 8px;}
+  [data-heritage="overview"] [data-heritage-plan] {padding-block:4px 8px;}
   [data-heritage="overview"] .terra-overview-chart-card [data-chart-actions][data-scale="week"] .terra-chart-period-total:not(.sr-only) {
     flex:1 1 5rem;
     min-inline-size:0;

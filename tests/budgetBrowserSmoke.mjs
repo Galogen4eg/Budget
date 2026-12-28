@@ -146,7 +146,7 @@ async function captureOverviewR2(page,label,width){
       const gaps=lanes.flatMap(l=>l.slice(1).map((child,i)=>child.top-l[i].bottom));
       return {gap:b.left-a.right,top:Math.abs(a.top-b.top),share:a.width/(a.width+b.width),naturalHeight:a.height-c.height,chartInPeriod:!!chart,laneCount:lanes.length,gaps};
     });
-    assert.ok(split.gap>=22&&split.gap<=26&&split.top<=2&&Math.abs(split.share-.4)<.015&&split.naturalHeight<=34&&split.chartInPeriod&&split.laneCount===2&&split.gaps.every(g=>Math.abs(g-16)<=2),label+': Overview A+ geometry '+JSON.stringify(split));
+    assert.ok(split.gap>=22&&split.gap<=26&&split.top<=2&&Math.abs(split.share-.46)<.015&&split.naturalHeight<=34&&split.chartInPeriod&&split.laneCount===2&&split.gaps.every(g=>Math.abs(g-16)<=2),label+': Overview Heritage geometry '+JSON.stringify(split));
   }
   await page.screenshot({path:'artifacts/budget-browser/'+label+'-overview-r2-populated.png',animations:'disabled'});
   if(width<768){
@@ -185,13 +185,12 @@ async function assertR3Activity(page,label,width,expectedRows,expectedShopping){
  assert.ok(Math.max(geometry.history.overflow,geometry.shopping.overflow,geometry.rootOverflow)<=2,label+' R3 overflow '+JSON.stringify(geometry));
  if(geometry.pair){
   assert.equal(geometry.pairChildren,2,label+' default visible widgets must be paired');
-  if(geometry.pair.width>=640){
-   assert.ok(Math.abs(geometry.history.width-geometry.shopping.width)<=2,label+' equal columns');
-   assert.ok(Math.abs(geometry.history.top-geometry.shopping.top)<=2,label+' aligned section starts');
-   assert.ok(Math.abs(geometry.historyHead.top-geometry.shoppingHead.top)<=2,label+' aligned section headings');
-   assert.ok(Math.abs(geometry.shopping.left-geometry.history.right-16)<=2,label+' activity gap');
-   assert.ok(Math.abs(geometry.grid.height-Math.max(geometry.history.height,geometry.shopping.height))<=2,label+' artificial grid height');
-  }else assert.ok(geometry.history.bottom<=geometry.shopping.top+1,label+' narrow activity layout must stack');
+  for(const item of [geometry.history,geometry.shopping]){
+   assert.ok(Math.abs(item.width-geometry.grid.width)<=2,label+' activity must span the lane');
+   assert.ok(Math.abs(item.left-geometry.grid.left)<=2,label+' activity left rail');
+  }
+  assert.ok(Math.abs(geometry.shopping.top-geometry.history.bottom-20)<=2,label+' stacked activity gap');
+  assert.ok(Math.abs(geometry.grid.height-geometry.history.height-geometry.shopping.height-20)<=2,label+' stacked activity height');
  }else if(width>=1440)assert.fail(label+' missing wide desktop activity pair');
  assert.equal(await history.locator('[data-overview-history-row]').count(),expectedRows);
  assert.equal(await shopping.locator('.terra-overview-shopping-row').count(),expectedShopping);
@@ -271,6 +270,20 @@ async function runFocusedOverview(page,label,width,theme){
         const range=week.getByTestId('overview-chart-week-range');
         assert.ok((await week.boundingBox()).width<=260,label+' overly wide week control');
         await range.waitFor({state:'visible'});
+        if(view==='chart'){
+          const back=week.getByRole('button',{name:'Предыдущая неделя'});
+          const forward=week.getByRole('button',{name:'Следующая неделя'});
+          const [step,undo]=await back.isEnabled()?[back,forward]:[forward,back];
+          const original=await range.innerText();
+          const before=await plot.boundingBox();
+          const x=(await week.boundingBox()).x;
+          await step.click();
+          assert.notEqual(await range.innerText(),original,label+' week did not change');
+          assert.ok(Math.abs((await plot.boundingBox()).height-before.height)<=1,label+' week plot height changed');
+          assert.ok(Math.abs((await week.boundingBox()).x-x)<=2,label+' week controls moved');
+          await undo.click();
+          assert.equal(await range.innerText(),original,label+' week round trip');
+        }
       }else assert.equal(await chart.getByTestId('overview-chart-week-controls').count(),0);
       if(await modes.count()){
         assert.equal(await modes.getByRole('button',{name:view==='table'?'Таблица':'График',exact:true}).getAttribute('aria-pressed'),'true');
@@ -283,7 +296,7 @@ async function runFocusedOverview(page,label,width,theme){
       console.log('PASS CHART COMPACT '+label+' '+name+' '+view+' '+JSON.stringify(g));
     };
     await check('chart');
-    if(await modes.count()){
+    if(await modes.count() && await modes.getByRole('button',{name:'Таблица',exact:true}).isEnabled()){
       await modes.getByRole('button',{name:'Таблица',exact:true}).click();
       await chart.getByTestId('overview-chart-values').waitFor({state:'visible'});
       assert.equal(await plot.count(),0);

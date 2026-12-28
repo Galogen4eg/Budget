@@ -667,7 +667,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     ? (personalOpeningKnown ? null : 'Начальный остаток не задан. Это итог операций, а не остаток на счетах.')
     : budgetMode==='personal' ? 'Баланс и дневной ориентир остаются семейными.' : null;
   const monthLimit=overviewLimitState(displayMonthSpent,totalMonthlyLimit);
-  const monthlySummary=!settings.privacyMode&&monthLimit?<div data-testid="overview-month-limit" data-limit-status={monthLimit.status} className="space-y-1.5 min-w-0">
+  const limitDetails=!settings.privacyMode&&monthLimit?<div data-testid="overview-month-limit" data-limit-status={monthLimit.status} className="space-y-1.5 min-w-0">
     <div className="flex flex-wrap justify-between items-baseline gap-x-2 gap-y-1 text-xs">
       <span className="text-[var(--terra-muted)]">Месячный лимит</span>
       <span className="font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{formatAmount(totalMonthlyLimit)} ₽</span>
@@ -684,9 +684,9 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   const showAvailable = isCurrentCalendarMonth && !settings.privacyMode &&
     personalOpeningKnown && reservedAmount > 0 && sharedLedger >= 0;
   const headlineBalance = showAvailable ? availableBalance : sharedLedger;
-  const ledgerDetail = showAvailable && <div className="heritage-ledger">
+  const ledgerDetail = (formatted:string) => showAvailable && <div className="heritage-ledger">
     <span>{personalOnly?'Основной баланс':'Семейный баланс'}</span>
-    <strong>{formatAmount(sharedLedger)} ₽</strong>
+    <strong>{formatted} ₽</strong>
   </div>;
   const wideBalance = !settings.privacyMode && formatAmount(headlineBalance).length > 12;
   const wideMonthlyMoney = !settings.privacyMode && Math.max(formatAmount(displayMonthIncome).length,formatAmount(displayMonthSpent).length)>12;
@@ -713,7 +713,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   </details>:null;
   const dailyStatusText=overviewDailyStatusText(Boolean(settings.privacyMode),personalOpeningKnown,dailyLimit,isOverDailyLimit,overLimitDelta,remainingToday);
   const wideDailyMoney = !settings.privacyMode && Math.max(formatAmount(dailyLimit).length,formatAmount(spentToday).length)>12;
-  const monthPlan = !settings.privacyMode && guideApplicable && (
+  const monthlySummary = !settings.privacyMode && guideApplicable && (
     <section data-heritage-plan aria-label="План месяца">
       <div className="heritage-plan-head">
         <h3 className={SECTION_HEADING}>План месяца</h3>
@@ -721,7 +721,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           К бюджету <ChevronRight size={15} aria-hidden="true"/>
         </button>
       </div>
-      {monthlySummary || <p className="text-sm text-[var(--terra-muted)]">Лимит расходов не задан</p>}
+      {limitDetails || <p className="text-sm text-[var(--terra-muted)]">Лимит расходов не задан</p>}
     </section>
   );
   const dailySummary = (
@@ -1168,7 +1168,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             {isCurrentCalendarMonth&&<div className="terra-overview-summary-today min-w-0" data-testid="overview-daily-mobile">{dailySummary}</div>}
             </div>
             <div className="terra-overview-funds-accounts" data-wide-money={wideAccountMoney}>
-            {ledgerDetail}
+            {ledgerDetail(formatAmount(sharedLedger))}
               {savingsSummary}
             <button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности резерва':'Открыть подробности семейного резерва'} className="terra-overview-reserve-link min-h-[44px] w-full flex flex-wrap items-center justify-between gap-2 text-left border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
               <span className="text-sm text-[var(--terra-muted)]">{personalOnly?'Резерв':'Семейный резерв'}<span className="terra-overview-reserve-period"> · {currentMonthName}</span></span><span className="flex items-center gap-1 text-sm font-semibold tabular-nums text-[var(--terra-ink)] min-w-0 [overflow-wrap:anywhere]">{formatAmount(reservedAmount)}{!settings.privacyMode&&" ₽"}<ChevronRight size={16} aria-hidden="true"/></span>
@@ -1213,9 +1213,9 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         </div>}
               </div>
               {monthMoneyGroup}
-              {monthPlan}
             </div>
           </section>
+          {monthlySummary}
 
           {renderWidgets(mobileWidgets)}
           {hiddenSections}
@@ -1253,7 +1253,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             </div>}
             </div>
             <div className="terra-overview-funds-accounts" data-wide-money={wideAccountMoney}>
-            {ledgerDetail}
+            {ledgerDetail(formatAmount(sharedLedger))}
               {savingsSummary}
             <button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности резерва':'Открыть подробности семейного резерва'}
               className="terra-overview-reserve-link min-h-[44px] w-full text-left flex flex-wrap items-center justify-between gap-1 border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] hover:bg-[var(--terra-soft)]">
@@ -1307,12 +1307,12 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             />
             </div>
             {monthMoneyGroup}
-            {!wideDesktop&&monthPlan}
+            {!wideDesktop&&monthlySummary}
             {chartInSummary&&desktopWidgets.month_chart}
           </div>);
           return wideDesktop?<><div data-overview-lane="funds" className="terra-overview-lane">
             {funds}
-            {monthPlan}
+            {monthlySummary}
             {renderWidgets(desktopWidgets,mainWidgets)}
           </div><div data-overview-lane="analytics" className="terra-overview-lane">
             {period}

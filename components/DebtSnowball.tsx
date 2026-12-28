@@ -1,3 +1,4 @@
+import { useMoneyDraftGuard } from '../hooks/useMoneyDraftGuard';
 import {TerraDialogHeader, TerraDialogBody, TerraDialogFooter} from './TerraDialogParts';
 import {TerraEmptyState} from './TerraEmptyState';
 import React, { useState, useEffect, useMemo, useRef, useLayoutEffect } from 'react';
@@ -33,6 +34,7 @@ interface Props {
   settings: AppSettings;
   transactions?: Transaction[];
   onClose?: () => void;
+  moneyHeadingRef?: React.RefObject<HTMLHeadingElement>;
 }
 
 type CalculationMode = 'manual' | 'auto';
@@ -86,7 +88,8 @@ const DebtSnowball: React.FC<Props> = ({
   setDebts, 
   settings, 
   transactions = [], 
-  onClose 
+  onClose,
+  moneyHeadingRef
 }) => {
   const money=(value:number)=>privateAmount(value,Boolean(settings.privacyMode),formatCurrencyWithKopecks);
   const ratio=(value:number)=>privatePercentage(value,Boolean(settings.privacyMode));
@@ -138,6 +141,14 @@ const DebtSnowball: React.FC<Props> = ({
   const [totalDraft,setTotalDraft]=useState<string|null>(null);
   const [monthlyDraft,setMonthlyDraft]=useState<string|null>(null);
   const [paidDraft,setPaidDraft]=useState('0');
+  const debtForm=useRef<HTMLFormElement>(null);
+  const debtGuard=useMoneyDraftGuard({
+    active:Boolean(moneyHeadingRef&&editingDebt&&!editingDebt.id),
+    title:'Не сохранять новый долг?',
+    snapshot:()=>[mode,debtForm.current?Array.from(new FormData(debtForm.current).entries()):[]],
+    busy:()=>savingDebt.current,
+    onClose:()=>{if(!savingDebt.current)setEditingDebt(null);}
+  });
   const openDebtEditor=(debt:Partial<ExtendedDebt>)=>{
     setMode(debt.strategy==='auto'?'auto':'manual');
     debtAtEditorOpen.current=debts.find(item=>item.id===debt.id)??null;
@@ -527,7 +538,7 @@ const DebtSnowball: React.FC<Props> = ({
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           {onClose&&<button type="button" onClick={onClose} aria-label="Все сервисы" title="Все сервисы" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}><ChevronLeft size={18} aria-hidden="true"/><span className="hidden md:inline"><span>Все сервисы</span></span></button>}
-          <h1 className={PAGE_HEADING}>Мои долги</h1>
+          <h1 ref={moneyHeadingRef} tabIndex={moneyHeadingRef?-1:undefined} className={PAGE_HEADING}>Мои долги</h1>
         </div>
         <button type="button" onClick={handleOpenAddModal} data-debt-add aria-label="Добавить долг" title="Добавить долг" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY}>
           <Plus size={16} aria-hidden="true"/><span className="hidden min-[360px]:inline">Добавить долг</span>
@@ -711,7 +722,7 @@ const DebtSnowball: React.FC<Props> = ({
 
       {/* 10. Модальное окно редактирования / создания долга (Terra) */}
       {editingDebt && (
-        <DebtDialog titleId="debt-editor-title" variant="editor" busy={isSavingDebt} onDismiss={()=>setEditingDebt(null)}>
+        <DebtDialog titleId="debt-editor-title" variant="editor" busy={isSavingDebt} onDismiss={debtGuard.requestClose}>
             <TerraDialogHeader>
               <div className="min-w-0">
                 <h2 id="debt-editor-title" className={DIALOG_TITLE} tabIndex={-1} data-debt-initial-focus>
@@ -734,7 +745,7 @@ const DebtSnowball: React.FC<Props> = ({
                     <Trash2 className="w-5 h-5" />
                   </button>
                 )}
-                <DebtClose onClick={()=>setEditingDebt(null)} disabled={isSavingDebt}/>
+                <DebtClose onClick={debtGuard.requestClose} disabled={isSavingDebt}/>
               </div>
             </TerraDialogHeader>
             <TerraDialogBody className="space-y-4">
@@ -745,7 +756,7 @@ const DebtSnowball: React.FC<Props> = ({
                 <button type="button" disabled={isSavingDebt} aria-pressed={mode==='auto'} onClick={()=>{setMonthlyDraft(null);setMode('auto');}}
                   className={TOOLBAR_ACTION+' min-w-0 px-2 '+(mode==='auto'?'bg-[var(--terra-surface)] text-[var(--terra-primary-text)] shadow-sm':'text-[var(--terra-muted)]')}>Авторасчёт</button>
               </div>
-              <form id="debt-editor-form" onSubmit={handleUpdateDebt} aria-busy={isSavingDebt}>
+              <form id="debt-editor-form" ref={debtForm} onSubmit={handleUpdateDebt} aria-busy={isSavingDebt}>
                 <fieldset disabled={isSavingDebt} className="grid gap-3 min-w-0">
               <div className="flex min-w-0 flex-col gap-1.5">
                 <label htmlFor="debt-name" className={DEBT_LABEL}>Название</label>
@@ -954,11 +965,23 @@ const DebtSnowball: React.FC<Props> = ({
               </form>
             </TerraDialogBody>
             <TerraDialogFooter>
-              <button type="button" onClick={()=>setEditingDebt(null)} disabled={isSavingDebt} className={ACTION_SECONDARY+' flex-1'}>Отмена</button>
+              <button type="button" onClick={debtGuard.requestClose} disabled={isSavingDebt} className={ACTION_SECONDARY+' flex-1'}>Отмена</button>
               <button type="submit" form="debt-editor-form" disabled={isSavingDebt} className={ACTION_PRIMARY+' flex-1'}>
                 {isSavingDebt?'Сохранение…':'Сохранить'}
               </button>
             </TerraDialogFooter>
+        </DebtDialog>
+      )}
+
+      {/* A body portal would sit behind the native editor's top layer. */}
+      {debtGuard.confirming && (
+        <DebtDialog titleId="debt-discard-title" descriptionId="debt-discard-note" alert onDismiss={debtGuard.resume}>
+          <TerraDialogHeader><h2 id="debt-discard-title" className={DIALOG_TITLE}>{debtGuard.title}</h2></TerraDialogHeader>
+          <TerraDialogBody><p id="debt-discard-note" className="text-sm text-[var(--terra-muted)]">Если выйти сейчас, изменения не сохранятся.</p></TerraDialogBody>
+          <TerraDialogFooter>
+            <button type="button" data-debt-initial-focus onClick={debtGuard.resume} className={ACTION_SECONDARY+' whitespace-normal'}>Продолжить редактирование</button>
+            <button type="button" onClick={debtGuard.discard} className={ACTION_SECONDARY+' text-[var(--terra-danger-text)] whitespace-normal'}>Не сохранять</button>
+          </TerraDialogFooter>
         </DebtDialog>
       )}
 

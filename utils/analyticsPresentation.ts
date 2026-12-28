@@ -1,4 +1,4 @@
-import {cents,money,parseBudgetTransactionDate} from './budgetFinancialMath.ts';
+import {cents,money,parseBudgetTransactionDate,isSavingsAccountTransfer} from './budgetFinancialMath.ts';
 import {resolveBudgetCategoryRoot} from './budgetCategoryBreakdown.ts';
 /** Bars reflect the actual ratio; zero is never drawn as nonzero. */
 export function chartBarPercent(value:number,max:number):number {
@@ -22,8 +22,8 @@ export function analyticsDailyPlotMinWidth(mobile:boolean,grouping:AnalyticsGran
  return mobile&&grouping==='daily'&&points>7?72+24*points:0;
 }
 export interface AnalyticsPoint{id:string;label:string;dayNum?:number;expense:number;income:number}
-type AnalyticsRow={date:string;type:string;amount:number};
-type PayeeRow={type:string;amount:number;category:string;payee?:string;note?:string};
+type AnalyticsRow={date:string;type:string;amount:number;savingsAccountScope?:unknown};
+type PayeeRow={type:string;amount:number;category:string;payee?:string;note?:string;savingsAccountScope?:unknown};
 type AnalyticsCategory={id:string;label:string;parentId?:string;color?:string};
 
 /** Shared recipient identity for registry, summaries, charts and comparisons. */
@@ -44,7 +44,7 @@ export function analyticsElapsedDays(period:Date,today:Date):number {
  return first>current?0:first.getTime()===current.getTime()?today.getDate():new Date(period.getFullYear(),period.getMonth()+1,0).getDate();
 }
 
-/** Chart totals include all recorded transactions; the average uses only elapsed days. */
+/** Chart totals match consumption/income reports; internal savings transfers stay in the registry. The average uses elapsed days only. */
 export function buildAnalyticsSeries(rows:readonly AnalyticsRow[],month:Date,grouping:AnalyticsGranularity,selectedDate?:Date|null,today=new Date()){
  const period=selectedDate||month;
  const year=period.getFullYear(),m=period.getMonth();
@@ -59,7 +59,7 @@ export function buildAnalyticsSeries(rows:readonly AnalyticsRow[],month:Date,gro
  }
  let expense=0,income=0,elapsedExpense=0,hasFutureAmounts=false;
  for(const row of rows){
-  if(row.type!=='expense'&&row.type!=='income')continue;
+  if(isSavingsAccountTransfer(row)||(row.type!=='expense'&&row.type!=='income'))continue;
   const date=parseBudgetTransactionDate(row.date),day=date.getDate();
   if(date.getFullYear()!==year||date.getMonth()!==m||day<first||day>last)continue;
   const point=list[Math.floor((day-first)/step)];if(!point)continue;
@@ -78,7 +78,7 @@ export function buildPayeeAnalytics(rows:readonly PayeeRow[],categories:readonly
  const groups=new Map<string,{catId:string;catName:string;catColor:string;total:number;payees:Map<string,{name:string;spent:number;txCount:number}>}>();
  let total=0;
  for(const row of rows){
-  if(row.type!=='expense'||!Number.isFinite(row.amount)||row.amount<=0)continue;
+  if(isSavingsAccountTransfer(row)||row.type!=='expense'||!Number.isFinite(row.amount)||row.amount<=0)continue;
   const amount=cents(row.amount);if(amount<=0)continue;
   const catId=resolveBudgetCategoryRoot(row.category,byId),cat=byId.get(catId);
   const group=groups.get(catId)||{catId,catName:cat?.label||'Без категории',catColor:cat?.color||'#858078',total:0,payees:new Map()};

@@ -5,6 +5,7 @@ import MobileCategoryPickerModal from './MobileCategoryPickerModal';
 import useBodyScrollLock from '../hooks/useBodyScrollLock';
 
 export interface CategoriesModalProps {
+  moneyTheme?:'light'|'dark';
   isOpen: boolean;
   onClose: () => void;
   categories: Category[];
@@ -24,7 +25,7 @@ export interface CategoriesModalProps {
  */
 export const CategoriesModal: React.FC<CategoriesModalProps> = ({
   isOpen,
-  onClose,
+  onClose,moneyTheme,
   categories,
   transactions = [],
   initialCategoryId,
@@ -48,6 +49,7 @@ export const CategoriesModal: React.FC<CategoriesModalProps> = ({
   if (isDesktop) {
     return (
       <DesktopCategoryPickerModal
+        moneyTheme={moneyTheme}
         isOpen={isOpen}
         onClose={onClose}
         categories={categories}
@@ -66,6 +68,7 @@ export const CategoriesModal: React.FC<CategoriesModalProps> = ({
 
   return (
     <MobileCategoryPickerModal
+      moneyTheme={moneyTheme}
       isOpen={isOpen}
       onClose={onClose}
       categories={categories}

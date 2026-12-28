@@ -18,6 +18,10 @@ interface ServicesHubProps {
   onNavigateHome?: () => void;
   onOpenSettings?: () => void;
   onOpenNotifications?: () => void;
+  moneyTheme?:'light'|'dark';
+  moneyActive?:boolean;
+  onServiceChange?:(service:ServiceType)=>void;
+  onWalletBack?:()=>void;
 }
 
 const ServicesHub: React.FC<ServicesHubProps> = ({ 
@@ -25,7 +29,8 @@ const ServicesHub: React.FC<ServicesHubProps> = ({
   onClearService, 
   onNavigateHome,
   onOpenSettings,
-  onOpenNotifications
+  onOpenNotifications,
+  moneyTheme,moneyActive,onServiceChange,onWalletBack
 }) => {
   const isValidService = (value: string | null | undefined): value is ServiceType =>
     value === 'menu' || value === 'debts' || value === 'wallet' || value === 'receipts';
@@ -33,6 +38,13 @@ const ServicesHub: React.FC<ServicesHubProps> = ({
   const scrollRef=useRef<HTMLDivElement>(null);
   const returnService=useRef<ServiceType|null>(null);
   const previousService=useRef<ServiceType>(activeService);
+  const walletBack=()=>{if(onWalletBack){setActiveService('menu');onWalletBack();}else setActiveService('menu');};
+  useEffect(()=>{onServiceChange?.(activeService);},[activeService,onServiceChange]);
+  useLayoutEffect(()=>{
+    if(!moneyActive||activeService!=='wallet')return;
+    const heading=scrollRef.current?.querySelector<HTMLElement>('[data-wallet-root] h1');
+    if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});}
+  },[moneyActive,activeService]);
   useLayoutEffect(()=>{
     const scroll=scrollRef.current;if(!scroll)return;
     scroll.scrollTop=0;
@@ -96,8 +108,9 @@ const ServicesHub: React.FC<ServicesHubProps> = ({
       component: (
         workspaceStatuses.wallet!=='ready'?<FinancialDataState status={workspaceStatuses.wallet} section="карты лояльности" onRetry={retryWorkspace}/>:<WalletApp 
           cards={loyaltyCards} 
-          setCards={setLoyaltyCards} 
-          onClose={() => setActiveService('menu')}
+          setCards={setLoyaltyCards}
+          moneyTheme={moneyTheme}
+          onClose={walletBack}
         />
       )
     },
@@ -120,13 +133,13 @@ const ServicesHub: React.FC<ServicesHubProps> = ({
   return (
     <div className="flex-1 min-h-0 flex flex-col min-w-0 w-full h-full overflow-hidden">
       {/* Mobile Top Header */}
-      <div className="md:hidden shrink-0">
+      {!(moneyTheme&&activeService==='wallet')&&<div className="md:hidden shrink-0">
         <TerraMobileHeader 
           title="Сервисы" 
           onOpenSettings={onOpenSettings}
           onOpenNotifications={onOpenNotifications} 
         />
-      </div>
+      </div>}
 
       <div ref={scrollRef} data-testid="services-scroll-container" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain no-scrollbar w-full max-w-[1440px] mx-auto px-4 py-2.5 sm:p-6 md:p-8 pt-2 sm:pt-4 md:pt-6 pb-4 md:pb-8 space-y-4">
         {activeService === 'menu' ? (
@@ -159,15 +172,15 @@ const ServicesHub: React.FC<ServicesHubProps> = ({
               <div className="flex flex-wrap items-center gap-2">
                 <button 
                   type="button"
-                  onClick={() => setActiveService('menu')} 
+                  onClick={activeService==='wallet'?walletBack:()=>setActiveService('menu')}
                   className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}
                 >
                   <ChevronLeft className="w-4 h-4" />
-                  <span>Все сервисы</span>
+                  {activeService==='wallet'&&onWalletBack?<span>К покупкам</span>:<span>Все сервисы</span>}
                 </button>
-                <h2 className="text-base font-bold text-stone-800 dark:text-white">
+                {!(moneyTheme&&activeService==='wallet'&&workspaceStatuses.wallet==='ready')&&<h2 className="text-base font-bold text-stone-800 dark:text-white">
                   {SERVICES.find(a => a.id === activeService)?.label}
-                </h2>
+                </h2>}
               </div>
             )}
             {SERVICES.find(a => a.id === activeService)?.component}

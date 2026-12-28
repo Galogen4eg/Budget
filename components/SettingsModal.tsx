@@ -1,8 +1,9 @@
+import {savingsGoalProgress} from '../utils/savingsGoalProgress';
 import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
 import {TerraSearchField,TerraSelect} from './TerraFields';
 import {TerraCloseButton} from './TerraIconButton';
 import { useModalSurface } from '../hooks/useDialogFocus';
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
 import {accountLoginFromEmail,normalizeAccountLogin} from '../utils/accountIdentity';
 import {TOOLBAR_ACTION,TOOLBAR_ACTION_PRIMARY,TOOLBAR_ACTION_IDLE} from './filterUiTokens';
 import { createPortal } from 'react-dom';
@@ -32,7 +33,7 @@ import CategoriesSettings from './CategoriesSettings';
 import BudgetSettingsSection from './BudgetSettingsSection';
 import SavingsAccountSettings from './SavingsAccountSettings';
 import {AlfaSavingsRuleSettings} from './AlfaSavingsRuleSettings';
-import {SettingsValue,SettingsTabs,SettingsDisclosure} from './SettingsEditors';
+import {SettingsValue,SettingsTabs,SettingsDisclosure,SettingsMoneyTheme,SettingsDraftExit,type SettingsExit} from './SettingsEditors';
 import {saveSavingsAccountOpening} from '../utils/db';
 import BudgetWidgetSettings from './BudgetWidgetSettings';
 import { overviewWidgetOrder, moveOverviewWidget, type OverviewWidgetId } from '../utils/overviewPresentation';
@@ -50,6 +51,8 @@ import { testTelegramBotConnection, sendTelegramMessage, cleanTelegramBotToken, 
 import { getQueuedTelegramMessages, processTelegramQueue } from '../utils/telegramQueue';
 
 interface SettingsModalProps {
+  initialSection?: 'accounts'|'goals'|'budget'|'integrations';
+  moneyTheme?:'light'|'dark';
   settings: AppSettings;
   onClose: () => void;
   onUpdate: (settings: Partial<AppSettings>) => void | Promise<void>;
@@ -129,12 +132,21 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   members, onUpdateMembers, categories, onUpdateCategories, 
   onDeleteCategory, learnedRules, onUpdateRules, currentFamilyId, 
   onJoinFamily, onLogout, installPrompt, onInstallPromptConsumed, transactions = [], 
-  onDeleteTransactionsByPeriod, onUpdateTransactions, onOpenDuplicates, onEditGoal 
+  onDeleteTransactionsByPeriod, onUpdateTransactions, onOpenDuplicates, onEditGoal, initialSection,moneyTheme 
 }) => {
-  const [activeSection, setActiveSection] = useState<SectionType>('accounts');
+  const [activeSection, setActiveSection] = useState<SectionType>(initialSection??'accounts');
   const [financeTab,setFinanceTab]=useState<'shared'|'personal'>('shared');
   const [personalizationTab,setPersonalizationTab]=useState<'menu'|'overview'|'budget'>('menu');
-  const [showMobileMenu, setShowMobileMenu] = useState(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
+  const [showMobileMenu, setShowMobileMenu] = useState(!initialSection&&typeof window !== 'undefined' ? window.innerWidth < 768 : false);
+  const mobileBack=useRef<HTMLButtonElement>(null);
+  const mobileMenu=useRef<HTMLDivElement>(null);
+  const mobileFocus=useRef<SectionType|'back'|null>(null);
+  useLayoutEffect(()=>{
+    const target=mobileFocus.current;
+    mobileFocus.current=null;
+    if(target==='back')mobileBack.current?.focus();
+    else if(target)mobileMenu.current?.querySelector<HTMLButtonElement>(`[data-settings-nav="${target}"]`)?.focus();
+  },[showMobileMenu,activeSection]);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
   const [installBusy,setInstallBusy]=useState(false);
   const [installStatus,setInstallStatus]=useState('');
@@ -541,7 +553,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   useBodyScrollLock();
   const viewport=useMobileViewport();
   const reduced = Boolean(useReducedMotion());
-  const surface=useModalSurface(onClose,{initialSelector:'[aria-label="Закрыть настройки"]'});
+  const inlineDraft=useRef<SettingsExit|null>(null);
+  const leaveSection=(after:()=>void)=>{if(inlineDraft.current)inlineDraft.current(after);else after();};
+  const closeSettings=()=>leaveSection(onClose);
+  const surface=useModalSurface(()=>{if(inlineDraft.current)inlineDraft.current();else onClose();},{initialSelector:'[aria-label="Закрыть настройки"]'});
   const guideSurface=useModalSurface(()=>setShowInstallGuide(false),{enabled:showInstallGuide});
   const logoutSurface=useModalSurface(()=>{if(!isLoggingOut)setShowLogoutConfirm(false);},{enabled:showLogoutConfirm,initialSelector:'[aria-label="Отмена выхода"]'});
 
@@ -610,10 +625,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const filteredSections = SECTIONS.filter(item=>(!personalDisplayOnly||item.id!=='family')&&settingsSearchMatches(item,searchQuery));
   useEffect(()=>{if(personalDisplayOnly&&activeSection==='family')setActiveSection('appearance');},[personalDisplayOnly,activeSection]);
   const selectSection=(id:SectionType)=>{
-    if(id==='navigation')setPersonalizationTab('menu');
-    setActiveSection(id);
-    setShowMobileMenu(false);
-    setSearchQuery('');
+    const select=()=>{
+      if(id==='navigation')setPersonalizationTab('menu');
+      setActiveSection(id);
+      setShowMobileMenu(false);
+      setSearchQuery('');
+    };
+    if(id===activeSection)select();else leaveSection(select);
   };
   useEffect(()=>{
     const viewport=document.querySelector('[data-testid="settings-section-scroll-container"]');
@@ -991,8 +1009,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               <SettingsDisclosure title="Разграничение финансового доступа" description={currentHouseholdPolicy?.policy==='personal'?'Личный бюджет':currentHouseholdPolicy?.policy==='family'?'Совместный бюджет':'Режим не подтверждён'} icon={<Shield size={18}/>} busy={policyBusy||readinessBusy||Boolean(ownershipBusy)}>
               <div className="pt-3 space-y-3">
               <p className="text-sm text-gray-500 dark:text-gray-400">Для простого скрытия совместного бюджета используйте «Внешний вид». Проверка и перенос нужны только для реального запрета доступа к чужим данным.</p>
-              {householdPolicyError ? <p role="status" className="text-sm text-gray-500">Не удалось получить настройки семьи.</p> :
-                !currentHouseholdPolicy ? <p role="status" className="text-sm text-gray-500">Режим семьи пока не подтверждён.</p> :
+              {householdPolicyError ? <p role="status" className="text-sm text-[var(--terra-muted)]">Не удалось получить настройки семьи.</p> :
+                !currentHouseholdPolicy ? <p role="status" className="text-sm text-[var(--terra-muted)]">Режим семьи пока не подтверждён.</p> :
                 <p className="text-sm">Сохранённый режим: <strong>{currentHouseholdPolicy.policy==='personal'?'Личный бюджет':'Совместный бюджет'}</strong></p>}
               {isHouseholdOwner && <div className="space-y-2">
                 <p className="text-sm text-gray-500 dark:text-gray-400">При личном бюджете каждому участнику доступны только его финансовые записи. Покупки, планы и календарь остаются общими.</p>
@@ -1121,7 +1139,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               <button type="button" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY} disabled={!onEditGoal||!accountAvailable||!ownMember||financialDataStatus!=='ready'} onClick={()=>onEditGoal?.(null)}>Добавить цель</button>
             </div>
             {financialDataStatus!=='ready'?<p role="status" className="text-sm text-[var(--terra-muted)]">Дождитесь синхронизации бюджета.</p>:displayGoals.length===0?<p className="text-sm text-[var(--terra-muted)]">Нет накопительных целей.</p>:<div className="divide-y divide-[var(--terra-border)]">
-              {displayGoals.map(goal=><article key={goal.id} className="terra-v62-goal">
+              {displayGoals.map(goal=>{const progress=savingsGoalProgress(goal.targetAmount,goal.currentAmount);return <article key={goal.id} className="terra-v62-goal">
                 <div className="flex items-center justify-between gap-3">
                 <span aria-hidden="true" className="terra-settings-glyph shrink-0" style={{'--settings-glyph-color':goal.color||'#4A7C59'} as React.CSSProperties}>{getIconById(goal.icon,20)}</span>
                 <div className="min-w-0 flex-1">
@@ -1131,9 +1149,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 {!settings.privacyMode&&<button type="button" aria-label={'Редактировать цель: '+goal.title} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE} disabled={!onEditGoal||!accountAvailable||!ownMember||financialDataStatus!=='ready'} onClick={()=>onEditGoal?.(goal)}>Изменить</button>}
                 </div>
                 <div className="terra-v62-goal-money"><span className="tabular-nums break-words [overflow-wrap:anywhere]"><strong>{settings.privacyMode?'•••':goal.currentAmount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+settings.currency}</strong> / {settings.privacyMode?'•••':goal.targetAmount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+settings.currency}</span>
-                {!settings.privacyMode&&goal.targetAmount>0&&<small>{Math.round(goal.currentAmount/goal.targetAmount*100)}%</small>}</div>
-                {!settings.privacyMode&&Number.isFinite(goal.targetAmount)&&goal.targetAmount>0&&Number.isFinite(goal.currentAmount)&&<div className="terra-settings-goal-progress" role="progressbar" aria-label={'Прогресс: '+goal.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0,Math.min(100,goal.currentAmount/goal.targetAmount*100))}><span style={{width:Math.max(0,Math.min(100,goal.currentAmount/goal.targetAmount*100))+'%'}}/></div>}
-              </article>)}
+                {!settings.privacyMode&&progress&&<small>{progress.displayPercent}%</small>}</div>
+                {!settings.privacyMode&&progress&&<div className="terra-settings-goal-progress" role="progressbar" aria-label={'Прогресс: '+goal.title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.percent}><span style={{width:progress.percent+'%'}}/></div>}
+                {!settings.privacyMode&&!progress&&<p className="text-sm text-[var(--terra-muted)]">Прогресс недоступен из-за некорректных сумм цели.</p>}
+              </article>;})}
             </div>}
           </section>
         </div>;
@@ -1378,13 +1397,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     <div className="fixed inset-0 z-[1000] flex items-center justify-center p-0 md:p-3 lg:p-4" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
       {/* Backdrop */}
       <div 
-        onClick={onClose} 
+        onClick={closeSettings}
         className="absolute inset-0 bg-black/50 transition-opacity duration-200" 
       />
 
       {/* Main Container */}
       <div 
-        {...surface} role="dialog" aria-modal="true" aria-label="Настройки" data-terra-settings="true" data-settings-design="v6.2"
+        {...surface} data-money-settings-dialog={moneyTheme?true:undefined} data-money-budget-dialog={moneyTheme&&['accounts','goals','budget'].includes(activeSection)?true:undefined} data-money-theme={moneyTheme} role="dialog" aria-modal="true" aria-label="Настройки" data-terra-settings="true" data-settings-design="v6.2"
         className="modal-animate-enter motion-reduce:animate-none relative bg-[var(--terra-surface)] text-gray-900 dark:text-gray-100 min-w-0 w-full max-w-full md:max-w-[min(94vw,1120px)] h-full max-h-full md:h-[min(88dvh,780px)] md:max-h-[780px] md:rounded-2xl rounded-none shadow-xl overflow-hidden pt-[env(safe-area-inset-top,0px)] md:pt-0 pb-[env(safe-area-inset-bottom,0px)] md:pb-0 flex flex-col border-0 md:border border-[var(--terra-border)] z-10"
       >
         {/* DESKTOP Top Header Bar (md and up) */}
@@ -1394,7 +1413,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           <div className="flex items-center gap-3">
-            <TerraCloseButton label="Закрыть настройки" onClick={onClose}/>
+            <TerraCloseButton label="Закрыть настройки" onClick={closeSettings}/>
           </div>
         </header>
 
@@ -1408,7 +1427,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="flex items-center gap-2 min-w-0">
               <button 
                 type="button" 
-                aria-label="Назад" onClick={() => {setSearchQuery('');setShowMobileMenu(true);}} 
+                ref={mobileBack} aria-label="Назад" onClick={()=>leaveSection(()=>{mobileFocus.current=activeSection;setSearchQuery('');setShowMobileMenu(true);})}
                 className="min-w-[44px] min-h-[44px] flex items-center gap-1.5 px-2 rounded-xl text-[var(--terra-primary-text)] hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors cursor-pointer text-xs font-semibold shrink-0"
               >
                 <ArrowLeft size={16} />
@@ -1421,7 +1440,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
 
           <div className="flex items-center gap-2">
-            <TerraCloseButton label="Закрыть настройки" onClick={onClose}/>
+            <TerraCloseButton label="Закрыть настройки" onClick={closeSettings}/>
           </div>
         </header>
 
@@ -1429,7 +1448,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         <div className="terra-settings-workspace flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
           {/* MOBILE MENU HUB (Only on screens < md when showMobileMenu is true) */}
           {showMobileMenu && (
-            <div data-testid="settings-menu-scroll-container" className="terra-settings-menu md:hidden flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-3 space-y-3 bg-[var(--terra-surface)] pb-6">
+            <div ref={mobileMenu} data-testid="settings-menu-scroll-container" className="terra-settings-menu md:hidden flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-4 py-3 space-y-3 bg-[var(--terra-surface)] pb-6">
               {renderSettingsSearch()}
               <nav aria-label="Разделы настроек" className="space-y-3">
                 {SETTINGS_GROUPS.map(group=>{
@@ -1438,7 +1457,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   return <section key={group.id}>
                     <h3 className="px-1 pb-2 text-xs font-semibold text-[var(--terra-muted)]">{personalOnly&&group.id==='personal'?'Личное':group.label}</h3>
                     <div className="terra-settings-menu-list divide-y divide-[var(--terra-border)]">
-                      {entries.map(item=><button key={item.id} type="button" data-settings-nav={item.id} onClick={()=>selectSection(item.id)}
+                      {entries.map(item=><button key={item.id} type="button" data-settings-nav={item.id} onClick={()=>{mobileFocus.current='back';selectSection(item.id);}}
                         aria-current={activeSection===item.id?'page':undefined}
                         className="terra-settings-nav-row w-full min-h-[49px] px-0 py-2 flex items-center gap-3 text-left focus-visible:ring-2 focus-visible:ring-primary transition-colors motion-reduce:transition-none">
                         <span className="terra-settings-nav-icon shrink-0" aria-hidden="true">{item.icon}</span>
@@ -1503,7 +1522,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* Scrollable Section Content Canvas with prevent-clipping bottom padding */}
             <div data-testid="settings-section-scroll-container" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-3 md:p-5 pb-6 terra-settings-content">
-              <div data-settings-section={currentSection.id} key={currentSection.id} className="terra-settings-body terra-settings-editorial">{renderSectionContent()}</div>
+              <div data-settings-section={currentSection.id} key={currentSection.id} className="terra-settings-body terra-settings-editorial"><SettingsMoneyTheme.Provider value={moneyTheme}><SettingsDraftExit.Provider value={inlineDraft}>{renderSectionContent()}</SettingsDraftExit.Provider></SettingsMoneyTheme.Provider></div>
             </div>
           </main>
         </div>
@@ -1514,7 +1533,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         {showInstallGuide && (
           <div className="fixed inset-0 z-[1100] flex items-center justify-center p-6">
             <motion.div initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={terraTransition(reduced)} onClick={() => setShowInstallGuide(false)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-            <motion.div initial={reduced ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={terraTransition(reduced)} {...guideSurface} role="dialog" aria-modal="true" aria-label="Установка приложения" className="relative bg-[var(--terra-surface)] rounded-2xl max-w-sm w-full max-h-[85dvh] min-h-0 flex flex-col overflow-hidden">
+            <motion.div initial={reduced ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={terraTransition(reduced)} {...guideSurface} data-money-settings-dialog={moneyTheme?true:undefined} data-money-theme={moneyTheme} role="dialog" aria-modal="true" aria-label="Установка приложения" className="relative bg-[var(--terra-surface)] rounded-2xl max-w-sm w-full max-h-[85dvh] min-h-0 flex flex-col overflow-hidden">
               <TerraDialogHeader><h3 className="text-base font-bold text-gray-900 dark:text-white">Установка приложения</h3></TerraDialogHeader>
               <TerraDialogBody className="space-y-4">
               <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900/30 text-blue-600 rounded-xl flex items-center justify-center mx-auto">
@@ -1522,7 +1541,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
               <div className="text-center">
 
-                <p className="text-xs text-gray-500 mt-1">Добавьте иконку Terra Hub на домашний экран мобильного устройства.</p>
+                <p className="text-sm text-[var(--terra-muted)] mt-1">Добавьте иконку Terra Hub на домашний экран мобильного устройства.</p>
               </div>
               <div className="space-y-2 text-xs text-gray-700 dark:text-gray-300">
                 <div className="p-3 bg-gray-50 dark:bg-white/5 rounded-xl flex items-center gap-3">
@@ -1563,7 +1582,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
               transition={terraTransition(reduced)}
-              {...logoutSurface} role="alertdialog" aria-modal="true" aria-label="Выйти из профиля?" className="relative w-full max-w-lg bg-[var(--terra-surface)] rounded-2xl shadow-xl flex flex-col min-h-0 max-h-[90dvh] overflow-hidden border border-[var(--terra-border)] z-10"
+              {...logoutSurface} data-money-settings-dialog={moneyTheme?true:undefined} data-money-theme={moneyTheme} role="alertdialog" aria-modal="true" aria-label="Выйти из профиля?" className="relative w-full max-w-lg bg-[var(--terra-surface)] rounded-2xl shadow-xl flex flex-col min-h-0 max-h-[90dvh] overflow-hidden border border-[var(--terra-border)] z-10"
             >
 
 
@@ -1583,7 +1602,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   type="button"
                   disabled={isLoggingOut}
                   onClick={() => setShowLogoutConfirm(false)} aria-label="Отмена выхода"
-                  className="w-11 h-11 rounded-xl bg-gray-100 dark:bg-white/10 hover:bg-gray-200 dark:hover:bg-white/20 text-gray-500 dark:text-gray-300 flex items-center justify-center transition-colors cursor-pointer"
+                  className="w-11 h-11 shrink-0 rounded-xl bg-gray-100 dark:bg-white/10 hover:bg-gray-200 dark:hover:bg-white/20 text-gray-500 dark:text-gray-300 flex items-center justify-center transition-colors cursor-pointer"
                 >
                   <X size={18} />
                 </button>
@@ -1613,7 +1632,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   type="button"
                   disabled={isLoggingOut}
                   onClick={() => setShowLogoutConfirm(false)}
-                  className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-white/10 dark:hover:bg-white/15 text-gray-700 dark:text-gray-200 font-semibold text-sm transition-[color,background-color,border-color,box-shadow,transform] cursor-pointer text-center active:scale-[0.98]"
+                  className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-gray-100 hover:bg-gray-200 dark:bg-white/10 dark:hover:bg-white/15 text-gray-700 dark:text-gray-200 font-semibold text-sm transition-[color,background-color,border-color,box-shadow,transform] cursor-pointer text-center active:scale-[0.98]"
                 >
                   Остаться
                 </button>
@@ -1621,7 +1640,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   type="button"
                   disabled={isLoggingOut}
                   onClick={handleConfirmLogout}
-                  className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center gap-2 cursor-pointer shadow-md active:scale-[0.98]"
+                  className="w-full sm:w-auto min-h-[44px] px-6 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm transition-[color,background-color,border-color,box-shadow,transform] flex items-center justify-center gap-2 cursor-pointer shadow-md active:scale-[0.98]"
                 >
                   {isLoggingOut ? <Loader2 size={16} className="animate-spin" /> : <LogOut size={16} />}
                   <span>{isLoggingOut ? 'Выход...' : 'Да, выйти'}</span>

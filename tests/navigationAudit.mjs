@@ -120,7 +120,7 @@ async function verifyTelegramSettings(content){
   if(unavailable)return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({ok:false,code:'UNAVAILABLE'})});
   let body;
   if(req.method()==='GET')body={state,commandsEnabled};
-  else if(req.method()==='POST'){state='pending';body={code,expiresAt:Date.now()+600000,botUsername:'Budget_test_bot'};}
+  else if(req.method()==='POST'){state='pending';body={code,expiresAt:await page.evaluate(()=>Date.now()+600000),botUsername:'Budget_test_bot'};}
   else if(req.method()==='DELETE'){state='unlinked';body={ok:true};}
   else return route.fulfill({status:405,body:'{}'});
   await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});

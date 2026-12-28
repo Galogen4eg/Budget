@@ -55,7 +55,7 @@ export const AIKnowledgeTab: React.FC<AIKnowledgeTabProps> = ({
       <p className="text-xs text-[var(--terra-muted)]">Не сохраняйте пароли, коды доступа и секретные ключи.</p>
       <div className="divide-y divide-[var(--terra-border)]">
         {aiKnowledge.length === 0 ? (
-          <div className="p-6 text-center rounded-xl bg-white dark:bg-[#18191C] text-xs text-gray-400">
+          <div className="p-6 text-center rounded-xl bg-[var(--terra-surface)] text-sm text-[var(--terra-muted)]">
             Память пока пуста. Добавьте факты вручную или скажите ассистенту в чате «Запомни...»
           </div>
         ) : (

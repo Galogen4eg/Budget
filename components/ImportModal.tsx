@@ -6,6 +6,8 @@ import { createPortal } from 'react-dom';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import {useMobileViewport} from '../hooks/useMobileViewport';
 import { useModalSurface } from '../hooks/useDialogFocus';
+import useModalBackHandler from '../hooks/useModalBackHandler';
+import {ConfirmationModal} from './ConfirmationModal';
 import React, { useState, useMemo, useRef, useEffect, useLayoutEffect } from 'react';
 import { 
   Check, X, FileText, ArrowDownRight, ArrowUpRight, 
@@ -41,6 +43,9 @@ import type { AlfaParseReport } from '../utils/alfaRowValidation';
 interface ImportModalProps {
   report?: AlfaParseReport|null;
   reviewMode?: boolean;
+  /** Opt-in Money review presentation only. Manual and unattended imports are unchanged. */
+  moneyReviewTheme?: 'light'|'dark';
+  moneyReviewOrigin?: HTMLButtonElement|null;
   internalSavings?: import('../utils/importSafety').InternalImportAccount;
   preview: Omit<Transaction, 'id'>[];
   onConfirm: (items?: Omit<Transaction, 'id'>[]) => Promise<boolean>;
@@ -86,7 +91,7 @@ function extractAccountMask(text?: string): string | undefined {
 }
 
 export const ImportModal: React.FC<ImportModalProps> = ({ 
-  preview, report, reviewMode=false, internalSavings,
+  preview, report, reviewMode=false, moneyReviewTheme, moneyReviewOrigin, internalSavings,
   onConfirm, 
   onCancel, 
   settings, 
@@ -103,7 +108,18 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   const [isConfirmingImport, setIsConfirmingImport] = useState(false);
   const importPending=useRef(false);
   const [importError,setImportError]=useState('');
-  const requestClose=()=>{if(!importPending.current)onCancel();};
+  const [confirmExit,setConfirmExit]=useState(false);
+  const finishCancel=()=>{if(!importPending.current)onCancel();};
+  const requestClose=()=>{
+    if(importPending.current)return false;
+    // Check only on exit. Restoring a field to its original value is not a change.
+    const original=initialReview.current;
+    if(original&&original!==items&&(original.length!==items.length||items.some((item,i)=>{
+      const before=original[i];
+      return item!==before&&(Object.keys({...before,...item}) as (keyof ImportItem)[]).some(k=>item[k]!==before[k]);
+    }))){setConfirmExit(true);return false;}
+    finishCancel();
+  };
   useBodyScrollLock();
   const viewport=useMobileViewport();
   const surface=useModalSurface(requestClose,{initialSelector:'[aria-label="Закрыть модальное окно"]'});
@@ -135,6 +151,20 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     }));
   });
 
+  // AnimatePresence can leave the overlay mounted after App state has changed.
+  // Wait for this surface and its nested dialogs to release inert. Do not steal
+  // focus if someone has already moved it to another control.
+  useEffect(()=>{
+    if(!moneyReviewOrigin)return;
+    return ()=>{requestAnimationFrame(()=>{
+      if(document.activeElement===document.body&&moneyReviewOrigin.isConnected&&
+        moneyReviewOrigin.getClientRects().length&&!moneyReviewOrigin.disabled&&
+        !moneyReviewOrigin.closest('[inert]'))moneyReviewOrigin.focus({preventScroll:true});
+    });};
+  },[moneyReviewOrigin]);
+  // The list is immutable. A changed preview can be discarded explicitly,
+  // but must never trigger confirmation of a bank transaction.
+  const initialReview=useRef(moneyReviewTheme?items:null);
   // Автор для всей выписки
   const [globalMemberId, setGlobalMemberId] = useState<string>(() => {
     return preview[0]?.memberId || '';
@@ -357,6 +387,18 @@ export const ImportModal: React.FC<ImportModalProps> = ({
     const target=trigger?.isConnected&&!trigger.disabled&&trigger.getClientRects().length?trigger:fallback;
     target?.focus({preventScroll:true});
   },[activeCategoryDropdown,isBatchCategoryOpen,items,surface.ref]);
+
+  useModalBackHandler(Boolean(moneyReviewTheme),()=>{
+    if(importPending.current||editingItem)return false;
+    if(confirmExit){setConfirmExit(false);return false;}
+    if(isAnalyzerOpen){setIsAnalyzerOpen(false);return false;}
+    if(activeCategoryDropdown||isBatchCategoryOpen){
+      restoreCategoryFocus.current=true;
+      setActiveCategoryDropdown(null);setIsBatchCategoryOpen(false);setCreatingCategoryFor(null);
+      return false;
+    }
+    return requestClose();
+  },true);
 
   const handleImportKeyDown=(event:React.KeyboardEvent<HTMLDivElement>)=>{
     const target=event.target;
@@ -673,7 +715,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
         role="dialog"
         aria-modal="true" aria-busy={isConfirmingImport}
         onClickCapture={e=>{if(importPending.current){e.preventDefault();e.stopPropagation();}}}
-        aria-labelledby="modal-headline"
+        aria-labelledby="modal-headline" data-money-review={moneyReviewTheme?true:undefined} data-money-theme={moneyReviewTheme}
         data-keyboard-open={viewport.keyboardOpen} className="terra-import-dialog relative w-full max-w-[96vw] lg:max-w-[94vw] xl:max-w-[1440px] 2xl:max-w-[1560px] bg-[var(--terra-canvas)] rounded-none sm:rounded-2xl shadow-xl border-0 sm:border border-[var(--terra-border)] flex flex-col h-full sm:h-auto max-h-full sm:max-h-[92dvh] overflow-hidden text-stone-900 dark:text-white cursor-default pb-[env(safe-area-inset-bottom,0px)]"
       >
         
@@ -1026,8 +1068,12 @@ export const ImportModal: React.FC<ImportModalProps> = ({
       </div>
 
       {/* МОДАЛЬНОЕ ОКНО РЕДАКТИРОВАНИЯ ОПЕРАЦИИ ИМПОРТА */}
+      {confirmExit&&<ConfirmationModal isOpen title="Выйти из разбора?"
+        message="Изменения в предпросмотре не сохранятся. Операции не будут импортированы."
+        cancelText="Продолжить разбор" confirmText="Выйти без сохранения"
+        onClose={()=>setConfirmExit(false)} onConfirm={finishCancel}/>}
       {editingItem && (
-        <AddTransactionModal previewMode
+        <AddTransactionModal previewMode moneyPilotTheme={moneyReviewTheme}
           initialTransaction={{
             id: editingItem.tempId,
             amount: editingItem.amount,

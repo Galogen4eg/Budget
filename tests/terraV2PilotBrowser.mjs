@@ -1086,6 +1086,13 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await targetSize(confirmRecentDelete,label+' transaction confirm delete');
     await noOverflow(recentEditor,label+' transaction confirmation');
     await capture(page,'overview-recent-delete-'+label);
+    const cancelRecentDelete=button(recentEditor,'Отмена');
+    assert.equal(await cancelRecentDelete.count(),1,label+' exactly one cancel action during deletion confirmation');
+    assert.equal(await cancelRecentDelete.evaluate(el=>document.activeElement===el),true,label+' confirmation focuses safe cancel');
+    await cancelRecentDelete.click();
+    await confirmRecentDelete.waitFor({state:'hidden'});
+    const recentDeleteTrigger=button(recentEditor,'Удалить операцию');
+    assert.equal(await recentDeleteTrigger.evaluate(el=>document.activeElement===el),true,label+' cancel returns focus to trigger');
     await button(recentEditor,'Закрыть модальное окно').click();await recentEditor.waitFor({state:'hidden'});
     assert.equal(await editRecent.evaluate(el=>document.activeElement===el),true,label+' recent editor focus return');
     const categoryCard=overview.getByTestId(mobile?'overview-categories-mobile':'overview-categories-desktop');

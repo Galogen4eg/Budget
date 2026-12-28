@@ -47,9 +47,10 @@ test('iteration 68: quick add never assigns money to arbitrary first family memb
 test('iteration 68: transaction editor rejects malformed numeric text and rounds expressions to kopecks',()=>{
  const src=readFileSync(new URL('../components/AddTransactionModal.tsx',import.meta.url),'utf8');
  assert.doesNotMatch(src,/parseFloat\(amount\.replace/);
- assert.match(src,/Number\(normalizedAmount\)/);
- assert.match(src,/Number\.isFinite\(finalAmount\)/);
- assert.match(src,/finalAmount=Math\.round\(finalAmount\*100\)\/100/);
+ assert.match(src,/Number\(normalized\)/);
+ assert.match(src,/Number\.isFinite\(value\)/);
+ assert.match(src,/return Math\.round\(value\*100\)\/100/);
+ assert.match(src,/const finalAmount=readPositiveAmount\(amount\)/);
 });
 
 test('iteration 68: mobile day operations have labeled keyboard-accessible controls',()=>{

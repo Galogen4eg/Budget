@@ -89,7 +89,7 @@ export function OverviewExpenseChart({
     {!privacyMode&&hasFutureAmounts&&<p data-testid="overview-future-amounts" className="text-xs text-[var(--terra-muted)]">{showTable?'Таблица — по сегодня. Будущие операции доступны в графике.':'Учтены внесённые будущие операции. Среднее и максимум — по сегодня.'}</p>}
         {!showTable&&<>
     
-    <div onMouseLeave={()=>setHover(null)} data-testid="overview-chart-plot" data-terra-chart-visual={!privacyMode&&hasExpenses?"true":undefined} aria-hidden={!privacyMode&&hasExpenses?true:undefined} className={privacyMode?'terra-overview-chart-empty min-h-[32px] flex items-center w-full min-w-0':'terra-overview-chart-plot w-full min-w-0'}>
+    <div onMouseLeave={()=>setHover(null)} data-testid="overview-chart-plot" data-compact-empty={!hasExpenses && (scale==='month' || monthExpenseTotal===0)} data-terra-chart-visual={!privacyMode&&hasExpenses?"true":undefined} aria-hidden={!privacyMode&&hasExpenses?true:undefined} className={privacyMode?'terra-overview-chart-empty min-h-[32px] flex items-center w-full min-w-0':'terra-overview-chart-plot w-full min-w-0'}>
       {privacyMode ? <p role="status" className="py-1 text-sm text-[var(--terra-muted)]">График скрыт в режиме приватности</p> :
         !hasExpenses ? <p role="status" data-heritage-empty className="py-1 text-sm text-[var(--terra-muted)]">За выбранный период расходов нет</p> :
         <ResponsiveContainer width="100%" height="100%">

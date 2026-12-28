@@ -79,3 +79,14 @@
     min-inline-size:0;
   }
 }
+
+/* Keep empty weeks level with populated weeks, but collapse a wholly empty series. */
+[data-heritage="overview"][data-testid="overview-scroll-container"] .terra-overview-chart-card .terra-overview-chart-plot[data-compact-empty="true"] {
+  height:auto;
+  min-height:32px;
+}
+[data-heritage="overview"] [data-compact-empty="true"] [data-heritage-empty] {
+  height:auto;
+  border:0;
+  place-content:center start;
+}

@@ -153,7 +153,7 @@ async function assertTerraLayoutGeometry(overview,label,width){
   assert.ok(near(summary.children[0].left,summary.rect.left),label+' A+ left content rail');
   if(wide){
    const [left,right]=summary.children,usable=summary.rect.width-24;
-   assert.ok(near(left.width,usable*.4)&&near(right.width,usable*.6)&&near(right.left-left.right,24)&&near(left.top,right.top),label+' A+ lane axes');
+   assert.ok(near(left.width,usable*.46)&&near(right.width,usable*.54)&&near(right.left-left.right,24)&&near(left.top,right.top),label+' Heritage lane axes');
   }else assert.ok(near(summary.children[0].width,summary.rect.width),label+' A+ stacked width');
  }
  console.log('TERRA LAYOUT GEOMETRY '+label+' '+JSON.stringify(g));

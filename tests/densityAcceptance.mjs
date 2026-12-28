@@ -13,7 +13,8 @@ export function overviewDensityIssues(m){
   if(m.layout==='split-a-plus'||m.layout==='split-a'&&(m.containerWidth??m.width)>=880){
    const gap=period.left-balance.right,usable=m.width-gap;
    if(gap<22||gap>26||Math.abs(balance.top-period.top)>2)issues.push('split funds and analytics must align without overlap');
-   if(Math.abs(balance.width+period.width+gap-m.width)>2||Math.abs(balance.width-usable*.4)>2)issues.push('split layout must use the available 40/60 content rails');
+   if(Math.abs(balance.width+period.width+gap-m.width)>2||Math.abs(balance.width-usable*(m.heritage ? .46 : .4))>2)
+     issues.push(m.heritage?'Heritage requires 46/54 content rails':'split layout must use the available 40/60 content rails');
    if(m.layout==='split-a'&&m.height>Math.max(balance.height,period.height)+2)issues.push('unused vertical space outside split zones');
    if(m.balanceContentHeight!==undefined&&balance.height>m.balanceContentHeight+34)issues.push('funds card is stretched beyond its content');
   }else{
@@ -64,7 +65,7 @@ export async function measureOverviewDensity(summary){
   }).filter(Boolean);
   const containerWidth=el.getBoundingClientRect().width;
   const lanes=[...el.querySelectorAll(':scope > [data-overview-lane]')].map(l=>({...rect(l),role:l.dataset.overviewLane,children:[...l.children].map(rect)}));
-  return {layout:el.dataset.overviewLayout,containerWidth,lanes,balanceContentHeight:el.querySelector('.terra-overview-funds-core')?.getBoundingClientRect().height,width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,current:el.dataset.currentPeriod==='true',zones,headings,monthPickerZone:zoneOf('[data-testid="overview-month-selector-desktop"],[data-testid="overview-month-selector"]'),scopeZone:zoneOf('[data-testid="overview-scope-desktop"],[data-testid="overview-scope-mobile"]'),todayZone:zoneOf('[data-testid="overview-daily-desktop"],[data-testid="overview-daily-mobile"]'),reservePeriodVisible:!!el.querySelector('.terra-overview-reserve-period')?.getClientRects().length,periodTitleLines,moneyRows:pairs};
+  return {heritage:!!el.closest('[data-heritage="overview"]'),layout:el.dataset.overviewLayout,containerWidth,lanes,balanceContentHeight:el.querySelector('.terra-overview-funds-core')?.getBoundingClientRect().height,width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,current:el.dataset.currentPeriod==='true',zones,headings,monthPickerZone:zoneOf('[data-testid="overview-month-selector-desktop"],[data-testid="overview-month-selector"]'),scopeZone:zoneOf('[data-testid="overview-scope-desktop"],[data-testid="overview-scope-mobile"]'),todayZone:zoneOf('[data-testid="overview-daily-desktop"],[data-testid="overview-daily-mobile"]'),reservePeriodVisible:!!el.querySelector('.terra-overview-reserve-period')?.getClientRects().length,periodTitleLines,moneyRows:pairs};
  });
 }
 export async function assertOverviewDensity(summary,label){

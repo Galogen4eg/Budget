@@ -1,0 +1,87 @@
+[data-heritage="overview"][data-overview-revision] [data-overview-layout="split-a-plus"][data-terra-grid="summary"][data-overview-financial-summary] {
+  grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+  column-gap: 24px;
+}
+[data-heritage="overview"] .terra-overview-activity-pair .terra-overview-activity-grid {
+  grid-template-columns:minmax(0,1fr);
+  row-gap:20px;
+}
+[data-heritage="overview"] .terra-overview-activity-grid > .terra-layout-surface + .terra-layout-surface {
+  border-inline-start:0;
+  padding-inline-start:0;
+  border-top:1px solid var(--terra-border);
+  padding-top:14px;
+}
+[data-heritage="overview"] .heritage-ledger,
+[data-heritage="overview"] .heritage-plan-head {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:4px 12px;
+  min-height:44px;
+  font-size:14px;
+  overflow-wrap:anywhere;
+}
+[data-heritage="overview"] .heritage-ledger {
+  border-bottom:1px solid var(--terra-border);
+  font-variant-numeric:tabular-nums;
+}
+[data-heritage="overview"] [data-heritage-plan] {
+  min-width:0;
+  grid-column:1/-1;
+  padding-bottom:12px;
+  border-bottom:1px solid var(--terra-border);
+}
+[data-heritage="overview"] .heritage-plan-head button {
+  min-height:44px;
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  color:var(--terra-primary-text);
+}
+[data-heritage="overview"] [data-heritage-empty] {
+  display:grid;
+  place-content:center;
+  height:100%;
+  text-align:center;
+  border-block:1px dashed var(--terra-border);
+}
+[data-heritage="overview"] [data-chart-actions] .terra-chart-week-compact[data-testid] {
+  width:184px;
+  max-width:100%;
+  justify-content:space-between;
+}
+[data-heritage="overview"] [data-chart-actions][data-scale="week"] .terra-chart-period-total:not(.sr-only) {
+  min-inline-size:min(100%, 8rem);
+}
+[data-heritage="overview"] [data-overview-category-row] {
+  min-height:48px;
+  padding-block:4px;
+}
+[data-heritage="overview"] [data-overview-financial-summary] .terra-overview-funds-accounts .terra-overview-reserve-period {
+  display:inline;
+  font-size:inherit;
+}
+[data-heritage="overview"] [data-overview-financial-summary] .text-xs {
+  font-size:13px;
+  line-height:1.35;
+}
+@media(min-width:1024px) {
+  [data-heritage="overview"] [data-overview-layout] .terra-overview-chart-plot {height:172px;}
+  [data-heritage="overview"] [data-overview-layout] .terra-overview-period-heading {
+    justify-content:flex-start;
+    flex-wrap:wrap;
+  }
+  [data-heritage="overview"] [data-overview-layout] .terra-overview-period-heading > h3 {
+    flex:none;
+    margin-inline-end:0;
+  }
+}
+@media(max-width:767px) {
+  [data-heritage="overview"] .terra-overview-month-mobile [data-heritage-plan] {padding-block:4px 8px;}
+  [data-heritage="overview"] .terra-overview-chart-card [data-chart-actions][data-scale="week"] .terra-chart-period-total:not(.sr-only) {
+    flex:1 1 5rem;
+    min-inline-size:0;
+  }
+}

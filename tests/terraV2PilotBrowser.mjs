@@ -154,8 +154,9 @@ async function assertTerraLayoutGeometry(overview,label,width){
  }
  if(mobile){
   const grid=g.grids.find(x=>x.id==='mobile');
-  assert.equal(grid.columns,4,label+' mobile grid');assert.ok(near(grid.gap,12),label+' mobile gap');
-  for(const [i,c] of grid.children.entries()){assert.ok(near(c.left,g.cards[0].rect.left)&&near(c.right,g.cards[0].rect.right),label+' mobile axes');if(i)assert.ok(near(c.top-grid.children[i-1].bottom,12),label+' mobile vertical gap');}
+  const streamGap=width<=360?8:12;
+  assert.equal(grid.columns,4,label+' mobile grid');assert.ok(near(grid.gap,streamGap),label+' mobile gap');
+  for(const [i,c] of grid.children.entries()){assert.ok(near(c.left,g.cards[0].rect.left)&&near(c.right,g.cards[0].rect.right),label+' mobile axes');if(i)assert.ok(near(c.top-grid.children[i-1].bottom,streamGap),label+' mobile vertical gap');}
  }else{
   const summary=g.grids.find(x=>x.id==='summary');
   const wide=summary.rect.width>=880;
@@ -181,13 +182,13 @@ async function budgetGeometryCase(page,{theme,width,height}){
    const g=await layout.evaluate(root=>{
     const rect=e=>e.getBoundingClientRect().toJSON();
     const grids=[...root.querySelectorAll('[data-terra-grid]')].map(e=>({id:e.dataset.terraGrid,columns:getComputedStyle(e).gridTemplateColumns.trim().split(/\s+/).length,gap:parseFloat(getComputedStyle(e).columnGap),width:e.clientWidth,children:[...e.children].filter(x=>x.getClientRects().length).map(rect)}));
-    const cards=[...root.querySelectorAll('.terra-layout-surface')].filter(e=>e.getClientRects().length).map(e=>({id:e.dataset.testid,open:e.hasAttribute('data-budget-block')||e.dataset.testid?.startsWith('budget-metrics-'),padding:parseFloat(getComputedStyle(e).paddingLeft),overflow:e.scrollWidth-e.clientWidth}));
+    const cards=[...root.querySelectorAll('.terra-layout-surface')].filter(e=>e.getClientRects().length).map(e=>({id:e.dataset.testid,open:e.hasAttribute('data-budget-block')||e.dataset.testid?.startsWith('budget-metrics-'),padding:parseFloat(getComputedStyle(e).paddingLeft),paddingRight:parseFloat(getComputedStyle(e).paddingRight),overflow:e.scrollWidth-e.clientWidth}));
     const s=getComputedStyle(root);
     return {grids,cards,contentWidth:root.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight),overflow:root.scrollWidth-root.clientWidth};
    });
    assert.ok(g.overflow<=2,label+' page overflow');
    assert.ok(g.cards.length>=5,label+' missing surfaces');
-   for(const card of g.cards){assert.equal(card.padding,card.open?0:gap,label+' inconsistent padding '+card.id);assert.ok(card.overflow<=2,label+' overflowing card '+card.id);}
+   for(const card of g.cards){const rail=mobile&&card.id==='budget-metrics-mobile'?4:card.open?0:gap;assert.equal(card.padding,rail,label+' inconsistent padding '+card.id);assert.equal(card.paddingRight,rail,label+' inconsistent right padding '+card.id);assert.ok(card.overflow<=2,label+' overflowing card '+card.id);}
    for(const grid of g.grids){
     assert.equal(grid.gap,gap,label+' grid gap');
     const expected=mobile?4:g.contentWidth>=1040?12:g.contentWidth>=520?8:4;
@@ -225,19 +226,33 @@ async function budgetGeometryCase(page,{theme,width,height}){
    }
    await layout.evaluate(el=>el.scrollTop=0);
    if(mobile){
-    const summary=await layout.getByTestId('budget-metrics-mobile').boundingBox();
-    assert.ok(summary.height<=380,label+' mobile summary too tall '+summary.height);
+    const summary=layout.getByTestId('budget-metrics-mobile');
+    const flow=await summary.evaluate(el=>{
+     const row=r=>({y:r.top,bottom:r.bottom,h:r.height}),rect=row(el.getBoundingClientRect()),style=getComputedStyle(el);
+     const markers=['[data-testid=budget-month-selector]','select[aria-label="Участник бюджета"]','[data-testid=family-daily-limit-mobile]','[data-testid=budget-today-metrics]','[data-testid=budget-month-totals]'];
+     const children=[...el.children].filter(c=>c.getClientRects().length).map(c=>({...row(c.getBoundingClientRect()),field:markers.findIndex(sel=>c.matches(sel)||c.querySelector(sel))}));
+     return {rect,children,outerTop:parseFloat(style.paddingTop)+parseFloat(style.borderTopWidth),outerBottom:parseFloat(style.paddingBottom)+parseFloat(style.borderBottomWidth)};
+    });
+    const blocks=flow.children;
+    assert.deepEqual(blocks.map(b=>b.field),[0,1,2,3,4],label+' order of period, participant, daily limit, today and monthly totals');
+    assert.ok(blocks.every(b=>b.h>0),label+' empty summary block');
+    assert.ok(Math.abs(blocks[0].y-flow.rect.y-flow.outerTop)<=1&&Math.abs(flow.rect.bottom-blocks.at(-1).bottom-flow.outerBottom)<=1,label+' summary is taller than its actual content');
+    for(let i=1;i<blocks.length;i++)assert.ok(Math.abs(blocks[i].y-blocks[i-1].bottom-10)<=1,label+' summary blocks overlap or have dead space '+JSON.stringify(flow));
     const actions=await layout.locator('.terra-mobile-actions>button').evaluateAll(nodes=>nodes.map(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,clip:getComputedStyle(el).backgroundClip})));
     for(const action of actions){assert.ok(meetsTouchTarget(action),label+' mobile action too small');assert.equal(action.clip,'padding-box');}
     if(width===390){
      const first=await history.locator('[data-history-row]').first().boundingBox();
      const tab=await page.locator('[data-terra-tabbar]').boundingBox();
-     if(!first||!tab||first.y>=tab.y){
+     if(!first||!tab||first.y+first.height>tab.y+1){
       const geometry=await layout.evaluate(el=>Object.fromEntries(['[data-testid="budget-month-selector"]','.terra-budget-member-filter','[data-testid="budget-metrics-mobile"]','[data-testid="budget-history-mobile"]','[data-testid="budget-history-controls"]'].map(selector=>{const r=el.querySelector(selector)?.getBoundingClientRect();return [selector,r?{top:r.top,height:r.height,bottom:r.bottom}:null];})));
       console.error(label+' first operation geometry '+JSON.stringify({first,tab,geometry}));
       await capture(page,'budget-fold-failure-'+theme+'-'+width);
      }
-     assert.ok(first&&tab&&first.y<tab.y,label+' first operation starts below fold '+JSON.stringify(first));
+     assert.ok(first&&tab&&first.y+first.height<=tab.y+1,label+' first complete operation must be visible above Island '+JSON.stringify(first));
+    }else if(width===320){
+     const first=history.locator('[data-history-row]').first();await first.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+     const hit=await first.evaluate(e=>{const r=e.getBoundingClientRect(),nav=document.querySelector('[data-warm-island]').getBoundingClientRect(),t=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);return r.top>=0&&r.bottom<=nav.top&&e.contains(t);});
+     assert.ok(hit,label+' first operation must be reachable and unobstructed after scroll');await layout.evaluate(e=>e.scrollTop=0);
     }
    }else{
     const toolbar=layout.getByTestId('budget-desktop-toolbar');
@@ -274,7 +289,18 @@ async function overviewGeometryCase(page,{theme,width,height}){
    const toolbar=visibleInOverview(width<768?'[data-overview-mobile-controls]':'[data-overview-toolbar]').first();
    await noOverflow(toolbar,label+' controls');
    const controlBoxes=await toolbar.locator('button').filter({visible:true}).evaluateAll(nodes=>nodes.map(el=>({label:el.getAttribute('aria-label')||el.textContent,height:el.getBoundingClientRect().height,width:el.getBoundingClientRect().width,top:el.getBoundingClientRect().top})));
-   assert.ok(controlBoxes.length>=(width<768?3:2),label+' missing controls');
+   if(width<768)assert.ok(controlBoxes.length>=3,label+' missing mobile context controls');
+   else{
+    const privacy=toolbar.getByRole('button',{name:/^(Скрыть|Показать) суммы$/});
+    assert.equal(await privacy.count(),1,label+' unique privacy toggle');await targetSize(privacy,label+' privacy');
+    const plus=page.getByRole('button',{name:'Добавить операцию',exact:true}).filter({visible:true});
+    assert.equal(await plus.count(),1,label+' unique operation entry');assert.equal(await plus.getAttribute('data-testid'),'warm-island-add');await targetSize(plus,label+' operation entry');
+    if(width===1440&&theme==='light'){
+     await plus.click();await page.getByTestId('warm-island-manual').click();
+     const form=page.getByRole('dialog',{name:'Новая операция'});await form.waitFor({state:'visible'});
+     await form.getByRole('button',{name:'Закрыть модальное окно'}).click();await form.waitFor({state:'hidden'});
+    }
+   }
    if(width<768){const month=overview.getByTestId('overview-month-selector').getByRole('button',{name:/Выбрать месяц/});await targetSize(month,label+' month in period');assert.equal(await month.evaluate(el=>el.closest('[data-overview-summary-zone]')?.dataset.overviewSummaryZone),'period');}
    const financialSummary=overview.getByTestId(width<768?'overview-balance-mobile':'overview-metrics-desktop');
    const monthPicker=financialSummary.getByRole('button',{name:/^Выбрать месяц/});
@@ -311,8 +337,8 @@ async function overviewGeometryCase(page,{theme,width,height}){
     const summary=overview.getByTestId('overview-metrics-desktop');
     if(width>=1440){
      const funds=summary.locator('[data-overview-summary-zone="balance"]');
-     const fundsSize=await funds.boundingBox();
-     assert.ok(fundsSize.height<=300,label+' compact funds card unnecessarily tall '+fundsSize.height);
+     const pads=await funds.evaluate(el=>{const a=el.getBoundingClientRect(),b=el.querySelector('.terra-overview-funds-core').getBoundingClientRect();return [b.top-a.top,a.bottom-b.bottom,b.left-a.left,a.right-b.right];});
+     assert.ok(pads.every(px=>Math.abs(px-16)<=1),label+' funds must fit their content on four 16px rails: '+pads.join(', '));
      const group=summary.locator('.terra-overview-month-group');
      await noOverflow(group,label+' monthly group');
      if(await group.getAttribute('data-wide-money')==='false'){
@@ -346,13 +372,14 @@ async function overviewGeometryCase(page,{theme,width,height}){
     const scope=overview.getByTestId(width<768?'overview-scope-mobile':'overview-scope-desktop');
     const personal=scope.getByRole('button',{name:'Личный',exact:true}),family=scope.getByRole('button',{name:'Семейный',exact:true});
     const balance=financialSummary.locator('.terra-overview-main-amount');
+    const monthly=width<768?overview.getByRole('region',{name:'Итоги месяца'}):financialSummary;
     const originalBalance=await balance.innerText();
     try{
      await personal.click();
-     await financialSummary.getByText('Личные доходы',{exact:true}).waitFor({state:'visible'});
+     await monthly.getByText('Личные доходы',{exact:true}).waitFor({state:'visible'});
      assert.equal(await balance.innerText(),originalBalance,label+' shared balance changed by personal history filter');
      assert.equal(await financialSummary.getByText('Семейный баланс',{exact:true}).isVisible(),true,label+' funds scope label');
-     assert.equal(await financialSummary.getByText('Личные расходы',{exact:true}).isVisible(),true,label+' personal period label');
+     assert.equal(await monthly.getByText('Личные расходы',{exact:true}).isVisible(),true,label+' personal period label');
      assert.equal(await financialSummary.getByText('Сегодня · семья',{exact:true}).isVisible(),true,label+' daily scope label');
      assert.equal(await overview.getByTestId('overview-month-limit').filter({visible:true}).count(),0,label+' family limit must not be shown as personal');
      await noOverflow(financialSummary,label+' personal mode summary');
@@ -365,7 +392,7 @@ async function overviewGeometryCase(page,{theme,width,height}){
      scopedEvidence.push(out+'/overview-reaudit-personal-'+label+'.png');
     }finally{
      await family.click();
-     await financialSummary.getByText('Доходы за месяц',{exact:true}).waitFor({state:'visible'});
+     await monthly.getByText('Доходы за месяц',{exact:true}).waitFor({state:'visible'});
     }
    }
    if((width===390||width===1440)&&theme==='light'){

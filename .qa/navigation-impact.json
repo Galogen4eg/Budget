@@ -109,6 +109,7 @@
     "tests/ciWorkflowGuard.test.mjs",
     "tests/dashboardUiRelease.test.mjs",
     "tests/densityAcceptance.mjs",
+    "tests/densityAcceptance.test.mjs",
     "tests/fullApplicationCrudBrowser.mjs",
     "tests/islandNavigation.mjs",
     "tests/localCrudBundle.mjs",

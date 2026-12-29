@@ -1,3 +1,4 @@
+import {clickIslandRoute,openIslandManual} from './islandNavigation.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
@@ -121,9 +122,9 @@ async function loginBrowser(){
 async function ready(){await page.waitForFunction(()=>window.__budgetAlfaSyncProtocol===2,null,{timeout:45000});}
 async function reset(width=1440){await page.setViewportSize({width,height:width===390?844:900});await page.reload({waitUntil:'domcontentloaded'});await ready();}
 async function nav(id,name){
- await ready();const tab=btn(page.locator('nav'),name);await tab.click();await panel(id).waitFor({state:'visible'});
- const controls={overview:()=>panel(id).getByRole('group',{name:/Период динамики расходов/}),budget:()=>btn(panel(id),'Добавить операцию'),plans:()=>panel(id).getByTestId('plans-scroll-container'),shopping:()=>btn(panel(id),/Быстрые списки/,false),chat:()=>page.viewportSize().width<768?btn(panel(id),'К спискам чатов'):panel(id).getByRole('heading',{name:'Семейные беседы',exact:true}),services:()=>panel(id).getByTestId('services-scroll-container')};
- await visible(controls[id]()).first().waitFor({state:'visible',timeout:30000});check(await tab.getAttribute('aria-current')==='page','Navigation selected state missing');
+ await ready();await clickIslandRoute(page,name);await panel(id).waitFor({state:'visible'});
+ const controls={overview:()=>panel(id).getByRole('group',{name:/Период динамики расходов/}),budget:()=>page.getByTestId('warm-island-add'),plans:()=>panel(id).getByTestId('plans-scroll-container'),shopping:()=>btn(panel(id),/Быстрые списки/,false),chat:()=>page.viewportSize().width<768?btn(panel(id),'К спискам чатов'):panel(id).getByRole('heading',{name:'Семейные беседы',exact:true}),services:()=>panel(id).getByTestId('services-scroll-container')};
+ await visible(controls[id]()).first().waitFor({state:'visible',timeout:30000});check(await page.locator('[data-warm-island]').getAttribute('data-current-route')===id,'Navigation selected state missing');
 }
 async function mutation(action){await guard();apiError='none';await action();}
 async function run(name,fn,cleanup){
@@ -177,7 +178,7 @@ async function restoreBills(){
  console.log('PASS LIVE restored original mandatory-payment fields');
 }
 async function openAppearance(){
- await nav('overview','Обзор');
+ await nav('overview','Фокус');
  await btn(page,page.viewportSize().width<768?'Настройки и профиль':'Настройки').click();
  const dialog=page.getByRole('dialog',{name:'Настройки',exact:true});
  await dialog.waitFor({state:'visible'});
@@ -311,7 +312,7 @@ try{
 
  await run('BUD-income-CRUD-history',async()=>{
   await nav('budget','Бюджет');
-  phase='create income';await btn(panel('budget'),'Добавить операцию').click();
+  phase='create income';await openIslandManual(page);
   const h=page.getByRole('heading',{name:'Новая операция',exact:true});await h.waitFor({state:'visible'});
   const form=h.locator('xpath=../..');
   await btn(form,/ДОХОД/i,false).click();

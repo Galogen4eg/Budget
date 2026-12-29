@@ -23,8 +23,9 @@ test('overview theme canvas switches atomically and mobile navigation uses share
  const canvas=overview.match(/data-testid="overview-scroll-container"[^>]+/)[0];
  assert.match(canvas,/bg-\[var\(--terra-canvas\)\]/);
  assert.doesNotMatch(canvas,/transition-colors|transition-all/);
- const nav=read('App.tsx').split('data-terra-tabbar')[1].split('</nav>')[0];
- assert.match(nav,/bg-\[var\(--terra-primary-soft\)\] text-\[var\(--terra-primary-text\)\]/);
+ const nav=read('components/WarmIslandNavigation.tsx'),css=read('components/warmIsland.css');
+ assert.match(nav,/aria-current=\{active\?'page':undefined\}/);
+ assert.match(css,/background:var\(--bg-island\);color:var\(--text-on-dark\)/);
  assert.doesNotMatch(nav,/dark:text-green-400/);
 });
 test('category picker entrances do not scale or translate an entire viewport',()=>{

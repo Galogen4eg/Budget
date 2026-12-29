@@ -5,6 +5,8 @@ import { ArrowUpDown } from 'lucide-react';
 import {TOOLBAR_ACTION,TOOLBAR_ACTION_IDLE} from '../filterUiTokens';
 import { Transaction, Category, FamilyMember, AppSettings } from '../../types';
 import DrillDownRow from './DrillDownRow';
+import {WarmFeedGroups} from './WarmFeedGroups';
+import type {WarmFeedActions} from './WarmFeedRow';
 import DrillDownEmpty from './DrillDownEmpty';
 
 interface DrillDownTransactionListProps {
@@ -16,6 +18,7 @@ interface DrillDownTransactionListProps {
   onToggleSortOrder: () => void;
   onEditTransaction: (tx: Transaction) => void;
   allTransactionsCount: number;
+  feedActions?:WarmFeedActions;
 }
 
 export const DrillDownTransactionList: React.FC<DrillDownTransactionListProps> = ({
@@ -26,7 +29,7 @@ export const DrillDownTransactionList: React.FC<DrillDownTransactionListProps> =
   sortOrder,
   onToggleSortOrder,
   onEditTransaction,
-  allTransactionsCount
+  allTransactionsCount,feedActions
 }) => {
   // Group transactions by calendar day with localized titles
   const groupedTransactionsByDate=useMemo(()=>groupBudgetTransactions(transactions,sortOrder).map(group=>{
@@ -37,7 +40,7 @@ export const DrillDownTransactionList: React.FC<DrillDownTransactionListProps> =
       dateKey:group.date,
       dateTitle:days[date.getDay()]+', '+date.getDate()+' '+months[date.getMonth()],
       totalSpent:group.dayExpense,
-      totalIncome:group.dayIncome,
+      totalIncome:group.dayIncome,net:group.net,
       txs:group.transactions
     };
   }),[transactions,sortOrder]);
@@ -72,7 +75,7 @@ export const DrillDownTransactionList: React.FC<DrillDownTransactionListProps> =
 
         {/* Scrollable Timeline Stream Feed inside fixed height */}
         <div className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1 py-2 no-scrollbar">
-          {groupedTransactionsByDate.length === 0 ? (
+          {feedActions?<WarmFeedGroups groups={groupedTransactionsByDate.map(g=>({dateKey:g.dateKey,net:g.net,txs:g.txs}))} categories={categories} members={members} privacy={settings.privacyMode===true} actions={feedActions} onEdit={onEditTransaction}/>:groupedTransactionsByDate.length === 0 ? (
             <DrillDownEmpty/>
           ) : (
             groupedTransactionsByDate.map(group => (

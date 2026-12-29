@@ -23,6 +23,17 @@ test('financial rail and period band have independent scope, common rails and no
  assert.deepEqual(overviewDensityIssues({...compact,moneyRows:[{width:550,gap:-100,sameLine:false}]}),[]);
  assert.ok(overviewDensityIssues({...compact,moneyRows:[{width:300,gap:-8,sameLine:true}]}).length);
 });
+test('Warm phone separates the selected month from the balance and rejects overlap, duplicate roles and wrong reading order',()=>{
+ const period={role:'period',left:12,right:378,width:366,top:117,bottom:162,height:45};
+ const balance={role:'balance',left:12,right:378,width:366,top:166,bottom:412,height:246};
+ const m={layout:'warm-mobile-period-first',width:366,height:295,current:true,zones:[period,balance],headings:[117,182],monthPickerZone:'period',scopeZone:'period',todayZone:'balance',reservePeriodVisible:true,periodTitleLines:1,moneyRows:[]};
+ assert.deepEqual(overviewDensityIssues(m),[]);
+ for(const zones of [[balance,period],[period,{...balance,role:'period'}],[period],[period,{...balance,top:155}],[period,{...balance,left:26}]]){
+  assert.notDeepEqual(overviewDensityIssues({...m,zones}),[]);
+ }
+ assert.notDeepEqual(overviewDensityIssues({...m,monthPickerZone:'balance'}),[]);
+ assert.notDeepEqual(overviewDensityIssues({...m,todayZone:'period'}),[]);
+});
 test('Overview A accepts a natural 40/60 split and rejects stretching, overlap and wasted rails',()=>{
  const zone=(role,left,top,width,height)=>({role,left,top,right:left+width,bottom:top+height,width,height});
  const m={layout:'split-a',containerWidth:1024,width:1024,height:380,current:true,zones:[zone('balance',0,0,400,220),zone('period',424,0,600,380)],headings:[16,0],monthPickerZone:'period',scopeZone:'period',todayZone:'balance',reservePeriodVisible:true,periodTitleLines:1,moneyRows:[],balanceContentHeight:188};

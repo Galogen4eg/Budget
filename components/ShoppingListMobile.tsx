@@ -1,11 +1,13 @@
+import {currentWarmFeedbackScope,triggerWarmFeedback} from '../utils/warmFeedback';
 import {TerraIconButton} from './TerraIconButton';
-import {TerraShoppingCopy,TerraShoppingQuantity} from './TerraShoppingRowParts';
+import {TerraShoppingCopy,TerraShoppingQuantity,WarmShoppingMark} from './TerraShoppingRowParts';
 import { TerraEmptyState } from './TerraEmptyState';
 import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
 import {TerraSearchField} from './TerraFields';
 import ShoppingPantryTransferButton from './ShoppingPantryTransferButton';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import {motion, AnimatePresence} from 'framer-motion';
+import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
 import { 
   Plus, Trash2, Check, X, ScanLine, ShoppingBag, 
   Loader2, Edit2, ChevronLeft, Mic, BrainCircuit, 
@@ -19,7 +21,7 @@ import {filterShoppingItems} from '../utils/shoppingLists';
 import { ShoppingItem, AppSettings, FamilyMember } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { shoppingQuantityStep, parseShoppingQuantity } from '../utils/shoppingAmount';
-import { adjustShoppingAmount, saveShoppingMerge, updateItem, deleteItem, deleteItemsBatch } from '../utils/db';
+import { adjustShoppingAmount, saveShoppingMerge, saveShoppingEdit, deleteItem, deleteItemsBatch } from '../utils/db';
 import { detectProductCategory } from '../utils/categorizer';
 import { GoogleGenAI } from "@google/genai";
 import { parseVoiceShoppingText } from '../utils/voiceShoppingParser';
@@ -28,7 +30,7 @@ import {
   createShoppingItemsFromQuickText 
 } from '../utils/quickShoppingParser';
 import { recordCommittedShoppingEvents, applyCommittedShoppingChanges } from '../utils/shoppingManager';
-import { recordPurchaseEvent } from '../utils/frequentPurchases';
+import type {WarmShoppingCompletion} from '../hooks/useWarmShoppingCompletion';
 import { toast } from 'sonner';
 import { resolveShoppingMemberId } from '../utils/shoppingMember';
 import { captureCompletedSelection, resolveCompletedDeletion } from '../utils/shoppingClearSelection';
@@ -43,6 +45,7 @@ export interface ShoppingListMobileProps {
   onSendToTelegram: (items: ShoppingItem[]) => Promise<boolean>;
   onOpenSettings?: () => void;
   onOpenNotifications?: () => void;
+  completion:WarmShoppingCompletion;
   beforeContent?: React.ReactNode;
 }
 
@@ -73,7 +76,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
   onSendToTelegram,
   onOpenSettings,
   onOpenNotifications,
-  beforeContent
+  beforeContent,completion
 }) => {
   const { familyId, user } = useAuth();
 
@@ -83,6 +86,8 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
   // Modal State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null);
+  const [saveError,setSaveError]=useState('');const editSavePending=useRef(false);const [isEditSaving,setIsEditSaving]=useState(false);const saveEditButtonRef=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{if(saveError&&!isEditSaving)saveEditButtonRef.current?.focus({preventScroll:true});},[saveError,isEditSaving]);
   const [newItemTitle, setNewItemTitle] = useState('');
   const [newItemAmount, setNewItemAmount] = useState('1');
   const [newItemUnit, setNewItemUnit] = useState<typeof UNITS[number]>('шт');
@@ -116,7 +121,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
   const recognitionRef = useRef<any>(null);
   const modalTitleInputRef = useRef<HTMLInputElement>(null);
 
-  const apiKey = settings.geminiApiKey || process.env.API_KEY;
+  const apiKey = settings.geminiApiKey?.trim() || '';
 
   // Focus modal input when modal opens or after adding
   useEffect(() => {
@@ -132,8 +137,9 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
   const filteredItems=useMemo(()=>filterShoppingItems(items,searchQuery),[items,searchQuery]);
 
   // Active vs Completed
-  const activeItems = useMemo(() => filteredItems.filter(i => !i.completed), [filteredItems]);
-  const completedItems = useMemo(() => filteredItems.filter(i => i.completed), [filteredItems]);
+  const visualItems=completion.rows(filteredItems);
+  const activeItems = visualItems.filter(i=>!i.completed);
+  const completedItems = visualItems.filter(i=>i.completed);
 
   const allActiveCount = useMemo(() => items.filter(i => !i.completed).length, [items]);
   const allCompletedCount = useMemo(() => items.filter(i => i.completed).length, [items]);
@@ -176,6 +182,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
 
   // Handlers
   const handleOpenAdd = () => {
+    setSaveError('');
     const memberId = getShoppingMember();
     if (!memberId) return;
     setEditingItem(null);
@@ -190,6 +197,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
   };
 
   const handleOpenEdit = (item: ShoppingItem) => {
+    setSaveError('');
     setEditingItem(item);
     setNewItemTitle(item.title);
     setNewItemAmount(item.amount || '1');
@@ -203,6 +211,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
 
   const handleSaveModalItem = async (e: React.FormEvent, closeAfterSave = false) => {
     e.preventDefault();
+    if(editSavePending.current)return;setSaveError('');
     const title = newItemTitle.trim();
     if (!title) return;
     const parsedQuantity = parseShoppingQuantity(newItemAmount.trim() || '1', newItemUnit);
@@ -222,9 +231,10 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
         memberId: validMemberId
       };
       if (!familyId) throw new Error('Family is not ready');
-      await updateItem(familyId, 'shopping', editingItem.id, updated);
-      setItems(prev => prev.map(i => i.id === editingItem.id ? updated : i));
-      setIsAddModalOpen(false);
+      editSavePending.current=true;setIsEditSaving(true);
+      try{await saveShoppingEdit(familyId,user?.uid||'',editingItem,updated);setIsAddModalOpen(false);}
+      catch(error){setSaveError(error instanceof Error&&/изменился|недоступен/.test(error.message)?error.message:'Не удалось сохранить товар. Повторите попытку.');}
+      finally{editSavePending.current=false;setIsEditSaving(false);}
     } else {
       // Check if item is in completed or active list without creating duplicate
             if (!familyId) throw new Error('Family is not ready');
@@ -258,35 +268,19 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
     }
     } catch (error) {
       console.error('Shopping item save failed:', error);
-      toast.error('Не удалось сохранить товар. Повторите попытку.');
+      toast.error(error instanceof Error&&/изменился|недоступен/.test(error.message)?error.message:'Не удалось сохранить товар. Повторите попытку.');
     }
   };
 
-  const handleToggle = async (item: ShoppingItem) => {
-    const nextCompleted = !item.completed;
-    const updated = { ...item, completed: nextCompleted, completedAt: nextCompleted ? Date.now() : null };
-    try {
-      if (!familyId) throw new Error('Family is not ready');
-      await updateItem(familyId, 'shopping', item.id, { completed: nextCompleted, completedAt: updated.completedAt });
-      setItems(prev => prev.map(i => i.id === item.id ? updated : i));
-    } catch (error) {
-      toast.error('Не удалось сохранить статус покупки');
-      return;
-    }
-
-    recordPurchaseEvent(item.title, nextCompleted ? 'completed' : 'restored', {
-      category: item.category,
-      amount: item.amount,
-      unit: item.unit,
-      price: item.estimatedPrice
-    });
-  };
+  const handleToggle=async(item:ShoppingItem)=>{if(await completion.toggle(item)&&!item.completed)setIsCompletedOpen(true);};
 
   const handleAdjustAmount = async (item: ShoppingItem, delta: number) => {
+    const feedbackScope=currentWarmFeedbackScope();
     if (!familyId) { toast.error('Семейный аккаунт пока недоступен'); return; }
     try {
       const step = shoppingQuantityStep(item.unit);
       const amount = await adjustShoppingAmount(familyId, item.id, delta * step, step);
+      if(feedbackScope===currentWarmFeedbackScope()&&amount!==item.amount)triggerWarmFeedback("tick");
       setItems(prev => prev.map(i => i.id === item.id ? { ...i, amount } : i));
     } catch (error) { toast.error('Не удалось обновить количество'); }
   };
@@ -303,7 +297,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
   };
 
   const handleClearCompleted = async () => {
-    if (clearPending.current) return;
+    if (clearPending.current||completion.busy) return;
     const idsToDelete=resolveCompletedDeletion(clearSelection,completedItems);
     if(!idsToDelete){setClearSelection(null);toast.info('Список изменился. Подтвердите удаление заново.');return;}
     clearPending.current=true;
@@ -606,7 +600,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                 </div>
 
                 {/* Items in Category */}
-                <div className={SURFACE_SHELL+' divide-y divide-[var(--terra-border)] overflow-hidden'}>
+                <div className={SURFACE_SHELL+' divide-y divide-[var(--terra-border)] warm-shopping-category-list overflow-hidden'}>
                   {aisleItems.map((item, itemIdx) => {
                     const isUrgent = item.priority === 'high';
 
@@ -617,6 +611,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                         isUrgent={isUrgent}
                         memberName={members.find(member=>member.id===item.memberId)?.name}
                         onToggle={handleToggle}
+                        completion={completion}
                         onOpenEdit={handleOpenEdit}
                         onAdjustAmount={handleAdjustAmount}
                       />
@@ -630,7 +625,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
 
         {/* 5. Already Bought Section ("Куплено") */}
         {completedItems.length > 0 && (
-          <section className={`${SURFACE_CARD} space-y-2.5`}>
+          <section className={`${SURFACE_CARD} warm-shopping-completed space-y-2.5`}>
             <div className="flex items-center justify-between">
               <button type="button"
                 aria-expanded={isCompletedOpen}
@@ -650,7 +645,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
               </button>
 
               <button type="button"
-                disabled={isClearingCompleted}
+                disabled={isClearingCompleted||completion.busy}
                 aria-label={confirmClearCompleted ? `Подтвердить удаление ${clearSelection?.length ?? 0} купленных товаров` : 'Очистить купленные товары'}
                 onClick={() => { if (!confirmClearCompleted) setClearSelection(captureCompletedSelection(completedItems)); else void handleClearCompleted(); }}
                 className="min-h-[44px] px-2 text-xs font-semibold text-[#C62828] hover:underline cursor-pointer disabled:opacity-50"
@@ -662,7 +657,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
             {confirmClearCompleted && (
               <div role="status" className="rounded-xl bg-rose-50 dark:bg-rose-950/20 p-3 text-xs text-red-700 dark:text-red-300">
                 Удалить показанные купленные товары из общего списка?
-                <button type="button" disabled={isClearingCompleted} onClick={() => setClearSelection(null)}
+                <button type="button" disabled={isClearingCompleted||completion.busy} onClick={() => setClearSelection(null)}
                   className="ml-3 min-h-[44px] px-3 font-semibold underline">Отмена</button>
               </div>
             )}
@@ -673,6 +668,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                     key={item.id ? `mob-comp-${item.id}` : `mob-comp-idx-${compIdx}`}
                     item={item}
                     onToggle={handleToggle}
+                    completion={completion}
                     onMoveToPantry={onMoveToPantry}
                     onDelete={handleDelete}
                   />
@@ -688,7 +684,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
       <AnimatePresence>
         {isAddModalOpen && (
           <div className="fixed inset-0 z-[2500] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 font-body">
-            <div className="fixed inset-0 -z-10" onClick={() => setIsAddModalOpen(false)} />
+            <div className="fixed inset-0 -z-10" onClick={() => {if(!editSavePending.current)setIsAddModalOpen(false);}} />
             <motion.div 
               initial={{ y: 50, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
@@ -709,7 +705,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                 <button 
                   type="button"
                   onClick={() => setIsAddModalOpen(false)}
-                  aria-label="Закрыть редактор товара"
+                  disabled={isEditSaving} aria-label="Закрыть редактор товара"
                   className="min-w-[44px] min-h-[44px] rounded-xl bg-[#EEE9DF] dark:bg-white/10 flex items-center justify-center text-[var(--terra-ink)] dark:text-white cursor-pointer"
                 >
                   <X size={15} />
@@ -806,22 +802,23 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                 </div>
                 </TerraDialogBody>
                 <TerraDialogFooter layout="stack" className="pb-[calc(12px+env(safe-area-inset-bottom,0px))]">
+                  {saveError&&<p role="alert" className="warm-shopping-save-error">{saveError}</p>}
                 <div className="flex items-center gap-2">
                   {editingItem ? (
                     <>
                       <button 
                         type="button"
-                        onClick={() => handleDelete(editingItem.id)}
+                        disabled={isEditSaving} onClick={() => handleDelete(editingItem.id)}
                         className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 hover:bg-red-100 transition cursor-pointer"
                         title="Удалить"
                       >
                         <Trash2 size={18} />
                       </button>
                       <button 
-                        type="submit"
+                        type="submit" ref={saveEditButtonRef} disabled={isEditSaving}
                         className="flex-1 bg-[#4A7C59] hover:bg-[#3F6B4D]  text-white font-bold text-sm py-3 px-4 rounded-xl transition-colors cursor-pointer"
                       >
-                        Сохранить изменения
+                        {isEditSaving?'Сохраняем…':'Сохранить изменения'}
                       </button>
                     </>
                   ) : (
@@ -858,6 +855,7 @@ interface SwipeableShoppingItemProps {
   item: ShoppingItem;
   isUrgent: boolean;
   memberName?:string;
+  completion:WarmShoppingCompletion;
   onToggle: (item: ShoppingItem) => void;
   onOpenEdit: (item: ShoppingItem) => void;
   onAdjustAmount: (item: ShoppingItem, delta: number) => void;
@@ -867,7 +865,7 @@ const SwipeableShoppingItem: React.FC<SwipeableShoppingItemProps> = ({
   item,
   isUrgent,
   memberName,
-  onToggle,
+  onToggle,completion,
   onOpenEdit,
   onAdjustAmount
 }) => {
@@ -896,7 +894,7 @@ const SwipeableShoppingItem: React.FC<SwipeableShoppingItemProps> = ({
 
       {/* Draggable Card */}
       <motion.article 
-        drag={reducedMotion?false:"x"}
+        drag={reducedMotion||completion.disabled(item.id)?false:"x"}
         dragDirectionLock={true}
         dragMomentum={false}
         dragConstraints={{ left: 0, right: 0 }}
@@ -910,11 +908,11 @@ const SwipeableShoppingItem: React.FC<SwipeableShoppingItemProps> = ({
           }
         }}
         onClick={() => {
-          if (Math.abs(dragOffset) < 5) {
+          if (!completion.disabled(item.id)&&Math.abs(dragOffset) < 5) {
             onOpenEdit(item);
           }
         }}
-        data-terra-shopping-item data-shopping-id={item.id} className="terra-active-shopping-row relative z-10 bg-[var(--terra-surface)] p-2 transition-colors cursor-pointer touch-pan-y"
+        data-terra-shopping-item data-shopping-id={item.id} data-warm-shopping-long={item.title.length>28} data-warm-shopping-moving={completion.moving(item.id)} data-warm-shopping-checked={completion.checked(item)} className="terra-active-shopping-row relative z-10 bg-[var(--terra-surface)] p-2 transition-colors cursor-pointer touch-pan-y"
       >
         {/* Checkbox + Title */}
         <div className="terra-shopping-name">
@@ -924,17 +922,17 @@ const SwipeableShoppingItem: React.FC<SwipeableShoppingItemProps> = ({
               e.stopPropagation();
               onToggle(item);
             }}
-            aria-label={`Отметить как купленное: ${item.title}`}
-            className="min-w-[44px] min-h-[44px] rounded-lg border-2 border-[#D6CFC1] dark:border-stone-600 bg-white dark:bg-transparent hover:border-[var(--terra-primary)]  flex items-center justify-center shrink-0 transition-colors cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
+            aria-label={`Отметить как купленное: ${item.title}`} aria-pressed={completion.checked(item)} data-warm-shopping-toggle disabled={completion.disabled(item.id)}
+            className="warm-shopping-toggle min-w-[44px] min-h-[44px]"
           >
-            <Check size={14} className="text-transparent" />
+            <WarmShoppingMark checked={completion.checked(item)} moving={completion.moving(item.id)}/>
           </button>
 
-          <TerraShoppingCopy item={item} memberName={memberName} onEdit={()=>onOpenEdit(item)}/>
+          <TerraShoppingCopy item={item} memberName={memberName} onEdit={()=>{if(!completion.disabled(item.id))onOpenEdit(item);}}/>
         </div>
 
         <div className="terra-shopping-actions">
-          <TerraShoppingQuantity item={item} onAdjust={delta=>onAdjustAmount(item,delta)}/>
+          <TerraShoppingQuantity item={item} onAdjust={delta=>{if(!completion.disabled(item.id))onAdjustAmount(item,delta);}}/>
         </div>
       </motion.article>
     </div>
@@ -943,6 +941,7 @@ const SwipeableShoppingItem: React.FC<SwipeableShoppingItemProps> = ({
 
 interface SwipeableCompletedItemProps {
   item: ShoppingItem;
+  completion:WarmShoppingCompletion;
   onToggle: (item: ShoppingItem) => void;
   onMoveToPantry: (item: ShoppingItem) => Promise<void>;
   onDelete: (id: string) => void;
@@ -950,7 +949,7 @@ interface SwipeableCompletedItemProps {
 
 const SwipeableCompletedItem: React.FC<SwipeableCompletedItemProps> = ({
   item,
-  onToggle,
+  onToggle,completion,
   onMoveToPantry,
   onDelete
 }) => {
@@ -977,7 +976,7 @@ const SwipeableCompletedItem: React.FC<SwipeableCompletedItemProps> = ({
       </div>
 
       <motion.div
-        drag={reducedMotion?false:"x"}
+        drag={reducedMotion||completion.disabled(item.id)?false:"x"}
         dragDirectionLock={true}
         dragMomentum={false}
         dragConstraints={{ left: 0, right: 0 }}
@@ -990,7 +989,7 @@ const SwipeableCompletedItem: React.FC<SwipeableCompletedItemProps> = ({
             onToggle(item);
           }
         }}
-        className="relative z-10 bg-white dark:bg-[var(--terra-surface)] flex items-center justify-between gap-2 py-1 px-1 rounded-xl touch-pan-y"
+        data-shopping-id={item.id} data-warm-shopping-moving={completion.moving(item.id)} data-warm-shopping-checked={completion.checked(item)} className="relative z-10 bg-white dark:bg-[var(--terra-surface)] flex items-center justify-between gap-2 py-1 px-1 rounded-xl touch-pan-y"
       >
         <button type="button"
           onClick={() => {
@@ -998,23 +997,21 @@ const SwipeableCompletedItem: React.FC<SwipeableCompletedItemProps> = ({
               onToggle(item);
             }
           }}
-          aria-label={`Вернуть в список: ${item.title}`}
+          aria-label={`Вернуть в список: ${item.title}`} data-warm-shopping-toggle aria-pressed={completion.checked(item)} disabled={completion.disabled(item.id)}
           className="min-h-[44px] flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer py-1 px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
         >
-          <div className="w-5 h-5 rounded-full bg-[#4A7C59] text-white flex items-center justify-center shrink-0">
-            <Check size={12} strokeWidth={3} />
-          </div>
-          <span className="text-sm font-medium line-through text-[var(--terra-muted)] dark:text-stone-400 break-words">
+          <WarmShoppingMark checked={completion.checked(item)} moving={completion.moving(item.id)}/>
+          <span data-shopping-title className="text-sm font-medium break-words">
             {item.title} {item.amount && item.amount !== '1' ? `${item.amount} ${item.unit || 'шт'}` : ''}
           </span>
         </button>
 
         <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-          <ShoppingPantryTransferButton item={item} onMoveToPantry={onMoveToPantry}/>
+          <ShoppingPantryTransferButton item={item} onMoveToPantry={async i=>{if(!completion.disabled(item.id))await onMoveToPantry(i);}}/>
 
           <button 
             type="button"
-            onClick={() => onDelete(item.id)}
+            disabled={completion.disabled(item.id)} onClick={() => onDelete(item.id)}
             className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] text-[var(--terra-muted)] hover:text-[#C62828] transition cursor-pointer"
             title="Удалить" aria-label={`Удалить товар: ${item.title}`}
           >

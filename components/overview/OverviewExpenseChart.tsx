@@ -1,13 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import {overviewVisibleChartPoints,overviewChartRepeatsMonthTotal} from '../../utils/overviewPresentation';
 import {sumMoney} from '../../utils/budgetFinancialMath';
+import {WarmFiscalWave} from './WarmFiscalWave';
+import type {WarmWaveDue,WarmWavePoint} from '../../utils/warmFiscalWave';
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from 'recharts';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import {analyticsMoneyAxis,formatAnalyticsAxisAmount} from '../../utils/analyticsMoneyAxis';
+import {analyticsMoneyAxis,analyticsMoneyAxisWidth,formatAnalyticsAxisAmount} from '../../utils/analyticsMoneyAxis';
 import { CHART_READOUT, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, FILTER_RAIL, SECTION_HEADING } from '../filterUiTokens';
 
 type Scale = 'day' | 'week' | 'month';
-type Point = { label: string; fullLabel?: string; dateObj: Date; amount: number; futureAmount?:number; isFuture?:boolean };
+type Point = WarmWavePoint;
 interface OverviewExpenseChartProps {
   scale: Scale;
   setScale: (value: Scale) => void;
@@ -22,6 +24,9 @@ interface OverviewExpenseChartProps {
   elapsedCount?:number;
   limit: number;
   limitLabel: string;
+  limitPreview?: boolean;
+  futureDues?: WarmWaveDue[];
+  onOpenDues?: ()=>void;
   complianceText: string;
   comparison?: {current:number;previous:number;percent:number;days:number}|null;
   privacyMode: boolean;
@@ -35,14 +40,15 @@ const scaleLabels = { day: 'День', week: 'Неделя', month: 'Месяц'
 
 export function OverviewExpenseChart({
   scale, setScale, points:allPoints, subtitle, periodLabel,weekWindow,onWeekSelect, average, maximum, monthExpenseTotal, elapsedCount=1, limit, limitLabel,
-  complianceText, comparison, privacyMode, formatAmount, onPointSelect, onOpenBudget, mobile = false
+  complianceText, comparison, privacyMode, formatAmount, onPointSelect, onOpenBudget, mobile = false,limitPreview=false,futureDues=[],onOpenDues
 }: OverviewExpenseChartProps) {
-  const points=useMemo(()=>overviewVisibleChartPoints(allPoints,scale),[allPoints,scale]);
+  const points=useMemo(()=>scale==='day'?allPoints:overviewVisibleChartPoints(allPoints,scale),[allPoints,scale]);
   const [view,setView]=useState<'chart'|'table'>('chart');
   const [hover,setHover]=useState<{data:Point[];index:number}|null>(null);
   const activeIndex=!privacyMode&&hover?.data===points?hover.index:-1;
   const activePoint=points[activeIndex];
-  const hasExpenses = points.some(point => point.amount > 0);
+  const hasExpenses = points.some(point => scale==='day'?point.amount!==0:point.amount>0);
+  const waveActive=scale==='day'&&(hasExpenses||futureDues.length>0);
   const hasFutureAmounts=points.some(point=>Boolean(point.futureAmount));
   const showTable=!privacyMode&&hasExpenses&&view==='table';
   // The table is elapsed history, not a calendar of future placeholders.
@@ -52,6 +58,8 @@ export function OverviewExpenseChart({
   const repeatsMonthTotal=overviewChartRepeatsMonthTotal(scale,periodTotal,monthExpenseTotal,showTable,hasFutureAmounts);
   const ceiling = Math.max(0, limit, ...points.map(point => point.amount));
   const axis=analyticsMoneyAxis(ceiling);
+  const guideSwatch=scale==='day'&&waveActive?'warm-wave-guide-swatch':'border-[var(--terra-offline-text)]';
+  const guideLabel=scale==="month"?(limitPreview?"Предпросмотр лимита":"Лимит на месяц"):"Ориентир на день";
   const amount = (value: number) => privacyMode ? '••••••' : formatAmount(value) + ' ₽';
   // Recharts' Bar click provides the index of the actual rectangle. Do not rely
   // on the chart-level tooltip's activeLabel, which can be unset on a first tap.
@@ -86,11 +94,14 @@ export function OverviewExpenseChart({
         {!privacyMode&&<div data-chart-control-group className="terra-editorial-chart-mode" role="group" aria-label="Представление динамики расходов">{(['chart','table'] as const).map(mode=><button type="button" key={mode} disabled={!hasExpenses&&mode==='table'} aria-pressed={mode==='table'?showTable:!showTable} className="terra-editorial-text-action" onClick={()=>{setHover(null);setView(mode);}}>{mode==='chart'?'График':'Таблица'}</button>)}</div>}
       </div>
     </div>
+    {!privacyMode&&waveActive&&!hasExpenses&&<p role="status" className="text-xs text-[var(--terra-muted)]">Расходов пока нет; отмечены будущие платежи.</p>}
     {!privacyMode&&hasFutureAmounts&&<p data-testid="overview-future-amounts" className="text-xs text-[var(--terra-muted)]">{showTable?'Таблица — по сегодня. Будущие операции доступны в графике.':'Учтены внесённые будущие операции. Среднее и максимум — по сегодня.'}</p>}
         {!showTable&&<>
     
-    <div onMouseLeave={()=>setHover(null)} data-testid="overview-chart-plot" data-compact-empty={!hasExpenses && (scale==='month' || monthExpenseTotal===0)} data-terra-chart-visual={!privacyMode&&hasExpenses?"true":undefined} aria-hidden={!privacyMode&&hasExpenses?true:undefined} className={privacyMode?'terra-overview-chart-empty min-h-[32px] flex items-center w-full min-w-0':'terra-overview-chart-plot w-full min-w-0'}>
+    <div onMouseLeave={()=>setHover(null)} data-testid="overview-chart-plot" data-compact-empty={!privacyMode&&!waveActive&&!hasExpenses && (scale==='month' || monthExpenseTotal===0)?true:undefined} data-terra-chart-visual={!privacyMode&&(hasExpenses||waveActive)?"true":undefined} aria-hidden={!privacyMode&&hasExpenses&&scale!=='day'?true:undefined} className={privacyMode?'terra-overview-chart-empty min-h-[32px] flex items-center w-full min-w-0':'terra-overview-chart-plot w-full min-w-0'}>
       {privacyMode ? <p role="status" className="py-1 text-sm text-[var(--terra-muted)]">График скрыт в режиме приватности</p> :
+        waveActive ? <WarmFiscalWave key={(allPoints[0]?.dateObj.toDateString()??'empty')+':'+subtitle}
+          points={allPoints} guide={limit} dues={futureDues} formatAmount={formatAmount} onPointSelect={onPointSelect} onOpenDues={onOpenDues??onOpenBudget}/> :
         !hasExpenses ? <p role="status" data-heritage-empty className="py-1 text-sm text-[var(--terra-muted)]">За выбранный период расходов нет</p> :
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={points} margin={{top: 8, right: 4, bottom: 0, left: 4}} accessibilityLayer={false}
@@ -98,7 +109,7 @@ export function OverviewExpenseChart({
             <CartesianGrid vertical={false} stroke="var(--terra-border)" strokeDasharray="3 3" />
             <XAxis dataKey="label" axisLine={false} tickLine={false} minTickGap={mobile ? 20 : 12}
               tick={{ fontSize: 12, fill: 'var(--terra-muted)' }} />
-            <YAxis domain={[0, axis.domainMax]} ticks={axis.ticks} axisLine={false} tickLine={false} width={mobile ? 62 : 80}
+            <YAxis domain={[0, axis.domainMax]} ticks={axis.ticks} axisLine={false} tickLine={false} width={analyticsMoneyAxisWidth(axis.domainMax,mobile)}
               tick={({x,y,payload})=><text x={x} y={y} textAnchor="end" dominantBaseline="central" fontSize={12} fill="var(--terra-muted)" data-terra-money-tick="true">{formatAnalyticsAxisAmount(Number(payload.value))}</text>} />
             {limit > 0 && <ReferenceLine y={limit} stroke="var(--terra-offline-text)" strokeDasharray="4 4" />}
             <Bar dataKey="amount" name="Расходы" fill="var(--terra-expense-chart)" radius={[3,3,0,0]} activeBar={false} maxBarSize={38} isAnimationActive={false} cursor="pointer" onClick={selectBar} onMouseEnter={(_entry,index)=>setHover({data:points,index})}>
@@ -106,7 +117,7 @@ export function OverviewExpenseChart({
             </Bar>
           </BarChart>
         </ResponsiveContainer>}
-      {!privacyMode&&hasExpenses&&activePoint&&<div data-testid="overview-chart-readout" className={CHART_READOUT+" terra-overview-chart-hover-readout"} data-active="true" data-side={activeIndex<points.length/2?'end':'start'}>
+      {!privacyMode&&!waveActive&&hasExpenses&&activePoint&&<div data-testid="overview-chart-readout" className={CHART_READOUT+" terra-overview-chart-hover-readout"} data-active="true" data-side={activeIndex<points.length/2?'end':'start'}>
         <span>{activePoint.fullLabel||activePoint.label}</span>
         <strong className="tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{activePoint.isFuture&&!activePoint.futureAmount?"Будущий период":amount(activePoint.amount)}</strong>
         {Boolean(activePoint.futureAmount)&&<span className="basis-full">На будущие даты: {amount(activePoint.futureAmount!)}</span>}
@@ -130,8 +141,10 @@ export function OverviewExpenseChart({
         </button>)}
       </div>
     </div>}
-    {!privacyMode&&!hasExpenses&&limit>0&&<p data-testid="overview-empty-guide" className="flex items-baseline flex-wrap gap-x-2 gap-y-1 text-xs text-[var(--terra-muted)]"><span className="inline-block w-4 border-t border-dashed border-[var(--terra-offline-text)] self-center" aria-hidden="true"/><span>{scale==="month"?"Лимит на месяц":"Ориентир на день"}: <strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></span></p>}
-    {!privacyMode&&hasExpenses&&limit>0&&<div data-testid="overview-chart-guide" className="flex items-baseline flex-wrap gap-x-2 gap-y-1 text-xs text-[var(--terra-muted)]"><span className="inline-block w-4 border-t border-dashed border-[var(--terra-offline-text)] self-center" aria-hidden="true"/><span>{scale==="month"?"Лимит на месяц":"Ориентир на день"}: <strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></span></div>}
+    {!privacyMode&&!hasExpenses&&limit>0&&<p data-testid="overview-empty-guide" className="flex items-baseline flex-wrap gap-x-2 gap-y-1 text-xs text-[var(--terra-muted)]"><span className={"inline-block w-4 border-t border-dashed self-center "+guideSwatch} aria-hidden="true"/><span>{guideLabel}: <strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></span></p>}
+    {!privacyMode&&hasExpenses&&limit>0&&<div data-testid="overview-chart-guide" className="flex items-baseline flex-wrap gap-x-2 gap-y-1 text-xs text-[var(--terra-muted)]"><span className={"inline-block w-4 border-t border-dashed self-center "+guideSwatch} aria-hidden="true"/><span>{guideLabel}: <strong className="tabular-nums text-[var(--terra-ink)]">{amount(limit)}</strong></span></div>}
+    {!privacyMode&&waveActive&&!showTable&&futureDues.length>0&&<p data-testid="warm-wave-due-legend" className="warm-wave-due-legend flex items-center gap-2 text-xs text-[var(--terra-muted)]"><span aria-hidden="true"/>Будущие обязательные платежи</p>}
+    {!privacyMode&&scale==="month"&&limitPreview&&limit<=0&&<p role="status" data-testid="warm-limit-chart-preview" className="text-xs text-[var(--terra-muted)]">Предпросмотр: без месячного лимита</p>}
       </>;
 }
 export default OverviewExpenseChart;

@@ -298,7 +298,7 @@ export const EventModal: React.FC<EventModalProps> = ({
       onClose();
     } catch (error) {
       console.error('Event save failed:', error);
-      setSaveError('Не удалось сохранить событие. Проверьте подключение и повторите попытку.');
+      setSaveError(error instanceof Error&&/изменено на другом устройстве|Серия удалена|Серия уже удалена|недоступна|изменился/.test(error.message)?error.message:'Не удалось сохранить событие. Проверьте подключение и повторите попытку.');
     } finally {
       savePending.current=false;
       setIsSaving(false);
@@ -348,11 +348,13 @@ export const EventModal: React.FC<EventModalProps> = ({
       reminders,
       kind,
       completed:kind==='task'?completed:false,
+      ...(kind==='task'&&completed&&(!event?.completed||event.completedAt)?{completedAt:event?.completedAt||new Date().toISOString()}:{}),
+      ...(event?.linkedExpenseId?{linkedExpenseId:event.linkedExpenseId}:{}),
       recurrence:isSingle?'none':recurrence,
       ...(!isSingle&&recurrence!=='none'?{recurrenceExceptions:baseSeries?.recurrenceExceptions}:{}),
       ...(recurrence!=='none'&&!isSingle&&recurrenceUntil?{recurrenceUntil}:{}),
       ...(isSingle?{seriesId,occurrenceDate:event?.occurrenceDate||event?.date}:{ }),
-      userId: auth.currentUser?.uid,
+      userId: event?.userId??auth.currentUser?.uid,
     };
 
     if (conflict) {
@@ -381,7 +383,7 @@ export const EventModal: React.FC<EventModalProps> = ({
       onClick={()=>{if(!savePending.current&&!conflictToConfirm)onClose();}}
     >
       <main {...surface}
-        role="dialog"
+        role="dialog" data-warm-plan-editor="true"
         aria-modal="true" aria-label={event?'Редактировать план':'Новый план'}
         onClick={e => e.stopPropagation()}
         className="terra-editor-shell w-full max-w-[520px] md:max-w-3xl h-full sm:h-auto max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] rounded-none sm:rounded-2xl pt-[env(safe-area-inset-top,0px)] sm:pt-0 shadow-2xl flex flex-col border-0 md:border border-[var(--terra-border)] relative animate-in fade-in duration-200 motion-reduce:animate-none text-[var(--terra-ink)] overflow-hidden"

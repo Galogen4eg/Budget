@@ -6,6 +6,7 @@ import {
 import { db, auth } from '../firebase';
 import { assertAlfaSavedOwner, verifyAlfaSavedRows } from './alfaSavedOwner';
 import { nextShoppingAmount } from './shoppingAmount';
+import { planShoppingCompletion,planShoppingEdit } from './warmShoppingCompletion';
 import { mergeOrRestoreShoppingItems, sameShoppingProduct } from './shoppingManager';
 import { planDebtExpenseLink, assertDebtLinkHistorySafe, assertDebtEditUnchanged, assertMandatoryPaymentUnchanged, projectDebtHistoryLinks, type MandatoryPaymentSnapshot } from './debtEdit';
 import { savingsGoalDetailsPatch } from './savingsGoalDetails';
@@ -668,6 +669,33 @@ export const adjustShoppingAmount = async (
   });
 };
 
+/** Acknowledge one intended status, preserving every unrelated field and guarding stale/duplicate actions. */
+export const setShoppingCompletion=async(familyId:string,uid:string,expected:ShoppingItem,target:boolean)=>{
+ if(!familyId||!uid||auth.currentUser?.uid!==uid||!expected.id)throw new Error('Семейный аккаунт недоступен');
+ const ref=doc(db,'families',familyId,'shopping',expected.id),stamp=Date.now();
+ return runTransaction(db,async tx=>{
+  if(auth.currentUser?.uid!==uid)throw new Error('Аккаунт изменился');
+  const snap=await tx.get(ref);
+  if(!snap.exists())throw new Error('Товар больше недоступен.');
+  const current={...snap.data(),id:snap.id} as ShoppingItem;
+  const plan=planShoppingCompletion(current,expected,target,stamp);
+  if(plan.changed)tx.update(ref,{completed:plan.completed,completedAt:plan.completedAt});
+  return {...plan,item:{...current,completed:plan.completed,completedAt:plan.completedAt}};
+ });
+};
+
+/** CAS only on intentionally edited fields; never overwrite completion, note, owner or unrelated quantity. */
+export const saveShoppingEdit=async(familyId:string,uid:string,expected:ShoppingItem,proposed:ShoppingItem)=>{
+ if(!familyId||!uid||auth.currentUser?.uid!==uid||!expected.id)throw new Error('Семейный аккаунт недоступен');
+ const ref=doc(db,'families',familyId,'shopping',expected.id);
+ return runTransaction(db,async tx=>{
+  if(auth.currentUser?.uid!==uid)throw new Error('Аккаунт изменился');
+  const snap=await tx.get(ref);if(!snap.exists())throw new Error('Товар больше недоступен.');
+  const current={...snap.data(),id:snap.id} as ShoppingItem,patch=planShoppingEdit(current,expected,proposed);
+  if(Object.keys(patch).length)tx.update(ref,patch);return {...current,...patch};
+ });
+};
+
 /** Move an item into the pantry atomically, avoiding duplicate or lost items on failure. */
 export const moveShoppingToPantry = async (
   familyId: string, shoppingId: string, pantryItem: PantryItem
@@ -1275,4 +1303,29 @@ export async function deleteUnlinkedSavingsGoal(familyId:string,goalId:string,pe
 export async function setChatHeart(familyId:string,messageId:string,uid:string,active:boolean):Promise<void>{
  if(!familyId||!messageId||!uid||auth.currentUser?.uid!==uid)throw new Error('Семейный чат недоступен');
  await updateDoc(doc(db,'families',familyId,'chat',messageId),{heartUsers:active?arrayUnion(uid):arrayRemove(uid)});
+}
+
+/** A narrow compare-and-delete compensation for a freshly acknowledged *own*
+ * ordinary manual row. Never use the broader delete/reversal path for this. */
+export async function undoConfirmedManualOperation(token:import('./warmIslandUndo').WarmUndoToken,assertCurrent:()=>void):Promise<'deleted'|'missing'|'conflict'>{
+ const {warmOrdinaryOwnTransaction,sameWarmRow,matchesWarmObligation,warmOrdinaryCategory}=await import('./warmIslandUndo');
+ const {familyId,uid,memberId,snapshot,personalPolicy}=token;
+ if(!warmOrdinaryOwnTransaction(snapshot,uid,memberId))throw new Error('Операция не подходит для отмены');
+ const check=()=>{assertCurrent();if(auth.currentUser?.uid!==uid||!navigator.onLine)throw new Error('Нет подтверждения аккаунта или сети');};
+ check();
+ return runTransaction(db,async tx=>{
+  check();const ref=doc(db,'families',familyId,'transactions',snapshot.id);
+  const [familySnap,userSnap,memberSnap,settingsSnap,ownSettings,saved]=await Promise.all([
+   tx.get(doc(db,'families',familyId)),tx.get(doc(db,'users',uid)),tx.get(doc(db,'families',familyId,'members',memberId)),tx.get(doc(db,'families',familyId,'config','settings')),tx.get(doc(db,'families',familyId,'members',uid,'config','settings')),tx.get(ref)
+  ]);
+  check();const family=familySnap.data();
+  if(!family?.members?.includes(uid)||userSnap.data()?.familyId!==familyId||memberSnap.data()?.userId!==uid||Boolean(family.budgetPolicy==='personal')!==personalPolicy)return 'conflict';
+  if(!saved.exists())return 'missing';
+  const current=saved.data() as Transaction;
+  if(!warmOrdinaryOwnTransaction(current,uid,memberId)||!sameWarmRow(snapshot,current)||matchesWarmObligation(current,settingsSnap.data()?.mandatoryExpenses)||matchesWarmObligation(current,ownSettings.data()?.personalMandatoryExpenses)||matchesWarmObligation(current,ownSettings.data()?.mandatoryExpenses))return 'conflict';
+  const ancestry:Array<{id:string;parentId?:string;label?:string}>=[];let categoryId:string|undefined=current.category;
+  while(categoryId){if(ancestry.length>=8||ancestry.some(c=>c.id===categoryId)||categoryId.includes('/'))return 'conflict';const category=await tx.get(doc(db,'families',familyId,'categories',categoryId));if(!category.exists())return 'conflict';const data=category.data();ancestry.push({id:categoryId,parentId:data.parentId,label:data.label});categoryId=typeof data.parentId==='string'&&data.parentId?data.parentId:undefined;}
+  if(!warmOrdinaryCategory(current.category,ancestry))return 'conflict';
+  check();tx.delete(ref);return 'deleted';
+ });
 }

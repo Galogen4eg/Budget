@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {analyticsMoneyAxis,formatAnalyticsAxisAmount} from '../utils/analyticsMoneyAxis.ts';
+import {analyticsMoneyAxis,analyticsMoneyAxisWidth,formatAnalyticsAxisAmount} from '../utils/analyticsMoneyAxis.ts';
 
 test('one kopeck has exactly two distinct whole-kopeck ticks',()=>{
  assert.deepEqual(analyticsMoneyAxis(0.01),{domainMax:0.01,ticks:[0,0.01]});
@@ -25,3 +25,5 @@ test('larger scales keep the existing compact notation and automatic ticks',()=>
  assert.equal(formatAnalyticsAxisAmount(0.25),'0,25');
  assert.equal(formatAnalyticsAxisAmount(1000),'1 тыс.');
 });
+
+test('Axis width supports automatic ticks and exact small/empty domains',()=>{for(const n of [0,.01,1,1.01,142800,987654321]){assert.ok(analyticsMoneyAxisWidth(n,true)>=62);assert.ok(analyticsMoneyAxisWidth(n,false)>=80);}});

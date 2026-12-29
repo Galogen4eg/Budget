@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
+import {motion} from 'framer-motion';
+import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import useBodyScrollLock from '../hooks/useBodyScrollLock';
 import useModalBackHandler from '../hooks/useModalBackHandler';
@@ -20,6 +21,7 @@ interface LoyaltyCardMobileModalProps {
   onDelete: (card: LoyaltyCard) => void;
   currentUserInitial?: string;
   pinned?:boolean;
+  privacyMode?:boolean;
   onTogglePinned?:()=>void;
 }
 
@@ -55,7 +57,7 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
   onEdit,
   onDelete,
   currentUserInitial: _currentUserInitial,
-  pinned=false,
+  pinned=false,privacyMode=false,
   onTogglePinned
 }) => {
   const reduced = useReducedMotion();
@@ -82,7 +84,7 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
 
   return (
     <div className="terra-wallet-code-overlay fixed inset-0 z-[2500] bg-black/60 flex items-center justify-center p-0 sm:p-4 font-body" onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
-      <motion.div {...surface} role="dialog" aria-modal="true" aria-label="Карта лояльности"
+      <motion.div {...surface} role="dialog" aria-modal="true" aria-label="Карта лояльности" data-warm-wallet="true"
         initial={reduced?false:{opacity:0,y:6}} animate={{opacity:1,y:0}} transition={{duration:reduced?0:0.2,ease:[0.16,1,0.3,1]}}
         className="terra-wallet-code-dialog w-full h-full sm:h-auto sm:max-w-lg bg-[var(--terra-canvas)] text-[var(--terra-ink)] flex flex-col sm:rounded-2xl sm:border sm:border-[var(--terra-border)] max-h-[100dvh] sm:max-h-[92dvh] overflow-hidden">
         <header className="shrink-0 pt-[env(safe-area-inset-top,0px)] border-b border-[var(--terra-border)]">
@@ -105,7 +107,7 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
               <p className="text-xs text-[var(--terra-muted)]">{categoryLabel}</p>
               <h2 className="text-lg font-semibold break-words [overflow-wrap:anywhere]">{card.name}</h2>
               {card.subtitle&&<p className="text-sm break-words [overflow-wrap:anywhere]">{card.subtitle}</p>}
-              {card.balance&&card.balance.toLowerCase()!=='активна'&&<p className="text-sm break-words [overflow-wrap:anywhere]">{card.balance}</p>}
+              {!privacyMode&&card.balance&&card.balance.toLowerCase()!=='активна'&&<p className="text-sm break-words [overflow-wrap:anywhere]">{card.balance}</p>}
             </div>
           </section>
           <div className={`terra-wallet-code-image min-w-0 [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:col-start-2 [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:row-start-1 [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:row-span-3 [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:self-start [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:p-2 [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:[&>img[data-loyalty-code=qr]]:max-h-[112px] [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:[&>img[data-loyalty-code=qr]]:w-auto rounded-xl bg-white p-2 sm:p-3 flex flex-col items-center border border-[var(--terra-border)] ${isMaxBrightness?'ring-2 ring-black':''}`}>

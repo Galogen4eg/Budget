@@ -16,7 +16,7 @@ test('active overview uses shared expense chart on both breakpoints, with exact 
 test('mobile month selector belongs to monthly statistics and uses shared touch controls',()=>{
  const s=read('components/TerraOverview.tsx'),picker=read('components/TerraPeriodControls.tsx');
  const start=s.indexOf('testId="overview-month-selector"'),end=s.indexOf('{monthMoneyGroup}',start);
- const period=s.indexOf('className="terra-overview-month-mobile" data-overview-summary-zone="period"');
+ const period=s.indexOf('className="terra-overview-month-mobile warm-month-context" data-overview-summary-zone="period"');
  assert.ok(period>0&&period<start&&s.indexOf('data-testid="overview-balance-mobile"')<period);
  assert.ok(start>=0&&end>start);
  const block=s.slice(start,end);
@@ -78,11 +78,9 @@ test('empty month and week scope share presentation logic on mobile and desktop'
 });
 test('navigation preserves accessible names and exposes nonzero counts with resolvable descriptions',()=>{
  const app=read('App.tsx'),header=read('components/TerraMobileHeader.tsx'),actions=read('components/TerraIconButton.tsx');
- for(const id of ['terra-desktop-shopping-count','terra-mobile-shopping-count']){
-  assert.ok(app.includes("'"+id+"'"),id);
-  assert.ok(app.includes('id="'+id+'"'),id);
- }
- assert.equal((app.match(/activeShoppingCount>0\?'terra-(?:desktop|mobile)-shopping-count':undefined/g)||[]).length,2);
+ const island=read('components/WarmIslandNavigation.tsx');
+ assert.match(island,/aria-describedby=\{id==='shopping'&&shoppingCount>0\?'warm-shopping-count':undefined\}/);
+ assert.match(island,/id="warm-shopping-count"/);
  assert.match(app,/<TerraNotificationButton[^\n]+descriptionId="terra-desktop-unread-count"/);
  assert.match(app,/pendingReviewCount=\{pendingReviewCount\}/);
  assert.match(header,/<TerraNotificationButton onClick=\{onOpenNotifications\}/);
@@ -141,11 +139,20 @@ test('approved financial rail places scope and month in the period band and keep
  for(const [suffix,anchor] of [['mobile','overview-balance-mobile'],['desktop','overview-metrics-desktop']]){
   const block=source.split('data-testid="'+anchor+'"')[1].split('</section>')[0];
   const balance=block.indexOf('data-overview-summary-zone="balance"'),period=block.indexOf('data-overview-summary-zone="period"');
-  assert.ok(balance>=0&&period>balance);
-  assert.ok(block.indexOf('data-testid="overview-scope-'+suffix+'"')>period);
-  assert.ok(block.indexOf('terra-overview-reserve-period')<period);
-  assert.match(block,/terra-overview-reserve-period"> · \{currentMonthName\}/);
-  assert.ok(block.indexOf('data-testid="overview-daily-'+suffix+'"')<period);
+  assert.ok(balance>=0&&period>=0);
+  const scope=block.indexOf('data-testid="overview-scope-'+suffix+'"');
+  const reserve=block.indexOf('terra-overview-reserve-period');
+  const daily=block.indexOf('data-testid="overview-daily-'+suffix+'"');
+  assert.ok(scope>period&&daily>balance);
+  if(suffix==='mobile'){
+   assert.ok(period<scope&&scope<balance,'Warm context precedes the amount in reading and focus order');
+   assert.match(block,/!mobileChartLeads&&mobileAccountDetails/);
+   assert.match(source,/mobileChartLeads&&mobileWidgets\.month_chart[\s\S]*?mobileChartLeads&&<section aria-label="Счета и резерв"[\s\S]*?mobileAccountDetails/);
+   assert.match(source.split('const mobileAccountDetails =')[1].split('return (')[0],/terra-overview-reserve-period"> · \{currentMonthName\}/);
+  }else{
+   assert.ok(reserve>balance&&daily<reserve&&period>reserve,'Desktop 46/54 data lanes remain independent');
+   assert.match(block,/terra-overview-reserve-period"> · \{currentMonthName\}/);
+  }
  }
  assert.doesNotMatch(header,/data-testid="overview-scope-desktop"/);
 });

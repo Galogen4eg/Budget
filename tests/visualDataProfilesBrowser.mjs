@@ -145,14 +145,14 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
    await replace(db,events,profile.events.map(data=>({id:data.id,data})));
    await page.reload({waitUntil:'domcontentloaded'});
    const nav=page.locator('nav');
-   await visible(nav.getByRole('button',{name:'Обзор',exact:true})).waitFor({state:'visible',timeout:60000});
+   await visible(nav.getByRole('button',{name:'Фокус',exact:true})).waitFor({state:'visible',timeout:60000});
    for(const theme of ['light','dark']){
     await settingsRef.set({theme,privacyMode:false,defaultBudgetMode:'family'},{merge:true});
     await page.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),theme);
     for(const [width,height] of [[320,568],[390,844],[1440,900]]){
      await page.setViewportSize({width,height});
      const suffix=width<768?'mobile':'desktop';
-     await visible(nav.getByRole('button',{name:'Обзор',exact:true})).click();
+     await visible(nav.getByRole('button',{name:'Фокус',exact:true})).click();
      const overview=page.locator('[data-tab-panel="overview"]');
      await assertMoney(page,'[data-tab-panel="overview"] [data-overview-month-money]',[profile.expected.incomeCents,profile.expected.expenseCents],profile.id+' overview');
      const label=profile.id+'-'+theme+'-'+width;
@@ -165,27 +165,43 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
      await overview.getByTestId('overview-scroll-container').evaluate(el=>el.scrollTop=0);
      await page.evaluate(async()=>{await document.fonts.ready;});
      const amounts=await overview.locator('.terra-overview-main-amount,[data-overview-month-money] dd').filter({visible:true}).evaluateAll(nodes=>nodes.map(el=>{
+       const visual=el.querySelector('.warm-money-visual'),exact=el.querySelector('[data-warm-money-value]');
+       if(visual&&exact){
+        const groups=[...visual.querySelectorAll('.warm-money-group')],rect=visual.getBoundingClientRect();
+        const inside=(inner,outer)=>inner.left>=outer.left-1&&inner.right<=outer.right+1&&inner.top>=outer.top-1&&inner.bottom<=outer.bottom+1;
+        const maskFit=groups.every(g=>[...g.querySelectorAll('.warm-digit-mask')].every(mask=>{const r=mask.getBoundingClientRect();return getComputedStyle(mask).overflow==='hidden'&&inside(r,g.getBoundingClientRect());}));
+        const currency=visual.querySelector('.warm-rolling-currency'),last=groups.at(-1),currencyFit=Boolean(currency&&last?.contains(currency)&&inside(currency.getBoundingClientRect(),last.getBoundingClientRect()));
+        return {text:exact.textContent,rolling:true,maskFit,currencyFit,groupsFit:groups.length>0&&groups.every(g=>inside(g.getBoundingClientRect(),rect)&&getComputedStyle(g).whiteSpace==='nowrap'),lines:groups.map(g=>g.getBoundingClientRect()).map(r=>({top:r.top,bottom:r.bottom})),width:el.clientWidth,scrollWidth:el.scrollWidth};
+       }
        const range=document.createRange();range.selectNodeContents(el);
        return {text:el.textContent,lines:[...range.getClientRects()].filter(r=>r.width>0).map(r=>({top:r.top,bottom:r.bottom})),width:el.clientWidth,scrollWidth:el.scrollWidth};
      }));
      for(const amount of amounts){
        assert.ok(amount.scrollWidth<=amount.width+2,label+' money overflow '+JSON.stringify(amount));
-       assert.ok(amount.lines.every(line=>Math.abs(line.top-amount.lines[0].top)<=1),label+' money wrapped '+JSON.stringify(amount));
+       if(amount.rolling){assert.match(norm(amount.text),/^-?[\d\s,]+ ₽$/);assert.ok(amount.maskFit&&amount.currencyFit&&amount.groupsFit,label+' visible rolling groups or currency orphan '+JSON.stringify(amount));}
+       else assert.ok(amount.lines.every(line=>Math.abs(line.top-amount.lines[0].top)<=1),label+' money wrapped '+JSON.stringify(amount));
      }
      if(width<768){
        const order=await overview.locator('[data-terra-grid="mobile"]>section').filter({visible:true}).evaluateAll(nodes=>nodes.map(el=>el.dataset.testid));
        const required=['overview-balance-mobile','overview-chart-mobile','overview-categories-mobile','overview-history-mobile'];
        const indices=required.map(id=>order.indexOf(id));
        assert.ok(indices.every((index,i)=>index>=0&&(!i||index>indices[i-1])),label+' A+ default mobile block order '+JSON.stringify(order));
-       const summary=await overview.getByTestId('overview-balance-mobile').boundingBox();
-       const attention=overview.getByTestId('overview-attention').filter({visible:true}).first();
-       const attentionRect=await attention.isVisible()?await attention.boundingBox():null;
+       const stream=overview.locator('[data-terra-grid="mobile"]').filter({visible:true});
+       const gap=width<=360?8:12;
+       // Read all rects in a single paint: the route itself can translate during entrance.
+       const sample=await stream.evaluate(el=>{
+        const boxes=[...el.children].filter(n=>n.getClientRects().length&&n.getBoundingClientRect().height>0&&['static','relative','sticky'].includes(getComputedStyle(n).position));
+        return {rowGap:parseFloat(getComputedStyle(el).rowGap),blocks:boxes.map(n=>{const r=n.getBoundingClientRect();return {id:n.dataset.testid||n.getAttribute('aria-label')||n.tagName,top:r.top,bottom:r.bottom};})};
+       });
+       const {blocks}=sample;
+       assert.equal(sample.rowGap,gap,label+' responsive stream gap '+JSON.stringify(sample));
+       const summary=blocks.find(b=>b.id==='overview-balance-mobile'),attentionRect=blocks.find(b=>b.id==='overview-attention');
+       assert.ok(summary,label+' measured balance');
        if(attentionRect){
-        assert.ok(attentionRect.y+attentionRect.height<=summary.y,label+' attention must precede balance');
-        assert.ok(Math.abs(summary.y-attentionRect.y-attentionRect.height-12)<=1,label+' excessive gap between attention and balance');
+        assert.ok(attentionRect.bottom<=summary.top,label+' attention must precede balance');
+        assert.ok(Math.abs(summary.top-attentionRect.bottom-gap)<=1,label+' gap between attention and balance '+JSON.stringify(sample));
        }
-       const blocks=await overview.locator('[data-terra-grid="mobile"]>section').filter({visible:true}).evaluateAll(nodes=>nodes.filter(el=>el.dataset.testid!=='overview-attention').map(el=>({id:el.dataset.testid,top:el.getBoundingClientRect().top,bottom:el.getBoundingClientRect().bottom})));
-       for(let i=1;i<blocks.length;i++)assert.ok(Math.abs(blocks[i].top-blocks[i-1].bottom-12)<=1,label+' excessive gap before '+blocks[i].id+' '+JSON.stringify(blocks));
+       for(let i=1;i<blocks.length;i++)assert.ok(Math.abs(blocks[i].top-blocks[i-1].bottom-gap)<=1,label+' gap before '+blocks[i].id+' '+JSON.stringify(sample));
        if(width===390&&profile.id==='skewed'&&!attentionRect){
         const chart=await overview.getByTestId('overview-chart-mobile').boundingBox();
         const header=await overview.locator('[data-terra-mobile-header]').filter({visible:true}).first().boundingBox();

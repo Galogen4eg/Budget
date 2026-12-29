@@ -1,3 +1,5 @@
+import {localCrudBundle} from './localCrudBundle.mjs';
+import {openIslandManual} from './islandNavigation.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
@@ -92,11 +94,10 @@ async function save(page,editing){
 try{
  // Build once and serve immutable assets: the previous Vite dev server logged
  // optimized dependency changes and reloaded during the second user's sign-in.
- const build=spawnSync(process.execPath,['node_modules/vite/bin/vite.js','build','--config','tests/fixtures/viteCrud.config.ts','--outDir','dist-crud-test'],{stdio:'inherit',timeout:240000});
- if(build.error||build.status!==0)throw new Error('Isolated CRUD production bundle build failed');
- server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--config','tests/fixtures/viteCrud.config.ts','--outDir','dist-crud-test','--host','127.0.0.1','--port','4174','--strictPort'],{stdio:'inherit'});
+ const bundle=localCrudBundle();
+ server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--config','tests/fixtures/viteCrud.config.ts','--outDir',bundle,'--host','127.0.0.1','--port','4174','--strictPort'],{stdio:'inherit'});
  await waitServer();
- browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ browser=await chromium.launch({...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}),headless:true,args:['--no-sandbox','--disable-gpu','--no-zygote']});
  const a=await openUser(users[0],{width:390,height:844});
  const b=await openUser(users[1],{width:1440,height:900});
  let notificationFailure=false;
@@ -122,7 +123,7 @@ try{
   await modal.getByRole('button',{name:'Закрыть',exact:true}).click();
   await modal.waitFor({state:'hidden'});
   console.log('PASS RC-01 authenticated empty notifications, filter and reopen');
-  const nav=b.getByRole('navigation',{name:'Основное меню',exact:true});
+  const nav=b.getByRole('navigation',{name:'Основная навигация',exact:true});
   const tabButton=name=>nav.getByRole('button',{name,exact:true});
   const tabPanel=id=>b.locator('[data-tab-panel="'+id+'"]');
   async function requireTab(id,name){
@@ -170,9 +171,9 @@ try{
     assert.deepEqual(beforeTab.passive,[passiveTab],'Unexpected passive feedback classification before tab change');
     phase='tab-transition';
     assert.equal(await tabButton('Бюджет').getAttribute('aria-current'),'page','Navigation source must be Budget');
-    assert.notEqual(await tabButton('Обзор').getAttribute('aria-current'),'page','Navigation target must not already be selected');
-    await tabButton('Обзор').click();
-    await requireTab('overview','Обзор');
+    assert.notEqual(await tabButton('Фокус').getAttribute('aria-current'),'page','Navigation target must not already be selected');
+    await tabButton('Фокус').click();
+    await requireTab('overview','Фокус');
     await tabPanel('budget').waitFor({state:'hidden',timeout:15000});
     console.log('PASS F-04 actual Budget to Overview transition '+kind);
     phase='tab-feedback';
@@ -246,7 +247,7 @@ try{
  await edit(a,'QA переименовано').waitFor({state:'visible',timeout:30000});
  console.log('PASS RC-02/03 reconnect resubscribes to another account changes without reload');
  // C + R: create a new expense on mobile and confirm it in the other session.
- await visible(a.getByRole('button',{name:'Добавить операцию',exact:true})).click();
+ await openIslandManual(a);
  await heading(a,'Новая операция').waitFor({state:'visible'});
  const form=a.getByRole('dialog',{name:'Новая операция'});
  const amount=form.getByRole('textbox',{name:'Сумма операции'});

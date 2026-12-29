@@ -3,7 +3,8 @@ import {TerraCloseButton} from './TerraIconButton';
 
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import {motion, AnimatePresence} from 'framer-motion';
+import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import useBodyScrollLock from '../hooks/useBodyScrollLock';
 import { terraTransition } from '../utils/uiMotion';

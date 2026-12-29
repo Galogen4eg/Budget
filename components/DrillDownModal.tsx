@@ -1,3 +1,8 @@
+import type {WarmFeedActions} from './drilldown/WarmFeedRow';
+import './drilldown/warmFeed.css';
+import './drilldown/warmFlows.css';
+import {WarmFlowPeriod} from './drilldown/WarmFlowPeriod';
+import {warmFinancialRows,warmTransferRows,warmCategoryComparisons} from '../utils/warmFlows';
 import { buildAnalyticsSeries, chartBarPercent, analyticsPayeeName, scopeAnalyticsPayee, formatAnalyticsShare } from '../utils/analyticsPresentation';
 import {budgetCategoryDescendantIds,isUncategorizedBudgetExpense} from '../utils/budgetCategoryBreakdown';
 import { formatBudgetMoney, monthlyMoneyTotals, sumMoney, parseBudgetTransactionDate } from '../utils/budgetFinancialMath';
@@ -8,7 +13,8 @@ import { DASHBOARD_CARD, SECTION_HEADING, FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, useReducedMotion } from 'framer-motion';
+import {motion} from 'framer-motion';
+import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
 import { terraTransition } from '../utils/uiMotion';
 import { 
   X, Search, Calendar as CalendarIcon, BarChart3, List, ArrowUpRight, ArrowDownRight, 
@@ -29,6 +35,8 @@ import DrillDownAnalyticsChart from './drilldown/DrillDownAnalyticsChart';
 import DrillDownAnalyticsSummary from './drilldown/DrillDownAnalyticsSummary';
 
 interface DrillDownModalProps {
+  initialView?:'inspector'|'analytics';
+  feedActions?:WarmFeedActions;
   categoryId?: string;
   merchantName?: string;
   onClose: () => void;
@@ -41,26 +49,32 @@ interface DrillDownModalProps {
   onApplyRuleToExisting?: (rule: LearnedRule) => void;
   onEditTransaction: (tx: Transaction) => void;
   currentMonth?: Date;
+  onPeriodChange?:(date:Date)=>void;
   selectedDate?: Date | null;
   categoryBudgetScopeMatches:boolean;
 }
 
 const DrillDownModal: React.FC<DrillDownModalProps> = ({ 
-  categoryId, merchantName, onClose, 
+  categoryId, merchantName, onClose, initialView, feedActions,
   transactions, setTransactions, settings, members, categories, 
   onLearnRule, onApplyRuleToExisting, onEditTransaction,
-  currentMonth, selectedDate, categoryBudgetScopeMatches
+  currentMonth, selectedDate, categoryBudgetScopeMatches,onPeriodChange
 }) => {
   const reduced=Boolean(useReducedMotion());
   const formatAmount=(value:number)=>settings.privacyMode?'•••':formatBudgetMoney(value);
-  useModalBackHandler(true, onClose);
+  // A nested chart/accordion must never hold the portal mounted after close.
+  // Fade locally, then unmount deterministically and release dialog focus.
+  const [closing,setClosing]=useState(false),closingRef=useRef(false),closeTimer=useRef<number>(),onCloseRef=useRef(onClose);onCloseRef.current=onClose;
+  const requestClose=()=>{if(closingRef.current)return;closingRef.current=true;if(reduced||window.matchMedia('(prefers-reduced-motion: reduce)').matches){onCloseRef.current();return;}setClosing(true);closeTimer.current=window.setTimeout(()=>onCloseRef.current(),180);};
+  useEffect(()=>()=>window.clearTimeout(closeTimer.current),[]);
+  useModalBackHandler(true,requestClose);
   const isUncategorized=categoryId==='uncategorized';
   const categoryById=useMemo(()=>new Map(categories.map(category=>[category.id,category])),[categories]);
   const isOtherOrTraining = categoryId === 'other' || isUncategorized;
   const isAllTransactions = categoryId === 'all' || (!categoryId && !merchantName);
 
   // Active View Mode: 'inspector' (Registry & Split Inspector) vs 'analytics' (Analytics & Chart)
-  const [viewMode, setViewMode] = useState<'inspector' | 'analytics'>('inspector');
+  const [viewMode, setViewMode] = useState<'inspector' | 'analytics'>(initialView??'inspector');
 
   // Operation Type Filter in Inspector: 'all' | 'expense' | 'income'
   const [typeFilter, setTypeFilter] = useState<'all' | 'expense' | 'income'>('all');
@@ -174,22 +188,22 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
     const parentCats = categories.filter(c => !c.parentId && c.id !== 'other');
     return parentCats.map(cat => {
       const catFamily=budgetCategoryDescendantIds(cat.id,categories);
-      const spent=sumMoney(allFamilyTransactions.filter(t=>catFamily.includes(t.category)&&t.type==='expense').map(t=>t.amount));
+      const spent=sumMoney((viewMode==='analytics'?warmFinancialRows(allFamilyTransactions):allFamilyTransactions).filter(t=>catFamily.includes(t.category)&&t.type==='expense').map(t=>t.amount));
       return {cat,spent,familyIds:catFamily};
     }).filter(item => item.spent > 0).sort((a, b) => b.spent - a.spent);
-  }, [isAllTransactions, categories, allFamilyTransactions]);
+  }, [isAllTransactions, categories, allFamilyTransactions,viewMode]);
 
   // Sorted subcategory statistics by amount descending (only subcategories with active spending in period)
   const sortedSubcategoriesStats = useMemo(() => {
     return subcategories
       .map(sub => {
         const ids=budgetCategoryDescendantIds(sub.id,categories);
-        const spent=sumMoney(allFamilyTransactions.filter(t=>ids.includes(t.category)&&t.type==='expense').map(t=>t.amount));
+        const spent=sumMoney((viewMode==='analytics'?warmFinancialRows(allFamilyTransactions):allFamilyTransactions).filter(t=>ids.includes(t.category)&&t.type==='expense').map(t=>t.amount));
         return {sub,spent};
       })
       .filter(item => item.spent > 0)
       .sort((a, b) => b.spent - a.spent);
-  }, [subcategories, allFamilyTransactions, categories]);
+  }, [subcategories, allFamilyTransactions, categories,viewMode]);
 
   // Resolve the active category once, before applying the date filter.
   const categoryScopeTransactions=useMemo(()=>{
@@ -206,6 +220,11 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
 
   // Recipient scope is shared by the registry, KPIs, chart, merchant breakdown and comparison.
   const familyTransactions=useMemo(()=>scopeAnalyticsPayee(categoryTransactions,payeeFilter),[categoryTransactions,payeeFilter]);
+  const flowRows=useMemo(()=>warmFinancialRows(familyTransactions),[familyTransactions]);
+  const transferRows=useMemo(()=>warmTransferRows(familyTransactions),[familyTransactions]);
+  const analyticsScope=useMemo(()=>scopeAnalyticsPayee(categoryScopeTransactions,payeeFilter),[categoryScopeTransactions,payeeFilter]);
+  const categoryComparisons=useMemo(()=>warmCategoryComparisons(analyticsScope,categories,currentMonth||new Date(),new Date(),selectedDate),[analyticsScope,categories,currentMonth,selectedDate]);
+
 
   // Check scroll overflow on render, resize and subcategory list change
   useEffect(() => {
@@ -230,7 +249,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
   // Keep the choices based on the category, not the selected recipient.
   const payeesStats = useMemo(() => {
     const map = new Map<string, { payee: string; count: number; spent: number }>();
-    categoryTransactions.forEach(t => {
+    (viewMode==='analytics'?warmFinancialRows(categoryTransactions):categoryTransactions).forEach(t => {
       const p = analyticsPayeeName(t);
       if (!p) return;
       const existing = map.get(p) || { payee: p, count: 0, spent: 0 };
@@ -239,7 +258,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
       map.set(p, existing);
     });
     return Array.from(map.values()).filter(i => i.spent > 0).sort((a, b) => b.spent - a.spent);
-  }, [categoryTransactions]);
+  }, [categoryTransactions,viewMode]);
 
   // Search and operation type are registry-only filters.
   const filteredTransactions = useMemo(() => {
@@ -270,8 +289,8 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
   // Calculate Financial KPIs
   const {expense:totalExpense,income:totalIncome,net:netBalance}=useMemo(()=>monthlyMoneyTotals(familyTransactions),[familyTransactions]);
 
-  const expenseCount = familyTransactions.filter(t => t.type === 'expense').length;
-  const incomeCount = familyTransactions.filter(t => t.type === 'income').length;
+  const expenseCount = flowRows.filter(t => t.type === 'expense').length;
+  const incomeCount = flowRows.filter(t => t.type === 'income').length;
 
   // Compare identical calendar days, with the same category and recipient scope as the registry.
   // Keep full-month registry totals independent from this comparable-day trend.
@@ -285,7 +304,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
   const memberBreakdown = useMemo(() => {
     const map = new Map<string, { member: FamilyMember | null; expense: number; income: number; count: number }>();
 
-    familyTransactions.forEach(t => {
+    flowRows.forEach(t => {
       const key = t.memberId || 'unassigned';
       const existing = map.get(key) || {
         member: members.find(m => m.id === t.memberId) || null,
@@ -310,10 +329,10 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
         return { ...item, volume, share };
       })
       .sort((a, b) => b.volume - a.volume);
-  }, [familyTransactions, members, totalExpense, totalIncome]);
+  }, [flowRows, members, totalExpense, totalIncome]);
 
   // Dynamic Aggregated Chart Data (Daily / Weekly & Peak Day)
-  const aggregatedChartData=useMemo(()=>buildAnalyticsSeries(familyTransactions,currentMonth||new Date(),chartGranularity,selectedDate),[familyTransactions,currentMonth,chartGranularity,selectedDate,comparisonDay]);
+  const aggregatedChartData=useMemo(()=>buildAnalyticsSeries(flowRows,currentMonth||new Date(),chartGranularity,selectedDate),[flowRows,currentMonth,chartGranularity,selectedDate,comparisonDay]);
 
   // Current Category Display info
   const currentActiveCategory = useMemo(() => {
@@ -327,7 +346,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
   }, [isAllTransactions, activeAllCatId, activeSubcategoryId, categories, parentCategory, initialCategory]);
 
   const title = isAllTransactions 
-    ? (activeAllCatId ? (categories.find(c => c.id === activeAllCatId)?.label || 'Аналитика категории') : 'Аналитика категорий') 
+    ? (activeAllCatId ? (categories.find(c => c.id === activeAllCatId)?.label || 'Категория') : viewMode==='inspector'?'Лента':'Потоки')
     : (merchantName || (isUncategorized?'Без категории':currentActiveCategory?.label) || 'Реестр операций');
 
   // Lock body scroll with scrollbar compensation to eliminate layout shift/flicker
@@ -338,7 +357,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
     : 'Текущий месяц';
 
   const [isMobile, setIsMobile] = useState<boolean>(() => typeof window !== 'undefined' ? window.innerWidth < 768 : false);
-  const surface=useModalSurface(onClose,{enabled:!isMobile,initialSelector:'[aria-label="Закрыть"]'});
+  const surface=useModalSurface(requestClose,{enabled:!isMobile,initialSelector:'[aria-label="Закрыть"]'});
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 768);
@@ -407,7 +426,8 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
         setSearchQuery={setSearchQuery}
         sortOrder={sortOrder}
         setSortOrder={setSortOrder}
-        onClose={onClose}
+        onClose={requestClose} closing={closing}
+        directAnalytics={initialView==='analytics'} feedActions={feedActions} categoryScopeOptions={isAllTransactions?topParentCategoriesStats.map(({cat})=>({id:cat.id,label:cat.label})):undefined} activeCategoryId={activeAllCatId} onCategoryScopeChange={isAllTransactions?(id=>{setPayeeFilter(null);setActiveAllCatId(id);}):undefined} flowRows={flowRows} transferRows={transferRows} categoryComparisons={categoryComparisons} flowPeriod={currentMonth} onPeriodChange={selectedDate?undefined:onPeriodChange}
         onEditTransaction={onEditTransaction}
         viewMode={viewMode}
         setViewMode={setViewMode}
@@ -431,17 +451,17 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
       {/* Glass Backdrop */}
       <motion.div 
         initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
+        animate={{ opacity: closing?0:1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.15 }}
-        onClick={onClose}
+        onClick={requestClose}
         className="absolute inset-0 bg-[#2E3230]/50 backdrop-blur-md" 
       />
       
       {/* Main Modal Inspector Card with LOCKED CONSTANT HEIGHT to prevent size jumping */}
-      <motion.div {...surface} role="dialog" aria-modal="true" aria-label="Аналитика операций" data-testid="transaction-drilldown" data-view={viewMode}
+      <motion.div {...surface} role="dialog" aria-modal="true" aria-label="Аналитика операций" data-testid="transaction-drilldown" data-view={viewMode} data-warm-feed={feedActions&&viewMode==='inspector'?'true':undefined} data-warm-flow={viewMode==='analytics'?'true':undefined} data-flow-closing={closing?'true':undefined}
         initial={reduced?false:{ opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
+        animate={{ opacity: closing?0:1, y: closing&&!reduced?6:0 }}
         exit={{ opacity: 0, y: 6 }}
         transition={terraTransition(reduced,.18)}
         className="terra-editor-shell relative bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-[1200px] rounded-2xl shadow-lg overflow-hidden flex flex-col h-[90dvh] max-h-[880px] min-h-0 border border-[var(--terra-border)]"
@@ -460,11 +480,11 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#EAF2EC] dark:bg-green-950/40 text-[#2A4C34] dark:text-green-300 tracking-wide uppercase">
-                  {viewMode === 'inspector' ? 'Реестр операций' : 'Аналитика трат'}
+                  {viewMode === 'inspector' ? 'История операций' : 'Аналитика трат'}
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-headline font-semibold text-[#2E3230] dark:text-white tracking-tight leading-snug truncate mt-0.5">
-                {title}
+                {initialView==='analytics'&&viewMode==='analytics'&&isAllTransactions&&!activeAllCatId?'Потоки':title}
               </h2>
             </div>
           </div>
@@ -472,10 +492,10 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
           {/* Header Controls: Period Picker, Mode Switcher & Close Button */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {/* Period Selector Button */}
-            <div className="h-9 px-3 rounded-xl bg-[#F5F1EA] dark:bg-[#2C2C2E] text-xs font-semibold text-[#2E3230] dark:text-white flex items-center gap-2 border border-[#E4E0D8]/50 dark:border-white/10 shadow-2xs">
+            {(viewMode==='inspector'||!onPeriodChange||selectedDate)&&<div className="h-9 px-3 rounded-xl bg-[#F5F1EA] dark:bg-[#2C2C2E] text-xs font-semibold text-[#2E3230] dark:text-white flex items-center gap-2 border border-[#E4E0D8]/50 dark:border-white/10 shadow-2xs">
               <CalendarIcon className="w-3.5 h-3.5 text-[#4A7C59] dark:text-green-400" />
               <span className="capitalize">{monthLabel}</span>
-            </div>
+            </div>}
 
             {/* Mode Switcher: Inspector vs Analytics */}
             <div className="flex items-center bg-[#F5F1EA] dark:bg-[#2C2C2E] p-1 rounded-xl border border-[#E4E0D8]/50 dark:border-white/10">
@@ -512,7 +532,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
             {/* Close Modal Button */}
             <button 
               type="button"
-              onClick={onClose} 
+              onClick={requestClose}
               className="w-11 h-11 rounded-xl focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] flex items-center justify-center text-[#68726B] dark:text-stone-300 hover:bg-[#EAE6DE] dark:hover:bg-[#2C2C2E] transition-colors shrink-0 cursor-pointer"
               title="Закрыть" aria-label="Закрыть"
             >
@@ -523,7 +543,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
         </div>
 
         {/* Categories or Subcategories Horizontal Ribbon with Smart Overflow Buttons */}
-        {((sortedSubcategoriesStats.length > 0 && !isOtherOrTraining) || (isAllTransactions && topParentCategoriesStats.length > 0)) && (
+        {((sortedSubcategoriesStats.length > 0 && !isOtherOrTraining) || (isAllTransactions && topParentCategoriesStats.length > 0) || activeAllCatId!==null || activeSubcategoryId!==null) && (
           <div className="bg-[#FAF6F0] dark:bg-[#1C1C1E] px-4 sm:px-6 py-2.5 border-b border-[#E4E0D8] dark:border-white/10 shrink-0 flex items-center gap-2">
             {scrollOverflow.hasOverflow && scrollOverflow.canScrollLeft && (
               <button
@@ -546,7 +566,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
               </span>
               <button
                 type="button"
-                onClick={() => {setPayeeFilter(null);if(isAllTransactions)setActiveAllCatId(null);else setActiveSubcategoryId(null);}}
+                onClick={() => {setPayeeFilter(null);if(isAllTransactions)setActiveAllCatId(null);else setActiveSubcategoryId(null);}} aria-pressed={isAllTransactions?activeAllCatId===null:activeSubcategoryId===null}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 cursor-pointer ${
                   (isAllTransactions ? activeAllCatId === null : activeSubcategoryId === null)
                     ? 'bg-[#4A7C59] text-white shadow-xs'
@@ -566,7 +586,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                     <button
                       key={cat.id}
                       type="button"
-                      onClick={() => {setPayeeFilter(null);setActiveAllCatId(isActive ? null : cat.id);}}
+                      onClick={() => {setPayeeFilter(null);setActiveAllCatId(isActive ? null : cat.id);}} aria-pressed={isActive}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 cursor-pointer ${
                         isActive
                           ? 'bg-[#4A7C59] text-white shadow-xs'
@@ -575,7 +595,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                     >
                       <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
                       <span>{cat.label}</span>
-                      <span className={`text-[10px] ${isActive ? 'opacity-90' : 'text-[#68726B]'}`}>
+                      <span className={`text-[10px] ${isActive ? 'opacity-90' : 'text-[var(--terra-muted)]'}`}>
                         ({formatAmount(spent)} ₽)
                       </span>
                     </button>
@@ -589,7 +609,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                     <button
                       key={sub.id}
                       type="button"
-                      onClick={() => {setPayeeFilter(null);setActiveSubcategoryId(isActive ? null : sub.id);}}
+                      onClick={() => {setPayeeFilter(null);setActiveSubcategoryId(isActive ? null : sub.id);}} aria-pressed={isActive}
                       className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1.5 cursor-pointer ${
                         isActive
                           ? 'bg-[#4A7C59] text-white shadow-xs'
@@ -597,7 +617,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                       }`}
                     >
                       <span>{sub.label}</span>
-                      <span className={`text-[10px] ${isActive ? 'opacity-90' : 'text-[#68726B]'}`}>
+                      <span className={`text-[10px] ${isActive ? 'opacity-90' : 'text-[var(--terra-muted)]'}`}>
                         ({formatAmount(spent)} ₽)
                       </span>
                     </button>
@@ -624,7 +644,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
           <div className="min-w-0 shrink-0 px-4 sm:px-6 border-b border-[var(--terra-border)] bg-[var(--terra-surface)]">
             <div role="group" aria-label="Получатель" className={FILTER_RAIL}>
               <span className="text-xs text-[var(--terra-muted)] shrink-0">Получатель</span>
-              <button type="button" aria-pressed={payeeFilter===null} aria-label="Все получатели" onClick={()=>setPayeeFilter(null)} className={FILTER_CHIP+' '+(payeeFilter===null?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE)}>Все ({categoryTransactions.length})</button>
+              <button type="button" aria-pressed={payeeFilter===null} aria-label="Все получатели" onClick={()=>setPayeeFilter(null)} className={FILTER_CHIP+' '+(payeeFilter===null?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE)}>Все ({viewMode==='analytics'?warmFinancialRows(categoryTransactions).length:categoryTransactions.length})</button>
               {payeesStats.map(({payee,spent})=>(
                 <button type="button" key={payee} data-drilldown-payee={payee} aria-label={payee} aria-pressed={payeeFilter===payee} onClick={()=>setPayeeFilter(payeeFilter===payee?null:payee)} className={FILTER_CHIP+' '+(payeeFilter===payee?FILTER_CHIP_ACTIVE:FILTER_CHIP_IDLE)}>
                   {payee}{!settings.privacyMode&&<span className="text-xs">· {formatAmount(spent)} ₽</span>}
@@ -646,7 +666,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
             <div className="grid grid-cols-1 lg:grid-cols-12 h-full min-h-0">
               
               {/* LEFT COLUMN: Interactive Analytics & Breakdown (5 cols) */}
-              <aside className="lg:col-span-5 bg-[#F5F1EA]/70 dark:bg-[#18181A] border-r border-[#E4E0D8] dark:border-white/10 p-5 sm:p-6 flex flex-col justify-between gap-4 h-full min-h-0 overflow-y-auto no-scrollbar">
+              <aside data-warm-feed-summary className="lg:col-span-5 bg-[#F5F1EA]/70 dark:bg-[#18181A] border-r border-[#E4E0D8] dark:border-white/10 p-5 sm:p-6 flex flex-col justify-between gap-4 h-full min-h-0 overflow-y-auto no-scrollbar">
                 <div className="space-y-4">
                   
                   <DrillDownFilters searchQuery={searchQuery} setSearchQuery={setSearchQuery} typeFilter={typeFilter} setTypeFilter={setTypeFilter} count={familyTransactions.length} privacy={settings.privacyMode===true}/>
@@ -655,10 +675,11 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                   <div className="space-y-2.5">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-[#68726B] dark:text-stone-400">
                       Сводка за период
+                      <div className="normal-case tracking-normal font-medium">Без внутренних переводов</div>
                     </div>
 
                     {/* Big Balance Card */}
-                    <div className="p-3.5 rounded-2xl bg-white dark:bg-[#242428] border border-[#E4E0D8]/60 dark:border-white/10 shadow-2xs flex items-center justify-between">
+                    <div className="warm-feed-kpi p-3.5 rounded-2xl bg-white dark:bg-[#242428] border border-[#E4E0D8]/60 dark:border-white/10 shadow-2xs flex items-center justify-between">
                       <div>
                         <span className="text-[11px] font-bold uppercase tracking-wider text-[#68726B] dark:text-stone-400 flex items-center gap-1">
                           <Scale className="w-3.5 h-3.5" />
@@ -674,7 +695,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                     {/* Compact Income & Expense Dual Grid */}
                     <div className="grid grid-cols-2 gap-2.5">
                       {/* Income */}
-                      <div className="p-3 rounded-xl bg-white dark:bg-[#242428] border border-[#E4E0D8]/60 dark:border-white/10 shadow-2xs">
+                      <div className="warm-feed-kpi p-3 rounded-xl bg-white dark:bg-[#242428] border border-[#E4E0D8]/60 dark:border-white/10 shadow-2xs">
                         <div className="flex items-center gap-1 text-[#4A7C59] dark:text-green-400 text-[10px] font-bold uppercase tracking-wider">
                           <ArrowDownRight className="w-3.5 h-3.5" />
                           <span>Доход</span>
@@ -688,7 +709,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                       </div>
 
                       {/* Expense */}
-                      <div className="p-3 rounded-xl bg-rose-50/50 dark:bg-rose-950/20 border border-rose-200/50 dark:border-rose-900/30 shadow-2xs">
+                      <div className="warm-feed-kpi p-3 rounded-xl bg-rose-50/50 dark:bg-rose-950/20 border border-rose-200/50 dark:border-rose-900/30 shadow-2xs">
                         <div className="flex items-center gap-1 text-rose-600 dark:text-rose-400 text-[10px] font-bold uppercase tracking-wider">
                           <ArrowUpRight className="w-3.5 h-3.5" />
                           <span>Расход</span>
@@ -704,7 +725,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                   </div>
 
                   {/* Family Members Breakdown */}
-                  {members.length>1&&<div className="p-3.5 rounded-2xl bg-white dark:bg-[#242428] border border-[#E4E0D8]/60 dark:border-white/10 shadow-2xs space-y-3">
+                  {members.length>1&&<div className="warm-feed-kpi p-3.5 rounded-2xl bg-white dark:bg-[#242428] border border-[#E4E0D8]/60 dark:border-white/10 shadow-2xs space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-[#68726B] dark:text-stone-400">
                         Участники семьи
@@ -722,7 +743,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                             <div className="flex items-center gap-2">
                               <div 
                                 className="w-5 h-5 rounded-full text-white font-bold text-[10px] flex items-center justify-center shrink-0"
-                                style={{ backgroundColor: member?.color || '#4A7C59' }}
+                                style={{ backgroundColor: `color-mix(in srgb,${member?.color||'#4A7C59'} 55%,var(--accent-sage))` }}
                               >
                                 {initial}
                               </div>
@@ -738,7 +759,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                           <div className="w-full bg-[#EAE6DE] dark:bg-stone-800 h-1.5 rounded-full overflow-hidden">
                             <div 
                               className="h-full rounded-full terra-progress" 
-                              style={{ width: `${chartBarPercent(share,100)}%`, backgroundColor: member?.color || '#4A7C59' }}
+                              style={{ width: `${chartBarPercent(share,100)}%`, backgroundColor: `color-mix(in srgb,${member?.color||'#4A7C59'} 55%,var(--accent-sage))` }}
                             />
                           </div>
                         </div>
@@ -758,7 +779,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                 sortOrder={sortOrder}
                 onToggleSortOrder={() => setSortOrder(prev => prev === 'newest' ? 'oldest' : 'newest')}
                 onEditTransaction={onEditTransaction}
-                allTransactionsCount={familyTransactions.length}
+                allTransactionsCount={familyTransactions.length} feedActions={feedActions}
               />
 
             </div>
@@ -768,6 +789,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
             /* ========================================================= */
             <div className="p-3 sm:p-6 space-y-4 h-full min-w-0 overflow-y-auto overscroll-y-contain">
               
+              <WarmFlowPeriod period={currentMonth} onChange={selectedDate?undefined:onPeriodChange}/>
               <DrillDownAnalyticsSummary
                 privacyMode={settings.privacyMode===true} totalExpense={totalExpense} totalIncome={totalIncome}
                 netBalance={netBalance} avgDaily={aggregatedChartData.avgDaily} averageDays={aggregatedChartData.days}
@@ -776,7 +798,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
 
               {/* 2. Interactive SVG Chart Section (CLIPPED TO PREVENT LINES LEAKING OUTSIDE) */}
               {settings.privacyMode?<p role="status" className="rounded-xl bg-[var(--terra-surface)] p-4 text-sm text-[var(--terra-muted)]">График скрыт в режиме приватности</p>:<DrillDownAnalyticsChart
-                familyTransactions={familyTransactions}
+                familyTransactions={flowRows} transferRows={transferRows} comparisons={categoryComparisons} members={members} onEditTransaction={onEditTransaction} period={currentMonth} onPeriodChange={selectedDate?undefined:onPeriodChange}
                 chartData={aggregatedChartData.list}
                 hasFutureAmounts={aggregatedChartData.hasFutureAmounts}
                 chartGranularity={chartGranularity}
@@ -799,7 +821,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                         Распределение по участникам семьи
                       </h4>
                     </div>
-                    <span className="text-[11px] text-[#68726B]">Доля оборота</span>
+                    <span className="text-[11px] text-[var(--terra-muted)]">Доля оборота</span>
                   </div>
 
                   <div className="space-y-3.5">
@@ -813,12 +835,12 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                             <div className="flex items-center gap-2">
                               <div 
                                 className="w-6 h-6 rounded-full text-white font-bold text-[11px] flex items-center justify-center shrink-0"
-                                style={{ backgroundColor: member?.color || '#4A7C59' }}
+                                style={{ backgroundColor: `color-mix(in srgb,${member?.color||'#4A7C59'} 55%,var(--accent-sage))` }}
                               >
                                 {initial}
                               </div>
                               <span className="font-bold text-[#2E3230] dark:text-white">{name}</span>
-                              <span className="text-[11px] text-[#68726B]">({count} операций)</span>
+                              <span className="text-[11px] text-[var(--terra-muted)]">({count} операций)</span>
                             </div>
                             <span className="font-headline font-bold text-[#2E3230] dark:text-white text-sm">
                               {formatAmount(sumMoney([expense,income]))} ₽ <span className="text-xs font-normal text-[var(--terra-muted)]">({formatAnalyticsShare(share)} оборота)</span>
@@ -827,7 +849,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
                           <div className="w-full bg-[#EAE6DE] dark:bg-stone-800 h-2.5 rounded-full overflow-hidden">
                             <div 
                               className="h-full rounded-full terra-progress" 
-                              style={{ width: `${chartBarPercent(share,100)}%`, backgroundColor: member?.color || '#4A7C59' }} 
+                              style={{ width: `${chartBarPercent(share,100)}%`, backgroundColor: `color-mix(in srgb,${member?.color||'#4A7C59'} 55%,var(--accent-sage))` }}
                             />
                           </div>
                         </div>
@@ -843,7 +865,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
               {/* Modal Footer in Analytics */}
               <div className="pt-4 border-t border-[#E4E0D8] dark:border-white/10 flex flex-wrap items-center justify-between gap-4">
                 <div className="text-xs text-[#68726B] dark:text-stone-400">
-                  Аналитика построена на основе <strong className="text-[#2E3230] dark:text-white">{familyTransactions.length}</strong> операций за период
+                  Аналитика построена на основе <strong className="text-[#2E3230] dark:text-white">{flowRows.length}</strong> операций за период без внутренних переводов
                 </div>
 
                 <button 

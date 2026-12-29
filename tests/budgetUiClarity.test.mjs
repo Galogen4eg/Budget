@@ -21,7 +21,9 @@ test('desktop section labels remain readable, no 8–9px text',()=>{
  assert.doesNotMatch(desktop,/text-\[8px\]|text-\[9px\]/);
 });
 test('desktop add-operation action uses accessible touch target',()=>{
- assert.match(source,/aria-label="Добавить операцию"[\s\S]*?min-h-\[44px\]/);
+ assert.match(readFileSync(new URL('../components/WarmIslandNavigation.tsx',import.meta.url),'utf8'),/aria-label="Добавить операцию"/);
+ assert.match(readFileSync(new URL('../components/warmIsland.css',import.meta.url),'utf8'),/height:44px;min-width:44px/);
+ assert.doesNotMatch(source,/aria-label="Добавить операцию"/);
 });
 
 

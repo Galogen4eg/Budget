@@ -1,6 +1,7 @@
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import {motion, AnimatePresence} from 'framer-motion';
+import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
 import {terraTransition} from '../utils/uiMotion';
 import { X, AlertTriangle } from 'lucide-react';
 

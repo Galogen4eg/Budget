@@ -11,7 +11,7 @@ function onPopState(event:PopStateEvent){
  // Consume exactly one active registration before invoking its callback.
  if(entry?.id===id){entries.pop();entry.close();}
 }
-export function useModalBackHandler(isOpen:boolean,onClose:()=>void){
+export function useModalBackHandler(isOpen:boolean,onClose:()=>void,registrationKey=0){
  const onCloseRef=useRef(onClose);
  onCloseRef.current=onClose;
  useEffect(()=>{
@@ -32,6 +32,6 @@ export function useModalBackHandler(isOpen:boolean,onClose:()=>void){
    if(entries.length===0)window.removeEventListener('popstate',onPopState);
    // Do not call history.back() on ordinary close: that could close a parent.
   };
- },[isOpen]);
+ },[isOpen,registrationKey]);
 }
 export default useModalBackHandler;

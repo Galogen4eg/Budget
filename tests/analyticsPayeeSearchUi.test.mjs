@@ -18,5 +18,6 @@ test('search presentation clarifies denominator, preserves focus, and toggles au
  assert.match(s,/Всего в категории/);
  assert.match(s,/aria-controls=\{panelId\}/);
  assert.match(s,/payeeSearchRef\.current\?\.focus\(\)/);
- assert.match(s,/width:group.percentage\+'%'/);
+ assert.match(s,/<WarmFlowRail share=\{group.percentage\}/);
+ const rail=readFileSync(new URL('../components/drilldown/WarmFlowRail.tsx',import.meta.url),'utf8');assert.match(rail,/animate=\{\{width:value\+'%'\}\}/);
 });

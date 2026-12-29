@@ -25,7 +25,7 @@ jobs:
         with:
           node-version: '24'
       - name: Install dependencies
-        run: npm install --prefer-offline --no-audit --no-fund
+        run: npm ci --prefer-offline --no-audit --no-fund
       - name: Install Chromium headless shell
         run: npx playwright install --with-deps --only-shell chromium
       - name: Check published Budget without authentication or writes

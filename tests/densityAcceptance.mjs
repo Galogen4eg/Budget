@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 // Intentional space in charts, touch targets, long content and empty states is not waste.
 export function overviewDensityIssues(m){
  const issues=[];
- const [balance,period]=m.zones;
+ const mobilePeriodFirst=m.layout==='warm-mobile-period-first';
+ const [balance,period]=mobilePeriodFirst?[m.zones[1],m.zones[0]]:m.zones;
  if(m.zones.length!==2||balance?.role!=='balance'||period?.role!=='period')issues.push('funds and monthly statistics must be two distinct zones');
  if(m.monthPickerZone!=='period')issues.push('month control outside selected-period statistics');
  if(m.scopeZone!==null&&m.scopeZone!=='period')issues.push('operations scope outside selected-period statistics');
@@ -18,7 +19,7 @@ export function overviewDensityIssues(m){
    if(m.layout==='split-a'&&m.height>Math.max(balance.height,period.height)+2)issues.push('unused vertical space outside split zones');
    if(m.balanceContentHeight!==undefined&&balance.height>m.balanceContentHeight+34)issues.push('funds card is stretched beyond its content');
   }else{
-   const gap=period.top-balance.bottom;
+   const gap=mobilePeriodFirst?balance.top-period.bottom:period.top-balance.bottom;
    if(gap < -1||gap>16)issues.push('financial bands overlap or have excessive separation');
    if(Math.abs(balance.left-period.left)>1||Math.abs(balance.right-period.right)>1||Math.abs(balance.width-m.width)>2||Math.abs(period.width-m.width)>2)issues.push('funds and period bands do not share the content rails');
    if(m.layout!=='stack-a-plus'&&m.height>balance.height+period.height+Math.max(0,gap)+2)issues.push('unused vertical space outside financial bands');
@@ -65,7 +66,7 @@ export async function measureOverviewDensity(summary){
   }).filter(Boolean);
   const containerWidth=el.getBoundingClientRect().width;
   const lanes=[...el.querySelectorAll(':scope > [data-overview-lane]')].map(l=>({...rect(l),role:l.dataset.overviewLane,children:[...l.children].map(rect)}));
-  return {heritage:!!el.closest('[data-heritage="overview"]'),layout:el.dataset.overviewLayout,containerWidth,lanes,balanceContentHeight:el.querySelector('.terra-overview-funds-core')?.getBoundingClientRect().height,width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,current:el.dataset.currentPeriod==='true',zones,headings,monthPickerZone:zoneOf('[data-testid="overview-month-selector-desktop"],[data-testid="overview-month-selector"]'),scopeZone:zoneOf('[data-testid="overview-scope-desktop"],[data-testid="overview-scope-mobile"]'),todayZone:zoneOf('[data-testid="overview-daily-desktop"],[data-testid="overview-daily-mobile"]'),reservePeriodVisible:!!el.querySelector('.terra-overview-reserve-period')?.getClientRects().length,periodTitleLines,moneyRows:pairs};
+  return {heritage:!!el.closest('[data-heritage="overview"]'),layout:el.closest('[data-warm-kinetic=foundation]')&&el.closest('[data-terra-layout=mobile]')?'warm-mobile-period-first':el.dataset.overviewLayout,containerWidth,lanes,balanceContentHeight:el.querySelector('.terra-overview-funds-core')?.getBoundingClientRect().height,width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,current:el.dataset.currentPeriod==='true',zones,headings,monthPickerZone:zoneOf('[data-testid="overview-month-selector-desktop"],[data-testid="overview-month-selector"]'),scopeZone:zoneOf('[data-testid="overview-scope-desktop"],[data-testid="overview-scope-mobile"]'),todayZone:zoneOf('[data-testid="overview-daily-desktop"],[data-testid="overview-daily-mobile"]'),reservePeriodVisible:!!el.querySelector('.terra-overview-reserve-period')?.getClientRects().length||!![...el.closest('[data-testid=overview-scroll-container]').querySelectorAll('.warm-mobile-account-details .terra-overview-reserve-period')].find(e=>e.getClientRects().length),periodTitleLines,moneyRows:pairs};
  });
 }
 export async function assertOverviewDensity(summary,label){

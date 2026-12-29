@@ -1,7 +1,8 @@
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {ChevronRight,Pencil,X} from 'lucide-react';
 import {createPortal} from 'react-dom';
-import {motion,useReducedMotion} from 'framer-motion';
+import {motion} from 'framer-motion';
+import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
 import {useModalSurface} from '../hooks/useDialogFocus';
 import useModalBackHandler from '../hooks/useModalBackHandler';
 import {TerraDialogHeader,TerraDialogBody} from './TerraDialogParts';
@@ -56,9 +57,9 @@ export function SettingsEditorDialog({title,children,onClose,busy=false}:{title:
  const surface=useModalSurface(close);
  useModalBackHandler(true,close);
  const reduced=Boolean(useReducedMotion());
- return createPortal(<div data-terra-settings="editor" data-settings-design="v6.2" className="terra-v62-editor-overlay">
+ return createPortal(<div data-terra-settings="editor" data-warm-settings="true" data-settings-design="v6.2" className="terra-v62-editor-overlay">
  <div aria-hidden="true" className="terra-v62-editor-backdrop" onClick={close}/>
- <motion.div {...surface} role="dialog" aria-modal="true" aria-label={title} aria-busy={busy} className="terra-v62-editor-dialog" initial={reduced?false:{opacity:0}} animate={{opacity:1}} transition={{duration:reduced?0:0.16,ease:'easeOut'}}>
+ <motion.div {...surface} role="dialog" aria-modal="true" aria-label={title} aria-busy={busy} className="terra-v62-editor-dialog" initial={reduced?false:{opacity:0,scale:.96,y:14}} animate={{opacity:1,scale:1,y:0}} transition={reduced?{duration:0}:{type:'spring',stiffness:380,damping:32}}>
   <TerraDialogHeader><h3 className="font-headline text-lg font-semibold min-w-0 break-words">{title}</h3><button type="button" className="terra-v62-icon-button" aria-label="Закрыть форму" onClick={close} disabled={busy}><X size={20}/></button></TerraDialogHeader>
   <TerraDialogBody className="terra-settings-editorial terra-v62-dialog-body">{children}</TerraDialogBody>
  </motion.div></div>,document.body);

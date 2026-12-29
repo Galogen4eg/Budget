@@ -1,3 +1,4 @@
+import {clickIslandRoute} from './islandNavigation.mjs';
 import {createQaCollector} from './qaCaseCollector.mjs';
 import {NAVIGATION_SECTIONS,expectedModalPointerSamples} from '../scripts/navigationImpact.mjs';
 import {meetsTouchTarget} from './touchTargetGeometry.mjs';
@@ -12,7 +13,10 @@ const out='artifacts/terra-v2-pilot';
 const visible=locator=>locator.filter({visible:true}).first();
 const button=(root,name,exact=true)=>visible(root.getByRole('button',{name,exact}));
 async function targetSize(locator,label){
- const rect=await locator.boundingBox();assert.ok(meetsTouchTarget(rect),label+' too small '+JSON.stringify(rect));
+ // Dialog spring may still be entering; measure the actual settled interactive target.
+ let rect=await locator.boundingBox();
+ for(let frame=0;frame<40&&!meetsTouchTarget(rect);frame++){await new Promise(r=>setTimeout(r,25));rect=await locator.boundingBox();}
+ assert.ok(meetsTouchTarget(rect),label+' too small after bounded entrance settling '+JSON.stringify(rect));
 }
 // Capture extra narrow sizes in the same open draft, not another full navigation matrix.
 async function captureNarrowStates(page,mobile,theme,inspect){
@@ -107,6 +111,13 @@ async function categoryShareGeometry(rows,label,limit=false){
  }
 }
 async function axisFits(locator,label){
+ if(await locator.locator('[data-warm-wave]').count()){
+  const wave=await locator.evaluate(plot=>{
+   const r=plot.getBoundingClientRect(),boxes=[...plot.querySelectorAll('[data-warm-wave-day],.warm-wave-ticks span')].map(e=>e.getBoundingClientRect());
+   return {count:plot.querySelectorAll('[data-warm-wave-day]').length,overflow:plot.scrollWidth-plot.clientWidth,clipped:boxes.filter(b=>b.left<r.left-1||b.right>r.right+1||b.top<r.top-1||b.bottom>r.bottom+1).length};
+  });
+  assert.ok(wave.count>=28&&wave.count<=31&&wave.overflow<=2&&wave.clipped===0,label+' all daily wave dates must fit '+JSON.stringify(wave));return;
+ }
  try{await locator.locator('[data-terra-money-tick]').first().waitFor({state:'visible',timeout:10000});}
  catch(error){console.error('TERRA axis diagnostic '+label+' '+JSON.stringify(await locator.evaluate(el=>({text:el.textContent?.slice(0,200),svg:[...el.querySelectorAll('svg')].map(svg=>({class:svg.getAttribute('class'),text:svg.textContent?.slice(0,200)})),rect:el.getBoundingClientRect().toJSON()}))));throw error;}
  const bounds=await locator.evaluate(plot=>{
@@ -143,8 +154,9 @@ async function assertTerraLayoutGeometry(overview,label,width){
  }
  if(mobile){
   const grid=g.grids.find(x=>x.id==='mobile');
-  assert.equal(grid.columns,4,label+' mobile grid');assert.ok(near(grid.gap,12),label+' mobile gap');
-  for(const [i,c] of grid.children.entries()){assert.ok(near(c.left,g.cards[0].rect.left)&&near(c.right,g.cards[0].rect.right),label+' mobile axes');if(i)assert.ok(near(c.top-grid.children[i-1].bottom,12),label+' mobile vertical gap');}
+  const streamGap=width<=360?8:12;
+  assert.equal(grid.columns,4,label+' mobile grid');assert.ok(near(grid.gap,streamGap),label+' mobile gap');
+  for(const [i,c] of grid.children.entries()){assert.ok(near(c.left,g.cards[0].rect.left)&&near(c.right,g.cards[0].rect.right),label+' mobile axes');if(i)assert.ok(near(c.top-grid.children[i-1].bottom,streamGap),label+' mobile vertical gap');}
  }else{
   const summary=g.grids.find(x=>x.id==='summary');
   const wide=summary.rect.width>=880;
@@ -170,13 +182,13 @@ async function budgetGeometryCase(page,{theme,width,height}){
    const g=await layout.evaluate(root=>{
     const rect=e=>e.getBoundingClientRect().toJSON();
     const grids=[...root.querySelectorAll('[data-terra-grid]')].map(e=>({id:e.dataset.terraGrid,columns:getComputedStyle(e).gridTemplateColumns.trim().split(/\s+/).length,gap:parseFloat(getComputedStyle(e).columnGap),width:e.clientWidth,children:[...e.children].filter(x=>x.getClientRects().length).map(rect)}));
-    const cards=[...root.querySelectorAll('.terra-layout-surface')].filter(e=>e.getClientRects().length).map(e=>({id:e.dataset.testid,open:e.hasAttribute('data-budget-block')||e.dataset.testid?.startsWith('budget-metrics-'),padding:parseFloat(getComputedStyle(e).paddingLeft),overflow:e.scrollWidth-e.clientWidth}));
+    const cards=[...root.querySelectorAll('.terra-layout-surface')].filter(e=>e.getClientRects().length).map(e=>({id:e.dataset.testid,open:e.hasAttribute('data-budget-block')||e.dataset.testid?.startsWith('budget-metrics-'),padding:parseFloat(getComputedStyle(e).paddingLeft),paddingRight:parseFloat(getComputedStyle(e).paddingRight),overflow:e.scrollWidth-e.clientWidth}));
     const s=getComputedStyle(root);
     return {grids,cards,contentWidth:root.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight),overflow:root.scrollWidth-root.clientWidth};
    });
    assert.ok(g.overflow<=2,label+' page overflow');
    assert.ok(g.cards.length>=5,label+' missing surfaces');
-   for(const card of g.cards){assert.equal(card.padding,card.open?0:gap,label+' inconsistent padding '+card.id);assert.ok(card.overflow<=2,label+' overflowing card '+card.id);}
+   for(const card of g.cards){const rail=mobile&&card.id==='budget-metrics-mobile'?4:card.open?0:gap;assert.equal(card.padding,rail,label+' inconsistent padding '+card.id);assert.equal(card.paddingRight,rail,label+' inconsistent right padding '+card.id);assert.ok(card.overflow<=2,label+' overflowing card '+card.id);}
    for(const grid of g.grids){
     assert.equal(grid.gap,gap,label+' grid gap');
     const expected=mobile?4:g.contentWidth>=1040?12:g.contentWidth>=520?8:4;
@@ -214,19 +226,33 @@ async function budgetGeometryCase(page,{theme,width,height}){
    }
    await layout.evaluate(el=>el.scrollTop=0);
    if(mobile){
-    const summary=await layout.getByTestId('budget-metrics-mobile').boundingBox();
-    assert.ok(summary.height<=380,label+' mobile summary too tall '+summary.height);
+    const summary=layout.getByTestId('budget-metrics-mobile');
+    const flow=await summary.evaluate(el=>{
+     const row=r=>({y:r.top,bottom:r.bottom,h:r.height}),rect=row(el.getBoundingClientRect()),style=getComputedStyle(el);
+     const markers=['[data-testid=budget-month-selector]','select[aria-label="Участник бюджета"]','[data-testid=family-daily-limit-mobile]','[data-testid=budget-today-metrics]','[data-testid=budget-month-totals]'];
+     const children=[...el.children].filter(c=>c.getClientRects().length).map(c=>({...row(c.getBoundingClientRect()),field:markers.findIndex(sel=>c.matches(sel)||c.querySelector(sel))}));
+     return {rect,children,outerTop:parseFloat(style.paddingTop)+parseFloat(style.borderTopWidth),outerBottom:parseFloat(style.paddingBottom)+parseFloat(style.borderBottomWidth)};
+    });
+    const blocks=flow.children;
+    assert.deepEqual(blocks.map(b=>b.field),[0,1,2,3,4],label+' order of period, participant, daily limit, today and monthly totals');
+    assert.ok(blocks.every(b=>b.h>0),label+' empty summary block');
+    assert.ok(Math.abs(blocks[0].y-flow.rect.y-flow.outerTop)<=1&&Math.abs(flow.rect.bottom-blocks.at(-1).bottom-flow.outerBottom)<=1,label+' summary is taller than its actual content');
+    for(let i=1;i<blocks.length;i++)assert.ok(Math.abs(blocks[i].y-blocks[i-1].bottom-10)<=1,label+' summary blocks overlap or have dead space '+JSON.stringify(flow));
     const actions=await layout.locator('.terra-mobile-actions>button').evaluateAll(nodes=>nodes.map(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,clip:getComputedStyle(el).backgroundClip})));
     for(const action of actions){assert.ok(meetsTouchTarget(action),label+' mobile action too small');assert.equal(action.clip,'padding-box');}
     if(width===390){
      const first=await history.locator('[data-history-row]').first().boundingBox();
      const tab=await page.locator('[data-terra-tabbar]').boundingBox();
-     if(!first||!tab||first.y>=tab.y){
+     if(!first||!tab||first.y+first.height>tab.y+1){
       const geometry=await layout.evaluate(el=>Object.fromEntries(['[data-testid="budget-month-selector"]','.terra-budget-member-filter','[data-testid="budget-metrics-mobile"]','[data-testid="budget-history-mobile"]','[data-testid="budget-history-controls"]'].map(selector=>{const r=el.querySelector(selector)?.getBoundingClientRect();return [selector,r?{top:r.top,height:r.height,bottom:r.bottom}:null];})));
       console.error(label+' first operation geometry '+JSON.stringify({first,tab,geometry}));
       await capture(page,'budget-fold-failure-'+theme+'-'+width);
      }
-     assert.ok(first&&tab&&first.y<tab.y,label+' first operation starts below fold '+JSON.stringify(first));
+     assert.ok(first&&tab&&first.y+first.height<=tab.y+1,label+' first complete operation must be visible above Island '+JSON.stringify(first));
+    }else if(width===320){
+     const first=history.locator('[data-history-row]').first();await first.evaluate(e=>e.scrollIntoView({block:'center',behavior:'instant'}));
+     const hit=await first.evaluate(e=>{const r=e.getBoundingClientRect(),nav=document.querySelector('[data-warm-island]').getBoundingClientRect(),t=document.elementFromPoint((r.left+r.right)/2,(r.top+r.bottom)/2);return r.top>=0&&r.bottom<=nav.top&&e.contains(t);});
+     assert.ok(hit,label+' first operation must be reachable and unobstructed after scroll');await layout.evaluate(e=>e.scrollTop=0);
     }
    }else{
     const toolbar=layout.getByTestId('budget-desktop-toolbar');
@@ -250,32 +276,44 @@ async function overviewGeometryCase(page,{theme,width,height}){
  const visibleInOverview=selector=>overview.locator(selector).filter({visible:true});
    const label=theme+'-'+width;
    await page.setViewportSize({width,height});
-   await button(page.locator('nav'),'Обзор').click();
+   await button(page.locator('nav'),'Фокус').click();
    const limit=overview.getByTestId('overview-month-limit').filter({visible:true}).first();
    await limit.waitFor({state:'visible',timeout:20000});
    assert.equal(await limit.getAttribute('data-limit-status'),'over',label+' known dense expense exceeds limit');
    assert.match(await limit.innerText(),/Превышение:/);
    const progress=limit.getByRole('progressbar');
    assert.equal(await progress.getAttribute('aria-valuenow'),'100');
-   assert.equal(await progress.locator('div').evaluate(el=>getComputedStyle(el).backgroundColor),theme==='dark'?'rgb(212, 160, 154)':'rgb(150, 63, 57)',label+' limit danger token');
+   assert.equal(await progress.locator('div').evaluate(el=>{const fill=getComputedStyle(el).backgroundColor;const probe=document.createElement('span');probe.style.color='var(--terra-danger-text)';el.appendChild(probe);const expected=getComputedStyle(probe).color;probe.remove();return fill===expected;}),true,label+' actual limit danger token');
    await noOverflow(limit,label+' limit');
    await assertTerraLayoutGeometry(overview,label,width);
    const toolbar=visibleInOverview(width<768?'[data-overview-mobile-controls]':'[data-overview-toolbar]').first();
    await noOverflow(toolbar,label+' controls');
    const controlBoxes=await toolbar.locator('button').filter({visible:true}).evaluateAll(nodes=>nodes.map(el=>({label:el.getAttribute('aria-label')||el.textContent,height:el.getBoundingClientRect().height,width:el.getBoundingClientRect().width,top:el.getBoundingClientRect().top})));
-   assert.ok(controlBoxes.length>=(width<768?3:2),label+' missing controls');
+   if(width<768)assert.ok(controlBoxes.length>=3,label+' missing mobile context controls');
+   else{
+    const privacy=toolbar.getByRole('button',{name:/^(Скрыть|Показать) суммы$/});
+    assert.equal(await privacy.count(),1,label+' unique privacy toggle');await targetSize(privacy,label+' privacy');
+    const plus=page.getByRole('button',{name:'Добавить операцию',exact:true}).filter({visible:true});
+    assert.equal(await plus.count(),1,label+' unique operation entry');assert.equal(await plus.getAttribute('data-testid'),'warm-island-add');await targetSize(plus,label+' operation entry');
+    if(width===1440&&theme==='light'){
+     await plus.click();await page.getByTestId('warm-island-manual').click();
+     const form=page.getByRole('dialog',{name:'Новая операция'});await form.waitFor({state:'visible'});
+     await form.getByRole('button',{name:'Закрыть модальное окно'}).click();await form.waitFor({state:'hidden'});
+    }
+   }
    if(width<768){const month=overview.getByTestId('overview-month-selector').getByRole('button',{name:/Выбрать месяц/});await targetSize(month,label+' month in period');assert.equal(await month.evaluate(el=>el.closest('[data-overview-summary-zone]')?.dataset.overviewSummaryZone),'period');}
    const financialSummary=overview.getByTestId(width<768?'overview-balance-mobile':'overview-metrics-desktop');
    const monthPicker=financialSummary.getByRole('button',{name:/^Выбрать месяц/});
    await targetSize(monthPicker,label+' period belongs to financial summary');
    assert.equal(await monthPicker.evaluate(el=>el.closest('[data-overview-summary-zone]')?.dataset.overviewSummaryZone),'period',label+' month control changes monthly operations, not balance');
-   const setup=financialSummary.getByTestId('overview-savings-setup'),savings=financialSummary.getByTestId('overview-savings-account');
+   const setup=overview.getByTestId('overview-savings-setup').filter({visible:true}),savings=overview.getByTestId('overview-savings-account').filter({visible:true});
    assert.equal((await setup.count())+(await savings.count()),1,label+' savings state missing');
    if(await setup.isVisible())await targetSize(setup,label+' savings setup');
    if(await savings.isVisible())await noOverflow(savings,label+' savings row');
    assert.notEqual(await financialSummary.getAttribute('data-overview-financial-summary'),null);
    const summaryStyle=await financialSummary.evaluate(el=>({bg:getComputedStyle(el).backgroundColor,shadow:getComputedStyle(el).boxShadow}));
-   assert.notEqual(summaryStyle.bg,'rgba(0, 0, 0, 0)',label+' missing canvas-aligned financial rail');
+   assert.equal(summaryStyle.bg,'rgba(0, 0, 0, 0)',label+' financial rail should use open Warm canvas');
+   assert.ok(await financialSummary.locator('[data-warm-money-value]').filter({visible:true}).count()>0,label+' real financial anchor');
    assert.equal(summaryStyle.shadow,'none',label+' decorative summary shadow');
    const dailyPair=financialSummary.locator('.terra-daily-pair');
    if(await dailyPair.isVisible())await assertDailyPairGeometry(dailyPair,label);
@@ -299,8 +337,8 @@ async function overviewGeometryCase(page,{theme,width,height}){
     const summary=overview.getByTestId('overview-metrics-desktop');
     if(width>=1440){
      const funds=summary.locator('[data-overview-summary-zone="balance"]');
-     const fundsSize=await funds.boundingBox();
-     assert.ok(fundsSize.height<=300,label+' compact funds card unnecessarily tall '+fundsSize.height);
+     const pads=await funds.evaluate(el=>{const a=el.getBoundingClientRect(),b=el.querySelector('.terra-overview-funds-core').getBoundingClientRect();return [b.top-a.top,a.bottom-b.bottom,b.left-a.left,a.right-b.right];});
+     assert.ok(pads.every(px=>Math.abs(px-16)<=1),label+' funds must fit their content on four 16px rails: '+pads.join(', '));
      const group=summary.locator('.terra-overview-month-group');
      await noOverflow(group,label+' monthly group');
      if(await group.getAttribute('data-wide-money')==='false'){
@@ -334,15 +372,16 @@ async function overviewGeometryCase(page,{theme,width,height}){
     const scope=overview.getByTestId(width<768?'overview-scope-mobile':'overview-scope-desktop');
     const personal=scope.getByRole('button',{name:'Личный',exact:true}),family=scope.getByRole('button',{name:'Семейный',exact:true});
     const balance=financialSummary.locator('.terra-overview-main-amount');
+    const monthly=width<768?overview.getByRole('region',{name:'Итоги месяца'}):financialSummary;
     const originalBalance=await balance.innerText();
     try{
      await personal.click();
-     await financialSummary.getByText('Личные доходы',{exact:true}).waitFor({state:'visible'});
+     await monthly.getByText('Личные доходы',{exact:true}).waitFor({state:'visible'});
      assert.equal(await balance.innerText(),originalBalance,label+' shared balance changed by personal history filter');
      assert.equal(await financialSummary.getByText('Семейный баланс',{exact:true}).isVisible(),true,label+' funds scope label');
-     assert.equal(await financialSummary.getByText('Личные расходы',{exact:true}).isVisible(),true,label+' personal period label');
+     assert.equal(await monthly.getByText('Личные расходы',{exact:true}).isVisible(),true,label+' personal period label');
      assert.equal(await financialSummary.getByText('Сегодня · семья',{exact:true}).isVisible(),true,label+' daily scope label');
-     assert.equal(await financialSummary.getByTestId('overview-month-limit').count(),0,label+' family limit must not be shown as personal');
+     assert.equal(await overview.getByTestId('overview-month-limit').filter({visible:true}).count(),0,label+' family limit must not be shown as personal');
      await noOverflow(financialSummary,label+' personal mode summary');
      const history=overview.getByTestId(width<768?'overview-history-mobile':'overview-history-desktop');
      const duplicates=await history.locator('[data-overview-history-row]').evaluateAll(rows=>rows.filter(row=>{const key=s=>s?.trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU');const title=key(row.querySelector('[data-overview-history-title]')?.textContent),meta=key(row.querySelector('[data-overview-history-meta]')?.textContent);return title&&meta===title;}).length);
@@ -353,7 +392,7 @@ async function overviewGeometryCase(page,{theme,width,height}){
      scopedEvidence.push(out+'/overview-reaudit-personal-'+label+'.png');
     }finally{
      await family.click();
-     await financialSummary.getByText('Доходы за месяц',{exact:true}).waitFor({state:'visible'});
+     await monthly.getByText('Доходы за месяц',{exact:true}).waitFor({state:'visible'});
     }
    }
    if((width===390||width===1440)&&theme==='light'){
@@ -456,7 +495,7 @@ export async function runTerraGeometryPilot(page,{settingsRef,transactionsRef,se
   if(await page.getByRole('dialog').filter({visible:true}).count()){
    await page.reload({waitUntil:'domcontentloaded'});
   }
-  const section=sections[0],name=section==='overview'?'Обзор':'Бюджет';
+  const section=sections[0],name=section==='overview'?'Фокус':'Бюджет';
   await button(page.locator('nav'),name).click();
   await page.locator('[data-tab-panel="'+section+'"] [data-terra-layout]').filter({visible:true}).first().waitFor({state:'visible',timeout:10000});
   await page.getByTestId(section+'-scroll-container').filter({visible:true}).first().evaluate(el=>el.scrollTop=0);
@@ -488,7 +527,7 @@ export async function runTerraGeometryPilot(page,{settingsRef,transactionsRef,se
   // Start on Budget, recover to Overview, then prove a subsequent Budget navigation sticks.
   await recoverGeometryPage();
   const lastSection=sections.at(-1);
-  await button(page.locator('nav'),lastSection==='overview'?'Обзор':'Бюджет').click();
+  await button(page.locator('nav'),lastSection==='overview'?'Фокус':'Бюджет').click();
   await page.locator('[data-tab-panel="'+lastSection+'"] [data-terra-layout]').filter({visible:true}).first().waitFor({state:'visible',timeout:10000});
   console.log('PASS geometry recovery in initialized browser session');
   assertVisualCasesComplete(cases,results);
@@ -500,6 +539,15 @@ export async function runTerraGeometryPilot(page,{settingsRef,transactionsRef,se
 
 // Reproduce a browser focus on an SVG group rather than only testing the active bar.
 async function assertChartVisualFocus(plot,label,{probe=false}={}){
+ if(await plot.locator('[data-warm-wave]').count()){
+  const slider=plot.getByRole('slider',{name:'Выбрать день на графике расходов'});
+  const result=await slider.evaluate((el,probe)=>{
+   const previous=document.activeElement;if(probe)el.focus({preventScroll:true});
+   const result={focused:!probe||document.activeElement===el,hidden:el.closest('[data-testid="overview-chart-plot"]').getAttribute('aria-hidden'),max:Number(el.getAttribute('aria-valuemax')),value:Number(el.getAttribute('aria-valuenow')),text:el.getAttribute('aria-valuetext')};
+   if(probe&&previous instanceof HTMLElement&&previous.isConnected)previous.focus({preventScroll:true});return result;
+  },probe);
+  assert.ok(result.focused&&result.hidden!=='true'&&result.max>=28&&result.max<=31&&result.value>=1&&result.value<=result.max&&Boolean(result.text),label+' accessible wave selection '+JSON.stringify(result));return;
+ }
  const result=await plot.evaluate((root,probe)=>{
   const group=root.querySelector('.recharts-bar-rectangles')||root.querySelector('svg g');
   const previous=document.activeElement,old=group?.getAttribute('tabindex');
@@ -537,6 +585,19 @@ async function checkBarHighlight(page,plot,label,{weekly=false}={}){
   // shape and replace the path. Clear pointer before selecting the new shape.
   await page.mouse.move(0,0);
   await plot.scrollIntoViewIfNeeded();
+  if(await plot.locator('[data-warm-wave]').count()){
+    const bars=plot.locator('[data-warm-wave-day]'),index=await bars.evaluateAll(nodes=>nodes.reduce((best,n,i)=>{const amount=Math.abs(Number(n.getAttribute('data-wave-amount')));return amount>best.amount?{i,amount}:best;},{i:-1,amount:0}).i);
+    assert.ok(index>=0,label+' populated real wave bar missing');
+    const column=bars.nth(index),box=await column.boundingBox(),before=await plot.boundingBox();assert.ok(box&&before,label+' wave geometry unavailable');
+    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+    await page.waitForFunction(({index})=>[...document.querySelectorAll('[data-warm-wave]')].filter(e=>e.getBoundingClientRect().width>0).some(e=>e.querySelectorAll('[data-warm-wave-day]')[index]?.getAttribute('data-wave-selected')==='true'),{index});
+    const readout=plot.getByTestId('overview-chart-readout');await readout.waitFor({state:'visible'});
+    const tip=await readout.boundingBox(),after=await plot.boundingBox();assert.ok(tip&&after&&tip.x>=after.x-1&&tip.x+tip.width<=after.x+after.width+1&&tip.y>=after.y-1&&tip.y+tip.height<=after.y+after.height+1,label+' wave tooltip outside plot');
+    assert.equal(await readout.evaluate(el=>getComputedStyle(el).pointerEvents),'none',label+' wave tooltip intercepts input');
+    for(const k of ['x','y','width','height'])assert.ok(Math.abs(after[k]-before[k])<=1,label+' wave tooltip shifts layout '+k);
+    await assertChartVisualFocus(plot,label);
+    await capture(page,'chart-active-'+label);return box;
+  }
   if(weekly){
     // aria-pressed changes before Recharts finishes replacing daily paths.
     // Wait for the actual weekly SVG axis, not only the selected control.
@@ -636,8 +697,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
      await settingsRef.set({theme,privacyMode:false},{merge:true});
      await page.setViewportSize({width,height});
      await page.reload({waitUntil:'domcontentloaded'});
-     await button(page.locator('nav'),'Обзор').waitFor({state:'visible',timeout:60000});
-     await button(page.locator('nav'),'Обзор').click();
+     await button(page.locator('nav'),'Фокус').waitFor({state:'visible',timeout:60000});
+     await button(page.locator('nav'),'Фокус').click();
      // Wait for initialized real financial data before navigation.
      await chart.waitFor({state:'visible',timeout:30000});
      await page.waitForFunction(theme=>document.documentElement.classList.contains('dark')===(theme==='dark'),theme);
@@ -689,13 +750,19 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await keyboardChartValues.waitFor({state:'hidden'});
     // Reset navigation/selected month before the original current-day scenarios.
     await page.reload({waitUntil:'domcontentloaded'});
-    await button(page.locator('nav'),'Обзор').waitFor({state:'visible',timeout:60000});
-    await button(page.locator('nav'),'Обзор').click();
+    await button(page.locator('nav'),'Фокус').waitFor({state:'visible',timeout:60000});
+    await button(page.locator('nav'),'Фокус').click();
     await chart.waitFor({state:'visible',timeout:30000});
     await button(periods,'День').click();
     await axisFits(plot,label+' overview');
     const selectedBar=await checkBarHighlight(page,plot,'overview-'+label);
     if(mobile){await page.mouse.move(0,0);await tapChartPoint(page,selectedBar);}else await page.mouse.click(selectedBar.x+selectedBar.width/2,selectedBar.y+selectedBar.height/2);
+    if(await plot.locator('[data-warm-wave]').count()){
+      await plot.locator('[data-warm-wave-day][data-wave-pinned="true"]').waitFor({state:'visible'});
+      await plot.getByTestId('overview-chart-readout').filter({visible:true}).waitFor({state:'visible'});
+      assert.equal(await plot.getByTestId('overview-chart-readout').getAttribute('data-wave-pinned'),'true');
+      const details=plot.getByTestId('warm-wave-details');await targetSize(details,label+' wave day details');await details.click();
+    }
     const clickedDay=page.getByTestId('terra-day-detail');
     try{await clickedDay.waitFor({state:'visible'});}catch(error){
      console.error('CHART DAY TAP '+label+' '+JSON.stringify(await plot.evaluate((root,box)=>{
@@ -725,7 +792,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
      await picker.click();await previous.click();
      await overview.getByTestId('overview-daily-mobile').waitFor({state:'hidden'});
      await button(monthGroup,'Текущий месяц').click();await monthGroup.waitFor({state:'hidden'});
-     await targetSize(button(overview.getByTestId('overview-balance-mobile'),/Открыть подробности .* резерва/,false),label+' reserve shortcut');
+     await targetSize(button(overview,/Открыть подробности .* резерва/,false),label+' reserve shortcut');
     }
     // The calendar widget is intentionally tied to today, not the selected ledger month.
     const eventPeriod=overview.getByTestId(mobile?'overview-events-mobile':'overview-events-desktop').getByTestId('overview-events-period');
@@ -757,7 +824,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
      await page.keyboard.press('Escape');await emptyEditor.waitFor({state:'hidden'});
      await moveMonth(-step,Math.abs(offset));
     }
-    const shoppingTrigger=button(page.locator(mobile?'[data-terra-tabbar]':'[data-terra-sidebar]'),'Покупки');
+    const shoppingTrigger=button(page.locator('[data-terra-tabbar]'),'Покупки');
     const describedText=async(locator)=>locator.evaluate(el=>{const id=el.getAttribute('aria-describedby');return id?document.getElementById(id)?.textContent?.trim()??'MISSING':null;});
     const shoppingCount=(await shoppingRef.get()).docs.filter(doc=>!doc.data().completed).length;
     assert.equal(await describedText(shoppingTrigger),shoppingCount?'Покупок в списке: '+shoppingCount:null,label+' shopping accessible count');
@@ -793,7 +860,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await capture(page,'overview-notifications-'+label);
     await page.keyboard.press('Escape');await notificationDialog.waitFor({state:'hidden'});
     assert.equal(await notificationTrigger.evaluate(el=>document.activeElement===el),true,label+' notifications focus return');
-    const assistantTrigger=button(mobile?overview:page.locator('[data-terra-sidebar]'),'AI Ассистент');
+    const assistantTrigger=button(mobile?overview:page.locator('.warm-desktop-utility'),'AI Ассистент');
     await assistantTrigger.click();
     const assistant=page.getByTestId('terra-ai-dialog');await assistant.waitFor({state:'visible'});
     await noOverflow(assistant,label+' assistant');
@@ -817,7 +884,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
       const previous=Object.getOwnPropertyDescriptor(window,'SpeechRecognition');
       window.__terraQaRestoreSpeech=()=>{if(previous)Object.defineProperty(window,'SpeechRecognition',previous);else delete window.SpeechRecognition;};
       class QaSpeechRecognition{
-        start(){}
+        start(){queueMicrotask(()=>this.onstart?.());}
         stop(){this.onresult?.({results:[[{transcript:'QA голосовой черновик'}]]});this.onend?.();}
         abort(){}
       }
@@ -857,7 +924,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
         await capture(page,'overview-assistant-voice-reduced-'+label);
         console.log('PASS TERRA assistant reduced motion '+label);
       }finally{await page.emulateMedia({reducedMotion:'no-preference'});}
-      await button(voice,'Завершить запись').click();await voice.waitFor({state:'hidden'});
+      const finish=button(voice,'Завершить запись');await voice.locator('button:enabled').filter({hasText:'Завершить запись'}).waitFor({state:'visible'});await finish.click();await voice.waitFor({state:'hidden'});
       assert.equal(await assistantComposer.inputValue(),'QA голосовой черновик',label+' real transcript remains a draft');
     }finally{await page.evaluate(()=>{window.__terraQaRestoreSpeech?.();delete window.__terraQaRestoreSpeech;});}
     await assistantComposer.fill('');
@@ -1071,7 +1138,12 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const history=overview.getByTestId(mobile?'overview-history-mobile':'overview-history-desktop');
     const all=history.getByTestId(mobile?'overview-history-all-mobile':'overview-history-all-desktop');
     await targetSize(all,label+' history link');
-    assert.equal(await all.evaluate(el=>getComputedStyle(el).color),theme==='dark'?'rgb(169, 188, 167)':'rgb(53, 96, 68)',label+' history link contrast token');
+    const linkContrast=await all.evaluate(el=>{
+     const rgb=value=>value.match(/[\d.]+/g).map(Number),luminance=channels=>channels.slice(0,3).map(n=>n/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4).reduce((sum,n,i)=>sum+n*[.2126,.7152,.0722][i],0);
+     const actual=getComputedStyle(el).color;const probe=document.createElement('span');probe.style.color='var(--terra-primary-text)';el.appendChild(probe);const expected=getComputedStyle(probe).color;probe.remove();
+     const chain=[];for(let p=el;p;p=p.parentElement)chain.push(rgb(getComputedStyle(p).backgroundColor));let bg=[255,255,255];for(const color of chain.reverse()){const alpha=color.length===3?1:color[3];bg=bg.map((channel,i)=>channel*(1-alpha)+color[i]*alpha);}
+     const a=luminance(rgb(actual)),b=luminance(bg);return {semantic:actual===expected,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05)};
+    });assert.ok(linkContrast.semantic&&linkContrast.ratio>=4.5,label+' actual history link semantic/contrast '+JSON.stringify(linkContrast));
     await capture(page,'overview-'+label);
     await history.scrollIntoViewIfNeeded();await capture(page,'overview-history-'+label);
     const editRecent=button(history,/^Редактировать операцию:/,false);
@@ -1180,11 +1252,11 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
       const icon=el.querySelector('[data-terra-transaction-icon]').getBoundingClientRect(),meta=el.querySelector('[data-terra-transaction-meta]').getBoundingClientRect();
       const center=r=>(r.top+r.bottom)/2;
       return {id:el.getAttribute('data-drilldown-row'),button:el.tagName==='BUTTON',width:row.width,height:row.height,
-       titleOverflow:title.scrollWidth>title.clientWidth+1,amountOverflow:amount.scrollWidth>amount.clientWidth+1,
+       warm:Boolean(el.closest('[data-warm-feed-row]')),titleOverflow:title.scrollWidth>title.clientWidth+1,amountOverflow:amount.scrollWidth>amount.clientWidth+1,
        overlap:t.right>a.left+1||meta.right>a.left+1,right:a.right>row.right+1,centerDelta:Math.abs(center(icon)-(t.top+meta.bottom)/2),amountCenterDelta:Math.abs(center(a)-(t.top+meta.bottom)/2),leftInset:icon.left-row.left,rightInset:row.right-a.right};
      }));
      assert.ok(rows.length>0,name+' populated rows');
-     for(const row of rows)assert.ok(row.button&&row.width>=44&&row.height>=44&&!row.titleOverflow&&!row.amountOverflow&&!row.overlap&&!row.right&&row.centerDelta<=2&&row.amountCenterDelta<=2&&row.leftInset>=7&&row.rightInset>=7,name+' row geometry '+JSON.stringify(row));
+     for(const row of rows)assert.ok(row.button&&row.width>=44&&row.height>=44&&!row.titleOverflow&&!row.amountOverflow&&!row.overlap&&!row.right&&row.centerDelta<=2&&row.amountCenterDelta<=2&&row.leftInset>=(row.warm?4:7)&&row.rightInset>=(row.warm?4:7)&&Math.abs(row.leftInset-row.rightInset)<=1,name+' row geometry '+JSON.stringify(row));
     };
     const filters=dialog.getByTestId('drilldown-filters');
     const registrySearch=filters.getByRole('textbox',{name:'Поиск по операциям'});
@@ -1720,7 +1792,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await capture(page,'budget-payment-editor-'+label);
     await page.keyboard.press('Escape');
     await payment.waitFor({state:'hidden'});
-    await button(page.locator('nav'),'Обзор').click();
+    await button(page.locator('nav'),'Фокус').click();
     console.log('PASS TERRA BUDGET PILOT '+label+' summary, all shortcuts, month history 20/40, full categories, focus');
     completed.push({section:'budget',label});
     });
@@ -1931,7 +2003,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     completed.push({section:'shopping',label});
     });
     if(selected.has('chat'))await sectionCase('chat',async()=>{
-    await button(page.locator('nav'),'Чат').click();
+    await clickIslandRoute(page,'Чат');
     const chat=page.locator('[data-tab-panel="chat"]');
     const feed=chat.getByTestId('chat-messages-scroll-container');
     const composer=chat.getByRole('textbox',{name:'Сообщение семье'});
@@ -1979,12 +2051,12 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
       await page.setViewportSize({width,height});
     }
     await composer.fill('');
-    await button(page.locator('nav'),'Обзор').click();
+    await button(page.locator('nav'),'Фокус').click();
     console.log('PASS TERRA CHAT PILOT '+label+' history, search restore, latest, multiline and viewport');
     completed.push({section:'chat',label});
     });
     if(selected.has('services'))await sectionCase('services',async()=>{
-    await button(page.locator('nav'),'Сервисы').click();
+    await clickIslandRoute(page,'Сервисы');
     const services=page.locator('[data-tab-panel="services"]');
     const serviceScroll=services.getByTestId('services-scroll-container');
     const grid=services.locator('[data-purpose="service-cards-grid"]');
@@ -2050,12 +2122,12 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await noOverflow(receipt,label+' QR result');
     await capture(page,'services-receipt-'+label);
     await button(services,'Все сервисы').click();
-    await button(page.locator('nav'),'Обзор').click();
+    await button(page.locator('nav'),'Фокус').click();
     console.log('PASS TERRA SERVICES PILOT '+label+' real debt values, payoff, wallet and QR');
     completed.push({section:'services',label});
     });
     if(selected.has('settings'))await sectionCase('settings',async()=>{
-    await button(page.locator('nav'),'Обзор').click();
+    await button(page.locator('nav'),'Фокус').click();
     await button(mobile?overview:page,mobile?'Настройки и профиль':'Настройки').click();
     const settings=page.getByRole('dialog',{name:'Настройки',exact:true});
     await settings.waitFor({state:'visible'});

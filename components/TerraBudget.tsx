@@ -1,3 +1,4 @@
+import {NoOrphanMoney} from './NoOrphanMoney';
 import { TerraEmptyState } from './TerraEmptyState';
 import {TerraTransactionRow} from './TerraTransactionRow';
 import {TerraMobileMonthPicker,TerraPeriodStepButton} from './TerraPeriodControls';
@@ -36,6 +37,8 @@ import { projectResolvedDebtLinks } from '../utils/debtPaymentSync';
 import { filterBudgetHistory, budgetHistoryWindow, BUDGET_HISTORY_PAGE_SIZE } from '../utils/budgetHistory';
 import { OverviewCategoriesModal } from './overview/OverviewCategoriesModal';
 import { CategoryShareRail } from './CategoryShareRail';
+import {warmCategoryComparisons} from '../utils/warmFlows';
+import './drilldown/warmFlows.css';
 import { buildBudgetDayMoney } from '../utils/budgetDayMoney';
 import { budgetWidgetOrder,budgetWidgetColumn,budgetWidgetVisible,type BudgetWidgetLayout,type BudgetWidgetId } from '../utils/budgetWidgetLayout';
 
@@ -270,6 +273,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   }, [selectedDayTransactions]);
 
   // Category donut chart computation
+  const warmComparisons=useMemo(()=>warmCategoryComparisons(memberFilteredTransactions,categories,currentMonth,new Date()),[memberFilteredTransactions,categories,currentMonth]);
   const categoryBreakdown = useMemo(() =>
     buildBudgetCategoryBreakdown(monthTransactions, categories),
     [monthTransactions, categories]
@@ -411,7 +415,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   const renderBudgetCategories=()=>(
     <div className="space-y-1 min-w-0" data-testid="budget-category-rows">
       {displayTopCategories.length===0&&<TerraEmptyState compact message="За этот месяц ещё нет расходов по категориям."/>}
-      {displayTopCategories.map(cat=><button type="button" key={cat.id} data-budget-category-row={cat.id}
+      {displayTopCategories.map((cat,index)=><button type="button" key={cat.id} data-budget-category-row={cat.id}
         disabled={!onSelectCategory} aria-label={'Аналитика категории: '+cat.label} onClick={()=>openCategory(cat.id)}
         className="min-h-[44px] w-full min-w-0 text-left space-y-1.5 px-1 py-2 rounded-lg hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors motion-reduce:transition-none">
         <span className="terra-budget-category-line flex flex-wrap items-start gap-2 min-w-0 text-sm">
@@ -423,7 +427,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             <span className="block font-semibold text-[var(--terra-ink)]">{settings.privacyMode?'•••':formatBudgetMoney(cat.sum)+' ₽'}</span>
           </span>
         </span>
-        {!settings.privacyMode&&<CategoryShareRail percent={cat.share.percent} label={cat.share.label} tint={cat.color}/>}
+        {!settings.privacyMode&&<CategoryShareRail percent={cat.share.percent} label={cat.share.label} tint={cat.color} warm warmIndex={index} warmComparison={warmComparisons[cat.id]}/>}
       </button>)}
     </div>
   );
@@ -548,9 +552,9 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             </span>
           </div>
           <dl className="terra-month-totals divide-y divide-[var(--terra-border)]">
-            <div><dt>Доходы</dt><dd className="text-[var(--terra-primary-text)]">{settings.privacyMode ? '•••' : `${formatBudgetMoney(monthIncome)} ₽`}</dd></div>
-            <div><dt>Расходы</dt><dd className="text-[var(--terra-ink)]">{settings.privacyMode ? '•••' : `${formatBudgetMoney(monthExpense)} ₽`}</dd></div>
-            <div><dt title="Доходы − расходы" aria-label="Результат месяца: доходы минус расходы">Результат месяца</dt><dd className={!settings.privacyMode&&monthBalance<0?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]'}>{settings.privacyMode ? '•••' : `${monthBalance > 0 ? '+' : ''}${formatBudgetMoney(monthBalance)} ₽`}</dd></div>
+            <div><dt>Доходы</dt><dd className="text-[var(--terra-primary-text)]">{settings.privacyMode ? '•••' : <NoOrphanMoney formatted={formatBudgetMoney(monthIncome)}/>}</dd></div>
+            <div><dt>Расходы</dt><dd className="text-[var(--terra-ink)]">{settings.privacyMode ? '•••' : <NoOrphanMoney formatted={formatBudgetMoney(monthExpense)}/>}</dd></div>
+            <div><dt title="Доходы − расходы" aria-label="Результат месяца: доходы минус расходы">Результат месяца</dt><dd className={!settings.privacyMode&&monthBalance<0?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]'}>{settings.privacyMode ? '•••' : <NoOrphanMoney formatted={(monthBalance>0?'+':'')+formatBudgetMoney(monthBalance)}/>}</dd></div>
           </dl>
 
           <div className="pt-1.5 border-t border-surface-border/70 dark:border-white/5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
@@ -584,7 +588,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   };
 
   return (
-    <div data-terra-editorial="budget" data-budget-revision="b1" data-editorial-private={Boolean(settings.privacyMode)} className="flex flex-col min-h-0 min-w-0 w-full h-full flex-1 overflow-hidden">
+    <div data-warm-budget="true" data-terra-editorial="budget" data-budget-revision="b1" data-editorial-private={Boolean(settings.privacyMode)} className="flex flex-col min-h-0 min-w-0 w-full h-full flex-1 overflow-hidden">
       {/* ========================================================= */}
       {/* MOBILE VIEW (Strictly matching user HTML mockup on < md)  */}
       {/* ========================================================= */}
@@ -592,8 +596,6 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         {/* Unified Mobile Header */}
         <TerraMobileHeader
           title="Бюджет"
-          onAdd={onOpenAddModal}
-          addTitle="Добавить операцию"
           onImport={onImportClick}
           importTitle="Импорт выписки"
           rightExtra={user&&!isOfflineMode&&onImportClick?<TerraIconButton label="Синхронизация Альфа-Банка" onClick={()=>setAlfaSyncOpen(true)}><RefreshCw size={18} aria-hidden="true"/></TerraIconButton>:undefined}
@@ -615,12 +617,12 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                 <span className="text-xs font-semibold text-[var(--terra-muted)] dark:text-gray-400 terra-budget-daily-label">{isCurrentMonthView ? (personalOnly?'Ориентир на день':'Семейный ориентир в день') : 'История бюджета'}</span>
                 <div className="terra-budget-daily-value flex flex-wrap items-baseline gap-1.5">
                   <span data-testid="family-daily-limit-mobile" className="text-xl font-headline font-semibold text-[var(--terra-ink)] dark:text-white tabular-nums terra-budget-money min-w-0">
-                    {!isCurrentMonthView||!personalOpeningKnown?'—':settings.privacyMode ? '•••' : `${formatBudgetMoney(safeDailyLimit)} ₽`}
+                    {!isCurrentMonthView||!personalOpeningKnown?'—':settings.privacyMode ? '•••' : <NoOrphanMoney formatted={formatBudgetMoney(safeDailyLimit)}/>}
                   </span>
                   
                 </div>
                 {isCurrentMonthView&&personalOpeningKnown&&<span className="terra-budget-daily-available text-xs text-[var(--terra-muted)]">
-                  {personalOnly?'Доступно до зарплаты':'Доступно семье до зарплаты'} ({remainingDays} дн.): <strong className="text-[var(--terra-ink)] font-semibold">{settings.privacyMode ? '•••' : `${formatBudgetMoney(availableBalance)} ₽`}</strong>
+                  {personalOnly?'Доступно до зарплаты':'Доступно семье до зарплаты'} ({remainingDays} дн.): <strong className="text-[var(--terra-ink)] font-semibold">{settings.privacyMode ? '•••' : <NoOrphanMoney formatted={formatBudgetMoney(availableBalance)}/>}</strong>
                 </span>}
               </div>
               {!personalOpeningKnown && (
@@ -869,15 +871,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             </button>
           )}
 
-          <button 
-            onClick={onOpenAddModal}
-            aria-label="Добавить операцию" 
-            className={ICON_ACTION+' '+TOOLBAR_ACTION_PRIMARY+' min-h-[44px] terra-press'} 
-            title="Добавить операцию" 
-            type="button"
-          >
-            <Plus size={18} strokeWidth={2.5} />
-          </button>
+
         </div>
       </header>
       {renderMemberFilter()}
@@ -900,12 +894,12 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           <div className="py-1">
             <div className="flex flex-wrap items-baseline gap-1.5">
               <span data-testid="family-daily-limit-desktop" className="text-2xl lg:text-3xl font-semibold font-headline text-[var(--terra-ink)] tracking-tight tabular-nums terra-budget-money min-w-0">
-                {!isCurrentMonthView||!personalOpeningKnown?'—':settings.privacyMode ? '•••' : `${formatBudgetMoney(safeDailyLimit)} ₽`}
+                {!isCurrentMonthView||!personalOpeningKnown?'—':settings.privacyMode ? '•••' : <NoOrphanMoney formatted={formatBudgetMoney(safeDailyLimit)}/>}
               </span>
               <span className="text-xs font-semibold text-graphite-muted dark:text-gray-400">/ день</span>
             </div>
             {isCurrentMonthView&&personalOpeningKnown&&<p className="text-xs text-[var(--terra-muted)] mt-0.5">
-              Доступно до зарплаты: {settings.privacyMode ? '•••' : `${formatBudgetMoney(availableBalance)} ₽`}
+              Доступно до зарплаты: {settings.privacyMode ? '•••' : <NoOrphanMoney formatted={formatBudgetMoney(availableBalance)}/>}
             </p>}
           </div>
 

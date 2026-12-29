@@ -1,3 +1,7 @@
+import {WarmFlowPeriod} from './drilldown/WarmFlowPeriod';
+import type {WarmCategoryComparison} from '../utils/warmFlows';
+import {WarmFeedGroups} from './drilldown/WarmFeedGroups';
+import type {WarmFeedActions} from './drilldown/WarmFeedRow';
 import { DASHBOARD_CARD, SECTION_HEADING, TOOLBAR_ACTION, TOOLBAR_ACTION_IDLE, TOOLBAR_ACTION_PRIMARY } from './filterUiTokens';
 import DrillDownRow from './drilldown/DrillDownRow';
 import DrillDownEmpty from './drilldown/DrillDownEmpty';
@@ -9,7 +13,8 @@ import { chartBarPercent, formatAnalyticsShare } from '../utils/analyticsPresent
 import { formatBudgetMoney, sumMoney, formatSignedBudgetMoney } from '../utils/budgetFinancialMath';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import {motion} from 'framer-motion';
+import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
 import { 
   ArrowLeft, Search, SlidersHorizontal, ArrowUpRight, ArrowDownLeft,
   Users, ArrowDown, ArrowUp, BarChart3, Calendar, ArrowRight,
@@ -60,6 +65,8 @@ interface DrillDownMobileProps {
   sortOrder: 'newest' | 'oldest';
   setSortOrder: (s: 'newest' | 'oldest') => void;
   onClose: () => void;
+  directAnalytics?:boolean;closing?:boolean;
+  feedActions?:WarmFeedActions;
   onEditTransaction: (tx: Transaction) => void;
   viewMode: 'inspector' | 'analytics';
   setViewMode: (v: 'inspector' | 'analytics') => void;
@@ -69,6 +76,8 @@ interface DrillDownMobileProps {
   chartSeriesFilter:AnalyticsSeriesFilter;
   setChartSeriesFilter:(value:AnalyticsSeriesFilter)=>void;
   familyTransactions:Transaction[];
+  categoryScopeOptions?:{id:string;label:string}[];activeCategoryId?:string|null;onCategoryScopeChange?:(id:string|null)=>void;
+  flowRows?:Transaction[];transferRows?:Transaction[];categoryComparisons?:Record<string,WarmCategoryComparison>;flowPeriod?:Date;onPeriodChange?:(date:Date)=>void;
   monthLabel:string;
   currentMember?: FamilyMember | null;
   categories?: Category[];
@@ -104,6 +113,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
   sortOrder,
   setSortOrder,
   onClose,
+  directAnalytics=false,closing=false,feedActions,
   onEditTransaction,
   viewMode,
   setViewMode,
@@ -112,7 +122,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
   chartData,
   chartSeriesFilter,
   setChartSeriesFilter,
-  familyTransactions,
+  familyTransactions,flowRows,transferRows,categoryComparisons,flowPeriod,onPeriodChange,categoryScopeOptions,activeCategoryId,onCategoryScopeChange,
   monthLabel,
   currentMember,
   categories = [],
@@ -120,7 +130,8 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
 }) => {
   const formatAmount=(value:number)=>privacyMode?'•••':formatBudgetMoney(value);
   const [showFilterOptions, setShowFilterOptions] = useState(false);
-  const surface=useModalSurface(()=>{if(viewMode==='analytics')setViewMode('inspector');else onClose();},{initialSelector:'[aria-label="Закрыть или вернуться назад"]'});
+  const reduced=Boolean(useReducedMotion());
+  const surface=useModalSurface(()=>{if(viewMode==='analytics'&&!directAnalytics)setViewMode('inspector');else onClose();},{initialSelector:'[aria-label="Закрыть или вернуться назад"]'});
 
 
   const memberInitial = (currentMember?.name || 'П').charAt(0).toUpperCase();
@@ -136,11 +147,11 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
   );
 
   return (
-    <motion.div {...surface} role="dialog" aria-modal="true" aria-label="Аналитика операций" data-testid="transaction-drilldown" data-view={viewMode}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
+    <motion.div {...surface} role="dialog" aria-modal="true" aria-label="Аналитика операций" data-testid="transaction-drilldown" data-view={viewMode} data-warm-feed={feedActions&&viewMode==='inspector'?'true':undefined} data-warm-flow={viewMode==='analytics'?'true':undefined} data-flow-closing={closing?'true':undefined}
+      initial={reduced?false:{opacity:0}}
+      animate={{ opacity: closing?0:1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.15, ease: 'easeOut' }}
+      transition={{ duration: reduced?0:.15, ease: 'easeOut' }}
       className="fixed inset-0 z-[2000] bg-[var(--terra-canvas)] text-[var(--terra-ink)] flex flex-col font-body overflow-hidden"
     >
       
@@ -171,13 +182,13 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
           ) : (
             <>
               <div data-testid="drilldown-analytics-heading" className="flex items-center gap-2 min-w-0 flex-1">
-                <button type="button" onClick={()=>setViewMode('inspector')} aria-label="Назад к операциям"
+                <button type="button" onClick={directAnalytics?onClose:()=>setViewMode('inspector')} aria-label={directAnalytics?'Закрыть потоки':'Назад к операциям'}
                   className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] text-[var(--terra-ink)] hover:bg-[var(--terra-soft)] transition-colors">
                   <ArrowLeft size={22} aria-hidden="true"/>
                 </button>
                 <div className="flex-1 min-w-0 py-1">
-                  <h1 className="text-base font-headline font-semibold text-[var(--terra-ink)] leading-tight [overflow-wrap:anywhere]">{categoryTitle==='Все операции за месяц'?'Аналитика операций':categoryTitle}</h1>
-                  <p className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">{currentMonthFormatted} · {familyTransactionsCount} оп.</p>
+                  <h1 className="text-base font-headline font-semibold text-[var(--terra-ink)] leading-tight [overflow-wrap:anywhere]">{categoryTitle==='Все операции за месяц'?(directAnalytics?'Потоки':'Аналитика операций'):categoryTitle}</h1>
+                  <p className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">{!onPeriodChange&&currentMonthFormatted+' · '}{flowRows?.length??familyTransactionsCount} оп. без переводов</p>
                 </div>
               </div>
             </>
@@ -202,6 +213,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <h2 className="text-sm font-semibold text-[var(--terra-ink)]">Итого за период</h2>
                 <span className="text-xs text-[var(--terra-muted)]">{currentMonthFormatted}</span>
+                <span className="basis-full text-xs text-[var(--terra-muted)]">Без внутренних переводов</span>
               </div>
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="text-xl font-headline font-semibold tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{formatSignedBudgetMoney(netBalance,privacyMode,true)}</span>
@@ -236,7 +248,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
               </div>
 
               {/* Grouped Day Feeds */}
-              {groupedTransactionsByDay.length === 0 ? (
+              {feedActions?<WarmFeedGroups groups={groupedTransactionsByDay.map(g=>({dateKey:g.dateObj.toLocaleDateString('sv-SE'),net:g.dayTotal,txs:g.txs}))} categories={categories} members={members} privacy={privacyMode} actions={feedActions} onEdit={onEditTransaction}/>:groupedTransactionsByDay.length === 0 ? (
                 <DrillDownEmpty/>
               ) : (
                 groupedTransactionsByDay.map(group => (
@@ -260,8 +272,12 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
           /* ===================================================================== */
           <div className="flex flex-col space-y-4 pt-2">
             
-            {payeePicker}
+            <div className="warm-flow-mobile-filters">
+             {onCategoryScopeChange&&<label className="flex flex-col gap-1 min-w-0"><span className="text-xs font-medium text-[var(--terra-muted)]">Категория</span><select aria-label="Категория потоков" value={activeCategoryId??''} onChange={e=>onCategoryScopeChange(e.target.value||null)} className="w-full min-w-0 min-h-[44px] rounded-xl px-2 bg-[var(--terra-surface)] border border-[var(--terra-control-border)] text-sm text-[var(--terra-ink)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><option value="">Все категории</option>{categoryScopeOptions?.map(c=><option key={c.id} value={c.id}>{c.label}</option>)}{activeCategoryId&&!categoryScopeOptions?.some(c=>c.id===activeCategoryId)&&<option value={activeCategoryId}>{categories?.find(c=>c.id===activeCategoryId)?.label??'Категория'} · нет расходов</option>}</select></label>}
+             {payeePicker}
+            </div>
             {/* Key KPI Metrics Grid */}
+            <WarmFlowPeriod period={flowPeriod} onChange={onPeriodChange}/>
             <DrillDownAnalyticsSummary
               mobile privacyMode={privacyMode} totalExpense={totalExpense} totalIncome={totalIncome}
               netBalance={netBalance} avgDaily={avgDaily} averageDays={averageDays}
@@ -270,7 +286,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
 
             {/* Shared chart and merchant details */}
             {privacyMode?<p role="status" className="p-4 rounded-xl bg-[var(--terra-surface)] text-sm text-[var(--terra-muted)]">График скрыт в режиме приватности</p>:<DrillDownAnalyticsChart
-              familyTransactions={familyTransactions} chartData={chartData} hasFutureAmounts={hasFutureAmounts}
+              familyTransactions={flowRows??familyTransactions} transferRows={transferRows} comparisons={categoryComparisons} members={members} onEditTransaction={onEditTransaction} period={flowPeriod} onPeriodChange={onPeriodChange} chartData={chartData} hasFutureAmounts={hasFutureAmounts}
               chartGranularity={chartGranularity} setChartGranularity={setChartGranularity}
               chartSeriesFilter={chartSeriesFilter} setChartSeriesFilter={setChartSeriesFilter}
               monthLabel={monthLabel} categories={categories} mobile
@@ -302,7 +318,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
                           <div className="flex items-center gap-2">
                             <div 
                               className="w-7 h-7 rounded-full text-white flex items-center justify-center font-bold text-xs shadow-2xs"
-                              style={{ backgroundColor: item.member?.color || '#4A7C59' }}
+                              style={{ backgroundColor: `color-mix(in srgb,${item.member?.color||'#4A7C59'} 55%,var(--accent-sage))` }}
                             >
                               {initial}
                             </div>
@@ -324,7 +340,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
                             className="h-full rounded-full terra-progress"
                             style={{ 
                               width: `${chartBarPercent(item.share,100)}%`,
-                              backgroundColor: item.member?.color || (idx === 0 ? '#4A7C59' : '#C4A66A')
+                              backgroundColor: `color-mix(in srgb,${item.member?.color||(idx===0?'#4A7C59':'#C4A66A')} 55%,var(--accent-sage))`
                             }}
                           />
                         </div>

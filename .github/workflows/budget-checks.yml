@@ -26,10 +26,10 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: |
-            bun.lock
+            package-lock.json
             package.json
       - name: Install dependencies
-        run: npm install --prefer-offline --no-audit --no-fund
+        run: npm ci --prefer-offline --no-audit --no-fund
       # Fast independent gate: critical finance invariants and CI configuration.
       # Budget CI/check owns the full test suite, TypeScript and Vite build.
       - name: Critical financial and CI regressions

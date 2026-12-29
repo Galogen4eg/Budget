@@ -1,3 +1,4 @@
+import {currentWarmFeedbackScope,triggerWarmFeedback} from '../utils/warmFeedback';
 import {TerraDialogHeader, TerraDialogBody, TerraDialogFooter} from './TerraDialogParts';
 import {TerraEmptyState} from './TerraEmptyState';
 import React, { useState, useEffect, useMemo, useRef, useLayoutEffect } from 'react';
@@ -33,6 +34,7 @@ interface Props {
   settings: AppSettings;
   transactions?: Transaction[];
   onClose?: () => void;
+  onPaymentConfirmed?:(paid:boolean)=>void;
 }
 
 type CalculationMode = 'manual' | 'auto';
@@ -86,7 +88,7 @@ const DebtSnowball: React.FC<Props> = ({
   setDebts, 
   settings, 
   transactions = [], 
-  onClose 
+  onClose,onPaymentConfirmed
 }) => {
   const money=(value:number)=>privateAmount(value,Boolean(settings.privacyMode),formatCurrencyWithKopecks);
   const ratio=(value:number)=>privatePercentage(value,Boolean(settings.privacyMode));
@@ -348,6 +350,7 @@ const DebtSnowball: React.FC<Props> = ({
   };
 
   const togglePaidStatus = async (id: string, expectedPaid:boolean, reportError:(reason:string)=>void) => {
+    const feedbackScope=currentWarmFeedbackScope();
     const debt = debts.find(d => d.id === id);
     if (!debt || pendingDebtPayment.current.has(id)) return;
     pendingDebtPayment.current.add(id);
@@ -383,6 +386,7 @@ const DebtSnowball: React.FC<Props> = ({
       if(!familyId)throw new Error('Семейный аккаунт недоступен');
       await updateMandatoryPaymentBundle({mandatoryExpenses:financialSettings.mandatoryExpenses??[],manualPaidExpenses:{}},[{id,changes:updates,expected:debt}]);
     }
+    if(feedbackScope===currentWarmFeedbackScope()){if(onPaymentConfirmed)onPaymentConfirmed(!isCurrentlyPaid);else triggerWarmFeedback(isCurrentlyPaid?'switch':'success');}
     if(isCurrentlyPaid&&!balanceRestored)toast.info('Отметка снята без изменения остатка. При необходимости уточните остаток в редакторе долга.');
     return true;
     }catch(error){reportError(error instanceof Error?error.message:'Не удалось изменить оплату долга.');}
@@ -523,7 +527,7 @@ const DebtSnowball: React.FC<Props> = ({
   };
 
   return (
-    <div data-debt-screen className="space-y-4 w-full min-w-0 text-[var(--terra-ink)] font-sans pb-4">
+    <div data-debt-screen data-warm-debts="true" className="space-y-4 w-full min-w-0 text-[var(--terra-ink)] font-sans pb-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           {onClose&&<button type="button" onClick={onClose} aria-label="Все сервисы" title="Все сервисы" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}><ChevronLeft size={18} aria-hidden="true"/><span className="hidden md:inline"><span>Все сервисы</span></span></button>}

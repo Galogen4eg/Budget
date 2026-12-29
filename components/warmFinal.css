@@ -1,0 +1,82 @@
+/* Final cross-application semantic bridge: all actual routes and portals use the
+ existing locally shipped Inter and Warm palette, no external font dependency. */
+html:root {
+ --terra-canvas:var(--bg-canvas);--terra-surface:var(--bg-surface);--terra-soft:var(--bg-surface-muted);
+ --terra-border:var(--hairline-strong);--terra-ink:var(--text-primary);--terra-muted:var(--text-secondary);
+ --terra-primary-solid:#2D5E40;--terra-primary-hover:#244C34;--terra-primary-text:var(--accent-sage);
+ --terra-primary-soft:var(--accent-sage-soft);--terra-focus:var(--accent-sage);--terra-accent:var(--accent-amber);
+ --terra-control-border:#80766A;--terra-income-chart:var(--accent-sage);--terra-expense-chart:var(--accent-terracotta);
+}
+html.dark {
+ --terra-primary-solid:#315C41;--terra-primary-hover:#3D7250;--terra-control-border:#A29A8C;
+ --terra-danger-text:#F1A08A;--terra-danger-soft:var(--accent-terracotta-soft);
+}
+html body,html :is(.font-sans,.font-headline,.font-body,.font-display,.terra-boot-error){font-family:var(--warm-font,Inter,system-ui,sans-serif)}
+html .font-mono{font-family:ui-monospace,monospace}
+html body{font-variant-numeric:tabular-nums}
+.warm-sound-toggle{width:44px;height:44px;min-width:44px;display:grid;place-items:center;border-radius:12px;color:var(--terra-muted)}
+.warm-sound-toggle[aria-pressed=true]{color:var(--terra-primary-text);background:var(--terra-primary-soft)}
+.warm-sound-toggle:focus-visible{outline:2px solid var(--terra-focus);outline-offset:-2px}
+.warm-sound-toggle:disabled{opacity:.55}
+[data-warm-kinetic=foundation] .warm-cent{font-size:.72em;color:var(--text-secondary)}
+[data-warm-settings=true] .terra-settings-sidebar .terra-settings-nav-row{position:relative;isolation:isolate}
+[data-warm-settings=true] .terra-settings-sidebar .terra-settings-nav-row[aria-current=page]{background:transparent!important}
+.warm-settings-active-pill{position:absolute;inset:0;border-radius:14px;background:var(--terra-primary-soft);z-index:-1;pointer-events:none}
+[data-warm-context=reserve] [data-testid=reserve-total]{color:var(--terra-ink);background:radial-gradient(ellipse at left center,color-mix(in srgb,var(--accent-amber) 14%,transparent),transparent 80%)}
+[data-warm-context=savings] .terra-savings-value{background:radial-gradient(ellipse at right center,color-mix(in srgb,var(--accent-cobalt) 12%,transparent),transparent 85%);border-radius:12px}
+[data-warm-context=neutral] :is([data-testid=reserve-total],.terra-savings-value){background:none}
+[data-tab-panel].flex{animation:warm-route-enter 240ms var(--warm-ease)}
+@keyframes warm-route-enter{from{opacity:0;translate:0 6px}to{opacity:1;translate:0 0}}
+/* The acknowledged moving phase alone reveals a line over the now-completed text. */
+[data-warm-shopping-moving=true][data-warm-shopping-checked=true] [data-shopping-title],
+[data-task-moving=true][data-task-completed=true] .warm-agenda-title{text-decoration:none;background-image:linear-gradient(currentColor,currentColor);background-repeat:no-repeat;background-position:left center;background-size:100% 1px;animation:warm-strike 240ms ease-out both}
+@keyframes warm-strike{from{background-size:0 1px}to{background-size:100% 1px}}
+@media(prefers-reduced-motion:reduce){[data-tab-panel].flex{animation:none}}
+html[data-warm-reduced-motion=true] [data-tab-panel].flex{animation:none!important}
+
+.warm-money-tail{white-space:nowrap;display:inline-block}
+.warm-agenda-heading-text{min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+[data-plans-agenda]>div:first-child>button{flex:1;min-width:0;text-align:left}
+[data-plans-agenda]>div:first-child :is(svg,details){flex-shrink:0}
+@media(max-width:360px){
+ .warm-flow-mobile-filters{grid-template-columns:minmax(0,1fr)}
+ [data-warm-plans=true] .terra-plans-mobile-month{margin-inline:-12px;padding:0!important;border-radius:12px!important}
+ [data-warm-plans=true] [data-testid=plans-month-grid-scroll]{width:100%;max-width:100%}
+ [data-warm-plans=true] [data-testid=plans-month-grid-scroll]>div{min-width:320px}
+ [data-warm-plans=true] [data-plans-agenda]{padding:6px!important}
+ [data-warm-plans=true] [data-plans-agenda] button[aria-controls=family-agenda-content]{padding-inline:3px;gap:4px;font-size:13px}
+ [data-warm-kinetic=foundation][data-overview-composition=b-plus-r2] [data-overview-financial-summary]>.terra-overview-summary-zone.terra-overview-summary-main{padding:10px 8px;gap:4px}
+ [data-warm-kinetic=foundation] .terra-overview-reserve-link{gap:4px}
+ [data-warm-kinetic=foundation] .terra-overview-stream{gap:8px}
+}
+
+[data-warm-feed=true] [data-warm-feed-summary]{background:var(--bg-canvas)!important;border-color:var(--hairline-strong)!important;padding:16px!important}
+[data-warm-feed=true] .warm-feed-kpi{background:transparent!important;border:0!important;border-bottom:1px solid var(--hairline-strong)!important;border-radius:0!important;box-shadow:none!important;padding:10px 0!important;min-width:0}
+[data-warm-feed=true] .warm-feed-kpi :is(.text-rose-600,.dark\:text-rose-400){color:var(--terra-danger-text)!important}
+[data-warm-feed=true] .warm-feed-kpi :is(.text-\[\#4A7C59\],.dark\:text-green-400){color:var(--terra-primary-text)!important}
+@media(min-width:1024px){
+ [data-warm-flow=true] .warm-flow-content>section[aria-label="Динамика операций"]{padding-block:0!important}
+ [data-warm-flow=true] .warm-flow-content .warm-flow-category-toggle{max-width:860px;margin-inline:auto;padding-block:8px}
+ [data-warm-plans=true] .terra-calendar-desktop-grid{grid-auto-rows:minmax(68px,auto)}
+ [data-warm-plans=true] .terra-calendar-desktop-grid>.terra-calendar-day:has(.terra-plans-event-preview){min-height:94px}
+}
+
+.warm-mobile-account-details{min-width:0;border-bottom:1px solid var(--hairline);padding:4px 8px 8px}
+
+html[data-warm-page-hidden=true] *,html[data-warm-page-hidden=true] *::before,html[data-warm-page-hidden=true] *::after{animation-play-state:paused!important}
+
+@media(max-width:360px){
+ [data-terra-mobile-header]{flex-wrap:nowrap!important;padding-inline:8px!important;gap:4px!important}
+ [data-terra-mobile-header] .terra-mobile-actions{flex:0 0 auto;flex-wrap:nowrap!important;gap:0!important}
+ [data-terra-mobile-header] .terra-mobile-title{font-size:clamp(18px,6vw,22px)!important;overflow-wrap:anywhere}
+}
+
+@media(max-width:360px){[data-warm-flow=true] .warm-flow-mobile-filters{grid-template-columns:minmax(0,1fr)!important}}
+@media(min-width:1024px){
+ [data-warm-plans=true] [data-plans-revision=p2] .terra-calendar-desktop-grid{grid-auto-rows:minmax(68px,max-content)!important;align-content:start}
+ [data-warm-plans=true] [data-plans-revision=p2] .terra-calendar-desktop-grid .terra-plans-cell-preview:empty{min-height:0}
+}
+
+html[data-warm-reduced-motion=true] .terra-progress{transition:none!important}
+
+@media(max-width:320px){.warm-mobile-category-grid{grid-template-columns:minmax(0,1fr)!important}}

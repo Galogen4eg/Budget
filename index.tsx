@@ -1,7 +1,7 @@
 
 import React, { Component, ErrorInfo, ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { MotionConfig } from 'framer-motion';
+import {WarmFeedbackProvider} from './hooks/useWarmFeedback';
 import App from './App';
 import { AuthProvider } from './contexts/AuthContext';
 import { DataProvider } from './contexts/DataContext';
@@ -75,7 +75,7 @@ root.render(
     <ErrorBoundary>
       <AuthProvider>
         <DataProvider>
-          <MotionConfig reducedMotion="user"><App /></MotionConfig>
+          <WarmFeedbackProvider><App /></WarmFeedbackProvider>
         </DataProvider>
       </AuthProvider>
     </ErrorBoundary>

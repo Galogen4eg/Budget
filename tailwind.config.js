@@ -30,11 +30,11 @@ export default {
         "slate-pine": "#50756C"
       },
       fontFamily: {
-        sans: ['"Nunito Sans"', 'system-ui', 'sans-serif'],
-        headline: ['"Literata"', 'serif'],
-        body: ['"Nunito Sans"', 'system-ui', 'sans-serif'],
-        display: ['"Literata"', 'serif'],
-        mono: ['"JetBrains Mono"', 'monospace'],
+        sans: ['Inter', 'system-ui', 'sans-serif'],
+        headline: ['Inter', 'system-ui', 'sans-serif'],
+        body: ['Inter', 'system-ui', 'sans-serif'],
+        display: ['Inter', 'system-ui', 'sans-serif'],
+        mono: ['ui-monospace', 'monospace'],
       },
       boxShadow: {
         'soft': '0 10px 40px -10px rgba(0, 0, 0, 0.08)'

@@ -14,6 +14,8 @@ import { toast } from 'sonner';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import { addItem, addItemsBatch, saveTransactionWithGoal,saveFamilyPlanEvent } from '../utils/db';
+import {warmLocalProposal} from '../utils/warmSmartProposal';
+import {decodeGrokAction} from '../utils/grokActions';
 import { queryGrokAssistant } from '../utils/grokAssistant';
 import { updateGrokSettings } from '../utils/grokClient';
 import { AssistantMessageText } from './AssistantMessageText';
@@ -57,6 +59,8 @@ interface Message {
 
 interface AIChatProps {
   readonly onClose?: () => void;
+  readonly entryMode?:'smart'|'voice';
+  readonly onConfirmedAction?:()=>void;
   readonly onOpenSettings?: () => void;
   readonly onOpenReconciliation?: () => void;
 }
@@ -84,7 +88,7 @@ export const AIChat: React.FC<AIChatProps> = props=>{
  const scope=assistantHistoryKey({familyId,uid:user?.uid,householdPersonal,personalDisplayOnly,budgetMode,privateView:Boolean(settings.privacyMode)});
  return <ScopedAIChat key={scope} historyKey={scope} {...props}/>;
 };
-const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOpenSettings,onOpenReconciliation,historyKey }) => {
+const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOpenSettings,onOpenReconciliation,historyKey,entryMode,onConfirmedAction }) => {
   const { 
     transactions, setTransactions, 
     shoppingItems, setShoppingItems, 
@@ -95,7 +99,7 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
   } = useData();
   const { familyId, user, isOfflineMode } = useAuth();
   const [provider,setProvider]=useState<'loading'|'existing'|'grok'|'cloudflare'|'unavailable'>(user&&!isOfflineMode?'loading':'existing');
-  const [grokProposal,setGrokProposal]=useState<{id:string;output:AIAssistantOutput;description:string;provider:'grok'|'cloudflare'}|null>(null);
+  const [grokProposal,setGrokProposal]=useState<{id:string;output:AIAssistantOutput;description:string;provider:'grok'|'cloudflare'|'existing'}|null>(null);
   const requestRef=useRef<AbortController|null>(null);
   const [editProposal,setEditProposal]=useState<EditProposal|null>(null);
   const [reconcileOffered,setReconcileOffered]=useState(false);
@@ -123,8 +127,9 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [showVoiceOverlay, setShowVoiceOverlay] = useState(false);
+  const [voiceActive,setVoiceActive]=useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [showAttachMenu, setShowAttachMenu] = useState(false);
+  const [showAttachMenu, setShowAttachMenu] = useState(entryMode==='voice');
   const attachRef = useRef<HTMLButtonElement>(null);
 
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -142,8 +147,7 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
   // Gemini API Key
   const activeApiKey = useMemo(() => {
     return (
-      settings.geminiApiKey?.trim() || 
-      (typeof process !== 'undefined' ? (process.env.GEMINI_API_KEY || process.env.API_KEY) : '') ||
+      settings.geminiApiKey?.trim() ||
       ''
     );
   }, [settings.geminiApiKey]);
@@ -206,7 +210,7 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
     const recognition=recognitionRef.current;
     recognitionRef.current=null;
     if(recognition){try{recognition.abort();}catch{}}
-    setShowVoiceOverlay(false);
+    setVoiceActive(false);setShowVoiceOverlay(false);
   };
   const voiceSurface=useModalSurface(closeVoiceModal,{enabled:showVoiceOverlay,initialSelector:'[data-voice-cancel]'});
   useModalBackHandler(showVoiceOverlay,closeVoiceModal);
@@ -218,7 +222,8 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
       recognition.lang='ru-RU';
       recognition.continuous=false;
       recognition.interimResults=false;
-      recognitionRef.current=recognition;
+      recognitionRef.current=recognition;setVoiceActive(false);
+      recognition.onstart=()=>{if(recognitionRef.current===recognition)setVoiceActive(true);};
       recognition.onresult=(event:any)=>{
         if(recognitionRef.current!==recognition)return;
         const transcript=String(event.results?.[0]?.[0]?.transcript??'').trim();
@@ -227,7 +232,7 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
       recognition.onend=()=>{
         if(recognitionRef.current!==recognition)return;
         recognitionRef.current=null;
-        setShowVoiceOverlay(false);
+        setVoiceActive(false);setShowVoiceOverlay(false);
       };
       recognition.onerror=()=>{
         if(recognitionRef.current!==recognition)return;
@@ -339,11 +344,11 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
     const controller=new AbortController();requestRef.current=controller;
 
     try {
-      const historyPayload = requestHistory.filter(m=>!m.isError).map(m => ({ role: m.role, text: m.text }));
+      const historyPayload = entryMode&&settings.privacyMode?[]:requestHistory.filter(m=>!m.isError).map(m => ({ role: m.role, text: m.text }));
       const context={
-        transactions:provider==='grok'?(settings.privacyMode?[]:displayTransactions):personalDisplayOnly?displayTransactions:transactions,
+        transactions:entryMode?(settings.privacyMode?[]:displayTransactions):provider==='grok'?(settings.privacyMode?[]:displayTransactions):personalDisplayOnly?displayTransactions:transactions,
         categories,
-        members:provider==='grok'||personalDisplayOnly?displayMembers:householdPersonal?members.filter(m=>m.userId&&m.userId===user?.uid):members,
+        members:entryMode||provider==='grok'||personalDisplayOnly?displayMembers:householdPersonal?members.filter(m=>m.userId&&m.userId===user?.uid):members,
         shoppingItems,events,currency:settings.currency||'₽',
       };
       let assistantOutput:AIAssistantOutput;
@@ -366,18 +371,21 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
           setMessages(prev=>[...prev,{id:'reconcile_'+Date.now(),role:'model',text:'Для очистки дублей нужна свежая полная выписка Альфа-Банка. Откройте сверку: Budget покажет подтверждённые пары и изменение итога. Без вашего подтверждения записи не изменятся.',createdAt:Date.now(),timeStr:getCurrentFormattedTime()}]);return;
         }
         assistantOutput=result;
-      }else assistantOutput=provider==='grok'&&user
+      }else if(entryMode&&provider==='existing'&&!activeApiKey)assistantOutput=warmLocalProposal(prompt,context);
+      else assistantOutput=provider==='grok'&&user
         ?await queryGrokAssistant(user.uid,prompt,historyPayload,context,Boolean(settings.privacyMode))
-        :await queryGeminiAssistant(prompt,historyPayload,context,activeApiKey);
+        :await queryGeminiAssistant(prompt,historyPayload,context,activeApiKey,entryMode?()=>warmLocalProposal(prompt,context):undefined);
       if(!activeScopeRef.current)return;
-      if((provider==='grok'||provider==='cloudflare')&&['add_transaction','add_shopping','create_event'].includes(assistantOutput.actionType)){
+      if(entryMode&&provider==='existing')assistantOutput=decodeGrokAction(JSON.stringify({action:assistantOutput.actionType,reply:assistantOutput.replyText,transaction:assistantOutput.transactionPayload,shoppingItems:assistantOutput.shoppingPayload?.items?.map(item=>({...item,unit:item.unit||'шт'})),event:assistantOutput.eventPayload}),categories);
+      if((entryMode||provider==='grok'||provider==='cloudflare')&&['add_transaction','add_shopping','create_event'].includes(assistantOutput.actionType)){
+        if(!familyId||!user||auth.currentUser?.uid!==user.uid)throw new Error('Семья не подключена. Запись не создана.');
         const tx=assistantOutput.transactionPayload,ev=assistantOutput.eventPayload,items=assistantOutput.shoppingPayload?.items;
         const owner=members.find(m=>m.userId===user?.uid);
         if(tx&&!owner)throw new Error('Профиль участника не подтверждён');
         const description=tx
           ?(tx.type==='income'?'Доход: ':'Расход: ')+tx.amount.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+context.currency+' · '+(categories.find(cat=>cat.id===tx.categoryId)?.label||tx.categoryId)+' · '+tx.date+' · '+owner?.name+(tx.note?' · '+tx.note:'')
           :ev?ev.title+' · '+ev.date+' '+ev.time:items?.map(item=>item.title+' ('+item.amount+' '+item.unit+')').join(', ')||'';
-        setGrokProposal({id:crypto.randomUUID(),output:assistantOutput,description,provider});
+        setGrokProposal({id:crypto.randomUUID(),output:assistantOutput,description,provider:provider==='grok'||provider==='cloudflare'?provider:'existing'});
         return;
       }
       await executeAssistantAction(assistantOutput);
@@ -592,8 +600,9 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
             <p className="font-headline font-semibold text-base text-[var(--terra-ink)] mb-1">
               Голосовой ввод
             </p>
-            <p className="text-xs text-[#4a4e4a] dark:text-stone-400 mb-6 text-center">
-              Распознанный текст появится в поле сообщения.
+            {voiceActive&&<div data-voice-active className="warm-voice-bars" aria-hidden="true">{Array.from({length:8},(_,i)=><i key={i} style={{animationDelay:`${i*73}ms`,animationDuration:`${500+(i%4)*90}ms`}}/>)}</div>}
+            <p role="status" className="text-xs text-[#4a4e4a] dark:text-stone-400 mb-6 text-center">
+              {voiceActive?'Слушаем. Распознанный текст появится в поле сообщения.':'Ожидаем разрешение и запуск распознавания…'}
             </p>
 
             <div className="flex items-center gap-3 w-full">
@@ -606,7 +615,7 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
               </button>
               <button 
                 type="button"
-                onClick={finishVoiceRecording}
+                onClick={finishVoiceRecording} disabled={!voiceActive}
                 className="flex-1 min-h-[44px] py-3.5 px-4 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-sm font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <CheckCircle2 size={18} />
@@ -727,6 +736,7 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
           if(!activeScopeRef.current)throw new Error('Аккаунт изменился');
           await executeAssistantAction(grokProposal.output,grokProposal.id);
           if(!activeScopeRef.current)return;
+          if(entryMode)onConfirmedAction?.();
           const output=grokProposal.output;
           setMessages(prev=>[...prev,{id:'confirmed_'+grokProposal.id,role:'model',text:'Сохранено: '+grokProposal.description,actionType:output.actionType,shoppingPayload:output.shoppingPayload,eventPayload:output.eventPayload,transactionPayload:output.transactionPayload,createdAt:Date.now(),timeStr:getCurrentFormattedTime()}]);
           setGrokProposal(null);

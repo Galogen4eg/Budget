@@ -2,8 +2,8 @@ import { useState, useMemo, useCallback, useRef } from 'react';
 import { ShoppingItem } from '../types';
 import { parseQuickShoppingInput, createShoppingItemsFromQuickText } from '../utils/quickShoppingParser';
 import { recordCommittedShoppingEvents, applyCommittedShoppingChanges } from '../utils/shoppingManager';
-import { recordPurchaseEvent } from '../utils/frequentPurchases';
-import { saveShoppingMerge, updateItem } from '../utils/db';
+import { saveShoppingMerge } from '../utils/db';
+import {useWarmShoppingCompletion,type WarmShoppingCompletion} from './useWarmShoppingCompletion';
 import { toast } from 'sonner';
 
 export interface UseQuickShoppingInput {
@@ -11,6 +11,7 @@ export interface UseQuickShoppingInput {
   setShoppingItems: React.Dispatch<React.SetStateAction<ShoppingItem[]>>;
   familyId: string | null;
   currentMemberId: string;
+  uid?:string;
 }
 
 export interface UseQuickShoppingOutput {
@@ -18,6 +19,8 @@ export interface UseQuickShoppingOutput {
   setNewShoppingTitle: (val: string) => void;
   isAddingShopping: boolean;
   pendingShoppingIds: readonly string[];
+  completion:WarmShoppingCompletion;
+  presentedShoppingItems:ShoppingItem[];
   liveParsedShopping: ReturnType<typeof parseQuickShoppingInput>;
   handleToggleShopping: (item: ShoppingItem) => Promise<void>;
   handleAddShoppingInline: (e: React.FormEvent) => Promise<void>;
@@ -30,42 +33,20 @@ export function useQuickShopping({
   shoppingItems,
   setShoppingItems,
   familyId,
-  currentMemberId,
+  currentMemberId,uid,
 }: UseQuickShoppingInput): UseQuickShoppingOutput {
   const [newShoppingTitle, setNewShoppingTitle] = useState('');
   const [isAddingShopping, setIsAddingShopping] = useState(false);
   const addingRef=useRef(false);
-  const togglingRef=useRef(new Set<string>());
-  const [pendingShoppingIds,setPendingShoppingIds]=useState<string[]>([]);
+  const completion=useWarmShoppingCompletion(shoppingItems,familyId,uid);
+  const pendingShoppingIds=shoppingItems.filter(item=>completion.disabled(item.id)).map(item=>item.id);
+  const presentedShoppingItems=completion.rows(shoppingItems);
 
   const liveParsedShopping = useMemo(() => {
     return parseQuickShoppingInput(newShoppingTitle);
   }, [newShoppingTitle]);
 
-  const handleToggleShopping = useCallback(async (item: ShoppingItem) => {
-    if(togglingRef.current.has(item.id))return;
-    togglingRef.current.add(item.id);
-    setPendingShoppingIds(prev=>[...prev,item.id]);
-    const nextCompleted = !item.completed;
-    const completedAt = nextCompleted ? Date.now() : null;
-
-    try {
-      if (!familyId) throw new Error('Семейный аккаунт недоступен');
-      await updateItem(familyId, 'shopping', item.id, { completed: nextCompleted, completedAt });
-      setShoppingItems(prev => prev.map(i => i.id === item.id ? { ...i, completed: nextCompleted, completedAt } : i));
-      recordPurchaseEvent(
-        item.title,
-        nextCompleted ? 'completed' : 'restored',
-        { category: item.category, amount: item.amount, unit: item.unit, price: item.estimatedPrice }
-      );
-    } catch (err) {
-      console.error('Failed to toggle shopping item status', err);
-      toast.error('Не удалось обновить статус покупки');
-    } finally {
-      togglingRef.current.delete(item.id);
-      setPendingShoppingIds(prev=>prev.filter(id=>id!==item.id));
-    }
-  }, [familyId, setShoppingItems]);
+  const handleToggleShopping = async(item:ShoppingItem)=>{await completion.toggle(item);};
 
   const handleAddShoppingInline = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,7 +86,7 @@ export function useQuickShopping({
     newShoppingTitle,
     setNewShoppingTitle,
     isAddingShopping,
-    pendingShoppingIds,
+    pendingShoppingIds,completion,presentedShoppingItems,
     liveParsedShopping,
     handleToggleShopping,
     handleAddShoppingInline,

@@ -23,14 +23,14 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: |
-            bun.lock
+            package-lock.json
             package.json
       - uses: actions/setup-java@v5
         if: needs.scope.outputs.profile != 'unit-development'
         with:
           distribution: temurin
           java-version: '21'
-      - run: npm install --prefer-offline --no-audit --no-fund
+      - run: npm ci --prefer-offline --no-audit --no-fund
       - name: Component ownership and repeated control inventory
         run: node scripts/auditUiSystem.mjs
       - name: Check UX contract and existing targeted regressions

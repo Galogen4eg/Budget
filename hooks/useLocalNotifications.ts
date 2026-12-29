@@ -1,3 +1,4 @@
+import {vibrateWarm} from '../utils/warmFeedback';
 import { useEffect,useRef,useState } from 'react';
 import type { Dispatch,SetStateAction } from 'react';
 import type { AppNotification } from '../types';
@@ -47,7 +48,7 @@ export function useLocalNotifications(scope:Scope){
     if('Notification' in window&&Notification.permission==='granted'){
      for(const item of delivered)try{new Notification(item.title,{body:item.message,icon:'/favicon.ico',tag:item.id});}catch{}
     }
-    try{navigator.vibrate?.([200,100,200]);}catch{}
+    try{vibrateWarm([200,100,200]);}catch{}
    }
   };
   window.addEventListener('storage',storage);

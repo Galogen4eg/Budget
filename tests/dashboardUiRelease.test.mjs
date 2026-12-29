@@ -23,7 +23,9 @@ test('dashboard charts share card and readout tokens, stable plot geometry and n
  assert.match(css,/@media\(min-width:1024px\)\{\.terra-overview-chart-plot\{height:224px;\}\}/);
 });
 test('motion respects OS preferences without changing scroll or data',()=>{
- assert.match(read('index.tsx'),/MotionConfig reducedMotion="user"/);
+ assert.match(read('index.tsx'),/<WarmFeedbackProvider><App/);
+ assert.match(read('hooks/useWarmFeedback.tsx'),/MotionConfig reducedMotion=\{reduced\?/);
+ assert.match(read('hooks/useWarmFeedback.tsx'),/prefers-reduced-motion: reduce/);
  assert.match(read('index.html'),/href="\/terra-ui.css"/);
  const css=read('public/terra-ui.css');
  assert.match(css,/@media \(prefers-reduced-motion: reduce\)/);
@@ -39,9 +41,9 @@ test('toolbar and navigation use stable touch targets and shared colors',()=>{
  assert.match(read('components/TerraMobileHeader.tsx'),/TOOLBAR_ACTION_QUIET/);
  assert.match(tokens,/TOOLBAR_ACTION_QUIET = 'terra-action-quiet text-\[var\(--terra-muted\)\]'/);
  assert.match(read('public/terra-ui.css'),/\.terra-action-quiet:not\(:disabled\):not\(\[aria-disabled="true"\]\):hover\{background-color:var\(--terra-soft\);color:var\(--terra-ink\);\}/);
- assert.match(read('components/overview/OverviewHeaderBar.tsx'),/TOOLBAR_ACTION_PRIMARY/);
+ assert.match(read('components/WarmIslandNavigation.tsx'),/aria-label="Добавить операцию"/);
  const app=read('App.tsx');
- assert.match(app,/min-w-\[44px\] min-h-\[48px\]/);
+ assert.match(read('components/warmIsland.css'),/height:44px;min-width:44px/);
  assert.doesNotMatch(app,/group-hover:scale-105/);
 });
 
@@ -59,7 +61,7 @@ test('semantic palette and compact settings apply without removing keyboard focu
   if(path.includes('OverviewExpenseChart')){assert.match(chart,/Представление динамики расходов/);assert.match(chart,/Таблица/);assert.match(chart,/const showTable=!privacyMode&&hasExpenses&&view==='table'/);}else assert.match(chart,/Значения графика/);
  }
  assert.match(read('components/overview/OverviewExpenseChart.tsx'),/data-testid="overview-chart-values"[\s\S]*?<button[^>]*type="button"/);
- assert.match(read('components/SettingsModal.tsx'),/md:max-w-\[min\(94vw,1120px\)\]/);
+ assert.match(read('components/warmSettings.css'),/width:min\(860px,100%\);height:min\(640px,86dvh\)/);
  assert.match(read('components/SettingsModal.tsx'),/data-terra-settings="true"/);
  for(const path of ['TerraBudget','ShoppingListMobile','ShoppingListDesktop','FamilyPlansMobile','FamilyPlansDesktop','FamilyChat','ServicesHub','Wallet','DebtSnowball'])assert.match(read('components/'+path+'.tsx'),/var\(--terra-/);
 });
@@ -92,7 +94,10 @@ test('desktop metric cards use shared surfaces and readable wrapping labels',()=
  assert.match(section,/\{monthMoneyGroup\}/);
  const mobileSummary=overview.split('data-testid="overview-balance-mobile"')[1]?.split('</section>')[0];
  assert.ok(mobileSummary);
- assert.match(mobileSummary,/\{monthMoneyGroup\}/);
+ assert.match(mobileSummary,/data-overview-summary-zone="balance"/);
+ const mobileTotals=overview.split("data-warm-month-totals>")[1]?.split("</section>")[0];
+ assert.ok(mobileTotals);
+ assert.match(mobileTotals,/\{monthMoneyGroup\}/);
  const group=overview.split('const monthMoneyGroup=')[1]?.split(';')[0];
  assert.ok(group);
  assert.match(group,/\{monthMoneyPair\}/);
@@ -252,8 +257,9 @@ test('budget calendar, operations and category cards retain stable actions and p
 test('overview shopping guards duplicate submissions and toggles at the shared hook boundary',()=>{
  const h=read('hooks/useQuickShopping.ts'),w=read('components/QuickShoppingWidget.tsx');
  assert.match(h,/if \(!raw \|\| addingRef\.current\) return;/);
- assert.match(h,/if\(togglingRef\.current\.has\(item\.id\)\)return;/);
- assert.match(h,/finally \{\s*togglingRef\.current\.delete\(item\.id\)/);
+ assert.match(h,/useWarmShoppingCompletion\(shoppingItems,familyId,uid\)/);
+ assert.match(h,/await completion\.toggle\(item\)/);
+ assert.match(read('hooks/useWarmShoppingCompletion.ts'),/if\(transitions\.current\.has\(item\.id\)\)return false/);
  assert.match(w,/disabled=\{pendingShoppingIds\.includes\(item\.id\)\}/);
  assert.match(w,/disabled=\{isAddingShopping\}/);
 });

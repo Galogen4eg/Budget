@@ -1,0 +1,59 @@
+/* Warm Kinetic shopping and services; scoped to existing real routes. */
+:is([data-warm-shopping="true"],[data-warm-services="true"],[data-warm-wallet="true"]){--terra-canvas:var(--bg-canvas,#F6F3EC);--terra-surface:var(--bg-surface,#FDFBF7);--terra-soft:var(--bg-surface-muted,#EFEAE0);--terra-border:var(--hairline-strong,#DDD8CE);--terra-control-border:var(--hairline-strong,#DDD8CE);--terra-ink:var(--text-primary,#292721);--terra-muted:var(--text-secondary,#6C665C);--terra-primary-solid:#2D5E40;--terra-primary-text:var(--accent-sage,#2D5E40);--terra-primary-soft:var(--accent-sage-soft,#DEEBDD);--terra-focus:var(--accent-sage,#2D5E40);font-family:var(--warm-font,Inter,system-ui,sans-serif);font-variant-numeric:tabular-nums;}
+html.dark :is([data-warm-shopping="true"],[data-warm-services="true"],[data-warm-wallet="true"]){--terra-primary-solid:#315C41;}
+:is([data-warm-shopping="true"],[data-warm-services="true"],[data-warm-wallet="true"]) :is(.font-headline,.font-body,.font-sans,.font-serif){font-family:var(--warm-font,Inter,system-ui,sans-serif)!important;}
+[data-warm-shopping="true"] [data-testid="shopping-scroll-container"], [data-warm-services="true"]{background:var(--bg-canvas,var(--terra-canvas));}
+[data-warm-shopping="true"] .terra-shopping-layout{max-width:1380px;gap:16px;}
+[data-warm-shopping="true"] .terra-active-shopping-row{background:var(--bg-surface,var(--terra-surface));}
+[data-warm-shopping="true"] .terra-shopping-copy{padding-inline:6px;min-width:0;}
+[data-warm-shopping="true"] .terra-shopping-copy [data-shopping-title]{font-size:15px;line-height:1.35;}
+[data-warm-shopping="true"] .terra-shopping-stepper{background:var(--bg-surface-muted,var(--terra-soft));border:0;border-radius:var(--r-inner,12px);}
+.warm-shopping-toggle{display:grid;place-items:center;position:relative;cursor:pointer;background:transparent;border:0;border-radius:var(--r-sm,8px);}
+.warm-shopping-toggle:focus-visible,.warm-shopping-toggle:focus-within{outline:2px solid var(--terra-focus);outline-offset:-2px;}
+.warm-shopping-toggle:disabled{cursor:wait;}
+.warm-shopping-native{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:inherit;}
+.warm-shopping-check{width:22px;height:22px;border:1.5px solid var(--accent-sage,#2D5E40);border-radius:7px;display:grid;place-items:center;flex:none;color:white;background:transparent;transition:background-color 120ms,border-color 120ms;pointer-events:none;}
+.warm-shopping-check[data-checked=true]{background:var(--terra-primary-solid);border-color:var(--terra-primary-solid);}
+[data-warm-shopping-checked=true] [data-shopping-title]{text-decoration:line-through;text-decoration-thickness:1px;color:var(--text-secondary,var(--terra-muted));}
+[data-warm-shopping-moving=true] [data-shopping-title]{transition:color 240ms ease-out;}
+[data-warm-shopping-moving=true] .warm-shopping-check-path{animation:warm-shopping-check-draw 260ms ease-out both;}
+@keyframes warm-shopping-check-draw{from{stroke-dashoffset:1;}to{stroke-dashoffset:0;}}
+[data-warm-shopping-moving=true]{pointer-events:none;}
+[data-warm-shopping="true"] [data-testid="terra-shopping-editor"]{border-radius:var(--r-card,20px);}
+[data-warm-services="true"] [data-testid="services-scroll-container"]{max-width:1220px;}
+[data-warm-services="true"] .terra-service-grid{max-width:780px;display:grid;grid-template-columns:1fr;gap:0;overflow:hidden;border:0;border-radius:var(--r-card,20px);background:var(--bg-surface,var(--terra-surface));}
+[data-warm-services="true"] .terra-service-row{min-height:84px;border:0!important;border-bottom:1px solid var(--hairline,#DDD8CE)!important;border-radius:0!important;box-shadow:none!important;padding:14px 18px;}
+[data-warm-services="true"] .terra-service-row:last-child{border-bottom:0!important;}
+[data-warm-services="true"] .terra-service-row>span:first-child{width:48px;height:48px;border-radius:var(--r-inner,12px);}
+[data-warm-wallet="true"] [data-wallet-view=grid]{grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:16px;}
+[data-warm-wallet="true"] [data-wallet-view=grid]>[data-wallet-card]{display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:0;border:0!important;background:transparent!important;box-shadow:none!important;min-width:0;}
+[data-warm-wallet="true"] [data-wallet-view=grid] .warm-wallet-face{position:relative;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto minmax(0,1fr);align-content:start;align-items:start;gap:10px;padding:14px 16px;aspect-ratio:1.58;border-radius:20px;overflow:hidden;background:var(--bg-surface,var(--terra-surface));border:1px solid var(--hairline-strong,#DDD8CE);box-shadow:0 6px 12px rgba(34,30,24,.05);transition:transform 180ms ease,box-shadow 180ms ease;}
+[data-warm-wallet="true"] [data-wallet-view=grid] .warm-wallet-face:before{content:'';position:absolute;inset:0 0 auto;height:5px;background:var(--warm-card-color);pointer-events:none;}
+[data-warm-wallet="true"] [data-wallet-view=grid] .warm-wallet-face>span:nth-child(1){grid-column:1;grid-row:1;width:44px;height:44px;}
+[data-warm-wallet="true"] [data-wallet-view=grid] .warm-wallet-face>span:nth-child(2){grid-column:1/-1;grid-row:2;align-self:start;display:flex;flex-direction:column;gap:5px;max-height:100%;overflow:auto;}
+[data-warm-wallet="true"] [data-wallet-view=grid] .warm-wallet-face>span:nth-child(2)>span:first-child{font-size:17px;font-weight:650;line-height:1.25;}
+[data-warm-wallet="true"] [data-wallet-view=grid] .warm-wallet-face>svg{grid-column:2;grid-row:1;align-self:center;}
+.warm-wallet-card-actions{display:flex;gap:2px;justify-content:flex-end;flex:none;}
+[data-warm-wallet="true"] [data-wallet-view=grid] .warm-wallet-card-actions{padding-inline:4px;}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){[data-warm-wallet="true"] [data-wallet-view=grid] .warm-wallet-face:hover{transform:translateY(-4px);box-shadow:0 10px 20px rgba(34,30,24,.10);}}
+[data-warm-wallet="true"].terra-wallet-code-dialog,[data-warm-wallet="true"].terra-compact-editor{border-radius:var(--r-card,20px);}
+[data-warm-wallet="true"] .terra-wallet-code-image{color:#121212;background:#fff;border-radius:20px;}
+[data-warm-wallet="true"] .terra-wallet-code-heading{border:0;background:var(--bg-surface,var(--terra-surface));}
+[data-warm-services="true"] [data-debt-screen]>section,[data-warm-services="true"] [data-warm-receipts]>section{border:0!important;background:var(--bg-surface,var(--terra-surface));box-shadow:none!important;border-radius:var(--r-card,20px);}
+[data-warm-services="true"] [aria-label="Сводка по долгам"] .font-headline{font-size:clamp(30px,5vw,46px);letter-spacing:-.03em;}
+@media(max-width:639px){[data-warm-wallet="true"].terra-wallet-code-dialog,[data-warm-wallet="true"].terra-compact-editor,[data-warm-shopping="true"] [data-testid="terra-shopping-editor"]{border-radius:0;}}
+@media(prefers-reduced-motion:reduce){.warm-shopping-check,[data-warm-shopping-moving=true] [data-shopping-title],[data-warm-wallet="true"] .warm-wallet-face{transition:none!important;}.warm-shopping-check-path{animation:none!important;}}
+/* Long shopping titles get a full readable line instead of squeezing beside the stepper. */
+[data-warm-shopping="true"] .warm-shopping-category-list,[data-warm-shopping="true"] .warm-shopping-completed{border:0!important;border-radius:var(--r-card,20px);background:var(--bg-surface,var(--terra-surface));box-shadow:none!important;}
+[data-warm-shopping="true"] .warm-shopping-category-list{overflow:hidden;}
+@media(max-width:460px){[data-warm-shopping="true"] .terra-active-shopping-row[data-warm-shopping-long=true]{grid-template-columns:minmax(0,1fr);gap:4px;padding-block:10px;}[data-warm-shopping="true"] .terra-active-shopping-row[data-warm-shopping-long=true] .terra-shopping-actions{justify-self:end;}}
+.warm-wallet-show-code{display:flex;align-items:center;gap:6px;flex:none;color:var(--terra-primary-text);font-size:12px;font-weight:600;white-space:nowrap;}
+[data-wallet-view=list] .warm-wallet-show-code>span{display:none;}
+[data-warm-wallet="true"] [data-wallet-view=grid] .warm-wallet-face{grid-template-rows:auto minmax(0,1fr) auto;}
+[data-warm-wallet="true"] [data-wallet-view=grid] .warm-wallet-show-code{grid-row:3;grid-column:1/-1;justify-self:end;}
+@media(max-width:359px){[data-warm-wallet="true"] [data-wallet-view=grid] .warm-wallet-face{gap:6px;padding:12px;}[data-warm-wallet="true"] [data-wallet-view=grid] .warm-wallet-face>span:nth-child(1){width:36px;height:36px;}[data-warm-wallet="true"] [data-wallet-view=grid] .warm-wallet-face>span:nth-child(2)>span:first-child{font-size:16px;}}
+/* Save errors must remain visible alongside the real editor actions, not behind a portal toast. */
+.warm-shopping-save-error{flex:0 0 100%;min-width:0;margin:0 0 2px;padding:8px 10px;border-radius:var(--r-sm,8px);background:var(--accent-terracotta-soft,rgba(212,101,74,.13));font:500 13px/1.4 var(--warm-font,Inter,system-ui,sans-serif);color:var(--terra-danger-text);overflow-wrap:anywhere;}
+/* Desktop cards must retain the full title and actual bonus metadata, not internal scrolling. */
+@media(min-width:768px){[data-warm-wallet="true"] [data-wallet-view=grid]{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));}[data-warm-wallet="true"] [data-wallet-view=grid]>[data-wallet-card]{width:100%;max-width:360px;justify-self:start;}}
+@media(max-width:767px){[data-warm-wallet="true"] [data-wallet-view=grid] .warm-wallet-face{gap:6px;padding:12px;}[data-warm-wallet="true"] [data-wallet-view=grid] .warm-wallet-face>span:nth-child(1){width:36px;height:36px;}[data-warm-wallet="true"] [data-wallet-view=grid] .warm-wallet-face>span:nth-child(2)>span:first-child{font-size:16px;}}

@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: '24'
       - name: Install dependencies
-        run: npm install --prefer-offline --no-audit --no-fund
+        run: npm ci --prefer-offline --no-audit --no-fund
       - name: TypeScript diagnostics
         run: npx tsc --noEmit
       - name: Run all regression tests and compile Vite
@@ -38,7 +38,7 @@ jobs:
         with:
           node-version: '24'
       - name: Install dependencies
-        run: npm install --prefer-offline --no-audit --no-fund
+        run: npm ci --prefer-offline --no-audit --no-fund
       # Full tests and TypeScript run once in Budget CI/check.
       # Browser job builds the preview without the npm prebuild hook.
       - name: Build browser preview (without duplicate unit suite)
@@ -67,7 +67,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Install project dependencies
-        run: npm install --prefer-offline --no-audit --no-fund
+        run: npm ci --prefer-offline --no-audit --no-fund
       - name: Bundle actual Firestore persistence functions for Node
         run: npx esbuild tests/firestoreCrud.emulator.ts --bundle --platform=node --packages=external --format=esm --outfile=artifacts/firestore-crud.mjs
       - name: Run isolated create/edit/delete and savings scenarios

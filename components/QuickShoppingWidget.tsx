@@ -1,3 +1,5 @@
+import {WarmShoppingMark} from './TerraShoppingRowParts';
+import type {WarmShoppingCompletion} from '../hooks/useWarmShoppingCompletion';
 import { TerraEmptyState } from './TerraEmptyState';
 import React from 'react';
 import { ChevronRight, Plus, Check } from 'lucide-react';
@@ -11,6 +13,7 @@ export interface QuickShoppingWidgetProps {
   setNewShoppingTitle: (val: string) => void;
   isAddingShopping: boolean;
   pendingShoppingIds?: readonly string[];
+  completion:WarmShoppingCompletion;
   handleToggleShopping: (item: any) => Promise<void>;
   handleAddShoppingInline: (e: React.FormEvent) => Promise<void>;
   onNavigateTab: (tabId: string) => void;
@@ -24,7 +27,7 @@ export const QuickShoppingWidget: React.FC<QuickShoppingWidgetProps> = ({
   newShoppingTitle,
   setNewShoppingTitle,
   isAddingShopping,
-  pendingShoppingIds=[],
+  pendingShoppingIds=[],completion,
   handleToggleShopping,
   handleAddShoppingInline,
   onNavigateTab,
@@ -37,7 +40,7 @@ export const QuickShoppingWidget: React.FC<QuickShoppingWidgetProps> = ({
   const restoreComposerFocus=React.useRef(false);
   React.useEffect(()=>{if(!composerOpen&&restoreComposerFocus.current){restoreComposerFocus.current=false;openComposerRef.current?.focus({preventScroll:true});}},[composerOpen]);
   return (
-    <section data-testid="overview-shopping-card" className={`${DASHBOARD_CARD} terra-layout-surface space-y-2`}>
+    <section data-testid="overview-shopping-card" data-warm-quick-shopping="true" className={`${DASHBOARD_CARD} terra-layout-surface space-y-2`}>
       <div data-overview-section-head className="terra-overview-section-head flex items-center justify-between gap-2 min-w-0">
         <div className="flex items-center gap-2 min-w-0">
           <h3 className={SECTION_HEADING}>
@@ -50,7 +53,7 @@ export const QuickShoppingWidget: React.FC<QuickShoppingWidgetProps> = ({
         <button
           type="button"
           onClick={() => onNavigateTab('shopping')}
-          aria-label="Открыть все покупки" data-testid="overview-shopping-link"
+          aria-label="Открыть все покупки" data-testid="overview-shopping-link" data-warm-shopping-fallback
           className="terra-overview-link min-h-[44px] shrink-0 flex items-center gap-1 px-2 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] text-sm font-semibold text-[var(--terra-primary-text)] hover:bg-[var(--terra-soft)] transition-colors cursor-pointer"
         >
           <span>Все</span>
@@ -64,7 +67,7 @@ export const QuickShoppingWidget: React.FC<QuickShoppingWidgetProps> = ({
         )}
         {displayShoppingItems.slice(0, 4).map((item, idx) => (
           <div 
-            key={item.id ? `mob-shop-${item.id}` : `mob-shop-idx-${idx}`}
+            key={item.id ? `mob-shop-${item.id}` : `mob-shop-idx-${idx}`} data-shopping-id={item.id} data-warm-shopping-moving={completion.moving(item.id)} data-warm-shopping-checked={completion.checked(item)}
             className="terra-overview-shopping-row px-1 py-1 grid grid-cols-[44px_minmax(0,1fr)_minmax(44px,28%)] min-w-0 items-center gap-2"
           >
               <button
@@ -72,13 +75,13 @@ export const QuickShoppingWidget: React.FC<QuickShoppingWidgetProps> = ({
                 onClick={() => handleToggleShopping(item as any)}
                 disabled={pendingShoppingIds.includes(item.id)}
                 aria-busy={pendingShoppingIds.includes(item.id)}
-                aria-pressed={Boolean(item.completed)}
-                aria-label={`Отметить покупку «${item.title}» как ${item.completed ? 'невыполненную' : 'выполненную'}`}
+                data-warm-shopping-toggle aria-pressed={completion.checked(item)}
+                aria-label={`Отметить покупку «${item.title}» как ${completion.checked(item) ? 'невыполненную' : 'выполненную'}`}
                 className="relative w-11 h-11 shrink-0 flex items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)] hover:bg-[var(--terra-soft)] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
               >
-                <span className="w-5 h-5 rounded-md border border-[var(--terra-control-border)] flex items-center justify-center">{item.completed && <Check size={13} className="text-[var(--terra-primary-text)]" />}</span>
+                <WarmShoppingMark checked={completion.checked(item)} moving={completion.moving(item.id)}/>
               </button>
-              <span className={`text-sm min-w-0 break-words font-medium ${item.completed ? 'line-through text-[var(--terra-muted)]' : 'text-[var(--terra-ink)]'}`}>
+              <span data-shopping-title className={`text-sm min-w-0 break-words font-medium ${completion.checked(item) ? 'line-through text-[var(--terra-muted)]' : 'text-[var(--terra-ink)]'}`}>
                 {item.title}
               </span>
             <span className="text-sm min-w-0 text-right [overflow-wrap:anywhere] font-medium tabular-nums text-[var(--terra-muted)]">
@@ -89,7 +92,7 @@ export const QuickShoppingWidget: React.FC<QuickShoppingWidgetProps> = ({
       </div>
 
       {displayShoppingItems.length>4&&<button type="button" onClick={()=>onNavigateTab('shopping')} className="min-h-[44px] text-sm font-semibold text-[var(--terra-primary-text)] w-full text-left px-1 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">Ещё {displayShoppingItems.length-4} · Все покупки <ChevronRight size={14} className="inline" aria-hidden="true"/></button>}
-      {!composerOpen&&!isAddingShopping&&<button ref={openComposerRef} type="button" aria-expanded={false} aria-controls={composerId} onClick={()=>setComposerOpen(true)} className="terra-editorial-text-action"><Plus size={16} aria-hidden="true"/>Добавить покупку</button>}
+      {!composerOpen&&!isAddingShopping&&<button ref={openComposerRef} type="button" data-warm-shopping-fallback aria-expanded={false} aria-controls={composerId} onClick={()=>setComposerOpen(true)} className="terra-editorial-text-action"><Plus size={16} aria-hidden="true"/>Добавить покупку</button>}
       {(composerOpen||isAddingShopping)&&<form id={composerId} 
         onSubmit={handleAddShoppingInline} 
         className="grid grid-cols-[minmax(0,1fr)_44px] gap-2 items-center"

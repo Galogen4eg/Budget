@@ -25,7 +25,7 @@ export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
 }) => {
   return (
     <header data-overview-toolbar className="terra-overview-toolbar w-full min-w-0">
-      <h1 className={PAGE_HEADING}>Обзор</h1>
+      <h1 className={PAGE_HEADING}>Фокус</h1>
       {/* Toolbar Controls Subgrid: Auto-flowing columns pinned to the right edge */}
       <div data-overview-toolbar-actions className="terra-overview-toolbar-actions flex flex-wrap items-center justify-end gap-2 min-w-0">
         {/* Privacy Toggle */}
@@ -40,15 +40,6 @@ export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
           {settings.privacyMode ? <EyeOff size={16} /> : <Eye size={16} />}
         </button>
 
-        {/* New Record Button */}
-        <button
-          type="button"
-          onClick={onOpenAddModal}
-          aria-label="Добавить операцию" className={`${TOOLBAR_ACTION} ${TOOLBAR_ACTION_PRIMARY} cursor-pointer terra-press`}
-        >
-          <Plus size={16} />
-          <span>Операция</span>
-        </button>
       </div>
       {attention}
     </header>

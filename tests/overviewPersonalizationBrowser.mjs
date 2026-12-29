@@ -9,7 +9,7 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
  const [original,otherBefore,sharedBefore]=await Promise.all([settingsRef,otherSettingsRef,sharedRef].map(ref=>ref.get()));
  const otherData=otherBefore.data(),sharedData=sharedBefore.data();
  const overview=page.locator('[data-tab-panel="overview"]');
- const nav=p=>visible(p.locator('nav').getByRole('button',{name:'Обзор',exact:true}));
+ const nav=p=>visible(p.locator('nav').getByRole('button',{name:'Фокус',exact:true}));
  const modal=page.getByRole('dialog',{name:'Настройки',exact:true});
  const section=modal.getByTestId('overview-widget-settings');
  const readOrder=()=>section.locator('[data-widget-id]').evaluateAll(nodes=>nodes.map(el=>el.dataset.widgetId));
@@ -29,7 +29,7 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
   await trigger.click();
   await modal.waitFor({state:'visible'});
   await visible(modal.getByRole('navigation',{name:'Разделы настроек'}).getByRole('button',{name:/^Персонализация/})).click();
-  await modal.getByRole('group',{name:'Персонализация',exact:true}).getByRole('button',{name:'Обзор',exact:true}).click();
+  await modal.getByRole('group',{name:'Персонализация',exact:true}).getByRole('button',{name:'Фокус',exact:true}).click();
   await section.waitFor({state:'visible'});
  };
  const close=async()=>{await visible(modal.getByRole('button',{name:'Закрыть настройки',exact:true})).click();await modal.waitFor({state:'hidden'});};

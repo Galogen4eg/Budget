@@ -38,6 +38,43 @@ const waitForServer=async()=>{
   throw new Error('Budget preview server did not become healthy');
 };
 
+// Framer springs run on rAF. DOM visibility/fill alone does not mean the
+// bottom sheet reached its final position. Never relax the viewport tolerance.
+async function assertSettledCategoryEditor(editor,label){
+ const g=await editor.evaluate(el=>new Promise((resolve,reject)=>{
+  let frame=0,last=null,lastTransform='',stable=0;
+  const timer=setTimeout(()=>{cancelAnimationFrame(frame);reject(Error('Category editor motion did not settle: '+JSON.stringify({rect:last,transform:lastTransform,opacity:getComputedStyle(el).opacity})));},3000);
+  const sample=()=>{
+   const r=el.getBoundingClientRect(),css=getComputedStyle(el),t=css.transform;
+   const m=t==='none'?new DOMMatrixReadOnly():new DOMMatrixReadOnly(t);
+   const v=[r.left,r.top,r.right,r.bottom];
+   const identity=m.is2D&&[m.a-1,m.b,m.c,m.d-1,m.e,m.f].every(n=>Math.abs(n)<.00001);
+   const atRest=identity&&Number(css.opacity)===1;
+   stable=atRest?(last&&v.every((n,i)=>Math.abs(n-last[i])<.001)?stable+1:1):0;
+   last=v;lastTransform=t;
+   if(stable<3){frame=requestAnimationFrame(sample);return;}
+   clearTimeout(timer);
+   resolve({left:r.left,top:r.top,right:r.right,bottom:r.bottom,width:el.clientWidth,scroll:el.scrollWidth,vw:innerWidth,vh:innerHeight,
+    overflowY:getComputedStyle(el.querySelector('.terra-v62-dialog-body')).overflowY});
+  };frame=requestAnimationFrame(sample);
+ }));
+ assert.ok(g.scroll<=g.width+2&&g.left>=-2&&g.top>=-2&&g.right<=g.vw+2&&g.bottom<=g.vh+2,label+' category editor overflow '+JSON.stringify(g));
+ assert.match(g.overflowY,/auto|scroll/,label+' category editor body must be scrollable');
+ if(g.vw<768)for(const name of ['Закрыть форму','Отмена','Сохранить изменения']){
+  const control=editor.getByRole('button',{name,exact:true});
+  await control.scrollIntoViewIfNeeded();
+  assert.ok(await control.isEnabled(),label+' disabled category editor action '+name);
+  const c=await control.evaluate(el=>{
+   const r=el.getBoundingClientRect(),body=el.closest('.terra-v62-dialog-body')?.getBoundingClientRect();
+   const bound={left:Math.max(0,body?.left??0),top:Math.max(0,body?.top??0),right:Math.min(innerWidth,body?.right??innerWidth),bottom:Math.min(innerHeight,body?.bottom??innerHeight)};
+   return {width:r.width,height:r.height,rect:[r.left,r.top,r.right,r.bottom],bound,
+    fullyVisible:r.left>=bound.left-2&&r.top>=bound.top-2&&r.right<=bound.right+2&&r.bottom<=bound.bottom+2,
+    hit:el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))};
+  });
+  assert.ok(c.fullyVisible&&c.hit&&meetsTouchTarget(c),label+' inaccessible category editor action '+name+' '+JSON.stringify(c));
+ }
+}
+
 // Read actual geometry and native touch scrolling on real demo screens.
 // Short content is allowed; clipping an oversized element is not.
 async function verifyMobileScroll(page,id,label,{requireOverflow=false,synthetic=false}={}){
@@ -1244,8 +1281,7 @@ try{
           assert.deepEqual(layer,{background:'rgba(0, 0, 0, 0)',parentVisible:true,parentInert:true},label+' settings modal layer');
           const name=editor.getByRole('textbox',{name:'Название категории',exact:true});
           await name.fill('QA несохранённое название');assert.equal(await name.inputValue(),'QA несохранённое название');
-          const eg=await editor.evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth,bottom:el.getBoundingClientRect().bottom,viewport:innerHeight}));
-          assert.ok(eg.scroll<=eg.width+2&&eg.bottom<=eg.viewport+2,label+' category editor overflow '+JSON.stringify(eg));
+          await assertSettledCategoryEditor(editor,label);
           await assertSettingsControlText(editor,label+' category editor '+theme);
           await editor.locator('summary').filter({hasText:'Цвет и значок'}).click();
           const iconGroup=editor.getByRole('group',{name:'Значок категории'});

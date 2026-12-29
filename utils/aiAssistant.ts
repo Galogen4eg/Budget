@@ -354,15 +354,16 @@ export const queryGeminiAssistant = async (
   userMessage: string,
   history: Array<{ role: 'user' | 'model'; text: string }>,
   context: AssistantContext,
-  apiKey: string
+  apiKey: string,
+  safeFallback?:()=>AIAssistantOutput
 ): Promise<AIAssistantOutput> => {
   const cleanKey = apiKey.trim();
   if (!cleanKey) {
     // Встроенный ИИ-движок Terra Local Engine — работает всегда, мгновенно и без ключа!
-    return queryLocalSpecsEngine(userMessage, context);
+    return safeFallback?safeFallback():queryLocalSpecsEngine(userMessage, context);
   }
 
-  const systemInstruction = buildSystemPrompt(context);
+  const systemInstruction = buildSystemPrompt(context)+(safeFallback?'\nТолько предложи действие; не утверждай, что какие-либо данные сохранены. Подтверждение обязательно.':'');
 
   // Формируем историю сообщений (до 6 последних для контекста диалога)
   const recentHistory = history.slice(-6).map(h => ({
@@ -468,5 +469,5 @@ export const queryGeminiAssistant = async (
   }
 
   // Если удаленные API вызовы не удались, плавно переключаемся на локальный офлайн-движок!
-  return queryLocalSpecsEngine(userMessage, context);
+  return safeFallback?safeFallback():queryLocalSpecsEngine(userMessage, context);
 };

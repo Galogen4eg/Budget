@@ -15,7 +15,8 @@ test('mobile balance never presents a fabricated percentage or unverified month-
 test('mobile overview supports safe-area insets and long balance values', () => {
   const app = readFileSync(new URL('../App.tsx', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../public/terra-ui.css', import.meta.url), 'utf8');
-  assert.match(app, /data-terra-tabbar className="md:hidden shrink-0/);
+  assert.match(app, /<WarmIslandNavigation/);
+  assert.match(readFileSync(new URL('../components/warmIsland.css',import.meta.url),'utf8'),/max\(18px,env\(safe-area-inset-bottom,0px\)\)/);
   assert.match(css, /\.terra-shell \{padding-top:env\(safe-area-inset-top,0px\);\}/);
   assert.doesNotMatch(overview,/pb-\[calc\(6rem\+env/);
   const balanceClass = overview.match(/data-testid="overview-balance-value-mobile"[^>]*?\s+className="([^"]+)"/)?.[1];
@@ -29,7 +30,8 @@ test('mobile overview supports safe-area insets and long balance values', () => 
   assert.match(css,/\.terra-overview-money-pair\[data-wide-money="true"\]\{grid-template-columns:repeat\(auto-fit/);
 });
 test('mobile header and spending scale controls expose touch-size targets', () => {
-  assert.match(overview, /addTitle="Добавить операцию"/);
+  assert.match(overview, /title="Фокус"/);
+  assert.match(readFileSync(new URL('../components/WarmIslandNavigation.tsx',import.meta.url),'utf8'),/aria-label="Добавить операцию"/);
   assert.match(overview, /<TerraMobileMonthPicker\b/);
   const picker=readFileSync(new URL('../components/TerraPeriodControls.tsx',import.meta.url),'utf8');
   assert.match(picker,/aria-expanded=\{open\}/);

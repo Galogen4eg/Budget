@@ -28,7 +28,7 @@ Budget CI/check owns TypeScript, four-timezone financial date checks, all unit t
 
 Use the same verified risk route for the current PR head through acceptance and merge. Do not run full manual release validation merely to change a version number, mark ready, or repeat a completed applicable suite. If a job fails, inspect the first real cause. When the exact same SHA had an infrastructure failure, rerun only failed jobs; if source changes, run the applicable risk profile for the new exact head. Do not reuse stale results as PASS on a changed revision. Stop repeated retries without new evidence. No automatic broadening for an unrelated diagnostic warning. Full validation remains available in Budget release validation (manual), including all six workflows; a shared execution/gate change, unmapped policy change or invalid/unknown scope requires full.
 
-Cache npm's download cache only; do not cache node_modules or skip installation. The repo uses bun.lock rather than package-lock.json; keep npm install until an intentional dependency migration. Retain Node 24, typecheck before compilation, isolated test clocks and real emulators. Never use production family data or production credentials to seed tests. IMPORT LOCK in AGENTS.md is unchanged.
+Cache npm's download cache only; do not cache node_modules or skip installation. The root repository uses committed package-lock.json and npm ci for exact dependency versions and integrities. Keep separate nested manifests on their existing install paths until separately locked. Retain Node 24, typecheck before compilation, isolated test clocks and real emulators. Never use production family data or production credentials to seed tests. IMPORT LOCK in AGENTS.md is unchanged.
 
 ## 4. Visual acceptance (Terra v2.1)
 

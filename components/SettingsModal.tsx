@@ -1,3 +1,7 @@
+import useModalBackHandler from '../hooks/useModalBackHandler';
+import {WarmFeedbackSettings} from './WarmFeedbackSettings';
+import './warmSettings.css';
+import {triggerWarmFeedback,currentWarmFeedbackScope} from '../utils/warmFeedback';
 import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
 import {TerraSearchField,TerraSelect} from './TerraFields';
 import {TerraCloseButton} from './TerraIconButton';
@@ -6,7 +10,8 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {accountLoginFromEmail,normalizeAccountLogin} from '../utils/accountIdentity';
 import {TOOLBAR_ACTION,TOOLBAR_ACTION_PRIMARY,TOOLBAR_ACTION_IDLE} from './filterUiTokens';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import {motion, AnimatePresence} from 'framer-motion';
+import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
 import { terraTransition } from '../utils/uiMotion';
 import { 
   X, User, Trash2, Plus, Check, Wallet, Tag, Sparkles, Globe, 
@@ -102,8 +107,8 @@ const SECTIONS: SectionConfig[] = [
   { id:'categories', label:'Категории и правила', subtitle:'Категории и автоматическая классификация', keywords:'траты доходы классификация', group:'finance', icon:<Tag size={18}/> },
   { id:'account', label:'Мой профиль', subtitle:'Аккаунт, email, пароль', keywords:'логин вход выход учетная запись безопасность', group:'personal', icon:<User size={18}/> },
   { id:'family', label:'Семья', subtitle:'Участники, приглашения, права', keywords:'id пространство синхронизация владелец доступ set-12', group:'personal', icon:<Users size={18}/> },
-  { id:'appearance', label:'Внешний вид', subtitle:'Тема и приватность', keywords:'оформление темная светлая системная совместный личный бюджет видимость скрытие сумм', group:'personal', icon:<Sun size={18}/> },
-  { id:'navigation', label:'Персонализация', subtitle:'Меню, обзор, блоки бюджета', keywords:'навигация виджеты разделы блоки бюджет порядок покупки планы чат сервисы стартовый экран', group:'personal', icon:<LayoutGrid size={18}/> },
+  { id:'appearance', label:'Внешний вид', subtitle:'Тема и приватность', keywords:'оформление темная светлая системная совместный личный бюджет видимость скрытие сумм звук вибрация громкость движения анимация', group:'personal', icon:<Sun size={18}/> },
+  { id:'navigation', label:'Персонализация', subtitle:'Меню, фокус, блоки бюджета', keywords:'навигация виджеты разделы блоки бюджет порядок покупки планы чат сервисы стартовый экран', group:'personal', icon:<LayoutGrid size={18}/> },
   { id:'integrations', label:'Интеграции', subtitle:'Telegram и ИИ', keywords:'бот чат id ии api ассистент grok xai cloudflare gemini ключ', group:'tools', icon:<Send size={18}/> },
   { id:'data', label:'Управление данными', subtitle:'История, дубли, экспорт, удаление', keywords:'архив очистка аудит транзакции резервная копия выписка', group:'tools', icon:<FolderOpen size={18}/> },
   { id:'diagnostics', label:'Диагностика и установка', subtitle:'Синхронизация, сеть, PWA', keywords:'сервер данные офлайн android ios safari установка', group:'tools', icon:<Database size={18}/> },
@@ -541,9 +546,29 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   useBodyScrollLock();
   const viewport=useMobileViewport();
   const reduced = Boolean(useReducedMotion());
-  const surface=useModalSurface(onClose,{initialSelector:'[aria-label="Закрыть настройки"]'});
+  const pendingWrites=useRef(0);
+  const [closeBlocked,setCloseBlocked]=useState(false);
+  const [visibleSavingError,setVisibleSavingError]=useState('');
+  const [dragY,setDragY]=useState(0);
+  const dragStart=useRef<number|null>(null);
+  const hasOpenEdit=()=>{
+    const root=document.querySelector('[data-terra-settings="true"]');
+    return Array.from(root?.querySelectorAll<HTMLElement>('.terra-v62-inline-editor,.terra-savings-editor,[aria-busy="true"]')??[]).some(el=>el.getClientRects().length>0);
+  };
+  const canLeave=()=>{
+    if(pendingWrites.current||hasOpenEdit()||widgetsSaving||policyBusy||readinessBusy||ownershipBusy||isLoggingOut){setCloseBlocked(true);return false;}
+    setCloseBlocked(false);return true;
+  };
+  useEffect(()=>{if(!closeBlocked)return;const root=document.querySelector('[data-terra-settings="true"]');if(!root)return;const check=()=>{if(!pendingWrites.current&&!hasOpenEdit()&&!widgetsSaving&&!policyBusy&&!readinessBusy&&!ownershipBusy&&!isLoggingOut)setCloseBlocked(false);};check();const observer=new MutationObserver(check);observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-busy','hidden']});return()=>observer.disconnect();},[closeBlocked,widgetsSaving,policyBusy,readinessBusy,ownershipBusy,isLoggingOut]);
+  const requestClose=()=>{if(canLeave())onClose();};
+  const [backRegister,setBackRegister]=useState(0);
+  useModalBackHandler(true,()=>{if(!canLeave()){setBackRegister(v=>v+1);return;}if(window.matchMedia('(max-width:767px)').matches&&!showMobileMenu){setVisibleSavingError('');setSearchQuery('');setShowMobileMenu(true);setBackRegister(v=>v+1);}else onClose();},backRegister);
+  const surface=useModalSurface(requestClose,{initialSelector:'[aria-label="Закрыть настройки"]'});
   const guideSurface=useModalSurface(()=>setShowInstallGuide(false),{enabled:showInstallGuide});
   const logoutSurface=useModalSurface(()=>{if(!isLoggingOut)setShowLogoutConfirm(false);},{enabled:showLogoutConfirm,initialSelector:'[aria-label="Отмена выхода"]'});
+  const [logoutBackRegister,setLogoutBackRegister]=useState(0);
+  useModalBackHandler(showInstallGuide,()=>setShowInstallGuide(false));
+  useModalBackHandler(showLogoutConfirm,()=>{if(isLoggingOut)setLogoutBackRegister(v=>v+1);else setShowLogoutConfirm(false);},logoutBackRegister);
 
   const handleTestKey = async () => {
     if (!apiKey.trim() || aiTestStatus === 'loading') return;
@@ -565,17 +590,20 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   // Invoke the optimistic settings update in the input event itself.
   // Deferring it to a microtask lets React restore a controlled select's old value.
   const saveSettingsPatch = useCallback(async (patch: Partial<AppSettings>) => {
+    if(Object.entries(patch).every(([key,value])=>JSON.stringify(settings[key as keyof AppSettings])===JSON.stringify(value)))return true;
+    const scope=currentWarmFeedbackScope();pendingWrites.current++;setVisibleSavingError('');
     try {
       await onUpdate(patch);
+      if(scope!==null&&scope===currentWarmFeedbackScope())triggerWarmFeedback('success');
       setSettingsWriteFailed(false);
       return true;
     } catch (error) {
       setSettingsWriteFailed(true);
       console.error('Settings save failed', error);
-      toast.error('Не удалось сохранить настройку. Повторите попытку.');
+      setVisibleSavingError('Не удалось сохранить настройку. Повторите попытку.');
       return false;
-    }
-  }, [onUpdate]);
+    } finally {pendingWrites.current--;if(!pendingWrites.current)setCloseBlocked(false);}
+  }, [onUpdate,settings]);
   const handleChange = useCallback((key: keyof AppSettings, value: any) => {
     void saveSettingsPatch({ [key]: value });
   }, [saveSettingsPatch]);
@@ -610,6 +638,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const filteredSections = SECTIONS.filter(item=>(!personalDisplayOnly||item.id!=='family')&&settingsSearchMatches(item,searchQuery));
   useEffect(()=>{if(personalDisplayOnly&&activeSection==='family')setActiveSection('appearance');},[personalDisplayOnly,activeSection]);
   const selectSection=(id:SectionType)=>{
+    if(id!==activeSection&&!canLeave())return;
+    setVisibleSavingError('');
     if(id==='navigation')setPersonalizationTab('menu');
     setActiveSection(id);
     setShowMobileMenu(false);
@@ -640,6 +670,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                   className="terra-v62-theme-option"><span className={'terra-v62-theme-preview '+theme} aria-hidden="true"><i/><i/></span><span>{theme==='light'?'Светлая':theme==='dark'?'Тёмная':'Системная'}</span></button>)}
               </div>
             </section>
+            <WarmFeedbackSettings/>
             <section className="terra-settings-group">
               <h3 className="text-base font-semibold">Приватность и видимость</h3>
               <button type="button" role="switch" aria-checked={settings.privacyMode} onClick={()=>handleChange('privacyMode',!settings.privacyMode)} className="min-h-[44px] w-full flex items-center justify-between gap-3 text-left focus-visible:ring-2 focus-visible:ring-primary rounded-xl">
@@ -661,10 +692,10 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         return (
           <div className="terra-settings-stack terra-v62-personalization">
             <p className="terra-v62-lead">Выберите, что отображается в приложении и в каком порядке.</p>
-            <SettingsTabs<'menu'|'overview'|'budget'> label="Персонализация" value={personalizationTab} items={[{id:'menu',label:'Меню'},{id:'overview',label:'Обзор'},{id:'budget',label:'Бюджет'}]} onChange={setPersonalizationTab}/>
+            <SettingsTabs<'menu'|'overview'|'budget'> label="Персонализация" value={personalizationTab} items={[{id:'menu',label:'Меню'},{id:'overview',label:'Фокус'},{id:'budget',label:'Бюджет'}]} onChange={setPersonalizationTab}/>
             {personalizationTab==='menu'&&<section className="terra-settings-group">
               <div className="flex items-center justify-between gap-2"><h3>Разделы в меню</h3><span className="text-sm text-[var(--terra-muted)]">{visibleMenuTabs(settings.enabledTabs).length} из {MENU_TABS.length}</span></div>
-              <p className="text-sm text-gray-500 dark:text-gray-400">Скрытые вкладки доступны в блоке «Другие разделы» на обзоре. Данные и права доступа не меняются.</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">Скрытые вкладки доступны в блоке «Другие разделы» на экране «Фокус». Данные и права доступа не меняются.</p>
               <div className="divide-y divide-[var(--terra-border)]">
                 {MENU_TABS.map(({id,label})=>{
                   const checked=visibleMenuTabs(settings.enabledTabs).includes(id);
@@ -1375,18 +1406,18 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const currentSection = SECTIONS.find(s => s.id === activeSection) || SECTIONS[0];
 
   return createPortal(
-    <div className="fixed inset-0 z-[1000] flex items-center justify-center p-0 md:p-3 lg:p-4" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
-      {/* Backdrop */}
-      <div 
-        onClick={onClose} 
-        className="absolute inset-0 bg-black/50 transition-opacity duration-200" 
-      />
-
-      {/* Main Container */}
-      <div 
-        {...surface} role="dialog" aria-modal="true" aria-label="Настройки" data-terra-settings="true" data-settings-design="v6.2"
-        className="modal-animate-enter motion-reduce:animate-none relative bg-[var(--terra-surface)] text-gray-900 dark:text-gray-100 min-w-0 w-full max-w-full md:max-w-[min(94vw,1120px)] h-full max-h-full md:h-[min(88dvh,780px)] md:max-h-[780px] md:rounded-2xl rounded-none shadow-xl overflow-hidden pt-[env(safe-area-inset-top,0px)] md:pt-0 pb-[env(safe-area-inset-bottom,0px)] md:pb-0 flex flex-col border-0 md:border border-[var(--terra-border)] z-10"
-      >
+    <div className="warm-settings-overlay fixed inset-0 z-[1000] flex p-0 md:p-3 lg:p-4" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
+      <motion.div onClick={requestClose} className="warm-settings-backdrop absolute inset-0" initial={reduced?false:{opacity:0}} animate={{opacity:1}} transition={{duration:reduced?0:.18}}/>
+      <motion.div {...surface} role="dialog" aria-modal="true" aria-label="Настройки" data-terra-settings="true" data-settings-design="v6.2" data-warm-settings="true"
+        initial={reduced?false:{scale:.96,y:14,opacity:0}} animate={{scale:1,y:0,opacity:1}}
+        transition={reduced?{duration:0}:{type:'spring',stiffness:380,damping:32}}
+        style={{translate:'0 '+dragY+'px'}}
+        className="warm-settings-dialog relative min-w-0 overflow-hidden flex flex-col z-10">
+        {showMobileMenu&&<div data-warm-settings-drag aria-hidden="true" className="warm-settings-drag md:hidden"
+          onPointerDown={e=>{dragStart.current=e.clientY;e.currentTarget.setPointerCapture(e.pointerId);}}
+          onPointerMove={e=>{if(dragStart.current!==null)setDragY(Math.max(0,e.clientY-dragStart.current));}}
+          onPointerCancel={()=>{dragStart.current=null;setDragY(0);}}
+          onPointerUp={e=>{const distance=dragStart.current===null?0:e.clientY-dragStart.current;dragStart.current=null;setDragY(0);if(distance>80)requestClose();}}><span/></div>}
         {/* DESKTOP Top Header Bar (md and up) */}
         <header className="hidden md:flex h-14 px-5 bg-[var(--terra-surface)] border-b border-gray-100 dark:border-white/10 items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
@@ -1394,7 +1425,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           </div>
 
           <div className="flex items-center gap-3">
-            <TerraCloseButton label="Закрыть настройки" onClick={onClose}/>
+            <TerraCloseButton label="Закрыть настройки" onClick={requestClose}/>
           </div>
         </header>
 
@@ -1408,7 +1439,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             <div className="flex items-center gap-2 min-w-0">
               <button 
                 type="button" 
-                aria-label="Назад" onClick={() => {setSearchQuery('');setShowMobileMenu(true);}} 
+                aria-label="Назад" onClick={() => {if(canLeave()){setVisibleSavingError('');setSearchQuery('');setShowMobileMenu(true);}}}
                 className="min-w-[44px] min-h-[44px] flex items-center gap-1.5 px-2 rounded-xl text-[var(--terra-primary-text)] hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors cursor-pointer text-xs font-semibold shrink-0"
               >
                 <ArrowLeft size={16} />
@@ -1421,10 +1452,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
 
           <div className="flex items-center gap-2">
-            <TerraCloseButton label="Закрыть настройки" onClick={onClose}/>
+            <TerraCloseButton label="Закрыть настройки" onClick={requestClose}/>
           </div>
         </header>
 
+        {closeBlocked&&<p role="alert" className="warm-settings-blocked">Сначала сохраните или отмените редактирование.</p>}
+        {visibleSavingError&&<p role="alert" className="warm-settings-blocked warm-settings-error">{visibleSavingError}</p>}
         {/* 2-Column Core Layout / Mobile View */}
         <div className="terra-settings-workspace flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
           {/* MOBILE MENU HUB (Only on screens < md when showMobileMenu is true) */}
@@ -1468,7 +1501,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                     return <button key={section.id} type="button" data-settings-nav={section.id} onClick={()=>selectSection(section.id)}
                       aria-current={isActive?'page':undefined}
                       className={`terra-settings-nav-row w-full min-h-[44px] flex items-center gap-2 px-2 py-2 text-left transition-colors motion-reduce:transition-none focus-visible:ring-2 focus-visible:ring-primary ${isActive?'terra-settings-active':''}`}>
-                      <span className="terra-settings-nav-icon shrink-0" aria-hidden="true">{section.icon}</span>
+                      {isActive&&<motion.span aria-hidden="true" layoutId="warm-settings-active" className="warm-settings-active-pill" transition={reduced?{duration:0}:{type:"spring",stiffness:380,damping:32}}/>}<span className="terra-settings-nav-icon shrink-0" aria-hidden="true">{section.icon}</span>
                       <span className="min-w-0 flex-1 text-sm font-medium break-words">{section.label}</span>
                     </button>;
                   })}
@@ -1503,11 +1536,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
 
             {/* Scrollable Section Content Canvas with prevent-clipping bottom padding */}
             <div data-testid="settings-section-scroll-container" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-3 md:p-5 pb-6 terra-settings-content">
-              <div data-settings-section={currentSection.id} key={currentSection.id} className="terra-settings-body terra-settings-editorial">{renderSectionContent()}</div>
+              <motion.div data-settings-section={currentSection.id} key={currentSection.id} initial={reduced?false:{opacity:0,y:6}} animate={{opacity:1,y:0}} transition={{duration:reduced?0:.18}} className="terra-settings-body terra-settings-editorial">{renderSectionContent()}</motion.div>
             </div>
           </main>
         </div>
-      </div>
+      </motion.div>
 
       {/* Guide Modal */}
       <AnimatePresence>

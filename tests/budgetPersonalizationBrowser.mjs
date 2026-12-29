@@ -18,8 +18,8 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
  };
  const idle=()=>page.waitForFunction(()=>document.querySelector('[data-testid="budget-widget-settings"]')?.getAttribute('aria-busy')==='false');
  const open=async()=>{
-  await nav(page,'Обзор').click();
-  await nav(page,'Обзор').and(page.locator('[aria-current="page"]')).waitFor({state:'visible'});
+  await nav(page,'Фокус').click();
+  await nav(page,'Фокус').and(page.locator('[aria-current="page"]')).waitFor({state:'visible'});
   const mobile=page.viewportSize().width<768;
   const trigger=mobile
    ?visible(overview.getByRole('button',{name:'Настройки и профиль',exact:true}))
@@ -78,7 +78,7 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   await page.setViewportSize({width:390,height:844});
   // The preceding personalization pilot reloads the app in its cleanup. Wait for the
   // authenticated financial screen, not just the navigation shell, before switching tabs.
-  await nav(page,'Обзор').click();
+  await nav(page,'Фокус').click();
   await visible(overview.getByTestId('overview-chart-mobile')).waitFor({state:'visible',timeout:60000});
   await nav(page,'Бюджет').click();
   try{
@@ -103,7 +103,7 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   assert.equal(await layout('mobile').getByRole('group',{name:'Разделы бюджета'}).getByRole('button',{name:'Операции',exact:true}).count(),0);
   assert.deepEqual(await order('mobile'),ids.filter(id=>id!=='budget_history'));
   await page.reload({waitUntil:'domcontentloaded'});
-  await nav(page,'Обзор').waitFor({state:'visible',timeout:60000});await nav(page,'Обзор').click();
+  await nav(page,'Фокус').waitFor({state:'visible',timeout:60000});await nav(page,'Фокус').click();
   // App startup applies startTab after the personal settings snapshot arrives.
   // Wait for that authenticated screen before navigating, as at pilot entry.
   await visible(overview.getByTestId('overview-chart-mobile')).waitFor({state:'visible',timeout:60000});
@@ -202,7 +202,7 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   if(original.exists)await settingsRef.set(original.data());else await settingsRef.delete();
   await page.setViewportSize({width:1440,height:900});
   await page.reload({waitUntil:'domcontentloaded'});
-  await nav(page,'Обзор').waitFor({state:'visible',timeout:60000});await nav(page,'Обзор').click();
-  await nav(otherPage,'Обзор').click();
+  await nav(page,'Фокус').waitFor({state:'visible',timeout:60000});await nav(page,'Фокус').click();
+  await nav(otherPage,'Фокус').click();
  }
 }

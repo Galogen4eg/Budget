@@ -3,7 +3,8 @@ import {TerraCloseButton} from './TerraIconButton';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import {motion, AnimatePresence} from 'framer-motion';
+import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
 import { TOOLBAR_ACTION, TOOLBAR_ACTION_PRIMARY } from './filterUiTokens';
 import { 
   ChevronLeft, X, Calendar, FileText, Repeat, ChevronRight, Check, Trash2, 
@@ -30,13 +31,17 @@ import { transactionEditorDay, transactionEditorTimestamp } from '../utils/trans
 interface AddTransactionModalProps {
   onClose: () => void;
   previewMode?: boolean;
+  islandOrigin?: {width:number;height:number;radius?:number;exitWidth?:number;exitHeight?:number};
+  onDiscard?:()=>void;
   savingsScope?: 'shared'|'personal';
-  onSubmit: (tx: Omit<Transaction, 'id'>) => Promise<void>;
+  onSubmit: (tx: Omit<Transaction, 'id'>, manualOptions?:{allowUndo:boolean}) => Promise<void>;
   settings: AppSettings;
   members: FamilyMember[];
   categories: Category[];
   learnedRules?: LearnedRule[];
   initialTransaction?: Transaction | null;
+  repeatSource?:Transaction|null;
+  initialDeleteRequested?:boolean;
   initialDate?:Date;
   onLearnRule: (rule: LearnedRule) => void;
   onApplyRuleToExisting?: (rule: LearnedRule) => void;
@@ -88,7 +93,7 @@ const SubHeader = ({ title, onBack }: { title: string; onBack: () => void }) => 
 );
 
 export default function AddTransactionModal({
-  onClose, onSubmit, previewMode=false, savingsScope, settings, members, categories, learnedRules = [], initialTransaction, initialDate, onDelete, onLearnRule, transactions = [], onAddCategory
+  onClose, onSubmit, previewMode=false, islandOrigin, onDiscard, savingsScope, settings, members, categories, learnedRules = [], initialTransaction, repeatSource, initialDeleteRequested=false, initialDate, onDelete, onLearnRule, transactions = [], onAddCategory
 }: AddTransactionModalProps) {
   // Lock body scroll with scrollbar compensation when modal is open
   useBodyScrollLock();
@@ -103,13 +108,14 @@ export default function AddTransactionModal({
   const [categorySearchQuery, setCategorySearchQuery] = useState('');
   
   // Form State
-  const [amount, setAmount] = useState(() => initialTransaction ? initialTransaction.amount.toString() : '');
-  const [type, setType] = useState<'expense' | 'income'>(() => initialTransaction ? initialTransaction.type : 'expense');
+  const seed=initialTransaction??repeatSource??null;
+  const [amount, setAmount] = useState(() => seed ? seed.amount.toString() : '');
+  const [type, setType] = useState<'expense' | 'income'>(() => seed ? seed.type : 'expense');
   const [transferScope,setTransferScope]=useState<Transaction['savingsAccountScope']>(initialTransaction?.savingsAccountScope);
   const fixedTransfer=Boolean(initialTransaction?.savingsAccountScope);
   const canChooseTransfer=!previewMode&&!initialTransaction&&Boolean(savingsScope);
   const transferTitle=type==='expense'?'На накопительный счёт':'С накопительного счёта';
-  const [note, setNote] = useState(() => initialTransaction ? (initialTransaction.rawNote || '') : ''); 
+  const [note, setNote] = useState(() => seed ? (seed.rawNote || '') : '');
   
   // AI Learning & Naming State
   const [isLearningEnabled, setIsLearningEnabled] = useState(false);
@@ -117,7 +123,7 @@ export default function AddTransactionModal({
     if (!initialTransaction) return '';
     return extractCleanRuleKeyword(initialTransaction.rawNote, initialTransaction.note);
   }); 
-  const [renamedTitle, setRenamedTitle] = useState(() => initialTransaction ? initialTransaction.note : ''); 
+  const [renamedTitle, setRenamedTitle] = useState(() => seed ? seed.note : '');
   
   // Check if rule is already remembered in database
   const existingLearnedRule = useMemo(() => {
@@ -128,7 +134,7 @@ export default function AddTransactionModal({
   }, [learnedRules, initialTransaction, note, renamedTitle]); 
   
   // Selection State
-  const [categoryId, setCategoryId] = useState(() => initialTransaction ? initialTransaction.category : (categories.find(c => c.id === 'food')?.id || categories[0]?.id || 'other'));
+  const [categoryId, setCategoryId] = useState(() => seed ? seed.category : (categories.find(c => c.id === 'food')?.id || categories[0]?.id || 'other'));
   const changeTransactionType = (next: 'income' | 'expense') => {
     if(fixedTransfer)return;
     setTransferScope(undefined);
@@ -139,7 +145,7 @@ export default function AddTransactionModal({
     }
   };
   const [memberId, setMemberId] = useState(() => {
-    if (initialTransaction) return initialTransaction.memberId;
+    if (seed) return seed.memberId;
     const myMember = members.find(m => m.userId === auth.currentUser?.uid);
     return myMember?.id || '';
   });
@@ -153,17 +159,22 @@ export default function AddTransactionModal({
   const mutationPending=useRef(false);
   const savedMutation=useRef(false);
   const [saveConfirmed,setSaveConfirmed]=useState(false);
-  const requestClose=()=>{if(mutationPending.current)return;if(currentView!=='main'){setCurrentView('main');return;}onClose();};
+  const [discardPrompt,setDiscardPrompt]=useState(false);
+  const [backEpoch,setBackEpoch]=useState(0);
+  const initialDraft=useRef({amount,type,transferScope,note,renamedTitle,isLearningEnabled,cleanKeyword,categoryId,memberId,boundExpenseId,date,notifyTelegram});
+  const dirty=JSON.stringify(initialDraft.current)!==JSON.stringify({amount,type,transferScope,note,renamedTitle,isLearningEnabled,cleanKeyword,categoryId,memberId,boundExpenseId,date,notifyTelegram});
+  const requestClose=()=>{if(mutationPending.current)return;if(currentView!=='main'){setCurrentView('main');return;}if((islandOrigin||repeatSource)&&dirty&&!saveConfirmed){setDiscardPrompt(true);return;}onClose();};
   // A subview has its own history entry: Back returns to the editor without consuming its registration.
-  useModalBackHandler(true,()=>{if(!mutationPending.current)onClose();});
+  useModalBackHandler(true,()=>{if(islandOrigin||repeatSource){if(!mutationPending.current){requestClose();if(dirty&&!saveConfirmed)setBackEpoch(v=>v+1);}}else if(!mutationPending.current)onClose();},backEpoch);
   useModalBackHandler(currentView!=='main',()=>setCurrentView('main'));
-  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [isConfirmingDelete, setIsConfirmingDelete] = useState(Boolean(initialTransaction&&initialDeleteRequested));
   const [isDesktopCategoryPickerOpen, setIsDesktopCategoryPickerOpen] = useState(false);
   const [isMobileCategoryPickerOpen, setIsMobileCategoryPickerOpen] = useState(false);
   const surface=useModalSurface(requestClose,{initialSelector:'[aria-label="Закрыть модальное окно"]'});
+  useEffect(()=>{if(discardPrompt)surface.ref.current?.querySelector<HTMLButtonElement>('[data-warm-discard-continue]')?.focus({preventScroll:true});},[discardPrompt,surface.ref]);
 
   // Dynamic Input Width for Amount
-  const initialAmount = initialTransaction ? initialTransaction.amount.toString() : '';
+  const initialAmount = seed ? seed.amount.toString() : '';
   const initialWidth = useMemo(() => {
     return Math.max(initialAmount.length * 22 + 20, 60);
   }, [initialAmount]);
@@ -253,7 +264,7 @@ export default function AddTransactionModal({
       }
 
       let finalLinkedExpenseId = transferScope?'':boundExpenseId;
-      if (!transferScope&&!finalLinkedExpenseId && type === 'expense') {
+      if (!repeatSource&&!transferScope&&!finalLinkedExpenseId && type === 'expense') {
         const searchTarget = `${finalDisplayName} ${note}`.toLowerCase();
         const matchedExpense = mandatoryExpenses.find(e => {
           const expName = (e.name || '').toLowerCase().trim();
@@ -270,13 +281,13 @@ export default function AddTransactionModal({
         amount: finalAmount,
         type: type,
         category: transferScope?'transfer':categoryId,
-        subcategory: !transferScope&&parentOfSelected ? selectedCategory.label : undefined,
+        subcategory: !transferScope&&repeatSource&&categoryId===repeatSource.category?repeatSource.subcategory:!transferScope&&parentOfSelected ? selectedCategory.label : undefined,
         ...(transferScope?{savingsAccountScope:transferScope}:{}),
-        payee: finalDisplayName,
+        payee: repeatSource&&renamedTitle===repeatSource.note?(repeatSource.payee||finalDisplayName):finalDisplayName,
         memberId: memberId,
         note: finalDisplayName,
         date: savedDate,
-        rawNote: transferScope&&initialTransaction?.rawNote?initialTransaction.rawNote:note.trim() || finalDisplayName, 
+        rawNote: repeatSource&&note===(repeatSource.rawNote||'')?repeatSource.rawNote:transferScope&&initialTransaction?.rawNote?initialTransaction.rawNote:note.trim() || finalDisplayName,
         userId: auth.currentUser?.uid,
         linkedExpenseId: finalLinkedExpenseId || undefined
       };
@@ -292,7 +303,7 @@ export default function AddTransactionModal({
       } : null;
 
       phase='submit';
-      await onSubmit(txData);
+      await onSubmit(txData,{allowUndo:!initialTransaction&&!previewMode&&!learnedRule&&!notifyTelegram});
       phase='after-submit';
       savedMutation.current=true;
       setSaveConfirmed(true);
@@ -348,8 +359,11 @@ export default function AddTransactionModal({
     }
   };
 
+  const islandWidth=Math.min(440,Math.max(240,window.innerWidth-24));
+  const islandHeight=Math.min(680,Math.max(180,(viewport.height??window.innerHeight)-36));
+  const islandMotion={type:'spring' as const,stiffness:380,damping:32,mass:.9};
   return createPortal(
-    <div className="fixed inset-0 z-[3000] flex items-end sm:items-center justify-center p-0 sm:p-4" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
+    <div className={"fixed inset-0 z-[3000] flex justify-center "+(islandOrigin?"warm-island-editor-overlay items-end":"items-end sm:items-center p-0 sm:p-4")} style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
       {/* Backdrop */}
       <motion.div 
         initial={{ opacity: 0 }} 
@@ -361,12 +375,13 @@ export default function AddTransactionModal({
       />
       
       {/* 2-Column Modal Dialog Container */}
-      <motion.div {...surface} role="dialog" aria-modal="true" aria-busy={isSubmitting} aria-label={initialTransaction ? 'Редактирование операции' : 'Новая операция'}
-        initial={reducedMotion?false:{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: 8 }}
-        transition={{ duration: reducedMotion?0:0.18, ease: 'easeOut' }}
-        className={`terra-editor-shell relative w-full h-full max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-none sm:rounded-2xl shadow-xl overflow-hidden flex flex-col border-0 sm:border border-[var(--terra-border)] z-10 pt-[env(safe-area-inset-top,0px)] sm:pt-0 pb-[env(safe-area-inset-bottom,0px)] ${currentView==='main'?'max-w-4xl lg:max-w-5xl sm:h-[min(620px,88dvh)]':'sm:max-w-lg sm:h-auto'}`}
+      <motion.div {...surface} role="dialog" aria-modal="true" aria-busy={isSubmitting} aria-label={initialTransaction ? 'Редактирование операции' : repeatSource?'Повтор операции':'Новая операция'}
+        data-warm-transaction-island={islandOrigin?"true":undefined} data-warm-feed-editor={repeatSource||initialDeleteRequested?"true":undefined}
+        initial={reducedMotion?false:islandOrigin?{width:islandOrigin.width,height:islandOrigin.height,borderRadius:islandOrigin.radius??999,backgroundColor:'var(--bg-island)',opacity:1}:{opacity:0,y:8}}
+        animate={islandOrigin?{width:islandWidth,height:islandHeight,borderRadius:28,backgroundColor:'var(--terra-surface)',opacity:1}:{opacity:1,y:0}}
+        exit={islandOrigin&&!reducedMotion?{width:islandOrigin.exitWidth??islandOrigin.width,height:islandOrigin.exitHeight??islandOrigin.height,borderRadius:999,opacity:0}:{opacity:0,y:reducedMotion?0:8}}
+        transition={reducedMotion?{duration:0}:islandOrigin?islandMotion:{duration:.18,ease:'easeOut'}}
+        className={`terra-editor-shell ${islandOrigin?'warm-island-editor':''} relative w-full h-full max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-none sm:rounded-2xl shadow-xl overflow-hidden flex flex-col border-0 sm:border border-[var(--terra-border)] z-10 pt-[env(safe-area-inset-top,0px)] sm:pt-0 pb-[env(safe-area-inset-bottom,0px)] ${currentView==='main'?'max-w-4xl lg:max-w-5xl sm:h-[min(620px,88dvh)]':'sm:max-w-lg sm:h-auto'}`}
         onClick={e => e.stopPropagation()}
       >
 
@@ -380,12 +395,15 @@ export default function AddTransactionModal({
               {/* Header */}
               <TerraDialogHeader>
                 <h2 className="text-lg sm:text-xl font-headline font-semibold min-w-0 text-[var(--terra-ink)]">
-                  {initialTransaction ? 'Редактирование операции' : 'Новая операция'}
+                  {initialTransaction ? 'Редактирование операции' : repeatSource?'Повтор операции':'Новая операция'}
                 </h2>
 
                 <TerraCloseButton label="Закрыть модальное окно" onClick={requestClose} disabled={isSubmitting}/>
               </TerraDialogHeader>
 
+              {initialDeleteRequested&&isConfirmingDelete&&<p data-testid="warm-feed-delete-confirm" className="px-3 py-2 text-xs text-[var(--terra-danger-text)] bg-[var(--terra-danger-soft)]">Удалить эту запись из истории? Подтвердите удаление или вернитесь к ленте.</p>}
+              {repeatSource&&<p data-testid="warm-repeat-draft" className="px-3 py-2 text-xs text-[var(--terra-muted)] bg-[var(--terra-soft)]">Новая запись, не изменение исходной. Дата — сегодня. Можно изменить поля перед сохранением; связи и правила не копируются.</p>}
+              {discardPrompt&&<div className="warm-island-discard" role="alert"><p>Закрыть без сохранения?</p><div><button type="button" data-warm-discard-continue onClick={()=>{setDiscardPrompt(false);requestAnimationFrame(()=>surface.ref.current?.querySelector<HTMLInputElement>('[aria-label="Сумма операции"]')?.focus({preventScroll:true}));}}>Продолжить</button><button type="button" onClick={()=>{onDiscard?.();onClose();}}>Отменить ввод</button></div></div>}
               {/* Validation Alert */}
               {validationError && (
                 <div role="alert" className="bg-[var(--terra-danger-soft)] text-[var(--terra-danger-text)] text-xs font-semibold px-6 py-2 border-b border-[var(--terra-border)] flex items-center justify-between">
@@ -859,7 +877,7 @@ export default function AddTransactionModal({
                         </button>
                         <button 
                           type="button"
-                          onClick={() => setIsConfirmingDelete(false)} disabled={isSubmitting}
+                          onClick={() => {if(initialDeleteRequested)requestClose();else setIsConfirmingDelete(false);}} disabled={isSubmitting}
                           className="min-h-[44px] px-2.5 py-1.5 text-xs text-graphite-muted hover:text-graphite dark:text-gray-400 dark:hover:text-white rounded-lg transition cursor-pointer"
                         >
                           Отмена
@@ -870,7 +888,7 @@ export default function AddTransactionModal({
                 </div>
 
                 {/* Right Side: Compact Action Buttons (Cancel + Save) */}
-                <div className="flex items-center justify-end gap-2 ml-auto min-w-0 flex-wrap">
+                {!(initialDeleteRequested&&isConfirmingDelete)&&<div className="flex items-center justify-end gap-2 ml-auto min-w-0 flex-wrap">
                   <button 
                     type="button"
                     onClick={requestClose} disabled={isSubmitting}
@@ -882,6 +900,7 @@ export default function AddTransactionModal({
                   <button 
                     type="button"
                     onClick={handleSave}
+                    aria-label={isSubmitting?(isConfirmingDelete?'Удаление…':'Сохранение…'):initialTransaction?'Сохранить изменения':'Добавить операцию'}
                     disabled={isSubmitting||saveConfirmed||isConfirmingDelete}
                     className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY+' terra-press'}
                   >
@@ -893,11 +912,11 @@ export default function AddTransactionModal({
                     ) : (
                       <>
                         <Check size={14} strokeWidth={2.5} />
-                        <span>{initialTransaction ? 'Сохранить изменения' : 'Добавить операцию'}</span>
+                        <span>{initialTransaction ? 'Сохранить изменения' : islandOrigin?<><span className="warm-island-save-full">Добавить операцию</span><span className="warm-island-save-short">Добавить</span></>:'Добавить операцию'}</span>
                       </>
                     )}
                   </button>
-                </div>
+                </div>}
               </TerraDialogFooter>
 
             </div>

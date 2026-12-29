@@ -57,7 +57,7 @@ test('iteration 73: events open as accessible targets without linking to financi
 });
 
 test('iteration 73: zero data renders stable empty charts without fake curves',()=>{
- assert.match(chart,/const hasExpenses = points\.some\(point => point\.amount > 0\)/);
+ assert.match(chart,/const hasExpenses = points\.some\(point => scale==='day'\?point\.amount!==0:point\.amount>0\)/);
  assert.match(chart,/!hasExpenses \? <p role="status"/);
  assert.match(chart,/За выбранный период расходов нет/);
  assert.equal((src.match(/<OverviewExpenseChart\b/g)||[]).length,2);

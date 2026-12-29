@@ -38,11 +38,13 @@ interface FamilyPlansDesktopProps {
   
   onOpenEvent: (event?: FamilyEvent | null, prefill?: any) => void;
   onSendToTelegram: (e: FamilyEvent) => Promise<boolean>;
-  onUpdateEvent?: (e: FamilyEvent) => void;
+  onUpdateEvent?: (e: FamilyEvent) => Promise<void>;
+  onCaptureConflict?:(e:FamilyEvent,other:FamilyEvent)=>boolean;
   
   isListening: boolean;
   isProcessingVoice: boolean;
   startListening: () => void;
+  beforeContent?:React.ReactNode;
 }
 
 const WEEK_DAYS = ['ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС'];
@@ -57,8 +59,8 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
   viewMode, setViewMode,
   listTab, setListTab,
   calendarData, selectedDayEvents,
-  onOpenEvent, onSendToTelegram, onUpdateEvent,
-  isListening, isProcessingVoice, startListening
+  onOpenEvent, onSendToTelegram, onUpdateEvent,onCaptureConflict,
+  isListening, isProcessingVoice, startListening,beforeContent
 }) => {
   const [isConflictResolverOpen, setIsConflictResolverOpen] = useState(false);
   const [selectedConflictPair, setSelectedConflictPair] = useState<{ eventA: FamilyEvent; eventB: FamilyEvent } | null>(null);
@@ -296,6 +298,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
           </div>
         </div>
       </header>
+      {beforeContent&&<div className="warm-plans-agenda-slot">{beforeContent}</div>}
       <main className="terra-plans-calendar-main flex flex-col min-w-0">
         {/* Сетка календаря */}
         <div className={`${SURFACE_CARD} terra-plans-calendar-surface flex flex-col min-h-0`}>
@@ -327,7 +330,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                   const isWeekend = dayOfWeek === 5 || dayOfWeek === 6;
 
                   return (
-                    <div key={i} data-terra-calendar-day className="terra-calendar-day min-w-0"
+                    <div key={dateStr} data-terra-calendar-day className="terra-calendar-day min-w-0"
                       data-selected={isSelected} data-today={isToday} data-current-month={d.current} data-weekend={isWeekend}>
                       <button type="button" aria-label={`Выбрать дату ${dateStr}`} aria-describedby={`plans-desktop-month-count-${dateStr}`} aria-pressed={isSelected} aria-current={isToday?'date':undefined}
                         onClick={()=>setSelectedDate(new Date(d.year,d.month,d.day))}
@@ -566,7 +569,8 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
               type="button"
               onClick={() => {
                 if (conflictPairs.length > 0) {
-                  setSelectedConflictPair(conflictPairs[0]);
+                  if(onCaptureConflict&&!onCaptureConflict(conflictPairs[0].eventA,conflictPairs[0].eventB))return;
+              setSelectedConflictPair(conflictPairs[0]);
                   setIsConflictResolverOpen(true);
                 }
               }}
@@ -607,6 +611,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                               e.stopPropagation();
                               const pair = conflictPairs.find(p => p.eventA.id === evt.id || p.eventB.id === evt.id);
                               if (pair) {
+                                if(onCaptureConflict&&!onCaptureConflict(pair.eventA,pair.eventB))return;
                                 setSelectedConflictPair(pair);
                                 setIsConflictResolverOpen(true);
                               }

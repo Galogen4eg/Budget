@@ -1,3 +1,5 @@
+import {localCrudBundle} from './localCrudBundle.mjs';
+import {clickIslandRoute,openIslandManual} from './islandNavigation.mjs';
 import {createQaCollector} from './qaCaseCollector.mjs';
 import {meetsTouchTarget} from './touchTargetGeometry.mjs';
 import {runTerraV2Pilot,runTerraGeometryPilot} from './terraV2PilotBrowser.mjs';
@@ -192,11 +194,10 @@ async function save(page,editing){
 try{
  // Build once and serve immutable assets: the previous Vite dev server logged
  // optimized dependency changes and reloaded during the second user's sign-in.
- const build=spawnSync(process.execPath,['node_modules/vite/bin/vite.js','build','--config','tests/fixtures/viteCrud.config.ts','--outDir','dist-crud-test'],{stdio:'inherit',timeout:240000});
- if(build.error||build.status!==0)throw new Error('Isolated CRUD production bundle build failed');
- server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--config','tests/fixtures/viteCrud.config.ts','--outDir','dist-crud-test','--host','127.0.0.1','--port','4174','--strictPort'],{stdio:'inherit'});
+ const bundle=localCrudBundle();
+ server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--config','tests/fixtures/viteCrud.config.ts','--outDir',bundle,'--host','127.0.0.1','--port','4174','--strictPort'],{stdio:'inherit'});
  await waitServer();
- browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ browser=await chromium.launch({...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}),headless:true,args:['--no-sandbox','--disable-gpu','--no-zygote']});
  if(populated){calendarOffset=Date.parse(date)-Date.now();await verifyCalendarAnimation();}
  const a=await openUser(users[0],{width:390,height:844});
  const b=await openUser(users[1],{width:1440,height:900});
@@ -363,7 +364,7 @@ if(process.argv.includes('--ux-system-audit')){
    await b.setViewportSize(previousCategoryViewport);
   }
   await refreshLimitSuccess();
-  await visible(b.locator('nav').getByRole('button',{name:'Обзор',exact:true})).click();
+  await visible(b.locator('nav').getByRole('button',{name:'Фокус',exact:true})).click();
   await limitSuccess.first().waitFor({state:'hidden',timeout:1500}).catch(()=>{throw Error('Previous limit success survives tab change');});
   assert.deepEqual((await limitSettings.get()).data().categoryBudgets,beforeLimits);
   assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),beforeLedger,'Feedback scope test changed ledger');
@@ -399,8 +400,8 @@ if(process.argv.includes('--ux-system-audit')){
    for(const theme of ['light','dark']){
     await settingsRef.set({theme,privacyMode:false},{merge:true});
     await b.reload({waitUntil:'domcontentloaded'});
-    await visible(b.locator('nav').getByRole('button',{name:'Обзор',exact:true})).waitFor({state:'visible',timeout:60000});
-    await visible(b.locator('nav').getByRole('button',{name:'Обзор',exact:true})).click();
+    await visible(b.locator('nav').getByRole('button',{name:'Фокус',exact:true})).waitFor({state:'visible',timeout:60000});
+    await visible(b.locator('nav').getByRole('button',{name:'Фокус',exact:true})).click();
     await b.getByTestId('overview-chart-desktop').waitFor({state:'visible',timeout:30000});
     await b.waitForFunction(theme=>document.documentElement.classList.contains('dark')===(theme==='dark'),theme);
     await visible(b.locator('nav').getByRole('button',{name:'Планы',exact:true})).click();
@@ -458,7 +459,7 @@ if(process.argv.includes('--ux-system-audit')){
   await b.setViewportSize({width:1440,height:900});
   await b.emulateMedia({reducedMotion:'no-preference'});
   await b.reload({waitUntil:'domcontentloaded'});
-  await visible(b.locator('nav').getByRole('button',{name:'Обзор',exact:true})).waitFor({state:'visible',timeout:60000});
+  await visible(b.locator('nav').getByRole('button',{name:'Фокус',exact:true})).waitFor({state:'visible',timeout:60000});
   await b.waitForFunction(theme=>document.documentElement.classList.contains('dark')===(theme==='dark'),theme);
  };
  await navigationQa.run('navigation audit light',async()=>{
@@ -493,7 +494,7 @@ const findOne=async(collection,key,value)=>{
  throw new Error('No saved '+collection+' record');
 };
 async function nav(p,id,name){
- phase='navigate '+id;await btn(p.locator('nav'),name).click();
+ phase='navigate '+id;await clickIslandRoute(p,name);
  await panel(p,id).waitFor({state:'visible'});
 }
 async function reset(p){
@@ -585,7 +586,7 @@ await scenario('AI assistant history survives close, reopen and page reload on m
   };
   await page.route(url,handler);
   try{
-   const open=async()=>{await nav(page,'overview','Обзор');await btn(page,'AI Ассистент').click();const d=page.getByTestId('terra-ai-dialog');await d.waitFor({state:'visible'});return d;};
+   const open=async()=>{await nav(page,'overview','Фокус');await btn(page,'AI Ассистент').click();const d=page.getByTestId('terra-ai-dialog');await d.waitFor({state:'visible'});return d;};
    const close=async d=>{await btn(d,'Закрыть чат').click();await d.waitFor({state:'hidden'});};
    let d=await open();
    const desktop=page.viewportSize().width>=1024;
@@ -823,7 +824,7 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  assert.ok(bellDescriptionId,'Mobile bell exposes pending review count');
  assert.match(await a.locator(`[id="${bellDescriptionId}"]`).innerText(),/Уведомлений: 1, операций на разбор: 1/,'One pending operation is one notification');
  phase='shared notification count in both mobile chat headers';
- await visible(a.locator('nav').getByRole('button',{name:'Чат',exact:true})).click();
+ await clickIslandRoute(a,'Чат');
  const chat=a.locator('[data-tab-panel="chat"]');
  const chatBell=chat.getByRole('button',{name:'Уведомления',exact:true}).filter({visible:true});
  const checkChatBell=async()=>{
@@ -845,7 +846,7 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  await visible(chat.getByRole('heading',{name:'Семейные беседы',exact:true})).waitFor({state:'visible'});
  await checkChatBell();
  await a.screenshot({path:'artifacts/terra-v2-pilot/chat-shared-notification-list-390.png',animations:'disabled'});
- await visible(a.locator('nav').getByRole('button',{name:'Обзор',exact:true})).click();
+ await visible(a.locator('nav').getByRole('button',{name:'Фокус',exact:true})).click();
  await mobileBell.waitFor({state:'visible'});
  console.log('PASS shared chat notification action in both mobile headers');
  phase='notification review navigation';
@@ -1057,7 +1058,7 @@ await scenario('PLN-03/04/06 event create, cross-user edit, checklist, delete',a
 await scenario('OVR quick shopping decimal units and two-account completion',async()=>{
  const shopping=family.collection('shopping');
  const ledgerBefore=JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()]));
- await nav(b,'overview','Обзор');
+ await nav(b,'overview','Фокус');
  const card=panel(b,'overview').getByTestId('overview-shopping-card').filter({visible:true}).first();
  const input=card.getByRole('textbox',{name:'Название новой покупки'});
  phase='overview decimal preview';
@@ -1368,10 +1369,10 @@ await scenario('SET-02 personal theme persistence and isolation',async()=>{
   await b.emulateMedia({colorScheme:'dark'});await b.waitForFunction(()=>document.documentElement.classList.contains('dark'));
   await b.emulateMedia({colorScheme:'light'});await b.waitForFunction(()=>!document.documentElement.classList.contains('dark'));
   assert.equal((await other.get()).data().theme,'light');
-  await nav(b,'overview','Обзор');await btn(panel(b,'overview'),'Скрыть суммы').click();
+  await nav(b,'overview','Фокус');await btn(panel(b,'overview'),'Скрыть суммы').click();
   await currentDoc(ref,x=>x.data()?.privacyMode===true,'personal privacy');
   assert.notEqual((await other.get()).data()?.privacyMode,true);
-  await reset(b);await nav(b,'overview','Обзор');await btn(panel(b,'overview'),'Показать суммы').waitFor({state:'visible'});
+  await reset(b);await nav(b,'overview','Фокус');await btn(panel(b,'overview'),'Показать суммы').waitFor({state:'visible'});
   await btn(panel(b,'overview'),'Показать суммы').click();await currentDoc(ref,x=>x.data()?.privacyMode===false,'restore privacy');
  }finally{
   await ref.set({theme:'light',privacyMode:false},{merge:true});await b.emulateMedia({colorScheme:null});
@@ -1396,7 +1397,7 @@ await scenario('MENU restored hidden navigation on desktop and mobile',async()=>
     assert.equal(await b.locator('nav').getByRole('button',{name,exact:true}).filter({visible:true}).count(),0);
     const link=btn(hidden,name);assert.ok(meetsTouchTarget(await link.boundingBox()));
     await link.click();await panel(b,id).waitFor({state:'visible'});
-    await nav(b,'overview','Обзор');
+    await nav(b,'overview','Фокус');
    }
   }
   assert.deepEqual((await other.get()).data(),otherBefore,'other user preferences changed');
@@ -1413,7 +1414,7 @@ await scenario('OVR-drilldown privacy on desktop and mobile',async()=>{
   await Promise.all(refs.map(ref=>ref.set({privacyMode:true},{merge:true})));
   for(const page of [a,b]){
    phase='privacy overview '+page.viewportSize().width;
-   await reset(page);await nav(page,'overview','Обзор');
+   await reset(page);await nav(page,'overview','Фокус');
    await btn(panel(page,'overview'),'Аналитика всех категорий').click();
    const dialog=page.getByTestId('transaction-drilldown');
    await dialog.getByText('QA приватная сумма',{exact:true}).first().waitFor({state:'visible'});
@@ -1865,7 +1866,7 @@ await scenario('BUD-16/17/18 mandatory payments persistence',async()=>{
 await scenario('OVR-reserve actual empty state and confirmed mark',async()=>{
  const ref=family.collection('config').doc('settings');
  await ref.set({mandatoryExpenses:[],manualPaidExpenses:{},manualReservedAmount:0},{merge:true});
- await nav(b,'overview','Обзор');
+ await nav(b,'overview','Фокус');
  phase='empty reserve';await btn(panel(b,'overview'),/^Открыть подробности (семейного|личного) резерва$/,false).click();
  const dialog=b.getByRole('dialog',{name:'Структура резерва'});
  await dialog.getByText('Нет обязательных платежей',{exact:true}).waitFor({state:'visible'});
@@ -1984,7 +1985,7 @@ await scenario('SVC-debt linked obligation create, edit, unlink and conflict rej
  phase='legacy reverse-only link: overview bulk mark and debt card reversal';
  const beforeLegacy=(await ref.get()).data();
  await ref.set({mandatoryExpenses:beforeLegacy.mandatoryExpenses.map(item=>item.id==='qa-link'?{...item,linkedDebtId:null}:item)},{merge:true});
- await reset(b);await nav(b,'overview','Обзор');
+ await reset(b);await nav(b,'overview','Фокус');
  await btn(panel(b,'overview'),/^Открыть подробности (семейного|личного) резерва$/,false).click();
  const reserve=b.getByRole('dialog',{name:'Структура резерва'});
  const reserveCheck=reserve.getByRole('checkbox',{name:'Выбрать платёж: QA связанный долг',exact:true});
@@ -2047,7 +2048,7 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
  const day=p=>section(p).getByLabel('Дата начального остатка накопительного счёта',{exact:true});
  const saveOpening=p=>btn(section(p),'Сохранить остаток');
  const openSettings=async(p)=>{
-  await nav(p,'overview','Обзор');
+  await nav(p,'overview','Фокус');
   const trigger=p.viewportSize().width<768?btn(panel(p,'overview'),'Настройки и профиль'):btn(p,'Настройки');
   await trigger.click();await modal(p).waitFor({state:'visible'});
  };
@@ -2172,6 +2173,11 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
   selectedScope.set(a,'shared');
   await expectAmount(a,second.amount);
   assert.equal(await ledger(),beforeLedger,'opening settings must not create or alter transactions');
+  // The actual editor was opened to inspect the saved amount: verify the guard, then explicitly cancel.
+  await btn(modal(a),'Закрыть настройки').click();
+  await modal(a).getByText(/Сначала сохраните или отмените редактирование/).waitFor({state:'visible'});
+  await btn(section(a),'Отмена').click();
+  await modal(a).getByText(/Сначала сохраните или отмените редактирование/).waitFor({state:'hidden'});
   await close(a);await close(b);
  }finally{
   if(privateMode){if(!await modal(a).isVisible())await openSettings(a);await setPrivate(a,false);}
@@ -2193,13 +2199,13 @@ await scenario('SAVINGS internal transfer editor, cash-flow invariants and share
  const balance=()=>a.getByTestId('overview-balance-value-mobile');
  const monthly=()=>visible(overview(a).locator('[data-overview-month-money]'));
  const openEditor=async()=>{
-  await nav(a,'budget','Бюджет');await btn(panel(a,'budget'),'Добавить операцию').click();
+  await nav(a,'budget','Бюджет');await openIslandManual(a);
   await heading(a,'Новая операция').waitFor({state:'visible'});
  };
  try{
   phase='seed opening and establish actual baseline';
   await shared.update({initialBalance:45000,savingsAccountOpening:{amount:25000,date:day}});
-  await reset(a);await reset(b);await nav(a,'overview','Обзор');await nav(b,'overview','Обзор');
+  await reset(a);await reset(b);await nav(a,'overview','Фокус');await nav(b,'overview','Фокус');
   await expectMoney(savings(a).locator('strong'),25000);await expectMoney(savings(b).locator('strong'),25000);
   const base=await readMoney(balance());const baseMonthly=await monthly().innerText();
   const goalsBefore=JSON.stringify((await family.collection('goals').get()).docs.map(d=>[d.id,d.data()]));
@@ -2212,7 +2218,7 @@ await scenario('SAVINGS internal transfer editor, cash-flow invariants and share
   await save(a,false);
   const row=await findOne('transactions','note',title);
   assert.equal(row.data().amount,5000);assert.equal(row.data().savingsAccountScope,'shared');assert.equal(row.data().type,'expense');assert.equal(row.data().linkedGoalId,undefined);
-  await nav(a,'overview','Обзор');await expectMoney(savings(a).locator('strong'),30000);await expectMoney(balance(),base-5000);
+  await nav(a,'overview','Фокус');await expectMoney(savings(a).locator('strong'),30000);await expectMoney(balance(),base-5000);
   assert.equal(await monthly().innerText(),baseMonthly);
   await expectMoney(savings(b).locator('strong'),30000);
   phase='withdrawal via edit on desktop';
@@ -2222,14 +2228,14 @@ await scenario('SAVINGS internal transfer editor, cash-flow invariants and share
   await b.screenshot({path:'artifacts/terra-v2-pilot/savings-transfer-editor-1440.png',animations:'disabled'});
   await save(b,true);
   await currentDoc(row.ref,x=>x.data()?.type==='income'&&x.data()?.amount===1000,'edited transfer');
-  await reset(a);await nav(a,'overview','Обзор');
+  await reset(a);await nav(a,'overview','Фокус');
   await expectMoney(savings(a).locator('strong'),24000);await expectMoney(balance(),base+1000);
   assert.equal(await monthly().innerText(),baseMonthly);
   assert.equal(JSON.stringify((await family.collection('goals').get()).docs.map(d=>[d.id,d.data()])),goalsBefore);
   phase='delete and reconcile';
   await nav(a,'budget','Бюджет');await edit(a,title).click();await btn(a,'Удалить операцию').click();await btn(a,'Подтвердить удаление').click();
   await currentDoc(row.ref,x=>!x.exists,'deleted transfer');
-  await nav(a,'overview','Обзор');await expectMoney(savings(a).locator('strong'),25000);await expectMoney(balance(),base);
+  await nav(a,'overview','Фокус');await expectMoney(savings(a).locator('strong'),25000);await expectMoney(balance(),base);
   assert.equal(await monthly().innerText(),baseMonthly);
  }finally{
   const cleanup=await rows.where('note','==',title).get();await Promise.all(cleanup.docs.map(d=>d.ref.delete()));
@@ -2264,7 +2270,7 @@ await scenario('SAVINGS Alfa explicit account disposition, persisted identity an
  try{
   phase='seed account and capture baseline';
   await shared.update({savingsAccountOpening:{amount:25000,date:day}});
-  await reset(a);await reset(b);await nav(a,'overview','Обзор');await nav(b,'overview','Обзор');
+  await reset(a);await reset(b);await nav(a,'overview','Фокус');await nav(b,'overview','Фокус');
   await expectSavings(a,25000);await expectSavings(b,25000);
   const monthly=()=>visible(panel(a,'overview').locator('[data-overview-month-money]'));
   const monthBefore=await monthly().innerText();
@@ -2291,10 +2297,10 @@ await scenario('SAVINGS Alfa explicit account disposition, persisted identity an
   assert.equal(doc.data().type,'expense');assert.equal(doc.data().memberId,'a');
   assert.equal(doc.data().linkedGoalId,undefined);assert.notEqual(doc.data().externalSavingsConfirmed,true);
   assert.equal((await rows.get()).size,ledgerBefore+1);
-  await nav(a,'overview','Обзор');await expectSavings(a,25123.45);await expectSavings(b,25123.45);
+  await nav(a,'overview','Фокус');await expectSavings(a,25123.45);await expectSavings(b,25123.45);
   assert.equal(await monthly().innerText(),monthBefore);
   phase='replay identical file after reload';
-  await reset(a);await nav(a,'overview','Обзор');await expectSavings(a,25123.45);
+  await reset(a);await nav(a,'overview','Фокус');await expectSavings(a,25123.45);
   await upload();await ack(0);
   assert.equal(await dialog.isVisible(),false);
   assert.equal((await rows.get()).size,ledgerBefore+1);
@@ -2352,7 +2358,7 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
  try{
   phase='set initial balance and mapping through real UI';
   await shared.update({initialBalance:45000,savingsAccountOpening:{amount:25000,date:day}});
-  await reset(a);await reset(b);await nav(a,'overview','Обзор');await nav(b,'overview','Обзор');
+  await reset(a);await reset(b);await nav(a,'overview','Фокус');await nav(b,'overview','Фокус');
   await expectMoney(savings(a),25000);await expectMoney(savings(b),25000);
   const base=await readMoney(balance()),monthBefore=await monthly().innerText();
   await nav(a,'budget','Бюджет');
@@ -2366,7 +2372,7 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
   await btn(dialog,'Назад').click();
   assert.equal(await btn(dialog,'Настройки внутренних переводов').count(),0);
   await btn(dialog,'Закрыть синхронизацию').click();await dialog.waitFor({state:'hidden'});
-  await nav(a,'overview','Обзор');
+  await nav(a,'overview','Фокус');
   await btn(panel(a,'overview'),'Настройки и профиль').click();
   const settings=a.locator('[data-terra-settings]');
   await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Банковские счета/,false).click();
@@ -2407,7 +2413,7 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
   assert.equal(JSON.stringify((await inbox.get()).docs.map(d=>[d.id,d.data()])),queueBefore);
   await accounts.screenshot({path:'artifacts/terra-v2-pilot/bank-accounts-mobile.png'});
   await btn(settings,'Закрыть настройки').click();await settings.waitFor({state:'hidden'});
-  await reset(a);await nav(a,'overview','Обзор');await btn(panel(a,'overview'),'Настройки и профиль').click();
+  await reset(a);await nav(a,'overview','Фокус');await btn(panel(a,'overview'),'Настройки и профиль').click();
   await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Банковские счета/,false).click();
   await accounts.getByText('Накопительный счёт 3',{exact:true}).waitFor({state:'visible'});
   await btn(settings,'Закрыть настройки').click();await settings.waitFor({state:'hidden'});
@@ -2445,11 +2451,11 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
   assert.equal(imported.length,2);
   assert.deepEqual(imported.map(d=>[d.data().type,d.data().amount]).sort(),[['expense',5000],['income',1500]]);
   for(const d of imported){assert.equal(d.data().savingsAccountScope,'shared');assert.equal(d.data().category,'transfer');assert.equal(d.data().linkedGoalId,undefined);assert.equal(d.data().memberId,'a');}
-  await nav(a,'overview','Обзор');await expectMoney(savings(a),28500);await expectMoney(savings(b),28500);await expectMoney(balance(),base-3500);
+  await nav(a,'overview','Фокус');await expectMoney(savings(a),28500);await expectMoney(savings(b),28500);await expectMoney(balance(),base-3500);
   assert.equal(await monthly().innerText(),monthBefore);
   phase='replay after reload';
   await reset(a);assert.deepEqual(await send(file),[2,0,2,0,0]);
-  await nav(a,'overview','Обзор');await expectMoney(savings(a),28500);await expectMoney(balance(),base-3500);
+  await nav(a,'overview','Фокус');await expectMoney(savings(a),28500);await expectMoney(balance(),base-3500);
   assert.equal(await monthly().innerText(),monthBefore);
   phase='registered savings statement and mixed statement blocked before any write';
   const snapshotAfterMain=await snapshot(rows),queueAfterMain=await snapshot(inbox);
@@ -2473,7 +2479,7 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
  }
 });
 await scenario('SET-goals create, edit without overwriting concurrent balance, delete',async()=>{
- phase='open savings goals';await nav(b,'overview','Обзор');await btn(b,'Настройки').click();
+ phase='open savings goals';await nav(b,'overview','Фокус');await btn(b,'Настройки').click();
  const settings=b.locator('[data-terra-settings]');
  await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Накопительные цели/,false).click();
  const section=settings.getByRole('region',{name:'Накопительные цели'});
@@ -2539,7 +2545,7 @@ await scenario('SET-goals create, edit without overwriting concurrent balance, d
 await scenario('SET-duplicates nested review focus, cancel and return',async()=>{
  for(const page of [a,b]){
   phase='duplicate review '+page.viewportSize().width;
-  await nav(page,'overview','Обзор');
+  await nav(page,'overview','Фокус');
   await btn(page,page.viewportSize().width<768?'Настройки и профиль':'Настройки').click();
   const settings=page.locator('[data-terra-settings]');
   await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Управление данными/,false).click();
@@ -2560,7 +2566,7 @@ await scenario('ACCOUNT actual login and password changes preserve family identi
  const beforeA=(await family.collection('members').doc('a').get()).data();
  const beforeB=(await family.collection('members').doc('b').get()).data();
  const beforeLedger=JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()]));
- await nav(b,'overview','Обзор');
+ await nav(b,'overview','Фокус');
  await btn(b,'Настройки').click();
  const settings=b.getByRole('dialog',{name:'Настройки',exact:true});
  await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Мой профиль/,false).click();

@@ -31,7 +31,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - run: npm install --prefer-offline --no-audit --no-fund
+      - run: npm ci --prefer-offline --no-audit --no-fund
       - run: node --test tests/navigationImpact.test.mjs
       - run: npx playwright install --with-deps chromium
       - name: Execute selected populated navigation journeys

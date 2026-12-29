@@ -1,3 +1,4 @@
+import {clickIslandRoute} from './islandNavigation.mjs';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -8,7 +9,7 @@ import {measureOverviewDensity,overviewDensityIssues,measureDayDensity,dayDensit
 
 const out='artifacts/ux-system';
 const shown=loc=>loc.filter({visible:true}).first();
-const allSections=[['overview','Обзор'],['budget','Бюджет'],['plans','Планы'],['shopping','Покупки'],['chat','Чат'],['services','Сервисы']];
+const allSections=[['overview','Фокус'],['budget','Бюджет'],['plans','Планы'],['shopping','Покупки'],['chat','Чат'],['services','Сервисы']];
 const sizes=[[320,568],[360,800],[390,844],[430,932],[1440,900]];
 export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef,desktopSettingsRef,transactionsRef,selectedSections=[...allSections.map(([id])=>id),'settings']}){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099')throw Error('Requires isolated emulators');
@@ -22,12 +23,11 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
  const sourceTransactions=new Map(JSON.parse(before));
  const add=(id,rule,severity,detail)=>findings.push({case:id,rule,severity,detail});
  const nav=async(page,id,name)=>{
-  const button=shown(page.locator('nav').getByRole('button',{name,exact:true}));
-  await button.click();
+  await clickIslandRoute(page,name);
   const panel=shown(page.locator('[data-tab-panel="'+id+'"]'));
   await panel.waitFor({state:'visible',timeout:15000});
-  assert.equal(await button.getAttribute('aria-current'),'page','navigation state');
-  const ready={overview:()=>panel.getByRole('group',{name:/Период динамики расходов/}),budget:()=>panel.getByRole('button',{name:'Добавить операцию',exact:true}),plans:()=>panel.getByTestId('plans-scroll-container'),shopping:()=>panel.getByRole('button',{name:/Быстрые списки/}),chat:()=>page.viewportSize().width<768?panel.getByRole('button',{name:'К спискам чатов'}):panel.getByRole('heading',{name:'Семейные беседы',exact:true}),services:()=>panel.getByTestId('services-scroll-container')};
+  assert.equal(await page.locator('[data-warm-island]').getAttribute('data-current-route'),id,'navigation state');
+  const ready={overview:()=>panel.getByRole('group',{name:/Период динамики расходов/}),budget:()=>page.getByTestId('warm-island-add'),plans:()=>panel.getByTestId('plans-scroll-container'),shopping:()=>panel.getByRole('button',{name:/Быстрые списки/}),chat:()=>page.viewportSize().width<768?panel.getByRole('button',{name:'К спискам чатов'}):panel.getByRole('heading',{name:'Семейные беседы',exact:true}),services:()=>panel.getByTestId('services-scroll-container')};
   await shown(ready[id]()).waitFor({state:'visible',timeout:15000});
   return panel;
  };
@@ -281,7 +281,7 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
      return {measurements:measured,geometry,metrics,pointer,density,bankOriginalVerified};
     });
     if(includeSettings)await runCase(page,prefix+'-settings',async()=>{
-     await nav(page,'overview','Обзор');
+     await nav(page,'overview','Фокус');
      await shown(page.getByRole('button',{name:mobile?'Настройки и профиль':'Настройки',exact:true})).click();
      const dialog=page.getByRole('dialog',{name:'Настройки',exact:true});
      await dialog.waitFor({state:'visible'});
@@ -294,7 +294,7 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
     if(includePrivacy&&(width===320||width===390||width===1440)){
      await runCase(page,prefix+'-privacy',async()=>{
       await settings.set({privacyMode:true},{merge:true});
-      const overview=await nav(page,'overview','Обзор');
+      const overview=await nav(page,'overview','Фокус');
       await shown(overview.getByRole('button',{name:'Показать суммы',exact:true})).waitFor({state:'visible',timeout:15000});
       const a=await measure(overview,prefix+'-private-overview',mobile,true);
       const budget=await nav(page,'budget','Бюджет');
@@ -302,7 +302,7 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
       const card=shown(budget.getByTestId('budget-category-rows'));await card.scrollIntoViewIfNeeded();
       await screenshot(page,prefix+'-private-budget');
       await settings.set({privacyMode:false},{merge:true});
-      await nav(page,'overview','Обзор');
+      await nav(page,'overview','Фокус');
       await shown(page.getByRole('button',{name:'Скрыть суммы',exact:true})).waitFor({state:'visible',timeout:15000});
       return {measurements:{overview:a,budget:b}};
      });

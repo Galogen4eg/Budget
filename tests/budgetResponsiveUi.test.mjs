@@ -6,13 +6,20 @@ const app=readFileSync(new URL('../App.tsx',import.meta.url),'utf8');
 const history=readFileSync(new URL('../components/TransactionHistory.tsx',import.meta.url),'utf8');
 const mobile=readFileSync(new URL('../components/BudgetMobile.tsx',import.meta.url),'utf8');
 
-test('mobile bottom navigation permits narrow screens without clipped labels',()=>{
-  assert.match(app,/aria-label="Основная навигация"[\s\S]{0,350}overflow-x-auto/);
-  assert.match(app,/min-w-0[\s\S]{0,220}truncate/);
+const island=readFileSync(new URL('../components/WarmIslandNavigation.tsx',import.meta.url),'utf8');
+const islandCss=readFileSync(new URL('../components/warmIsland.css',import.meta.url),'utf8');
+test('mobile bottom navigation limits direct tabs and preserves access without clipped labels',()=>{
+  assert.match(island,/compact\?visibleTabs.slice\(0,4\):visibleTabs/);
+  assert.match(island,/overflow=visibleTabs.slice\(primary.length\)/);
+  assert.match(island,/aria-label="Ещё"/);
+  assert.match(islandCss,/max-width:calc\(100vw - 24px\)/);
+  assert.doesNotMatch(islandCss,/overflow-x:auto/);
 });
-test('desktop navigation exposes collapsed menu state to assistive technology',()=>{
-  assert.match(app,/aria-expanded=\{isSidebarExpanded\}/);
-  assert.match(app,/aria-label=\{isSidebarExpanded\s*\?/);
+test('one navigation surface exposes expanded state to assistive technology',()=>{
+  assert.match(island,/aria-expanded=\{expanded\}/);
+  assert.match(island,/role="dialog"[^>]+aria-label=\{mode==='add'\?'Добавить':'Дополнительные разделы'\}/);
+  assert.match(app,/<WarmIslandNavigation/);
+  assert.doesNotMatch(app,/data-terra-sidebar/);
 });
 test('history date picker fits small screens rather than forcing 288px width',()=>{
   assert.match(history,/w-\[min\(18rem,calc\(100vw-2rem\)\)\]/);

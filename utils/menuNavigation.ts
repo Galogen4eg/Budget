@@ -1,5 +1,5 @@
 export const MENU_TABS = [
-  {id:'overview',label:'Обзор',group:'finance'},
+  {id:'overview',label:'Фокус',group:'finance'},
   {id:'budget',label:'Бюджет',group:'finance'},
   {id:'plans',label:'Планы',group:'family'},
   {id:'shopping',label:'Покупки',group:'family'},

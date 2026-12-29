@@ -207,7 +207,7 @@ test('scoped UI uses real risk selection and retains the common unit/build gate'
  assert.match(release,/UX_RESULT: \$\{\{ needs\.ux\.result \}\}/);
  assert.match(release,/for outcome in [^\n]*"\$UX_RESULT"/);
  for(const workflow of [ci,checks,browser,crud,ux]){
-  assert.match(workflow,/cache: npm\s+cache-dependency-path: \|\s+bun\.lock\s+package\.json/);
+  assert.match(workflow,/cache: npm\s+cache-dependency-path: \|\s+package-lock\.json\s+package\.json/);
   assert.doesNotMatch(workflow,/path: node_modules/);
  }
 });

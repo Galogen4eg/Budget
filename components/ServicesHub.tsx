@@ -9,6 +9,7 @@ import { SURFACE_CARD, PAGE_HEADING, TOOLBAR_ACTION, TOOLBAR_ACTION_IDLE } from 
 import DebtSnowball from './DebtSnowball';
 import WalletApp from './Wallet';
 import FnsReceiptScanner from './FnsReceiptScanner';
+import './warmShoppingServices.css';
 
 type ServiceType = 'menu' | 'debts' | 'wallet' | 'receipts';
 
@@ -18,6 +19,7 @@ interface ServicesHubProps {
   onNavigateHome?: () => void;
   onOpenSettings?: () => void;
   onOpenNotifications?: () => void;
+  onDebtPaymentConfirmed?:(paid:boolean)=>void;
 }
 
 const ServicesHub: React.FC<ServicesHubProps> = ({ 
@@ -25,7 +27,7 @@ const ServicesHub: React.FC<ServicesHubProps> = ({
   onClearService, 
   onNavigateHome,
   onOpenSettings,
-  onOpenNotifications
+  onOpenNotifications,onDebtPaymentConfirmed
 }) => {
   const isValidService = (value: string | null | undefined): value is ServiceType =>
     value === 'menu' || value === 'debts' || value === 'wallet' || value === 'receipts';
@@ -78,6 +80,7 @@ const ServicesHub: React.FC<ServicesHubProps> = ({
           settings={settings} 
           transactions={transactions} 
           onClose={() => setActiveService('menu')}
+          onPaymentConfirmed={onDebtPaymentConfirmed}
         />
       )
     },
@@ -96,7 +99,8 @@ const ServicesHub: React.FC<ServicesHubProps> = ({
       component: (
         workspaceStatuses.wallet!=='ready'?<FinancialDataState status={workspaceStatuses.wallet} section="карты лояльности" onRetry={retryWorkspace}/>:<WalletApp 
           cards={loyaltyCards} 
-          setCards={setLoyaltyCards} 
+          setCards={setLoyaltyCards}
+          privacyMode={Boolean(settings.privacyMode)}
           onClose={() => setActiveService('menu')}
         />
       )
@@ -118,7 +122,7 @@ const ServicesHub: React.FC<ServicesHubProps> = ({
   ];
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col min-w-0 w-full h-full overflow-hidden">
+    <div data-warm-services="true" className="flex-1 min-h-0 flex flex-col min-w-0 w-full h-full overflow-hidden">
       {/* Mobile Top Header */}
       <div className="md:hidden shrink-0">
         <TerraMobileHeader 

@@ -18,7 +18,8 @@ import { LoyaltyCard } from '../types';
 import { WalletScanner } from './WalletScanner';
 import { useAuth } from '../contexts/AuthContext';
 import { addItem, updateItem, deleteItem } from '../utils/db';
-import { useData } from '../contexts/DataContext';
+import './overview/warmKinetic.css';
+import './warmShoppingServices.css';
 import { toast } from 'sonner';
 import { LoyaltyCardMobileModal } from './LoyaltyCardMobileModal';
 import { LoyaltyCodeImage } from './LoyaltyCodeImage';
@@ -30,6 +31,7 @@ interface WalletProps {
   cards: LoyaltyCard[];
   setCards: (cards: LoyaltyCard[]) => void;
   onClose?: () => void;
+  privacyMode?:boolean;
 }
 
 import { COLOR_PALETTES, CATEGORIES, resolveWalletColor, resolveWalletCategory, walletCategoryLabel, walletMatchesSearch, walletEditorCategory, walletCategoryPatch, KEEP_WALLET_CATEGORY } from '../utils/walletPresentation';
@@ -172,7 +174,7 @@ const DEFAULT_SAMPLE_CARDS: LoyaltyCard[] = [
   }
 ];
 
-const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
+const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose, privacyMode=false }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -183,6 +185,8 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
   const [editingCard, setEditingCard] = useState<Partial<LoyaltyCard> | null>(null);
   const [cardToDelete, setCardToDelete] = useState<LoyaltyCard | null>(null);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
+  const scanTrigger=useRef<HTMLButtonElement>(null),restoreScannerFocus=useRef(false);
+  useEffect(()=>{if(!isScannerOpen&&restoreScannerFocus.current){restoreScannerFocus.current=false;scanTrigger.current?.focus({preventScroll:true});}},[isScannerOpen]);
 
   // Form Fields State
   const [formName, setFormName] = useState('');
@@ -344,7 +348,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
 
 
   return (
-    <div data-wallet-root className="space-y-3 w-full min-w-0 text-[var(--terra-ink)] font-sans pb-4">
+    <div data-wallet-root data-warm-wallet="true" className="space-y-3 w-full min-w-0 text-[var(--terra-ink)] font-sans pb-4">
       <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <h1 className={PAGE_HEADING}>Мои карты</h1>
         <button type="button" onClick={handleOpenAddModal} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY}>
@@ -402,7 +406,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
           {orderWalletPins(filteredCards,pinIds).map(card=>(
             <div key={card.id} data-wallet-card={card.id} className={(viewMode==='grid'?SURFACE_SHELL:'')+' flex min-w-0 items-center gap-1 p-2'}>
               <button type="button" data-wallet-code-trigger onClick={()=>setActiveBarcodeCard(card)} aria-label={'Показать код: '+card.name}
-                className="flex flex-1 items-center gap-2 min-w-0 min-h-[44px] rounded-xl px-1 text-left hover:bg-[var(--terra-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)] terra-press">
+                style={{'--warm-card-color':resolveWalletColor(card.color)} as React.CSSProperties} className="warm-wallet-face flex flex-1 items-center gap-2 min-w-0 min-h-[44px] rounded-xl px-1 text-left hover:bg-[var(--terra-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)] terra-press">
                 <span aria-hidden="true" className="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center text-white [&>svg]:w-5 [&>svg]:h-5" style={{backgroundColor:resolveWalletColor(card.color)}}>{getCardIcon(card.icon)}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-semibold [overflow-wrap:anywhere]">{card.name}</span>
@@ -410,16 +414,16 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
                     {pinSet.has(card.id)&&<span aria-label="Закреплена" title="Закреплена" className="text-[var(--terra-primary-text)]"><Pin size={12} aria-hidden="true"/></span>}
                     {walletCategoryLabel(card.category)}
                   </span>
-                  {(card.discount&&card.discount.toLowerCase()!=='активна'||card.balance&&card.balance.toLowerCase()!=='активна')&&
+                  {!privacyMode&&(card.discount&&card.discount.toLowerCase()!=='активна'||card.balance&&card.balance.toLowerCase()!=='активна')&&
                     <span className="flex flex-wrap gap-x-2 text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">
                       {card.discount&&card.discount.toLowerCase()!=='активна'&&<span>{card.discount}</span>}
                       {card.balance&&card.balance.toLowerCase()!=='активна'&&<span>{card.balance}</span>}
                     </span>}
                 </span>
-                <QrCode aria-hidden="true" size={16} className="shrink-0 text-[var(--terra-primary-text)]"/>
+                <span className="warm-wallet-show-code"><QrCode aria-hidden="true" size={16}/><span>Показать код</span></span>
               </button>
-              <button type="button" aria-label="Редактировать карту" title="Редактировать карту" onClick={()=>handleOpenEditModal(card)} className={ICON_ACTION+' text-[var(--terra-muted)] hover:bg-[var(--terra-soft)]'}><Edit2 size={16} aria-hidden="true"/></button>
-              <button type="button" aria-label="Удалить карту" title="Удалить карту" onClick={()=>setCardToDelete(card)} className={ICON_ACTION+' text-[var(--terra-muted)] hover:text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)]'}><Trash2 size={16} aria-hidden="true"/></button>
+              <div className="warm-wallet-card-actions"><button type="button" aria-label="Редактировать карту" title="Редактировать карту" onClick={()=>handleOpenEditModal(card)} className={ICON_ACTION+' text-[var(--terra-muted)] hover:bg-[var(--terra-soft)]'}><Edit2 size={16} aria-hidden="true"/></button>
+              <button type="button" aria-label="Удалить карту" title="Удалить карту" onClick={()=>setCardToDelete(card)} className={ICON_ACTION+' text-[var(--terra-muted)] hover:text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)]'}><Trash2 size={16} aria-hidden="true"/></button></div>
             </div>
           ))}
         </div>
@@ -429,6 +433,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
       {activeBarcodeCard && (
         <LoyaltyCardMobileModal
           card={activeBarcodeCard}
+          privacyMode={privacyMode}
           pinned={pinSet.has(activeBarcodeCard.id)}
           onTogglePinned={pinKey?()=>togglePinned(activeBarcodeCard.id):undefined}
           onClose={() => {
@@ -449,7 +454,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
       {/* 6. Add / Edit Card Modal (Terra Design Prototype 3) */}
       {editingCard && createPortal(
         <div className="fixed inset-0 z-[2000] flex items-end md:items-center justify-center p-0 md:p-4 bg-black/40" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
-          <div {...editorSurface} role="dialog" aria-modal="true" aria-label={editingCard.id?'Редактировать карту':'Новая карта'} aria-busy={busy} data-testid="terra-wallet-editor" className="terra-compact-editor relative w-full max-w-[490px] bg-[var(--terra-surface)] text-[var(--terra-ink)] md:rounded-2xl shadow-lg overflow-hidden flex flex-col min-h-0 md:border border-[var(--terra-border)] h-full md:h-auto max-h-full md:max-h-[90dvh] pt-[env(safe-area-inset-top,0px)]">
+          <div {...editorSurface} role="dialog" aria-modal="true" aria-label={editingCard.id?'Редактировать карту':'Новая карта'} aria-busy={busy} data-testid="terra-wallet-editor" data-warm-wallet="true" className="terra-compact-editor relative w-full max-w-[490px] bg-[var(--terra-surface)] text-[var(--terra-ink)] md:rounded-2xl shadow-lg overflow-hidden flex flex-col min-h-0 md:border border-[var(--terra-border)] h-full md:h-auto max-h-full md:max-h-[90dvh] pt-[env(safe-area-inset-top,0px)]">
             
             {/* Modal Header */}
             <div className="shrink-0 px-4 py-2 flex items-center justify-between gap-2 border-b border-[var(--terra-border)]">
@@ -471,8 +476,8 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose }) => {
             <form onSubmit={handleSaveCard} className="flex flex-col flex-1 min-h-0">
               <fieldset disabled={busy} className="p-4 flex-1 min-h-0 min-w-0 overflow-y-auto overscroll-y-contain flex flex-col gap-3">
 
-              {isScannerOpen?<WalletScanner onClose={()=>setIsScannerOpen(false)} onResult={(payload,format)=>{setFormNumber(payload);setFormFormat(format);setIsScannerOpen(false);}}/>:
-              <button type="button" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' w-full'} onClick={()=>setIsScannerOpen(true)}><Camera size={18}/>Сканировать карту или фото</button>}
+              {isScannerOpen?<WalletScanner onClose={()=>{restoreScannerFocus.current=true;setIsScannerOpen(false);}} onResult={(payload,format)=>{setFormNumber(payload);setFormFormat(format);restoreScannerFocus.current=true;setIsScannerOpen(false);}}/>:
+              <button ref={scanTrigger} type="button" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' w-full'} onClick={()=>setIsScannerOpen(true)}><Camera size={18}/>Сканировать карту или фото</button>}
               {/* Store Name Field */}
               <div>
                 <label htmlFor="wallet-name" className="block text-xs font-medium text-[var(--terra-muted)] mb-1.5">

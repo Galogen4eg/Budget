@@ -5,7 +5,8 @@ import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDi
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { generateUniqueId } from '../utils/db';
-import { motion, useReducedMotion } from 'framer-motion';
+import {motion} from 'framer-motion';
+import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import useBodyScrollLock from '../hooks/useBodyScrollLock';
 import { terraTransition } from '../utils/uiMotion';

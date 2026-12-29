@@ -15,6 +15,7 @@ test('drilldown uses semantic axis colors, selection and stable chart geometry',
  assert.doesNotMatch(s,/className="transition-all duration-300"/);
 });
 test('shared ripple and controls respect reduced motion',()=>{
- assert.ok(read('components/RippleButton.tsx').includes("(prefers-reduced-motion: reduce)"));
+ assert.ok(read('components/RippleButton.tsx').includes("effectiveWarmReduce()"));
+ assert.ok(read('utils/warmFeedback.ts').includes("(prefers-reduced-motion: reduce)"));
  assert.match(read('public/terra-ui.css'),/\.terra-shell :is\(button,a\[href\]/);
 });

@@ -238,7 +238,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
     pendingHearts.current.add(msg.id);setHeartBusy(prev=>[...prev,msg.id]);
     try{
       await setChatHeart(familyId,msg.id,user.uid,!(msg.heartUsers||[]).includes(user.uid));
-      triggerHaptic('selection');
+      if(currentScopeRef.current===scope)triggerHaptic('selection');
     }catch{toast.error('Не удалось сохранить реакцию');}
     finally{pendingHearts.current.delete(msg.id);setHeartBusy(prev=>prev.filter(id=>id!==msg.id));}
   };
@@ -258,7 +258,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
   });
 
   return (
-    <div className="w-full h-full flex-1 flex bg-[var(--terra-canvas)] dark:bg-[var(--terra-canvas)] text-on-surface dark:text-white font-body antialiased relative rounded-none md:rounded-2xl overflow-hidden border-0 md:border md:border-[var(--terra-border)] dark:md:border-white/10 min-h-0">
+    <div data-warm-family-chat="true" className="w-full h-full flex-1 flex bg-[var(--terra-canvas)] dark:bg-[var(--terra-canvas)] text-on-surface dark:text-white font-body antialiased relative rounded-none md:rounded-2xl overflow-hidden border-0 md:border md:border-[var(--terra-border)] dark:md:border-white/10 min-h-0">
       
       {/* LEFT COLUMN: CHAT FOLDERS / TOPICS LIST (Always visible on desktop md+, toggleable on mobile) */}
       <aside className={`w-full md:w-[216px] xl:w-[280px] border-r border-outline-variant/30 bg-[var(--terra-soft)] dark:bg-[var(--terra-surface)] flex-col shrink-0 h-full ${

@@ -1,3 +1,4 @@
+import {openIslandManual} from './islandNavigation.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
@@ -75,7 +76,7 @@ const amountField=()=>page.getByRole('textbox',{name:'Сумма операци�
 async function budget(){
  await visible(page.locator('nav').getByRole('button',{name:'Бюджет',exact:true})).click({timeout:45000});
  await page.locator('[data-tab-panel="budget"]').waitFor({state:'visible',timeout:30000});
- await visible(page.locator('[data-tab-panel="budget"]').getByRole('button',{name:'Добавить операцию',exact:true})).waitFor({state:'visible',timeout:30000});
+ await page.getByTestId('warm-island-add').waitFor({state:'visible',timeout:30000});
  check(await visible(page.locator('nav').getByRole('button',{name:'Бюджет',exact:true})).getAttribute('aria-current')==='page','QA budget navigation not active');
 }
 async function save(editing){
@@ -148,8 +149,8 @@ try{
  await budget();
  console.log('PASS actual production login and budget panel at 1440px');
  stage='create expense: click add button';
- const add=visible(page.locator('[data-tab-panel="budget"]').getByRole('button',{name:'Добавить операцию',exact:true}));
- await add.click();
+ const add=page.getByTestId('warm-island-add');
+ await openIslandManual(page);
  console.log('PASS clicked Add transaction button');
  stage='create expense: wait for editor heading';
  await heading('Новая операция').waitFor({state:'visible'});

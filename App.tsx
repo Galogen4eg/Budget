@@ -1,3 +1,5 @@
+import {WarmSoundToggle} from './components/WarmSoundToggle';
+import './components/warmFinal.css';
 import { PendingReviewCountContext } from './contexts/PendingReviewCountContext';
 import { useMobileViewport } from './hooks/useMobileViewport';
 import { FinancialDataState } from './components/FinancialDataState';
@@ -8,7 +10,6 @@ import { isInstalledApp } from './utils/launchMode';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, Suspense } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Upload, LayoutGrid, ShoppingBag, PieChart, Calendar, AppWindow, Users, User, Settings2, Bot, Plus, Users2, BrainCircuit, WifiOff, Wifi, LayoutDashboard, Leaf, Wallet, Sparkles, MessageSquare, ChevronLeft, ChevronRight } from 'lucide-react';
-import { triggerHaptic } from './utils/haptics';
 import { 
   Transaction, SavingsGoal, ShoppingItem, FamilyMember, PantryItem, MandatoryExpense, Debt, Category, LearnedRule, WidgetConfig, AppNotification, FamilyEvent
 } from './types';
@@ -27,6 +28,7 @@ import TerraOverview from './components/TerraOverview';
 
 import AddTransactionModal from './components/AddTransactionModal';
 import EventModal from './components/EventModal';
+import {capturePlanEdit,type PlanEditSnapshot} from './utils/warmPlanSnapshot';
 import DrillDownModal from './components/DrillDownModal';
 import ImportModal from './components/ImportModal';
 import SettingsModal from './components/SettingsModal';
@@ -72,7 +74,7 @@ import { learnedRuleChangesSavings } from './utils/importSafety';
 import { resolveImportMemberId, assertImportRowsBelongToMember } from './utils/importMemberIdentity';
 import { assertImportBatchReady, assertImportSavingsReady } from './utils/importSafety';
 import { 
-  addItem, updateItem, deleteItem, saveTransactionWithGoal, deleteTransactionWithGoal, 
+  addItem, updateItem, deleteItem, saveTransactionWithGoal, deleteTransactionWithGoal, undoConfirmedManualOperation, 
   addItemsBatch, addAlfaItemsIdempotent, addImportedSavingsItemIdempotent, deleteUnlinkedSavingsGoal, updateSavingsGoalDetails, areAlfaItemsSavedOnServer, updateItemsBatch, deleteItemsBatch, joinFamily, moveShoppingToPantry, generateUniqueId,
   saveFamilyPlanEvent, deleteFamilyPlanEvent, saveFamilyPlanOccurrence, subscribeToWorkspaceCollection 
 } from './utils/db';
@@ -80,8 +82,12 @@ import {
 import { useAuth } from './contexts/AuthContext';
 import { useData, DEFAULT_SETTINGS } from './contexts/DataContext';
 
-import { MENU_TABS, visibleMenuTabs, resolvedStartTab } from './utils/menuNavigation';
+import { visibleMenuTabs, resolvedStartTab } from './utils/menuNavigation';
 import { ICON_ACTION, TOOLBAR_ACTION_QUIET } from './components/filterUiTokens';
+import {useWarmIslandStatus} from './hooks/useWarmIslandStatus';
+import {warmRepeatEligible} from './utils/warmFeed';
+import {warmOrdinaryOwnTransaction,warmOrdinaryCategory,matchesWarmObligation,sameWarmRow} from './utils/warmIslandUndo';
+import {WarmIslandNavigation,type IslandOrigin} from './components/WarmIslandNavigation';
 import {TerraNotificationButton,TerraSettingsButton} from './components/TerraIconButton';
 
 // Defer the spreadsheet engine until a statement is actually parsed. Both
@@ -89,9 +95,6 @@ import {TerraNotificationButton,TerraSettingsButton} from './components/TerraIco
 const parseAlfaStatement: typeof import('./utils/alfaParser').parseAlfaStatement =
   async (...args) => (await import('./utils/alfaParser')).parseAlfaStatement(...args);
 
-const TAB_ICONS = {overview:LayoutDashboard,budget:Wallet,plans:Calendar,shopping:ShoppingBag,chat:MessageSquare,services:AppWindow};
-const TAB_CONFIG=MENU_TABS.map(tab=>({...tab,icon:TAB_ICONS[tab.id]}));
-const TAB_GROUPS=[{id:'finance',label:'Финансы'},{id:'family',label:'Семья'},{id:'tools',label:'Инструменты'}] as const;
 
 const DEFAULT_WIDGET_CONFIGS: WidgetConfig[] = [
     { id: 'balance', isVisible: true, mobile: { colSpan: 2, rowSpan: 1 }, desktop: { colSpan: 2, rowSpan: 1 } },
@@ -164,6 +167,8 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState('overview');
   const tabScope=JSON.stringify([user?.uid??null,familyId??null]);
+  const warmScope=JSON.stringify([tabScope,householdPersonal,personalDisplayOnly,budgetMode]);const warmScopeRef=useRef(warmScope);warmScopeRef.current=warmScope;const warmStatus=useWarmIslandStatus(warmScope);const undoPendingRef=useRef(false);const [undoBusy,setUndoBusy]=useState(false);
+  const [islandAiMode,setIslandAiMode]=useState<'smart'|'voice'|null>(null);
   const alfaScopeRef=useRef(tabScope);alfaScopeRef.current=tabScope;
   const [alfaReviewState,setAlfaReviewState]=useState<{scope:string;status:'ready'|'error';rows:AlfaReviewEntry[]}|null>(null);
   const alfaReviewReady=alfaReviewState?.scope===tabScope&&alfaReviewState.status==='ready';
@@ -237,24 +242,32 @@ export default function App() {
   const themePreference=isAuthLoading||!user||(familyId&&!settingsReady)?startupTheme:settings.theme;
   const resolvedTheme=themePreference==='system'?(systemDark?'dark':'light'):themePreference;
   const visibleTabIds=visibleMenuTabs(settings.enabledTabs);
-  const visibleTabs=TAB_CONFIG.filter(tab=>visibleTabIds.some(id=>id===tab.id));
+  const visibleTabs=visibleTabIds.map(id=>({id}));
   const initialTabApplied=useRef<string|null>(null);
   useEffect(()=>{
     if(isAuthLoading)return;
-    const key=(user?.uid??'demo')+':'+(familyId??'local');
+    if(!user){initialTabApplied.current=null;return;}
+    const key=user.uid+':'+(familyId??'local');
     if(initialTabApplied.current===key)return;
     if(familyId&&!settingsReady)return;
     initialTabApplied.current=key;
+    // Offline demo settings hydrate in a parent effect after the first child paint.
+    // Use that same persisted local preference once, never an authenticated family's cache.
+    if(isOfflineMode&&!familyId){
+      try{const saved=JSON.parse(localStorage.getItem('local_settings')||'null');if(saved&&typeof saved==='object'){setActiveTab(resolvedStartTab(Array.isArray(saved.enabledTabs)?saved.enabledTabs:settings.enabledTabs,typeof saved.startTab==='string'?saved.startTab:settings.startTab));return;}}catch{/* malformed local settings use safe default */}
+    }
     setActiveTab(resolvedStartTab(settings.enabledTabs,settings.startTab));
-  },[isAuthLoading,user?.uid,familyId,settingsReady,settings.startTab,settings.enabledTabs]);
+  },[isAuthLoading,user?.uid,familyId,isOfflineMode,settingsReady,settings.startTab,settings.enabledTabs]);
   // Hidden menu entries remain reachable through explicit overview shortcuts.
   // Visibility preferences do not control authorization.
   const [targetService, setTargetService] = useState<string | null>(null);
   const navigateMenu=(id:string)=>{if(id==='services')setTargetService('menu');setActiveTab(id);};
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [islandOrigin,setIslandOrigin]=useState<IslandOrigin|null>(null);
   const [newTransactionDate,setNewTransactionDate]=useState<Date|null>(null);
   const [isAddEventModalOpen, setIsAddEventModalOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<FamilyEvent | null>(null);
+  const eventEditSnapshot=useRef<PlanEditSnapshot|null>(null);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isAIChatOpen, setIsAIChatOpen] = useState(false);
   const [isMandatoryModalOpen, setIsMandatoryModalOpen] = useState(false);
@@ -286,17 +299,22 @@ export default function App() {
   const [importIssue,setImportIssue]=useState<AlfaParseReport|null>(null);
   const importingRef=useRef(false); 
   const [selectedTx, setSelectedTx] = useState<Transaction | null>(null);
+  const [repeatSource,setRepeatSource]=useState<Transaction|null>(null);
+  const [feedDeleteSource,setFeedDeleteSource]=useState<Transaction|null>(null);
+  const [confirmedFeedDeletes,setConfirmedFeedDeletes]=useState<string[]>([]);
+  const [pendingFeedDelete,setPendingFeedDelete]=useState<Transaction|null>(null);
   const [pinMode, setPinMode] = useState<'unlock' | null>(null);
   const [showNotifications, setShowNotifications] = useState(false);
   const [notificationFocusEvent,setNotificationFocusEvent]=useState<{id:string;date:string;request:number}|null>(null);
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-  const [drillDownState, setDrillDownState] = useState<{categoryId: string, merchantName?: string, budgetMemberId?:string, budgetMonthScope?:boolean} | null>(null);
+  const [drillDownState, setDrillDownState] = useState<{categoryId: string, merchantName?: string, budgetMemberId?:string, budgetMonthScope?:boolean,initialView?:'inspector'|'analytics'} | null>(null);
   const [memberFilter, setMemberFilter] = useState<string | 'all'>('all');
   useEffect(()=>{
-    setMemberFilter('all');setSelectedTx(null);setNewTransactionDate(null);setIsAddModalOpen(false);setSelectedMandatoryExpense(null);setIsMandatoryModalOpen(false);setEditingGoal(null);setIsGoalModalOpen(false);setImportPreview(null);setAlfaReviewOpen(false);setImportIssue(null);setImportReport(null);setDrillDownState(null);setIsDuplicatesOpen(false);setAssistantReconciliation(false);
+    setMemberFilter('all');setIsAddEventModalOpen(false);setSelectedEvent(null);eventEditSnapshot.current=null;setRepeatSource(null);setFeedDeleteSource(null);setConfirmedFeedDeletes([]);setPendingFeedDelete(null);setSelectedTx(null);setNewTransactionDate(null);setIslandOrigin(null);setIsAddModalOpen(false);setSelectedMandatoryExpense(null);setIsMandatoryModalOpen(false);setEditingGoal(null);setIsGoalModalOpen(false);setImportPreview(null);setAlfaReviewOpen(false);setImportIssue(null);setImportReport(null);setDrillDownState(null);setIsDuplicatesOpen(false);setAssistantReconciliation(false);
   },[familyId,user?.uid,householdPersonal]);
-  const [isSidebarExpanded, setIsSidebarExpanded] = useState(()=>typeof window==='undefined'||window.innerWidth>=1024);
+  useEffect(()=>{setRepeatSource(null);setFeedDeleteSource(null);setConfirmedFeedDeletes([]);setPendingFeedDelete(null);if(repeatSource||feedDeleteSource)setIsAddModalOpen(false);},[warmScope]);
+  useEffect(()=>{if(settings.privacyMode&&(repeatSource||feedDeleteSource)){setIsAddModalOpen(false);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);}},[settings.privacyMode,repeatSource,feedDeleteSource]);
   
   // Offline / Network Status
   const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -311,7 +329,7 @@ export default function App() {
     };
     const handleOffline = () => {
       setIsOnline(false);
-      triggerHaptic('error');
+
     };
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
@@ -421,8 +439,10 @@ export default function App() {
     });
   };
 
-  const handleTransactionSubmit = async (txData: Omit<Transaction, 'id'>) => {
+  const handleTransactionSubmit = async (txData: Omit<Transaction, 'id'>, manualOptions?:{allowUndo:boolean}) => {
+    const initiatingScope=warmScopeRef.current;
     const editing = selectedTx;
+    if(repeatSource){const current=transactions.find(t=>t.id===repeatSource.id);if(!current||!sameWarmRow(repeatSource,current)||!canFeedRepeat(current))throw new Error('Исходная операция изменилась. Откройте её заново.');}
     if (householdPersonal) {
       const owner = members.find(m => m.userId && m.userId === user?.uid)?.id;
       if (!owner || (editing && editing.memberId !== owner) || txData.memberId !== owner)
@@ -452,10 +472,14 @@ export default function App() {
 
     // Never report a saved operation without an acknowledged family write.
     if (!familyId) throw new Error('Семейное пространство не загружено. Операция не сохранена.');
-    await saveTransactionWithGoal(
-      familyId, transaction, Boolean(editing), affectedGoal
-    );
+    if(warmScopeRef.current===initiatingScope)warmStatus.publish('pending','Сохраняем операцию…');
+    try{await saveTransactionWithGoal(familyId, transaction, Boolean(editing), affectedGoal);}catch(error){if(warmScopeRef.current===initiatingScope)warmStatus.publish('error',String((error as {code?:string})?.code).includes('permission-denied')?'Операция не сохранена':'Сохранение не подтверждено');throw error;}
+    if(warmScopeRef.current===initiatingScope){const uid=user?.uid,own=members.find(m=>m.userId===uid)?.id;
+      const undo=!editing&&manualOptions?.allowUndo&&uid&&own&&warmOrdinaryOwnTransaction(transaction,uid,own)&&warmOrdinaryCategory(transaction.category,categories)&&!matchesWarmObligation(transaction,financialSettings.mandatoryExpenses)&&!matchesWarmObligation(transaction,financialSettings.personalMandatoryExpenses)?{scope:initiatingScope,familyId,uid,memberId:own,personalPolicy:householdPersonal,snapshot:transaction,createdAt:Date.now()}:undefined;
+      warmStatus.publish('success',editing?'Изменения сохранены':repeatSource?'Повторная операция сохранена':'Операция сохранена',undo);
+    }
 
+    if(warmScopeRef.current!==initiatingScope)return; // A confirmed old-scope write must not patch the new view.
     // Firestore goal snapshots now carry authoritative balances after an atomic write.
     if (editing) {
       setTransactions(prev => prev.map(t => t.id === editing.id ? transaction : t));
@@ -463,6 +487,17 @@ export default function App() {
     } else {
       setTransactions(prev => reconcileConfirmedTransaction(prev,transaction));
     }
+  };
+
+  const handleWarmUndo=async()=>{
+    const offer=warmStatus.getUndo();if(!offer||undoPendingRef.current||!isOnline||financialDataStatus!=='ready')return;const {token,remaining}=offer;
+    undoPendingRef.current=true;setUndoBusy(true);const scope=warmScopeRef.current;const current=()=>{if(warmScopeRef.current!==scope||scope!==token.scope||Date.now()-token.createdAt>=30000)throw new Error('Возможность отмены истекла');};
+    warmStatus.publish('pending','Отменяем запись…',token,remaining);
+    try{const outcome=await undoConfirmedManualOperation(token,current);if(warmScopeRef.current!==scope)return;
+      if(outcome==='deleted'){setTransactions(prev=>prev.filter(t=>t.id!==token.snapshot.id));warmStatus.publish('success','Запись отменена',undefined,undefined,'remove');}
+      else if(outcome==='missing')warmStatus.publish('cancel','Запись уже отсутствует');else warmStatus.publish('error','Запись изменилась. Отмена недоступна');
+    }catch(error){if(warmScopeRef.current===scope)warmStatus.publish('error',String((error as {code?:string})?.code).includes('permission-denied')?'Отмена отклонена':'Отмена не подтверждена',Date.now()-token.createdAt<30000?token:undefined,remaining);}
+    finally{undoPendingRef.current=false;setUndoBusy(false);}
   };
 
   const handleLearnRule = async (rule: LearnedRule) => {
@@ -504,10 +539,21 @@ export default function App() {
     }
   };
 
-  const handleEditTransaction = (tx: Transaction) => { setNewTransactionDate(null);setSelectedTx(tx); setIsAddModalOpen(true); };
+  const feedOwner=members.find(m=>m.userId===user?.uid)?.id;
+  const canFeedRepeat=(row:Transaction)=>Boolean(familyId&&user?.uid&&feedOwner&&financialDataStatus==='ready'&&navigator.onLine&&!settings.privacyMode&&warmRepeatEligible(row,user.uid,feedOwner,categories,financialSettings.mandatoryExpenses,financialSettings.personalMandatoryExpenses));
+  const canFeedDelete=(row:Transaction)=>Boolean(canFeedRepeat(row)&&user?.uid&&feedOwner&&warmOrdinaryOwnTransaction(row,user.uid,feedOwner));
+  const openFeedAction=(row:Transaction,kind:'repeat'|'delete')=>{
+    const current=transactions.find(t=>t.id===row.id);
+    if(!current||!sameWarmRow(row,current)||!(kind==='repeat'?canFeedRepeat(current):canFeedDelete(current))){toast.error('Операция недоступна или изменилась');return;}
+    setIslandOrigin(null);setNewTransactionDate(kind==='repeat'?new Date():null);
+    setRepeatSource(kind==='repeat'?current:null);setFeedDeleteSource(kind==='delete'?current:null);
+    setSelectedTx(kind==='delete'?current:null);setIsAddModalOpen(true);
+  };
+  const handleEditTransaction = (tx: Transaction) => { setRepeatSource(null);setFeedDeleteSource(null);setIslandOrigin(null);setNewTransactionDate(null);setSelectedTx(tx); setIsAddModalOpen(true); };
 
   const pendingMandatoryPaid=useRef(new Set<string>());
   const handleToggleMandatoryPaid = async (expenseId: string) => {
+    const initiatingScope=warmScopeRef.current;
     if(pendingMandatoryPaid.current.has(expenseId))return;
     const monthKey = `${currentMonth.getFullYear()}-${String(currentMonth.getMonth() + 1).padStart(2, '0')}`;
     const monthIds = financialSettings.manualPaidExpenses?.[monthKey] || [];
@@ -523,6 +569,7 @@ export default function App() {
         manualPaidExpenses: {[monthKey]: nextMonthIds}
       },debtChanges);
       if(balanceRestored===false)toast.info('Отметка снята без изменения остатка. При необходимости уточните остаток в редакторе долга.');
+      if(warmScopeRef.current===initiatingScope)warmStatus.publish('success',paid?'Отметка оплаты сохранена':'Отметка оплаты снята');
     } catch (error) {
       toast.error(error instanceof Error?error.message:'Не удалось изменить отметку оплаты. Данные не сохранены.');
     } finally {pendingMandatoryPaid.current.delete(expenseId);}
@@ -536,18 +583,21 @@ export default function App() {
   };
 
   const handleDeleteEvent = async (id: string, scope: 'single'|'series' = 'series') => {
+      const initiatingScope=warmScopeRef.current;
       if (!familyId) throw new Error('Family is not ready: event was not deleted');
-      const source = selectedEvent || events.find(ev=>ev.id===id);
+      const snapshot=selectedEvent?eventEditSnapshot.current:capturePlanEdit(events.find(ev=>ev.id===id),events);
+      const source = snapshot?.source;
       const baseId = source?.seriesId || source?.id || id;
       if(scope==='single' && source && (source.seriesId || source.recurrence && source.recurrence!=='none')){
-          const parent=events.find(ev=>ev.id===baseId);
-          if(!parent) throw new Error('Серия уже удалена');
+          const parent=snapshot?.record;
+          if(!parent||parent.id!==baseId) throw new Error('Серия уже удалена');
           await saveFamilyPlanOccurrence(familyId,parent,source.occurrenceDate||source.date,null);
       } else {
-          const old=events.find(ev=>ev.id===baseId);
-          if(!old) throw new Error('Событие уже удалено');
+          const old=snapshot?.record;
+          if(!old||old.id!==baseId) throw new Error('Событие уже удалено');
           await deleteFamilyPlanEvent(familyId,old.id,old);
       }
+      if(warmScopeRef.current===initiatingScope)warmStatus.publish('success','Событие удалено',undefined,undefined,'remove');
   };
 
   // Separate read-only path: never call the import handler, stage writes or send an ACK.
@@ -573,7 +623,7 @@ export default function App() {
     const reviewRequest=(window as any).__budgetAlfaReviewRequest;
     delete (window as any).__budgetAlfaReviewRequest;
     let reviewWriteStarted=false;
-    const importScope=tabScope;
+    const importScope=tabScope;const initiatingWarmScope=warmScopeRef.current;
     const scopeStillCurrent=()=>alfaScopeRef.current===importScope&&auth.currentUser?.uid===user?.uid;
     const reportIfCurrent=(report:AlfaParseReport)=>{if(scopeStillCurrent())setImportReport(report);};
     importingRef.current=true;
@@ -714,12 +764,14 @@ export default function App() {
   const shoppingTelegramBinding=settings.telegramState?.binding;
   const shoppingTelegramId=settings.telegramState?.lastShoppingMessageId;
   const handleSendShoppingToTelegram = async (_itemsListToUse?: ShoppingItem[]) => {
+    const initiatingScope=warmScopeRef.current;
     if(!shoppingTelegramReady||!familyId||!user?.uid){toast.error('Дождитесь загрузки списка и настроек Telegram.');return false;}
     const loading=toast.loading('Синхронизация списка с Telegram…');
     const result=await syncShoppingTelegram(familyId,user.uid,shoppingTelegramConfig,true).catch(()=>({status:'failed' as const,error:'Не удалось синхронизировать список'}));
     toast.dismiss(loading);
     if(result.status==='sent'||result.status==='edited'){
       toast.success(result.status==='sent'?'Список отправлен. Автообновление включено.':'Список в Telegram обновлён.');
+      if(warmScopeRef.current===initiatingScope)warmStatus.publish('success',result.status==='sent'?'Список отправлен в Telegram':'Список обновлён в Telegram');
       return true;
     }
     toast.error(result.error||(result.status==='offline'?'Нет интернета. Повторите первую отправку после подключения.':result.status==='busy'?'Список уже синхронизируется. Повторите чуть позже.':'Настройте Telegram и повторите отправку.'));
@@ -837,18 +889,22 @@ export default function App() {
   };
 
   const handleSaveEvent = async (e: FamilyEvent) => {
+      const initiatingScope=warmScopeRef.current;
       if (!familyId) throw new Error('Family is not ready: event was not saved');
+      const expected=eventEditSnapshot.current?.record??null;
       if(e.seriesId){
-          const parent=events.find(ev=>ev.id===e.seriesId);
-          if(!parent)throw new Error('Серия удалена');
+          const parent=expected;
+          if(!parent||parent.id!==e.seriesId)throw new Error('Серия удалена');
           await saveFamilyPlanOccurrence(familyId,parent,e.occurrenceDate||e.date,e);
       }else{
-          await saveFamilyPlanEvent(familyId,e,events.find(ev=>ev.id===e.id)||null);
+          if(expected&&expected.id!==e.id)throw new Error('Выбранная запись изменилась');
+          await saveFamilyPlanEvent(familyId,e,expected);
       }
       // Firestore subscription updates the list only after server acknowledgement.
+      if(warmScopeRef.current!==initiatingScope)return;
       setIsAddEventModalOpen(false);
       if (settings.autoSendEventsToTelegram) void handleSendEventToTelegram(e);
-      toast.success('Событие сохранено');
+      toast.success('Событие сохранено');if(warmScopeRef.current===initiatingScope)warmStatus.publish('success','Событие сохранено');
   };
 
   const handleDeleteTransactionsByPeriod = async (startDate: string, endDate: string) => {
@@ -965,60 +1021,14 @@ export default function App() {
 
   return (
     <PendingReviewCountContext.Provider value={pendingReviewCount}>
-    <div data-terra-shell data-keyboard-open={mobileViewport.keyboardOpen?'true':'false'} style={mobileViewport.height===null?undefined:{height:mobileViewport.height}} className="terra-shell h-[100dvh] w-full bg-[var(--terra-canvas)] text-[var(--terra-ink)] flex flex-col md:flex-row overflow-hidden font-sans relative selection:bg-primary/20 selection:text-primary-dark">
+    <div data-terra-shell data-keyboard-open={mobileViewport.keyboardOpen?'true':'false'} style={mobileViewport.height===null?undefined:{height:mobileViewport.height}} className="terra-shell h-[100dvh] w-full bg-[var(--terra-canvas)] text-[var(--terra-ink)] flex flex-col overflow-hidden font-sans relative selection:bg-primary/20 selection:text-primary-dark">
       <TerraToaster scope={JSON.stringify([tabScope,activeTab])} theme={resolvedTheme === 'dark' ? 'dark' : 'light'} />
 
-      {/* Shared desktop navigation. Retain the same menu preferences and callbacks. */}
-      <aside data-terra-sidebar className={`terra-nav-sidebar hidden md:flex ${isSidebarExpanded ? 'w-[216px]' : 'w-[72px]'} bg-[var(--terra-surface)] border-r border-[var(--terra-border)] flex-col shrink-0 min-h-0 z-30`}>
-        <div className="flex flex-col h-full min-h-0 w-full py-3">
-          <div className="flex flex-col w-full min-h-0 flex-1 overflow-y-auto overscroll-contain">
-            <div className={`flex items-center px-3 gap-1 min-h-[44px] shrink-0 ${isSidebarExpanded?'justify-between':'justify-center'}`}>
-              {isSidebarExpanded && <div className="flex items-center gap-2 min-w-0">
-                <span className="w-8 h-8 rounded-lg bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] flex items-center justify-center shrink-0"><Leaf size={19} aria-hidden="true"/></span>
-                <span className="font-headline text-lg font-bold text-[var(--terra-ink)]">Terra</span>
-              </div>}
-              <button type="button" onClick={()=>setIsSidebarExpanded(prev=>!prev)}
-                title={isSidebarExpanded?"Свернуть меню":"Развернуть меню"}
-                aria-label={isSidebarExpanded?"Свернуть боковое меню":"Развернуть боковое меню"}
-                aria-expanded={isSidebarExpanded} className={ICON_ACTION+' '+TOOLBAR_ACTION_QUIET}>
-                {isSidebarExpanded?<ChevronLeft size={20} aria-hidden="true"/>:<ChevronRight size={20} aria-hidden="true"/>}
-              </button>
-            </div>
-            <nav aria-label="Основное меню" className={`w-full ${isSidebarExpanded?'px-3':'px-2'} space-y-1 mt-2`}>
-              {TAB_GROUPS.map(group=>{
-                const tabs=visibleTabs.filter(tab=>tab.group===group.id);
-                if(!tabs.length)return null;
-                return <div key={group.id} className="space-y-1 pb-2">
-                  {isSidebarExpanded&&<div className="px-3 pt-2 pb-1 text-xs font-medium text-[var(--terra-muted)]">{group.label}</div>}
-                  {tabs.map(tab=>{
-                    const isActive=activeTab===tab.id;
-                    return <button key={tab.id} type="button" onClick={()=>navigateMenu(tab.id)}
-                      title={tab.label} aria-current={isActive?'page':undefined} aria-label={tab.label}
-                      aria-describedby={tab.id==='shopping'&&activeShoppingCount>0?'terra-desktop-shopping-count':undefined}
-                      className={`terra-nav-item flex min-h-[44px] items-center rounded-lg cursor-pointer ${isSidebarExpanded?'w-full gap-3 px-3 py-2 justify-start':'w-11 h-11 mx-auto justify-center'} ${isActive?'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] font-semibold':'text-[var(--terra-muted)] hover:bg-[var(--terra-soft)] hover:text-[var(--terra-ink)] font-medium'}`}>
-                      <span className="shrink-0 relative">
-                        {React.createElement(tab.icon,{size:20,strokeWidth:isActive?2.2:1.8,'aria-hidden':true})}
-                        {!isSidebarExpanded&&tab.id==='shopping'&&activeShoppingCount>0&&<span aria-hidden="true" className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[var(--terra-primary-text)]"/>}
-                      </span>
-                      {isSidebarExpanded&&<span className="text-sm flex-1 min-w-0 text-left [overflow-wrap:anywhere]">{tab.label}</span>}
-                      {isSidebarExpanded&&tab.id==='shopping'&&activeShoppingCount>0&&<span aria-hidden="true" className="text-xs tabular-nums text-[var(--terra-primary-text)]">{activeShoppingCount}</span>}
-                      {tab.id==='shopping'&&activeShoppingCount>0&&<span id="terra-desktop-shopping-count" className="sr-only">Покупок в списке: {activeShoppingCount}</span>}
-                    </button>;
-                  })}
-                </div>;
-              })}
-            </nav>
-          </div>
-          <div className={`w-full shrink-0 ${isSidebarExpanded?'px-3':'px-2'} pt-2 border-t border-[var(--terra-border)]`}>
-            <div className={`flex items-center ${isSidebarExpanded?'justify-between':'flex-col gap-1'} w-full`}>
-              <button type="button" onClick={()=>setIsAIChatOpen(true)} title="AI Ассистент (Gemini)" aria-label="AI Ассистент" className={ICON_ACTION+' '+TOOLBAR_ACTION_QUIET}><Sparkles size={18} aria-hidden="true"/></button>
-              <TerraNotificationButton onClick={()=>setShowNotifications(true)} descriptionId="terra-desktop-unread-count"/>
-              <TerraSettingsButton onClick={()=>setIsSettingsOpen(true)} desktop/>
-            </div>
-          </div>
-        </div>
-      </aside>
-      {/* END: LeftSidebar */}
+      <header className="warm-desktop-utility" aria-label="Контекст приложения"><span>Terra</span><div><WarmSoundToggle/>
+        <button type="button" onClick={()=>setIsAIChatOpen(true)} title="AI Ассистент" aria-label="AI Ассистент" className={ICON_ACTION+' '+TOOLBAR_ACTION_QUIET}><Sparkles size={18} aria-hidden="true"/></button>
+        <TerraNotificationButton onClick={()=>setShowNotifications(true)} descriptionId="terra-desktop-unread-count"/>
+        <TerraSettingsButton onClick={()=>setIsSettingsOpen(true)} desktop/>
+      </div></header>
 
       {/* Main Content Area */}
       <main 
@@ -1044,8 +1054,8 @@ export default function App() {
             <div key={tabScope+'-overview'} data-tab-panel="overview" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'overview' ? 'flex' : 'hidden'}`}>
                 {financialDataStatus!=='ready'?<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<TerraOverview 
                     onOpenNotifications={()=>setShowNotifications(true)}
-                    onOpenAddModal={()=>{setNewTransactionDate(null);setSelectedTx(null);setIsAddModalOpen(true);}}
-                    onOpenAddModalForDate={date=>{setNewTransactionDate(date);setSelectedTx(null);setIsAddModalOpen(true);}}
+                    onOpenAddModal={()=>{setIslandOrigin(null);setNewTransactionDate(null);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);setIsAddModalOpen(true);}}
+                    onOpenAddModalForDate={date=>{setIslandOrigin(null);setNewTransactionDate(date);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);setIsAddModalOpen(true);}}
                     onAddCategory={handleAddCategory}
                     onOpenAIChat={() => setIsAIChatOpen(true)}
                     onOpenSettings={() => setIsSettingsOpen(true)}
@@ -1060,12 +1070,11 @@ export default function App() {
                     currentMonth={currentMonth}
                     onMonthChange={setCurrentMonth}
                     onOpenAddEventModal={() => {
-                        setSelectedEvent(null);
+                        eventEditSnapshot.current=capturePlanEdit(null,events);setSelectedEvent(null);
                         setIsAddEventModalOpen(true);
                     }}
                     onEditEvent={(ev) => {
-                        setSelectedEvent(ev);
-                        setIsAddEventModalOpen(true);
+                        try{eventEditSnapshot.current=capturePlanEdit(ev,events);setSelectedEvent(ev);setIsAddEventModalOpen(true);}catch(error){toast.error(error instanceof Error?error.message:'Событие недоступно');}
                     }}
                 />}
             </div>
@@ -1083,8 +1092,8 @@ export default function App() {
                     currentMonth={currentMonth}
                     onMonthChange={setCurrentMonth}
                     onEditTransaction={handleEditTransaction}
-                    onOpenAddModal={()=>{setNewTransactionDate(null);setSelectedTx(null);setIsAddModalOpen(true);}}
-                    onOpenAddModalForDate={date=>{setNewTransactionDate(date);setSelectedTx(null);setIsAddModalOpen(true);}}
+                    onOpenAddModal={()=>{setIslandOrigin(null);setNewTransactionDate(null);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);setIsAddModalOpen(true);}}
+                    onOpenAddModalForDate={date=>{setIslandOrigin(null);setNewTransactionDate(date);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);setIsAddModalOpen(true);}}
                     onOpenSettings={() => setIsSettingsOpen(true)}
                     onAddCategory={handleAddCategory}
                     onOpenTrainModal={() => setDrillDownState({ categoryId: 'other' })}
@@ -1172,7 +1181,8 @@ export default function App() {
               {mountTab('services') && <Suspense fallback={<TabLoading/>}>
                   <ServicesHub 
                 onOpenNotifications={()=>setShowNotifications(true)}
-                initialService={targetService} 
+                initialService={targetService}
+                onDebtPaymentConfirmed={paid=>{if(warmScopeRef.current===warmScope)warmStatus.publish("success",paid?"Отметка оплаты долга сохранена":"Отметка оплаты снята");}}
                 onClearService={() => setTargetService(null)} 
                 onNavigateHome={() => setActiveTab('overview')}
                 onOpenSettings={() => setIsSettingsOpen(true)}
@@ -1183,51 +1193,34 @@ export default function App() {
         </div>
       </main>
 
-      {/* Mobile Bottom Navigation Bar matching screenshot */}
-      <nav aria-label="Основная навигация" data-terra-tabbar className="md:hidden shrink-0 bg-[var(--terra-surface)] border-t border-[var(--terra-border)] px-1 py-2 flex overflow-x-auto overscroll-x-contain items-center z-40 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))]">
-         {visibleTabs.map(tab => {
-             const isActive = activeTab === tab.id;
-             return (
-                <button 
-                  key={tab.id} 
-                  type="button"
-                  aria-current={isActive ? 'page' : undefined}
-                  aria-label={tab.label}
-                  aria-describedby={tab.id==='shopping'&&activeShoppingCount>0?'terra-mobile-shopping-count':undefined}
-                  onClick={() => {
-                    triggerHaptic('light');
-                    navigateMenu(tab.id);
-                  }} 
-                  className={`terra-nav-item relative flex flex-col items-center justify-center flex-1 min-w-[44px] min-h-[48px] px-0.5 py-1 rounded-lg ${isActive?'text-[var(--terra-primary-text)] font-semibold':'text-[var(--terra-muted)] hover:text-[var(--terra-ink)]'}`}
-                >
-                    <span className={`terra-tab-icon relative w-9 h-7 rounded-lg flex items-center justify-center ${isActive?'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)]':''}`}>
-                      {React.createElement(tab.icon, { size: 20, strokeWidth: isActive ? 2.2 : 1.8, 'aria-hidden':true })}
-                    </span>
-                    <span className="w-full min-w-0 truncate text-center text-[10px] sm:text-[11px] mt-1 font-medium">{tab.label}</span>
-                    {tab.id === 'shopping' && activeShoppingCount > 0 && (
-                      <><span aria-hidden="true" className="absolute top-1 right-[26%] w-2 h-2 rounded-full bg-[var(--terra-primary-text)]"/><span id="terra-mobile-shopping-count" className="sr-only">Покупок в списке: {activeShoppingCount}</span></>
-                    )}
-                </button>
-             );
-         })}
-      </nav>
+      <WarmIslandNavigation visibleTabs={visibleTabIds} activeTab={activeTab} shoppingCount={activeShoppingCount} keyboardOpen={mobileViewport.keyboardOpen} operationOpen={isAddModalOpen&&islandOrigin!==null} onNavigate={navigateMenu}
+        onAdd={origin=>{warmStatus.clear();setIslandOrigin(origin);setNewTransactionDate(null);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);setIsAddModalOpen(true);}}
+        status={warmStatus.status} onPauseStatus={warmStatus.setPaused} onDismissStatus={warmStatus.clear} onUndo={handleWarmUndo} undoEnabled={Boolean(warmStatus.status?.undo)&&!undoBusy&&isOnline&&financialDataStatus==='ready'}
+        onSmart={()=>{warmStatus.clear();setIslandAiMode('smart');setIsAIChatOpen(true);}} onVoice={()=>{warmStatus.clear();setIslandAiMode('voice');setIsAIChatOpen(true);}} voiceAvailable={Boolean((window as any).SpeechRecognition||(window as any).webkitSpeechRecognition)}
+        onReceipt={()=>{warmStatus.clear();setTargetService('receipts');setActiveTab('services');}} onBarcode={()=>{warmStatus.clear();setTargetService('wallet');setActiveTab('services');}} onEvent={()=>{warmStatus.clear();eventEditSnapshot.current=capturePlanEdit(null,events);setSelectedEvent(null);setIsAddEventModalOpen(true);}} onImport={()=>{warmStatus.clear();if(!importingRef.current)document.getElementById('import-input')?.click();}}
+        financeReady={financialDataStatus==='ready'}
+        onFeed={()=>setDrillDownState({categoryId:'all',initialView:'inspector'})}
+        onFlows={()=>setDrillDownState({categoryId:'all',initialView:'analytics'})}/>
 
       <Suspense fallback={null}>
         <AnimatePresence>
-            {isAddModalOpen && <AddTransactionModal 
-                key={selectedTx ? `edit-tx-${selectedTx.id}` : 'add-tx-modal'} 
-                onClose={() => { setIsAddModalOpen(false); setSelectedTx(null);setNewTransactionDate(null); }} 
+            {isAddModalOpen && !(settings.privacyMode&&(repeatSource||feedDeleteSource)) && <AddTransactionModal
+                key={repeatSource?`repeat-tx-${repeatSource.id}`:selectedTx ? `edit-tx-${selectedTx.id}` : 'add-tx-modal'}
+                islandOrigin={islandOrigin??undefined}
+                onDiscard={()=>warmStatus.publish('cancel','Ввод отменён')}
+                onClose={() => { const wasIsland=Boolean(islandOrigin);setIsAddModalOpen(false); setIslandOrigin(null);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);setNewTransactionDate(null);if(wasIsland)requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('[data-testid=warm-island-add]')?.focus({preventScroll:true})); }}
                 onSubmit={handleTransactionSubmit} 
                 settings={personalDisplayOnly?{...financialSettings,mandatoryExpenses:displaySettings.mandatoryExpenses}:financialSettings}
                 savingsScope={financialDataStatus==='ready'&&displaySettings.savingsAccountOpening?(householdPersonal||personalDisplayOnly?'personal':'shared'):undefined}
                 members={householdPersonal||personalDisplayOnly?displayMembers:members} 
                 categories={categories} 
                 learnedRules={learnedRules}
-                initialTransaction={selectedTx} initialDate={newTransactionDate??undefined} 
+                initialTransaction={selectedTx} repeatSource={repeatSource} initialDeleteRequested={Boolean(feedDeleteSource)} initialDate={newTransactionDate??undefined}
                 onLearnRule={handleLearnRule} 
                 onAddCategory={handleAddCategory} 
                 transactions={personalDisplayOnly?displayTransactions:transactions} 
                 onDelete={async (id) => { 
+                  const initiatingScope=warmScopeRef.current;
                   if (!familyId) throw new Error('Семейное пространство не загружено. Удаление не выполнено.');
                   // A second family device may have already removed the selected row.
                   // The selected editor is reset on a family/account/policy change.
@@ -1242,82 +1235,39 @@ export default function App() {
                       transactionToDelete.linkedGoalId
                     );
                   }
-                  const deleted=await deleteTransactionWithGoal(familyId, id, updatedSavings?.affectedGoal);
+                  let deleted:boolean;
+                  if(feedDeleteSource){
+                    const snapshot=feedDeleteSource,uid=user?.uid,memberId=feedOwner;
+                    if(id!==snapshot.id||!uid||!memberId||!canFeedDelete(snapshot))throw new Error('Операция недоступна');
+                    const assertCurrent=()=>{if(warmScopeRef.current!==initiatingScope||auth.currentUser?.uid!==uid||!navigator.onLine)throw new Error('Аккаунт или режим изменился');};
+                    setPendingFeedDelete(snapshot);
+                    let outcome:'deleted'|'missing'|'conflict';
+                    try{outcome=await undoConfirmedManualOperation({scope:initiatingScope,familyId,uid,memberId,personalPolicy:householdPersonal,snapshot,createdAt:Date.now()},assertCurrent);}catch(error){setPendingFeedDelete(null);throw error;}
+                    if(outcome==='conflict'){setPendingFeedDelete(null);throw new Error('Операция изменилась. Откройте её заново.');}
+                    deleted=outcome==='deleted';
+                    if(deleted&&warmScopeRef.current===initiatingScope)setConfirmedFeedDeletes(prev=>[...prev,id].slice(-30));
+                  }else deleted=await deleteTransactionWithGoal(familyId, id, updatedSavings?.affectedGoal);
+                  if(warmScopeRef.current!==initiatingScope)return;
+                  setPendingFeedDelete(null);setFeedDeleteSource(null);setRepeatSource(null);
                   // Firestore snapshots reconcile goals after the delete.
                   setTransactions(prev => prev.filter(t => t.id !== id));
                   setIsAddModalOpen(false);
                   setSelectedTx(null);
                   toast.success(deleted?'Операция удалена':'Операция уже удалена');
+                  if(warmScopeRef.current===initiatingScope)warmStatus.publish(deleted?'success':'cancel',deleted?'Операция удалена':'Запись уже отсутствует',undefined,undefined,'remove');
                 }} 
-            />}
-            {isSettingsOpen && <SettingsModal
-                installPrompt={installPrompt}
-                onInstallPromptConsumed={()=>setInstallPrompt(null)} 
-                key="settings-modal"
-                settings={settings} 
-                onClose={() => setIsSettingsOpen(false)} 
-                onUpdate={async (s) => await updateSettings(s)} 
-                onReset={handleResetSettings} 
-                savingsRate={savingsRate} 
-                setSavingsRate={setSavingsRate} 
-                members={members} 
-                onUpdateMembers={async (m) => {
-                  // Do not acknowledge a family profile change until Firestore
-                  // has accepted it; a stale local overwrite misattributes purchases.
-                  if (familyId) {
-                    await updateItemsBatch(familyId, 'members', m);
-                  }
-                  setMembers(m);
-                  try {
-                    localStorage.setItem('local_members', JSON.stringify(m));
-                  } catch (storageErr) {
-                    console.warn('Failed to save members to localStorage:', storageErr);
-                  }
-                }}
-                categories={categories} 
-                onUpdateCategories={async (c) => { if (familyId) await updateItemsBatch(familyId, 'categories', c); }} 
-                onDeleteCategory={async id => { if (familyId) await deleteItem(familyId, 'categories', id); }} 
-                learnedRules={learnedRules} 
-                onUpdateRules={setLearnedRules} 
-                currentFamilyId={familyId} 
-                onJoinFamily={async (id) => { if(auth.currentUser) { await joinFamily(auth.currentUser, id); window.location.reload(); } }} 
-                onLogout={logout} 
-                transactions={transactions} 
-                onUpdateTransactions={async (updatedTxs) => { 
-                    setTransactions(updatedTxs); // Update local state immediately!
-                    if (familyId) await updateItemsBatch(familyId, 'transactions', updatedTxs); 
-                }} 
-                onDeleteTransactionsByPeriod={handleDeleteTransactionsByPeriod} 
-                onOpenDuplicates={() => {setAssistantReconciliation(false);setIsDuplicatesOpen(true);}}
-                onEditGoal={goal=>{setEditingGoal(goal);setIsGoalModalOpen(true);}} 
             />}
             {isAIChatOpen && (
               <AIChatModal 
                 key={'ai-chat-modal-'+(user?.uid??'demo')+'-'+(familyId??'local')+'-'+(householdPersonal?'personal':personalDisplayOnly?'personal-display':'family')} 
-                onClose={() => setIsAIChatOpen(false)} 
-                onOpenReconciliation={()=>{setIsAIChatOpen(false);setAssistantReconciliation(true);setIsDuplicatesOpen(true);}}
+                entryMode={islandAiMode??undefined} onConfirmedAction={()=>warmStatus.publish('success','Действие подтверждено и сохранено')} onClose={() => {setIsAIChatOpen(false);setIslandAiMode(null);}}  
+                onOpenReconciliation={()=>{setIsAIChatOpen(false);setIslandAiMode(null);setAssistantReconciliation(true);setIsDuplicatesOpen(true);}}
                 onOpenSettings={() => {
-                  setIsAIChatOpen(false);
+                  setIsAIChatOpen(false);setIslandAiMode(null);
                   setIsSettingsOpen(true);
                 }}
               />
             )}
-            {drillDownState && <DrillDownModal 
-                key="drilldown-modal"
-                categoryId={drillDownState.categoryId} 
-                merchantName={drillDownState.merchantName} 
-                onClose={() => setDrillDownState(null)} 
-                transactions={drillDownState.budgetMonthScope?displayTransactions.filter(tx=>!drillDownState.budgetMemberId||tx.memberId===drillDownState.budgetMemberId):filteredTransactions} 
-                setTransactions={setTransactions} 
-                settings={personalDisplayOnly?displaySettings:financialSettings}
-                categoryBudgetScopeMatches={!drillDownState.budgetMemberId&&(householdPersonal||personalDisplayOnly||drillDownState.budgetMonthScope===true||budgetMode==='family')} 
-                members={householdPersonal||personalDisplayOnly?displayMembers:members} 
-                categories={categories} 
-                onLearnRule={handleLearnRule} 
-                onEditTransaction={handleEditTransaction}
-                currentMonth={currentMonth}
-                selectedDate={drillDownState.budgetMonthScope?null:selectedDate}
-            />}
             {importPreview && (
               <ImportModal 
                 key="import-modal"
@@ -1327,7 +1277,7 @@ export default function App() {
                 onConfirm={async (finalItems) => {
                   const originalFile=importFileRef.current;
                   const originalDigest=importFileDigestRef.current;
-                  const importScope=tabScope;
+                  const importScope=tabScope;const initiatingWarmScope=warmScopeRef.current;
                   const importUid=user?.uid;
                   const scopeStillCurrent=()=>Boolean(importUid)&&alfaScopeRef.current===importScope&&auth.currentUser?.uid===importUid;
                   const fileStillCurrent=()=>scopeStillCurrent()&&importFileRef.current===originalFile&&importFileDigestRef.current===originalDigest;
@@ -1427,6 +1377,7 @@ export default function App() {
                       `Импортировано ${created.length} операций, изменение накоплений: ${totalImportedSavings.toLocaleString('ru-RU')} ₽`
                     );
                     else toast.success(`Импортировано ${created.length} операций`);
+                    if(warmScopeRef.current===initiatingWarmScope)warmStatus.publish(created.length?'success':'cancel',created.length?'Выписка импортирована':'Операции уже сохранены');
 
                     // Never acknowledge deletion until every operation in the
                     // original XLSX exists on the Firestore server. The preview
@@ -1571,6 +1522,66 @@ export default function App() {
                 />
             )}
         </AnimatePresence>
+        {/* Settings owns its actual portal/focus lifecycle; outer exit presence must not retain it after scope changes. */}
+            {isSettingsOpen && <SettingsModal
+                installPrompt={installPrompt}
+                onInstallPromptConsumed={()=>setInstallPrompt(null)} 
+                key="settings-modal"
+                settings={settings} 
+                onClose={() => setIsSettingsOpen(false)} 
+                onUpdate={async (s) => await updateSettings(s)} 
+                onReset={handleResetSettings} 
+                savingsRate={savingsRate} 
+                setSavingsRate={setSavingsRate} 
+                members={members} 
+                onUpdateMembers={async (m) => {
+                  // Do not acknowledge a family profile change until Firestore
+                  // has accepted it; a stale local overwrite misattributes purchases.
+                  if (familyId) {
+                    await updateItemsBatch(familyId, 'members', m);
+                  }
+                  setMembers(m);
+                  try {
+                    localStorage.setItem('local_members', JSON.stringify(m));
+                  } catch (storageErr) {
+                    console.warn('Failed to save members to localStorage:', storageErr);
+                  }
+                }}
+                categories={categories} 
+                onUpdateCategories={async (c) => { if (familyId) await updateItemsBatch(familyId, 'categories', c); }} 
+                onDeleteCategory={async id => { if (familyId) await deleteItem(familyId, 'categories', id); }} 
+                learnedRules={learnedRules} 
+                onUpdateRules={setLearnedRules} 
+                currentFamilyId={familyId} 
+                onJoinFamily={async (id) => { if(auth.currentUser) { await joinFamily(auth.currentUser, id); window.location.reload(); } }} 
+                onLogout={logout} 
+                transactions={transactions} 
+                onUpdateTransactions={async (updatedTxs) => { 
+                    setTransactions(updatedTxs); // Update local state immediately!
+                    if (familyId) await updateItemsBatch(familyId, 'transactions', updatedTxs); 
+                }} 
+                onDeleteTransactionsByPeriod={handleDeleteTransactionsByPeriod} 
+                onOpenDuplicates={() => {setAssistantReconciliation(false);setIsDuplicatesOpen(true);}}
+                onEditGoal={goal=>{setEditingGoal(goal);setIsGoalModalOpen(true);}} 
+            />}
+        {/* Drilldown manages its own bounded close fade; nested chart layout must not hold portal focus. */}
+            {drillDownState && <DrillDownModal
+                key="drilldown-modal"
+                categoryId={drillDownState.categoryId} initialView={drillDownState.initialView}
+                feedActions={drillDownState.categoryId==='all'&&!drillDownState.merchantName?{canRepeat:canFeedRepeat,canDelete:canFeedDelete,onRepeat:row=>openFeedAction(row,'repeat'),onDelete:row=>openFeedAction(row,'delete'),confirmedDeletes:confirmedFeedDeletes}:undefined}
+                merchantName={drillDownState.merchantName}
+                onClose={() => setDrillDownState(null)}
+                transactions={drillDownState.budgetMonthScope?displayTransactions.filter(tx=>!drillDownState.budgetMemberId||tx.memberId===drillDownState.budgetMemberId):(pendingFeedDelete&&!filteredTransactions.some(t=>t.id===pendingFeedDelete.id)?[...filteredTransactions,pendingFeedDelete]:filteredTransactions)}
+                setTransactions={setTransactions}
+                settings={personalDisplayOnly?displaySettings:financialSettings}
+                categoryBudgetScopeMatches={!drillDownState.budgetMemberId&&(householdPersonal||personalDisplayOnly||drillDownState.budgetMonthScope===true||budgetMode==='family')}
+                members={householdPersonal||personalDisplayOnly?displayMembers:members}
+                categories={categories}
+                onLearnRule={handleLearnRule}
+                onEditTransaction={handleEditTransaction}
+                currentMonth={currentMonth} onPeriodChange={setCurrentMonth}
+                selectedDate={drillDownState.budgetMonthScope?null:selectedDate}
+            />}
 
         {/* Hidden input for importing statements */}
         <input 

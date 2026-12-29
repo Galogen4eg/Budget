@@ -148,9 +148,10 @@ test('native checks and input-backed switches share semantic styling',()=>{
  assert.match(css,/\.terra-switch-input:checked\+\.terra-settings-switch-track\{/);
  assert.match(css,/\.terra-switch-input:focus-visible\+\.terra-settings-switch-track\{/);
  assert.match(css,/\.terra-switch-input:disabled\+\.terra-settings-switch-track\{/);
- for(const name of ['SettingsModal','EventModal','ImportModal','ReserveDetailsModal','BudgetWidgetSettings','ShoppingListDesktop']){
+ for(const name of ['SettingsModal','EventModal','ImportModal','ReserveDetailsModal','BudgetWidgetSettings']){
   assert.match(read('components/'+name+'.tsx'),/className="terra-checkbox"/,name);
  }
+ const shopping=read('components/ShoppingListDesktop.tsx'),warm=read('components/warmShoppingServices.css');assert.match(shopping,/<input type="checkbox"[^\n]*data-warm-shopping-toggle[^\n]*className="warm-shopping-native"/);assert.match(warm,/\.warm-shopping-toggle:focus-visible,\.warm-shopping-toggle:focus-within/);assert.match(warm,/\.warm-shopping-check\{width:22px;height:22px/);
  for(const name of ['AddTransactionModal','ShoppingListMobile','ShoppingListDesktop']){
   const source=read('components/'+name+'.tsx');
   assert.match(source,/<input\b[^>]*type="checkbox"[\s\S]*?className="sr-only terra-switch-input"\s*\/>\s*<span aria-hidden="true" className="terra-settings-switch-track"><span\/><\/span>/,name);

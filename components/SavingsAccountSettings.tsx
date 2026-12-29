@@ -60,7 +60,7 @@ export default function SavingsAccountSettings({scope,opening,disabled,privacy,o
  const dateLabel=opening?.date?.split('-').reverse().join('.');
  const begin=()=>{reload();setEditing(true);};
  const cancel=()=>{reload();setEditing(false);};
- return <div data-testid="savings-account-settings" data-account-scope={scope} role="group" aria-label={title} className="terra-savings-account min-w-0">
+ return <div data-testid="savings-account-settings" data-warm-context={privacy?"neutral":"savings"} data-account-scope={scope} role="group" aria-label={title} className="terra-savings-account min-w-0">
   <div className="terra-savings-summary">
    <div className="min-w-0">
     <h4 className="text-sm font-semibold text-[var(--terra-ink)] break-words">{title}</h4>

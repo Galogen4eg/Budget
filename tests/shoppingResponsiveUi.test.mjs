@@ -35,7 +35,7 @@ test('mobile shopping owns a bounded scroll viewport; outer pull-to-refresh cann
  assert.match(list,/className="flex-1 min-h-0 flex flex-col overflow-hidden"/);
  assert.match(mobile,/data-testid="shopping-scroll-container" className="flex-1 min-h-0[^"]*overflow-y-auto[^"]*touch-pan-y/);
  assert.doesNotMatch(app,/onTouchMove=\{handleTouchMove\}|setPullY\(/);
- assert.match(mobile,/drag=\{reducedMotion\?false:"x"\}/);
+ assert.match(mobile,/drag=\{reducedMotion\|\|completion\.disabled\(item\.id\)\?false:"x"\}/);
  assert.match(mobile,/Boolean\(useReducedMotion\(\)\)/);
  assert.match(mobile,/aria-label=\{\x60Вернуть в список:/);
 });

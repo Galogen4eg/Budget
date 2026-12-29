@@ -1,3 +1,4 @@
+import {clickIslandRoute,openIslandManual} from './islandNavigation.mjs';
 import {meetsTouchTarget,TOUCH_TARGET_MEASURED_MIN_PX} from './touchTargetGeometry.mjs';
 import {NAVIGATION_SECTIONS,navigationAuditSection} from '../scripts/navigationImpact.mjs';
 /** Shared UI scenarios. Caller owns browser, data and network isolation. */
@@ -13,8 +14,10 @@ const panel=id=>page.locator('[data-tab-panel="'+id+'"]');
 async function clearSharedSearch(input,label){
  const field=input.locator('..'),clear=field.getByRole('button',{name:label,exact:true});
  await clear.waitFor({state:'visible'});
- const bounds=await input.boundingBox(),action=await clear.boundingBox();
- if(!meetsTouchTarget(bounds)||!meetsTouchTarget(action)||Math.abs(bounds.y+bounds.height/2-action.y-action.height/2)>1||action.x+action.width>bounds.x+bounds.width+1)throw Error('Shared search geometry: '+label);
+ let bounds=await input.boundingBox(),action=await clear.boundingBox();
+ const fits=()=>meetsTouchTarget(bounds)&&meetsTouchTarget(action)&&Math.abs(bounds.y+bounds.height/2-action.y-action.height/2)<=1&&action.x+action.width<=bounds.x+bounds.width+1;
+ for(let frame=0;frame<40&&!fits();frame++){await new Promise(r=>setTimeout(r,25));bounds=await input.boundingBox();action=await clear.boundingBox();}
+ if(!fits())throw Error('Shared search geometry: '+label+' '+JSON.stringify({bounds,action}));
  await clear.click();
  if(await input.inputValue()!=='')throw Error('Shared search was not cleared: '+label);
  if(!await input.evaluate(el=>document.activeElement===el))throw Error('Shared search did not restore focus: '+label);
@@ -24,13 +27,13 @@ let label='desktop-1440';
 let action='';
 const mobile=()=>label.startsWith('mobile');
 const settingsButton=()=>button(panel('overview'),mobile()?'Настройки и профиль':'Настройки');
-const readyControl={overview:()=>first(panel('overview').getByRole('group',{name:/Период динамики расходов/})),budget:()=>button(panel('budget'),'Добавить операцию'),plans:()=>first(panel('plans').getByTestId('plans-scroll-container')),shopping:()=>button(panel('shopping'),/Быстрые списки/,false),chat:()=>mobile()?button(panel('chat'),'К спискам чатов'):panel('chat').getByRole('heading',{name:'Семейные беседы',exact:true}),services:()=>panel('services').locator('[data-testid="services-scroll-container"]')};
+const readyControl={overview:()=>first(panel('overview').getByRole('group',{name:/Период динамики расходов/})),budget:()=>page.getByTestId('warm-island-add'),plans:()=>first(panel('plans').getByTestId('plans-scroll-container')),shopping:()=>button(panel('shopping'),/Быстрые списки/,false),chat:()=>mobile()?button(panel('chat'),'К спискам чатов'):panel('chat').getByRole('heading',{name:'Семейные беседы',exact:true}),services:()=>panel('services').locator('[data-testid="services-scroll-container"]')};
 async function openSettings(){action='open settings';await (mobile()?settingsButton():button(page,'Настройки')).click();const d=page.getByRole('dialog',{name:'Настройки',exact:true});await d.waitFor({state:'visible'});return d;}
 const nav=async(id,name)=>{
- await button(page.locator('nav'),name).click();
+ await clickIslandRoute(page,name);
  await panel(id).waitFor({state:'visible'});
  await readyControl[id]().waitFor({state:'visible',timeout:30000});
- if(await button(page.locator('nav'),name).getAttribute('aria-current')!=='page')throw new Error('Navigation selected state missing');
+ if(await page.locator('[data-warm-island]').getAttribute('data-current-route')!==id)throw new Error('Navigation selected state missing');
 };
 const run=async(id,fn)=>{
  const section=navigationAuditSection(id);
@@ -86,8 +89,9 @@ async function inventory(id){
    const balance=mobile?el.querySelector('[data-testid="overview-balance-mobile"]'):metrics;
    if(!chart||!balance)return null;
    const style=e=>{const s=getComputedStyle(e);return [s.backgroundColor,s.borderRadius,s.borderTopColor];};
-   // Editorial: the financial anchor intentionally has one surface; charts remain open.
-   const financialSurface=balance.hasAttribute('data-overview-financial-summary')&&style(balance)[0]!=='rgba(0, 0, 0, 0)'&&style(chart)[0]==='rgba(0, 0, 0, 0)'&&getComputedStyle(balance).boxShadow==='none';
+   // Warm editorial anchor is intentionally on open canvas, while amount, context and chart remain real controls.
+   const amount=balance.querySelector('[data-warm-money-value]');
+   const financialSurface=balance.hasAttribute('data-overview-financial-summary')&&Boolean(amount?.getClientRects().length&&amount.textContent?.trim())&&style(balance)[0]==='rgba(0, 0, 0, 0)'&&style(chart)[0]==='rgba(0, 0, 0, 0)'&&getComputedStyle(balance).boxShadow==='none';
    return {financialSurface,chartFits:chart.scrollWidth<=chart.clientWidth+1,chartWidth:chart.clientWidth,metricsFit:mobile||Array.from(metrics.children).every(e=>e.scrollWidth<=e.clientWidth+1)};
   });
   if(!result||!result.financialSurface||!result.chartFits||result.chartWidth<220||!result.metricsFit)throw new Error('Overview visual contract: '+JSON.stringify(result));
@@ -104,7 +108,7 @@ async function inventory(id){
  }
  console.log('INVENTORY '+label+' '+id+' '+JSON.stringify(result));
 }
-const sections=[['overview','Обзор'],['budget','Бюджет'],['plans','Планы'],['shopping','Покупки'],['chat','Чат'],['services','Сервисы']];
+const sections=[['overview','Фокус'],['budget','Бюджет'],['plans','Планы'],['shopping','Покупки'],['chat','Чат'],['services','Сервисы']];
 const settings=['Счета и остатки','Параметры бюджета','Накопительные цели','Категории и правила','Мой профиль','Семья','Внешний вид','Персонализация','Интеграции','Управление данными','Диагностика и установка'];
 const expectVisible=loc=>loc.waitFor({state:'visible'});
 async function verifyTelegramSettings(content){
@@ -158,7 +162,7 @@ async function verifyTelegramSettings(content){
 async function checkSections(){
  for(const [id,name] of sections)await run('NAV-'+id,async()=>{await nav(id,name);await inventory(id);});
  await run('OVR-UI14-month-step',async()=>{
-  await nav('overview','Обзор');
+  await nav('overview','Фокус');
   const p=panel('overview'),picker=button(p,/^Выбрать месяц/,false);
   if(mobile())await picker.click();
   const before=await picker.getAttribute('aria-label');
@@ -173,7 +177,7 @@ async function checkSections(){
   }
  });
  await run('OVR-periods',async()=>{
-  await nav('overview','Обзор');
+  await nav('overview','Фокус');
   const periods=first(panel('overview').getByRole('group',{name:/Период динамики расходов/}));
   for(const name of ['День','Неделя','Месяц']){
    const tab=button(periods,name);await tab.click();
@@ -207,7 +211,7 @@ async function checkSections(){
    for(const name of ['Предыдущий месяц','Следующий месяц'])await button(p,name).click();
   }
   action='open transaction editor';
-  await button(p,'Добавить операцию').click();
+  await openIslandManual(page);
   const heading=page.getByRole('heading',{name:'Новая операция',exact:true});
   action='wait for new transaction heading';await expectVisible(heading);
   action='fill amount without saving';await page.getByRole('textbox',{name:'Сумма операции'}).fill('12.34');
@@ -272,8 +276,9 @@ async function checkSections(){
   await picker.waitFor({state:'hidden'});await expectVisible(editor);
   if(await editor.getByRole('textbox',{name:'Сумма операции'}).inputValue()!=='12.34')throw new Error('Draft lost after Back');
   action='cancel editor';await button(editor,'Закрыть модальное окно').click();
+  const discard=page.getByRole('button',{name:'Отменить ввод',exact:true});await discard.waitFor({state:'visible'});await discard.click();
   await heading.waitFor({state:'hidden'});
-  if(!await button(p,'Добавить операцию').evaluate(el=>document.activeElement===el))throw new Error('Focus not restored to editor trigger');
+  if(!await page.getByTestId('warm-island-add').evaluate(el=>document.activeElement===el))throw new Error('Focus not restored to editor trigger');
  });
  await reload();
  await run('PLN-views-calendar-and-editor',async()=>{
@@ -335,11 +340,11 @@ async function checkSections(){
    await button(p,'Все сервисы').click();
    await expectVisible(grid);
   }
-  if(target==='debt'){await nav('overview','Обзор');await nav('services','Сервисы');await expectVisible(grid);}
+  if(target==='debt'){await nav('overview','Фокус');await nav('services','Сервисы');await expectVisible(grid);}
  });
  await reload();
  await run('SET-open-search',async()=>{
-  await nav('overview','Обзор');const dialog=await openSettings();
+  await nav('overview','Фокус');const dialog=await openSettings();
   action='settings search';
   const search=first(dialog.getByRole('searchbox',{name:'Поиск настроек'}));
   await search.fill('профиль');
@@ -351,7 +356,7 @@ async function checkSections(){
   await dialog.waitFor({state:'hidden'});
  });
  for(const name of settings)await run('SET-'+name,async()=>{
-  await reload();await nav('overview','Обзор');const dialog=await openSettings();
+  await reload();await nav('overview','Фокус');const dialog=await openSettings();
   action='select settings subsection';
   const tab=button(dialog.getByRole('navigation',{name:'Разделы настроек'}),new RegExp('^'+name),false);
   await tab.click();
@@ -362,9 +367,9 @@ async function checkSections(){
   if(!geometry.controls&&geometry.section!=='diagnostics')throw new Error('Settings section has no actions: '+geometry.section);
   if(geometry.section==='navigation'){
    const startup=content.getByRole('combobox',{name:'Стартовый раздел'});await expectVisible(startup);
-   for(const name of ['Обзор','Бюджет','Планы','Покупки','Чат','Сервисы'])await expectVisible(content.getByRole('checkbox',{name,exact:true}));
-   if(!(await content.getByRole('checkbox',{name:'Обзор',exact:true}).isDisabled()))throw new Error('Overview may be disabled');
-   await button(content.getByRole('group',{name:'Персонализация',exact:true}),'Обзор').click();
+   for(const name of ['Фокус','Бюджет','Планы','Покупки','Чат','Сервисы'])await expectVisible(content.getByRole('checkbox',{name,exact:true}));
+   if(!(await content.getByRole('checkbox',{name:'Фокус',exact:true}).isDisabled()))throw new Error('Overview may be disabled');
+   await button(content.getByRole('group',{name:'Персонализация',exact:true}),'Фокус').click();
    for(const name of ['Список покупок','События недели'])await expectVisible(content.getByRole('checkbox',{name,exact:true}));
   }
   if(geometry.section==='account'){
@@ -397,13 +402,13 @@ async function checkSections(){
  });
  {
   await run('GLOBAL-notifications',async()=>{
-   await nav('overview','Обзор');await button(page,'Уведомления').click();
+   await nav('overview','Фокус');await button(page,'Уведомления').click();
    const h=page.getByRole('heading',{name:'Уведомления',exact:true});await expectVisible(h);
    await button(page.getByRole('dialog',{name:'Уведомления'}),'Закрыть').click();await h.waitFor({state:'hidden'});
   });
  }
  await run('GLOBAL-AI-open-close',async()=>{
-   await nav('overview','Обзор');action='open assistant';await button(page,'AI Ассистент').click();const close=button(page,'Закрыть чат');
+   await nav('overview','Фокус');action='open assistant';await button(page,'AI Ассистент').click();const close=button(page,'Закрыть чат');
    action='close assistant';await expectVisible(close);await close.click();await close.waitFor({state:'hidden'});
  });
 }
@@ -427,14 +432,14 @@ const closeEvent=async()=>{
 };
 async function checkButtons(){
  if(!mobile())await buttonScenario('NAV-01-sidebar-toggle',async()=>{
-  await nav('overview','Обзор');
-  action='expand sidebar';const expanded=button(page,'Развернуть боковое меню');const collapsed=button(page,'Свернуть боковое меню');
-  if(await collapsed.count()){await collapsed.click();await expectVisible(expanded);}
-  await expanded.click();await expectVisible(collapsed);check(await collapsed.getAttribute('aria-expanded')==='true','Sidebar not expanded');
-  action='collapse sidebar';await collapsed.click();await expectVisible(expanded);check(await expanded.getAttribute('aria-expanded')==='false','Sidebar not collapsed');
+  await nav('overview','Фокус');
+  action='expand island';const more=button(page,'Ещё');await more.click();const panel=page.getByRole('dialog',{name:'Дополнительные разделы'});await expectVisible(panel);
+  check(await page.locator('[data-warm-island]').getAttribute('data-expanded')==='true','Island not expanded');
+  action='collapse island';await button(panel,'Закрыть разделы').click();await panel.waitFor({state:'hidden'});await page.waitForFunction(()=>{const e=document.querySelector('[data-warm-island]');return e?.dataset.expanded==='false'&&e.getBoundingClientRect().height<=58;});check(await page.locator('[data-warm-island]').getAttribute('data-expanded')==='false','Island not collapsed');
+  check(await page.locator('[data-terra-sidebar]').count()===0,'Duplicate old sidebar');
  });
  await buttonScenario('OVR-06-category-analytics',async()=>{
-  await nav('overview','Обзор');action='open category analytics';
+  await nav('overview','Фокус');action='open category analytics';
   await button(panel('overview'),'Аналитика всех категорий').click();
   const dialog=page.getByTestId('transaction-drilldown');
   await expectVisible(dialog);
@@ -450,17 +455,17 @@ async function checkButtons(){
   await dialog.waitFor({state:'hidden'});
  });
  await buttonScenario('OVR-report-to-budget',async()=>{
-  await nav('overview','Обзор');action='open report via overview';
+  await nav('overview','Фокус');action='open report via overview';
   await button(panel('overview'),/^К бюджету/,false).click();
   await expectVisible(panel('budget'));check(await button(page.locator('nav'),'Бюджет').getAttribute('aria-current')==='page','Budget nav not selected');
  });
  if(!mobile())await buttonScenario('OVR-05-reserve-details',async()=>{
-  await nav('overview','Обзор');action='open reserve';await button(panel('overview'),/^Открыть подробности (семейного|личного) резерва$/,false).click();
+  await nav('overview','Фокус');action='open reserve';await button(panel('overview'),/^Открыть подробности (семейного|личного) резерва$/,false).click();
   const h=page.getByRole('heading',{name:'Структура резерва',exact:true});await expectVisible(h);
   action='close reserve';await button(page.getByRole('dialog',{name:'Структура резерва'}),'Закрыть').click();await h.waitFor({state:'hidden'});
  });
  await buttonScenario('OVR-11-shopping-shortcut',async()=>{
-  await nav('overview','Обзор');const p=panel('overview');
+  await nav('overview','Фокус');const p=panel('overview');
   action='locate shopping widget';const h=first(p.getByRole('heading',{name:'Список покупок',exact:true}));
   // The mobile widget can be conditionally absent. Never invent its presence.
   if(!await h.count()){unavailable.push({viewport:label,id:'OVR-11-shopping-shortcut',reason:'widget not present'});throw new Error('Shopping widget fixture absent');}
@@ -550,7 +555,7 @@ async function checkButtons(){
   check(await toggle.getAttribute('aria-expanded')==='false','History filters did not collapse');
   await type.waitFor({state:'hidden'});await category.waitFor({state:'hidden'});
   action='preserve history context';await search.fill('QA_NO_MATCH_98473201');
-  await nav('overview','Обзор');await nav('budget','Бюджет');
+  await nav('overview','Фокус');await nav('budget','Бюджет');
   check(await search.inputValue()==='QA_NO_MATCH_98473201','Search lost on tab return');
   check(await button(period,'Весь месяц').getAttribute('aria-pressed')==='true','Period lost on tab return');
   await reset.click();
@@ -632,7 +637,7 @@ async function checkButtons(){
   action='return to service menu';await button(p,'Все сервисы').click();await expectVisible(p.locator('[data-purpose="service-cards-grid"]'));
  });
  await buttonScenario('SET-01-logout-cancel',async()=>{
-  await nav('overview','Обзор');const d=await openSettings();action='select profile';await button(d.getByRole('navigation',{name:'Разделы настроек'}),/^Мой профиль/,false).click();
+  await nav('overview','Фокус');const d=await openSettings();action='select profile';await button(d.getByRole('navigation',{name:'Разделы настроек'}),/^Мой профиль/,false).click();
   action='open logout confirmation without submitting';await button(d,/^Выйти из профиля/,false).click();
   const h=page.getByRole('heading',{name:'Выйти из профиля?',exact:true});await expectVisible(h);
   const logout=page.getByRole('alertdialog',{name:'Выйти из профиля?'});
@@ -648,8 +653,8 @@ async function extraViewportInventory(){
   // At tablet widths the layout may be desktop or mobile per section.
   // Only verify visible navigation and inventory here, not mobile-specific locators.
   for(const [id,name] of sections)await run('MATRIX-NAV-'+id,async()=>{
-   action='activate section';const tab=button(page.locator('nav'),name);await tab.click();await expectVisible(panel(id));
-   check(await tab.getAttribute('aria-current')==='page','Navigation selected state missing');
+   action='activate section';await clickIslandRoute(page,name);await expectVisible(panel(id));
+   check(await page.locator('[data-warm-island]').getAttribute('data-current-route')===id,'Navigation selected state missing');
    action='wait for at least one visible interactive control';await first(panel(id).getByRole('button')).waitFor({state:'visible'});await inventory(id);
   });
  }
@@ -662,7 +667,7 @@ async function extraViewportInventory(){
   for(const [width,height] of [[1440,900],[390,844]]){
    label=width<768?'mobile-390':'desktop-1440';await page.setViewportSize({width,height});await reload();
    await run('SET-telegram-dark',async()=>{
-    await nav('overview','Обзор');const dialog=await openSettings();
+    await nav('overview','Фокус');const dialog=await openSettings();
     try{
      await button(dialog.getByRole('navigation',{name:'Разделы настроек'}),/^Интеграции/,false).click();
      const content=first(dialog.locator('[data-settings-section="integrations"]'));await expectVisible(content);

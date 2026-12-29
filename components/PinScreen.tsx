@@ -1,6 +1,8 @@
+import {vibrateWarm} from '../utils/warmFeedback';
 
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import {motion, AnimatePresence} from 'framer-motion';
+import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
 import { terraTransition } from '../utils/uiMotion';
 import { Delete, Lock, ShieldCheck, ChevronLeft } from 'lucide-react';
 
@@ -73,7 +75,7 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
         onSuccess(inputPin);
       } else {
         setError(true);
-        if (navigator.vibrate) navigator.vibrate([50, 50, 50]);
+        vibrateWarm([50, 50, 50]);
       }
     } else if (mode === 'create') {
       if (step === 'enter') {
@@ -89,7 +91,7 @@ const PinScreen: React.FC<PinScreenProps> = ({ mode, onSuccess, onCancel, onForg
           setSubTitle('Коды не совпадают. Еще раз.');
           setStep('enter');
           setFirstPin('');
-          if (navigator.vibrate) navigator.vibrate(200);
+          vibrateWarm(200);
         }
       }
     }

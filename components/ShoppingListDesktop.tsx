@@ -1,4 +1,5 @@
-import {TerraShoppingCopy,TerraShoppingQuantity} from './TerraShoppingRowParts';
+import {currentWarmFeedbackScope,triggerWarmFeedback} from '../utils/warmFeedback';
+import {TerraShoppingCopy,TerraShoppingQuantity,WarmShoppingMark} from './TerraShoppingRowParts';
 import { TerraEmptyState } from './TerraEmptyState';
 import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
 import {TerraSearchField} from './TerraFields';
@@ -43,13 +44,13 @@ import {
 import { ShoppingItem, AppSettings, FamilyMember } from '../types';
 import { useAuth } from '../contexts/AuthContext';
 import { shoppingQuantityStep, parseShoppingQuantity, nextShoppingAmount } from '../utils/shoppingAmount';
-import { adjustShoppingAmount, saveShoppingMerge, updateItem, deleteItem, deleteItemsBatch } from '../utils/db';
+import { adjustShoppingAmount, saveShoppingMerge, saveShoppingEdit, deleteItem, deleteItemsBatch } from '../utils/db';
 import { detectProductCategory } from '../utils/categorizer';
 import { searchOnlineDatabase, searchProductsByName } from '../utils/barcodeLookup';
 import { parseVoiceShoppingText, ParsedVoiceItem } from '../utils/voiceShoppingParser';
 import { parseQuickShoppingInput, createShoppingItemsFromQuickText, parseSingleQuickShoppingText } from '../utils/quickShoppingParser';
 import { recordCommittedShoppingEvents, applyCommittedShoppingChanges, sameShoppingProduct } from '../utils/shoppingManager';
-import { recordPurchaseEvent } from '../utils/frequentPurchases';
+import type {WarmShoppingCompletion} from '../hooks/useWarmShoppingCompletion';
 import {filterShoppingItems} from '../utils/shoppingLists';
 import { toast } from 'sonner';
 import { resolveShoppingMemberId } from '../utils/shoppingMember';
@@ -62,6 +63,7 @@ interface ShoppingListProps {
   members: FamilyMember[];
   onMoveToPantry: (item: ShoppingItem) => Promise<void>;
   onSendToTelegram: (items: ShoppingItem[]) => Promise<boolean>;
+  completion:WarmShoppingCompletion;
   beforeContent?:React.ReactNode;
 }
 
@@ -199,7 +201,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
   members,
   onMoveToPantry,
   onSendToTelegram,
-  beforeContent
+  beforeContent,completion
 }) => {
   const { familyId, user } = useAuth();
   const [isSendingTelegram, setIsSendingTelegram] = useState(false);
@@ -227,7 +229,10 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
 
   // Add / Edit Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
+  useEffect(()=>{if(isModalOpen)setSaveError('');},[isModalOpen]);
   const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null);
+  const [saveError,setSaveError]=useState('');const editSavePending=useRef(false);const [isEditSaving,setIsEditSaving]=useState(false);const saveEditButtonRef=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{if(saveError&&!isEditSaving)saveEditButtonRef.current?.focus({preventScroll:true});},[saveError,isEditSaving]);
   const [itemName, setItemName] = useState('');
   const [itemAmount, setItemAmount] = useState<string | number>(1);
   const [itemUnit, setItemUnit] = useState<typeof UNITS[number]>('шт');
@@ -327,8 +332,9 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
 
   // Preserve the shared list without reintroducing a member filter.
   const filteredItems=useMemo(()=>filterShoppingItems(items,searchQuery),[items,searchQuery]);
-  const filteredActiveItems=useMemo(()=>filteredItems.filter(item=>!item.completed),[filteredItems]);
-  const completedItems=useMemo(()=>filteredItems.filter(item=>item.completed),[filteredItems]);
+  const visualItems=completion.rows(filteredItems);
+  const filteredActiveItems=visualItems.filter(item=>!item.completed);
+  const completedItems=visualItems.filter(item=>item.completed);
 
   // Group active items by department
   const groupedDepartments = useMemo(() => {
@@ -387,6 +393,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
   };
 
   const openEditModal = (item: ShoppingItem) => {
+    setSaveError('');
     setEditingItem(item);
     setItemName(item.title);
     setItemAmount(parseFloat(item.amount || '1') || 1);
@@ -398,32 +405,15 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
     setIsModalOpen(true);
   };
 
-  const handleToggleComplete = async (item: ShoppingItem) => {
-    const updated = { ...item, completed: !item.completed, completedAt: item.completed ? null : Date.now() };
-    try {
-      if (!familyId) throw new Error('Family is not ready');
-      await updateItem(familyId, 'shopping', item.id, { completed: updated.completed, completedAt: updated.completedAt });
-      setItems(prev => prev.map(i => i.id === item.id ? updated : i));
-    } catch (error) {
-      toast.error('Не удалось сохранить статус покупки');
-      return;
-    }
-    
-    // Record event in frequent purchases engine
-    recordPurchaseEvent(
-      item.title, 
-      updated.completed ? 'completed' : 'restored',
-      { category: item.category, amount: item.amount, unit: item.unit, price: item.estimatedPrice }
-    );
-
-    toast.success(updated.completed ? `Куплено: ${item.title}` : `Возвращено в список: ${item.title}`);
-  };
+  const handleToggleComplete=async(item:ShoppingItem)=>{if(await completion.toggle(item)&&!item.completed)setIsPurchasedOpen(true);};
 
   const handleUpdateAmount = async (item: ShoppingItem, delta: number) => {
+    const feedbackScope=currentWarmFeedbackScope();
     try {
       if (!familyId) throw new Error('Family is not ready');
       const step = shoppingQuantityStep(item.unit);
       const amount = await adjustShoppingAmount(familyId, item.id, delta * step, step);
+      if(feedbackScope===currentWarmFeedbackScope()&&amount!==item.amount)triggerWarmFeedback("tick");
       setItems(prev => prev.map(i => i.id === item.id ? { ...i, amount } : i));
     } catch (error) { toast.error('Не удалось обновить количество'); }
   };
@@ -441,7 +431,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
   };
 
   const handleClearCompleted = async () => {
-    if(clearPending.current)return;
+    if(clearPending.current||completion.busy)return;
     const completedIds=resolveCompletedDeletion(clearSelection,completedItems);
     if(!completedIds){setClearSelection(null);toast.info('Список изменился. Подтвердите удаление заново.');return;}
     clearPending.current=true;
@@ -497,6 +487,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
   };
 
   const handleSaveModal = async () => {
+    if(editSavePending.current)return;setSaveError('');
     if (!itemName.trim()) return;
     const cleanName = itemName.trim();
     const parsedQuantity = parseShoppingQuantity(itemAmount, itemUnit);
@@ -512,14 +503,14 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
         unit: itemUnit,
         category: itemCategory,
         memberId: targetMemberId,
-        priority: isUrgent ? 'high' : 'medium',
-        estimatedPrice: itemEstimatedPrice
+        priority: isUrgent?'high':editingItem.priority==='high'?'medium':(editingItem.priority||'medium')
       };
 
       if (!familyId) { toast.error('Семейный аккаунт пока недоступен'); return; }
-      try { await updateItem(familyId, 'shopping', editingItem.id, updated); }
-      catch (error) { toast.error('Не удалось сохранить товар'); return; }
-      setItems(prev => prev.map(i => i.id === editingItem.id ? updated : i));
+      editSavePending.current=true;setIsEditSaving(true);
+      try { await saveShoppingEdit(familyId,user?.uid||'',editingItem,updated); }
+      catch (error) { setSaveError(error instanceof Error&&/изменился|недоступен/.test(error.message)?error.message:'Не удалось сохранить товар. Повторите попытку.'); return; }
+      finally{editSavePending.current=false;setIsEditSaving(false);}
       toast.success('Товар обновлен');
     } else {
       // Check if this item is in completed or active list without creating duplicate
@@ -940,37 +931,29 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                   </div>
 
                   {/* Department Item Rows */}
-                  <div className={SURFACE_SHELL+' divide-y divide-[var(--terra-border)]'}>
+                  <div className={SURFACE_SHELL+' divide-y divide-[var(--terra-border)] warm-shopping-category-list'}>
                     {deptItems.map((item, itemIdx) => {
                       return (
                         <div 
                           key={item.id ? `desk-item-${item.id}` : `desk-item-idx-${dept.id}-${itemIdx}`}
-                          onClick={() => openEditModal(item)}
-                          data-terra-shopping-item data-shopping-id={item.id} className="terra-active-shopping-row terra-shopping-desktop-row group relative p-2 transition-colors cursor-pointer hover:bg-[var(--terra-soft)]"
+                          onClick={() => {if(!completion.disabled(item.id))openEditModal(item);}}
+                          data-terra-shopping-item data-shopping-id={item.id} data-warm-shopping-long={item.title.length>28} data-warm-shopping-moving={completion.moving(item.id)} data-warm-shopping-checked={completion.checked(item)} className="terra-active-shopping-row terra-shopping-desktop-row group relative p-2 transition-colors cursor-pointer hover:bg-[var(--terra-soft)]"
                         >
                           <div className="terra-shopping-name">
                             {/* Custom checkmark */}
-                            <label 
-                              onClick={(e) => e.stopPropagation()}
-                              className="relative flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg bg-[var(--terra-soft)] dark:bg-stone-800 cursor-pointer transition-colors hover:bg-[#4A7C59]/20 shrink-0 focus-within:ring-2 focus-within:ring-primary"
-                            >
-                              <input 
-                                type="checkbox"
-                                aria-label={`Отметить купленным: ${item.title}`}
-                                checked={item.completed}
-                                onChange={() => handleToggleComplete(item)}
-                                className="terra-checkbox"
-                              />
+                            <label onClick={e=>e.stopPropagation()} className="warm-shopping-toggle min-w-[44px] min-h-[44px] relative">
+                              <input type="checkbox" aria-label={`Отметить купленным: ${item.title}`} checked={completion.checked(item)} disabled={completion.disabled(item.id)} data-warm-shopping-toggle onChange={()=>handleToggleComplete(item)} className="warm-shopping-native"/>
+                              <WarmShoppingMark checked={completion.checked(item)} moving={completion.moving(item.id)}/>
                             </label>
 
-                            <TerraShoppingCopy item={item} memberName={members.find(member=>member.id===item.memberId)?.name} onEdit={()=>openEditModal(item)}/>
+                            <TerraShoppingCopy item={item} memberName={members.find(member=>member.id===item.memberId)?.name} onEdit={()=>{if(!completion.disabled(item.id))openEditModal(item);}}/>
                           </div>
 
                           {/* Stepper & Actions */}
                           <div className="terra-shopping-actions" onClick={event=>event.stopPropagation()}>
-                            <TerraShoppingQuantity item={item} onAdjust={delta=>handleUpdateAmount(item,delta)}/>
+                            <TerraShoppingQuantity item={item} onAdjust={delta=>{if(!completion.disabled(item.id))handleUpdateAmount(item,delta);}}/>
                             <button 
-                              onClick={(e) => handleDeleteItem(e, item.id)}
+                              disabled={completion.disabled(item.id)} onClick={(e) => handleDeleteItem(e, item.id)}
                               aria-label={`Удалить товар: ${item.title}`}
                               className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-[var(--terra-muted)] hover:text-[#B83230] hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
                               title="Удалить товар"
@@ -997,7 +980,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
 
             {/* Completed Section (Collapsible Accordion) */}
             {completedItems.length > 0 && (
-              <section className="mt-4 bg-[#F5F1EA]/80 dark:bg-stone-900/60 rounded-2xl p-4 flex flex-col gap-3 border border-[var(--terra-border)] dark:border-white/5">
+              <section className="warm-shopping-completed mt-4 bg-[#F5F1EA]/80 dark:bg-stone-900/60 rounded-2xl p-4 flex flex-col gap-3 border border-[var(--terra-border)] dark:border-white/5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <button type="button" aria-expanded={isPurchasedOpen} aria-controls="desktop-completed-shopping-items" onClick={() => setIsPurchasedOpen(prev => !prev)} className="min-h-[44px] flex items-center gap-2 text-[var(--terra-muted)] dark:text-stone-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
                     <ChevronDown size={18} className={`transition-transform duration-200 ${isPurchasedOpen ? 'rotate-180' : ''}`} />
@@ -1008,7 +991,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                   </button>
 
                   <button type="button"
-                    disabled={isClearingCompleted}
+                    disabled={isClearingCompleted||completion.busy}
                     aria-label={confirmClearCompleted ? `Подтвердить удаление ${clearSelection?.length ?? 0} купленных товаров` : 'Очистить купленные товары'}
                     onClick={(e) => {
                       e.stopPropagation();
@@ -1025,7 +1008,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                 {confirmClearCompleted && (
                   <div role="status" className="flex items-center gap-3 rounded-xl bg-rose-50 dark:bg-rose-950/20 p-3 text-xs text-red-700 dark:text-red-300">
                     Удалить показанные купленные товары из общего списка?
-                    <button type="button" disabled={isClearingCompleted} onClick={() => setClearSelection(null)}
+                    <button type="button" disabled={isClearingCompleted||completion.busy} onClick={() => setClearSelection(null)}
                       className="min-h-[44px] px-3 underline font-semibold">Отмена</button>
                   </div>
                 )}
@@ -1034,28 +1017,28 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                   <div id="desktop-completed-shopping-items" className="divide-y divide-[var(--terra-border)] pt-2">
                     {completedItems.map((item, compIdx) => (
                       <div 
-                        key={item.id ? `desk-comp-${item.id}` : `desk-comp-idx-${compIdx}`}
+                        key={item.id ? `desk-comp-${item.id}` : `desk-comp-idx-${compIdx}`} data-shopping-id={item.id} data-warm-shopping-moving={completion.moving(item.id)} data-warm-shopping-checked={completion.checked(item)}
                         className="flex flex-wrap items-center justify-between gap-2 px-1 py-2"
                       >
                         <div className="flex min-w-0 flex-1 items-center gap-3">
                           <button 
                             onClick={() => handleToggleComplete(item)}
-                            aria-label={`Вернуть в список: ${item.title}`}
-                            className="min-w-[44px] min-h-[44px] rounded-md bg-[#4A7C59] text-white flex items-center justify-center cursor-pointer hover:bg-rose-500 transition focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
+                            aria-label={`Вернуть в список: ${item.title}`} data-warm-shopping-toggle aria-pressed={completion.checked(item)} disabled={completion.disabled(item.id)}
+                            className="warm-shopping-toggle min-w-[44px] min-h-[44px]"
                             title="Вернуть в список"
                           >
-                            <Check size={13} strokeWidth={3} />
+                            <WarmShoppingMark checked={completion.checked(item)} moving={completion.moving(item.id)}/>
                           </button>
-                          <span className="line-through text-sm font-medium text-[var(--terra-muted)] break-words [overflow-wrap:anywhere]">
+                          <span data-shopping-title className="text-sm font-medium break-words [overflow-wrap:anywhere]">
                             {item.title}
                           </span>
                         </div>
 
                         <div className="flex items-center gap-3 text-xs text-[var(--terra-muted)]">
                           <span>{item.amount || '1'} {item.unit || 'шт'}</span>
-                          <ShoppingPantryTransferButton item={item} onMoveToPantry={onMoveToPantry}/>
+                          <ShoppingPantryTransferButton item={item} onMoveToPantry={async i=>{if(!completion.disabled(item.id))await onMoveToPantry(i);}}/>
                           <button 
-                            onClick={(e) => handleDeleteItem(e, item.id)}
+                            disabled={completion.disabled(item.id)} onClick={(e) => handleDeleteItem(e, item.id)}
                             className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-stone-400 hover:text-red-500 cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
                             title="Удалить навсегда" aria-label={`Удалить товар: ${item.title}`}
                           >
@@ -1120,7 +1103,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
 
               <button 
                 onClick={() => setIsModalOpen(false)}
-                aria-label="Закрыть редактор товара"
+                disabled={isEditSaving} aria-label="Закрыть редактор товара"
                 className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[var(--terra-muted)] hover:bg-[var(--terra-soft)] dark:hover:bg-stone-800 transition cursor-pointer"
               >
                 <X size={20} />
@@ -1313,17 +1296,18 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
 
             {/* Modal Footer */}
             <TerraDialogFooter>
-              <button 
+              {saveError&&<p role="alert" className="warm-shopping-save-error">{saveError}</p>}
+              <button disabled={isEditSaving}
                 onClick={() => setIsModalOpen(false)}
                 className="px-4 py-2.5 rounded-xl bg-transparent hover:bg-[var(--terra-soft)] dark:hover:bg-stone-800 text-[var(--terra-muted)] dark:text-stone-300 text-sm font-semibold transition cursor-pointer"
               >
                 Отмена
               </button>
               <button 
-                onClick={() => handleSaveModal()}
+                ref={saveEditButtonRef} disabled={isEditSaving} onClick={() => handleSaveModal()}
                 className="px-5 py-2.5 rounded-xl bg-[#4A7C59] text-white text-sm font-semibold hover:bg-[#3D694B] transition  cursor-pointer"
               >
-                {editingItem ? 'Сохранить изменения' : 'Добавить в список'}
+                {isEditSaving?'Сохраняем…':editingItem ? 'Сохранить изменения' : 'Добавить в список'}
               </button>
             </TerraDialogFooter>
 

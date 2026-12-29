@@ -1,11 +1,18 @@
+import {triggerWarmFeedback} from '../utils/warmFeedback';
+import {currentWarmFeedbackScope} from '../utils/warmFeedback';
 import './overview/heritage.css';
+import './overview/warmKinetic.css';
+import {WarmRollingMoney} from './overview/WarmRollingMoney';
+import {WarmMonthlyLimitEditor, type WarmLimitDraft} from './overview/WarmMonthlyLimitEditor';
+import {parseWarmMonthlyTarget,warmMonthlyTargetPatch} from '../utils/warmKineticMoney';
+import {warmFutureDues} from '../utils/warmFiscalWave';
 import {hiddenMenuTabs,MENU_TABS} from '../utils/menuNavigation';
 import {TerraIconButton} from './TerraIconButton';
 import { TerraEmptyState } from './TerraEmptyState';
 import {TerraTransactionRow} from './TerraTransactionRow';
 import {TerraMobileMonthPicker} from './TerraPeriodControls';
 import { overviewCategoryShare, overviewChartGuide, overviewMonthResult, overviewRemainingToday, overviewPeriodComparison, overviewAttention, overviewWidgetOrder, overviewHistoryGroups, overviewEventMembers, overviewNewOperationDate, overviewUpcomingWeek, overviewDailyStatusText, overviewWeekWindow, overviewHistoryDetail, type OverviewWidgetId } from '../utils/overviewPresentation';
-import React, { useState, useMemo, useCallback, useLayoutEffect, useRef } from 'react';
+import React, { useState, useMemo, useCallback, useLayoutEffect, useEffect, useRef } from 'react';
 import { 
   AlertTriangle, TrendingUp, TrendingDown, ArrowDownRight, Lock, 
   Plus, Sparkles, Users, User, Settings, Eye, EyeOff, 
@@ -88,7 +95,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     currentMonthSpent, 
     displayGoals:goals, debts,
     financialSettings, displaySettings:settings, householdPersonal, personalDisplayOnly, personalOpeningKnown,
-    updateSettings, updateMandatoryPaymentBundle, 
+    updateSettings, updateMandatoryPaymentBundle, settingsReady, financialDataStatus,
     members, displayMembers,
     categories, 
     shoppingItems, 
@@ -205,14 +212,14 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     newShoppingTitle,
     setNewShoppingTitle,
     isAddingShopping,
-    pendingShoppingIds,
+    pendingShoppingIds,completion:quickShoppingCompletion,presentedShoppingItems,
     liveParsedShopping,
     handleToggleShopping,
     handleAddShoppingInline,
   } = useQuickShopping({
     shoppingItems,
     setShoppingItems,
-    familyId,
+    familyId,uid:firebaseUser?.uid,
     // Empty means no linked profile; never attribute a purchase to another member.
     currentMemberId: members.find(m => m.userId && m.userId === firebaseUser?.uid)?.id || '',
   });
@@ -360,8 +367,53 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
   // A family budget target must not be reported as a personal spending target.
   const guideApplicable = budgetMode === 'family' || personalOnly;
+  const futureDues=warmFutureDues(detailedMandatoryExpenses,new Date(activeMonth.getFullYear(),activeMonth.getMonth()+1,0).getDate(),currentDay,guideApplicable);
   const chartDailyLimit = overviewChartGuide('day', settings.targetMonthlyBudget, dailyLimit, guideApplicable).value;
-  const totalMonthlyLimit = overviewChartGuide('month', settings.targetMonthlyBudget, dailyLimit, guideApplicable).value;
+  const actualMonthlyLimit=overviewChartGuide('month',settings.targetMonthlyBudget,dailyLimit,guideApplicable).value;
+  const limitContextKey=[familyId??'demo',firebaseUser?.uid??'local',householdPersonal?'household-personal':personalDisplayOnly?'personal-display':budgetMode,currentMonthKey].join(':');
+  const [limitDraft,setLimitDraft]=useState<WarmLimitDraft|null>(null);
+  const [pendingLimit,setPendingLimit]=useState<{key:string;base:number}|null>(null);
+  const [limitError,setLimitError]=useState('');
+  const pendingLimitRef=useRef(false);
+  const canEditMonthlyLimit=guideApplicable&&isCurrentCalendarMonth&&!settings.privacyMode&&settingsReady&&financialDataStatus==='ready'&&(!familyId||Boolean(firebaseUser?.uid&&navigator.onLine));
+  const shownLimitDraft=(!settings.privacyMode&&guideApplicable&&isCurrentCalendarMonth&&limitDraft?.key===limitContextKey)?limitDraft:null;
+  // updateSettings publishes a pending intent optimistically. Keep the existing
+  // confirmed label until the promise acknowledges this exact scoped write.
+  const totalMonthlyLimit=pendingLimit?.key===limitContextKey?pendingLimit.base:actualMonthlyLimit;
+  const staleLimitDraft=Boolean(shownLimitDraft&&!pendingLimit&&shownLimitDraft.base!==actualMonthlyLimit);
+  const parsedPreview=shownLimitDraft&&!staleLimitDraft?parseWarmMonthlyTarget(shownLimitDraft.raw):null;
+  const previewMonthlyLimit=parsedPreview??totalMonthlyLimit;
+  useEffect(()=>{
+    // Rendering already excludes stale or private drafts synchronously.
+    if(!shownLimitDraft){setLimitDraft(null);setLimitError('');}
+  },[limitContextKey,settings.privacyMode,guideApplicable,isCurrentCalendarMonth]);
+  const openMonthlyLimit=()=>{
+    if(!canEditMonthlyLimit||pendingLimitRef.current)return;
+    const base=actualMonthlyLimit;
+    setLimitError('');
+    setLimitDraft({key:limitContextKey,base,raw:String(base),sliderMax:Math.max(100000,Math.ceil(Math.max(base,displayMonthSpent)/10000)*10000)});
+  };
+  const cancelMonthlyLimit=()=>{if(!pendingLimitRef.current){setLimitDraft(null);setLimitError('');}};
+  const changeMonthlyLimit=(raw:string)=>{if(!pendingLimitRef.current)setLimitDraft(prev=>prev?.key===limitContextKey?{...prev,raw}:prev);};
+  const applyMonthlyLimit=async()=>{
+    if(!canEditMonthlyLimit||!shownLimitDraft||staleLimitDraft||pendingLimitRef.current)return;
+    const amount=parseWarmMonthlyTarget(shownLimitDraft.raw);
+    if(amount===null)return;
+    if(amount===shownLimitDraft.base){cancelMonthlyLimit();return;}
+    const patch=warmMonthlyTargetPatch(amount,{householdPersonal,personalDisplayOnly,budgetMode});
+    if(!patch)return;
+    pendingLimitRef.current=true;setPendingLimit({key:limitContextKey,base:shownLimitDraft.base});setLimitError('');
+    const submittedKey=limitContextKey,feedbackScope=currentWarmFeedbackScope();
+    try{
+      await updateSettings(patch);
+      if(feedbackScope===currentWarmFeedbackScope())triggerWarmFeedback("success");
+      setLimitDraft(prev=>prev?.key===submittedKey?null:prev);
+    }catch{
+      setLimitError('Не удалось сохранить лимит. Повторите попытку.');
+    }finally{
+      pendingLimitRef.current=false;setPendingLimit(null);
+    }
+  };
 
   const weekWindow=overviewWeekWindow(activeMonth,realToday,chartWeek?.month===currentMonthKey?chartWeek.start:null);
   const selectChartWeek=(start:Date)=>setChartWeek({month:currentMonthKey,start});
@@ -511,7 +563,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       }
     });
 
-    const monthlyLimit = totalMonthlyLimit;
+    const monthlyLimit = previewMonthlyLimit;
     let sum = 0;
     let max = 0;
     const currentM = activeMonth.getFullYear() === realToday.getFullYear() ? realToday.getMonth() : (activeMonth.getFullYear() < realToday.getFullYear() ? 11 : -1);
@@ -549,12 +601,12 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       max,
       elapsedCount:passedMonthsCount,
       limit: monthlyLimit,
-      limitLabel: monthlyLimit > 0 ? `План ${monthlyLimit.toLocaleString('ru-RU')} ₽` : '',
+      limitLabel: monthlyLimit > 0 ? `${parsedPreview!==null?'Предпросмотр плана':'План'} ${monthlyLimit.toLocaleString('ru-RU')} ₽` : '',
       subtitle: `Расходы по месяцам ${year} года`,
       complianceRate,
-      complianceText: monthlyLimit > 0 ? `По текущему лимиту: ${compliantMonths} из ${passedMonthsCount} месяцев` : budgetMode === 'personal' && !personalOnly ? 'Семейный план не применяется к личному графику' : 'Месячный лимит не задан'
+      complianceText: monthlyLimit > 0 ? `${parsedPreview!==null?'Предпросмотр лимита':'По текущему лимиту'}: ${compliantMonths} из ${passedMonthsCount} месяцев` : budgetMode === 'personal' && !personalOnly ? 'Семейный план не применяется к личному графику' : 'Месячный лимит не задан'
     };
-  }, [activeMonth, currentDay, currentMonthTransactions, filteredTransactions, chartDailyLimit, totalMonthlyLimit, chartScale, settings.targetMonthlyBudget, budgetMode, personalOnly, realToday, isCurrentCalendarMonth, weekWindow.start]);
+  }, [activeMonth, currentDay, currentMonthTransactions, filteredTransactions, chartDailyLimit, totalMonthlyLimit, previewMonthlyLimit, parsedPreview, chartScale, settings.targetMonthlyBudget, budgetMode, personalOnly, realToday, isCurrentCalendarMonth, weekWindow.start]);
 
   // One common kopeck-accurate root-category allocation for Budget and Overview.
   const categoryBreakdown = useMemo(() => {
@@ -577,9 +629,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   }, [currentMonthTransactions, categories]);
 
   // Shopping Items (Active top 4)
-  const activeShoppingItems = useMemo(() => {
-    return shoppingItems.filter(i => !i.completed);
-  }, [shoppingItems]);
+  const activeShoppingItems = presentedShoppingItems.filter(i=>!i.completed);
 
   // Recent Transactions (top 4)
   const recentTransactions = useMemo(() => {
@@ -742,6 +792,10 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       {!personalOpeningKnown&&<p className="text-xs text-[var(--terra-muted)]">Укажите начальный остаток для расчёта ориентира.</p>}
       {!settings.privacyMode&&personalOpeningKnown&&dailyLimit<=0&&<p className="text-xs text-[var(--terra-muted)]">{availableBalance<=0?'Нет свободных средств после резерва.':'Дневной ориентир сейчас равен нулю.'}</p>}
       {!settings.privacyMode&&personalOpeningKnown&&isOverDailyLimit&&dailyLimit>0&&<button type="button" onClick={onOpenSettings} className="terra-overview-daily-settings min-h-[44px] justify-self-start text-sm font-semibold text-[var(--terra-primary-text)] rounded-lg hover:underline">Настройки бюджета</button>}
+      {!settings.privacyMode&&guideApplicable&&isCurrentCalendarMonth&&<WarmMonthlyLimitEditor
+        confirmed={totalMonthlyLimit} spent={displayMonthSpent} scopeLabel={personalOnly?'Личный бюджет':'Семейный бюджет'}
+        draft={shownLimitDraft} stale={staleLimitDraft} pending={Boolean(pendingLimit)} error={limitError} available={canEditMonthlyLimit}
+        onOpen={openMonthlyLimit} onCancel={cancelMonthlyLimit} onChange={changeMonthlyLimit} onApply={applyMonthlyLimit}/>}
     </div>
   );
 
@@ -804,7 +858,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                 subtitle={personalOnly?'':chartScale==='week'?(budgetMode==='family'?'Семейные расходы':personalOnly?'Личные расходы':'Личные расходы без семейного лимита'):dynamicsData.subtitle} average={dynamicsData.avg} maximum={dynamicsData.max} elapsedCount={dynamicsData.elapsedCount}
                 periodLabel={chartScale==='day'&&!personalOnly?'По дням · '+currentMonthName:''}
                 weekWindow={weekWindow} onWeekSelect={selectChartWeek}
-                limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} complianceText={dynamicsData.complianceText} comparison={chartScale==='day'?periodComparison:null}
+                limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} limitPreview={chartScale==='month'&&parsedPreview!==null} futureDues={chartScale==='day'?futureDues:[]} onOpenDues={()=>setIsReserveModalOpen(true)} complianceText={dynamicsData.complianceText} comparison={chartScale==='day'?periodComparison:null}
                 monthExpenseTotal={displayMonthSpent} privacyMode={settings.privacyMode===true} formatAmount={formatAmount}
                 onPointSelect={point=>{if(chartScale==='month')handleMonthChange(new Date(point.dateObj));else setSelectedDayDetailDate(new Date(point.dateObj));}}
                 onOpenBudget={()=>onNavigateTab('budget')}
@@ -861,7 +915,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             newShoppingTitle={newShoppingTitle}
             setNewShoppingTitle={setNewShoppingTitle}
             isAddingShopping={isAddingShopping}
-              pendingShoppingIds={pendingShoppingIds}
+              pendingShoppingIds={pendingShoppingIds} completion={quickShoppingCompletion}
             handleToggleShopping={handleToggleShopping}
             handleAddShoppingInline={handleAddShoppingInline}
             onNavigateTab={onNavigateTab}
@@ -952,7 +1006,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                 subtitle={personalOnly?'':chartScale==='week'?(budgetMode==='family'?'Семейные расходы':personalOnly?'Личные расходы':'Личные расходы без семейного лимита'):dynamicsData.subtitle} average={dynamicsData.avg} maximum={dynamicsData.max} elapsedCount={dynamicsData.elapsedCount}
                 periodLabel={chartScale==='day'&&!personalOnly?'По дням · '+currentMonthName:''}
                 weekWindow={weekWindow} onWeekSelect={selectChartWeek}
-                limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} complianceText={dynamicsData.complianceText} comparison={chartScale==='day'?periodComparison:null}
+                limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} limitPreview={chartScale==='month'&&parsedPreview!==null} futureDues={chartScale==='day'?futureDues:[]} onOpenDues={()=>setIsReserveModalOpen(true)} complianceText={dynamicsData.complianceText} comparison={chartScale==='day'?periodComparison:null}
                 monthExpenseTotal={displayMonthSpent} privacyMode={settings.privacyMode===true} formatAmount={formatAmount}
                 onPointSelect={point=>{if(chartScale==='month')handleMonthChange(new Date(point.dateObj));else setSelectedDayDetailDate(new Date(point.dateObj));}}
                 onOpenBudget={()=>onNavigateTab('budget')}
@@ -1012,7 +1066,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               newShoppingTitle={newShoppingTitle}
               setNewShoppingTitle={setNewShoppingTitle}
               isAddingShopping={isAddingShopping}
-              pendingShoppingIds={pendingShoppingIds}
+              pendingShoppingIds={pendingShoppingIds} completion={quickShoppingCompletion}
               handleToggleShopping={handleToggleShopping}
               handleAddShoppingInline={handleAddShoppingInline}
               onNavigateTab={onNavigateTab}
@@ -1102,6 +1156,8 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   const asideWidgetIds=['month_chart','recent_transactions','shopping'] as const;
   const firstAsideWidget=widgetOrder.find(id=>widgetVisible(id)&&(!wideDesktop||asideWidgetIds.some(candidate=>candidate===id)));
   const chartInSummary=firstAsideWidget==='month_chart';
+  const mobileChartLeads=widgetOrder.find(id=>widgetVisible(id))==='month_chart';
+  const mobileAfterChart=widgetOrder.filter(id=>id!=='month_chart');
   const asideWidgets=asideWidgetIds.filter(id=>!chartInSummary||id!=='month_chart');
   const stackWidgets=widgetOrder.filter(id=>!chartInSummary||id!=='month_chart');
   const renderWidgets=(widgets:Record<OverviewWidgetId,React.ReactNode>,column?:readonly OverviewWidgetId[])=>widgetOrder
@@ -1128,17 +1184,22 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         </div>);
   };
 
+  const mobileAccountDetails = (<div className="terra-overview-funds-accounts" data-wide-money={wideAccountMoney}>
+            {ledgerDetail(formatAmount(sharedLedger))}
+              {savingsSummary}
+            <button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности резерва':'Открыть подробности семейного резерва'} className="terra-overview-reserve-link min-h-[44px] w-full flex flex-wrap items-center justify-between gap-2 text-left border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
+              <span className="text-sm text-[var(--terra-muted)]">{personalOnly?'Резерв':'Семейный резерв'}<span className="terra-overview-reserve-period"> · {currentMonthName}</span></span><span className="flex items-center gap-1 text-sm font-semibold tabular-nums text-[var(--terra-ink)] min-w-0 [overflow-wrap:anywhere]">{formatAmount(reservedAmount)}{!settings.privacyMode&&" ₽"}<ChevronRight size={16} aria-hidden="true"/></span>
+            </button>
+            </div>);
   return (
-    <div data-heritage="overview" data-testid="overview-scroll-container" data-finance-view={personalOnly?'personal-only':'shared-available'} data-terra-editorial="overview" data-overview-composition="b-plus-r2" data-overview-revision="r3" className="flex-1 min-h-0 flex flex-col min-w-0 bg-[var(--terra-canvas)] overflow-y-auto overscroll-y-contain no-scrollbar pb-4 md:pb-8 text-[var(--terra-ink)]">
+    <div data-warm-kinetic="foundation" data-warm-private={Boolean(settings.privacyMode)} data-warm-aura={settings.privacyMode ? "neutral" : isCurrentCalendarMonth && personalOpeningKnown && isOverDailyLimit && dailyLimit > 0 ? "overspend" : !personalOnly && budgetMode === "family" ? "family" : "neutral"} data-heritage="overview" data-testid="overview-scroll-container" data-finance-view={personalOnly?'personal-only':'shared-available'} data-terra-editorial="overview" data-overview-composition="b-plus-r2" data-overview-revision="r3" className="flex-1 min-h-0 flex flex-col min-w-0 bg-[var(--terra-canvas)] overflow-y-auto overscroll-y-contain no-scrollbar pb-4 md:pb-8 text-[var(--terra-ink)]">
       {/* ========================================================= */}
       {/* MOBILE VIEW (strictly matches screenshot image.png on < md) */}
       {/* ========================================================= */}
       <div className="terra-layout-context md:hidden flex flex-col min-w-0 w-full" data-terra-layout="mobile">
         {/* Shared app header; date selection is a secondary control, not competing navigation. */}
         <TerraMobileHeader
-          title="Обзор"
-          onAdd={onOpenAddModal}
-          addTitle="Добавить операцию"
+          title="Фокус" soundToggle
           onOpenSettings={onOpenSettings}
           onOpenNotifications={onOpenNotifications}
           rightExtra={
@@ -1150,34 +1211,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           {attentionCard}
           {/* Financial anchor; preserve the existing widget order below the summary. */}
           <section data-testid="overview-balance-mobile" className={`${DASHBOARD_CARD} terra-layout-surface terra-overview-balance-card`} data-current-period={isCurrentCalendarMonth} data-overview-financial-summary>
-            <div className="terra-overview-summary-main terra-overview-summary-zone min-w-0" data-overview-summary-zone="balance">
-            <div className="terra-overview-funds-core"><div className="terra-overview-funds-identity terra-overview-balance-accent">
-            <div className="terra-editorial-balance-heading"><h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">
-                  {showAvailable?(personalOnly?'Доступно после резерва':'Семье доступно после резерва'):personalOnly?(personalOpeningKnown?'Баланс':'Итог личных операций'):'Семейный баланс'}
-                </h2>
-
-        </div>
-<div className="terra-editorial-balance-value"><div data-testid="overview-balance-value-mobile" data-wide-money={wideBalance} className="mt-0.5 terra-overview-main-amount text-[30px] leading-tight font-headline font-bold text-[var(--terra-ink)] tabular-nums [overflow-wrap:anywhere]" data-negative={!settings.privacyMode&&sharedLedger<0}>
-                  {settings.privacyMode?'••••••':formatAmount(headlineBalance)+' ₽'}
-                </div>
-<button type="button" aria-label={settings.privacyMode?'Показать суммы':'Скрыть суммы'} aria-pressed={settings.privacyMode===true}
-                onClick={()=>updateSettings({privacyMode:!settings.privacyMode})} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' terra-press'}>
-                {settings.privacyMode?<EyeOff size={18}/>:<Eye size={18}/>}
-              </button></div>
-            {balanceExplanation&&<p data-testid="overview-balance-explanation" className="text-xs text-[var(--terra-muted)]">{balanceExplanation}</p>}
-            {isCurrentCalendarMonth&&<div className="terra-overview-summary-today min-w-0" data-testid="overview-daily-mobile">{dailySummary}</div>}
-            </div>
-            <div className="terra-overview-funds-accounts" data-wide-money={wideAccountMoney}>
-            {ledgerDetail(formatAmount(sharedLedger))}
-              {savingsSummary}
-            <button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности резерва':'Открыть подробности семейного резерва'} className="terra-overview-reserve-link min-h-[44px] w-full flex flex-wrap items-center justify-between gap-2 text-left border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
-              <span className="text-sm text-[var(--terra-muted)]">{personalOnly?'Резерв':'Семейный резерв'}<span className="terra-overview-reserve-period"> · {currentMonthName}</span></span><span className="flex items-center gap-1 text-sm font-semibold tabular-nums text-[var(--terra-ink)] min-w-0 [overflow-wrap:anywhere]">{formatAmount(reservedAmount)}{!settings.privacyMode&&" ₽"}<ChevronRight size={16} aria-hidden="true"/></span>
-            </button>
-            </div>
-            </div>
-            
-            </div>
-            <div className="terra-overview-month-mobile" data-overview-summary-zone="period">
+            <div className="terra-overview-month-mobile warm-month-context" data-overview-summary-zone="period">
               <div className="terra-overview-period-heading terra-overview-mobile-controls" data-overview-period-heading data-overview-mobile-controls>
                 <h3 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">За месяц</h3>
                 <TerraMobileMonthPicker label={currentMonthName} testId="overview-month-selector" controlsId="overview-month-controls-mobile"
@@ -1187,7 +1221,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           <div role="group" aria-label="Область бюджета" className="terra-overview-scope w-full bg-[var(--terra-soft)] rounded-xl grid grid-cols-2 gap-0.5">
             <button
               type="button"
-              onClick={() => setBudgetMode('family')}
+              onClick={() => {if(budgetMode!=='family'){setBudgetMode('family');triggerWarmFeedback('switch');}}}
               aria-pressed={budgetMode === 'family'}
               className={`h-11 min-w-0 px-1 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] text-sm font-semibold transition-colors flex items-center justify-center gap-1 cursor-pointer ${
                 budgetMode === 'family'
@@ -1199,7 +1233,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             </button>
             <button
               type="button"
-              onClick={() => setBudgetMode('personal')}
+              onClick={() => {if(budgetMode!=='personal'){setBudgetMode('personal');triggerWarmFeedback('switch');}}}
               aria-pressed={budgetMode === 'personal'}
               className={`h-11 min-w-0 px-1 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] text-sm font-semibold transition-colors flex items-center justify-center gap-1 cursor-pointer ${
                 budgetMode === 'personal'
@@ -1212,12 +1246,37 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           </div>
         </div>}
               </div>
-              {monthMoneyGroup}
+            </div>
+            <div className="terra-overview-summary-main terra-overview-summary-zone min-w-0" data-overview-summary-zone="balance">
+            <div className="terra-overview-funds-core"><div className="terra-overview-funds-identity terra-overview-balance-accent">
+            <div className="terra-editorial-balance-heading"><h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">
+                  {showAvailable?(personalOnly?'Доступно после резерва':'Семье доступно после резерва'):personalOnly?(personalOpeningKnown?'Баланс':'Итог личных операций'):'Семейный баланс'}
+                </h2>
+
+        </div>
+<div className="terra-editorial-balance-value"><div data-testid="overview-balance-value-mobile" data-wide-money={wideBalance} className="mt-0.5 terra-overview-main-amount text-[30px] leading-tight font-headline font-bold text-[var(--terra-ink)] tabular-nums [overflow-wrap:anywhere]" data-negative={!settings.privacyMode&&sharedLedger<0}>
+                  <WarmRollingMoney key={limitContextKey} formatted={formatAmount(headlineBalance)} privacy={Boolean(settings.privacyMode)}/>
+                </div>
+<button type="button" aria-label={settings.privacyMode?'Показать суммы':'Скрыть суммы'} aria-pressed={settings.privacyMode===true}
+                onClick={()=>updateSettings({privacyMode:!settings.privacyMode})} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' terra-press'}>
+                {settings.privacyMode?<EyeOff size={18}/>:<Eye size={18}/>}
+              </button></div>
+            {balanceExplanation&&<p data-testid="overview-balance-explanation" className="text-xs text-[var(--terra-muted)]">{balanceExplanation}</p>}
+            {isCurrentCalendarMonth&&<div className="terra-overview-summary-today min-w-0" data-testid="overview-daily-mobile">{dailySummary}</div>}
+            </div>
+            {!mobileChartLeads&&mobileAccountDetails}
+            </div>
             </div>
           </section>
+          {/* The chart moves ahead of secondary totals only when it already leads
+              the configured widget order. Hidden and reordered widgets stay respected. */}
+          {mobileChartLeads&&mobileWidgets.month_chart}
+          {mobileChartLeads&&<section aria-label="Счета и резерв" className="warm-mobile-account-details">{mobileAccountDetails}</section>}
+          <section aria-label="Итоги месяца" data-warm-month-totals>
+            {monthMoneyGroup}
+          </section>
           {monthlySummary}
-
-          {renderWidgets(mobileWidgets)}
+          {mobileChartLeads?renderWidgets(mobileWidgets,mobileAfterChart):renderWidgets(mobileWidgets)}
           {hiddenSections}
 
 
@@ -1246,7 +1305,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             <div className="terra-overview-funds-core">
             <div className="terra-overview-funds-identity terra-overview-balance-accent">
             <h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">{showAvailable?(personalOnly?'Доступно после резерва':'Семье доступно после резерва'):personalOnly?(personalOpeningKnown?'Баланс':'Итог личных операций'):'Семейный баланс'}</h2>
-            <div data-wide-money={wideBalance} className="terra-overview-balance terra-overview-main-amount font-headline font-bold text-[var(--terra-ink)] tracking-tight tabular-nums [overflow-wrap:anywhere] min-w-0" data-negative={!settings.privacyMode&&sharedLedger<0}>{formatAmount(headlineBalance)}{!settings.privacyMode&&" ₽"}</div>
+            <div data-wide-money={wideBalance} className="terra-overview-balance terra-overview-main-amount font-headline font-bold text-[var(--terra-ink)] tracking-tight tabular-nums [overflow-wrap:anywhere] min-w-0" data-negative={!settings.privacyMode&&sharedLedger<0}><WarmRollingMoney key={limitContextKey} formatted={formatAmount(headlineBalance)} privacy={Boolean(settings.privacyMode)}/></div>
             {balanceExplanation&&<p className="text-xs text-[var(--terra-muted)]">{balanceExplanation}</p>}
             {isCurrentCalendarMonth&&<div className="terra-overview-summary-today min-w-0" data-testid="overview-daily-reserve-desktop">
               <div data-testid="overview-daily-desktop">{dailySummary}</div>
@@ -1270,7 +1329,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       {canSwitchScope&&<div data-testid="overview-scope-desktop" role="group" aria-label="Область бюджета" className="terra-overview-scope grid grid-cols-2 items-center gap-0.5 bg-[var(--terra-soft)] rounded-xl min-w-0">
         <button
           type="button"
-          onClick={() => setBudgetMode('family')}
+          onClick={() => {if(budgetMode!=='family'){setBudgetMode('family');triggerWarmFeedback('switch');}}}
           aria-pressed={budgetMode === 'family'}
           className={`h-11 min-w-0 flex items-center justify-center gap-1.5 px-3 rounded-xl text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer ${
             budgetMode === 'family'
@@ -1282,7 +1341,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         </button>
         <button
           type="button"
-          onClick={() => setBudgetMode('personal')}
+          onClick={() => {if(budgetMode!=='personal'){setBudgetMode('personal');triggerWarmFeedback('switch');}}}
           aria-pressed={budgetMode === 'personal'}
           className={`h-11 min-w-0 flex items-center justify-center gap-1.5 px-3 rounded-xl text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] cursor-pointer ${
             budgetMode === 'personal'

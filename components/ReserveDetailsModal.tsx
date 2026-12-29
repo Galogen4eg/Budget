@@ -4,7 +4,8 @@ import { useModalSurface } from '../hooks/useDialogFocus';
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, useReducedMotion } from 'framer-motion';
+import {motion} from 'framer-motion';
+import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
 import {terraTransition} from '../utils/uiMotion';
 import useModalBackHandler from '../hooks/useModalBackHandler';
 import {useMobileViewport} from '../hooks/useMobileViewport';
@@ -160,7 +161,7 @@ export const ReserveDetailsModal: React.FC<ReserveDetailsModalProps> = ({
 
   return createPortal(
     <div className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}} onClick={requestClose}>
-      <motion.div {...surface} role="dialog" aria-modal="true" aria-labelledby="terra-reserve-heading" data-testid="terra-reserve-dialog"
+      <motion.div {...surface} role="dialog" aria-modal="true" aria-labelledby="terra-reserve-heading" data-testid="terra-reserve-dialog" data-warm-context={privacyMode?"neutral":"reserve"}
         initial={reduced?false:{opacity:0,y:6}} animate={{opacity:1,y:0}} transition={terraTransition(reduced,.20)}
         className="terra-overview-dialog terra-editor-shell w-full max-w-4xl bg-[var(--terra-surface)] text-[var(--terra-ink)] border border-[var(--terra-border)] sm:rounded-2xl shadow-lg flex flex-col min-h-0 h-full sm:h-auto max-h-full sm:max-h-[90dvh] overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]" onClick={e=>e.stopPropagation()}>
         <TerraDialogHeader>

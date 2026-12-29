@@ -1,3 +1,4 @@
+import {effectiveWarmReduce} from '../utils/warmFeedback';
 import React, { useState, useCallback, MouseEvent } from 'react';
 
 interface Ripple {
@@ -31,7 +32,7 @@ export const RippleButton: React.FC<RippleButtonProps> = ({
   const [ripples, setRipples] = useState<Ripple[]>([]);
 
   const handlePointerDown = useCallback((e: MouseEvent<HTMLButtonElement>) => {
-    if (disabled || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (disabled || effectiveWarmReduce()) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const size = Math.max(rect.width, rect.height);
     const x = e.clientX - rect.left - size / 2;

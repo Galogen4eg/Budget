@@ -53,7 +53,8 @@ interface FamilyPlansMobileProps {
   
   onOpenEvent: (event?: FamilyEvent | null, prefill?: any) => void;
   onSendToTelegram: (e: FamilyEvent) => Promise<boolean>;
-  onUpdateEvent?: (e: FamilyEvent) => void;
+  onUpdateEvent?: (e: FamilyEvent) => Promise<void>;
+  onCaptureConflict?:(e:FamilyEvent,other:FamilyEvent)=>boolean;
   
   isListening: boolean;
   isProcessingVoice: boolean;
@@ -79,7 +80,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
   setListTab,
   onOpenEvent,
   onSendToTelegram,
-  onUpdateEvent,
+  onUpdateEvent,onCaptureConflict,
   isListening,
   isProcessingVoice,
   startListening,
@@ -751,12 +752,14 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
 
       {/* Main scroll content */}
       <div className="terra-plans-mobile-content px-3 pt-2 pb-4 space-y-3 max-w-3xl mx-auto w-full">
+        {beforeContent}
         
         {/* Banner: Conflict Warning if overlapping events exist */}
         {conflictPairs.length > 0 && (
           <button
             type="button"
             onClick={() => {
+              if(onCaptureConflict&&!onCaptureConflict(conflictPairs[0].eventA,conflictPairs[0].eventB))return;
               setSelectedConflictPair(conflictPairs[0]);
               setIsConflictResolverOpen(true);
             }}
@@ -951,7 +954,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
             </div>
           </section>
         )}
-        {beforeContent}
+
       </div>
 
       <ConflictResolverModal

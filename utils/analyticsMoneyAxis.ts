@@ -11,3 +11,5 @@ const compact=new Intl.NumberFormat('ru-RU',{notation:'compact',maximumFractionD
 export function formatAnalyticsAxisAmount(value:number):string {
  return Math.abs(value)<1000?precise.format(value):compact.format(value);
 }
+
+export function analyticsMoneyAxisWidth(max:number,mobile:boolean){const axis=analyticsMoneyAxis(max);return Math.max(mobile?62:80,...(axis.ticks??[0,axis.domainMax]).map(t=>Math.ceil(formatAnalyticsAxisAmount(t).length*7.5+10)));}

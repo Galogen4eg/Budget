@@ -1,3 +1,4 @@
+import {WarmSoundToggle} from './WarmSoundToggle';
 import React from 'react';
 import { Plus, Upload } from 'lucide-react';
 import {TerraIconButton,TerraNotificationButton,TerraSettingsButton} from './TerraIconButton';
@@ -13,6 +14,7 @@ interface TerraMobileHeaderProps {
   onOpenSettings?: () => void;
   onOpenNotifications?: () => void;
   rightExtra?: React.ReactNode;
+  soundToggle?:boolean;
 }
 
 export const TerraMobileHeader: React.FC<TerraMobileHeaderProps> = ({
@@ -24,7 +26,7 @@ export const TerraMobileHeader: React.FC<TerraMobileHeaderProps> = ({
   importTitle = 'Импорт выписки',
   onOpenSettings,
   onOpenNotifications,
-  rightExtra,
+  rightExtra,soundToggle=false,
 }) => {
   return (
     <header data-terra-mobile-header className="sticky top-0 z-30 bg-[var(--terra-canvas)] px-3 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--terra-border)] shrink-0 transition-colors">
@@ -40,7 +42,7 @@ export const TerraMobileHeader: React.FC<TerraMobileHeaderProps> = ({
         {onImport&&<TerraIconButton label={importTitle} onClick={onImport}><Upload size={18} strokeWidth={2.2} aria-hidden="true"/></TerraIconButton>}
         {onAdd&&<TerraIconButton label={addTitle} onClick={onAdd} tone="primary"><Plus size={20} strokeWidth={2.5} aria-hidden="true"/></TerraIconButton>}
         {onOpenNotifications&&<TerraNotificationButton onClick={onOpenNotifications}/>}
-        {onOpenSettings&&<TerraSettingsButton onClick={onOpenSettings}/>} 
+        {soundToggle&&<WarmSoundToggle/>}{onOpenSettings&&<TerraSettingsButton onClick={onOpenSettings}/>}
       </div>
     </header>
   );

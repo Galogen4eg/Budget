@@ -1,3 +1,4 @@
+import {currentWarmFeedbackScope,triggerWarmFeedback} from '../utils/warmFeedback';
 import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
@@ -139,11 +140,12 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
 
   const handleBindProfile = useCallback(async (targetMemberId: string) => {
     if (isBindingProfile||householdPersonal) return;
+    const feedbackScope=currentWarmFeedbackScope();
     try {
       const updated = bindFamilyProfile(members, currentUserId, targetMemberId);
       setIsBindingProfile(true);
       await onUpdateMembers(updated);
-      triggerHaptic();
+      if(feedbackScope===currentWarmFeedbackScope())triggerWarmFeedback("success");
       if (targetMemberId === GUEST_MODE_ID) {
         toast.success('Сессия переключена в гостевой режим');
       } else {
@@ -188,7 +190,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
       return;
     }
 
-    triggerHaptic();
+    const feedbackScope=currentWarmFeedbackScope();
     const updated = members.map(m => m.id === editingMemberId ? {
       ...m,
       name: editName.trim(),
@@ -199,6 +201,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
     setIsSavingMember(true);
     try {
       await onUpdateMembers(updated);
+      if(feedbackScope===currentWarmFeedbackScope())triggerWarmFeedback("success");
       setIsSaveToastVisible(true);
       setEditingMemberId(null);
       toast.success('Профиль участника успешно обновлен!');
@@ -225,10 +228,11 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
       return;
     }
     if(!window.confirm(`Удалить неиспользуемый профиль «${target.name}»?`))return;
+    const feedbackScope=currentWarmFeedbackScope();
     setIsDeletingMember(true);
     try {
       await deleteUnusedFamilyProfile(currentFamilyId,target.id);
-      triggerHaptic();
+      if(feedbackScope===currentWarmFeedbackScope())triggerWarmFeedback("remove");
       toast.success('Неиспользуемый профиль удалён');
       setEditingMemberId(null);
     } catch(error){
@@ -252,7 +256,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
       return;
     }
 
-    triggerHaptic();
+    const feedbackScope=currentWarmFeedbackScope();
     const newId = Math.random().toString(36).substring(2, 11);
     const newMember: FamilyMember = {
       id: newId,
@@ -269,6 +273,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
     setIsSendingInvite(true);
     try {
       await createFamilyMemberWithInvitation(currentFamilyId, newMember, members);
+      if(feedbackScope===currentWarmFeedbackScope())triggerWarmFeedback("success");
       // Firestore subscription updates the shared member list on both devices.
       toast.success(inviteEmail.trim()
         ? 'Участник и приглашение сохранены. Второй пользователь увидит его при входе с указанным email; письмо не отправляется.'

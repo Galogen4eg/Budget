@@ -46,7 +46,7 @@ jobs:
           QA_FAMILY_ID: ${{ secrets.QA_FAMILY_ID }}
         run: node tests/productionQaAccess.mjs
       - name: Install browser test dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Install Chromium
         id: chromium
         run: npx playwright install --with-deps chromium

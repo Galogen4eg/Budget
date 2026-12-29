@@ -30,10 +30,10 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: |
-            bun.lock
+            package-lock.json
             package.json
       - name: Install dependencies
-        run: npm install --prefer-offline --no-audit --no-fund
+        run: npm ci --prefer-offline --no-audit --no-fund
       # Full tests and TypeScript run once in Budget CI/check.
       # Browser job builds the preview without the npm prebuild hook.
       - name: Build browser preview (without duplicate unit suite)

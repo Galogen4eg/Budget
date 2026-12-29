@@ -8,6 +8,7 @@ import { GoogleGenAI } from "@google/genai";
 import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
 import { saveFamilyPlanEvent, deleteFamilyPlanEvent, saveFamilyPlanOccurrence } from '../utils/db';
+import {capturePlanEdit,type PlanEditSnapshot} from '../utils/warmPlanSnapshot';
 import { buildCalendarOccurrences } from '../utils/familyPlanEngine';
 import { formatLocalCalendarDate } from '../utils/calendarDates';
 import { dueCalendarNotifications, calendarReminderWindow } from '../utils/calendarReminders';
@@ -19,6 +20,7 @@ import { updateTelegramSchedule, disableTelegramSchedule, refreshFamilyTelegramS
 import { enableCalendarPush, disableCalendarPush, isCalendarPushRegisteredLocally } from '../utils/calendarPush';
 import FamilyPlansMobile from './FamilyPlansMobile';
 import FamilyPlansDesktop from './FamilyPlansDesktop';
+import './warmPlans.css';
 import { filterEventsForCalendarMonth, parseLocalCalendarDate } from '../utils/calendarDates';
 
 interface FamilyPlansProps {
@@ -59,11 +61,17 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
   );
   
   // Modal & Logic State
-  const [activeEvent, setActiveEvent] = useState<{ event: FamilyEvent | null; prefill?: any } | null>(null);
+  const [activeEvent, setActiveEvent] = useState<{ event: FamilyEvent | null; prefill?: any; snapshot:PlanEditSnapshot } | null>(null);
+  const conflictSnapshot=useRef<{a:PlanEditSnapshot;b:PlanEditSnapshot}|null>(null);
+  const openPlanEditor=(event?:FamilyEvent|null,prefill?:any)=>{try{setActiveEvent({event:event??null,prefill,snapshot:capturePlanEdit(event,events)});}catch(error){toast.error(error instanceof Error?error.message:'Событие недоступно');}};
+  const captureConflict=(event:FamilyEvent,other:FamilyEvent)=>{try{conflictSnapshot.current={a:capturePlanEdit(event,events),b:capturePlanEdit(other,events)};return true;}catch(error){toast.error(error instanceof Error?error.message:'Событие недоступно');return false;}};
   const [isListening, setIsListening] = useState(false);
   const [isProcessingVoice, setIsProcessingVoice] = useState(false);
   const recognitionRef = useRef<any>(null);
   const { familyId, user } = useAuth();
+  const calendarScope=JSON.stringify([familyId,user?.uid]);
+  const calendarScopeRef=useRef(calendarScope);calendarScopeRef.current=calendarScope;
+  useEffect(()=>{setActiveEvent(null);conflictSnapshot.current=null;},[familyId,user?.uid]);
   const { familyCalendarReady, setNotifications, dismissedNotificationIds } = useData();
   const [telegramStatusKey,setTelegramStatusKey]=useState<string|null>(null);
   const [telegramStatusAttempt,setTelegramStatusAttempt]=useState(0);
@@ -75,7 +83,7 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
   const telegramSyncRef=useRef(false);
   const telegramPendingRef=useRef<null|(()=>Promise<void>)>(null);
 
-  const apiKey = settings.geminiApiKey || process.env.API_KEY;
+  const apiKey = settings.geminiApiKey?.trim() || '';
 
   // Responsive Check
   useEffect(() => {
@@ -87,11 +95,12 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
 
   useEffect(()=>{
     if(!focusEvent)return;
-    const found=events.find(event=>event.id===focusEvent.id || event.seriesId===focusEvent.id);
+    const candidates=buildCalendarOccurrences(events,focusEvent.date,focusEvent.date);
+    const found=candidates.find(event=>event.id===focusEvent.id||event.seriesId===focusEvent.id);
     if(!found)return;
     const date=parseLocalCalendarDate(focusEvent.date);
     if(date){setCurrentDate(date);setSelectedDate(date);}
-    setActiveEvent({event:found});
+    openPlanEditor(found);
   },[focusEvent?.request]);
 
   // --- Voice Logic ---
@@ -122,7 +131,7 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
       const data = JSON.parse(responseText);
 
       if (data.title) {
-          setActiveEvent({ event: null, prefill: { title: data.title, date: data.date || todayStr, time: data.time || '12:00' } });
+          openPlanEditor(null,{ title: data.title, date: data.date || todayStr, time: data.time || '12:00' });
           toast.success('Событие распознано!');
       } else {
           toast.error('Не удалось понять детали');
@@ -389,60 +398,60 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
 
   // --- Actions ---
   const handleSaveEvent=async (next:FamilyEvent)=>{
+    const initiatingScope=calendarScopeRef.current;
     if(!familyId)throw new Error('Семейный аккаунт недоступен');
+    const expected=activeEvent?.snapshot.record??null;
     if(next.seriesId){
-      const parent=events.find(e=>e.id===next.seriesId);
-      if(!parent)throw new Error('Повторяющаяся серия удалена');
-      await saveFamilyPlanOccurrence(familyId,parent,next.occurrenceDate||next.date,next);
+      if(!expected||expected.id!==next.seriesId)throw new Error('Повторяющаяся серия недоступна');
+      await saveFamilyPlanOccurrence(familyId,expected,next.occurrenceDate||next.date,next);
     }else{
-      const old=events.find(e=>e.id===next.id)||null;
-      await saveFamilyPlanEvent(familyId,next,old);
+      if(expected&&expected.id!==next.id)throw new Error('Выбранная запись изменилась');
+      await saveFamilyPlanEvent(familyId,next,expected);
     }
+    if(calendarScopeRef.current!==initiatingScope)return;
     setActiveEvent(null);
     toast.success('План сохранён');
     if(settings.autoSendEventsToTelegram)void onSendToTelegram(next);
   };
 
   const handleDeleteEvent=async (id:string,scope:'single'|'series'='series')=>{
+    const initiatingScope=calendarScopeRef.current;
     if(!familyId)throw new Error('Семейный аккаунт недоступен');
-    const source=activeEvent?.event;
+    const source=activeEvent?.snapshot.source,expected=activeEvent?.snapshot.record;
     const parentId=source?.seriesId||source?.id;
     if(source&&(source.seriesId||source.recurrence&&source.recurrence!=='none')&&scope==='single'&&parentId){
-      const parent=events.find(e=>e.id===parentId);
-      if(!parent)throw new Error('Серия уже удалена');
-      await saveFamilyPlanOccurrence(familyId,parent,source.occurrenceDate||source.date,null);
+      if(!expected||expected.id!==parentId)throw new Error('Серия уже удалена');
+      await saveFamilyPlanOccurrence(familyId,expected,source.occurrenceDate||source.date,null);
     }else{
-      const target=events.find(e=>e.id===(scope==='series'&&parentId?parentId:id));
-      if(!target)throw new Error('Событие уже удалено');
-      await deleteFamilyPlanEvent(familyId,target.id,target);
+      if(!expected||expected.id!==(scope==='series'&&parentId?parentId:id))throw new Error('Событие уже удалено');
+      await deleteFamilyPlanEvent(familyId,expected.id,expected);
     }
+    if(calendarScopeRef.current!==initiatingScope)return;
     setActiveEvent(null);
     toast.success('Событие удалено');
   };
 
   const handleUpdateEvent=async (next:FamilyEvent)=>{
     if(!familyId)throw new Error('Семейный аккаунт недоступен');
-    if(next.seriesId){
-      const parent=events.find(e=>e.id===next.seriesId);
-      if(!parent)throw new Error('Серия удалена');
-      await saveFamilyPlanOccurrence(familyId,parent,next.occurrenceDate||next.date,next);
-      return;
-    }
-    const old=events.find(e=>e.id===next.id)||null;
-    await saveFamilyPlanEvent(familyId,next,old);
+    const pair=conflictSnapshot.current,snapshot=pair?.a;
+    if(pair?.b.source)capturePlanEdit(pair.b.source,events);
+    if(!snapshot?.record||!snapshot.source||snapshot.source.id!==next.id)throw new Error('Событие изменилось. Откройте конфликт заново.');
+    const parent=snapshot.record;
+    if(next.seriesId||snapshot.source.recurrence&&snapshot.source.recurrence!=='none'){
+      const sourceDate=snapshot.source.occurrenceDate||snapshot.source.date;
+      await saveFamilyPlanOccurrence(familyId,parent,sourceDate,next);
+    }else await saveFamilyPlanEvent(familyId,next,parent);
+    conflictSnapshot.current=null;
   };
 
   const handleToggleTask=async (task:FamilyEvent)=>{
     if(!familyId)throw new Error('Семейный аккаунт недоступен');
+    const snapshot=capturePlanEdit(task,events),base=snapshot.record;
+    if(!base)throw new Error('Задача больше недоступна');
     const updated={...task,completed:!task.completed,completedAt:!task.completed?new Date().toISOString():undefined};
     if(task.seriesId||task.recurrence&&task.recurrence!=='none'){
-      const baseId=task.seriesId||task.id;
-      const base=events.find(e=>e.id===baseId);
-      if(!base)throw new Error('Серия удалена');
       await saveFamilyPlanOccurrence(familyId,base,task.occurrenceDate||task.date,updated);
-    }else{
-      await saveFamilyPlanEvent(familyId,updated,events.find(e=>e.id===task.id)||null);
-    }
+    }else await saveFamilyPlanEvent(familyId,updated,base);
   };
 
   const commonProps = {
@@ -465,7 +474,8 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
       setListTab,
       calendarData,
       selectedDayEvents,
-      onOpenEvent: (event: FamilyEvent | null | undefined, prefill?: any) => setActiveEvent({ event: event || null, prefill }),
+      onOpenEvent: openPlanEditor,
+      onCaptureConflict:captureConflict,
       isListening,
       isProcessingVoice,
       startListening,
@@ -476,18 +486,27 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
   };
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-y-auto overscroll-y-contain touch-pan-y" data-testid="plans-scroll-container">
+    <div className="flex h-full min-h-0 w-full flex-col overflow-y-auto overscroll-y-contain touch-pan-y" data-testid="plans-scroll-container" data-warm-plans="true">
         <div className="flex-none min-w-0">
         {isDesktop ? (
             <FamilyPlansDesktop 
                 {...commonProps} 
+                beforeContent={<FamilyAgendaPanel events={events} members={members}
+        onOpenEvent={openPlanEditor}
+        onToggleTask={handleToggleTask}
+        onEnableReminders={()=>void enableReminders()}
+        remindersEnabled={remindersEnabled}
+        pushEnabled={pushEnabled}
+        telegramRemindersEnabled={telegramRemindersEnabled}
+        telegramConfigured={telegramConfigured}
+        onToggleTelegramReminders={toggleTelegramReminders}/>}
             />
         ) : (
             <FamilyPlansMobile 
                 {...commonProps}
                 groupedListEvents={groupedListEvents}
                 beforeContent={<FamilyAgendaPanel events={events} members={members}
-        onOpenEvent={(event,prefill)=>setActiveEvent({event:event||null,prefill})}
+        onOpenEvent={openPlanEditor}
         onToggleTask={handleToggleTask}
         onEnableReminders={()=>void enableReminders()}
         remindersEnabled={remindersEnabled}
@@ -499,15 +518,7 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
         )}
         </div>
 
-      {isDesktop&&(<FamilyAgendaPanel events={events} members={members}
-        onOpenEvent={(event,prefill)=>setActiveEvent({event:event||null,prefill})}
-        onToggleTask={handleToggleTask}
-        onEnableReminders={()=>void enableReminders()}
-        remindersEnabled={remindersEnabled}
-        pushEnabled={pushEnabled}
-        telegramRemindersEnabled={telegramRemindersEnabled}
-        telegramConfigured={telegramConfigured}
-        onToggleTelegramReminders={toggleTelegramReminders}/>)}
+
 
         <AnimatePresence>
             {activeEvent && (

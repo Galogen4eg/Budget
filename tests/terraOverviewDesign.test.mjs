@@ -45,7 +45,7 @@ test('overview list actions use readable semantic colors and short shopping prev
  const s=read('components/TerraOverview.tsx'),q=read('components/QuickShoppingWidget.tsx'),c=read('components/overview/OverviewExpenseChart.tsx');
  for(const id of ['overview-history-all-mobile','overview-history-all-desktop'])assert.match(s,new RegExp('data-testid="'+id+'"[^>]*text-\\[var\\(--terra-primary-text\\)\\]'));
  assert.doesNotMatch(s,/style=\{\{ color: txMember.color \}\}/);
- assert.match(q,/displayShoppingItems.slice\(0, 4\)/);assert.match(c,/width=\{mobile \? 62 : 80\}/);
+ assert.match(q,/displayShoppingItems.slice\(0, 4\)/);assert.match(c,/width=\{analyticsMoneyAxisWidth\(axis\.domainMax,mobile\)\}/);
 });
 
 test('Overview A keeps daily guidance with funds and places period analytics beside them',()=>{

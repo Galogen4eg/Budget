@@ -1,6 +1,7 @@
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import {motion, AnimatePresence} from 'framer-motion';
+import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
 import { terraTransition } from '../utils/uiMotion';
 import { 
   Search, X, Plus, ChevronDown, Check, ArrowRight, FolderOutput 
@@ -38,8 +39,13 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
   transactionType,
   transactions = []
 }) => {
-  useModalBackHandler(isOpen, onClose);
-  const surface=useModalSurface(onClose,{enabled:isOpen,initialSelector:'[aria-label="Закрыть"]'});
+  const movePending = useRef(false);
+  const [moveError,setMoveError] = useState('');
+  const [isMoving,setIsMoving] = useState(false);
+  const [moveBackKey,setMoveBackKey] = useState(0);
+  const requestClose=()=>{if(!movePending.current)onClose();};
+  useModalBackHandler(isOpen, requestClose);
+  const surface=useModalSurface(requestClose,{enabled:isOpen,initialSelector:'[aria-label="Закрыть"]'});
   const reduced=Boolean(useReducedMotion());
   const [searchQuery, setSearchQuery] = useState('');
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -79,6 +85,10 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
 
   // Moving subcategory state
   const [movingSubcategory, setMovingSubcategory] = useState<Category | null>(null);
+  const openMove=(category:Category)=>{setMoveError('');setMovingSubcategory(category);};
+  const closeMove=()=>{if(!movePending.current){setMovingSubcategory(null);setMoveError('');}};
+  useModalBackHandler(isOpen&&Boolean(movingSubcategory),()=>{if(movePending.current)setMoveBackKey(k=>k+1);else closeMove();},moveBackKey);
+  const moveSurface=useModalSurface(closeMove,{enabled:isOpen&&Boolean(movingSubcategory),initialSelector:'[aria-label="Отменить перенос"]'});
 
   // Initialize selection and expand relevant category on open
   useEffect(() => {
@@ -208,20 +218,19 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
   };
 
   // Move subcategory to a new parent category
-  const handleMoveSubcategoryToParent = (targetParent: Category) => {
-    if (!movingSubcategory) return;
-    const updatedSub: Category = {
-      ...movingSubcategory,
-      parentId: targetParent.id
-    };
-
-    if (onAddCategory) {
-      onAddCategory(updatedSub);
-    }
-
-    toast.success(`Подкатегория "${movingSubcategory.label}" перенесена в "${targetParent.label}"`);
-    setExpandedCatIds(prev => ({ ...prev, [targetParent.id]: true }));
-    setMovingSubcategory(null);
+  const handleMoveSubcategoryToParent = async (targetParent: Category) => {
+    if (!movingSubcategory || !onAddCategory || movePending.current || movingSubcategory.parentId===targetParent.id) return;
+    const updatedSub:Category={...movingSubcategory,parentId:targetParent.id};
+    movePending.current=true;setIsMoving(true);setMoveError('');
+    try {
+      await onAddCategory(updatedSub);
+      toast.success(`Подкатегория "${updatedSub.label}" перенесена в "${targetParent.label}"`);
+      setExpandedCatIds(prev=>({...prev,[targetParent.id]:true}));
+      setMovingSubcategory(null);
+    } catch (error) {
+      console.error('Could not move subcategory:',error);
+      setMoveError('Не удалось подтвердить перенос. Подкатегория не изменена в редакторе; повторите попытку.');
+    } finally {movePending.current=false;setIsMoving(false);}
   };
 
   // Persist only the category and subcategories the user explicitly entered.
@@ -346,7 +355,7 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
             </button>
             <button 
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               aria-label="Закрыть"
               className="w-11 h-11 rounded-xl focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] text-stone-500 hover:text-stone-800 hover:bg-[#EAE6DE] dark:text-[var(--terra-muted)] dark:hover:text-white dark:hover:bg-white/10 active:scale-95 flex items-center justify-center transition-all cursor-pointer"
             >
@@ -515,14 +524,11 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
                     : 'border-[var(--terra-border)] bg-[var(--terra-surface)] hover:border-[#DDD8CB] dark:hover:border-white/20'
                 }`}
               >
-                {/* Accordion Trigger Header */}
-                <div 
-                  onClick={() => toggleAccordion(parent.id)}
-                  className="flex items-center justify-between p-4 cursor-pointer select-none hover:bg-stone-50/70 dark:hover:bg-white/5 transition-colors"
-                  role="button"
-                  tabIndex={0}
-                  aria-expanded={isExpanded}
-                >
+                {/* Separate native accordion trigger and contextual action. */}
+                <div className="flex items-center gap-2 p-2">
+                  <button type="button" aria-expanded={isExpanded} aria-label={parent.label}
+                    onClick={() => toggleAccordion(parent.id)}
+                    className="flex flex-1 min-w-0 items-center justify-between gap-2 min-h-[44px] p-2 text-left rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
                   <div className="flex items-center gap-3 min-w-0">
                     <div 
                       className="w-10 h-10 rounded-xl bg-[#EFECE3] dark:bg-white/10 text-[#3E6543] dark:text-emerald-400 flex items-center justify-center shrink-0 transition-transform hover:scale-105"
@@ -541,23 +547,14 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button 
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleQuickAddSubcategoryForParent(parent.label);
-                      }}
-                      className="text-xs font-semibold text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white px-2.5 py-1 rounded-lg border border-[var(--terra-control-border)] hover:bg-stone-100 dark:hover:bg-white/10 active:scale-95 transition-all cursor-pointer flex items-center gap-1"
-                    >
-                      <Plus size={13} />
-                      <span>Подкатегория</span>
-                    </button>
-                    <ChevronDown 
-                      size={18} 
-                      className={`text-[var(--terra-muted)] transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`} 
-                    />
-                  </div>
+                    <ChevronDown size={18} aria-hidden="true" className={`shrink-0 text-[var(--terra-muted)] transition-transform duration-300 ${isExpanded ? 'rotate-180' : ''}`}/>
+                  </button>
+                  <button type="button" disabled={!onAddCategory}
+                    onClick={() => handleQuickAddSubcategoryForParent(parent.label)}
+                    aria-label={`Добавить подкатегорию: ${parent.label}`}
+                    className="min-w-[44px] min-h-[44px] px-2.5 rounded-lg border border-[var(--terra-control-border)] text-xs font-semibold flex items-center gap-1 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] disabled:opacity-50">
+                    <Plus size={13}/><span>Подкатегория</span>
+                  </button>
                 </div>
 
                 {/* Smooth Framer Motion Accordion Content */}
@@ -575,7 +572,7 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
                           {/* Option to select parent category as whole */}
                           <button 
                             type="button"
-                            onClick={() => handleSelect(parent.id)}
+                            aria-pressed={isParentSelected} onClick={() => handleSelect(parent.id)}
                             className={`text-left p-3 rounded-xl border flex items-center justify-between transition-all cursor-pointer ${
                               activeSelectedId === parent.id
                                 ? 'border-[#3E6543] bg-[#3E6543] text-white shadow-xs'
@@ -600,7 +597,7 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
                               <div key={sub.id} className="relative group/sub flex items-center gap-1 min-w-0">
                                 <button 
                                   type="button"
-                                  onClick={() => handleSelect(sub.id)}
+                                  aria-pressed={isSubSelected} onClick={() => handleSelect(sub.id)}
                                   className={`flex-1 text-left p-3 rounded-xl border flex items-center justify-between transition-all cursor-pointer ${
                                     isSubSelected
                                       ? 'border-[#3E6543] bg-[#3E6543] text-white shadow-xs'
@@ -620,12 +617,12 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
 
                                 <button
                                   type="button"
-                                  title="Перенести подкатегорию в другую категорию"
+                                  disabled={!onAddCategory} aria-label={`Перенести подкатегорию: ${sub.label}`} title="Перенести подкатегорию в другую категорию"
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    setMovingSubcategory(sub);
+                                    openMove(sub);
                                   }}
-                                  className="p-2.5 rounded-xl border border-[var(--terra-border)] bg-[#FBF9F5] dark:bg-[#18191C] hover:bg-[#3E6543] hover:text-white dark:hover:bg-[#3E6543] text-stone-500 dark:text-stone-300 transition-all cursor-pointer shrink-0"
+                                  className="min-w-[44px] min-h-[44px] p-2.5 rounded-xl border border-[var(--terra-border)] bg-[#FBF9F5] dark:bg-[#18191C] hover:bg-[#3E6543] hover:text-white dark:hover:bg-[#3E6543] text-stone-500 dark:text-stone-300 transition-all cursor-pointer shrink-0"
                                 >
                                   <FolderOutput size={14} />
                                 </button>
@@ -671,7 +668,7 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
           <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
             <button 
               type="button"
-              onClick={onClose}
+              onClick={requestClose}
               className="min-h-[44px] px-4 py-2 border border-[var(--terra-control-border)] hover:bg-[#EAE6DE] dark:hover:bg-white/10 active:scale-95 text-stone-700 dark:text-stone-300 font-semibold text-xs rounded-xl transition-all cursor-pointer"
             >
               Отмена
@@ -692,7 +689,7 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
 
         {/* Modal Dialog for Moving Subcategory */}
         {movingSubcategory && (
-          <div className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div {...moveSurface} role="dialog" aria-modal="true" aria-label="Перенос подкатегории" aria-busy={isMoving} className="fixed inset-0 z-[60] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
             <div className="bg-[var(--terra-surface)] rounded-2xl border border-[var(--terra-border)] shadow-2xl p-5 max-w-md w-full space-y-4">
               <div className="flex items-center justify-between border-b border-[var(--terra-border)] pb-3">
                 <div>
@@ -705,8 +702,8 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
                 </div>
                 <button 
                   type="button" 
-                  onClick={() => setMovingSubcategory(null)}
-                  className="text-[var(--terra-muted)] hover:text-stone-700 dark:hover:text-white cursor-pointer"
+                  onClick={closeMove} disabled={isMoving} aria-label="Отменить перенос"
+                  className="w-11 h-11 grid place-items-center rounded-lg text-[var(--terra-muted)] hover:text-stone-700 dark:hover:text-white cursor-pointer"
                 >
                   <X size={18} />
                 </button>
@@ -721,8 +718,8 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
                   <button
                     key={p.id}
                     type="button"
-                    onClick={() => handleMoveSubcategoryToParent(p)}
-                    className="w-full text-left p-3 rounded-xl border border-[var(--terra-border)] hover:border-[#3E6543] hover:bg-[#F5F1EA] dark:hover:bg-[#2A2A2E] text-xs font-bold text-stone-800 dark:text-stone-200 flex items-center justify-between transition-all cursor-pointer"
+                    disabled={isMoving||!onAddCategory||movingSubcategory.parentId===p.id} onClick={() => handleMoveSubcategoryToParent(p)}
+                    className="min-h-[44px] w-full text-left p-3 rounded-xl border border-[var(--terra-border)] hover:border-[#3E6543] hover:bg-[#F5F1EA] dark:hover:bg-[#2A2A2E] text-xs font-bold text-stone-800 dark:text-stone-200 flex items-center justify-between transition-all cursor-pointer"
                   >
                     <span>{p.label}</span>
                     <ArrowRight size={14} className="text-[var(--terra-muted)]" />
@@ -730,11 +727,12 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
                 ))}
               </div>
 
+              {moveError&&<p role="alert" className="text-sm text-[var(--terra-danger-text)]">{moveError}</p>}
               <div className="flex justify-end pt-2">
                 <button
                   type="button"
-                  onClick={() => setMovingSubcategory(null)}
-                  className="px-4 py-2 border border-[var(--terra-control-border)] text-stone-700 dark:text-stone-300 font-semibold text-xs rounded-xl hover:bg-[#EAE6DE] cursor-pointer"
+                  onClick={closeMove} disabled={isMoving}
+                  className="min-h-[44px] min-w-[44px] px-4 py-2 border border-[var(--terra-control-border)] text-stone-700 dark:text-stone-300 font-semibold text-xs rounded-xl hover:bg-[#EAE6DE] cursor-pointer"
                 >
                   Отмена
                 </button>

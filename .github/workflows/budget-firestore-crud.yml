@@ -28,14 +28,14 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: |
-            bun.lock
+            package-lock.json
             package.json
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
       - name: Install project dependencies
-        run: npm install --prefer-offline --no-audit --no-fund
+        run: npm ci --prefer-offline --no-audit --no-fund
       - name: Bundle actual Firestore persistence functions for Node
         run: npx esbuild tests/firestoreCrud.emulator.ts --bundle --platform=node --packages=external --format=esm --outfile=artifacts/firestore-crud.mjs
       - name: Run isolated create/edit/delete and savings scenarios
@@ -55,14 +55,14 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: |
-            bun.lock
+            package-lock.json
             package.json
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
       - name: Install project dependencies
-        run: npm install --prefer-offline --no-audit --no-fund
+        run: npm ci --prefer-offline --no-audit --no-fund
       - name: Install Chromium for authenticated CRUD
         run: npx playwright install --with-deps chromium
       - name: Verify browser CRUD through actual Firestore rules and two authenticated users
@@ -79,14 +79,14 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: |
-            bun.lock
+            package-lock.json
             package.json
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
       - name: Install project dependencies
-        run: npm install --prefer-offline --no-audit --no-fund
+        run: npm ci --prefer-offline --no-audit --no-fund
       - name: Install Chromium for authenticated CRUD
         run: npx playwright install --with-deps chromium
       - name: Verify all additional authenticated module scenarios independently
@@ -110,14 +110,14 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: |
-            bun.lock
+            package-lock.json
             package.json
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
       - name: Install project dependencies
-        run: npm install --prefer-offline --no-audit --no-fund
+        run: npm ci --prefer-offline --no-audit --no-fund
       - name: Install Chromium for authenticated CRUD
         run: npx playwright install --with-deps chromium
       - name: Verify authenticated navigation, controls and responsive states with populated family
@@ -147,14 +147,14 @@ jobs:
           node-version: '24'
           cache: npm
           cache-dependency-path: |
-            bun.lock
+            package-lock.json
             package.json
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
       - name: Install project dependencies
-        run: npm install --prefer-offline --no-audit --no-fund
+        run: npm ci --prefer-offline --no-audit --no-fund
       - name: Install Chromium for authenticated CRUD
         run: npx playwright install --with-deps chromium
       - name: Verify the independent responsive geometry matrix

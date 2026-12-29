@@ -1,0 +1,342 @@
+/* Inter 6.0.1 fontsource-variable distribution; SIL OFL 1.1 at /fonts/inter/OFL.txt. */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(/fonts/inter/inter-cyrillic-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0, U+20, U+A0, U+301, U+400-45F, U+490-491, U+4B0-4B1, U+2116;
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(/fonts/inter/inter-cyrillic-ext-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0, U+20, U+A0, U+460-479, U+480-48F, U+492-49D, U+4A0-4AF, U+4B2-4FF, U+52F, U+20B4, U+2DFF, U+A69F;
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(/fonts/inter/inter-latin-ext-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0, U+20, U+A0, U+100-130, U+132-148, U+14A-151, U+154-1C3, U+1C5-254, U+256-27B, U+27E-284, U+286-290, U+292-2A4, U+2A6-2BA, U+2BC-2C5, U+2C7-2CC, U+2CE-2D7, U+2DD-301, U+303-304, U+308-309, U+323, U+1D00, U+1D0D, U+1D1B, U+1D43, U+1D47-1D49, U+1D4D, U+1D4F-1D50, U+1D52, U+1D56-1D58, U+1D5B, U+1D62-1D65, U+1D9C, U+1DA0, U+1DBB, U+1DBF, U+1E00-1E9B, U+1E9D-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20AF, U+20B1-20B5, U+20B8-20BA, U+20BC-20BF, U+2113, U+2C7C, U+2C7F, U+A7FF;
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(/fonts/inter/inter-latin-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0, U+20-7E, U+A0-AC, U+AE-FF, U+131, U+152-153, U+1D5-1D8, U+1DB-1DC, U+1DE-1DF, U+1FA-1FB, U+22A-22D, U+2BB-2BC, U+2C6, U+2DA, U+2DC, U+300-304, U+308-30A, U+323, U+327, U+1E08-1E09, U+1E2E-1E2F, U+1E4C-1E4F, U+1EA0-1EA1, U+1EA4-1EAD, U+1EB8-1EB9, U+1EBE-1EC7, U+1ECC-1ECD, U+1ED0-1ED9, U+2002, U+2009, U+200B, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2191, U+2193, U+2212, U+FEFF;
+}
+
+/* Warm Kinetic Minimalism — v1 Overview vertical slice.
+   Token contract is shared-ready, but legacy role aliases are intentionally
+   scoped so unchanged screens and portal forms retain their tested contrast. */
+:root {
+  --bg-canvas: #F6F3EC;
+  --bg-surface: #FDFBF7;
+  --bg-surface-muted: #EFEAE0;
+  --bg-surface-hover: #E8E2D5;
+  --bg-island: #1B1A18;
+  --bg-island-elevated: #2A2825;
+  --text-primary: #1A1917;
+  --text-secondary: #6E6960;
+  --text-tertiary: #9E988E;
+  --text-on-dark: #F6F3EC;
+  --accent-sage: #2D5E40;
+  --accent-sage-soft: rgba(45, 94, 64, .11);
+  --accent-terracotta: #D4654A;
+  --accent-terracotta-soft: rgba(212, 101, 74, .13);
+  --accent-amber: #D99B26;
+  --accent-cobalt: #2D52A8;
+  --hairline: rgba(26, 25, 23, .07);
+  --hairline-strong: rgba(26, 25, 23, .12);
+  --shadow-soft: 0 2px 10px rgba(26,25,23,.04), 0 1px 2px rgba(26,25,23,.03);
+  --shadow-island: 0 20px 44px -10px rgba(20,18,15,.34), 0 4px 12px rgba(20,18,15,.16);
+  --shadow-modal: 0 32px 64px -16px rgba(20,18,15,.22);
+  --r-pill: 9999px;
+  --r-island-open: 28px;
+  --r-card: 24px;
+  --r-inner: 16px;
+  --r-sm: 10px;
+  --warm-font: Inter, -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif;
+  --warm-ease: cubic-bezier(.22, 1, .36, 1);
+  --warm-aura-neutral: rgba(45,94,64,.10);
+  --warm-aura-family: rgba(180,126,78,.10);
+  --warm-aura-over: rgba(212,101,74,.14);
+}
+html.dark {
+  --bg-canvas: #201E1B;
+  --bg-surface: #292621;
+  --bg-surface-muted: #322F29;
+  --bg-surface-hover: #3D382F;
+  --bg-island: #161512;
+  --bg-island-elevated: #302D27;
+  --text-primary: #F6F3EC;
+  --text-secondary: #C0B9AC;
+  --text-tertiary: #A29A8C;
+  --accent-sage: #9DBCA4;
+  --accent-sage-soft: rgba(157,188,164,.13);
+  --accent-terracotta: #F1A08A;
+  --accent-terracotta-soft: rgba(241,160,138,.12);
+  --accent-amber: #E9B956;
+  --accent-cobalt: #9DB9F2;
+  --hairline: rgba(246,243,236,.08);
+  --hairline-strong: rgba(246,243,236,.16);
+  --warm-aura-neutral: rgba(101,145,111,.11);
+  --warm-aura-family: rgba(181,131,75,.12);
+  --warm-aura-over: rgba(212,101,74,.14);
+}
+[data-warm-kinetic="foundation"][data-heritage="overview"] {
+  --terra-canvas: var(--bg-canvas);
+  --terra-surface: var(--bg-surface);
+  --terra-soft: var(--bg-surface-muted);
+  --terra-border: var(--hairline-strong);
+  --terra-ink: var(--text-primary);
+  --terra-muted: var(--text-secondary);
+  --terra-primary-solid: #2D5E40;
+  --terra-primary-hover: #244C34;
+  --terra-primary-text: var(--accent-sage);
+  --terra-primary-soft: var(--accent-sage-soft);
+  --terra-accent: var(--accent-amber);
+  --terra-focus: var(--accent-sage);
+  /* The visual terracotta from the specification is reserved for fills.
+     Retain high-contrast danger text instead of low-contrast body labels. */
+  --terra-danger-text: #963F39;
+  --terra-danger-soft: var(--accent-terracotta-soft);
+  --terra-expense-chart: var(--accent-terracotta);
+  --terra-income-chart: var(--accent-sage);
+  --terra-control-border: #8C8477;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+  position: relative;
+  isolation: isolate;
+  font-family: var(--warm-font);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+html.dark [data-warm-kinetic="foundation"][data-heritage="overview"] {
+  --terra-danger-text: #F1A08A;
+  --terra-primary-solid: #315C41;
+  --terra-primary-hover: #3D7250;
+  --terra-control-border: #A29A8C;
+}
+/* Layer a real, non-interactive ambient tone behind content. The gradient itself
+   is constant; a registered color property gives interpolable state changes. */
+@property --warm-aura-color {
+  syntax: "<color>";
+  initial-value: rgba(45,94,64,.10);
+  inherits: false;
+}
+[data-warm-kinetic="foundation"][data-heritage="overview"]::before {
+  --warm-aura-color: var(--warm-aura-neutral);
+  content: "";
+  position: fixed;
+  top: -180px;
+  left: 50%;
+  width: min(960px,100vw);
+  height: 480px;
+  transform: translateX(-50%);
+  background: radial-gradient(ellipse at center, var(--warm-aura-color) 2%, transparent 72%);
+  filter: blur(90px);
+  pointer-events: none;
+  z-index: -1;
+  transition: --warm-aura-color 650ms var(--warm-ease);
+}
+[data-warm-kinetic="foundation"][data-warm-aura="family"]::before { --warm-aura-color: var(--warm-aura-family); }
+[data-warm-kinetic="foundation"][data-warm-aura="overspend"]::before { --warm-aura-color: var(--warm-aura-over); }
+[data-warm-kinetic="foundation"][data-heritage="overview"][data-warm-private="true"]::before {transition:none;--warm-aura-color:var(--warm-aura-neutral);}
+[data-warm-kinetic="foundation"][data-heritage="overview"] :is(.font-headline,.font-body,.font-display) {font-family:var(--warm-font);}
+[data-warm-kinetic="foundation"][data-heritage="overview"] :is(h1,[data-overview-toolbar] h1) {
+  font-size:clamp(26px,3vw,30px);
+  font-weight:600;
+  letter-spacing:-.03em;
+  line-height:1.15;
+}
+[data-warm-kinetic="foundation"][data-heritage="overview"] [data-overview-financial-summary].terra-layout-surface {
+  background:transparent!important;
+}
+[data-warm-kinetic="foundation"][data-heritage="overview"][data-overview-composition="b-plus-r2"] [data-overview-layout][data-terra-grid="summary"] .terra-overview-summary-main,
+[data-warm-kinetic="foundation"][data-heritage="overview"][data-overview-composition="b-plus-r2"] [data-overview-financial-summary]>.terra-overview-summary-zone.terra-overview-summary-main {
+  background:transparent;
+  padding:16px;
+  border:0;
+  border-radius:0;
+  box-shadow:none;
+}
+[data-warm-kinetic="foundation"][data-heritage="overview"][data-overview-composition="b-plus-r2"] [data-overview-financial-summary] [data-overview-summary-zone="balance"] .terra-overview-main-amount:not([data-wide-money="true"]) {
+  font-size:clamp(42px,6.5vw,68px);
+  /* The current 46% data lane is narrower than the browser window on desktops. */
+  font-size:clamp(42px,min(6.5vw,6.5cqi),68px);
+  font-weight:600;
+  letter-spacing:-.04em;
+  line-height:1.08;
+  overflow-wrap:anywhere;
+  min-width:0;
+}
+[data-warm-kinetic="foundation"][data-heritage="overview"][data-overview-composition="b-plus-r2"] [data-overview-financial-summary] [data-overview-summary-zone="balance"] .terra-overview-main-amount[data-wide-money="true"] {
+  font-size:clamp(24px,5.4cqi,40px);
+  font-weight:600;
+  letter-spacing:-.04em;
+  line-height:1.15;
+  overflow-wrap:anywhere;
+}
+[data-warm-kinetic="foundation"] .warm-currency {font-size:.64em;opacity:.72;font-weight:500;letter-spacing:0;vertical-align:baseline;white-space:nowrap;}
+[data-warm-kinetic="foundation"] [data-overview-summary-heading] {font-size:13px;font-weight:500;color:var(--text-secondary);}
+[data-warm-kinetic="foundation"] .terra-overview-funds-identity {gap:6px;}
+[data-warm-kinetic="foundation"] .terra-overview-summary-today {margin-top:8px;}
+[data-warm-kinetic="foundation"] .terra-overview-scope,
+[data-warm-kinetic="foundation"] .terra-overview-scope button {border-radius:var(--r-pill);}
+[data-warm-kinetic="foundation"] .terra-overview-scope button[aria-pressed=true] {box-shadow:none;background:var(--accent-sage-soft);color:var(--accent-sage);font-weight:600;}
+[data-warm-kinetic="foundation"] button:focus-visible {outline:2px solid var(--terra-focus);outline-offset:2px;}
+[data-warm-kinetic="foundation"] .terra-press {transition:background-color 140ms var(--warm-ease),color 140ms var(--warm-ease),transform 120ms ease-out;}
+[data-warm-kinetic="foundation"] .terra-press:active {transform:scale(.96);}
+@media(max-width:767px) {
+  [data-warm-kinetic="foundation"][data-heritage="overview"][data-overview-composition="b-plus-r2"] [data-overview-financial-summary] [data-overview-summary-zone="balance"] .terra-overview-main-amount:not([data-wide-money="true"]) {
+    font-size:clamp(32px,10.8vw,42px);
+  }
+  [data-warm-kinetic="foundation"][data-heritage="overview"][data-overview-composition="b-plus-r2"] [data-overview-financial-summary]>.terra-overview-summary-zone.terra-overview-summary-main {padding:16px;}
+}
+@media(prefers-reduced-motion:reduce) {
+  [data-warm-kinetic="foundation"][data-heritage="overview"]::before {transition:none;}
+  [data-warm-kinetic="foundation"] .terra-press {transition:none;}
+  [data-warm-kinetic="foundation"] .terra-press:active {transform:none;}
+}
+
+/* Context comes first in the mobile reading and keyboard order. A standard
+   first chart then anchors the next section before monthly secondary totals. */
+@media(max-width:767px) {
+  [data-warm-kinetic="foundation"][data-heritage="overview"][data-overview-composition="b-plus-r2"] [data-overview-financial-summary]>.warm-month-context {
+    margin:0 0 4px;
+    padding:0;
+  }
+  [data-warm-kinetic="foundation"] [data-warm-month-totals] {
+    min-width:0;
+    padding:12px 0;
+    border-bottom:1px solid var(--hairline);
+  }
+  [data-warm-kinetic="foundation"] [data-warm-month-totals] .terra-overview-month-group {
+    display:grid;
+    gap:8px;
+  }
+  [data-warm-kinetic="foundation"] [data-warm-month-totals] .terra-overview-month-group:not([data-wide-money="true"]) {
+    grid-template-columns:minmax(0,2fr) minmax(0,1fr);
+  }
+  [data-warm-kinetic="foundation"] [data-warm-month-totals] .terra-overview-month-group[data-wide-money="true"] {grid-template-columns:minmax(0,1fr);}
+  [data-warm-kinetic="foundation"] [data-warm-month-totals] .terra-overview-month-group[data-wide-money="true"] .terra-overview-money-pair {grid-template-columns:minmax(0,1fr);}
+  [data-warm-kinetic="foundation"] [data-warm-month-totals] :is(dd,strong) {overflow-wrap:anywhere; min-width:0;}
+}
+
+/* Keep the monetary figures in their original type size. At phone widths the
+   full-width net result belongs below income/expenses, not in a third thin cell. */
+@media(max-width:479px) {
+  [data-warm-kinetic="foundation"] [data-warm-month-totals] .terra-overview-month-group:not([data-wide-money="true"]) {
+    grid-template-columns:minmax(0,1fr);
+  }
+  [data-warm-kinetic="foundation"] [data-warm-month-totals] .terra-overview-month-group:not([data-wide-money="true"]) .terra-overview-money-pair {
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,8.6rem),1fr));
+  }
+}
+
+/* Per-digit drums: React updates only the target transform of a stable place.
+   CSS interruptions continue from the actual current transform. */
+[data-warm-kinetic="foundation"] .warm-rolling-money {min-inline-size:0;}
+[data-warm-kinetic="foundation"] .warm-money-visual {display:inline-flex;flex-wrap:wrap;align-items:baseline;column-gap:.21em;row-gap:0;max-inline-size:100%;vertical-align:baseline;line-height:1.08;}
+[data-warm-kinetic="foundation"] .warm-money-group {display:inline-flex;white-space:nowrap;align-items:baseline;line-height:1.08;flex:none;min-width:0;}
+[data-warm-kinetic="foundation"] .warm-digit-mask {display:inline-flex;overflow:hidden;height:1.08em;line-height:1.08;vertical-align:baseline;}
+[data-warm-kinetic="foundation"] .warm-digit-track {display:flex;flex-direction:column;align-items:center;transition:transform 520ms cubic-bezier(.16,1,.3,1);will-change:transform;}
+[data-warm-kinetic="foundation"] .warm-digit-track>span {display:block;flex:none;height:1.08em;line-height:1.08;min-inline-size:1ch;text-align:center;}
+[data-warm-kinetic="foundation"] .warm-money-symbol {height:1.08em;line-height:1.08;}
+[data-warm-kinetic="foundation"] .warm-rolling-currency {margin-inline-start:.26em;}
+@media(max-width:359px) {
+  [data-warm-kinetic="foundation"][data-heritage="overview"][data-overview-composition="b-plus-r2"] [data-overview-financial-summary] [data-overview-summary-zone="balance"] .terra-overview-main-amount[data-wide-money="true"] {font-size:clamp(20px,5.2cqi,26px);}
+  [data-warm-kinetic="foundation"][data-heritage="overview"][data-overview-composition="b-plus-r2"] [data-overview-financial-summary] [data-overview-summary-zone="balance"] .terra-overview-main-amount[data-negative="true"]:not([data-wide-money="true"]) {font-size:clamp(28px,9vw,34px);}
+}
+[data-warm-kinetic="foundation"] .warm-limit-editor {min-width:0;}
+[data-warm-kinetic="foundation"] .warm-limit-trigger {display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;width:100%;border-radius:var(--r-inner);color:var(--text-secondary);text-align:left;font-size:13px;}
+[data-warm-kinetic="foundation"] .warm-limit-trigger strong {margin-inline-start:auto;color:var(--text-primary);font-weight:600;overflow-wrap:anywhere;min-width:0;text-align:right;}
+[data-warm-kinetic="foundation"] .warm-limit-trigger svg {flex:none;color:var(--accent-sage);}
+[data-warm-kinetic="foundation"] .warm-limit-trigger[aria-expanded=true] svg {transform:rotate(180deg);}
+[data-warm-kinetic="foundation"] .warm-limit-trigger:disabled {opacity:.65;cursor:not-allowed;}
+[data-warm-kinetic="foundation"] .warm-limit-panel {display:grid;min-width:0;gap:8px;padding:12px;border-radius:var(--r-inner);background:var(--bg-surface);box-shadow:var(--shadow-soft);font-size:13px;}
+[data-warm-kinetic="foundation"] .warm-limit-shell {overflow:hidden;min-width:0;}
+[data-warm-kinetic="foundation"] .warm-limit-context {color:var(--text-secondary);line-height:1.45;overflow-wrap:anywhere;}
+[data-warm-kinetic="foundation"] .warm-limit-label {font-weight:500;}
+[data-warm-kinetic="foundation"] .warm-limit-panel input[type=text] {min-height:44px;width:100%;min-width:0;padding:8px 10px;border-radius:var(--r-sm);background:var(--bg-surface-muted);border:1px solid var(--hairline-strong);color:var(--text-primary);font-size:16px;box-sizing:border-box;font-variant-numeric:tabular-nums;}
+[data-warm-kinetic="foundation"] .warm-limit-panel input:focus-visible {outline:2px solid var(--terra-focus);outline-offset:2px;}
+[data-warm-kinetic="foundation"] .warm-limit-panel input[type=range] {appearance:none;width:100%;min-height:44px;min-width:0;background:transparent;accent-color:var(--accent-sage);}
+[data-warm-kinetic="foundation"] .warm-limit-panel input[type=range]::-webkit-slider-runnable-track {height:6px;border-radius:9999px;background:linear-gradient(to right,var(--accent-sage) 0%,var(--accent-sage) var(--warm-range-progress),var(--bg-surface-muted) var(--warm-range-progress));}
+[data-warm-kinetic="foundation"] .warm-limit-panel input[type=range]::-webkit-slider-thumb {appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:var(--bg-surface);border:1px solid var(--terra-control-border);box-shadow:var(--shadow-soft);}
+[data-warm-kinetic="foundation"] .warm-limit-panel input[type=range]::-moz-range-track {height:6px;background:var(--bg-surface-muted);border-radius:9999px;}
+[data-warm-kinetic="foundation"] .warm-limit-panel input[type=range]::-moz-range-progress {height:6px;background:var(--accent-sage);border-radius:9999px;}
+[data-warm-kinetic="foundation"] .warm-limit-panel input[type=range]::-moz-range-thumb {width:22px;height:22px;border-radius:50%;background:var(--bg-surface);border:1px solid var(--terra-control-border);box-shadow:var(--shadow-soft);}
+[data-warm-kinetic="foundation"] .warm-limit-panel [role=alert] {color:var(--terra-danger-text);}
+[data-warm-kinetic="foundation"] .warm-limit-actions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;}
+[data-warm-kinetic="foundation"] .warm-limit-actions button {min-width:44px;min-height:44px;border-radius:var(--r-pill);padding-inline:14px;color:var(--text-primary);}
+[data-warm-kinetic="foundation"] .warm-limit-actions button.warm-limit-apply {background:var(--terra-primary-solid);color:var(--terra-on-primary);}
+[data-warm-kinetic="foundation"] .warm-limit-actions button:disabled {opacity:.55;}
+@media(prefers-reduced-motion:reduce) {
+ [data-warm-kinetic="foundation"] .warm-digit-track {transition:none!important;transition-delay:0ms!important;will-change:auto;}
+ [data-warm-kinetic="foundation"] .warm-limit-shell[data-open="true"] {height:auto!important;opacity:1!important;}
+ [data-warm-kinetic="foundation"] .warm-limit-shell[data-open="false"] {height:0!important;opacity:0!important;}
+}
+
+/* Magnetic Fiscal Rhythm — day-scale is the selected calendar month.
+   Scope the height to this Overview; legacy week/year plots keep the same box. */
+[data-warm-kinetic="foundation"][data-heritage="overview"] .terra-overview-chart-plot:not([data-compact-empty="true"]) {height:196px!important;}
+[data-warm-kinetic="foundation"] .warm-wave {height:100%;min-width:0;display:grid;grid-template-rows:152px 44px;}
+[data-warm-kinetic="foundation"] .warm-wave-interaction {position:relative;min-width:0;height:152px;touch-action:pan-y;border-radius:var(--r-inner);cursor:crosshair;outline:none;}
+[data-warm-kinetic="foundation"] .warm-wave-interaction:focus-visible {outline:2px solid var(--terra-focus);outline-offset:3px;}
+[data-warm-kinetic="foundation"] .warm-wave-band {position:absolute;inset:0 0 12px;display:flex;align-items:stretch;gap:clamp(2px,.55vw,6px);height:140px;}
+[data-warm-kinetic="foundation"] .warm-wave-day {position:relative;flex:1;min-width:0;height:100%;display:flex;justify-content:center;--wave-normal:rgba(26,25,23,.16);--wave-future:rgba(26,25,23,.08);}
+html.dark [data-warm-kinetic="foundation"] .warm-wave-day {--wave-normal:rgba(246,243,236,.24);--wave-future:rgba(246,243,236,.12);}
+[data-warm-kinetic="foundation"] .warm-wave-ink {position:absolute;left:50%;width:100%;max-width:16px;min-height:6px;border-radius:9999px;background:var(--wave-normal);transform:translateX(-50%) translateY(var(--magnet-lift,0px)) scale(var(--magnet-scale-x,1),var(--magnet-scale-y,1));transform-origin:bottom center;transition:transform 380ms var(--warm-ease),height 120ms ease-out,background-color 120ms ease-out;pointer-events:none;}
+[data-warm-kinetic="foundation"] [data-magnet-live="true"] .warm-wave-ink {transition:transform 90ms ease-out,height 120ms ease-out,background-color 120ms ease-out;}
+[data-warm-kinetic="foundation"] [data-wave-negative="true"].warm-wave-ink {transform-origin:top center;}
+[data-warm-kinetic="foundation"] [data-wave-state="over"] .warm-wave-ink {background:var(--accent-terracotta);}
+[data-warm-kinetic="foundation"] [data-wave-state="future"] .warm-wave-ink {background:var(--wave-future);}
+[data-warm-kinetic="foundation"] [data-wave-state="future-recorded"] .warm-wave-ink {background:repeating-linear-gradient(135deg,var(--wave-normal) 0px,var(--wave-normal) 3px,var(--wave-future) 3px,var(--wave-future) 6px);border:1px dashed var(--text-secondary);}
+[data-warm-kinetic="foundation"] [data-wave-state="correction"] .warm-wave-ink {background:var(--accent-cobalt);}
+[data-warm-kinetic="foundation"] [data-wave-selected="true"] .warm-wave-ink {background:var(--accent-sage);}
+[data-warm-kinetic="foundation"] [data-wave-state="over"][data-wave-selected="true"] .warm-wave-ink {background:var(--accent-terracotta);outline:1px solid var(--text-primary);outline-offset:1px;}
+[data-warm-kinetic="foundation"] [data-wave-state^="future"][data-wave-selected="true"] .warm-wave-ink {outline:2px solid var(--accent-sage);outline-offset:1px;background:var(--wave-future);}
+[data-warm-kinetic="foundation"] [data-wave-state="future-recorded"][data-wave-selected="true"] .warm-wave-ink {background:repeating-linear-gradient(135deg,var(--wave-normal) 0px,var(--wave-normal) 3px,var(--wave-future) 3px,var(--wave-future) 6px);}
+[data-warm-kinetic="foundation"] [data-wave-state="correction"][data-wave-selected="true"] .warm-wave-ink {background:var(--accent-cobalt);outline:1px solid var(--text-primary);}
+[data-warm-kinetic="foundation"] .warm-wave-guide {position:absolute;left:0;right:0;border-top:1px dashed color-mix(in srgb,var(--accent-sage) 50%,transparent);pointer-events:none;z-index:1;transition:bottom 120ms ease-out;}
+[data-warm-kinetic="foundation"] .warm-wave-zero-line {position:absolute;left:0;right:0;border-top:1px solid var(--hairline-strong);pointer-events:none;z-index:1;}
+[data-warm-kinetic="foundation"] .warm-wave-beacon {position:absolute;left:50%;top:3px;width:8px;height:8px;transform:translateX(-50%);border-radius:50%;background:var(--accent-amber);z-index:2;pointer-events:none;}
+[data-warm-kinetic="foundation"] .warm-wave-beacon::after {content:"";position:absolute;inset:0;border:1px solid var(--accent-amber);border-radius:50%;animation:warm-wave-pulse 2.2s ease-out infinite;animation-play-state:paused;}
+[data-warm-kinetic="foundation"] .warm-wave-beacon[data-playing="true"]::after {animation-play-state:running;}
+@keyframes warm-wave-pulse{0%{scale:1;opacity:.6}100%{scale:2.4;opacity:0}}
+[data-warm-kinetic="foundation"] .warm-wave-ticks {position:absolute;inset:auto 0 0;height:12px;color:var(--text-secondary);font-size:10px;line-height:12px;pointer-events:none;}
+[data-warm-kinetic="foundation"] .warm-wave-ticks span {position:absolute;transform:translateX(-50%);white-space:nowrap;}
+[data-warm-kinetic="foundation"] .warm-wave-tooltip {position:absolute;z-index:4;top:3px;left:50%;transform:translateX(-50%);width:max-content;max-width:min(calc(100% - 8px),320px);display:flex;flex-wrap:wrap;justify-content:center;column-gap:5px;row-gap:2px;padding:5px 10px;background:var(--bg-island);color:var(--text-on-dark);border-radius:var(--r-inner);font-size:12px;line-height:1.35;box-shadow:var(--shadow-soft);pointer-events:none;text-align:center;overflow-wrap:anywhere;box-sizing:border-box;}
+[data-warm-kinetic="foundation"] .warm-wave-tooltip strong {font-variant-numeric:tabular-nums;font-weight:600;white-space:normal;overflow-wrap:anywhere;}
+[data-warm-kinetic="foundation"] .warm-wave-tooltip span:last-child:not(:first-child) {flex-basis:100%;}
+[data-warm-kinetic="foundation"] .warm-wave-actions {display:flex;align-items:center;justify-content:flex-end;min-width:0;gap:2px;}
+[data-warm-kinetic="foundation"] .warm-wave-selected-label {margin-inline-end:auto;color:var(--text-secondary);font-size:12px;line-height:1.25;overflow-wrap:anywhere;min-width:0;}
+[data-warm-kinetic="foundation"] .warm-wave-actions button {display:inline-flex;align-items:center;justify-content:center;gap:3px;min-height:44px;min-width:44px;padding-inline:6px;flex:none;color:var(--terra-primary-text);font-size:13px;font-weight:600;border-radius:var(--r-sm);}
+@media(prefers-reduced-motion:reduce){
+ [data-warm-kinetic="foundation"] .warm-wave-ink,[data-warm-kinetic="foundation"] [data-magnet-live="true"] .warm-wave-ink {transform:translateX(-50%)!important;transition:none!important;}
+ [data-warm-kinetic="foundation"] .warm-wave-guide {transition:none!important;}
+ [data-warm-kinetic="foundation"] .warm-wave-beacon::after {animation:none!important;opacity:0;}
+}
+
+[data-warm-kinetic="foundation"] .warm-wave-guide-swatch {border-color:color-mix(in srgb,var(--accent-sage) 50%,transparent);}
+[data-warm-kinetic="foundation"] .warm-wave-due-legend span {display:inline-block;width:8px;height:8px;background:var(--accent-amber);border-radius:50%;margin-inline:4px;flex:none;}
+
+[data-warm-kinetic=foundation] .warm-wave{grid-template-rows:calc(var(--wave-band-height,140px) + 12px) 44px}
+[data-warm-kinetic=foundation] .warm-wave-interaction{height:calc(var(--wave-band-height,140px) + 12px)}
+[data-warm-kinetic=foundation] .warm-wave-band{height:var(--wave-band-height,140px)}
+@media(max-width:320px){
+ [data-warm-kinetic=foundation][data-heritage=overview] .terra-overview-chart-plot:not([data-compact-empty=true]){height:156px!important}
+ [data-warm-kinetic=foundation][data-heritage=overview] .terra-overview-chart-card [data-chart-actions][data-scale=day].terra-chart-compact-actions{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:0 4px!important}
+ [data-warm-kinetic=foundation][data-heritage=overview] .terra-overview-chart-card [data-chart-actions][data-scale=day] .terra-chart-period-total:not(.sr-only){grid-column:1/-1}
+ [data-warm-kinetic=foundation][data-heritage=overview] [data-chart-actions][data-scale=day] :is(.terra-chart-rail,.terra-editorial-chart-mode)>button{font-size:12px!important;padding-inline:3px!important;min-width:44px}
+ [data-warm-kinetic=foundation][data-heritage=overview][data-overview-composition=b-plus-r2] [data-overview-financial-summary]>.terra-overview-summary-zone.terra-overview-summary-main{padding:10px 8px!important;gap:4px!important}
+ [data-warm-kinetic=foundation] .terra-overview-summary-today{margin-top:4px}
+ [data-warm-kinetic=foundation] .terra-overview-chart-card [data-chart-heading] p{font-size:11px;line-height:1.25}
+}

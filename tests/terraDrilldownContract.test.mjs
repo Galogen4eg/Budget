@@ -23,6 +23,7 @@ test('analytics passes privacy to mobile and suppresses raw financial chart and 
  assert.match(mobile,/<DrillDownAnalyticsChart/);
  assert.match(desktop,/<DrillDownAnalyticsChart/);
  assert.match(mobile,/chartData=\{chartData\}/);
- assert.match(desktop,/buildAnalyticsSeries\(familyTransactions/);
+ assert.match(desktop,/flowRows=useMemo\(\(\)=>warmFinancialRows\(familyTransactions/);
+ assert.match(desktop,/buildAnalyticsSeries\(flowRows/);
  assert.doesNotMatch(read('components/TerraOverview.tsx'),/targetReserveGoal|reservePercent/);
 });

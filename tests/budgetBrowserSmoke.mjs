@@ -1,3 +1,4 @@
+import {clickIslandRoute,openIslandManual} from './islandNavigation.mjs';
 import {createQaCollector} from './qaCaseCollector.mjs';
 import {meetsTouchDimension,meetsTouchTarget,TOUCH_TARGET_MEASURED_MIN_PX} from './touchTargetGeometry.mjs';
 import assert from 'node:assert/strict';
@@ -121,13 +122,17 @@ async function captureOverviewR2(page,label,width){
   await root.locator('[data-overview-category-row]:visible').first().waitFor({state:'visible'});
   const chart=root.getByTestId(width<768?'overview-chart-mobile':'overview-chart-desktop');
   await chart.locator('[data-terra-chart-visual="true"]').waitFor({state:'visible'});
-  await chart.locator('.recharts-bar-rectangle:visible').first().waitFor({state:'visible'});
+  await chart.locator('[data-warm-wave-day] .warm-wave-ink:visible').first().waitFor({state:'visible'});
+  const waveDays=await chart.locator('[data-warm-wave-day]').count();
+  assert.ok(waveDays>=28&&waveDays<=31,label+' daily wave must retain all days of selected month');
+  assert.ok(await chart.locator('[data-wave-amount]:not([data-wave-amount="0"])').count()>0,label+' populated wave did not render actual amounts');
   await page.evaluate(()=>document.fonts.ready);
   await root.evaluate(el=>{el.scrollTop=0;});
   const geometry=await summary.evaluate(el=>{
     const funds=el.querySelector('.terra-overview-summary-main');
     const core=funds.querySelector('.terra-overview-funds-core');
-    const accounts=funds.querySelector('.terra-overview-funds-accounts');
+    const accounts=funds.querySelector('.terra-overview-funds-accounts')??[...el.closest('[data-testid=overview-scroll-container]').querySelectorAll('.warm-mobile-account-details .terra-overview-funds-accounts')].find(e=>e.getClientRects().length);
+    if(!accounts)throw Error('Visible account/reserve details missing');
     const style=getComputedStyle(funds);
     const rect=funds.getBoundingClientRect();
     const inner=core.getBoundingClientRect();
@@ -333,7 +338,7 @@ try{
   const ready=await qa.run('preview setup',async()=>{
     await waitForServer();
     await mkdir('artifacts/budget-browser',{recursive:true});
-    browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+    browser=await chromium.launch({...(process.env.CHROMIUM_EXECUTABLE?{executablePath:process.env.CHROMIUM_EXECUTABLE}:{}),headless:true,args:['--no-sandbox','--disable-gpu','--no-zygote']});
   });
   const viewports=overviewOnly? [['phone-390-light',390,844],['desktop-1440-light',1440,900],['phone-390-dark',390,844],['desktop-1440-dark',1440,900]] : [['phone-320',320,700],['phone-390',390,844],['tablet-768',768,1024],['laptop-1280',1280,800],['desktop-1440',1440,900],['desktop-1920',1920,1080]];
 
@@ -461,7 +466,7 @@ try{
        probe.remove();
        return {actual,cdn:!!document.querySelector('script[src*="cdn.tailwindcss.com"]'),localSheets:[...document.styleSheets].some(s=>s.href&&new URL(s.href).origin===location.origin&&/\/assets\/.*\.css$/.test(new URL(s.href).pathname))};
      });
-     assert.deepEqual(compiled.actual,{display:'flex',minHeight:'44px',radius:'16px',background:'rgb(255, 252, 247)',color:'rgb(31, 42, 36)'},label+': compiled CSS contract');
+     assert.deepEqual(compiled.actual,{display:'flex',minHeight:'44px',radius:'16px',background:'rgb(253, 251, 247)',color:'rgb(26, 25, 23)'},label+': compiled CSS contract');
      assert.equal(compiled.cdn,false,label+': runtime Tailwind CDN still present');
      assert.equal(compiled.localSheets,true,label+': compiled CSS asset missing');
       assert.equal(await page.locator('.terra-splash').count(),0);
@@ -594,7 +599,7 @@ try{
         '1920: undersized day details close action '+JSON.stringify(closeBounds));
       await closeDay.click();
       await dayDialog.waitFor({state:'hidden'});
-      await page.getByRole('button',{name:'Добавить операцию',exact:true}).filter({visible:true}).first().click();
+      await openIslandManual(page);
       await page.getByRole('heading',{name:'Новая операция'}).waitFor({state:'visible'});
       const amountField=page.getByRole('textbox',{name:'Сумма операции'});
       await amountField.fill('1250');
@@ -603,6 +608,8 @@ try{
       await incomeTab.click();
       assert.equal(await incomeTab.getAttribute('aria-pressed'),'true','1920: income mode not selected');
       await page.getByRole('button',{name:'Закрыть модальное окно'}).click();
+      await page.getByText('Закрыть без сохранения?',{exact:true}).waitFor();
+      await page.getByRole('button',{name:'Отменить ввод',exact:true}).click();
       await page.getByRole('heading',{name:'Новая операция'}).waitFor({state:'hidden'});
       assert.deepEqual(errors,[],'1920: calendar or transaction dialog raised runtime errors');
       console.log('PASS desktop-1920 calendar day details and unsaved transaction form');
@@ -797,7 +804,7 @@ try{
     const plansOverflow=await page.evaluate(()=>({viewport:innerWidth,body:document.body.scrollWidth,document:document.documentElement.scrollWidth}));
     assert.ok(plansOverflow.body<=plansOverflow.viewport+2&&plansOverflow.document<=plansOverflow.viewport+2,label+': plans horizontal overflow '+JSON.stringify(plansOverflow));
     await page.screenshot({path:'artifacts/budget-browser/'+label+'-plans.png',fullPage:true,animations:'disabled'});
-    await page.getByRole('button',{name:'Обзор',exact:true}).filter({visible:true}).first().click();
+    await page.getByRole('button',{name:'Фокус',exact:true}).filter({visible:true}).first().click();
     await plans.waitFor({state:'hidden'});
     await page.getByRole('button',{name:'Планы',exact:true}).filter({visible:true}).first().click();
     await plans.waitFor({state:'visible'});
@@ -810,11 +817,11 @@ try{
     // content, without sending messages or claiming message-sync verification.
     if(width<768){
       const nav=page.getByRole('navigation',{name:'Основная навигация'});
-      await nav.getByRole('button',{name:'Чат',exact:true}).click();
+      await clickIslandRoute(page,'Чат');
       await verifyMobileScroll(page,'chat-messages-scroll-container',label,{requireOverflow:true,synthetic:true});
       await page.getByRole('button',{name:'К спискам чатов'}).click();
       await verifyMobileScroll(page,'chat-topics-scroll-container',label);
-      await nav.getByRole('button',{name:'Сервисы',exact:true}).click();
+      await clickIslandRoute(page,'Сервисы');
       await verifyMobileScroll(page,'services-scroll-container',label);
       await page.getByRole('button',{name:/Долги/}).filter({visible:true}).first().click();
       await verifyMobileScroll(page,'services-scroll-container',label,{requireOverflow:true});
@@ -822,8 +829,8 @@ try{
     }
     // Geometry, not a fixed pixel spacer, is the contract.
     if(width<768){
-      for(const [id,name] of [['overview','Обзор'],['budget','Бюджет'],['plans','Планы'],['shopping','Покупки'],['chat','Чат'],['services','Сервисы']]){
-        await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name,exact:true}).click();
+      for(const [id,name] of [['overview','Фокус'],['budget','Бюджет'],['plans','Планы'],['shopping','Покупки'],['chat','Чат'],['services','Сервисы']]){
+        await clickIslandRoute(page,name);
         const panel=page.locator('[data-tab-panel="'+id+'"]');
         await panel.waitFor({state:'visible'});
         await panel.locator('[data-terra-mobile-header]').filter({visible:true}).first().waitFor({state:'visible'});
@@ -840,7 +847,7 @@ try{
       });
       await phase('settings-interactions',async()=>{
     // Exercise the actual settings dialog at every viewport. Changes are local demo only.
-    const nav=page.getByRole('navigation',{name:width<768?'Основная навигация':'Основное меню'});
+    const nav=page.getByRole('navigation',{name:'Основная навигация'});
     const openSettings=page.getByRole('button',{name:/^(Настройки|Настройки и профиль)$/}).filter({visible:true}).first();
     await openSettings.click();
     const settingsDialog=page.getByRole('dialog',{name:'Настройки',exact:true});
@@ -866,7 +873,8 @@ try{
       await showShared.click();
       assert.equal(await showShared.getAttribute('aria-checked'),'false');
       await settingsDialog.getByRole('button',{name:'Закрыть настройки'}).filter({visible:true}).click();
-      await nav.getByRole('button',{name:'Обзор',exact:true}).click();
+      await settingsDialog.waitFor({state:'hidden'});
+      await nav.getByRole('button',{name:'Фокус',exact:true}).click();
       assert.equal(await page.getByRole('button',{name:'Семейный',exact:true}).filter({visible:true}).count(),0);
       assert.equal(await page.locator('[data-tab-panel="overview"]').getByRole('group',{name:'Область бюджета'}).filter({visible:true}).count(),0,label+' redundant personal-only toggle');
       await page.getByText(/итог личных операций/i).filter({visible:true}).first().waitFor({state:'visible'});
@@ -885,7 +893,8 @@ try{
     }
     const appearance=settingsDialog.locator('.terra-appearance-grid');
     await appearance.waitFor({state:'visible'});
-    assert.equal(await appearance.locator(':scope > section').count(),2);
+    assert.equal(await appearance.locator(':scope > section').count(),3);
+    assert.equal(await appearance.locator('[data-warm-feedback]').count(),1);
     assert.ok(await appearance.evaluate(el=>el.scrollWidth<=el.clientWidth+2),label+': appearance overflow');
     const themes=settingsDialog.getByRole('group',{name:'Тема приложения'});
     const startupSelect=settingsDialog.getByRole('combobox',{name:'Стартовый раздел'});
@@ -915,17 +924,17 @@ try{
     await settingsDialog.getByText('Настройки не найдены',{exact:true}).filter({visible:true}).waitFor({state:'visible'});
     await settingsSearch.fill('');
     await settingsDialog.getByRole('button',{name:/^Персонализация/}).filter({visible:true}).first().click();
-    assert.equal(await settingsDialog.getByRole('checkbox',{name:'Обзор',exact:true}).isDisabled(),true,label+': overview must remain reachable');
+    assert.equal(await settingsDialog.getByRole('checkbox',{name:'Фокус',exact:true}).isDisabled(),true,label+': overview must remain reachable');
     const services=settingsDialog.getByRole('checkbox',{name:'Сервисы',exact:true});
     const startup=settingsDialog.getByRole('combobox',{name:'Стартовый раздел'});
     await startup.selectOption('services');
     assert.equal(await startup.inputValue(),'services');
     await services.uncheck();
-    await nav.getByRole('button',{name:'Сервисы',exact:true}).waitFor({state:'detached'});
+    await page.waitForFunction(()=>!document.querySelector('[data-warm-island]')?.getAttribute('data-enabled-routes').split(',').includes('services'));
     assert.equal(await startup.inputValue(),'overview',label+': invalid startup tab not reset');
     await services.check();
-    await nav.getByRole('button',{name:'Сервисы',exact:true}).waitFor({state:'visible'});
-    await settingsDialog.getByRole('group',{name:'Персонализация',exact:true}).getByRole('button',{name:'Обзор',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('[data-warm-island]')?.getAttribute('data-enabled-routes').split(',').includes('services'));
+    await settingsDialog.getByRole('group',{name:'Персонализация',exact:true}).getByRole('button',{name:'Фокус',exact:true}).click();
     const shoppingWidget=settingsDialog.getByRole('checkbox',{name:'Список покупок',exact:true});
     await shoppingWidget.uncheck();
     const settingsOverflow=await settingsDialog.evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth}));
@@ -933,14 +942,14 @@ try{
     await page.screenshot({path:'artifacts/budget-browser/'+label+'-settings.png',fullPage:true,animations:'disabled'});
     await settingsDialog.getByRole('button',{name:'Закрыть настройки'}).filter({visible:true}).click();
     await settingsDialog.waitFor({state:'hidden'});
-    await nav.getByRole('button',{name:'Обзор',exact:true}).click();
+    await nav.getByRole('button',{name:'Фокус',exact:true}).click();
     await page.getByRole('heading',{name:/^Список покупок$/i}).filter({visible:true}).first().waitFor({state:'hidden'});
     // Reopen from a section with an accessible header action, restore the card,
     // then inspect the PWA guide without opening a native installation dialog.
     await nav.getByRole('button',{name:'Планы',exact:true}).click();
     await openSettings.click();
     await settingsDialog.getByRole('button',{name:/^Персонализация/}).filter({visible:true}).first().click();
-    await settingsDialog.getByRole('group',{name:'Персонализация',exact:true}).getByRole('button',{name:'Обзор',exact:true}).click();
+    await settingsDialog.getByRole('group',{name:'Персонализация',exact:true}).getByRole('button',{name:'Фокус',exact:true}).click();
     assert.equal(await shoppingWidget.isChecked(),false,label+': widget preference not retained');
     await shoppingWidget.check();
     if(width<768)await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();
@@ -961,7 +970,7 @@ try{
     }
     await settingsDialog.getByRole('button',{name:'Закрыть настройки'}).filter({visible:true}).click();
     await settingsDialog.waitFor({state:'hidden'});
-    await nav.getByRole('button',{name:'Обзор',exact:true}).click();
+    await nav.getByRole('button',{name:'Фокус',exact:true}).click();
     await page.getByRole('heading',{name:/^Список покупок$/i}).filter({visible:true}).first().waitFor({state:'visible'});
     assert.deepEqual(errors,[],label+': settings runtime errors');
 
@@ -1012,7 +1021,7 @@ try{
     }
     console.log('PASS',label,'login visible, no horizontal overflow or page errors');
 
-      },{recover:async()=>{await page.getByRole('button',{name:'Обзор',exact:true}).filter({visible:true}).first().click();}});
+      },{recover:async()=>{await page.getByRole('button',{name:'Фокус',exact:true}).filter({visible:true}).first().click();}});
 
       // A populated geometry case must not depend on the default demo's historical dates.
       // Reuse the focused overview's current-month fixture in a separate isolated context.
@@ -1085,7 +1094,7 @@ try{
           await page.locator('nav').getByRole('button',{name:'Бюджет',exact:true}).filter({visible:true}).first().click();
           const budget=page.locator('[data-tab-panel="budget"]');await budget.waitFor({state:'visible'});
           assert.doesNotMatch(await budget.innerText(),/семейн|траты семьи|все участники/iu);
-          await page.locator('nav').getByRole('button',{name:'Обзор',exact:true}).filter({visible:true}).first().click();
+          await page.locator('nav').getByRole('button',{name:'Фокус',exact:true}).filter({visible:true}).first().click();
           await assertPersonalOverview();
           await page.reload({waitUntil:'domcontentloaded'});
           const demo=page.getByRole('button',{name:/Локальный демо-режим/});
@@ -1170,7 +1179,7 @@ try{
             assert.equal(await toggle.getAttribute('aria-expanded'),'true');
             await history.getByRole('combobox',{name:'Тип операций в истории'}).waitFor({state:'visible'});
             await toggle.click();
-            await page.locator('nav').getByRole('button',{name:'Обзор',exact:true}).filter({visible:true}).first().click();
+            await page.locator('nav').getByRole('button',{name:'Фокус',exact:true}).filter({visible:true}).first().click();
             await assertPersonalOverview();
             console.log('PASS BUDGET B1 PERSONAL '+label+' '+theme+' '+JSON.stringify(geometry));
           }

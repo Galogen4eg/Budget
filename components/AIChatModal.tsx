@@ -1,6 +1,7 @@
 import React from 'react';
 import {createPortal} from 'react-dom';
-import {motion,useReducedMotion} from 'framer-motion';
+import {motion} from 'framer-motion';
+import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
 import AIChat from './AIChat';
 import useBodyScrollLock from '../hooks/useBodyScrollLock';
 import {useModalSurface} from '../hooks/useDialogFocus';
@@ -10,11 +11,13 @@ import {terraTransition} from '../utils/uiMotion';
 
 interface AIChatModalProps {
   onClose: () => void;
+  entryMode?:'smart'|'voice';
+  onConfirmedAction?:()=>void;
   onOpenSettings?: () => void;
   onOpenReconciliation?: () => void;
 }
 
-const AIChatModal: React.FC<AIChatModalProps> = ({onClose,onOpenSettings,onOpenReconciliation}) => {
+const AIChatModal: React.FC<AIChatModalProps> = ({onClose,onOpenSettings,onOpenReconciliation,entryMode,onConfirmedAction}) => {
   useBodyScrollLock();
   useModalBackHandler(true,onClose);
   const surface=useModalSurface(onClose,{initialSelector:'[aria-label="Закрыть чат"]'});
@@ -28,12 +31,12 @@ const AIChatModal: React.FC<AIChatModalProps> = ({onClose,onOpenSettings,onOpenR
         transition={terraTransition(reduced,.18)} onClick={onClose} aria-hidden="true"
         className="absolute inset-0 bg-black/40"/>
       <motion.div {...surface} role="dialog" aria-modal="true" aria-label="ИИ-помощник"
-        data-testid="terra-ai-dialog" data-terra-settle-panel
+        data-testid="terra-ai-dialog" data-terra-settle-panel data-warm-smart={entryMode?'true':undefined}
         initial={reduced?false:{opacity:0,y:8}} animate={{opacity:1,y:0}} exit={{opacity:0,y:8}}
         transition={terraTransition(reduced,.20)}
         className="relative bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-[1200px] h-full max-h-full md:rounded-2xl md:border border-[var(--terra-border)] shadow-lg overflow-hidden flex flex-col min-h-0"
         onClick={e=>e.stopPropagation()}>
-        <AIChat onClose={onClose} onOpenSettings={onOpenSettings} onOpenReconciliation={onOpenReconciliation}/>
+        <AIChat entryMode={entryMode} onConfirmedAction={onConfirmedAction} onClose={onClose} onOpenSettings={onOpenSettings} onOpenReconciliation={onOpenReconciliation}/>
       </motion.div>
     </div>,document.body
   );

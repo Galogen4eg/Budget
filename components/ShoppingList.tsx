@@ -3,6 +3,9 @@ import { ShoppingItem, AppSettings, FamilyMember } from '../types';
 import ShoppingListDesktop from './ShoppingListDesktop';
 import ShoppingListMobile from './ShoppingListMobile';
 import ShoppingQuickListsPanel from './ShoppingQuickListsPanel';
+import {useAuth} from '../contexts/AuthContext';
+import {useWarmShoppingCompletion} from '../hooks/useWarmShoppingCompletion';
+import './warmShoppingServices.css';
 
 export interface ShoppingListProps {
   items: ShoppingItem[];
@@ -17,6 +20,8 @@ export interface ShoppingListProps {
 }
 
 export const ShoppingList: React.FC<ShoppingListProps> = (props) => {
+  const {familyId,user}=useAuth();
+  const completion=useWarmShoppingCompletion(props.items,familyId,user?.uid);
   const [isDesktop, setIsDesktop] = useState(() => 
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
   );
@@ -31,9 +36,9 @@ export const ShoppingList: React.FC<ShoppingListProps> = (props) => {
   }, []);
 
   return (
-    <div className="h-full min-h-0 flex flex-col">
+    <div data-warm-shopping="true" className="h-full min-h-0 flex flex-col">
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {isDesktop ? <ShoppingListDesktop {...props} beforeContent={<ShoppingQuickListsPanel items={props.items} members={props.members}/>}/> : <ShoppingListMobile {...props} beforeContent={<ShoppingQuickListsPanel items={props.items} members={props.members}/>}/>}
+        {isDesktop ? <ShoppingListDesktop {...props} completion={completion} beforeContent={<ShoppingQuickListsPanel items={props.items} members={props.members}/>}/> : <ShoppingListMobile {...props} completion={completion} beforeContent={<ShoppingQuickListsPanel items={props.items} members={props.members}/>}/>}
       </div>
     </div>
   );

@@ -11,6 +11,23 @@ function containsDialog(node:Node){
 }
 export function TerraToaster({scope,theme}:{scope:string;theme:'light'|'dark'}){
  const previousScope=useRef(scope);
+ // SOLIS has real two-row responsive chrome and a separate section rail.
+ // Feedback must remain interactive without covering either navigation surface.
+ useLayoutEffect(()=>{
+  const shell=document.querySelector<HTMLElement>('[data-solis-shell]');if(!shell)return;
+  let chrome:HTMLElement[]=[];
+  const sync=()=>{
+   const bottom=Math.max(0,...chrome.filter(node=>node.getClientRects().length>0).map(node=>node.getBoundingClientRect().bottom));
+   shell.style.setProperty('--solis-toast-top',`${Math.ceil(bottom)+8}px`);
+  };
+  const resize=new ResizeObserver(sync);
+  const refresh=()=>{
+   resize.disconnect();chrome=Array.from(shell.querySelectorAll<HTMLElement>(':scope > [data-solis-header], :scope > .solis-section-strip'));
+   chrome.forEach(node=>resize.observe(node));sync();
+  };
+  refresh();const children=new MutationObserver(refresh);children.observe(shell,{childList:true});
+  return()=>{children.disconnect();resize.disconnect();shell.style.removeProperty('--solis-toast-top');};
+ },[]);
  const retire=()=>{
   // Read Sonner's live store at the navigation boundary, not a React render snapshot.
   for(const id of passiveSuccessIds(toast.getToasts()))toast.dismiss(id);

@@ -112,3 +112,7 @@ html[data-warm-reduced-motion=true] [data-solis-operations-view] :is(.solis-real
 @media(min-width:768px){
  [data-solis-shell][data-solis-hub=operations] [data-warm-services][data-solis-receipt-shell=true] [data-testid=services-scroll-container]{max-width:1200px;padding-inline:24px;}
 }
+/* Confined to the real bank-statement review: maintain 4.5:1 text and
+ * 3:1 visible search boundary without recoloring decorative SOLIS gold. */
+html:not(.dark) [data-solis-portal] [data-testid=import-unrecognized-status]{color:#a5521a!important;}
+[data-solis-portal] [data-testid=import-header] [data-terra-search-field] .terra-search-input{border-color:color-mix(in srgb,var(--terra-muted) 75%,var(--terra-surface));}

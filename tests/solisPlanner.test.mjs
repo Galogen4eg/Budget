@@ -45,3 +45,12 @@ test('Wallet denied deletion resolves the original logical card opener only afte
  assert.match(s,/performance.now\(\)-start<1200/);assert.match(s,/return\(\)=>cancelAnimationFrame\(frame\)/);
  assert.match(s,/\[active,cardToDelete,editingCard,activeBarcodeCard,walletFocusScope\]/);
 });
+
+
+test('SOLIS service grid wins lazy legacy stylesheet order without changing actual service controls',()=>{
+ const css=read('components/solisPlanner.css'),service=read('components/ServicesHub.tsx');
+ assert.match(css,/\[data-warm-services=true\]\[data-solis-home-view=services\] \.terra-service-grid\{[^}]*grid-template-columns:repeat\(3,minmax\(0,1fr\)\);gap:16px/);
+ assert.match(css,/@media\(max-width:759px\)\{\[data-warm-services=true\]\[data-solis-home-view=services\] \.terra-service-grid\{grid-template-columns:minmax\(0,1fr\);gap:10px/);
+ assert.match(service,/data-warm-services="true" data-solis-home-view=\{homeView/);
+ assert.match(service,/data-purpose="service-cards-grid"/);assert.match(service,/data-service-id=\{app.id\}/);
+});

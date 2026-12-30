@@ -124,3 +124,26 @@ test('Intermediate SOLIS financial header wraps context without removing real co
  assert.match(header,/aria-label="AI Ассистент"/);assert.match(header,/OverviewDesktopMonthPicker/);
  assert.match(css,/min-width:44px!important;width:44px;min-height:44px!important/);
 });
+
+test('Bank statement review contrast is confined to its actual status and search field',()=>{
+ const css=read('components/solisOperations.css'),modal=read('components/ImportModal.tsx');
+ assert.match(css,/html:not\(\.dark\) \[data-solis-portal\] \[data-testid=import-unrecognized-status\]\{color:#a5521a!important;\}/);
+ assert.match(css,/\[data-solis-portal\] \[data-testid=import-header\] \[data-terra-search-field\] \.terra-search-input\{border-color:color-mix\(in srgb,var\(--terra-muted\) 75%,var\(--terra-surface\)\);\}/);
+ assert.match(modal,/data-testid="import-unrecognized-status"/);assert.match(modal,/label="Поиск по выписке"/);
+});
+
+
+test('SOLIS feedback clears the actual responsive chrome without changing toast lifetimes or actions',()=>{
+ const toaster=read('components/TerraToaster.tsx'),css=read('public/terra-ui.css');
+ assert.match(toaster,/document.querySelector<HTMLElement>\('\[data-solis-shell\]'\)/);
+ assert.match(toaster,/:scope > \[data-solis-header\], :scope > \.solis-section-strip/);
+ assert.match(toaster,/node.getBoundingClientRect\(\).bottom/);
+ assert.match(toaster,/shell.style.setProperty\('--solis-toast-top',`\$\{Math.ceil\(bottom\)\+8\}px`\)/);
+ assert.match(toaster,/const resize=new ResizeObserver\(sync\)/);
+ assert.match(toaster,/children.observe\(shell,\{childList:true\}\)/);
+ assert.match(toaster,/children.disconnect\(\);resize.disconnect\(\);shell.style.removeProperty\('--solis-toast-top'\)/);
+ assert.match(css,/\[data-terra-shell\]\[data-solis-shell\] \[data-sonner-toaster\]\[data-y-position="top"\]/);
+ assert.match(css,/top:max\(88px,var\(--solis-toast-top,0px\)\)/);
+ assert.match(toaster,/<Toaster position="top-center" richColors theme=\{theme\}\/>/);
+ assert.match(toaster,/for\(const id of passiveSuccessIds\(toast.getToasts\(\)\)\)toast.dismiss\(id\)/);
+});

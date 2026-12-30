@@ -116,3 +116,11 @@ test('Completed SOLIS parent and Analytics reveal never fall through or re-arm o
  assert.match(finance,/chartPeriod.key===monthKey&&chartPeriod.enter&&chartCanEnter/);
  assert.match(finance,/<AnalyticsSpline key=\{monthKey\} buckets=\{buckets\} animate=\{allowChartMotion\} onRevealDone=\{consumeChartReveal\}/);
 });
+
+
+test('Intermediate SOLIS financial header wraps context without removing real controls',()=>{
+ const css=read('components/solisShell.css'),header=read('components/SolisHeader.tsx');
+ assert.match(css,/@media\(min-width:768px\) and \(max-width:919px\)\{\s*\.solis-header-inner:has\(\.solis-header-context\)\{flex-wrap:wrap;gap:4px 12px;\}\s*\.solis-header-context\{order:3;flex:1 0 100%;justify-content:center;\}/);
+ assert.match(header,/aria-label="AI Ассистент"/);assert.match(header,/OverviewDesktopMonthPicker/);
+ assert.match(css,/min-width:44px!important;width:44px;min-height:44px!important/);
+});

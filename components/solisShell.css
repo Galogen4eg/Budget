@@ -51,6 +51,12 @@
  [data-solis-shell] [data-warm-island-slot] .warm-island-surface[data-expanded=false]:not([data-warm-collapsing]){width:calc(100vw - 20px)!important;max-width:430px;}
  .solis-mobile-intro{padding:4px 0 0!important;}
 }
+/* Tablet widths cannot fit the full month controls, scope and six tools on one
+   line. Keep every real 44px control; only the financial context gets a row. */
+@media(min-width:768px) and (max-width:919px){
+ .solis-header-inner:has(.solis-header-context){flex-wrap:wrap;gap:4px 12px;}
+ .solis-header-context{order:3;flex:1 0 100%;justify-content:center;}
+}
 .solis-header .solis-brand-text{white-space:nowrap;}
 @media(min-width:390px) and (max-width:767px){.solis-header .solis-brand-text{display:inline;font-size:16px;letter-spacing:.10em;}}
 @media(max-width:360px){.solis-header-inner{padding-inline:6px;}.solis-header-context{flex-wrap:wrap;justify-content:center;}.solis-scope-control{margin-right:auto;}.solis-header-tools button{width:44px!important;}}

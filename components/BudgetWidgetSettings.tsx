@@ -1,4 +1,5 @@
-import React,{useState} from 'react';
+import React,{useLayoutEffect,useRef,useState} from 'react';
+import {useAuth} from '../contexts/AuthContext';
 import {ArrowUp,ArrowDown,Lock} from 'lucide-react';
 import type {WidgetConfig} from '../types';
 import {BUDGET_WIDGET_LABELS,budgetWidgetOrder,budgetWidgetColumn,budgetWidgetVisible,moveBudgetWidget,setBudgetWidgetVisible,setBudgetWidgetColumn,resetBudgetWidgets,type BudgetWidgetLayout,type BudgetWidgetColumn,type BudgetWidgetId} from '../utils/budgetWidgetLayout';
@@ -14,6 +15,26 @@ export default function BudgetWidgetSettings({widgets,disabled,saving,onSave}:Pr
  const [layout,setLayout]=useState<BudgetWidgetLayout>('mobile');
  const order=budgetWidgetOrder(widgets,layout);
  const controlsDisabled=disabled||saving;
+ const {user,familyId,isOfflineMode}=useAuth();
+ const focusScope=JSON.stringify([user?.uid??null,familyId,isOfflineMode]);
+ const checkboxFocus=useRef<{scope:string;root:HTMLElement;checkbox:HTMLInputElement}|null>(null);
+ const holdCheckboxFocus=(checkbox:HTMLInputElement)=>{
+  checkboxFocus.current=null;
+  const root=checkbox.closest<HTMLElement>('[role=dialog][aria-modal=true][aria-label="Настройки"]');
+  if(!root?.isConnected||root.closest('[inert]')||!root.getClientRects().length||document.activeElement!==checkbox)return;
+  // Native disabled checkbox loses focus during the actual acknowledged save.
+  // The dialog stays the Escape/Tab owner while the preference is pending.
+  root.focus({preventScroll:true});checkboxFocus.current={scope:focusScope,root,checkbox};
+ };
+ useLayoutEffect(()=>{
+  if(controlsDisabled)return;
+  const hold=checkboxFocus.current;checkboxFocus.current=null;
+  if(!hold||hold.scope!==focusScope||!hold.root.isConnected||!hold.root.matches('[role=dialog][aria-modal=true][aria-label="Настройки"]')||hold.root.closest('[inert]')||!hold.root.getClientRects().length)return;
+  if(document.activeElement!==hold.root&&document.activeElement!==document.body)return;
+  const checkbox=hold.checkbox;
+  if(checkbox.isConnected&&hold.root.contains(checkbox)&&!checkbox.disabled&&!checkbox.closest('[inert]')&&checkbox.getClientRects().length&&getComputedStyle(checkbox).visibility!=='hidden')checkbox.focus({preventScroll:true});
+  else hold.root.focus({preventScroll:true});
+ });
  const action='h-11 w-11 rounded-lg flex items-center justify-center hover:bg-[var(--terra-soft)] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] terra-press';
  const renderGroup=(ids:BudgetWidgetId[],column?:BudgetWidgetColumn)=><div className="divide-y divide-[var(--terra-border)] min-w-0">
   {column&&<h4 className="py-2 text-sm font-semibold text-[var(--terra-muted)]">{column==='main'?'Основная колонка':'Боковая колонка'}</h4>}
@@ -21,7 +42,7 @@ export default function BudgetWidgetSettings({widgets,disabled,saving,onSave}:Pr
    const label=BUDGET_WIDGET_LABELS[id];
    return <div key={id} data-budget-widget-id={id} className="grid grid-cols-[minmax(0,1fr)_44px_44px] items-center gap-1 py-1 min-w-0">
     <label className="flex items-center gap-2 min-h-[44px] min-w-0 text-sm cursor-pointer">
-     <input type="checkbox" checked={budgetWidgetVisible(widgets,id)} disabled={controlsDisabled} onChange={e=>void onSave(setBudgetWidgetVisible(widgets,id,e.target.checked))} className="terra-checkbox"/>
+     <input type="checkbox" checked={budgetWidgetVisible(widgets,id)} disabled={controlsDisabled} onChange={e=>{holdCheckboxFocus(e.currentTarget);void onSave(setBudgetWidgetVisible(widgets,id,e.target.checked));}} className="terra-checkbox"/>
      <span data-budget-widget-label className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
     </label>
     <button type="button" disabled={controlsDisabled||index===0} aria-label={'Выше: '+label} onClick={()=>void onSave(moveBudgetWidget(widgets,id,-1,layout))} className={action}><ArrowUp size={18} aria-hidden="true"/></button>

@@ -1,6 +1,8 @@
 import {currentWarmFeedbackScope,triggerWarmFeedback} from '../utils/warmFeedback';
 import {TerraIconButton} from './TerraIconButton';
 import {TerraShoppingCopy,TerraShoppingQuantity,WarmShoppingMark} from './TerraShoppingRowParts';
+import {SolisShoppingEstimate,SolisShoppingCompletedCopy} from './SolisShoppingPresentation';
+import SolisShoppingEditorFrame from './SolisShoppingEditorFrame';
 import { TerraEmptyState } from './TerraEmptyState';
 import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
 import {TerraSearchField} from './TerraFields';
@@ -27,7 +29,7 @@ import { GoogleGenAI } from "@google/genai";
 import { parseVoiceShoppingText } from '../utils/voiceShoppingParser';
 import { 
   parseQuickShoppingInput, 
-  createShoppingItemsFromQuickText 
+  createShoppingItemsFromQuickText, QUICK_SHOPPING_CLARIFY
 } from '../utils/quickShoppingParser';
 import { recordCommittedShoppingEvents, applyCommittedShoppingChanges } from '../utils/shoppingManager';
 import type {WarmShoppingCompletion} from '../hooks/useWarmShoppingCompletion';
@@ -47,6 +49,7 @@ export interface ShoppingListMobileProps {
   onOpenNotifications?: () => void;
   completion:WarmShoppingCompletion;
   beforeContent?: React.ReactNode;
+  visible?:boolean;
 }
 
 export const AISLES = [
@@ -76,7 +79,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
   onSendToTelegram,
   onOpenSettings,
   onOpenNotifications,
-  beforeContent,completion
+  beforeContent,completion,visible=true
 }) => {
   const { familyId, user } = useAuth();
 
@@ -85,6 +88,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
 
   // Modal State
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  useEffect(()=>{if(!visible)setIsAddModalOpen(false);},[visible]);
   const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null);
   const [saveError,setSaveError]=useState('');const editSavePending=useRef(false);const [isEditSaving,setIsEditSaving]=useState(false);const saveEditButtonRef=useRef<HTMLButtonElement>(null);
   useEffect(()=>{if(saveError&&!isEditSaving)saveEditButtonRef.current?.focus({preventScroll:true});},[saveError,isEditSaving]);
@@ -99,6 +103,8 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
   // Quick Add State
   const [quickAddText, setQuickAddText] = useState('');
   const [isSubmittingQuick, setIsSubmittingQuick] = useState(false);
+  const quickPending=useRef(false),quickMounted=useRef(true);
+  useEffect(()=>{quickMounted.current=true;return()=>{quickMounted.current=false;};},[]);
   const quickInputRef = useRef<HTMLInputElement>(null);
 
   // Telegram Sending State
@@ -170,6 +176,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
     if (!quickAddText.trim()) return [];
     return parseQuickShoppingInput(quickAddText);
   }, [quickAddText]);
+  const quickInvalid=Boolean(quickAddText.trim()&&!liveParsedItems.length);
 
   const getShoppingMember = (selected: string = 'all'): string | null => {
     try {
@@ -333,14 +340,17 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
   const handleQuickAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const raw = quickAddText.trim();
-    if (!raw || isSubmittingQuick) return;
+    if (!raw || quickPending.current) return;
+    quickPending.current=true;
+    const quickScope=currentWarmFeedbackScope();
+    const currentQuick=()=>quickMounted.current&&quickScope===currentWarmFeedbackScope();
 
     try {
       setIsSubmittingQuick(true);
       const targetMemberId = getShoppingMember();
       if (!targetMemberId) return;
       const parsedItems = createShoppingItemsFromQuickText(raw, targetMemberId);
-      if (parsedItems.length === 0) return;
+      if (parsedItems.length === 0) {toast.error(QUICK_SHOPPING_CLARIFY);return;}
 
             if (!familyId) throw new Error('Семейный аккаунт пока недоступен');
     const {
@@ -348,19 +358,21 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
         itemsToUpdateInDb,
         itemsToAddInDb
       } = await saveShoppingMerge(familyId, items, parsedItems, targetMemberId);
+    if(!currentQuick())return;
     recordCommittedShoppingEvents(purchaseEvents);
       setItems(prev => applyCommittedShoppingChanges(prev, itemsToUpdateInDb, itemsToAddInDb));
       setQuickAddText('');
       setTimeout(() => {
-        quickInputRef.current?.focus();
+        if(currentQuick())quickInputRef.current?.focus();
       }, 20);
     } catch (error) {
       console.error('Quick add error:', error);
-      toast.error('Не удалось сохранить покупки. Повторите попытку.');
+      if(currentQuick())toast.error('Не удалось сохранить покупки. Повторите попытку.');
     } finally {
-      setIsSubmittingQuick(false);
+      quickPending.current=false;
+      if(currentQuick())setIsSubmittingQuick(false);
       setTimeout(() => {
-        quickInputRef.current?.focus();
+        if(currentQuick())quickInputRef.current?.focus();
       }, 60);
     }
   };
@@ -523,10 +535,12 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
         )}
       </AnimatePresence>
 
-      <div className="flex flex-col w-full max-w-3xl mx-auto px-4 pt-3 gap-2.5">
+      <div className="solis-home-mobile-page flex flex-col w-full max-w-3xl mx-auto px-4 pt-3 gap-2.5">
+        <div data-solis-home-composer className="solis-surface solis-home-composer">
+        {beforeContent}
         
         {/* Status Counters Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+        <div data-solis-shopping-count className="flex flex-wrap items-center justify-between gap-2 px-1">
           <div className="text-xs font-semibold text-[var(--terra-primary)] dark:text-emerald-400">
             <span>{allActiveCount} в списке</span>
           </div>
@@ -537,27 +551,28 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
 
         {/* Quick Add Box */}
         <div className="flex flex-col gap-1.5">
-          <form onSubmit={handleQuickAddSubmit} className="flex items-center gap-1.5 rounded-xl border border-[var(--terra-control-border)] bg-[var(--terra-surface)] pl-3 pr-1 py-1">
+          <form data-solis-quick-input onSubmit={handleQuickAddSubmit} className="solis-home-mobile-input">
             <input 
               ref={quickInputRef}
               type="text"
               value={quickAddText}
               onChange={e => setQuickAddText(e.target.value)}
-              placeholder="Например, молоко 1 л"
-              aria-label="Быстрое добавление товаров"
-              className="min-h-[44px] flex-1 bg-transparent text-sm text-[var(--terra-ink)] dark:text-white placeholder:text-[var(--terra-muted)] focus:outline-none min-w-0"
+              placeholder="Например, два литра молока и хлеб"
+              aria-label="Быстрое добавление товаров" aria-invalid={quickInvalid||undefined} aria-describedby={quickInvalid?'solis-shopping-quick-clarify-mobile':undefined}
+              className="solis-home-input min-w-0"
             />
             <button type="button" onClick={startListening} aria-label="Голосовой ввод товара" className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-[var(--terra-primary-text)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] terra-press"><Mic size={17}/></button>
             <button 
               type="submit"
-              disabled={!quickAddText.trim() || isSubmittingQuick}
+              disabled={!quickAddText.trim() || isSubmittingQuick || quickInvalid}
               aria-label="Добавить товары в общий список"
-              className="min-w-[44px] min-h-[44px] rounded-xl bg-[var(--terra-primary-solid)] hover:bg-[var(--terra-primary-hover)] text-[var(--terra-on-primary)] flex items-center justify-center shrink-0 transition-colors focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] disabled:opacity-40 cursor-pointer"
+              className="solis-action-primary min-w-[44px]"
             >
-              <Plus size={20} strokeWidth={2.5} />
+              <Plus size={18} strokeWidth={2.5} /> Распознать и добавить
             </button>
           </form>
 
+          {quickInvalid&&<p id="solis-shopping-quick-clarify-mobile" data-solis-shopping-clarify role="status" className="solis-shopping-clarify">{QUICK_SHOPPING_CLARIFY}</p>}
           {liveParsedItems.length > 0 && (
             <div className="flex items-center gap-1.5 flex-wrap pt-1 text-xs text-[var(--terra-primary)] dark:text-emerald-400 font-semibold border-t border-[#EAE4D6]/60 dark:border-white/10">
               {liveParsedItems.map((p, idx) => (
@@ -570,10 +585,10 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
         </div>
 
 
+        <SolisShoppingEstimate items={items} privacy={settings.privacyMode}/>
         <TerraSearchField label="Поиск по товарам в семейном списке" value={searchQuery} onValueChange={setSearchQuery} placeholder="Поиск товаров" clearLabel="Очистить поиск товаров"/>
-
-        {beforeContent}
-
+        </div>
+        <div data-solis-home-list className="solis-surface solis-home-list">
         {/* 4. Categorized Product Lists */}
         {activeItems.length === 0 && (
           <TerraEmptyState align="center" message={searchQuery.trim() ? 'Активные товары не найдены' : 'Нет активных покупок'} detail={searchQuery.trim()?'Измените запрос или очистите поиск.':'Добавьте товар в поле выше.'}/>
@@ -585,11 +600,11 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
             if (aisleItems.length === 0) return null;
 
             return (
-              <section key={`aisle-${aisle.id}`} className="space-y-2">
+              <section key={`aisle-${aisle.id}`} data-solis-shopping-category className="space-y-2">
                 {/* Category Header */}
-                <div className="flex items-center justify-between px-1">
+                <div data-solis-shopping-category-header className="flex items-center justify-between px-1">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-sm shrink-0">{aisle.emoji}</span>
+                    <span aria-hidden="true" className="solis-shopping-category-dot"/>
                     <h2 className="font-semibold text-sm text-[var(--terra-ink)] dark:text-white break-words">
                       {aisle.label}
                     </h2>
@@ -609,6 +624,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                         key={item.id ? `mob-item-${item.id}` : `mob-item-idx-${aisle.id}-${itemIdx}`}
                         item={item}
                         isUrgent={isUrgent}
+                        privacy={settings.privacyMode}
                         memberName={members.find(member=>member.id===item.memberId)?.name}
                         onToggle={handleToggle}
                         completion={completion}
@@ -646,7 +662,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
 
               <button type="button"
                 disabled={isClearingCompleted||completion.busy}
-                aria-label={confirmClearCompleted ? `Подтвердить удаление ${clearSelection?.length ?? 0} купленных товаров` : 'Очистить купленные товары'}
+                aria-label={confirmClearCompleted ? `Подтвердить удаление ${clearSelection?.length ?? 0} купленных товаров` : 'Очистить купленные товары'} data-solis-clear-purchased={confirmClearCompleted?'confirm':'idle'}
                 onClick={() => { if (!confirmClearCompleted) setClearSelection(captureCompletedSelection(completedItems)); else void handleClearCompleted(); }}
                 className="min-h-[44px] px-2 text-xs font-semibold text-[#C62828] hover:underline cursor-pointer disabled:opacity-50"
               >
@@ -655,7 +671,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
             </div>
 
             {confirmClearCompleted && (
-              <div role="status" className="rounded-xl bg-rose-50 dark:bg-rose-950/20 p-3 text-xs text-red-700 dark:text-red-300">
+              <div role="status" data-solis-clear-confirm className="rounded-xl bg-rose-50 dark:bg-rose-950/20 p-3 text-xs text-red-700 dark:text-red-300">
                 Удалить показанные купленные товары из общего списка?
                 <button type="button" disabled={isClearingCompleted||completion.busy} onClick={() => setClearSelection(null)}
                   className="ml-3 min-h-[44px] px-3 font-semibold underline">Отмена</button>
@@ -667,6 +683,8 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                   <SwipeableCompletedItem
                     key={item.id ? `mob-comp-${item.id}` : `mob-comp-idx-${compIdx}`}
                     item={item}
+                    memberName={members.find(member=>member.id===item.memberId)?.name}
+                    privacy={settings.privacyMode}
                     onToggle={handleToggle}
                     completion={completion}
                     onMoveToPantry={onMoveToPantry}
@@ -677,20 +695,11 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
             )}
           </section>
         )}
-
+        </div>
       </div>
 
       {/* Add / Edit Item Modal */}
-      <AnimatePresence>
-        {isAddModalOpen && (
-          <div className="fixed inset-0 z-[2500] bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 font-body">
-            <div className="fixed inset-0 -z-10" onClick={() => {if(!editSavePending.current)setIsAddModalOpen(false);}} />
-            <motion.div 
-              initial={{ y: 50, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 50, opacity: 0 }}
-              data-testid="terra-shopping-editor" className="w-full max-w-md bg-[var(--terra-surface)] rounded-t-2xl sm:rounded-2xl shadow-2xl border-0 sm:border border-[var(--terra-border)] flex flex-col min-h-0 h-[100dvh] sm:h-auto max-h-[100dvh] sm:max-h-[90dvh] overflow-hidden pt-[env(safe-area-inset-top,0px)] sm:pt-0"
-            >
+      {visible&&<SolisShoppingEditorFrame key="shopping-editor" open={isAddModalOpen} mobile allowBackdropClose label={editingItem?'Редактировать товар':'Новый товар в список'} onClose={()=>{if(!editSavePending.current)setIsAddModalOpen(false);}}>
               <TerraDialogHeader>
                 <div>
                   <h3 className="text-base font-bold text-[var(--terra-ink)] dark:text-white">
@@ -733,6 +742,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                   </label>
                   <input 
                     ref={modalTitleInputRef}
+                    data-solis-shopping-name
                     type="text"
                     required
                     value={newItemTitle}
@@ -808,7 +818,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                     <>
                       <button 
                         type="button"
-                        disabled={isEditSaving} onClick={() => handleDelete(editingItem.id)}
+                        disabled={isEditSaving} onClick={() => handleDelete(editingItem.id)} aria-label="Удалить товар" data-solis-shopping-delete
                         className="p-3 rounded-xl bg-red-50 dark:bg-red-950/40 text-red-600 hover:bg-red-100 transition cursor-pointer"
                         title="Удалить"
                       >
@@ -842,10 +852,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
                 </div>
                 </TerraDialogFooter>
               </form>
-            </motion.div>
-          </div>
-        )}
-      </AnimatePresence>
+          </SolisShoppingEditorFrame>}
 
     </div>
   );
@@ -853,6 +860,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
 
 interface SwipeableShoppingItemProps {
   item: ShoppingItem;
+  privacy?: boolean;
   isUrgent: boolean;
   memberName?:string;
   completion:WarmShoppingCompletion;
@@ -864,6 +872,7 @@ interface SwipeableShoppingItemProps {
 const SwipeableShoppingItem: React.FC<SwipeableShoppingItemProps> = ({
   item,
   isUrgent,
+  privacy,
   memberName,
   onToggle,completion,
   onOpenEdit,
@@ -925,10 +934,10 @@ const SwipeableShoppingItem: React.FC<SwipeableShoppingItemProps> = ({
             aria-label={`Отметить как купленное: ${item.title}`} aria-pressed={completion.checked(item)} data-warm-shopping-toggle disabled={completion.disabled(item.id)}
             className="warm-shopping-toggle min-w-[44px] min-h-[44px]"
           >
-            <WarmShoppingMark checked={completion.checked(item)} moving={completion.moving(item.id)}/>
+            <WarmShoppingMark checked={completion.checked(item)} moving={completion.moving(item.id)} lifecycle={completion.motionLifecycle(item.id)}/>
           </button>
 
-          <TerraShoppingCopy item={item} memberName={memberName} onEdit={()=>{if(!completion.disabled(item.id))onOpenEdit(item);}}/>
+          <TerraShoppingCopy item={item} privacy={privacy} memberName={memberName} onEdit={()=>{if(!completion.disabled(item.id))onOpenEdit(item);}}/>
         </div>
 
         <div className="terra-shopping-actions">
@@ -941,6 +950,8 @@ const SwipeableShoppingItem: React.FC<SwipeableShoppingItemProps> = ({
 
 interface SwipeableCompletedItemProps {
   item: ShoppingItem;
+  memberName?:string;
+  privacy?:boolean;
   completion:WarmShoppingCompletion;
   onToggle: (item: ShoppingItem) => void;
   onMoveToPantry: (item: ShoppingItem) => Promise<void>;
@@ -948,7 +959,7 @@ interface SwipeableCompletedItemProps {
 }
 
 const SwipeableCompletedItem: React.FC<SwipeableCompletedItemProps> = ({
-  item,
+  item,memberName,privacy,
   onToggle,completion,
   onMoveToPantry,
   onDelete
@@ -1000,14 +1011,12 @@ const SwipeableCompletedItem: React.FC<SwipeableCompletedItemProps> = ({
           aria-label={`Вернуть в список: ${item.title}`} data-warm-shopping-toggle aria-pressed={completion.checked(item)} disabled={completion.disabled(item.id)}
           className="min-h-[44px] flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer py-1 px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
         >
-          <WarmShoppingMark checked={completion.checked(item)} moving={completion.moving(item.id)}/>
-          <span data-shopping-title className="text-sm font-medium break-words">
-            {item.title} {item.amount && item.amount !== '1' ? `${item.amount} ${item.unit || 'шт'}` : ''}
-          </span>
+          <WarmShoppingMark checked={completion.checked(item)} moving={completion.moving(item.id)} lifecycle={completion.motionLifecycle(item.id)}/>
+          <SolisShoppingCompletedCopy item={item} memberName={memberName} privacy={privacy}/>
         </button>
 
         <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
-          <ShoppingPantryTransferButton item={item} onMoveToPantry={async i=>{if(!completion.disabled(item.id))await onMoveToPantry(i);}}/>
+          <ShoppingPantryTransferButton item={item} disabled={completion.disabled(item.id)} onMoveToPantry={onMoveToPantry}/>
 
           <button 
             type="button"

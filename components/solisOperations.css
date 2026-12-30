@@ -1,0 +1,114 @@
+/* Operations shares the accepted SOLIS atmosphere and chrome. These tokens
+   are scoped to this hub; Finance retains the prior real Budget workspace. */
+[data-solis-hub=operations] [data-testid=services-scroll-container]{max-width:1200px;background:transparent!important;}
+.solis-operations-scroll{width:100%;height:100%;scrollbar-width:thin;scrollbar-color:var(--solis-muted) transparent;}
+.solis-operations-page{width:min(100%,1200px);padding:24px;min-width:0;margin-inline:auto;display:flex;flex-direction:column;gap:20px;color:var(--solis-ink);}
+.solis-operations-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;min-width:0;}
+.solis-operations-heading h1{font-size:clamp(20px,2.4vw,27px);line-height:1.2;font-weight:650;letter-spacing:-.025em;margin:0;}
+.solis-operations-heading p,.solis-pane-heading p,.solis-ops-muted{font-size:13px;line-height:1.5;color:var(--solis-muted);margin:4px 0 0;}
+[data-solis-operations-view] .solis-surface,[data-solis-operations-view=receipts]>section{
+ position:relative;min-width:0;background:var(--solis-surface)!important;border:1px solid var(--solis-card-border)!important;border-radius:22px!important;
+ backdrop-filter:blur(28px) saturate(180%);box-shadow:inset 0 1.5px 0 var(--solis-rim-top),inset 0 -1px 0 var(--solis-rim-bottom),var(--solis-shadow);padding:18px;
+}
+.solis-ledger-filter-card{display:flex;flex-direction:column;gap:12px;}
+.solis-action-primary,.solis-action-quiet{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:44px;min-height:44px;max-width:100%;padding:8px 14px;border:1px solid var(--solis-card-border);border-radius:12px;background:var(--solis-subtle);color:var(--solis-ink);font-size:13px;font-weight:600;white-space:normal;}
+.solis-action-primary{background:linear-gradient(180deg,#219b89,#14776b);color:white;border-color:#65b9ab;box-shadow:inset 0 1px 0 rgba(255,255,255,.25);}
+.solis-action-primary:disabled,.solis-action-quiet:disabled{opacity:.5;cursor:not-allowed;}
+.solis-action-primary:focus-visible,.solis-action-quiet:focus-visible{outline:2px solid var(--solis-primary);outline-offset:2px;}
+.solis-ledger-controls{display:flex;flex-direction:column;gap:10px;}
+[data-solis-operations-view=txs] .solis-ledger-controls .terra-history-toolbar{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1.3fr) auto;gap:10px;align-items:end;min-width:0;}
+[data-solis-operations-view=txs] .solis-ledger-controls .terra-history-toolbar>[role=group]{grid-column:1/3;grid-row:1;justify-self:start;max-width:100%;}
+[data-solis-operations-view=txs] .solis-ledger-controls .terra-history-toolbar>.solis-ledger-add{grid-column:3;grid-row:1;}
+[data-solis-operations-view=txs] .solis-ledger-controls .terra-history-filters{grid-column:2/-1;grid-row:2;min-width:0;gap:10px;}
+[data-solis-operations-view=txs] .solis-ledger-controls :is(input,select){min-height:44px;background:var(--solis-subtle);border-color:var(--solis-card-border);}
+.solis-ledger-list .terra-transaction-row{min-height:64px;padding:10px 12px;border-radius:12px;border-bottom:1px solid color-mix(in srgb,var(--solis-muted) 15%,transparent);}
+.solis-ledger-list .terra-transaction-row:hover{background:var(--solis-subtle);}
+.solis-ledger-list [data-terra-transaction-icon]{border-radius:12px;}
+.solis-ledger-list [data-budget-history-date]{padding:10px 4px 4px;font-weight:600;}
+.solis-ledger-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:12px;color:var(--solis-muted);font-size:13px;}
+.solis-category-grid,.solis-import-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:20px;align-items:start;min-width:0;}
+.solis-import-grid{grid-template-columns:minmax(0,8fr) minmax(0,4fr);}
+.solis-category-pane{display:flex;flex-direction:column;gap:14px;min-width:0;}
+.solis-pane-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;min-width:0;}
+.solis-pane-heading h2{font-size:16px;line-height:1.3;font-weight:650;margin:0;}
+.solis-catalog .terra-v62-catalog-toolbar{gap:10px;flex-wrap:wrap;}
+.solis-catalog .terra-v62-tabs{max-width:100%;background:var(--solis-subtle);border:1px solid var(--solis-card-border);border-radius:12px;}
+.solis-catalog .terra-v62-row{border-color:color-mix(in srgb,var(--solis-muted) 18%,transparent);}
+.solis-catalog .terra-v62-field input{background:var(--solis-subtle);border-color:var(--solis-card-border);}
+.solis-catalog .terra-settings-group{border:none;background:none;min-width:0;}
+.solis-catalog .terra-settings-group h3{color:var(--solis-muted);font-size:13px;}
+.solis-import-drop{min-height:206px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;text-align:center;border:2px dashed var(--solis-card-border);border-radius:18px;background:var(--solis-subtle);color:var(--solis-ink);}
+.solis-import-drop[data-drag-active=true]{border-color:var(--solis-primary);background:var(--terra-primary-soft);}
+.solis-import-drop>svg{color:var(--solis-primary);}
+.solis-import-drop h3,.solis-import-review h3{font-size:15px;font-weight:650;margin:0;}
+.solis-import-drop>span,.solis-import-review p,.solis-import-note p{font-size:13px;color:var(--solis-muted);line-height:1.4;margin:0;}
+.solis-import-review,.solis-import-note{display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:var(--solis-subtle);min-width:0;flex-wrap:wrap;}
+.solis-import-review{justify-content:space-between;}
+[data-solis-operations-view=receipts]{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:20px;align-items:start;}
+[data-solis-operations-view=receipts]>section[aria-label="Товары с фото чека"]{grid-row:1 / span 2;}
+[data-solis-operations-view=receipts]>section[aria-label="Реквизиты из QR-кода"]{grid-column:2;}
+.solis-ocr-progress{position:relative;overflow:hidden;padding:18px;border-radius:12px;background:var(--solis-subtle);min-height:72px;}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-warm-reduced-motion=true]) [data-tab-panel][data-solis-section-enter=true].flex [data-solis-operations-view]{animation:solis-sub-in .38s cubic-bezier(.19,1,.22,1) backwards;}
+ html:not([data-warm-reduced-motion=true]) [data-solis-row-pulse=true]{animation:solis-row-ack .65s cubic-bezier(.16,1,.3,1) backwards;}
+ html:not([data-warm-reduced-motion=true]) [data-solis-shell] .warm-island-status:is([data-kind=success],[data-kind=error]){animation:solis-status-in .38s cubic-bezier(.22,1.32,.36,1) backwards;}
+ html:not([data-warm-reduced-motion=true]) [data-solis-operations-view=receipts] :is(.warm-scanner-line,.solis-real-scan-beam){display:block;position:absolute;left:5%;right:5%;height:3px;background:linear-gradient(90deg,transparent,#f0a465,#58d5be,transparent);box-shadow:0 0 14px rgba(88,213,190,.65);pointer-events:none;animation:solis-real-scan 1.35s ease-in-out infinite;}
+}
+@keyframes solis-sub-in{from{opacity:0;transform:translateY(10px) scale(.992);filter:blur(4px);}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0);}}
+@keyframes solis-row-ack{from{opacity:0;transform:translateY(-8px);background:color-mix(in srgb,var(--solis-primary) 20%,transparent);}to{opacity:1;transform:translateY(0);background:transparent;}}
+@keyframes solis-status-in{from{opacity:0;transform:translateY(14px) scale(.95);}to{opacity:1;transform:translateY(0) scale(1);}}
+@keyframes solis-real-scan{0%,100%{top:6%;}50%{top:92%;}}
+@media(max-width:767px){
+ .solis-operations-page{padding:14px;gap:14px;}
+ .solis-category-grid,.solis-import-grid,[data-solis-operations-view=receipts]{grid-template-columns:minmax(0,1fr);gap:14px;}
+ [data-solis-operations-view=receipts]>section{grid-row:auto!important;grid-column:auto!important;}
+ [data-solis-operations-view] .solis-surface,[data-solis-operations-view=receipts]>section{padding:14px;border-radius:20px!important;}
+ [data-solis-operations-view=txs] .solis-ledger-controls .terra-history-toolbar{grid-template-columns:minmax(0,1fr);align-items:stretch;}
+ [data-solis-operations-view=txs] .solis-ledger-controls .terra-history-filters{grid-column:1/-1;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;}
+ .solis-ledger-list .terra-transaction-row{padding-inline:4px;}
+ .solis-import-drop{min-height:180px;padding:16px;}
+}
+@media(max-width:359px){[data-solis-operations-view=txs] .solis-ledger-controls .terra-history-filters{grid-template-columns:minmax(0,1fr);}}
+@media(prefers-reduced-motion:reduce){[data-solis-operations-view] :is(.solis-real-scan-beam,.warm-scanner-line){animation:none!important;}}
+html[data-warm-reduced-motion=true] [data-solis-operations-view] :is(.solis-real-scan-beam,.warm-scanner-line){animation:none!important;}
+[data-solis-operations-view=receipts]>section{margin-top:0!important;}
+[data-solis-portal] .terra-v62-editor-dialog{background:var(--solis-popover);color:var(--solis-ink);border-color:var(--solis-card-border);}
+[data-solis-portal] .terra-v62-editor-dialog :is(input,textarea,select){background:var(--solis-popover);color:var(--solis-ink);}
+/* Compact focus on transaction content, not duplicate dashboard labels. */
+.solis-ledger-heading{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;}
+.solis-feed-short{display:none;}
+.solis-ledger-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;}
+.solis-ledger-meta .terra-editorial-member{width:auto;min-width:0;max-width:65%;padding:0;}
+.solis-ledger-meta .terra-editorial-member select{max-width:100%;font-size:13px;border:1px solid var(--solis-card-border);background:var(--solis-subtle);border-radius:11px;padding-inline:9px;}
+[data-solis-operations-view=txs] .solis-ledger-controls [role=group] button[aria-pressed=true]{background:var(--solis-lens)!important;color:var(--solis-ink)!important;border-color:var(--solis-lens-border)!important;box-shadow:inset 0 0 0 1px var(--solis-lens-border);}
+.solis-catalog-mobile-tabs{display:none;}
+[data-solis-shell][data-solis-hub=operations] [data-warm-services][data-solis-receipt-shell=true]{background:transparent!important;--bg-canvas:var(--solis-bg);--bg-surface:var(--solis-surface);--terra-primary-solid:#14776b;--terra-primary-text:var(--solis-primary);--terra-soft:var(--solis-subtle);--terra-surface:var(--solis-popover);--terra-ink:var(--solis-ink);--terra-muted:var(--solis-muted);}
+[data-solis-shell][data-solis-hub=operations] [data-solis-receipt-shell] [data-warm-receipts][data-solis-operations-view=receipts]>section{border:1px solid var(--solis-card-border)!important;background:var(--solis-surface)!important;box-shadow:inset 0 1.5px 0 var(--solis-rim-top),inset 0 -1px 0 var(--solis-rim-bottom),var(--solis-shadow)!important;}
+[data-solis-shell][data-solis-hub=operations] [data-solis-receipt-shell] [data-warm-receipts] button{border-color:var(--solis-card-border);}
+[data-solis-shell][data-solis-hub=operations] [data-solis-receipt-shell] [data-warm-receipts] textarea{background:var(--solis-subtle)!important;border-color:var(--solis-card-border)!important;}
+@media(max-width:767px){
+ .solis-ledger-heading{gap:8px;}
+ .solis-ledger-heading p{font-size:12px;line-height:1.35;}
+ .solis-feed-full{display:none;}
+ .solis-feed-short{display:inline;}
+ .solis-feed-link{padding-inline:10px;}
+ .solis-ledger-filter-card{gap:4px;padding-top:8px!important;padding-bottom:10px!important;}
+ .solis-ledger-controls{gap:4px;}
+ [data-solis-operations-view=txs] .solis-ledger-controls .terra-history-toolbar{grid-template-columns:minmax(0,1fr) auto;gap:6px;}
+ [data-solis-operations-view=txs] .solis-ledger-controls .terra-history-toolbar>[role=group]{grid-column:1;grid-row:1;min-width:0;gap:5px;align-self:center;}
+ [data-solis-operations-view=txs] .solis-ledger-controls .terra-history-toolbar>[role=group] button{padding-inline:7px;min-width:44px;font-size:13px;}
+ [data-solis-operations-view=txs] .solis-ledger-controls .terra-history-toolbar>:not([role=group]):not(.solis-ledger-add){grid-column:1/-1;grid-row:auto;min-width:0;}
+ [data-solis-operations-view=txs] .solis-ledger-controls .terra-history-toolbar>.solis-ledger-add{grid-column:2;grid-row:1;align-self:center;height:44px;min-width:44px;padding-inline:10px;}
+ .solis-catalog-mobile-tabs{display:flex;gap:5px;margin-bottom:12px;padding:3px;border-radius:12px;border:1px solid var(--solis-card-border);background:var(--solis-subtle);}
+ .solis-catalog-mobile-tabs button{flex:1;min-width:0;min-height:44px;font-size:13px;color:var(--solis-muted);border-radius:10px;}
+ .solis-catalog-mobile-tabs button[aria-pressed=true]{background:var(--solis-lens);color:var(--solis-ink);box-shadow:inset 0 0 0 1px var(--solis-lens-border);}
+ .solis-catalog-mobile-tabs button:focus-visible{outline:2px solid var(--solis-primary);outline-offset:-2px;}
+ .solis-category-grid>[data-solis-catalog-active=false]{display:none;}
+}
+
+@media(max-width:419px){.solis-ledger-add{width:44px;padding:0;}.solis-ledger-add span{display:none;}}
+/* The legacy Services lazy stylesheet keeps a 1220px wrapper. In the SOLIS
+   receipt route align its desktop inner 1152px grid with Operations peers. */
+@media(min-width:768px){
+ [data-solis-shell][data-solis-hub=operations] [data-warm-services][data-solis-receipt-shell=true] [data-testid=services-scroll-container]{max-width:1200px;padding-inline:24px;}
+}

@@ -18,6 +18,9 @@ import BrandIcon from './BrandIcon';
 import CategoriesModal from './CategoriesModal';
 import DayDetailModal from './DayDetailModal';
 import TerraMobileHeader from './TerraMobileHeader';
+import {SolisChromeContext} from './SolisHeader';
+import {financeMoney,SolisFinanceHeading,SolisFinanceMetric,SolisFinancePage,SolisSavingsWorkspace} from './SolisFinanceWorkspace';
+import {useWarmReducedMotion} from '../hooks/useWarmFeedback';
 import {AlfaSyncDialog} from './AlfaSyncDialog';
 import {TerraIconButton} from './TerraIconButton';
 import {RefreshCw} from 'lucide-react';
@@ -41,6 +44,7 @@ import {warmCategoryComparisons} from '../utils/warmFlows';
 import './drilldown/warmFlows.css';
 import { buildBudgetDayMoney } from '../utils/budgetDayMoney';
 import { budgetWidgetOrder,budgetWidgetColumn,budgetWidgetVisible,type BudgetWidgetLayout,type BudgetWidgetId } from '../utils/budgetWidgetLayout';
+import type {SolisLedgerIntent} from '../utils/solisNavigation';
 
 interface TerraBudgetProps {
   transactions: Transaction[];
@@ -52,6 +56,17 @@ interface TerraBudgetProps {
   onMonthChange: (date: Date) => void;
   onEditTransaction: (tx: Transaction) => void;
   onOpenAddModal: () => void;
+  solisLedger?:boolean;
+  solisFinance?:'payments'|'savings';
+  solisLimits?:boolean;onCloseSolisLimits?:()=>void;
+  solisLedgerIntent?:SolisLedgerIntent;onSolisLedgerIntentConsumed?:(id:number)=>void;
+  onOpenSavingsAccounts?:()=>void;
+  onOpenSavingsPlan?:()=>void;
+  onOpenSavingsTransfer?:(direction:'expense'|'income')=>void;
+  onEditSavingsGoal?:(goal:import('../types').SavingsGoal|null)=>void;
+  solisConfirmedPulse?:{id:number;rows:readonly string[]}|null;
+  onSolisPulseConsumed?:(id:number)=>void;
+  onOpenFeed?:()=>void;
   onOpenAddModalForDate?: (date:Date) => void;
   onOpenCategoriesModal?: () => void;
   onAddCategory?: (category:Category)=>void|Promise<void>;
@@ -80,7 +95,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   currentMonth,
   onMonthChange,
   onEditTransaction,
-  onOpenAddModal,
+  onOpenAddModal, solisLedger=false,solisFinance,solisLimits=false,onCloseSolisLimits,solisLedgerIntent,onSolisLedgerIntentConsumed,solisConfirmedPulse,onSolisPulseConsumed,onOpenFeed,
+  onOpenSavingsAccounts,onOpenSavingsPlan,onOpenSavingsTransfer,onEditSavingsGoal,
   onOpenAddModalForDate,
   onOpenCategoriesModal,
   onAddCategory,
@@ -95,14 +111,25 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   onOpenSettings,
   onOpenNotifications
 }) => {
-  const { displayGoals:goals, debts, householdPersonal, personalDisplayOnly, personalOpeningKnown, financialSettings, transactions:allTransactions } = useData();
+  const externalChrome=React.useContext(SolisChromeContext);
+  const [solisCompact,setSolisCompact]=useState(()=>window.matchMedia('(max-width:767px)').matches);
+  useEffect(()=>{const q=window.matchMedia('(max-width:767px)'),sync=()=>setSolisCompact(q.matches);q.addEventListener('change',sync);return()=>q.removeEventListener('change',sync);},[]);
+  const { displayGoals:goals, debts, householdPersonal, personalDisplayOnly, personalOpeningKnown, financialSettings, transactions:allTransactions,financialDataStatus,settingsReady,updateSettings,familyWorkspace } = useData();
   const personalOnly=householdPersonal||personalDisplayOnly;
+  const reducedMotion=useWarmReducedMotion();
+  const consumedLedgerPulse=useRef<number|null>(null);
+  const [ledgerPulse,setLedgerPulse]=useState<ReadonlySet<string>>(new Set());
   const { user,familyId,isOfflineMode } = useAuth();
   const [alfaSyncOpen,setAlfaSyncOpen]=useState(false);
   // Member filter: 'all' or memberId
   const [requestedMember, setSelectedMember] = useState<string>('all');
+  const [strictLedgerMember,setStrictLedgerMember]=useState(false);
+  const incomingLedgerIntent=solisLedger?solisLedgerIntent:undefined;
+  const requestedLedgerMember=incomingLedgerIntent?.memberId??requestedMember;
+  const strictMemberFilter=solisLedger&&(incomingLedgerIntent?incomingLedgerIntent.memberId!=='all':strictLedgerMember);
+  const strictMemberKnown=!strictMemberFilter||(isOfflineMode?members.some(member=>Boolean(user?.uid)&&member.userId===user?.uid&&member.id===requestedLedgerMember):familyWorkspace.policyStatus==='ready'&&familyWorkspace.membersStatus==='ready'&&familyWorkspace.ownMemberId===requestedLedgerMember);
   const canSelectMember=!personalOnly&&members.length>1;
-  const selectedMember=canSelectMember&&members.some(member=>member.id===requestedMember)?requestedMember:'all';
+  const selectedMember=!personalOnly&&(canSelectMember||strictMemberFilter)&&strictMemberKnown&&members.some(member=>member.id===requestedLedgerMember)?requestedLedgerMember:!personalOnly&&strictMemberFilter&&requestedLedgerMember!=='all'?'solis-unavailable':'all';
   
   const [isMonthPickerOpen, setIsMonthPickerOpen] = useState(false);
   const [historyScope, setHistoryScope] = useState<'day' | 'month'>('month');
@@ -111,6 +138,11 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   const [historyCategory,setHistoryCategory]=useState<string|null>(null);
   const [historyLimit,setHistoryLimit]=useState(BUDGET_HISTORY_PAGE_SIZE);
   const [allCategoriesOpen,setAllCategoriesOpen]=useState(false);
+  useLayoutEffect(()=>{
+    if(!incomingLedgerIntent)return;
+    setSelectedMember(incomingLedgerIntent.memberId);setStrictLedgerMember(incomingLedgerIntent.memberId!=='all');setHistoryScope('month');setHistoryType('all');setHistorySearch('');setHistoryCategory(null);setHistoryLimit(BUDGET_HISTORY_PAGE_SIZE);
+    onSolisLedgerIntentConsumed?.(incomingLedgerIntent.id);
+  },[incomingLedgerIntent?.id]);
 
   // Selected day for interactive calendar detail (defaults to today in current month or 1st)
   const [requestedDay, setSelectedDay] = useState<number>(() => {
@@ -158,6 +190,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   // Filter transactions by selected family member
   const memberFilteredTransactions = useMemo(() => {
     if (selectedMember === 'all') return transactions;
+    if(selectedMember==='solis-unavailable')return [];
     return transactions.filter(t => t.memberId === selectedMember);
   }, [transactions, selectedMember]);
 
@@ -253,6 +286,38 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   const historyWindow=useMemo(()=>budgetHistoryWindow(visibleHistory,historyLimit),[visibleHistory,historyLimit]);
   const historyGroups=useMemo(()=>groupBudgetTransactions(historyWindow),[historyWindow]);
   const historyMore=historyWindow.length<visibleHistory.length;
+  useEffect(()=>{
+    if(!solisLedger||settings.privacyMode||reducedMotion){
+      setLedgerPulse(previous=>previous.size?new Set():previous);return;
+    }
+    if(!solisConfirmedPulse||consumedLedgerPulse.current===solisConfirmedPulse.id)return;
+    consumedLedgerPulse.current=solisConfirmedPulse.id;
+    const visibleIds=new Set(historyWindow.map(tx=>tx.id));
+    const added=solisConfirmedPulse.rows.filter(id=>visibleIds.has(id));
+    if(added.length)setLedgerPulse(previous=>new Set([...previous,...added]));
+    onSolisPulseConsumed?.(solisConfirmedPulse.id);
+  },[solisConfirmedPulse,solisLedger,settings.privacyMode,reducedMotion,historyWindow,onSolisPulseConsumed]);
+  const finishLedgerPulse=useCallback((id:string)=>setLedgerPulse(previous=>{
+    if(!previous.has(id))return previous;
+    const next=new Set(previous);next.delete(id);return next;
+  }),[]);
+  const ledgerPulseContext=JSON.stringify([currentMonth.getFullYear(),currentMonth.getMonth(),selectedMember,historyScope,historyScope==='day'?selectedDay:0,historyType,historySearch,historyCategory]);
+  const previousLedgerPulseContext=useRef(ledgerPulseContext);
+  useLayoutEffect(()=>{
+    if(previousLedgerPulseContext.current===ledgerPulseContext)return;
+    previousLedgerPulseContext.current=ledgerPulseContext;
+    setLedgerPulse(previous=>previous.size?new Set():previous);
+  },[ledgerPulseContext]);
+  // A row which leaves the actual visible window must not replay its old
+  // marker if pagination or new confirmed records make it visible again.
+  useLayoutEffect(()=>{
+    const visibleIds=new Set(historyWindow.map(tx=>tx.id));
+    setLedgerPulse(previous=>{
+      const remaining=new Set([...previous].filter(id=>visibleIds.has(id)));
+      return remaining.size===previous.size?previous:remaining;
+    });
+  },[historyWindow]);
+
   const historyCategoryOptions=useMemo(()=>{
     const ids=new Set(monthTransactions.map(tx=>tx.category));
     if(historyCategory!==null)ids.add(historyCategory);
@@ -264,7 +329,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
     }).sort((a,b)=>a.label.localeCompare(b.label,'ru'));
   },[monthTransactions,categories,historyCategory]);
   const hasHistoryFilters=Boolean(historySearch.trim()||historyType!=='all'||historyCategory!==null);
-  const historyEmptyText=hasHistoryFilters?'По заданным фильтрам операций нет.':
+  const historyEmptyText=selectedMember==='solis-unavailable'?'Выбранный личный профиль недоступен. Проверьте привязку участника.':hasHistoryFilters?'По заданным фильтрам операций нет.':
     monthTransactions.length===0?'В этом месяце операций нет.':
     historyScope==='day'?'В выбранный день операций нет. Переключитесь на «Весь месяц».':'В этом месяце операций нет.';
 
@@ -455,15 +520,15 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       const title=tx.note||tx.payee||category?.label||(tx.type==='income'?'Доход':'Расход');
       return <TerraTransactionRow key={tx.id} tx={tx} category={category} title={title}
         detail={(!personalOnly&&selectedMember==='all'?(member?.name||'Семья')+' · ':'')+(category?.label||'Неизвестная категория')}
-        privacy={Boolean(settings.privacyMode)} hideAccountScope={personalOnly} onEdit={onEditTransaction} variant="budget"/>;
+        privacy={Boolean(settings.privacyMode)} hideAccountScope={personalOnly} onEdit={onEditTransaction} variant="budget" solisPulse={solisLedger&&!settings.privacyMode&&!reducedMotion&&ledgerPulse.has(tx.id)} onSolisPulseEnd={finishLedgerPulse}/>;
     })}
   </div>);
 
   const renderMandatoryPayments=(layout:'mobile'|'desktop')=><section id={'budget-payments-'+layout} tabIndex={-1} data-testid={'budget-payments-'+layout} data-budget-block="budget_payments" className={SURFACE_CARD+' terra-layout-surface min-w-0 space-y-3'}>
     <header className="flex flex-wrap items-center justify-between gap-2">
       <div className="min-w-0">
-        <h3 className="font-headline text-base font-semibold text-[var(--terra-ink)]">Обязательные платежи</h3>
-        <p className="text-xs text-[var(--terra-muted)]">{mobileMonthName}{personalOnly?'':' · Общие платежи семьи'}</p>
+        <h3 className="font-headline text-base font-semibold text-[var(--terra-ink)]">{solisFinance==='payments'?'Ежемесячные обязательства':'Обязательные платежи'}</h3>
+        {solisFinance!=='payments'&&<p className="text-xs text-[var(--terra-muted)]">{mobileMonthName}{personalOnly?'':' · Общие платежи семьи'}</p>}
       </div>
       {onAddMandatoryExpense&&<button type="button" onClick={onAddMandatoryExpense} aria-label="Добавить обязательный платёж" className="min-h-[44px] px-3 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">Добавить</button>}
     </header>
@@ -484,10 +549,11 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             </span>
           </button>
           <div className="min-w-0 text-right">
-            <span className="block text-sm font-semibold tabular-nums [overflow-wrap:anywhere]" data-payment-amount>{settings.privacyMode?'•••':formatBudgetMoney(exp.amount)+' ₽'}</span>
+            <span className="block text-sm font-semibold tabular-nums [overflow-wrap:anywhere]" data-payment-amount>{settings.privacyMode?'•••':solisFinance==='payments'?<NoOrphanMoney formatted={formatBudgetMoney(exp.amount)}/>:formatBudgetMoney(exp.amount)+' ₽'}</span>
             {!paid&&state&&state.paidAmount>0&&<span className="block text-xs text-[var(--terra-muted)]">{settings.privacyMode?'Частичная оплата':'Осталось '+formatBudgetMoney(state.amountNeeded)+' ₽'}</span>}
           </div>
           <span data-budget-payment-status className={'col-span-2 text-xs font-medium '+(paid?'text-[var(--terra-primary-text)]':'text-[var(--terra-muted)]')}>{state?.isManuallyPaid?'Отмечено вручную':paid?'Оплачено операцией':state&&state.paidAmount>0?'Частичная оплата':'Не оплачено'}</span>
+          {solisFinance==='payments'&&!settings.privacyMode&&state&&Number.isFinite(exp.amount)&&exp.amount>0&&<div className="solis-finance-rail col-span-2" role="progressbar" aria-label={'Оплата операциями: '+title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0,Math.min(100,state.paidAmount/exp.amount*100))}><span data-solis-finance-progress style={{width:Math.max(0,Math.min(100,state.paidAmount/exp.amount*100))+'%'}}/></div>}
           {(!paid||state?.isManuallyPaid)&&onToggleMandatoryPaid&&<button type="button" onClick={()=>void onToggleMandatoryPaid(exp.id)} aria-label={state?.isManuallyPaid?'Снять ручную отметку оплаты':'Отметить платёж оплаченным вручную'} className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_IDLE+" terra-press col-span-2 justify-self-end"}>{state?.isManuallyPaid?'Снять отметку':'Отметить вручную'}</button>}
         </div>;
       })}
@@ -497,8 +563,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   const selectedMemberName=members.find(member=>member.id===selectedMember)?.name;
   const monthScopeLabel=selectedMember==='all'
     ? (personalOnly?'Личные операции':'Все участники')
-    : (selectedMemberName||'Выбранный участник');
-  const renderMemberFilter=()=>canSelectMember?<label className="terra-budget-member-filter terra-editorial-member"><span className="text-xs text-[var(--terra-muted)]">Операции</span><select aria-label="Участник бюджета" value={selectedMember} onChange={event=>setSelectedMember(event.target.value)} className="min-h-[44px] min-w-[44px] text-sm text-[var(--terra-ink)] bg-transparent focus-visible:outline focus-visible:outline-[var(--terra-focus)] motion-reduce:transition-none"><option value="all">Все участники</option>{members.map(member=><option key={member.id} value={member.id}>{member.name}</option>)}</select></label>:null;
+    : (selectedMember==='solis-unavailable'?'Профиль недоступен':selectedMemberName||'Выбранный участник');
+  const renderMemberFilter=()=>canSelectMember?<label className="terra-budget-member-filter terra-editorial-member"><span className={solisLedger?"sr-only":"text-xs text-[var(--terra-muted)]"}>Участник бюджета</span><select aria-label="Участник бюджета" value={selectedMember} onChange={event=>{setStrictLedgerMember(false);setSelectedMember(event.target.value);}} className="min-h-[44px] min-w-[44px] text-sm text-[var(--terra-ink)] bg-transparent focus-visible:outline focus-visible:outline-[var(--terra-focus)] motion-reduce:transition-none"><option value="all">Все участники</option>{selectedMember==='solis-unavailable'&&<option value="solis-unavailable" disabled>Профиль недоступен</option>}{members.map(member=><option key={member.id} value={member.id}>{member.name}</option>)}</select></label>:null;
 
   const renderTodayMetrics=(embedded:boolean)=><>{isCurrentMonthView && (
         <div data-testid="budget-today-metrics" className={embedded?'terra-budget-today-compact flex min-w-0 flex-col gap-1 pt-1.5 border-t border-[var(--terra-border)]':SURFACE_CARD+' terra-layout-surface flex min-w-0 flex-col justify-start gap-2'}>
@@ -587,8 +653,56 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
     return desktopBlockOrder.length?<>{desktopMain.length>0&&<div className="terra-layout-stack min-w-0" data-terra-stack="main">{render(desktopMain)}</div>}{desktopAside.length>0&&<div className="terra-layout-stack min-w-0" data-terra-stack="aside">{render(desktopAside)}</div>}</>:emptyBudgetBlocks;
   };
 
+  // Dedicated Operations ledger reuses the same month/member/filters/groups
+  // and mutation callbacks. The original dashboard remains available under
+  // Finance and retains its saved widget order; this is not a second ledger.
+  if(solisFinance==='payments'){
+    const planned=sumMoney(mandatoryExpenses.map(exp=>Math.max(0,exp.amount)));
+    const fact=sumMoney(mandatoryExpenses.map(exp=>Math.min(Math.max(0,exp.amount),monthlyPaymentStates.find(row=>row.id===exp.id)?.paidAmount??0)));
+    const outstanding=sumMoney(monthlyPaymentStates.map(row=>row.amountNeeded));
+    const manual=monthlyPaymentStates.filter(row=>row.isManuallyPaid).length,privacy=Boolean(settings.privacyMode);
+    const amount=(value:number)=>financeMoney(value,privacy);
+    return <SolisFinancePage view="payments"><SolisFinanceHeading title="Обязательные платежи" description={mobileMonthName+' · '+(personalOnly?'Личные обязательства':'Общие обязательства семьи')}/>
+      <div className="solis-finance-kpis"><SolisFinanceMetric label="План обязательств" id="solis-payments-planned" value={amount(planned)}/><SolisFinanceMetric label="Фактически оплачено" id="solis-payments-paid" value={amount(fact)} detail={manual>0?'В пределах плана · ручные отметки отдельно':'В пределах плана'} tone="positive"/><SolisFinanceMetric label="Осталось по обязательствам" id="solis-payments-outstanding" value={amount(outstanding)} detail={settings.enableSmartReserve===false?'Умный резерв отключён':'В резерве: '+amount(mandatoryReserve)} tone="primary"/></div>
+      {renderMandatoryPayments(solisCompact?'mobile':'desktop')}
+    </SolisFinancePage>;
+  }
+  if(solisFinance==='savings'&&onOpenSavingsAccounts&&onOpenSavingsPlan&&onOpenSavingsTransfer&&onEditSavingsGoal){
+    const ownMemberId=members.find(member=>Boolean(user?.uid)&&member.userId===user?.uid)?.id;
+    return <SolisSavingsWorkspace settings={settings} transactions={transactions} members={members} goals={goals} month={currentMonth} personalOnly={personalOnly} ownMemberId={ownMemberId}
+      canMutate={Boolean(familyId&&user&&!isOfflineMode&&navigator.onLine&&ownMemberId&&settingsReady&&financialDataStatus==='ready')}
+      monthlySalary={monthlySalary} savingsReserve={savingsReserve} manualReserve={manualReserve} onOpenAccounts={onOpenSavingsAccounts} onOpenPlan={onOpenSavingsPlan} onTransfer={onOpenSavingsTransfer} onEditGoal={onEditSavingsGoal}
+      onSaveRate={async rate=>{await updateSettings(personalOnly?{personalSavingsRate:rate}:{savingsRate:rate});return true;}}
+      onSaveManual={async amount=>{await updateSettings(personalOnly?{personalManualReservedAmount:amount}:{manualReservedAmount:amount});return true;}}/>;
+  }
+
+  if(solisLimits)return <div data-solis-operations-view="limits" data-testid="solis-limits-workspace" className="solis-operations-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"><div className="solis-operations-page">
+    <header className="solis-operations-heading"><div><h1>Лимиты бюджета</h1><p>{mobileMonthName} · {personalOnly?'Личный бюджет':'Общие семейные лимиты'}</p></div><button type="button" className="solis-action-quiet" onClick={onCloseSolisLimits}>Категории и правила</button></header>
+    <BudgetPlanningPanel limitsOnly settings={settings} categories={categories} transactions={transactions} monthTransactions={familyMonthTransactions} currentMonth={currentMonth} isCurrentMonth={isCurrentMonthView} totalBalance={ledger} reservedAmount={reservedAmount} daysToSalary={remainingDays}/>
+    </div></div>;
+  if(solisLedger)return <div data-warm-budget="true" data-solis-operations-view="txs" data-terra-editorial="budget" data-editorial-private={Boolean(settings.privacyMode)}
+     data-testid="budget-scroll-container" data-terra-layout={solisCompact?'mobile':'desktop'} className="solis-operations-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
+    <div className="solis-operations-page">
+      <header className="solis-operations-heading solis-ledger-heading"><div><h1>Операции и учёт</h1><p>Доходы, расходы и переводы</p></div>
+        {onOpenFeed&&<button type="button" aria-label="Расширенная лента" title="Расширенная лента" className="solis-action-quiet solis-feed-link" onClick={onOpenFeed}><span className="solis-feed-full">Расширенная лента</span><span className="solis-feed-short" aria-hidden="true">Действия</span></button>}</header>
+      <section className="solis-surface solis-ledger-filter-card">
+        <BudgetHistoryControls solis onAdd={onOpenAddModal} context={renderMemberFilter()} historyScope={historyScope} setHistoryScope={setHistoryScope}
+          historyType={historyType} setHistoryType={setHistoryType} historySearch={historySearch} setHistorySearch={setHistorySearch}
+          historyCategory={historyCategory} setHistoryCategory={setHistoryCategory} categoryOptions={historyCategoryOptions} personalOnly={!canSelectMember}
+          selectedDay={selectedDay} selectedDateLabel={activeSelectedDate.toLocaleDateString('ru-RU',{day:'numeric',month:'short'})} count={visibleHistory.length} total={historyScope==='day'?selectedDayTransactions.length:monthTransactions.length}/>
+      </section>
+      <section id={solisCompact?'budget-history-mobile':'budget-history-desktop'} aria-label="История операций бюджета" data-testid={solisCompact?'budget-history-mobile':'budget-history-desktop'} data-budget-block="budget_history" className="solis-surface solis-ledger-list">
+        <div className="terra-budget-history-list min-w-0">
+          {visibleHistory.length===0&&<TerraEmptyState compact message={historyEmptyText}/>}
+          {renderBudgetHistoryRows()}
+        </div>
+        <footer className="solis-ledger-footer"><p role="status">Показано {historyWindow.length} из {visibleHistory.length}</p>
+          {historyMore&&<button type="button" onClick={()=>setHistoryLimit(limit=>limit+BUDGET_HISTORY_PAGE_SIZE)} className="solis-action-quiet">Показать ещё</button>}</footer>
+      </section>
+    </div>
+  </div>;
   return (
-    <div data-warm-budget="true" data-terra-editorial="budget" data-budget-revision="b1" data-editorial-private={Boolean(settings.privacyMode)} className="flex flex-col min-h-0 min-w-0 w-full h-full flex-1 overflow-hidden">
+    <div data-warm-budget="true" data-solis-legacy-budget="true" data-terra-editorial="budget" data-budget-revision="b1" data-editorial-private={Boolean(settings.privacyMode)} className="flex flex-col min-h-0 min-w-0 w-full h-full flex-1 overflow-hidden">
       {/* ========================================================= */}
       {/* MOBILE VIEW (Strictly matching user HTML mockup on < md)  */}
       {/* ========================================================= */}
@@ -606,8 +720,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         <div data-terra-grid="mobile" className="terra-layout-grid terra-layout-inset w-full pb-4 pt-2 max-w-3xl mx-auto">
           {/* KPI & Family Overview Card */}
           <section data-testid="budget-metrics-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-budget-summary-compact flex flex-col gap-1`}>
-            <div className="terra-editorial-budget-heading"><span className="text-sm font-semibold">Финансовая сводка</span><TerraMobileMonthPicker label={mobileMonthName} testId="budget-month-selector" controlsId="budget-month-controls"
- open={isMonthPickerOpen} setOpen={setIsMonthPickerOpen} onPrevious={handlePrevMonth} onNext={handleNextMonth} onCurrent={()=>onMonthChange(new Date())}/>
+            <div className="terra-editorial-budget-heading"><span className="text-sm font-semibold">Финансовая сводка</span>{!externalChrome&&<TerraMobileMonthPicker label={mobileMonthName} testId="budget-month-selector" controlsId="budget-month-controls"
+ open={isMonthPickerOpen} setOpen={setIsMonthPickerOpen} onPrevious={handlePrevMonth} onNext={handleNextMonth} onCurrent={()=>onMonthChange(new Date())}/>}
 
         </div>
             {renderMemberFilter()}
@@ -835,7 +949,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           </h1>
 
           {/* Month Selector */}
-          <div className="flex items-center bg-white dark:bg-[var(--terra-surface)] border border-surface-border dark:border-white/10 rounded-xl px-2.5 py-1.5 gap-2">
+          {!externalChrome&&<><div className="flex items-center bg-white dark:bg-[var(--terra-surface)] border border-surface-border dark:border-white/10 rounded-xl px-2.5 py-1.5 gap-2">
             <TerraPeriodStepButton direction={-1} label="Предыдущий месяц" onClick={handlePrevMonth}/>
             <div className="flex items-center text-xs font-bold text-graphite dark:text-white font-headline px-1 select-none">
               <span>{mobileMonthName}</span>
@@ -843,7 +957,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             <TerraPeriodStepButton direction={1} label="Следующий месяц" onClick={handleNextMonth}/>
           </div>
 
-          {!isCurrentMonthView&&<button type="button" onClick={()=>onMonthChange(new Date())} className={FILTER_CHIP+' '+FILTER_CHIP_IDLE}>Текущий месяц</button>}
+          {!isCurrentMonthView&&<button type="button" onClick={()=>onMonthChange(new Date())} className={FILTER_CHIP+' '+FILTER_CHIP_IDLE}>Текущий месяц</button>}</>}
 
           </div>
 
@@ -1191,7 +1305,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       </div>
 
       {/* Modals */}
-      {alfaSyncOpen&&user&&familyId&&!isOfflineMode&&<AlfaSyncDialog key={user.uid+':'+familyId} uid={user.uid} familyId={familyId} onPreviewFile={onPreviewAlfaFile} onClose={()=>setAlfaSyncOpen(false)}/>}
+      {alfaSyncOpen&&user&&familyId&&!isOfflineMode&&<AlfaSyncDialog key={user.uid+':'+familyId} uid={user.uid} familyId={familyId} privacyMode={Boolean(settings.privacyMode)} onPreviewFile={onPreviewAlfaFile} onClose={()=>setAlfaSyncOpen(false)}/>}
       {allCategoriesOpen&&<OverviewCategoriesModal items={fullCategoryItems} total={sumMoney(categoryBreakdown.map(cat=>cat.sum))} period={mobileMonthName} privacyMode={settings.privacyMode===true} testId="budget-all-categories" onClose={()=>setAllCategoriesOpen(false)} onSelect={id=>{setAllCategoriesOpen(false);openCategory(id);}}/>}
       <CategoriesModal 
         isOpen={isCatModalOpen}

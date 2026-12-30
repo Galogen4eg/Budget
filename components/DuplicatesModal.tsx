@@ -146,7 +146,7 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[2000] flex items-end md:items-center justify-center p-0 md:p-4">
+    <div data-solis-portal="true" className="fixed inset-0 z-[2000] flex items-end md:items-center justify-center p-0 md:p-4">
       <motion.div 
         initial={reduced?false:{opacity:0}}
         animate={{opacity:1}}

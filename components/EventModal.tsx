@@ -7,6 +7,8 @@ import {useMobileViewport} from '../hooks/useMobileViewport';
 import useModalBackHandler from '../hooks/useModalBackHandler';
 import React, { useState, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import {motion} from 'framer-motion';
+import {useSolisModalMotion} from '../hooks/useSolisModalMotion';
 import { 
   X, Trash2, Send, Check, Loader2, Plus, 
   Calendar as CalendarIcon, Clock, AlertTriangle, ArrowRight,
@@ -21,6 +23,7 @@ import { parseCustomCalendarReminder } from '../utils/calendarReminders';
 import { buildCalendarOccurrences } from '../utils/familyPlanEngine';
 
 interface EventModalProps {
+  open?:boolean;onExited?:()=>void;
   event: FamilyEvent | null;
   prefill?: any;
   members: FamilyMember[];
@@ -66,7 +69,7 @@ export const calculateEndTime = (startTime: string, durationHours: number): stri
 };
 
 export const EventModal: React.FC<EventModalProps> = ({ 
-  event, 
+  open=true,onExited,event,
   prefill, 
   members, 
   onClose, 
@@ -112,13 +115,14 @@ export const EventModal: React.FC<EventModalProps> = ({
   const eventScrollRef=useRef<HTMLDivElement>(null);
   const templatesTriggerRef=useRef<HTMLButtonElement>(null);
   const [conflictToConfirm, setConflictToConfirm] = useState<{ eventData: FamilyEvent; conflictingEvent: FamilyEvent } | null>(null);
-  useBodyScrollLock();
+  useBodyScrollLock(open);
   const viewport=useMobileViewport();
   const requestClose=()=>{if(!savePending.current)onClose();};
-  useModalBackHandler(true,requestClose);
-  useModalBackHandler(!!conflictToConfirm,()=>setConflictToConfirm(null));
-  const surface=useModalSurface<HTMLElement>(requestClose,{initialSelector:'[aria-label="Закрыть редактор события"]'});
-  const conflictSurface=useModalSurface(()=>setConflictToConfirm(null),{enabled:!!conflictToConfirm});
+  useModalBackHandler(open,requestClose);
+  useModalBackHandler(open&&!!conflictToConfirm,()=>setConflictToConfirm(null));
+  const surface=useModalSurface<HTMLElement>(requestClose,{enabled:open,initialSelector:'[aria-label="Закрыть редактор события"]'});
+  const conflictSurface=useModalSurface(()=>setConflictToConfirm(null),{enabled:open&&!!conflictToConfirm});
+  const pose=useSolisModalMotion(open,onExited,surface.ref);
 
   // Custom reminder state
   const [isCustomReminderOpen, setIsCustomReminderOpen] = useState(false);
@@ -376,18 +380,21 @@ export const EventModal: React.FC<EventModalProps> = ({
     }
   };
 
+  if(!open&&pose.reduced)return null;
   return createPortal(
-    <div 
-      className="fixed inset-0 z-[2000] bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200 motion-reduce:animate-none"
+    <div data-solis-portal="true" data-solis-plan-overlay data-solis-overlay-present={open}
+      className="solis-plan-overlay fixed inset-0 z-[2000] flex items-end sm:items-center justify-center p-0 sm:p-4"
       style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}
-      onClick={()=>{if(!savePending.current&&!conflictToConfirm)onClose();}}
     >
-      <main {...surface}
-        role="dialog" data-warm-plan-editor="true"
-        aria-modal="true" aria-label={event?'Редактировать план':'Новый план'}
+      <motion.div aria-hidden="true" className="solis-overlay-scrim absolute inset-0" initial={pose.reduced?false:{opacity:0}} animate={pose.scrim}
+        onClick={open?()=>{if(!savePending.current&&!conflictToConfirm)onClose();}:undefined}/>
+      <motion.main {...surface} style={pose.closedHeight?{height:pose.closedHeight}:undefined} initial={pose.reduced?false:pose.closedPose} animate={pose.panel}
+        role={open?'dialog':undefined} data-warm-plan-editor="true" aria-hidden={!open||undefined}
+        aria-modal={open?'true':undefined} aria-label={open?(event?'Редактировать план':'Новый план'):undefined}
         onClick={e => e.stopPropagation()}
-        className="terra-editor-shell w-full max-w-[520px] md:max-w-3xl h-full sm:h-auto max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] rounded-none sm:rounded-2xl pt-[env(safe-area-inset-top,0px)] sm:pt-0 shadow-2xl flex flex-col border-0 md:border border-[var(--terra-border)] relative animate-in fade-in duration-200 motion-reduce:animate-none text-[var(--terra-ink)] overflow-hidden"
+        className="terra-editor-shell solis-plan-editor w-full max-w-[520px] md:max-w-3xl h-full sm:h-auto max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] rounded-none sm:rounded-2xl pt-[env(safe-area-inset-top,0px)] sm:pt-0 shadow-2xl flex flex-col border-0 md:border border-[var(--terra-border)] relative text-[var(--terra-ink)] overflow-hidden"
       >
+        {open&&<>
         {/* Header Section: Compact with Always Visible Templates Button */}
         <TerraDialogHeader>
           <div className="w-full min-w-0 flex flex-wrap items-center justify-between gap-2">
@@ -968,7 +975,8 @@ export const EventModal: React.FC<EventModalProps> = ({
             </div>
           </div>
         )}
-      </main>
+        </>}
+      </motion.main>
     </div>,
     document.body
   );

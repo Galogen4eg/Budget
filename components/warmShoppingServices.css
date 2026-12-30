@@ -16,7 +16,10 @@ html.dark :is([data-warm-shopping="true"],[data-warm-services="true"],[data-warm
 .warm-shopping-check[data-checked=true]{background:var(--terra-primary-solid);border-color:var(--terra-primary-solid);}
 [data-warm-shopping-checked=true] [data-shopping-title]{text-decoration:line-through;text-decoration-thickness:1px;color:var(--text-secondary,var(--terra-muted));}
 [data-warm-shopping-moving=true] [data-shopping-title]{transition:color 240ms ease-out;}
-[data-warm-shopping-moving=true] .warm-shopping-check-path{animation:warm-shopping-check-draw 260ms ease-out both;}
+.warm-shopping-check[data-warm-shopping-animate=true]{animation:warm-shopping-check-pulse 260ms ease-in-out both;}
+@keyframes warm-shopping-check-pulse{0%,100%{transform:scale(1);}33.333%{transform:scale(.86);}66.667%{transform:scale(1.08);}}
+.warm-shopping-check[data-warm-shopping-animate=true] .warm-shopping-check-path{animation:warm-shopping-check-draw 260ms ease-out both;}
+html[data-warm-reduced-motion=true] :is(.warm-shopping-check,.warm-shopping-check-path){animation:none!important;}
 @keyframes warm-shopping-check-draw{from{stroke-dashoffset:1;}to{stroke-dashoffset:0;}}
 [data-warm-shopping-moving=true]{pointer-events:none;}
 [data-warm-shopping="true"] [data-testid="terra-shopping-editor"]{border-radius:var(--r-card,20px);}
@@ -42,7 +45,7 @@ html.dark :is([data-warm-shopping="true"],[data-warm-services="true"],[data-warm
 [data-warm-services="true"] [data-debt-screen]>section,[data-warm-services="true"] [data-warm-receipts]>section{border:0!important;background:var(--bg-surface,var(--terra-surface));box-shadow:none!important;border-radius:var(--r-card,20px);}
 [data-warm-services="true"] [aria-label="Сводка по долгам"] .font-headline{font-size:clamp(30px,5vw,46px);letter-spacing:-.03em;}
 @media(max-width:639px){[data-warm-wallet="true"].terra-wallet-code-dialog,[data-warm-wallet="true"].terra-compact-editor,[data-warm-shopping="true"] [data-testid="terra-shopping-editor"]{border-radius:0;}}
-@media(prefers-reduced-motion:reduce){.warm-shopping-check,[data-warm-shopping-moving=true] [data-shopping-title],[data-warm-wallet="true"] .warm-wallet-face{transition:none!important;}.warm-shopping-check-path{animation:none!important;}}
+@media(prefers-reduced-motion:reduce){.warm-shopping-check,[data-warm-shopping-moving=true] [data-shopping-title],[data-warm-wallet="true"] .warm-wallet-face{transition:none!important;}:is(.warm-shopping-check,.warm-shopping-check-path){animation:none!important;}}
 /* Long shopping titles get a full readable line instead of squeezing beside the stepper. */
 [data-warm-shopping="true"] .warm-shopping-category-list,[data-warm-shopping="true"] .warm-shopping-completed{border:0!important;border-radius:var(--r-card,20px);background:var(--bg-surface,var(--terra-surface));box-shadow:none!important;}
 [data-warm-shopping="true"] .warm-shopping-category-list{overflow:hidden;}

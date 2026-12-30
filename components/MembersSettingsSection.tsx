@@ -1,5 +1,5 @@
 import {currentWarmFeedbackScope,triggerWarmFeedback} from '../utils/warmFeedback';
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef, useLayoutEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { createPortal } from 'react-dom';
 import { useModalSurface } from '../hooks/useDialogFocus';
@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { FamilyMember, Transaction } from '../types';
 import { useAuth } from '../contexts/AuthContext';
+import { useData } from '../contexts/DataContext';
 import { toast } from 'sonner';
 import { triggerHaptic } from '../utils/haptics';
 import { deleteUnusedFamilyProfile, createFamilyMemberWithInvitation } from '../utils/db';
@@ -94,7 +95,8 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
   currentFamilyId,
   transactions = [], householdPersonal=false, isHouseholdOwner=false,
 }) => {
-  const { user } = useAuth();
+  const { user,isOfflineMode,familyId:activeFamilyId } = useAuth();
+  const {familyWorkspace}=useData();
   const currentUserEmail = user?.email || 'Локальный пользователь';
   const currentUserId = user?.uid || null;
 
@@ -106,58 +108,136 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteColor, setInviteColor] = useState(MEMBER_PRESET_COLORS[0]);
   const [isSendingInvite, setIsSendingInvite] = useState(false);
-  const closeInvite=()=>{if(!isSendingInvite)setIsInviteModalOpen(false);};
+  const inviteScope=JSON.stringify([currentFamilyId,currentUserId,householdPersonal,familyWorkspace.isOwner]);
+  const [inviteFailure,setInviteFailure]=useState<{scope:string;message:string}|null>(null);
+  type InviteFocusHold={root:HTMLElement;previous:HTMLElement|null;scope:string};
+  const inviteFailedFocus=useRef<InviteFocusHold|null>(null);
+  const closeInvite=()=>{if(!isSendingInvite){inviteFailedFocus.current=null;setInviteFailure(null);setIsInviteModalOpen(false);}};
   const inviteSurface=useModalSurface(closeInvite,{enabled:isInviteModalOpen,initialSelector:"#invite-member-name"});
   useModalBackHandler(isInviteModalOpen,closeInvite);
+  const inviteDialogAvailable=(root:HTMLElement|null):root is HTMLElement=>Boolean(root?.isConnected&&root.matches('[role=dialog][aria-modal=true]')&&!root.closest('[inert]')&&root.getClientRects().length&&getComputedStyle(root).visibility!=='hidden');
+  // Keep the existing modal's Escape/Tab owner when a native submit button
+  // is disabled by the write. Never move focus from another dialog/control.
+  const holdInviteFocus=(source:HTMLElement):InviteFocusHold|null=>{
+    inviteFailedFocus.current=null;
+    const root=inviteSurface.ref.current;
+    if(!isInviteModalOpen||!inviteDialogAvailable(root)||!root.contains(source))return null;
+    const focused=document.activeElement;
+    if(focused!==document.body&&!root.contains(focused))return null;
+    const previous=focused instanceof HTMLElement&&focused!==root&&root.contains(focused)?focused:null;
+    root.focus({preventScroll:true});
+    return {root,previous,scope:inviteScope};
+  };
+  useLayoutEffect(()=>{
+    if(isSendingInvite)return;
+    const hold=inviteFailedFocus.current;inviteFailedFocus.current=null;
+    if(!hold||!isInviteModalOpen||hold.scope!==inviteScope||hold.root!==inviteSurface.ref.current||!inviteDialogAvailable(hold.root))return;
+    if(document.activeElement!==hold.root&&document.activeElement!==document.body)return;
+    const previous=hold.previous;
+    const target=previous?.isConnected&&hold.root.contains(previous)&&!previous.matches(':disabled')&&!previous.closest('[inert]')&&previous.getClientRects().length&&getComputedStyle(previous).visibility!=='hidden'?previous:hold.root;
+    target.focus({preventScroll:true});
+  });
 
-  // States for selected editing member
+  // Match existing server metadata-edit authority, not the legacy isAdmin
+  // or email fields. Pending/cache reads cannot enable new edits.
+  const memberEditScope=JSON.stringify([currentFamilyId,currentUserId]);
+  const localMemberEditor=!currentFamilyId&&isOfflineMode;
+  const memberAuthorityReady=localMemberEditor||Boolean(currentFamilyId&&currentFamilyId===activeFamilyId&&currentUserId&&familyWorkspace.policyStatus==='ready'&&familyWorkspace.membersStatus==='ready');
+  const confirmedMembers=localMemberEditor?members:memberAuthorityReady?familyWorkspace.members:[];
+  const confirmedJointOwner=Boolean(!localMemberEditor&&memberAuthorityReady&&familyWorkspace.isOwner&&familyWorkspace.policy==='family'&&!householdPersonal);
+  const editableMember=(id:string)=>{
+    const row=confirmedMembers.find(member=>member.id===id);
+    return row&&(localMemberEditor||familyWorkspace.isOwner||row.userId===currentUserId)?row:null;
+  };
+  const memberDetailsKey=(member:FamilyMember)=>JSON.stringify([member.id,member.userId??null,member.name,member.email??null,member.color,member.avatar??null]);
+
+  // A scoped draft is initialized only by opening (or explicitly reloading)
+  // an authorized member. Optimistic snapshots/rollback never rewrite it.
   const [editName, setName] = useState('');
   const [editEmail, setEmail] = useState('');
   const [editColor, setColor] = useState(MEMBER_PRESET_COLORS[0]);
   const [errors, setErrors] = useState<{ name?: string; email?: string }>({});
   const [isSaveToastVisible, setIsSaveToastVisible] = useState(false);
-
-  // Load editing member fields
-  const selectedMember = useMemo(() => {
-    return members.find(m => m.id === editingMemberId) || null;
-  }, [members, editingMemberId]);
-
-  useEffect(() => {
-    if (selectedMember) {
-      setName(selectedMember.name);
-      setEmail(selectedMember.email || '');
-      setColor(selectedMember.color || MEMBER_PRESET_COLORS[0]);
-      setErrors({});
-    }
-  }, [selectedMember, editingMemberId]);
+  const [memberEditSession,setMemberEditSession]=useState<{scope:string;row:FamilyMember;detailsKey:string}|null>(null);
+  const [memberEditFailure,setMemberEditFailure]=useState<string|null>(null);
+  const memberSavePending=useRef(false);
+  const pendingMemberOpener=useRef<{scope:string;id:string}|null>(null);
+  const pendingMemberId=!memberAuthorityReady&&currentFamilyId===activeFamilyId&&familyWorkspace.membersStatus==='pending'&&pendingMemberOpener.current?.scope===memberEditScope?pendingMemberOpener.current.id:null;
+  // Keep the initiating button's DOM identity during a same-scope pending
+  // snapshot, but scrub its label/details and all other unconfirmed rows.
+  const visibleMemberRows:FamilyMember[]=memberAuthorityReady?confirmedMembers:pendingMemberId?[{id:pendingMemberId,name:'',color:MEMBER_PRESET_COLORS[0]}]:[];
+  type MemberEditFocusHold={root:HTMLElement;previous:HTMLElement|null;scope:string;memberId:string};
+  const memberFailedFocus=useRef<MemberEditFocusHold|null>(null);
+  const selectedMember=memberEditSession?.scope===memberEditScope&&memberEditSession.row.id===editingMemberId?memberEditSession.row:null;
+  useLayoutEffect(()=>{if(memberAuthorityReady&&!selectedMember)pendingMemberOpener.current=null;},[memberAuthorityReady,selectedMember]);
+  const latestEditableMember=selectedMember?editableMember(selectedMember.id):null;
+  const memberEditStale=Boolean(latestEditableMember&&memberEditSession&&memberDetailsKey(latestEditableMember)!==memberEditSession.detailsKey);
+  const beginMemberEdit=(id:string)=>{
+    if(memberSavePending.current)return;
+    const row=editableMember(id);
+    if(!row)return;
+    memberFailedFocus.current=null;setMemberEditFailure(null);
+    pendingMemberOpener.current={scope:memberEditScope,id:row.id};
+    setMemberEditSession({scope:memberEditScope,row:{...row},detailsKey:memberDetailsKey(row)});
+    setName(typeof row.name==='string'?row.name:'');setEmail(row.email||'');setColor(row.color||MEMBER_PRESET_COLORS[0]);setErrors({});
+    setEditingMemberId(id);
+  };
+  const closeMemberEdit=()=>{
+    if(memberSavePending.current||isDeletingMember)return;
+    memberFailedFocus.current=null;setMemberEditFailure(null);setMemberEditSession(null);setEditingMemberId(null);setErrors({});
+  };
 
   // Profile attribution must follow Firebase UID, never a display-name/email guess.
   const mappedMember = useMemo(() => (
-    currentUserId ? members.find(m => m.userId === currentUserId) || null : null
-  ), [members, currentUserId]);
+    currentUserId ? confirmedMembers.find(m => m.userId === currentUserId) || null : null
+  ), [confirmedMembers, currentUserId]);
+  const canBindProfile=Boolean(memberAuthorityReady&&currentUserId&&!householdPersonal&&(localMemberEditor||familyWorkspace.policy==='family'));
+  const profileTargetAllowed=(member:FamilyMember)=>member.userId===currentUserId||(member.userId==null&&(member.isAdmin===undefined||member.isAdmin===false));
 
   const [isBindingProfile, setIsBindingProfile] = useState(false);
+  const profileBindingPending=useRef(false);
+  const profileScope=JSON.stringify([currentFamilyId,currentUserId,householdPersonal,familyWorkspace.policy]);
+  const profileFocusHold=useRef<{scope:string;root:HTMLElement;select:HTMLSelectElement}|null>(null);
+  useLayoutEffect(()=>{
+    if(isBindingProfile)return;
+    const hold=profileFocusHold.current;profileFocusHold.current=null;
+    if(!hold||hold.scope!==profileScope||!hold.root.isConnected||!hold.root.matches('[role=dialog][aria-modal=true][aria-label="Профиль для новых операций"]')||hold.root.closest('[inert]')||!hold.root.getClientRects().length||getComputedStyle(hold.root).visibility==='hidden')return;
+    if(document.activeElement!==hold.root&&document.activeElement!==document.body)return;
+    const select=hold.select;
+    if(!canBindProfile&&familyWorkspace.membersStatus==='pending'&&select.isConnected){profileFocusHold.current=hold;return;}
+    const target=select.isConnected&&hold.root.contains(select)&&!select.disabled&&!select.closest('[inert]')&&select.getClientRects().length&&getComputedStyle(select).visibility!=='hidden'?select:hold.root;
+    target.focus({preventScroll:true});
+  });
 
-  const handleBindProfile = useCallback(async (targetMemberId: string) => {
-    if (isBindingProfile||householdPersonal) return;
+  const handleBindProfile = useCallback(async (targetMemberId: string,source:HTMLSelectElement) => {
+    if (profileBindingPending.current||isBindingProfile||!canBindProfile||(!localMemberEditor&&!navigator.onLine)) return;
+    if(targetMemberId===GUEST_MODE_ID?!mappedMember:!confirmedMembers.some(row=>row.id===targetMemberId&&profileTargetAllowed(row)))return;
     const feedbackScope=currentWarmFeedbackScope();
     try {
-      const updated = bindFamilyProfile(members, currentUserId, targetMemberId);
-      setIsBindingProfile(true);
+      const updated = bindFamilyProfile(confirmedMembers, currentUserId, targetMemberId);
+      profileFocusHold.current=null;
+      const root=source.closest<HTMLElement>('[role=dialog][aria-modal=true][aria-label="Профиль для новых операций"]');
+      if(root?.isConnected&&!root.closest('[inert]')&&root.getClientRects().length&&getComputedStyle(root).visibility!=='hidden'&&(document.activeElement===source||document.activeElement===document.body)){
+        // A disabled select otherwise drops native keyboard focus to BODY.
+        root.focus({preventScroll:true});
+        profileFocusHold.current={scope:profileScope,root,select:source};
+      }
+      profileBindingPending.current=true;setIsBindingProfile(true);
       await onUpdateMembers(updated);
-      if(feedbackScope===currentWarmFeedbackScope())triggerWarmFeedback("success");
+      if(feedbackScope!==currentWarmFeedbackScope())return;
+      triggerWarmFeedback("success");
       if (targetMemberId === GUEST_MODE_ID) {
         toast.success('Сессия переключена в гостевой режим');
       } else {
-        const selected = members.find(m => m.id === targetMemberId);
+        const selected = confirmedMembers.find(m => m.id === targetMemberId);
         toast.success(`Профиль «${selected?.name || ''}» привязан к вашему аккаунту`);
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Не удалось привязать профиль');
+      if(feedbackScope===currentWarmFeedbackScope())toast.error('Не удалось изменить привязку профиля. Повторите попытку.');
     } finally {
-      setIsBindingProfile(false);
+      profileBindingPending.current=false;setIsBindingProfile(false);
     }
-  }, [members, currentUserId, onUpdateMembers, isBindingProfile, householdPersonal]);
+  }, [confirmedMembers, currentUserId, onUpdateMembers, isBindingProfile, canBindProfile, localMemberEditor, mappedMember, profileScope]);
 
   // Handlers for name & email inputs in editor panel
   const handleNameChange = (val: string) => {
@@ -179,8 +259,18 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
 
   // Save member modifications
   const [isSavingMember, setIsSavingMember] = useState(false);
-  const handleSaveMemberDetails = async () => {
-    if (!editingMemberId || isSavingMember || isDeletingMember) return;
+  useLayoutEffect(()=>{
+    if(isSavingMember)return;
+    const hold=memberFailedFocus.current;memberFailedFocus.current=null;
+    if(!hold||hold.scope!==memberEditScope||hold.memberId!==selectedMember?.id||!hold.root.isConnected||!hold.root.matches('[role=dialog][aria-modal=true][aria-label="Редактирование участника"]')||hold.root.closest('[inert]')||!hold.root.getClientRects().length||getComputedStyle(hold.root).visibility==='hidden')return;
+    if(document.activeElement!==hold.root&&document.activeElement!==document.body)return;
+    const previous=hold.previous;
+    if(!latestEditableMember&&familyWorkspace.membersStatus==='pending'&&previous?.isConnected){memberFailedFocus.current=hold;return;}
+    const target=previous?.isConnected&&hold.root.contains(previous)&&!previous.matches(':disabled')&&!previous.closest('[inert]')&&previous.getClientRects().length&&getComputedStyle(previous).visibility!=='hidden'?previous:hold.root;
+    target.focus({preventScroll:true});
+  });
+  const handleSaveMemberDetails = async (event:React.MouseEvent<HTMLButtonElement>) => {
+    if (!editingMemberId || !selectedMember || !latestEditableMember || memberEditStale || memberSavePending.current || isSavingMember || isDeletingMember || (!localMemberEditor&&!navigator.onLine)) return;
     const nameVal = validateMemberName(editName);
     const emailVal = validateMemberEmail(editEmail);
 
@@ -191,37 +281,52 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
     }
 
     const feedbackScope=currentWarmFeedbackScope();
-    const updated = members.map(m => m.id === editingMemberId ? {
+    const updated = confirmedMembers.map(m => m.id === editingMemberId ? {
       ...m,
       name: editName.trim(),
       email: editEmail.trim().toLowerCase() || undefined,
       color: editColor,
     } : m);
 
-    setIsSavingMember(true);
+    memberFailedFocus.current=null;setMemberEditFailure(null);
+    const root=event.currentTarget.closest<HTMLElement>('[role=dialog][aria-modal=true][aria-label="Редактирование участника"]');
+    let heldFocus:MemberEditFocusHold|null=null;
+    if(root?.isConnected&&!root.closest('[inert]')&&root.getClientRects().length&&getComputedStyle(root).visibility!=='hidden'){
+      const focused=document.activeElement;
+      if(focused===document.body||root.contains(focused)){
+        const previous=focused instanceof HTMLElement&&focused!==root&&root.contains(focused)?focused:null;
+        root.focus({preventScroll:true});heldFocus={root,previous,scope:memberEditScope,memberId:editingMemberId};
+      }
+    }
+    memberSavePending.current=true;setIsSavingMember(true);
     try {
       await onUpdateMembers(updated);
-      if(feedbackScope===currentWarmFeedbackScope())triggerWarmFeedback("success");
+      if(feedbackScope!==currentWarmFeedbackScope())return;
+      triggerWarmFeedback("success");
       setIsSaveToastVisible(true);
-      setEditingMemberId(null);
+      setMemberEditSession(null);setEditingMemberId(null);
       toast.success('Профиль участника успешно обновлен!');
       setTimeout(() => setIsSaveToastVisible(false), 2500);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Не удалось сохранить профиль участника');
+      console.error('Failed to save family member details:',error);
+      if(feedbackScope!==currentWarmFeedbackScope())return;
+      memberFailedFocus.current=heldFocus;
+      const denied=typeof error==='object'&&error!==null&&'code' in error&&['permission-denied','firestore/permission-denied'].includes(String(error.code));
+      setMemberEditFailure(denied?'Нет прав на сохранение профиля. Ваши изменения сохранены в форме. Проверьте доступ и повторите попытку.':'Не удалось сохранить профиль. Ваши изменения сохранены в форме. Повторите попытку.');
     } finally {
-      setIsSavingMember(false);
+      memberSavePending.current=false;setIsSavingMember(false);
     }
   };
 
   // Delete family member profile
   const [isDeletingMember,setIsDeletingMember]=useState(false);
   const handleDeleteMember = async () => {
-    if (!editingMemberId || isDeletingMember || isSavingMember || householdPersonal || !isHouseholdOwner) return;
-    if (members.length <= 1 || !currentFamilyId) {
+    if (!editingMemberId || !selectedMember || !latestEditableMember || memberEditStale || isDeletingMember || isSavingMember || !confirmedJointOwner || !navigator.onLine) return;
+    if (confirmedMembers.length <= 1 || !currentFamilyId) {
       toast.error('Удаление недоступно без активной семьи или для единственного участника');
       return;
     }
-    const target=members.find(m=>m.id===editingMemberId);
+    const target=latestEditableMember;
     if(!target)return;
     if(target.userId || target.isAdmin || target.email || transactions.some(t=>t.memberId===target.id)){
       toast.error('Профиль связан с аккаунтом, приглашением или историей. Удаление недоступно.');
@@ -232,18 +337,19 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
     setIsDeletingMember(true);
     try {
       await deleteUnusedFamilyProfile(currentFamilyId,target.id);
-      if(feedbackScope===currentWarmFeedbackScope())triggerWarmFeedback("remove");
+      if(feedbackScope!==currentWarmFeedbackScope())return;
+      triggerWarmFeedback("remove");
       toast.success('Неиспользуемый профиль удалён');
       setEditingMemberId(null);
     } catch(error){
-      toast.error(error instanceof Error?error.message:'Не удалось удалить профиль');
+      if(feedbackScope===currentWarmFeedbackScope())toast.error(error instanceof Error?error.message:'Не удалось удалить профиль');
     } finally {setIsDeletingMember(false);}
   };
 
   // Create new user/participant profile
-  const handleCreateNewMember = async (e: React.FormEvent) => {
+  const handleCreateNewMember = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if(householdPersonal||!isHouseholdOwner||isSendingInvite)return;
+    if(!confirmedJointOwner||isSendingInvite||!navigator.onLine)return;
     const nameVal = validateMemberName(inviteName);
     const emailVal = validateMemberEmail(inviteEmail);
 
@@ -270,10 +376,13 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
       return;
     }
 
+    setInviteFailure(null);
+    const heldFocus=holdInviteFocus(e.currentTarget);
     setIsSendingInvite(true);
     try {
-      await createFamilyMemberWithInvitation(currentFamilyId, newMember, members);
-      if(feedbackScope===currentWarmFeedbackScope())triggerWarmFeedback("success");
+      await createFamilyMemberWithInvitation(currentFamilyId, newMember, confirmedMembers);
+      if(feedbackScope!==currentWarmFeedbackScope())return;
+      triggerWarmFeedback("success");
       // Firestore subscription updates the shared member list on both devices.
       toast.success(inviteEmail.trim()
         ? 'Участник и приглашение сохранены. Второй пользователь увидит его при входе с указанным email; письмо не отправляется.'
@@ -284,7 +393,12 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
       setEditingMemberId(null);
     } catch (err) {
       console.error('Failed to create family member invitation:', err);
-      toast.error(err instanceof Error ? err.message : 'Не удалось сохранить участника и приглашение');
+      if(feedbackScope!==currentWarmFeedbackScope())return;
+      inviteFailedFocus.current=heldFocus;
+      const denied=typeof err==='object'&&err!==null&&'code' in err&&['permission-denied','firestore/permission-denied'].includes(String(err.code));
+      setInviteFailure({scope:inviteScope,message:denied
+        ? 'Нет доступа для создания участника. Данные в форме сохранены. Проверьте права в семье и повторите попытку.'
+        : 'Не удалось сохранить участника. Данные в форме сохранены. Повторите попытку.'});
     } finally {
       setIsSendingInvite(false);
     }
@@ -292,7 +406,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
 
   return (
     <div className="terra-members-workspace w-full max-w-full min-w-0 space-y-3">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base font-semibold">Участники семьи</h3><button type="button" disabled={householdPersonal||!isHouseholdOwner} onClick={()=>setIsInviteModalOpen(true)} className="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-sm font-semibold flex items-center gap-2 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><UserPlus size={18}/> Пригласить участника</button></div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base font-semibold">Участники семьи</h3><button type="button" disabled={memberAuthorityReady&&!confirmedJointOwner} aria-disabled={!confirmedJointOwner||undefined} onClick={()=>{if(!confirmedJointOwner)return;setInviteFailure(null);setIsInviteModalOpen(true);}} className="min-h-[44px] px-4 py-2 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-sm font-semibold flex items-center gap-2 disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><UserPlus size={18}/> Пригласить участника</button></div>
       
       {/* ──────────────────────────────────────────────────────────── */}
       {/* DESKTOP PC LAYOUT (lg and up) */}
@@ -300,7 +414,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
       <div className="terra-members-compact terra-v62-members space-y-3">
         
         {/* Card: Ваш профиль в семье */}
-        <SettingsDisclosure title="Профиль для новых операций" description={mappedMember?mappedMember.name:'Гостевой режим'} icon={<User size={18}/>} busy={isBindingProfile}>
+        <SettingsDisclosure title="Профиль для новых операций" description={!memberAuthorityReady?'Данные не подтверждены':mappedMember?mappedMember.name:'Гостевой режим'} icon={<User size={18}/>} busy={isBindingProfile}>
           <div className="flex items-center gap-3">
             <div 
               className="terra-settings-glyph w-9 h-9 flex items-center justify-center font-semibold text-base shrink-0" aria-hidden="true"
@@ -313,7 +427,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                 Ваша текущая роль
               </span>
               <p className="text-sm font-bold text-gray-900 dark:text-white truncate">
-                {mappedMember ? mappedMember.name : 'Гость / Наблюдатель'}
+                {!memberAuthorityReady?'Данные не подтверждены':mappedMember ? mappedMember.name : 'Гость / Наблюдатель'}
               </p>
             </div>
           </div>
@@ -327,17 +441,19 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
             </label>
             <div className="relative w-full">
               <select 
-                aria-label="Профиль для новых операций" value={mappedMember ? mappedMember.id : GUEST_MODE_ID}
-                onChange={(e) => void handleBindProfile(e.target.value)}
-                    disabled={isBindingProfile||householdPersonal}
+                aria-label="Профиль для новых операций" value={!memberAuthorityReady?'':mappedMember ? mappedMember.id : GUEST_MODE_ID}
+                onChange={(e) => void handleBindProfile(e.target.value,e.currentTarget)}
+                    disabled={isBindingProfile||!canBindProfile}
                 className="w-full min-h-[46px] appearance-none bg-gray-50 dark:bg-[#18191C] text-gray-900 dark:text-white border border-gray-200/50 dark:border-white/5 text-xs sm:text-sm font-bold rounded-xl px-3.5 pr-10 focus:outline-none focus:bg-gray-100 dark:focus:bg-[#1E2023] transition-colors cursor-pointer"
               >
-                {members.map(m => (
-                  <option key={m.id} value={m.id} disabled={Boolean(m.userId && m.userId !== currentUserId)}>
-                    {m.name} {mappedMember?.id === m.id ? '(Вы)' : ''}
-                  </option>
-                ))}
-                <option value={GUEST_MODE_ID}>Гостевой режим</option>
+                {!memberAuthorityReady?<option value="">Подтверждение данных…</option>:<>
+                  {confirmedMembers.map(m => (
+                    <option key={m.id} value={m.id} disabled={!profileTargetAllowed(m)}>
+                      {m.name} {mappedMember?.id === m.id ? '(Вы)' : ''}
+                    </option>
+                  ))}
+                  <option value={GUEST_MODE_ID}>Гостевой режим</option>
+                </>}
               </select>
               <ChevronDown size={18} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
             </div>
@@ -352,28 +468,31 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                 Список участников
               </h3>
               <span className="text-xs text-[var(--terra-muted)]">
-                {members.length}
+                {memberAuthorityReady?confirmedMembers.length:'—'}
               </span>
             </div>
             
           </div>
 
+          {!memberAuthorityReady&&<p role="status" className="text-sm text-[var(--terra-muted)]">Данные участников не подтверждены. Дождитесь актуальной загрузки.</p>}
           <div className="space-y-3">
-            {members.map(m => {
+            {visibleMemberRows.map(m => {
               const stats = calculateMemberStats(m.id, transactions);
-              const isSelected = editingMemberId === m.id;
+              const isSelected = selectedMember?.id === m.id;
               const initials = m.name ? m.name.charAt(0).toUpperCase() : 'У';
+              const editable=Boolean(editableMember(m.id));
+              const accessLabel=memberAuthorityReady&&confirmedMembers.some(row=>row.id===m.id)?'Только просмотр':'Доступ не подтверждён';
 
               return (
-                <button type="button" aria-pressed={isSelected} aria-label={`Редактировать участника: ${m.name}`}
-                  key={m.id}
+                <button type="button" aria-pressed={isSelected} aria-label={!memberAuthorityReady?'Подтверждение данных профиля':editable?`Редактировать участника: ${m.name}`:`Участник: ${m.name}. ${accessLabel}`}
+                  key={m.id} data-family-member-id={memberAuthorityReady?m.id:undefined} data-member-editable={editable} disabled={memberAuthorityReady&&!editable} aria-disabled={!memberAuthorityReady||undefined}
                   onClick={() => {
-                    triggerHaptic();
-                    setEditingMemberId(m.id);
+                    if(!editable)return;
+                    triggerHaptic();beginMemberEdit(m.id);
                   }}
-                  className="terra-member-row w-full text-left min-h-[56px] py-3 cursor-pointer transition-colors motion-reduce:transition-none"
+                  className="terra-member-row w-full text-left min-h-[56px] py-3 cursor-pointer disabled:cursor-default transition-colors motion-reduce:transition-none"
                 >
-                  <div className="flex items-start justify-between gap-3">
+                  {!memberAuthorityReady?<span className="text-sm text-[var(--terra-muted)]">Подтверждение данных профиля…</span>:<div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div 
                         className="terra-settings-glyph w-9 h-9 font-semibold text-base flex items-center justify-center shrink-0" aria-hidden="true"
@@ -391,13 +510,14 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                               Это вы
                             </span>
                           )}
+                          {!editable&&<span className="text-xs font-medium text-[var(--terra-muted)]">{accessLabel}</span>}
                         </div>
                         <span className="text-[11px] text-gray-400 dark:text-gray-500 truncate mt-0.5">
                           {m.email || 'Локальный профиль'} · Операций: {stats.transactionCount}
                         </span>
                       </div>
                     </div>
-                  </div>
+                  </div>}
 
                 </button>
               );
@@ -407,15 +527,19 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
 
         {/* Card: Панель параметров участника (Mobile version of the drawer) */}
         {selectedMember && (
-          <SettingsEditorDialog title="Редактирование участника" busy={isSavingMember||isDeletingMember} onClose={()=>setEditingMemberId(null)}><div className="terra-settings-group">
+          <SettingsEditorDialog title="Редактирование участника" busy={isSavingMember||isDeletingMember} onClose={closeMemberEdit}><div className="terra-settings-group">
             <div className="flex flex-col">
               <h3 className="text-base font-semibold text-[var(--terra-ink)]">Редактирование участника</h3>
               <span className="text-xs text-gray-400 dark:text-gray-500 font-semibold">
-                Редактируется: {selectedMember.name}
+                {latestEditableMember?`Редактируется: ${selectedMember.name}`:'Данные профиля не подтверждены'}
               </span>
             </div>
 
-            <div className="flex flex-col gap-3.5">
+            {!isSavingMember&&!isDeletingMember&&!latestEditableMember&&<p role="status" className="text-sm text-[var(--terra-muted)]">Доступ для редактирования сейчас не подтверждён. Изменения в форме сохранены.</p>}
+            {!isSavingMember&&!isDeletingMember&&memberEditStale&&<div role="alert" data-testid="family-member-edit-stale" className="rounded-xl bg-[var(--terra-danger-soft)] text-[var(--terra-danger-text)] p-3 text-sm space-y-2">Профиль изменился в другой сессии. Проверьте сохранённые данные перед повторным редактированием.
+              <button type="button" onClick={()=>beginMemberEdit(selectedMember.id)} className="min-h-[44px] px-3 rounded-xl border border-[var(--terra-border)] font-semibold">Загрузить сохранённые данные</button>
+            </div>}
+            <div className={latestEditableMember?"flex flex-col gap-3.5":"hidden"} aria-hidden={!latestEditableMember||undefined}>
               {/* Displayed Name */}
               <div className="flex flex-col gap-1.5">
                 <label className="text-xs font-semibold text-gray-700 dark:text-gray-300">
@@ -423,7 +547,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                 </label>
                 <input 
                   type="text"
-                  aria-label="Отображаемое имя" value={editName}
+                  aria-label="Отображаемое имя" value={latestEditableMember?editName:''} disabled={isSavingMember||isDeletingMember||!latestEditableMember}
                   onChange={e => handleNameChange(e.target.value)}
                   className="w-full min-h-[46px] px-3.5 bg-gray-50 dark:bg-[#18191C] text-gray-900 dark:text-white border border-gray-200 dark:border-white/5 text-xs sm:text-sm font-semibold rounded-xl focus:outline-none focus:bg-gray-100 dark:focus:bg-[#1E2023] transition-colors"
                 />
@@ -442,7 +566,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                 </label>
                 <input 
                   type="email"
-                  aria-label="Email для приглашения" value={editEmail}
+                  aria-label="Email для приглашения" value={latestEditableMember?editEmail:''} disabled={isSavingMember||isDeletingMember||!latestEditableMember}
                   onChange={e => handleEmailChange(e.target.value)}
                   className="w-full min-h-[46px] px-3.5 bg-gray-50 dark:bg-[#18191C] text-gray-900 dark:text-white border border-gray-200 dark:border-white/5 text-xs sm:text-sm rounded-xl focus:outline-none focus:bg-gray-100 dark:focus:bg-[#1E2023] transition-colors"
                 />
@@ -461,12 +585,12 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                 </label>
                 <div className="grid grid-cols-4 sm:grid-cols-8 gap-2 py-1">
                   {MEMBER_PRESET_COLORS.map(c => {
-                    const isSelected = editColor.toLowerCase() === c.toLowerCase();
+                    const isSelected = Boolean(latestEditableMember)&&editColor.toLowerCase() === c.toLowerCase();
                     return (
                       <button
                         key={c}
                         type="button"
-                        onClick={() => handleColorChange(c)}
+                        onClick={() => handleColorChange(c)} disabled={isSavingMember||isDeletingMember||!latestEditableMember}
                         className={`h-9 rounded-xl transition-all cursor-pointer flex items-center justify-center relative ${
                           isSelected 
                             ? 'ring-2 ring-offset-2 ring-[#4A7C59] scale-102 border-2 border-white dark:border-[#202225]' 
@@ -488,19 +612,18 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
               <button 
                 type="button"
                 onClick={handleDeleteMember}
-                       disabled={isDeletingMember || isSavingMember || householdPersonal || !isHouseholdOwner}
+                       disabled={isDeletingMember || isSavingMember || !confirmedJointOwner || !latestEditableMember || memberEditStale}
                 className="min-h-[44px] w-full inline-flex items-center justify-center gap-1.5 text-red-500 font-bold text-xs py-2 px-2 hover:bg-red-50 dark:hover:bg-red-950/20 rounded-xl transition-colors cursor-pointer"
               >
                 <Trash2 size={16} />
                 <span>Удалить профиль</span>
               </button>
 
+              {memberEditFailure&&<p role="alert" data-testid="family-member-edit-error" className="rounded-xl bg-[var(--terra-danger-soft)] text-[var(--terra-danger-text)] p-3 text-sm break-words">{memberEditFailure}</p>}
               <div className="grid grid-cols-2 gap-2">
                 <button 
                   type="button"
-                  onClick={() => {
-                    setEditingMemberId(null);setErrors({});
-                  }}
+                  onClick={closeMemberEdit} disabled={isSavingMember||isDeletingMember}
                   className="min-h-[44px] px-4 py-2.5 bg-gray-50 dark:bg-white/5 border border-gray-200 dark:border-white/10 hover:bg-gray-100 dark:hover:bg-white/10 text-gray-700 dark:text-gray-300 text-xs font-bold rounded-xl transition-colors cursor-pointer"
                 >
                   Отменить
@@ -508,7 +631,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                 <button 
                   type="button"
                   onClick={handleSaveMemberDetails}
-                         disabled={isSavingMember}
+                         disabled={isSavingMember||isDeletingMember||!latestEditableMember||memberEditStale}
                   className="min-h-[44px] min-w-0 px-2 py-2.5 bg-[#4A7C59] hover:bg-[#3d6749] text-white text-xs font-bold rounded-xl transition-colors whitespace-normal break-words flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Check size={14} className="shrink-0"/>
@@ -525,7 +648,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
       {/* ──────────────────────────────────────────────────────────── */}
       {createPortal(<AnimatePresence>
         {isInviteModalOpen && (
-          <div className="fixed inset-0 z-[1100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs">
+          <div data-solis-portal="true" className="fixed inset-0 z-[1100] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs">
             <motion.div
               {...inviteSurface} role="dialog" aria-modal="true" aria-label="Приглашение участника" aria-busy={isSendingInvite}
               initial={{ opacity: 0, y: 8 }}
@@ -603,6 +726,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                   </div>
                 </div>
 
+                {inviteFailure?.scope===inviteScope&&<p role="alert" data-testid="family-invite-error" className="rounded-xl bg-[var(--terra-danger-soft)] text-[var(--terra-danger-text)] p-3 text-sm break-words">{inviteFailure.message}</p>}
                 <div className="pt-2 flex items-center justify-end gap-2">
                   <button
                     type="button"
@@ -613,7 +737,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
                   </button>
                   <button
                     type="submit"
-                    disabled={isSendingInvite || householdPersonal || !isHouseholdOwner || !inviteName.trim()}
+                    disabled={isSendingInvite || !confirmedJointOwner || !inviteName.trim()}
                     className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] font-semibold text-sm disabled:opacity-50 cursor-pointer"
                   >
                     {isSendingInvite ? 'Приглашение...' : 'Создать участника'}

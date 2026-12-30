@@ -18,7 +18,7 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
   throw new Error('Widget setting not persisted: '+label);
  };
  const open=async()=>{
-  const trigger=visible(overview.getByRole('button',{name:'Настройки и профиль',exact:true}));
+  const trigger=visible(overview.getByRole('button',{name:'Настройки',exact:true}));
   // Do not force clicks or dismiss feedback: a passive success toast must not block navigation.
   const passive=page.locator('[data-sonner-toast][data-type="success"]:not(:has(button,a,[role="button"],input,select,textarea))').filter({visible:true});
   for(const item of await passive.all()){

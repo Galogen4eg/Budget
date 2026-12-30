@@ -29,7 +29,9 @@ test('iteration 81: member edits wait for persistence before success',()=>{
  assert.ok(handler.indexOf('await onUpdateMembers')<handler.indexOf('toast.success'));
 });
 test('iteration 81: settings dialog has an accessible name and no fabricated account identity',()=>{
- assert.match(modal,/aria-label="Настройки"/);
+ assert.match(modal,/aria-label=\{present\?"Настройки":undefined\}/);
+ assert.match(modal,/role=\{present\?"dialog":undefined\}/);
+ assert.match(modal,/aria-hidden=\{!present\|\|undefined\}/);
  assert.match(modal,/aria-label="Закрыть настройки"/);
  assert.doesNotMatch(modal,/849-01|alexey@semyaplus\.ru/);
 });

@@ -447,7 +447,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[2000] flex items-center justify-center p-2 sm:p-4 md:p-6 select-none">
+    <div data-solis-portal="true" className="fixed inset-0 z-[2000] flex items-center justify-center p-2 sm:p-4 md:p-6 select-none">
       {/* Glass Backdrop */}
       <motion.div 
         initial={{ opacity: 0 }}

@@ -23,6 +23,7 @@ import { diffSettings, personalTransactions, projectPendingSettings } from '../u
 import { ledgerBalance, sumMoney,isSavingsAccountTransfer } from '../utils/budgetFinancialMath';
 import { planDebtExpenseLink, assertDebtEditUnchanged, assertMandatoryPaymentUnchanged, type MandatoryPaymentSnapshot, type DebtPaymentWrite } from '../utils/debtEdit';
 import { initialWorkspaceRead, updateWorkspaceRead, workspaceStatus, type WorkspaceCollection, type WorkspaceStatus } from '../utils/workspaceReadState';
+import {selectFamilyWorkspace,hasConfirmedPersonalOpening,type FamilyPolicyRead,type FamilyMemberRead,type FamilyWorkspaceView} from '../utils/solisFamilyScope';
 import { initialFinancialRead, updateFinancialRead, financialReadStatus, financialSnapshotStatus, type FinancialCollection, type FinancialReadStatus } from '../utils/financialReadState';
 import { reconnectReadPlan } from '../utils/reconnectReadPlan';
 import { useLocalNotifications } from '../hooks/useLocalNotifications';
@@ -89,6 +90,9 @@ interface DataContextType {
   retryWorkspace:()=>void;
   settingsReady: boolean;
   familyCalendarReady: boolean;
+  familyWorkspace: FamilyWorkspaceView;
+  familySettingsStatus: 'loading'|'ready'|'pending'|'stale'|'error'|'local';
+  familyPersonalOpeningKnown: boolean;
   shoppingReady: boolean;
   learnedRules: LearnedRule[];
   setLearnedRules: React.Dispatch<React.SetStateAction<LearnedRule[]>>;
@@ -253,7 +257,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Removed isolated savingsRate state
   const [preferredBudgetMode, setBudgetMode] = useState<'personal' | 'family'>('personal');
-  const [householdPolicy,setHouseholdPolicy]=useState<{familyId:string;actorUid:string;policy:'family'|'personal'}|null>(null);
+  const [householdPolicy,setHouseholdPolicy]=useState<FamilyPolicyRead|null>(null);
+  const [familyMemberView,setFamilyMemberView]=useState<FamilyMemberRead|null>(null);
+  const [familySettingsRead,setFamilySettingsRead]=useState<{scope:string;status:FinancialReadStatus}|null>(null);
   const policyReady=!familyId||(householdPolicy?.familyId===familyId&&householdPolicy?.actorUid===user?.uid);
   const householdPersonal=Boolean(familyId&&(!policyReady||householdPolicy?.policy==='personal'));
   // Local device preference scoped to the signed-in account and household.
@@ -280,6 +286,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const linkedMemberId=(!familyId||loadedMembersScope===memberScope)?members.find(m=>m.userId&&m.userId===user?.uid)?.id:undefined;
   const settingsScope=memberScope&&policyReady?memberScope+':'+(householdPersonal?'personal':'family'):null;
   const settingsReady=!familyId||Boolean(settingsScope&&loadedSettingsScope===settingsScope);
+  const settingsViewScope=settingsScope?JSON.stringify([settingsScope,financialRetry]):null;
   const settingsScopeRef=useRef(settingsScope);settingsScopeRef.current=settingsScope;
   const pendingSettings=useRef<{scope:string;base:AppSettings;patches:Map<number,Partial<AppSettings>>}|null>(null);
   const settingsWriteSequence=useRef(0);
@@ -290,22 +297,26 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
   const workspaceScope=familyId?JSON.stringify([memberScope,workspaceRetry]):null;
   const workspaceStatuses={plans:workspaceStatus(workspaceRead,workspaceScope,['events','members']),shopping:workspaceStatus(workspaceRead,workspaceScope,['shopping','pantry','members']),wallet:workspaceStatus(workspaceRead,workspaceScope,['loyalty'])};
+  const familyWorkspace=selectFamilyWorkspace({familyId,actorUid:user?.uid,memberScope,workspaceScope,loadedMembersScope,readScope:workspaceRead.scope,policy:householdPolicy,policyError:policyReadError,members:familyMemberView});
   const shoppingReady=!familyId||Boolean(memberScope&&loadedShoppingScope===memberScope&&workspaceStatuses.shopping==='ready');
   const familyCalendarReady=Boolean(memberScope&&loadedEventsScope===memberScope&&loadedMembersScope===memberScope&&settingsReady&&workspaceStatuses.plans==='ready');
   const baseSettings=settingsReady?settings:DEFAULT_SETTINGS;
+  // Summary-only readiness: explicit zero is valid, an unset personal anchor is not.
+  const familySettingsStatus:DataContextType['familySettingsStatus']=!familyId?'local':policyReadError||settingsReadError?'error':!policyReady||!settingsReady||!familySettingsRead||familySettingsRead.scope!==settingsViewScope?'loading':familySettingsRead.status!=='ready'?familySettingsRead.status:pendingSettings.current&&pendingSettings.current.scope===settingsScope&&pendingSettings.current.patches.size?'pending':'ready';
+  const familyPersonalOpeningKnown=hasConfirmedPersonalOpening(familySettingsStatus,familyWorkspace.ownMemberId,linkedMemberId,baseSettings.personalInitialBalance);
   useEffect(()=>{
     if(!familyId||!user?.uid)return;
     setHouseholdPolicy(null);setPolicyReadError(false);
     let active=true;
     const stop=subscribeToHouseholdBudgetPolicy(familyId,
-      value=>{if(active){setPolicyReadError(false);setHouseholdPolicy({familyId,actorUid:user.uid,policy:value.policy});}},
+      value=>{if(active){setPolicyReadError(false);setHouseholdPolicy({familyId,actorUid:user.uid,policy:value.policy,ownerUid:value.ownerUid});}},
       error=>{if(active){rememberReadFailure(error);setPolicyReadError(true);setHouseholdPolicy(null);}});
     return ()=>{active=false;stop();};
   },[familyId,user?.uid,financialRetry]);
   const financialSettings=useMemo(()=>householdPersonal?projectPersonalFinance(baseSettings,policyReady&&settingsReady?linkedMemberId:undefined):baseSettings,[householdPersonal,baseSettings,linkedMemberId,policyReady,settingsReady]);
   useEffect(()=>{
-    if(!familyId||!user?.uid||!settingsScope)return;
-    setLoadedSettingsScope(null);setSettingsReadError(false);
+    if(!familyId||!user?.uid||!settingsScope||!settingsViewScope)return;
+    setLoadedSettingsScope(null);setSettingsReadError(false);setFamilySettingsRead({scope:settingsViewScope,status:'loading'});
     let active=true;
     const entry={scope:settingsScope,base:DEFAULT_SETTINGS,patches:new Map<number,Partial<AppSettings>>()};
     pendingSettings.current=entry;
@@ -314,7 +325,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       entry.base={...DEFAULT_SETTINGS,...data,widgets:mergeWidgets(data.widgets)};
       publishSettings(entry);setSettingsReadError(false);
       setLoadedSettingsScope(settingsScope);
-    },error=>{if(active){rememberReadFailure(error);setSettingsReadError(true);setLoadedSettingsScope(null);}});
+    },error=>{if(active){rememberReadFailure(error);setSettingsReadError(true);setLoadedSettingsScope(null);}},status=>{if(active&&settingsScopeRef.current===settingsScope)setFamilySettingsRead({scope:settingsViewScope,status});});
     return ()=>{active=false;if(pendingSettings.current===entry)pendingSettings.current=null;stop();};
   },[familyId,user?.uid,settingsScope,financialRetry]);
   // A settings snapshot for an unrelated field must not reset the current mode.
@@ -618,11 +629,15 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const listen=(kind:WorkspaceCollection,apply:(data:any[])=>void)=>subscribeToWorkspaceCollection(familyId,kind,(data,metadata)=>{
       if(!active)return;
       setWorkspaceRead(previous=>updateWorkspaceRead(previous,scope,kind,metadata.fromCache?'stale':'ready'));
+      // New family summary consumes only authoritative member snapshots, never
+      // latency-compensated/profile drafts. Existing workspace listeners retain their behavior.
+      if(kind==='members'){const status=metadata.fromCache?'stale':metadata.hasPendingWrites?'pending':'ready';setFamilyMemberView({scope,status,rows:status==='ready'?data as FamilyMember[]:[]});}
       // Unconfirmed cache must not masquerade as a confirmed empty collection.
       if(!metadata.fromCache)apply(data);
     },error=>{
       if(!active)return;
       rememberReadFailure(error);setWorkspaceRead(previous=>updateWorkspaceRead(previous,scope,kind,'error'));
+      if(kind==='members')setFamilyMemberView({scope,status:'error',rows:[]});
       console.error('Workspace subscription failed',kind,error);
     });
     const unsubs = [
@@ -776,7 +791,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     categories, setCategories,
     importSourcesReady: transactionsReady && catalogReady && settingsReady && financialDataStatus==='ready',
     financialDataStatus,retryFinancialData,workspaceStatuses,retryWorkspace,
-    settingsReady, familyCalendarReady, shoppingReady,
+    settingsReady, familyCalendarReady, shoppingReady, familyWorkspace, familySettingsStatus, familyPersonalOpeningKnown,
     learnedRules, setLearnedRules: updateRules, localRuleIds:localRules.map(rule=>rule.id), deleteLearnedRule,
     aiKnowledge, addAIKnowledge, deleteAIKnowledge,
     settings:financialSettings, setSettings, updateSettings, updateMandatoryPaymentBundle, saveDebtEdit, // Expose scoped settings

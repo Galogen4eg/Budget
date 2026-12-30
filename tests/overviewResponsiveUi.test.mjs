@@ -30,7 +30,7 @@ test('mobile overview supports safe-area insets and long balance values', () => 
   assert.match(css,/\.terra-overview-money-pair\[data-wide-money="true"\]\{grid-template-columns:repeat\(auto-fit/);
 });
 test('mobile header and spending scale controls expose touch-size targets', () => {
-  assert.match(overview, /title="Фокус"/);
+  assert.match(overview, /title="Обзор" brand=/);
   assert.match(readFileSync(new URL('../components/WarmIslandNavigation.tsx',import.meta.url),'utf8'),/aria-label="Добавить операцию"/);
   assert.match(overview, /<TerraMobileMonthPicker\b/);
   const picker=readFileSync(new URL('../components/TerraPeriodControls.tsx',import.meta.url),'utf8');

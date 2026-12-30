@@ -68,7 +68,7 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
 
   return createPortal(
     <AnimatePresence>
-      <motion.div 
+      <motion.div data-solis-portal="true"
         initial={reduced?false:{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }} transition={terraTransition(reduced,.18)}

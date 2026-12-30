@@ -1,5 +1,5 @@
 import { TerraEmptyState } from './TerraEmptyState';
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react';
 import {createPortal} from 'react-dom';
 import {useModalSurface} from '../hooks/useDialogFocus';
 import useBodyScrollLock from '../hooks/useBodyScrollLock';
@@ -28,13 +28,14 @@ import {orderWalletPins,readWalletPins,walletPinKey,writeWalletPins} from '../ut
 import {FILTER_RAIL,PAGE_HEADING,SURFACE_SHELL,FILTER_CHIP,FILTER_CHIP_ACTIVE,FILTER_CHIP_IDLE,ICON_ACTION,TOOLBAR_ACTION,TOOLBAR_ACTION_PRIMARY,TOOLBAR_ACTION_IDLE} from './filterUiTokens';
 
 interface WalletProps {
+  active?:boolean;
   cards: LoyaltyCard[];
   setCards: (cards: LoyaltyCard[]) => void;
   onClose?: () => void;
   privacyMode?:boolean;
 }
 
-import { COLOR_PALETTES, CATEGORIES, resolveWalletColor, resolveWalletCategory, walletCategoryLabel, walletMatchesSearch, walletEditorCategory, walletCategoryPatch, KEEP_WALLET_CATEGORY } from '../utils/walletPresentation';
+import { COLOR_PALETTES, CATEGORIES, resolveWalletColor, resolveWalletCategory, walletCategoryLabel, walletMatchesSearch, walletEditorCategory, walletCategoryPatch, KEEP_WALLET_CATEGORY, walletFaceTone } from '../utils/walletPresentation';
 export { COLOR_PALETTES, CATEGORIES } from '../utils/walletPresentation';
 
 export const ICON_LIST = [
@@ -99,82 +100,7 @@ export const formatCardNumberDotted = (num?: string): string => {
   return chunks.join(' • ');
 };
 
-const DEFAULT_SAMPLE_CARDS: LoyaltyCard[] = [
-  {
-    id: 'sample-1',
-    name: 'Пятёрочка',
-    number: '778900012345',
-    color: '#277848',
-    icon: 'ShoppingCart',
-    category: 'groceries',
-    subtitle: 'Карта Выручайка, Семья',
-    discount: '5% кэшбэк',
-    balance: '450 ₽ скидки',
-    barcodeFormat: 'ean13'
-  },
-  {
-    id: 'sample-2',
-    name: 'Спортмастер',
-    number: '990011223344',
-    color: '#1d62cd',
-    icon: 'Dumbbell',
-    category: 'sport',
-    subtitle: 'Клубная карта Синяя',
-    discount: 'Скидка 10%',
-    balance: '1 200 ₽ (до 15 ноя)',
-    barcodeFormat: 'code128'
-  },
-  {
-    id: 'sample-3',
-    name: 'Магнит Плюс',
-    number: '700345128890',
-    color: '#dc2626',
-    icon: 'Store',
-    category: 'groceries',
-    subtitle: 'Семейная программа',
-    discount: 'Уровень 2',
-    balance: 'Скидка 5%',
-    barcodeFormat: 'ean13'
-  },
-  {
-    id: 'sample-4',
-    name: 'ВкусВилл',
-    number: '452089113201',
-    color: '#4a7c59',
-    icon: 'ShoppingBag',
-    category: 'groceries',
-    subtitle: 'Любимый продукт -20%',
-    discount: 'Разнообразное',
-    balance: 'Выбрано: Сыр Пармезан 200г',
-    barcodeFormat: 'code128'
-  },
-  {
-    id: 'sample-5',
-    name: 'Ригла Аптека',
-    number: '551200419923',
-    color: '#0d9488',
-    icon: 'Pill',
-    category: 'pharma',
-    subtitle: 'Программа «Ригла Плюс»',
-    discount: 'Здоровье',
-    balance: '320 ₽ скидки',
-    barcodeFormat: 'code128'
-  },
-  {
-    id: 'sample-6',
-    name: 'Детский Мир',
-    number: '220488316542',
-    color: '#ea580c',
-    icon: 'Baby',
-    category: 'kids',
-    subtitle: 'Семейная карта родителя',
-    discount: 'Скидка ×2',
-    balance: '640 ₽ скидки',
-    barcodeFormat: 'code128'
-  }
-];
-
-const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose, privacyMode=false }) => {
+const WalletApp: React.FC<WalletProps> = ({ active=true,cards, setCards, onClose, privacyMode=false }) => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -182,9 +108,16 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose, privacyMod
 
   // Modals state
   const [activeBarcodeCard, setActiveBarcodeCard] = useState<LoyaltyCard | null>(null);
+  const [leavingBarcodeCard,setLeavingBarcodeCard]=useState<LoyaltyCard|null>(null);
+  const actualBarcodeCard=activeBarcodeCard?cards.find(card=>card.id===activeBarcodeCard.id):undefined;
+  const visibleBarcodeCard=actualBarcodeCard??leavingBarcodeCard;
+  const activeCodeRef=useRef<LoyaltyCard|null>(actualBarcodeCard??null);activeCodeRef.current=actualBarcodeCard??null;
+  useEffect(()=>{if(activeBarcodeCard&&!actualBarcodeCard){setLeavingBarcodeCard(null);setActiveBarcodeCard(null);}},[activeBarcodeCard,actualBarcodeCard]);
+  const closeCode=(retain:boolean)=>{setLeavingBarcodeCard(retain?activeCodeRef.current:null);setActiveBarcodeCard(null);};
   const [editingCard, setEditingCard] = useState<Partial<LoyaltyCard> | null>(null);
   const [cardToDelete, setCardToDelete] = useState<LoyaltyCard | null>(null);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
+  useEffect(()=>{if(!active){setActiveBarcodeCard(null);setLeavingBarcodeCard(null);setEditingCard(null);setCardToDelete(null);setIsScannerOpen(false);}},[active]);
   const scanTrigger=useRef<HTMLButtonElement>(null),restoreScannerFocus=useRef(false);
   useEffect(()=>{if(!isScannerOpen&&restoreScannerFocus.current){restoreScannerFocus.current=false;scanTrigger.current?.focus({preventScroll:true});}},[isScannerOpen]);
 
@@ -192,7 +125,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose, privacyMod
   const [formName, setFormName] = useState('');
   const [formCategory, setFormCategory] = useState('groceries');
   const [formNumber, setFormNumber] = useState('');
-  const [formColor, setFormColor] = useState(COLOR_PALETTES[0].hex);
+  const [formColor, setFormColor] = useState(COLOR_PALETTES[0].hex);const colorTouched=useRef(false);
   const [formIcon, setFormIcon] = useState('ShoppingBag');
   const [formFormat, setFormFormat] = useState<NonNullable<LoyaltyCard['barcodeFormat']>>('code128');
   const [formSubtitle, setFormSubtitle] = useState('');
@@ -214,11 +147,72 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose, privacyMod
   const mutationRef=useRef(false);
   const [busy,setBusy]=useState(false);
   const [saveStatus,setSaveStatus]=useState('');
+  const walletFocusScope=JSON.stringify([user?.uid??null,familyId??null,isOfflineMode]);
+  const walletRoot=useRef<HTMLDivElement>(null);
+  const deleteFocusContext=useRef({scope:walletFocusScope,available:false});
+  deleteFocusContext.current={scope:walletFocusScope,available:active&&!cardToDelete&&!editingCard&&!activeBarcodeCard};
+  type DeleteOpener={node:HTMLButtonElement;owner:LoyaltyCard;scope:string;denied:boolean};
+  const deleteOpener=useRef<DeleteOpener|null>(null),restoreDeleteOpener=useRef<DeleteOpener|null>(null);
   const closeEditor=()=>{if(!mutationRef.current){setIsScannerOpen(false);setEditingCard(null);}};
-  const closeDelete=()=>{if(!mutationRef.current)setCardToDelete(null);};
-  const editorSurface=useModalSurface(closeEditor,{enabled:!!editingCard,initialSelector:'[data-wallet-editor-close]'});
-  const deleteSurface=useModalSurface(closeDelete,{enabled:!!cardToDelete,initialSelector:'#cancelDeleteBtn'});
-  useBodyScrollLock(!!editingCard||!!cardToDelete);
+  const closeDelete=()=>{
+    if(mutationRef.current)return;
+    const origin=deleteOpener.current;deleteOpener.current=null;
+    // The optimistic deletion can detach the actual opener even when the write
+    // is denied and the same logical card returns on rollback.
+    restoreDeleteOpener.current=active&&origin?.denied&&origin.owner===cardToDelete&&origin.scope===walletFocusScope&&!origin.node.isConnected?origin:null;
+    setCardToDelete(null);
+  };
+  const editorSurface=useModalSurface(closeEditor,{enabled:active&&!!editingCard,initialSelector:'[data-wallet-editor-close]'});
+  const deleteSurface=useModalSurface(closeDelete,{enabled:active&&!!cardToDelete,initialSelector:'#cancelDeleteBtn'});
+  // Disabled native form controls can drop keyboard focus to BODY during a real
+  // write. Keep the existing modal's Escape/Tab owner focused until it settles.
+  type FocusHold={root:HTMLElement;previous:HTMLElement|null;scope:string;owner:Partial<LoyaltyCard>};
+  const failedFocus=useRef<FocusHold|null>(null);
+  const availableDialog=(root:HTMLElement|null):root is HTMLElement=>Boolean(root?.isConnected&&root.matches('[role=dialog][aria-modal=true],[role=alertdialog][aria-modal=true]')&&!root.closest('[inert]')&&root.getClientRects().length&&getComputedStyle(root).visibility!=='hidden');
+  const holdWriteFocus=(root:HTMLElement|null,source:HTMLElement,owner:Partial<LoyaltyCard>|null):FocusHold|null=>{
+    failedFocus.current=null;
+    if(!active||!owner||!availableDialog(root)||!root.contains(source))return null;
+    const focused=document.activeElement;
+    if(focused!==document.body&&!root.contains(focused))return null;
+    const previous=focused instanceof HTMLElement&&focused!==root&&root.contains(focused)?focused:null;
+    root.focus({preventScroll:true});
+    return {root,previous,scope:walletFocusScope,owner};
+  };
+  useLayoutEffect(()=>{
+    if(busy)return;
+    const hold=failedFocus.current;failedFocus.current=null;
+    if(!hold||!active||hold.scope!==walletFocusScope||!availableDialog(hold.root))return;
+    const sameOwner=(hold.root===editorSurface.ref.current&&hold.owner===editingCard)||(hold.root===deleteSurface.ref.current&&hold.owner===cardToDelete);
+    if(!sameOwner||(document.activeElement!==hold.root&&document.activeElement!==document.body))return;
+    const previous=hold.previous;
+    const target=previous?.isConnected&&hold.root.contains(previous)&&!previous.matches(':disabled')&&!previous.closest('[inert]')&&previous.getClientRects().length&&getComputedStyle(previous).visibility!=='hidden'?previous:hold.root;
+    target.focus({preventScroll:true});
+  });
+  useEffect(()=>{
+    if(!active||cardToDelete||editingCard||activeBarcodeCard){
+      restoreDeleteOpener.current=null;
+      if(!active||deleteOpener.current?.scope!==walletFocusScope)deleteOpener.current=null;
+      return;
+    }
+    const request=restoreDeleteOpener.current;restoreDeleteOpener.current=null;deleteOpener.current=null;
+    if(!request||request.scope!==walletFocusScope||request.node.isConnected)return;
+    let frame=0;const start=performance.now();
+    const restore=()=>{
+      const root=walletRoot.current,context=deleteFocusContext.current;
+      // Do not steal focus from a different control, modal, route, or actor.
+      if(!context.available||context.scope!==request.scope||!root?.isConnected||root.closest('[inert]')||!root.getClientRects().length||document.activeElement!==document.body||document.querySelector('[aria-modal=true]:not([inert])'))return;
+      const row=Array.from(root.querySelectorAll<HTMLElement>('[data-wallet-card]')).find(el=>el.dataset.walletCard===request.owner.id);
+      const target=row?.querySelector<HTMLButtonElement>('button[data-wallet-delete-opener]');
+      if(target?.isConnected&&!target.disabled&&!target.closest('[inert]')&&target.getClientRects().length&&getComputedStyle(target).visibility!=='hidden'){
+        target.focus({preventScroll:true});
+        if(document.activeElement===target){target.scrollIntoView({block:'nearest',inline:'nearest'});return;}
+      }
+      if(performance.now()-start<1200)frame=requestAnimationFrame(restore);
+    };
+    frame=requestAnimationFrame(restore);
+    return()=>cancelAnimationFrame(frame);
+  },[active,cardToDelete,editingCard,activeBarcodeCard,walletFocusScope]);
+  useBodyScrollLock(active&&(!!editingCard||!!cardToDelete));
   const viewport=useMobileViewport();
   const duplicateCode=Boolean(formNumber.trim())&&cards.some(card=>card.id!==editingCard?.id&&(card.barcodeFormat||'code128')===formFormat&&normalizeLoyaltyCode(card.number,formFormat)===normalizeLoyaltyCode(formNumber,formFormat));
 
@@ -256,6 +250,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose, privacyMod
 
   // Open Edit/Add Modal
   const handleOpenAddModal = () => {
+    setLeavingBarcodeCard(null);
     setSaveStatus('');
     setEditingCard({
       id: undefined,
@@ -272,7 +267,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose, privacyMod
     setFormName('');
     setFormCategory('groceries');
     setFormNumber('');
-    setFormColor('#4a7c59');
+    colorTouched.current=false;setFormColor('#4a7c59');
     setFormIcon('ShoppingBag');
     setFormFormat('code128');
     setFormSubtitle('');
@@ -281,12 +276,13 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose, privacyMod
   };
 
   const handleOpenEditModal = (card: LoyaltyCard) => {
+    setLeavingBarcodeCard(null);
     setSaveStatus('');
     setEditingCard(card);
     setFormName(card.name);
     setFormCategory(walletEditorCategory(card.category));
     setFormNumber(card.number);
-    setFormColor(resolveWalletColor(card.color));
+    colorTouched.current=false;setFormColor(resolveWalletColor(card.color));
     setFormIcon(card.icon || 'ShoppingBag');
     setFormFormat(card.barcodeFormat || 'code128');
     setFormSubtitle(card.subtitle || '');
@@ -297,7 +293,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose, privacyMod
     }
   };
 
-  const handleSaveCard = async (e: React.FormEvent) => {
+  const handleSaveCard = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if(mutationRef.current)return;
     const cleanNumber=normalizeLoyaltyCode(formNumber,formFormat);
@@ -311,7 +307,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose, privacyMod
       id: editingCard?.id || Date.now().toString() + Math.random().toString(36).substring(2, 7),
       name: formName.trim(),
       number: cleanNumber,
-      color: formColor,
+      color: editingCard?.id&&!colorTouched.current&&editingCard.color?editingCard.color:formColor,
       icon: formIcon,
       ...walletCategoryPatch(formCategory),
       barcodeFormat: formFormat,
@@ -320,6 +316,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose, privacyMod
       balance: formBalance.trim()
     };
 
+    const heldFocus=holdWriteFocus(editorSurface.ref.current,e.currentTarget,editingCard);
     mutationRef.current=true;setBusy(true);
     try{
       if(familyId){
@@ -327,13 +324,14 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose, privacyMod
         else await addItem(familyId,'loyalty',cardData);
       }else setCards(editingCard?.id?cards.map(c=>c.id===editingCard.id?{...c,...cardData}:c):[cardData,...cards]);
       setIsScannerOpen(false);setEditingCard(null);setSaveStatus('Карта сохранена');
-    }catch{toast.error('Не удалось сохранить карту. Введённые данные сохранены в форме.');}
+    }catch{failedFocus.current=heldFocus;toast.error('Не удалось сохранить карту. Введённые данные сохранены в форме.');}
     finally{mutationRef.current=false;setBusy(false);}
   };
 
-  const confirmDelete = async (id: string) => {
+  const confirmDelete = async (id: string,source:HTMLButtonElement) => {
     if(mutationRef.current)return;
     if(!familyId&&!isOfflineMode){toast.error('Семейный аккаунт недоступен');return;}
+    const heldFocus=holdWriteFocus(deleteSurface.ref.current,source,cardToDelete);
     mutationRef.current=true;setBusy(true);
     try{
       if(familyId)await deleteItem(familyId,'loyalty',id);
@@ -341,19 +339,24 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose, privacyMod
       setCardToDelete(null);setSaveStatus('');
       if(activeBarcodeCard?.id===id)setActiveBarcodeCard(null);
       if(editingCard?.id===id)setEditingCard(null);
-    }catch{toast.error('Не удалось удалить карту');}
+    }catch{
+      failedFocus.current=heldFocus;
+      const origin=deleteOpener.current;
+      if(origin?.owner===cardToDelete&&origin.scope===walletFocusScope)origin.denied=true;
+      toast.error('Не удалось удалить карту');
+    }
     finally{mutationRef.current=false;setBusy(false);}
   };
 
 
 
   return (
-    <div data-wallet-root data-warm-wallet="true" className="space-y-3 w-full min-w-0 text-[var(--terra-ink)] font-sans pb-4">
+    <div ref={walletRoot} data-wallet-root data-warm-wallet="true" className="space-y-3 w-full min-w-0 text-[var(--terra-ink)] font-sans pb-4">
       <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <h1 className={PAGE_HEADING}>Мои карты</h1>
-        <button type="button" onClick={handleOpenAddModal} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY}>
+        <div><h1 className={PAGE_HEADING}>Карты лояльности</h1>{onClose&&<button type="button" onClick={onClose} className="solis-action-quiet" aria-label="Все сервисы"><ChevronLeft size={16}/><span className="solis-wallet-back-label">Сервисы</span></button>}</div>
+        <button type="button" onClick={handleOpenAddModal} aria-label="Добавить карту" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY+' solis-action-primary solis-wallet-add'}>
           <Plus size={16} aria-hidden="true"/>
-          Добавить карту
+          <span>Добавить карту</span>
         </button>
       </header>
       <p role="status" data-testid="wallet-save-status" className={saveStatus?'text-sm text-[var(--terra-primary-text)] break-words':'sr-only'}>{saveStatus}</p>
@@ -405,8 +408,9 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose, privacyMod
         <div data-wallet-view={viewMode} className={viewMode==='grid'?'terra-wallet-grid grid items-start gap-2':SURFACE_SHELL+' divide-y divide-[var(--terra-border)]'}>
           {orderWalletPins(filteredCards,pinIds).map(card=>(
             <div key={card.id} data-wallet-card={card.id} className={(viewMode==='grid'?SURFACE_SHELL:'')+' flex min-w-0 items-center gap-1 p-2'}>
-              <button type="button" data-wallet-code-trigger onClick={()=>setActiveBarcodeCard(card)} aria-label={'Показать код: '+card.name}
-                style={{'--warm-card-color':resolveWalletColor(card.color)} as React.CSSProperties} className="warm-wallet-face flex flex-1 items-center gap-2 min-w-0 min-h-[44px] rounded-xl px-1 text-left hover:bg-[var(--terra-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)] terra-press">
+              <div className="solis-wallet-face-wrap min-w-0 flex-1" data-solis-wallet-tilt={viewMode==='grid'?true:undefined}>
+              <button type="button" data-wallet-code-trigger onClick={()=>{setLeavingBarcodeCard(null);setActiveBarcodeCard(card);}} aria-label={'Показать код: '+card.name}
+                style={{'--warm-card-color':resolveWalletColor(card.color),'--solis-wallet-tone':walletFaceTone(card.color)} as React.CSSProperties} className="warm-wallet-face flex flex-1 items-center gap-2 min-w-0 min-h-[44px] rounded-xl px-1 text-left hover:bg-[var(--terra-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)] terra-press">
                 <span aria-hidden="true" className="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center text-white [&>svg]:w-5 [&>svg]:h-5" style={{backgroundColor:resolveWalletColor(card.color)}}>{getCardIcon(card.icon)}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block text-sm font-semibold [overflow-wrap:anywhere]">{card.name}</span>
@@ -420,31 +424,31 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose, privacyMod
                       {card.balance&&card.balance.toLowerCase()!=='активна'&&<span>{card.balance}</span>}
                     </span>}
                 </span>
+                <span className="warm-wallet-format">{card.barcodeFormat==='qr'?'QR':card.barcodeFormat==='ean13'?'EAN-13':card.barcodeFormat==='ean8'?'EAN-8':card.barcodeFormat==='aztec'?'Aztec':card.barcodeFormat==='other'?'Другой код':'Code 128'}</span>
                 <span className="warm-wallet-show-code"><QrCode aria-hidden="true" size={16}/><span>Показать код</span></span>
-              </button>
+              </button></div>
               <div className="warm-wallet-card-actions"><button type="button" aria-label="Редактировать карту" title="Редактировать карту" onClick={()=>handleOpenEditModal(card)} className={ICON_ACTION+' text-[var(--terra-muted)] hover:bg-[var(--terra-soft)]'}><Edit2 size={16} aria-hidden="true"/></button>
-              <button type="button" aria-label="Удалить карту" title="Удалить карту" onClick={()=>setCardToDelete(card)} className={ICON_ACTION+' text-[var(--terra-muted)] hover:text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)]'}><Trash2 size={16} aria-hidden="true"/></button></div>
+              <button type="button" data-wallet-delete-opener aria-label="Удалить карту" title="Удалить карту" onClick={(event)=>{const node=event.currentTarget;deleteOpener.current=document.activeElement===node?{node,owner:card,scope:walletFocusScope,denied:false}:null;restoreDeleteOpener.current=null;setLeavingBarcodeCard(null);setCardToDelete(card);}} className={ICON_ACTION+' text-[var(--terra-muted)] hover:text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)]'}><Trash2 size={16} aria-hidden="true"/></button></div>
             </div>
           ))}
         </div>
       )}
 
       {/* 5. Barcode View Modal (Terra Mobile Loyalty Card Spec matching Mockup 2) */}
-      {activeBarcodeCard && (
-        <LoyaltyCardMobileModal
-          card={activeBarcodeCard}
+      {active&&visibleBarcodeCard && (
+        <LoyaltyCardMobileModal key={visibleBarcodeCard.id} open={Boolean(actualBarcodeCard)} onExited={()=>{if(!activeCodeRef.current)setLeavingBarcodeCard(null);}}
+          card={visibleBarcodeCard}
           privacyMode={privacyMode}
-          pinned={pinSet.has(activeBarcodeCard.id)}
-          onTogglePinned={pinKey?()=>togglePinned(activeBarcodeCard.id):undefined}
-          onClose={() => {
-            setActiveBarcodeCard(null);
-          }}
+          pinned={pinSet.has(visibleBarcodeCard.id)}
+          onTogglePinned={pinKey?()=>togglePinned(visibleBarcodeCard.id):undefined}
+          onClose={()=>closeCode(true)}
           onEdit={(card) => {
-            setActiveBarcodeCard(null);
+            closeCode(false);
             handleOpenEditModal(card);
           }}
           onDelete={(card) => {
-            setActiveBarcodeCard(null);
+            deleteOpener.current=null;restoreDeleteOpener.current=null;
+            closeCode(false);
             setCardToDelete(card);
           }}
           currentUserInitial="Я"
@@ -452,8 +456,8 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose, privacyMod
       )}
 
       {/* 6. Add / Edit Card Modal (Terra Design Prototype 3) */}
-      {editingCard && createPortal(
-        <div className="fixed inset-0 z-[2000] flex items-end md:items-center justify-center p-0 md:p-4 bg-black/40" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
+      {active&&editingCard && createPortal(
+        <div data-solis-portal="true" className="fixed inset-0 z-[2000] flex items-end md:items-center justify-center p-0 md:p-4 bg-black/40" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
           <div {...editorSurface} role="dialog" aria-modal="true" aria-label={editingCard.id?'Редактировать карту':'Новая карта'} aria-busy={busy} data-testid="terra-wallet-editor" data-warm-wallet="true" className="terra-compact-editor relative w-full max-w-[490px] bg-[var(--terra-surface)] text-[var(--terra-ink)] md:rounded-2xl shadow-lg overflow-hidden flex flex-col min-h-0 md:border border-[var(--terra-border)] h-full md:h-auto max-h-full md:max-h-[90dvh] pt-[env(safe-area-inset-top,0px)]">
             
             {/* Modal Header */}
@@ -592,13 +596,14 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose, privacyMod
                   Цвет карты
                 </label>
                 <div className="flex flex-wrap gap-1">
+                  {!COLOR_PALETTES.some(palette=>palette.hex===formColor)&&<span className="inline-flex items-center gap-2 min-h-[44px] text-xs"><span className="w-7 h-7 rounded-full border border-[var(--terra-control-border)]" style={{backgroundColor:formColor}}/>Сохранённый цвет</span>}
                   {COLOR_PALETTES.map(palette => {
                     const isSelected = formColor.toLowerCase() === palette.hex.toLowerCase();
                     return (
                       <button
                         key={palette.id}
                         type="button"
-                        onClick={() => setFormColor(palette.hex)}
+                        onClick={() => {colorTouched.current=true;setFormColor(palette.hex);}}
                         title={palette.name} aria-label={palette.name} aria-pressed={isSelected}
                         className={ICON_ACTION+(isSelected?' ring-1 ring-[var(--terra-ink)]':'')}
                       >
@@ -682,8 +687,8 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose, privacyMod
       )}
 
       {/* 7. Delete Confirmation Dialog (Terra Design Spec) */}
-      {cardToDelete && createPortal(
-        <div id="deleteConfirmDialog" className="fixed inset-0 z-[2000] flex items-center justify-center p-4 bg-black/40">
+      {active&&cardToDelete && createPortal(
+        <div data-solis-portal="true" id="deleteConfirmDialog" className="fixed inset-0 z-[2000] flex items-center justify-center p-4 bg-black/40">
           <div {...deleteSurface} role="alertdialog" aria-modal="true" aria-label="Удалить карту?" aria-busy={busy} className="w-full max-w-sm max-h-[90dvh] overflow-y-auto bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-2xl p-4 shadow-lg flex flex-col items-center text-center border border-[var(--terra-border)]">
             <div className="w-11 h-11 rounded-xl bg-[var(--terra-danger-soft)] text-[var(--terra-danger-text)] flex items-center justify-center mb-3">
               <AlertTriangle className="w-6 h-6" />
@@ -709,7 +714,7 @@ const WalletApp: React.FC<WalletProps> = ({ cards, setCards, onClose, privacyMod
               <button 
                 type="button"
                 id="confirmDeleteBtn" disabled={busy}
-                onClick={() => confirmDelete(cardToDelete.id)}
+                onClick={(event) => confirmDelete(cardToDelete.id,event.currentTarget)}
                 className={TOOLBAR_ACTION+' flex-1 bg-[var(--terra-danger-solid)] text-[var(--terra-on-danger)] hover:bg-[var(--terra-danger-hover)]'}
               >
                 Удалить

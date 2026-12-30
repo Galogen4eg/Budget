@@ -31,3 +31,9 @@ test('SVG encoder uses the platform-independent package with the same runtime an
  assert.equal(pkg.dependencies['@bwip-js/generic'],'4.11.4');
  assert.equal(pkg.dependencies['bwip-js'],undefined);
 });
+
+
+test('Wallet reveal gives actual EAN-13 modules more room while preserving every other code display',()=>{
+ const source=readFileSync(new URL('../components/LoyaltyCardMobileModal.tsx',import.meta.url),'utf8');
+ assert.match(source,/<LoyaltyCodeImage code=\{cleanNumber\} format=\{card.barcodeFormat\|\|'code128'\} height=\{card.barcodeFormat==='ean13'\?144:112\}\/>/);
+});

@@ -22,7 +22,7 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   await nav(page,'Фокус').and(page.locator('[aria-current="page"]')).waitFor({state:'visible'});
   const mobile=page.viewportSize().width<768;
   const trigger=mobile
-   ?visible(overview.getByRole('button',{name:'Настройки и профиль',exact:true}))
+   ?visible(overview.getByRole('button',{name:'Настройки',exact:true}))
    :visible(page.getByRole('button',{name:'Настройки',exact:true}));
   await trigger.click();
   await modal.waitFor({state:'visible'});

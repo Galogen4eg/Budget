@@ -1239,8 +1239,8 @@ await scenario('SHP Terra filtered clear, template preview and pantry transfer',
  const peerStock=p.locator('[data-pantry-id="'+moved.id+'"]');
  await peerStock.waitFor({state:'visible',timeout:20000});
  await b.waitForFunction(id=>Array.from(document.querySelectorAll('[data-pantry-id]')).some(el=>el.getAttribute('data-pantry-id')===id&&el.textContent.includes('1.25 кг')&&el.getClientRects().length),moved.id).catch(async()=>{assert.match(await peerStock.innerText(),/1\.25 кг/);});
- await btn(p,/^Кладовая/,false).click();
- await btn(q,/^Кладовая/,false).click();
+ await btn(p,'К покупкам').click();
+ await btn(q,'К покупкам').click();
  phase='template preview does not write';
  const before=JSON.stringify((await shopping.get()).docs.map(doc=>[doc.id,doc.data()]));
  await btn(p,/Быстрые списки/,false).click();
@@ -2546,7 +2546,7 @@ await scenario('SET-duplicates nested review focus, cancel and return',async()=>
  for(const page of [a,b]){
   phase='duplicate review '+page.viewportSize().width;
   await nav(page,'overview','Фокус');
-  await btn(page,page.viewportSize().width<768?'Настройки и профиль':'Настройки').click();
+  await btn(page,'Настройки').click();
   const settings=page.locator('[data-terra-settings]');
   await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Управление данными/,false).click();
   const trigger=btn(settings,'Найти дубли');

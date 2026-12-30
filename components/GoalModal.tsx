@@ -82,7 +82,7 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
   };
 
   return createPortal(
-    <div className="fixed inset-0 z-[2000] flex items-end md:items-center justify-center p-0 md:p-4" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
+    <div data-solis-portal="true" className="fixed inset-0 z-[2000] flex items-end md:items-center justify-center p-0 md:p-4" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
       <motion.div 
         initial={reduced?false:{opacity:0}}
         animate={{opacity:1}}

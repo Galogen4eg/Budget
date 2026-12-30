@@ -1,0 +1,206 @@
+/* SOLIS finance reuses the established shell and true existing financial owners. */
+.solis-finance-scroll{width:100%;height:100%;scrollbar-width:thin;scrollbar-color:var(--solis-muted) transparent;}
+.solis-finance-page{width:min(100%,1200px);padding:24px;min-width:0;margin-inline:auto;display:flex;flex-direction:column;gap:20px;color:var(--solis-ink);}
+.solis-finance-heading h1{font-size:clamp(20px,2.4vw,27px);line-height:1.2;font-weight:650;letter-spacing:-.025em;}
+.solis-finance-surface,[data-solis-finance-view=payments] [data-budget-block=budget_payments]{position:relative;min-width:0;background:var(--solis-surface)!important;border:1px solid var(--solis-card-border)!important;border-radius:22px!important;backdrop-filter:blur(28px) saturate(180%);box-shadow:inset 0 1.5px 0 var(--solis-rim-top),inset 0 -1px 0 var(--solis-rim-bottom),var(--solis-shadow);padding:18px 20px;}
+.solis-finance-surface h2{font-size:16px;font-weight:650;line-height:1.3;margin:0;}
+.solis-finance-surface p,.solis-finance-surface dt{font-size:13px;line-height:1.45;color:var(--solis-muted);margin:0;}
+.solis-finance-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;}
+.solis-finance-metric{display:flex;flex-direction:column;gap:4px;padding:14px 18px;}
+.solis-finance-metric h2{font-size:13px;font-weight:500;line-height:1.25;color:var(--solis-muted);}
+.solis-finance-metric strong{display:block;font-size:clamp(20px,2.5vw,25px);font-weight:650;letter-spacing:-.02em;line-height:1.2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.solis-finance-metric strong[data-tone=positive]{color:var(--solis-primary);}
+.solis-finance-metric strong[data-tone=primary]{color:var(--solis-primary);}
+.solis-finance-metric strong[data-tone=negative]{color:var(--solis-danger);}
+.solis-finance-metric p{font-size:12px;}
+[data-solis-finance-view=payments] .terra-budget-payment-row{align-items:center;gap:4px 12px;padding:12px 0;}
+[data-solis-finance-view=payments] [data-budget-payment-row] [data-payment-amount]{font-size:15px;}
+.solis-finance-rail{height:8px;min-width:0;border-radius:999px;background:var(--solis-subtle);overflow:hidden;}
+.solis-finance-rail>span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#439d91,#74c9b6);}
+.solis-savings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:stretch;}
+.solis-savings-hero,.solis-savings-plan{display:flex;flex-direction:column;gap:10px;padding:20px;}.solis-savings-plan{gap:8px;}
+.solis-savings-hero{background:var(--solis-hero,var(--solis-surface))!important;border-radius:26px!important;}
+.solis-savings-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;min-width:0;flex-wrap:wrap;}
+.solis-savings-head>div{flex:1 1 148px;}
+.solis-savings-head .solis-savings-eyebrow{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;}
+.solis-savings-balance{display:block;font-size:clamp(25px,3vw,34px);line-height:1.15;letter-spacing:-.03em;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;margin:7px 0 4px;}
+.solis-savings-actions{display:flex;gap:8px;flex-wrap:wrap;}
+.solis-action-primary.solis-action-gold{background:linear-gradient(180deg,#eacb8c,#c49657);border-color:#d6ad70;color:#243037;box-shadow:inset 0 1px 0 rgba(255,255,255,.35);}
+.solis-savings-facts,.solis-savings-plan-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0;}
+.solis-savings-facts>div,.solis-savings-plan-facts>div,.solis-finance-subtle{min-width:0;padding:12px;background:var(--solis-subtle);border:1px solid var(--solis-card-border);border-radius:12px;}
+.solis-savings-facts dd,.solis-savings-plan-facts dd{font-size:16px;margin:4px 0 0;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.solis-plan-setting{display:flex;flex-direction:column;gap:8px;}
+.solis-plan-setting>div:first-child{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:13px;color:var(--solis-muted);}
+.solis-plan-setting strong{color:var(--solis-ink);text-align:right;font-size:15px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.solis-plan-edit{align-self:center;flex:none;}
+.solis-savings-plan-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;min-width:0;}.solis-savings-plan-heading>div{flex:1;}.solis-savings-plan-heading p{margin-top:3px;}
+.solis-finance-compact-label{display:none;}
+.solis-savings-facts>div,.solis-savings-plan-facts>div{padding:10px;}
+.solis-finance-warning{color:var(--solis-danger)!important;}
+.solis-goals{display:flex;flex-direction:column;gap:8px;}
+[data-solis-finance-view=savings] .solis-finance-page{gap:14px;}
+.solis-goals-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;}
+.solis-goal-card{display:flex;flex-direction:column;gap:8px;min-height:250px;padding:14px;}
+.solis-goal-edit{width:44px;height:44px;min-width:44px;padding:0;flex:none;}
+.solis-goal-footer{min-height:1.45em;overflow-wrap:anywhere;}
+.solis-goal-heading{display:flex;align-items:flex-start;gap:9px;min-width:0;}
+.solis-goal-heading>div{flex:1;}
+.solis-goal-heading h3{margin:0;font-size:15px;font-weight:650;overflow-wrap:anywhere;line-height:1.3;}
+.solis-goal-heading p{font-size:12px;}
+.solis-goal-icon{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:13px;background:color-mix(in srgb,var(--solis-goal-color) 20%,var(--solis-subtle));color:var(--solis-ink);}
+.solis-goal-values{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;min-width:0;font-size:12px;color:var(--solis-muted);}
+.solis-goal-values strong{font-size:17px;font-weight:650;color:var(--solis-ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.solis-goal-values span{overflow-wrap:anywhere;}
+.solis-goal-well{height:112px;margin-top:auto;flex:none;position:relative;display:grid;place-items:center;border:1px solid var(--solis-card-border);border-radius:18px;background:var(--solis-subtle);overflow:hidden;isolation:isolate;}
+.solis-goal-fill{position:absolute;inset:auto 0 0;height:0;background:linear-gradient(180deg,color-mix(in srgb,var(--solis-goal-color) 85%,transparent),color-mix(in srgb,var(--solis-goal-color) 50%,transparent));}
+.solis-goal-wave{position:absolute;left:0;width:200%;height:15px;fill:var(--solis-goal-color);pointer-events:none;}
+.solis-goal-wave-back{top:-13px;opacity:.44;}
+.solis-goal-wave-front{top:-11px;opacity:.8;}
+.solis-goal-percent{position:relative;padding:3px 9px;border-radius:999px;background:var(--solis-popover);font-size:23px;font-weight:650;font-variant-numeric:tabular-nums;color:var(--solis-ink);text-shadow:0 1px 6px var(--solis-popover);}
+.solis-finance-empty{min-height:150px;display:grid;place-items:center;align-content:center;gap:6px;text-align:center;padding:24px;}
+.solis-finance-empty h3{font-size:15px;font-weight:650;}
+.solis-finance-empty>svg,.solis-gap-symbol{color:var(--solis-primary);}
+.solis-subscriptions-gap{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap;padding:24px;}
+.solis-gap-symbol{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;background:var(--solis-subtle);flex:none;}
+.solis-subscriptions-gap>div{flex:1 1 240px;min-width:0;display:grid;gap:7px;}
+.solis-subscriptions-gap>button{align-self:center;}
+.solis-analytics-kpis{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;}
+.solis-analytics-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:20px;align-items:start;}
+.solis-analytics-grid>section{display:flex;flex-direction:column;gap:12px;}
+.solis-analytics-detail-action{align-self:flex-end;}
+.solis-series-legend{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--solis-muted);font-size:12px;}
+.solis-series-legend>span{display:flex;align-items:center;gap:5px;}
+.solis-series-legend i{width:9px;height:9px;border-radius:50%;background:var(--solis-wave-1);}
+.solis-series-legend>span+span i{background:var(--solis-wave-2);}
+.solis-analytics-spline{min-width:0;}
+.solis-analytics-spline>svg{display:block;width:100%;height:256px;overflow:visible;}
+.solis-chart-gridline{stroke:var(--solis-card-border);stroke-width:1;stroke-dasharray:3 5;}
+.solis-chart-label{fill:var(--solis-muted);font-size:12px;}
+.solis-spline-line{stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;fill:none;}
+.solis-spline-line.income{stroke:var(--solis-primary);}.solis-spline-line.expense{stroke:var(--solis-gold);}
+.solis-spline-point.income{fill:var(--solis-primary);}.solis-spline-point.expense{fill:var(--solis-gold);}
+.solis-chart-values{font-size:12px;color:var(--solis-muted);}
+.solis-chart-values summary{padding:10px 0;min-height:44px;cursor:pointer;}
+.solis-chart-values dl>div{display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;padding:5px 0;}.solis-chart-values dd{margin:0;overflow-wrap:anywhere;}
+.solis-donut{position:relative;width:min(192px,100%);aspect-ratio:1;margin-inline:auto;}
+.solis-donut>svg{width:100%;height:100%;transform:rotate(-90deg);overflow:visible;}
+.solis-donut-track{stroke:var(--solis-subtle);}.solis-donut-segment{stroke-linecap:butt;}
+.solis-donut-center{position:absolute;inset:26%;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;gap:4px;pointer-events:none;min-width:0;}
+.solis-donut-center span{font-size:11px;color:var(--solis-muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.solis-donut-center strong{font-size:clamp(12px,1.3vw,16px);font-weight:650;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;line-height:1.12;}
+.solis-donut-legend{list-style:none;padding:0;margin:0;display:grid;gap:4px;}
+.solis-donut-legend button{display:grid;grid-template-columns:9px minmax(0,1fr) minmax(0,auto);align-items:center;gap:8px;width:100%;text-align:left;min-height:44px;padding:7px 8px;border:1px solid transparent;border-radius:10px;font-size:13px;}
+.solis-donut-legend button[aria-pressed=true]{background:var(--solis-subtle);border-color:var(--solis-card-border);}
+.solis-donut-legend button:focus-visible{outline:2px solid var(--solis-primary);outline-offset:1px;}
+.solis-donut-legend i{height:9px;border-radius:50%;}.solis-donut-legend span,.solis-donut-legend strong{overflow-wrap:anywhere;min-width:0;}
+.solis-donut-legend strong{font-weight:600;font-variant-numeric:tabular-nums;text-align:right;}
+.solis-private-panel{display:grid;place-items:center;min-height:112px;text-align:center;color:var(--solis-muted);font-size:13px;background:var(--solis-subtle);border-radius:12px;padding:16px;}
+.solis-analytics-breakdowns{display:grid;gap:14px;}
+.solis-analytics-breakdowns h3{font-size:13px;color:var(--solis-muted);font-weight:600;margin:0;}
+.solis-members-breakdown,.solis-payees-breakdown{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
+.solis-payees-breakdown{grid-template-columns:repeat(4,minmax(0,1fr));}
+.solis-finance-subtle{display:flex;align-items:baseline;gap:8px;justify-content:space-between;flex-wrap:wrap;}
+.solis-finance-subtle span{font-size:13px;overflow-wrap:anywhere;}.solis-finance-subtle strong{font-size:14px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+/* The actual debt service retains all editors and controls. Only the dedicated
+   Finance route gets this surface, aligned to the other 1152px inner grids. */
+[data-solis-shell][data-solis-hub=finance] [data-solis-debt-shell=true]{background:transparent!important;--bg-canvas:var(--solis-bg);--bg-surface:var(--solis-surface);--terra-primary-solid:#14776b;--terra-primary-text:var(--solis-primary);--terra-soft:var(--solis-subtle);--terra-surface:var(--solis-popover);--terra-ink:var(--solis-ink);--terra-muted:var(--solis-muted);--terra-border:var(--solis-card-border);}
+[data-solis-shell][data-solis-hub=finance] [data-solis-debt-shell=true] [data-testid=services-scroll-container]{max-width:1200px;background:transparent!important;padding-inline:24px;}
+[data-solis-shell][data-solis-hub=finance] [data-solis-finance-view=debts]>section[aria-label="Сводка по долгам"], [data-solis-finance-view=debts] .terra-debt-grid>article{background:var(--solis-surface)!important;border:1px solid var(--solis-card-border)!important;border-radius:22px!important;box-shadow:inset 0 1.5px 0 var(--solis-rim-top),inset 0 -1px 0 var(--solis-rim-bottom),var(--solis-shadow)!important;backdrop-filter:blur(28px) saturate(180%);}
+[data-solis-finance-view=debts] .terra-debt-grid{gap:16px;}
+@media(min-width:768px){[data-solis-finance-view=debts] .terra-debt-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-warm-reduced-motion=true]) [data-tab-panel][data-solis-section-enter=true].flex [data-solis-finance-view]{animation:solis-sub-in .38s cubic-bezier(.19,1,.22,1) backwards;}
+ html:not([data-warm-reduced-motion=true]) [data-solis-finance-progress]{transition:width .76s cubic-bezier(.16,1,.3,1),height .88s cubic-bezier(.16,1,.3,1);}
+ html:not([data-warm-reduced-motion=true]) .solis-goal-wave-front{animation:solis-finance-wave 5.4s linear infinite;}
+ html:not([data-warm-reduced-motion=true]) .solis-goal-wave-back{animation:solis-finance-wave 8s linear infinite reverse;}
+ html:not([data-warm-reduced-motion=true]) .solis-spline-reveal{animation:solis-chart-reveal .56s linear(0,.683594 25%,.9375 50%,.996094 75%,1) backwards;}
+ html:not([data-warm-reduced-motion=true]) .solis-donut-segment{transition:stroke-width .3s cubic-bezier(.22,1.32,.36,1),opacity .22s ease,stroke-dasharray .88s cubic-bezier(.16,1,.3,1),stroke-dashoffset .88s cubic-bezier(.16,1,.3,1);}
+}
+@keyframes solis-finance-wave{to{transform:translateX(-50%);}}
+@keyframes solis-chart-reveal{from{clip-path:inset(0 100% 0 0);}to{clip-path:inset(0 0 0 0);}}
+@media(max-width:767px){
+ .solis-finance-page{padding:14px;gap:14px;}
+ .solis-finance-surface,[data-solis-finance-view=payments] [data-budget-block=budget_payments]{padding:14px;border-radius:20px!important;}
+ .solis-finance-kpis:not(.solis-analytics-kpis){grid-template-columns:minmax(0,1fr);gap:8px;}
+ .solis-finance-metric{padding:12px 14px;}
+ .solis-savings-grid,.solis-analytics-grid,.solis-goals-grid{grid-template-columns:minmax(0,1fr);gap:14px;}
+ .solis-goal-card{min-height:250px;}
+ .solis-analytics-kpis,.solis-members-breakdown,.solis-payees-breakdown{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+ .solis-analytics-kpis .solis-finance-metric strong{font-size:20px;}
+ .solis-analytics-kpis .solis-finance-metric{gap:3px;padding:10px 12px;}
+ .solis-analytics-kpis .solis-finance-metric p{font-size:11px;}
+ .solis-analytics-grid>section .solis-pane-heading h2{font-size:14px;line-height:1.35;}
+ .solis-savings-actions .solis-finance-full-label{display:none;}
+ .solis-savings-actions .solis-finance-compact-label{display:inline;}
+ .solis-savings-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;}
+ .solis-savings-actions button{min-width:0;padding-inline:7px;gap:5px;}
+ .solis-savings-hero,.solis-savings-plan{gap:9px;}
+ .solis-savings-head{gap:8px;align-items:flex-start;}
+ .solis-savings-facts>div,.solis-savings-plan-facts>div{padding:9px;}
+ .solis-savings-plan-heading h2{font-size:15px;}
+ .solis-plan-edit{padding-inline:7px;gap:4px;}
+ [data-solis-finance-view=debts]>header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:8px;}
+ [data-solis-finance-view=debts]>header>div:first-child{display:flex;flex-wrap:nowrap;align-items:flex-start;gap:6px;min-width:0;}
+ [data-solis-finance-view=debts]>header [data-solis-finance-title]{min-width:0;flex:1;}
+ [data-solis-finance-view=debts]>header h1{font-size:20px;line-height:1.2;}
+ [data-solis-finance-view=debts]>header [data-debt-add]{width:44px;padding-inline:0;}
+ [data-solis-finance-view=debts]>header [data-debt-add] span{display:none;}
+ [data-solis-finance-view=debts]>section[aria-label="Сводка по долгам"]{padding:12px 14px;}
+ .solis-finance-heading>div{flex:1 1 200px;}
+ [data-solis-shell][data-solis-hub=finance] [data-solis-debt-shell=true] [data-testid=services-scroll-container]{padding-inline:14px;}
+ .solis-finance-scroll .solis-chart-label{font-size:11px;}
+}
+@media(max-width:359px){.solis-savings-facts,.solis-savings-plan-facts{gap:6px;}.solis-savings-facts>div,.solis-savings-plan-facts>div{padding:9px;}.solis-goal-heading{flex-wrap:wrap;}.solis-members-breakdown,.solis-payees-breakdown{grid-template-columns:minmax(0,1fr);}}
+
+@media(prefers-reduced-motion:no-preference){html:not([data-warm-reduced-motion=true]) [data-solis-finance-view=debts] [data-solis-finance-progress]{transition:width .76s cubic-bezier(.16,1,.3,1)!important;}}
+
+/* Reuse the canonical acknowledged SettingsValue editor in the finance plan. */
+.solis-plan-setting>.terra-v62-value{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0;}
+.solis-plan-setting .terra-v62-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;width:100%;}
+.solis-plan-setting .terra-v62-row h4{font-size:13px;font-weight:500;line-height:1.35;color:var(--solis-muted);overflow-wrap:anywhere;}
+.solis-plan-setting .terra-v62-value-end{display:flex;align-items:center;gap:7px;min-width:0;max-width:55%;}
+.solis-plan-setting .terra-v62-value-end strong{font-size:15px;overflow-wrap:anywhere;}
+.solis-plan-setting .terra-v62-icon-button{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:11px;border:1px solid var(--solis-card-border);background:var(--solis-subtle);color:var(--solis-ink);}
+.solis-plan-setting .terra-v62-icon-button:disabled{opacity:.5;}
+.solis-plan-setting .terra-v62-icon-button:focus-visible{outline:2px solid var(--solis-primary);outline-offset:1px;}
+.solis-plan-setting .terra-v62-inline-editor{display:grid;gap:8px;padding:12px;border:1px solid var(--solis-card-border);border-radius:12px;background:var(--solis-subtle);color:var(--solis-ink);}
+.solis-plan-setting .terra-v62-field{display:grid;gap:5px;font-size:13px;color:var(--solis-muted);}
+.solis-plan-setting .terra-v62-field input{width:100%;min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid var(--solis-card-border);background:var(--solis-popover);color:var(--solis-ink);}
+.solis-plan-setting .terra-v62-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;}
+
+@media(min-width:768px){
+ [data-solis-finance-view=debts]>section[aria-label="Сводка по долгам"]{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,2fr);align-items:center;gap:16px;}
+ [data-solis-finance-view=debts]>section[aria-label="Сводка по долгам"]>div:nth-child(2){margin:0;border-top:0;border-left:1px solid var(--solis-card-border);padding:0 0 0 16px;}
+}
+@media(max-width:359px){.solis-savings-opening .solis-finance-full-label{display:none;}.solis-savings-opening .solis-finance-compact-label{display:inline;}.solis-savings-head>div{flex-basis:134px;}.solis-savings-opening{padding-inline:8px;}}
+
+/* Very narrow phones reserve a full row for the actual account amount. The
+   existing NoOrphanMoney component keeps its final number group and ₽ atomic. */
+@media(max-width:359px){
+ .solis-savings-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 8px;}
+ .solis-savings-head>div:first-child{display:contents;}
+ .solis-savings-head .solis-savings-eyebrow{grid-column:1;grid-row:1;min-width:0;}
+ .solis-savings-head .solis-savings-opening{grid-column:2;grid-row:1;}
+ .solis-savings-head .solis-savings-balance{grid-column:1/-1;grid-row:2;margin:3px 0 0;}
+ .solis-savings-head>div>p:last-child{grid-column:1/-1;grid-row:3;}
+}
+.solis-donut-segment{cursor:pointer;pointer-events:visiblePainted;}
+.solis-donut-segment:focus-visible{outline:none;filter:drop-shadow(0 0 2px var(--solis-ink));stroke-linecap:round;}
+
+/* Retained real Budget dashboard: shared SOLIS axes/material only. Existing
+   widget order, visibility, responsive columns, calendar and writers remain. */
+[data-solis-shell][data-solis-section=dashboard] [data-solis-legacy-budget] [data-terra-layout=desktop].terra-budget-layout{max-width:1200px!important;padding-inline:24px!important;background:transparent!important;}
+[data-solis-shell][data-solis-section=dashboard] [data-solis-legacy-budget] [data-terra-layout=mobile]{background:transparent!important;}
+[data-solis-shell][data-solis-section=dashboard] [data-solis-legacy-budget] [data-terra-layout=mobile] [data-terra-grid=mobile]{padding-inline:14px!important;}
+[data-solis-shell][data-solis-section=dashboard] [data-solis-legacy-budget] [data-terra-mobile-header]{background:var(--solis-surface)!important;backdrop-filter:blur(20px) saturate(175%);}
+[data-solis-shell][data-solis-section=dashboard] [data-solis-legacy-budget] :is([data-budget-block]:not([data-budget-block=budget_limits]),[data-testid=budget-planning],[data-testid=budget-metrics-mobile],[data-terra-layout=desktop] [data-testid=budget-month-totals],[data-budget-daily-zone]){
+ background:var(--solis-surface)!important;border:1px solid var(--solis-card-border)!important;border-radius:20px!important;
+ box-shadow:inset 0 1.5px 0 var(--solis-rim-top),inset 0 -1px 0 var(--solis-rim-bottom),var(--solis-shadow)!important;backdrop-filter:blur(24px) saturate(175%);}
+[data-solis-shell][data-solis-section=dashboard] [data-solis-legacy-budget] :is([data-budget-block]:not([data-budget-block=budget_limits]),[data-testid=budget-planning],[data-testid=budget-metrics-mobile],[data-terra-layout=desktop] [data-testid=budget-month-totals]){padding:14px!important;}
+[data-solis-shell][data-solis-section=dashboard] [data-solis-legacy-budget] [data-budget-block=budget_limits]{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;padding:0!important;}
+[data-solis-shell][data-solis-section=dashboard] [data-solis-legacy-budget] [data-budget-daily-zone]>.terra-layout-surface{padding:14px!important;}
+[data-solis-shell][data-solis-section=dashboard] [data-solis-legacy-budget] .terra-budget-quiet-rail button[aria-pressed=true]{background:var(--solis-lens)!important;border:1px solid var(--solis-lens-border)!important;color:var(--solis-ink)!important;}
+@media(max-width:767px){
+ [data-solis-shell][data-solis-section=dashboard] [data-solis-legacy-budget] :is([data-budget-block]:not([data-budget-block=budget_limits]),[data-testid=budget-planning],[data-testid=budget-metrics-mobile]){padding:10px!important;}
+ [data-solis-shell][data-solis-section=dashboard] [data-solis-legacy-budget] [data-testid=budget-metrics-mobile] .terra-budget-daily-compact{background:var(--solis-subtle)!important;border-radius:12px;}
+}

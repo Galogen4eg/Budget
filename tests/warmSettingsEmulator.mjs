@@ -115,7 +115,7 @@ async function holdWrite(page,marker){
 
 const ledgerBefore=await docs(),sharedBefore=(await shared.get()).data(),bBefore=(await personal[1].get()).data();
 const waitDoc=async(ref,predicate)=>{for(let i=0;i<80;i++){const value=(await ref.get()).data();if(predicate(value))return value;await pause(125);}throw Error('Settings doc did not converge');};
-const open=async(page)=>{await visible(page.getByRole('button',{name:page.viewportSize().width<768?'Настройки и профиль':'Настройки',exact:true})).click();const modal=page.getByRole('dialog',{name:'Настройки',exact:true});await modal.waitFor();await pause(400);return modal;};
+const open=async(page)=>{await visible(page.getByRole('button',{name:'Настройки',exact:true})).click();const modal=page.getByRole('dialog',{name:'Настройки',exact:true});await modal.waitFor();await pause(400);return modal;};
 const select=async(modal,id)=>{const mobile=modal.locator('[aria-label="Назад"]').filter({visible:true});if(await mobile.count())await mobile.click();await visible(modal.locator('[data-settings-nav='+id+']')).click();await modal.locator('[data-settings-section='+id+']').waitFor({state:'visible'});};
 try{
  const fixtureDir=localCrudBundle();

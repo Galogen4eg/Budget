@@ -42,8 +42,9 @@ test('iteration 69: parent and child limits each display spending without double
 });
 test('iteration 69: family forecast is shown even while filtering a member',()=>{
  const budget=readFileSync(new URL('../components/TerraBudget.tsx',import.meta.url),'utf8');
- const occurrences=budget.match(/isCurrentMonth=\{isCurrentMonthView\}/g)||[];
+ const occurrences=budget.slice(budget.indexOf('data-solis-legacy-budget="true"')).match(/isCurrentMonth=\{isCurrentMonthView\}/g)||[];
  assert.equal(occurrences.length,2);
+ assert.match(budget,/<BudgetPlanningPanel limitsOnly[^>]*isCurrentMonth=\{isCurrentMonthView\}/);
  assert.doesNotMatch(budget,/isCurrentMonth=\{isCurrentMonthView && selectedMember === 'all'\}/);
  const projection=forecastUntilSalary({
   transactions:[{id:'food',date:'2026-11-19T12:00:00',amount:140,category:'food',type:'expense'}],

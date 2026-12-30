@@ -6,11 +6,11 @@ import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDi
 import {TerraSearchField,TerraSelect} from './TerraFields';
 import {TerraCloseButton} from './TerraIconButton';
 import { useModalSurface } from '../hooks/useDialogFocus';
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef, useLayoutEffect } from 'react';
 import {accountLoginFromEmail,normalizeAccountLogin} from '../utils/accountIdentity';
 import {TOOLBAR_ACTION,TOOLBAR_ACTION_PRIMARY,TOOLBAR_ACTION_IDLE} from './filterUiTokens';
 import { createPortal } from 'react-dom';
-import {motion, AnimatePresence} from 'framer-motion';
+import {motion,AnimatePresence,PresenceContext,useAnimationControls,usePresence} from 'framer-motion';
 import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
 import { terraTransition } from '../utils/uiMotion';
 import { 
@@ -55,6 +55,7 @@ import { testTelegramBotConnection, sendTelegramMessage, cleanTelegramBotToken, 
 import { getQueuedTelegramMessages, processTelegramQueue } from '../utils/telegramQueue';
 
 interface SettingsModalProps {
+  initialSection?:SectionType;
   settings: AppSettings;
   onClose: () => void;
   onUpdate: (settings: Partial<AppSettings>) => void | Promise<void>;
@@ -134,12 +135,12 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   members, onUpdateMembers, categories, onUpdateCategories, 
   onDeleteCategory, learnedRules, onUpdateRules, currentFamilyId, 
   onJoinFamily, onLogout, installPrompt, onInstallPromptConsumed, transactions = [], 
-  onDeleteTransactionsByPeriod, onUpdateTransactions, onOpenDuplicates, onEditGoal 
+  onDeleteTransactionsByPeriod, onUpdateTransactions, onOpenDuplicates, onEditGoal, initialSection
 }) => {
-  const [activeSection, setActiveSection] = useState<SectionType>('accounts');
+  const [activeSection, setActiveSection] = useState<SectionType>(initialSection??'accounts');
   const [financeTab,setFinanceTab]=useState<'shared'|'personal'>('shared');
   const [personalizationTab,setPersonalizationTab]=useState<'menu'|'overview'|'budget'>('menu');
-  const [showMobileMenu, setShowMobileMenu] = useState(typeof window !== 'undefined' ? window.innerWidth < 768 : false);
+  const [showMobileMenu, setShowMobileMenu] = useState(!initialSection && typeof window !== 'undefined' ? window.innerWidth < 768 : false);
   const [showInstallGuide, setShowInstallGuide] = useState(false);
   const [installBusy,setInstallBusy]=useState(false);
   const [installStatus,setInstallStatus]=useState('');
@@ -543,9 +544,37 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     setNewFamilyId('');
   }, [currentFamilyId]);
 
-  useBodyScrollLock();
+  const [present,safeToRemove]=usePresence();
+  useBodyScrollLock(present);
   const viewport=useMobileViewport();
   const reduced = Boolean(useReducedMotion());
+  // One owner for outer Settings presence. Scrubbing nested content on close
+  // must not leave the outer AnimatePresence waiting for a removed descendant.
+  const backdropMotion=useAnimationControls(),panelMotion=useAnimationControls();
+  const removalRef=useRef(safeToRemove),presenceGeneration=useRef(0);
+  removalRef.current=safeToRemove;
+  // Invalidate before any queued animation callback, including on scope unmount.
+  useLayoutEffect(()=>{presenceGeneration.current++;return()=>{presenceGeneration.current++;};},[present,reduced]);
+  useEffect(()=>{
+    const generation=presenceGeneration.current;
+    let live=true,finished=false;
+    const complete=()=>{if(!live||finished||present||generation!==presenceGeneration.current)return;finished=true;removalRef.current?.();};
+    const backdrop={opacity:present?1:0};
+    const panel=present?{scale:1,y:0,opacity:1}:{scale:.94,y:14,opacity:0};
+    if(reduced){
+      backdropMotion.set(backdrop);panelMotion.set(panel);
+      complete();
+      return()=>{live=false;};
+    }
+    const safety=present?undefined:window.setTimeout(complete,2000);
+    // Retarget from the current visible pose on rapid reopening; callbacks from
+    // either interrupted animation cannot remove a newer open Settings panel.
+    void Promise.all([
+      backdropMotion.start(backdrop,{duration:.26}),
+      panelMotion.start(panel,{duration:.36,ease:[.22,1.32,.36,1]})
+    ]).then(complete,()=>{});
+    return()=>{live=false;if(safety!==undefined)window.clearTimeout(safety);};
+  },[present,reduced,backdropMotion,panelMotion]);
   const pendingWrites=useRef(0);
   const [closeBlocked,setCloseBlocked]=useState(false);
   const [visibleSavingError,setVisibleSavingError]=useState('');
@@ -562,13 +591,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   useEffect(()=>{if(!closeBlocked)return;const root=document.querySelector('[data-terra-settings="true"]');if(!root)return;const check=()=>{if(!pendingWrites.current&&!hasOpenEdit()&&!widgetsSaving&&!policyBusy&&!readinessBusy&&!ownershipBusy&&!isLoggingOut)setCloseBlocked(false);};check();const observer=new MutationObserver(check);observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-busy','hidden']});return()=>observer.disconnect();},[closeBlocked,widgetsSaving,policyBusy,readinessBusy,ownershipBusy,isLoggingOut]);
   const requestClose=()=>{if(canLeave())onClose();};
   const [backRegister,setBackRegister]=useState(0);
-  useModalBackHandler(true,()=>{if(!canLeave()){setBackRegister(v=>v+1);return;}if(window.matchMedia('(max-width:767px)').matches&&!showMobileMenu){setVisibleSavingError('');setSearchQuery('');setShowMobileMenu(true);setBackRegister(v=>v+1);}else onClose();},backRegister);
-  const surface=useModalSurface(requestClose,{initialSelector:'[aria-label="Закрыть настройки"]'});
-  const guideSurface=useModalSurface(()=>setShowInstallGuide(false),{enabled:showInstallGuide});
-  const logoutSurface=useModalSurface(()=>{if(!isLoggingOut)setShowLogoutConfirm(false);},{enabled:showLogoutConfirm,initialSelector:'[aria-label="Отмена выхода"]'});
+  useModalBackHandler(present,()=>{if(!canLeave()){setBackRegister(v=>v+1);return;}if(window.matchMedia('(max-width:767px)').matches&&!showMobileMenu){setVisibleSavingError('');setSearchQuery('');setShowMobileMenu(true);setBackRegister(v=>v+1);}else onClose();},backRegister);
+  const surface=useModalSurface(requestClose,{enabled:present,initialSelector:'[aria-label="Закрыть настройки"]'});
+  const guideSurface=useModalSurface(()=>setShowInstallGuide(false),{enabled:present&&showInstallGuide});
+  const logoutSurface=useModalSurface(()=>{if(!isLoggingOut)setShowLogoutConfirm(false);},{enabled:present&&showLogoutConfirm,initialSelector:'[aria-label="Отмена выхода"]'});
   const [logoutBackRegister,setLogoutBackRegister]=useState(0);
-  useModalBackHandler(showInstallGuide,()=>setShowInstallGuide(false));
-  useModalBackHandler(showLogoutConfirm,()=>{if(isLoggingOut)setLogoutBackRegister(v=>v+1);else setShowLogoutConfirm(false);},logoutBackRegister);
+  useModalBackHandler(present&&showInstallGuide,()=>setShowInstallGuide(false));
+  useModalBackHandler(present&&showLogoutConfirm,()=>{if(isLoggingOut)setLogoutBackRegister(v=>v+1);else setShowLogoutConfirm(false);},logoutBackRegister);
 
   const handleTestKey = async () => {
     if (!apiKey.trim() || aiTestStatus === 'loading') return;
@@ -629,7 +658,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     try {
       await onJoinFamily(targetId);
     } catch (e: any) {
-      toast.error(e.message || "Ошибка при смене ID");
+      toast.error('Не удалось подключиться к семейному пространству. Проверьте ID и наличие приглашения для подтверждённого email.');
     } finally {
       setIsJoining(false);
     }
@@ -1406,14 +1435,13 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const currentSection = SECTIONS.find(s => s.id === activeSection) || SECTIONS[0];
 
   return createPortal(
-    <div className="warm-settings-overlay fixed inset-0 z-[1000] flex p-0 md:p-3 lg:p-4" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
-      <motion.div onClick={requestClose} className="warm-settings-backdrop absolute inset-0" initial={reduced?false:{opacity:0}} animate={{opacity:1}} transition={{duration:reduced?0:.18}}/>
-      <motion.div {...surface} role="dialog" aria-modal="true" aria-label="Настройки" data-terra-settings="true" data-settings-design="v6.2" data-warm-settings="true"
-        initial={reduced?false:{scale:.96,y:14,opacity:0}} animate={{scale:1,y:0,opacity:1}}
-        transition={reduced?{duration:0}:{type:'spring',stiffness:380,damping:32}}
+    <PresenceContext.Provider value={null}><div data-solis-portal="true" data-solis-overlay-present={present} className="warm-settings-overlay fixed inset-0 z-[1000] flex p-0 md:p-3 lg:p-4" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
+      <motion.div onClick={present?requestClose:undefined} className="warm-settings-backdrop absolute inset-0" initial={reduced?false:{opacity:0}} animate={backdropMotion}/>
+      <motion.div {...surface} role={present?"dialog":undefined} aria-modal={present?"true":undefined} aria-hidden={!present||undefined} aria-label={present?"Настройки":undefined} data-terra-settings={present?"true":undefined} data-solis-overlay-exit={!present?"settings":undefined} data-settings-design="v6.2" data-warm-settings="true"
+        initial={reduced?false:{scale:.94,y:14,opacity:0}} animate={panelMotion}
         style={{translate:'0 '+dragY+'px'}}
         className="warm-settings-dialog relative min-w-0 overflow-hidden flex flex-col z-10">
-        {showMobileMenu&&<div data-warm-settings-drag aria-hidden="true" className="warm-settings-drag md:hidden"
+        {present&&<>{showMobileMenu&&<div data-warm-settings-drag aria-hidden="true" className="warm-settings-drag md:hidden"
           onPointerDown={e=>{dragStart.current=e.clientY;e.currentTarget.setPointerCapture(e.pointerId);}}
           onPointerMove={e=>{if(dragStart.current!==null)setDragY(Math.max(0,e.clientY-dragStart.current));}}
           onPointerCancel={()=>{dragStart.current=null;setDragY(0);}}
@@ -1539,11 +1567,11 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               <motion.div data-settings-section={currentSection.id} key={currentSection.id} initial={reduced?false:{opacity:0,y:6}} animate={{opacity:1,y:0}} transition={{duration:reduced?0:.18}} className="terra-settings-body terra-settings-editorial">{renderSectionContent()}</motion.div>
             </div>
           </main>
-        </div>
+        </div></>}
       </motion.div>
 
       {/* Guide Modal */}
-      <AnimatePresence>
+      {present&&<><AnimatePresence>
         {showInstallGuide && (
           <div className="fixed inset-0 z-[1100] flex items-center justify-center p-6">
             <motion.div initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={terraTransition(reduced)} onClick={() => setShowInstallGuide(false)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
@@ -1664,8 +1692,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             </motion.div>
           </div>
         )}
-      </AnimatePresence>
-    </div>,
+      </AnimatePresence></>}
+    </div></PresenceContext.Provider>,
     document.body
   );
 };

@@ -13,6 +13,7 @@ import { upcomingAgenda, buildCalendarOccurrences } from '../utils/familyPlanEng
 import { makeCalendarICS } from '../utils/calendarExport';
 
 interface Props {
+ active?:boolean;
  events: FamilyEvent[];
  members: FamilyMember[];
  onOpenEvent:(event?:FamilyEvent|null,prefill?:Record<string,unknown>)=>void;
@@ -25,8 +26,24 @@ interface Props {
  onToggleTelegramReminders?:()=>void;
 }
 type View='today'|'week'|'month'|'tasks';
+type TaskMove={key:string;event:FamilyEvent;before:boolean;focus:boolean;sourceRow?:HTMLElement;owner?:HTMLElement};
+const taskRowVisible=(row?:HTMLElement|null):row is HTMLElement=>Boolean(row?.isConnected&&row.getClientRects().length&&!row.closest('[inert],[aria-hidden=true]'));
+function AgendaTaskMark({checked,move,onStart,onFinish}:{checked:boolean;move?:TaskMove|null;onStart:(move:TaskMove,owner:HTMLElement)=>boolean;onFinish:(move:TaskMove,owner:HTMLElement)=>void}){
+ const ref=React.useRef<HTMLSpanElement>(null),reduced=useReducedMotion();
+ React.useLayoutEffect(()=>{
+  const node=ref.current;if(!node||!move||reduced)return;
+  const required=new Set(checked?['warm-task-pulse','warm-task-draw']:['warm-task-pulse']),started=new Set<string>(),finished=new Set<string>();let owned=onStart(move,node);
+  const relevant=(e:AnimationEvent)=>required.has(e.animationName)&&(e.animationName==='warm-task-pulse'?e.target===node:e.target===node.querySelector('.warm-task-path'));
+  const start=(e:AnimationEvent)=>{if(relevant(e)&&onStart(move,node)){owned=true;started.add(e.animationName);}};
+  const end=(e:AnimationEvent)=>{if(owned&&relevant(e)&&started.has(e.animationName)){finished.add(e.animationName);if(finished.size===required.size)onFinish(move,node);}};
+  const cancel=(e:AnimationEvent)=>{if(owned&&relevant(e))onFinish(move,node);};
+  node.addEventListener('animationstart',start);node.addEventListener('animationend',end);node.addEventListener('animationcancel',cancel);
+  return()=>{node.removeEventListener('animationstart',start);node.removeEventListener('animationend',end);node.removeEventListener('animationcancel',cancel);if(owned)queueMicrotask(()=>{if(!taskRowVisible(node))onFinish(move,node);});};
+ },[move,checked,reduced]);
+ return <span ref={ref} className="warm-task-check" data-solis-task-animate={Boolean(move)&&!reduced||undefined}>{checked&&<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path className="warm-task-path" d="M3 8l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" pathLength="1" strokeDasharray="1"/></svg>}</span>;
+}
 export const FamilyAgendaPanel:React.FC<Props>=({
- events,members,onOpenEvent,onToggleTask,onEnableReminders,remindersEnabled,pushEnabled=false,telegramRemindersEnabled=false,telegramConfigured=false,onToggleTelegramReminders
+ active=true,events,members,onOpenEvent,onToggleTask,onEnableReminders,remindersEnabled,pushEnabled=false,telegramRemindersEnabled=false,telegramConfigured=false,onToggleTelegramReminders
 })=>{
  const [view,setView]=useState<View>('week');
  const [expanded,setExpanded]=useState(false);
@@ -38,11 +55,14 @@ export const FamilyAgendaPanel:React.FC<Props>=({
  },[panelOpen]);
  const [savingId,setSavingId]=useState<string|null>(null);
  const taskPending=React.useRef(false);
- const [pendingTask,setPendingTask]=useState<{key:string;original:FamilyEvent;before:boolean;acked:boolean;focus:boolean}|null>(null);
- const [movingTask,setMovingTask]=useState<{key:string;event:FamilyEvent;before:boolean;focus:boolean}|null>(null);
+ const [pendingTask,setPendingTask]=useState<{key:string;original:FamilyEvent;before:boolean;acked:boolean;focus:boolean;sourceRow?:HTMLElement}|null>(null);
+ const [movingTask,setMovingTask]=useState<TaskMove|null>(null),movingRef=React.useRef<TaskMove|null>(null),visibleRef=React.useRef(active&&panelOpen);visibleRef.current=active&&panelOpen;
  const moveTimer=React.useRef<number>();const ackTimer=React.useRef<number>();
+ const focusFrame=React.useRef<number>(),focusGeneration=React.useRef(0);
+ const cancelTaskFocus=()=>{focusGeneration.current++;if(focusFrame.current!==undefined)cancelAnimationFrame(focusFrame.current);focusFrame.current=undefined;};
+ useEffect(()=>{if(!active||!panelOpen)cancelTaskFocus();},[active,panelOpen]);
  const taskKey=(event:FamilyEvent)=>event.seriesId?`${event.seriesId}::${event.occurrenceDate||event.date}`:event.recurrence&&event.recurrence!=='none'?`${event.id}::${event.date}`:event.id;
- useEffect(()=>()=>{window.clearTimeout(moveTimer.current);window.clearTimeout(ackTimer.current);},[]);
+ useEffect(()=>()=>{movingRef.current=null;cancelTaskFocus();window.clearTimeout(moveTimer.current);window.clearTimeout(ackTimer.current);},[]);
 
  const [today,setToday]=useState(()=>formatLocalCalendarDate(new Date()));
  useEffect(()=>{
@@ -70,21 +90,44 @@ export const FamilyAgendaPanel:React.FC<Props>=({
    return [...rest,overlay.event].sort((a,b)=>(a.date+' '+a.time).localeCompare(b.date+' '+b.time));
  };
  const agenda=withOverlay(projected.active,false),done=withOverlay(projected.completed,true);
+ const finishMove=(move:TaskMove)=>{
+  if(movingRef.current!==move)return;
+  window.clearTimeout(moveTimer.current);movingRef.current=null;setMovingTask(null);setSavingId(null);taskPending.current=false;
+  if(!move.focus||!visibleRef.current)return;
+  cancelTaskFocus();const generation=focusGeneration.current,scope=currentWarmFeedbackScope(),started=performance.now(),rowSelector=`[data-task-key="${CSS.escape(move.key)}"]`;
+  const attempt=()=>{
+   focusFrame.current=undefined;
+   const root=contentRef.current,focus=document.activeElement;
+   if(generation!==focusGeneration.current||scope!==currentWarmFeedbackScope()||!visibleRef.current||!root?.isConnected||!taskRowVisible(root))return;
+   if(focus&&focus!==document.body&&!focus.closest(rowSelector))return;
+   const target=root.querySelector<HTMLButtonElement>(rowSelector+' [data-task-toggle]');
+   if(taskRowVisible(target)&&!target.disabled){target.focus({preventScroll:true});if(document.activeElement===target){target.scrollIntoView({block:'nearest',inline:'nearest',behavior:'auto'});return;}}
+   // React may still have the old disabled row during the first frame after
+   // the native .26s ends. Wait only for this exact task's real enabled row.
+   if(performance.now()-started<1200)focusFrame.current=requestAnimationFrame(attempt);
+  };
+  focusFrame.current=requestAnimationFrame(attempt);
+ };
+ const startMove=(move:TaskMove,owner:HTMLElement)=>{
+  if(movingRef.current!==move||!visibleRef.current||!taskRowVisible(move.sourceRow)||!move.sourceRow.contains(owner)||!taskRowVisible(owner)||(move.owner&&move.owner!==owner))return false;
+  if(!move.owner){move.owner=owner;window.clearTimeout(moveTimer.current);moveTimer.current=window.setTimeout(()=>finishMove(move),2000);}
+  return true;
+ };
+ const endMove=(move:TaskMove,owner:HTMLElement)=>{if(move.owner===owner)finishMove(move);};
  useEffect(()=>{
   if(!pendingTask?.acked)return;
   const observed=projected.all.find(e=>taskKey(e)===pendingTask.key);
-  if(!observed||Boolean(observed.completed)===pendingTask.before)return;
+  if(!observed||Boolean(observed.completed)===pendingTask.before){
+   if(!visibleRef.current||!taskRowVisible(pendingTask.sourceRow)){window.clearTimeout(ackTimer.current);setPendingTask(null);setSavingId(null);taskPending.current=false;}
+   return;
+  }
   window.clearTimeout(ackTimer.current);
-  const move={key:pendingTask.key,event:observed,before:pendingTask.before,focus:pendingTask.focus};
-  setPendingTask(null);setMovingTask(move);
-  const finish=()=>{setMovingTask(null);setSavingId(null);taskPending.current=false;
-    const active=document.activeElement;
-    if(move.focus&&(!active||active===document.body||(active as HTMLElement).closest?.(`[data-task-key="${CSS.escape(move.key)}"]`))){
-     requestAnimationFrame(()=>contentRef.current?.querySelector<HTMLButtonElement>(`[data-task-key="${CSS.escape(move.key)}"] [data-task-toggle]`)?.focus({preventScroll:true}));
-    }};
-  moveTimer.current=window.setTimeout(finish,reduceMotion||window.matchMedia('(prefers-reduced-motion: reduce)').matches?0:350);
- },[pendingTask,projected,reduceMotion]);
- useEffect(()=>{if(!movingTask||!reduceMotion)return;window.clearTimeout(moveTimer.current);const key=movingTask.key,focus=movingTask.focus,active=document.activeElement;setMovingTask(null);setSavingId(null);taskPending.current=false;if(focus&&(!active||active===document.body||(active as HTMLElement).closest?.(`[data-task-key="${CSS.escape(key)}"]`)))requestAnimationFrame(()=>contentRef.current?.querySelector<HTMLButtonElement>(`[data-task-key="${CSS.escape(key)}"] [data-task-toggle]`)?.focus({preventScroll:true}));},[movingTask,reduceMotion]);
+  const move:TaskMove={key:pendingTask.key,event:observed,before:pendingTask.before,focus:pendingTask.focus,sourceRow:pendingTask.sourceRow};
+  movingRef.current=move;setPendingTask(null);
+  if(reduceMotion||!visibleRef.current||!taskRowVisible(move.sourceRow)){finishMove(move);return;}
+  setMovingTask(move);moveTimer.current=window.setTimeout(()=>finishMove(move),5000);
+ },[pendingTask,projected,reduceMotion,active,panelOpen]);
+ useEffect(()=>{if(!movingTask)return;const observed=projected.all.find(e=>taskKey(e)===movingTask.key);if(reduceMotion||!active||!panelOpen||!taskRowVisible(movingTask.sourceRow)||!observed||Boolean(observed.completed)!==Boolean(movingTask.event.completed))finishMove(movingTask);},[movingTask,reduceMotion,active,panelOpen,projected]);
  const exportICS=()=>{
   const ics=makeCalendarICS(events);
   const url=URL.createObjectURL(new Blob([ics],{type:'text/calendar;charset=utf-8'}));
@@ -96,12 +139,12 @@ export const FamilyAgendaPanel:React.FC<Props>=({
  const memberNames=(event:FamilyEvent)=>event.memberIds.length
   ?event.memberIds.map(id=>members.find(member=>member.id===id)?.name).filter(Boolean).join(', ')
   :'Общее дело';
- const toggle=async(event:FamilyEvent)=>{
+ const toggle=async(event:FamilyEvent,source:HTMLElement)=>{
   if(taskPending.current)return;
-  taskPending.current=true;
+  cancelTaskFocus();taskPending.current=true;
   const key=taskKey(event),before=Boolean(event.completed),focus=Boolean((document.activeElement as HTMLElement|null)?.closest?.(`[data-task-key="${CSS.escape(key)}"]`));
   toast.dismiss('warm-plan-task-status');
-  setSavingId(key);setPendingTask({key,original:event,before,acked:false,focus});
+  setSavingId(key);setPendingTask({key,original:event,before,acked:false,focus,sourceRow:source.closest<HTMLElement>('[data-task-key]')??undefined});
   const feedbackScope=currentWarmFeedbackScope();
   try{await onToggleTask(event);if(feedbackScope===currentWarmFeedbackScope())triggerWarmFeedback(before?"switch":"success");setPendingTask(prev=>prev?.key===key?{...prev,acked:true}:prev);
    ackTimer.current=window.setTimeout(()=>{setPendingTask(null);setSavingId(null);taskPending.current=false;toast.info('Изменение принято. Обновите календарь, если отметка ещё не появилась.',{id:'warm-plan-task-status'});},5000);
@@ -111,10 +154,8 @@ export const FamilyAgendaPanel:React.FC<Props>=({
   const key=taskKey(event),completed=Boolean(event.completed),pulse=movingTask?.key===key;
   return <div key={key} data-task-key={key} data-task-completed={completed?'true':'false'} data-task-moving={pulse?'true':undefined} className="warm-agenda-row">
    {event.kind==='task'?<button type="button" data-task-toggle title="Отметить выполнение" disabled={savingId!==null}
-      onClick={()=>void toggle(event)} aria-label={completed?'Вернуть задачу':'Отметить выполнение'} aria-pressed={completed} className="warm-task-toggle">
-    <motion.span className="warm-task-check" initial={false} animate={!reduceMotion&&pulse?{scale:[1,.86,1.08,1]}:{scale:1}} transition={{duration:reduceMotion?0:.26}}>
-     {completed&&<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path className="warm-task-path" d="M3 8l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" pathLength="1" strokeDasharray="1"/></svg>}
-    </motion.span>
+      onClick={e=>void toggle(event,e.currentTarget)} aria-label={completed?'Вернуть задачу':'Отметить выполнение'} aria-pressed={completed} className="warm-task-toggle">
+    <AgendaTaskMark checked={completed} move={pulse?movingTask:null} onStart={startMove} onFinish={endMove}/>
    </button>:<CalendarDays size={18} className="warm-agenda-event-icon" aria-hidden="true"/>}
    <button type="button" onClick={()=>onOpenEvent(event)} className="warm-agenda-open">
     <span className="warm-agenda-title">{event.title}{event.recurrence&&event.recurrence!=='none'&&<Repeat2 size={12} className="inline ml-1" aria-hidden="true"/>}</span>

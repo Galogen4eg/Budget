@@ -128,7 +128,7 @@ const taskKey='task::'+today;
 const task=p=>agenda(p).locator('[data-task-key="'+taskKey+'"]');
 const taskButton=p=>task(p).locator('[data-task-toggle]');
 const eventDocs=async()=>Object.fromEntries((await plansRows.get()).docs.map(doc=>[doc.id,doc.data()]));
-async function openPlans(p){await p.locator('[data-warm-route="plans"]').click();await plans(p).waitFor({state:'visible'});await agenda(p).waitFor();await agenda(p).getByRole('button',{name:/Ближайшие дела семьи/}).click();await task(p).waitFor();}
+async function openPlans(p){await p.locator('[data-solis-hub-button="home"]').click();await p.locator('[data-solis-section-button="calendar"]').click();await plans(p).waitFor({state:'visible'});await agenda(p).waitFor();await agenda(p).getByRole('button',{name:/Ближайшие дела семьи/}).click();await task(p).waitFor();}
 async function openEdit(p,title){await agenda(p).getByRole('button',{name:new RegExp(title)}).first().click();const modal=p.getByRole('dialog',{name:'Редактировать план'});await modal.waitFor();return modal;}
 try{
  const build=spawnSync(process.execPath,['node_modules/vite/bin/vite.js','build','--config','tests/fixtures/viteCrud.config.ts','--outDir','dist-warm-stage8-emulator'],{stdio:'inherit',timeout:240000});assert.equal(build.status,0);

@@ -25,8 +25,24 @@ function CodeScanner({onResult,onClose,receipt=false}:ScannerProps){
  const generation=useRef(0);
  const mounted=useRef(false);
  const locked=useRef(false);
- const file=useRef<HTMLInputElement>(null),cameraButton=useRef<HTMLButtonElement>(null);
+ const file=useRef<HTMLInputElement>(null),cameraButton=useRef<HTMLButtonElement>(null),cameraFrame=useRef<HTMLDivElement>(null);
  const [phase,setPhase]=useState<'idle'|'loading'|'camera'|'photo'>('idle');
+ useEffect(()=>{
+  if(!receipt||phase!=='camera'||!cameraFrame.current)return;
+  const frame=cameraFrame.current,scroll=frame.closest<HTMLElement>('[data-testid="services-scroll-container"]');
+  if(!scroll)return;
+  // The actual live camera may acquire its intrinsic dimensions after start.
+  // Keep the entire stream in the visible content viewport above the dock,
+  // but never move an already-visible scanner or invent a preview.
+  const reveal=()=>{
+   const r=frame.getBoundingClientRect(),s=scroll.getBoundingClientRect();
+   const delta=r.bottom>s.bottom-8?r.bottom-s.bottom+8:r.top<s.top+8?r.top-s.top-8:0;
+   if(Math.abs(delta)>1)scroll.scrollTop+=delta;
+  };
+  reveal();const observer=new ResizeObserver(reveal);observer.observe(frame);
+  return()=>observer.disconnect();
+ },[receipt,phase]);
+
  const [error,setError]=useState('');
  const [facing,setFacing]=useState<'environment'|'user'>('environment');
  const callbacks=useRef({onResult,onClose});
@@ -106,7 +122,7 @@ function CodeScanner({onResult,onClose,receipt=false}:ScannerProps){
    <h3 className="font-semibold">{receipt?'Сканирование чека':'Сканирование карты'}</h3>
    <button type="button" className={ICON_ACTION} aria-label="Закрыть сканер" onClick={cancel}><X size={20}/></button>
   </div>
-  <div className="warm-scanner-frame relative"><div id={id} className="w-full min-w-0 overflow-hidden rounded-lg [&_video]:max-h-[36dvh] [&_video]:object-contain"/>{phase==='camera'&&<span className="warm-scanner-line" aria-hidden="true"/>}</div>
+  <div ref={cameraFrame} className="warm-scanner-frame relative"><div id={id} className="w-full min-w-0 overflow-hidden rounded-lg [&_video]:max-h-[36dvh] [&_video]:object-contain"/>{phase==='camera'&&<span className="warm-scanner-line" aria-hidden="true"/>}</div>
   <p role="status" className="text-sm text-[var(--terra-muted)]">{phase==='loading'?'Подключение…':phase==='camera'?'Наведите камеру на код':phase==='photo'?'Распознаём фотографию…':'Выберите способ распознавания'}</p>
   {error&&<p role="alert" className="text-sm text-[var(--terra-danger-text)]">{error}</p>}
   <div className="flex flex-wrap gap-2">

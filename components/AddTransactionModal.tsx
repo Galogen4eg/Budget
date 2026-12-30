@@ -1,9 +1,9 @@
 import {TerraDialogHeader,TerraDialogBody,TerraDialogFooter} from './TerraDialogParts';
 import {TerraCloseButton} from './TerraIconButton';
 import { useModalSurface } from '../hooks/useDialogFocus';
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import {motion, AnimatePresence} from 'framer-motion';
+import {motion, AnimatePresence, useIsPresent} from 'framer-motion';
 import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
 import { TOOLBAR_ACTION, TOOLBAR_ACTION_PRIMARY } from './filterUiTokens';
 import { 
@@ -31,9 +31,11 @@ import { transactionEditorDay, transactionEditorTimestamp } from '../utils/trans
 interface AddTransactionModalProps {
   onClose: () => void;
   previewMode?: boolean;
+  solisDrawer?:boolean;
   islandOrigin?: {width:number;height:number;radius?:number;exitWidth?:number;exitHeight?:number};
   onDiscard?:()=>void;
   savingsScope?: 'shared'|'personal';
+  initialSavingsDirection?:'expense'|'income';
   onSubmit: (tx: Omit<Transaction, 'id'>, manualOptions?:{allowUndo:boolean}) => Promise<void>;
   settings: AppSettings;
   members: FamilyMember[];
@@ -93,7 +95,7 @@ const SubHeader = ({ title, onBack }: { title: string; onBack: () => void }) => 
 );
 
 export default function AddTransactionModal({
-  onClose, onSubmit, previewMode=false, islandOrigin, onDiscard, savingsScope, settings, members, categories, learnedRules = [], initialTransaction, repeatSource, initialDeleteRequested=false, initialDate, onDelete, onLearnRule, transactions = [], onAddCategory
+  onClose, onSubmit, previewMode=false, islandOrigin, solisDrawer=false, onDiscard, savingsScope, initialSavingsDirection, settings, members, categories, learnedRules = [], initialTransaction, repeatSource, initialDeleteRequested=false, initialDate, onDelete, onLearnRule, transactions = [], onAddCategory
 }: AddTransactionModalProps) {
   // Lock body scroll with scrollbar compensation when modal is open
   useBodyScrollLock();
@@ -110,8 +112,8 @@ export default function AddTransactionModal({
   // Form State
   const seed=initialTransaction??repeatSource??null;
   const [amount, setAmount] = useState(() => seed ? seed.amount.toString() : '');
-  const [type, setType] = useState<'expense' | 'income'>(() => seed ? seed.type : 'expense');
-  const [transferScope,setTransferScope]=useState<Transaction['savingsAccountScope']>(initialTransaction?.savingsAccountScope);
+  const [type, setType] = useState<'expense' | 'income'>(() => seed ? seed.type : !previewMode&&savingsScope&&initialSavingsDirection?initialSavingsDirection:'expense');
+  const [transferScope,setTransferScope]=useState<Transaction['savingsAccountScope']>(initialTransaction?.savingsAccountScope??(!seed&&!previewMode&&initialSavingsDirection?savingsScope:undefined));
   const fixedTransfer=Boolean(initialTransaction?.savingsAccountScope);
   const canChooseTransfer=!previewMode&&!initialTransaction&&Boolean(savingsScope);
   const transferTitle=type==='expense'?'На накопительный счёт':'С накопительного счёта';
@@ -163,14 +165,20 @@ export default function AddTransactionModal({
   const [backEpoch,setBackEpoch]=useState(0);
   const initialDraft=useRef({amount,type,transferScope,note,renamedTitle,isLearningEnabled,cleanKeyword,categoryId,memberId,boundExpenseId,date,notifyTelegram});
   const dirty=JSON.stringify(initialDraft.current)!==JSON.stringify({amount,type,transferScope,note,renamedTitle,isLearningEnabled,cleanKeyword,categoryId,memberId,boundExpenseId,date,notifyTelegram});
-  const requestClose=()=>{if(mutationPending.current)return;if(currentView!=='main'){setCurrentView('main');return;}if((islandOrigin||repeatSource)&&dirty&&!saveConfirmed){setDiscardPrompt(true);return;}onClose();};
+  const present=useIsPresent();
+  const [drawerWide,setDrawerWide]=useState(()=>window.matchMedia('(min-width:640px)').matches);
+  useEffect(()=>{const q=window.matchMedia('(min-width:640px)'),sync=()=>setDrawerWide(q.matches);q.addEventListener('change',sync);return()=>q.removeEventListener('change',sync);},[]);
+  const drawerOff=drawerWide?{x:'100%',y:0,opacity:1}:{x:0,y:'100%',opacity:1};
+  const drawerOn={x:0,y:0,opacity:1};
+  const requestClose=()=>{if(mutationPending.current)return;if(currentView!=='main'){setCurrentView('main');return;}if((solisDrawer||islandOrigin||repeatSource)&&dirty&&!saveConfirmed){setDiscardPrompt(true);return;}onClose();};
   // A subview has its own history entry: Back returns to the editor without consuming its registration.
-  useModalBackHandler(true,()=>{if(islandOrigin||repeatSource){if(!mutationPending.current){requestClose();if(dirty&&!saveConfirmed)setBackEpoch(v=>v+1);}}else if(!mutationPending.current)onClose();},backEpoch);
-  useModalBackHandler(currentView!=='main',()=>setCurrentView('main'));
+  useModalBackHandler(!solisDrawer||present,()=>{if(solisDrawer||islandOrigin||repeatSource){if(!mutationPending.current){requestClose();if(dirty&&!saveConfirmed)setBackEpoch(v=>v+1);}}else if(!mutationPending.current)onClose();},backEpoch);
+  useModalBackHandler((!solisDrawer||present)&&currentView!=='main',()=>setCurrentView('main'));
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(Boolean(initialTransaction&&initialDeleteRequested));
   const [isDesktopCategoryPickerOpen, setIsDesktopCategoryPickerOpen] = useState(false);
   const [isMobileCategoryPickerOpen, setIsMobileCategoryPickerOpen] = useState(false);
-  const surface=useModalSurface(requestClose,{initialSelector:'[aria-label="Закрыть модальное окно"]'});
+  const surface=useModalSurface(requestClose,{enabled:!solisDrawer||present,initialSelector:'[aria-label="Закрыть модальное окно"]'});
+  useLayoutEffect(()=>{if(solisDrawer&&surface.ref.current)surface.ref.current.inert=!present;},[solisDrawer,present]);
   useEffect(()=>{if(discardPrompt)surface.ref.current?.querySelector<HTMLButtonElement>('[data-warm-discard-continue]')?.focus({preventScroll:true});},[discardPrompt,surface.ref]);
 
   // Dynamic Input Width for Amount
@@ -363,30 +371,30 @@ export default function AddTransactionModal({
   const islandHeight=Math.min(680,Math.max(180,(viewport.height??window.innerHeight)-36));
   const islandMotion={type:'spring' as const,stiffness:380,damping:32,mass:.9};
   return createPortal(
-    <div className={"fixed inset-0 z-[3000] flex justify-center "+(islandOrigin?"warm-island-editor-overlay items-end":"items-end sm:items-center p-0 sm:p-4")} style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
+    <div data-solis-portal={solisDrawer?"true":undefined} data-solis-drawer-present={solisDrawer?present:undefined} className={"fixed inset-0 z-[3000] flex justify-center "+(solisDrawer?"solis-tx-overlay ":islandOrigin?"warm-island-editor-overlay items-end":"items-end sm:items-center p-0 sm:p-4")} style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
       {/* Backdrop */}
       <motion.div 
         initial={{ opacity: 0 }} 
         animate={{ opacity: 1 }} 
         exit={{ opacity: 0 }} 
-        transition={{ duration: reducedMotion?0:0.18 }}
+        transition={{ duration: reducedMotion?0:solisDrawer?.26:.18 }}
         onClick={requestClose} 
-        className="absolute inset-0 bg-black/45" 
+        className={"absolute inset-0 bg-black/45 "+(solisDrawer?"solis-tx-scrim":"")}
       />
       
       {/* 2-Column Modal Dialog Container */}
-      <motion.div {...surface} role="dialog" aria-modal="true" aria-busy={isSubmitting} aria-label={initialTransaction ? 'Редактирование операции' : repeatSource?'Повтор операции':'Новая операция'}
+      <motion.div {...surface} role={solisDrawer&&!present?undefined:"dialog"} aria-modal={solisDrawer&&!present?undefined:"true"} aria-hidden={solisDrawer&&!present?true:undefined} data-solis-drawer={solisDrawer?"true":undefined} data-solis-editor-compact={solisDrawer&&currentView==='main'&&!discardPrompt&&!validationError&&!viewport.keyboardOpen?"true":undefined} aria-busy={isSubmitting} aria-label={initialTransaction ? 'Редактирование операции' : repeatSource?'Повтор операции':'Новая операция'}
         data-warm-transaction-island={islandOrigin?"true":undefined} data-warm-feed-editor={repeatSource||initialDeleteRequested?"true":undefined}
-        initial={reducedMotion?false:islandOrigin?{width:islandOrigin.width,height:islandOrigin.height,borderRadius:islandOrigin.radius??999,backgroundColor:'var(--bg-island)',opacity:1}:{opacity:0,y:8}}
-        animate={islandOrigin?{width:islandWidth,height:islandHeight,borderRadius:28,backgroundColor:'var(--terra-surface)',opacity:1}:{opacity:1,y:0}}
-        exit={islandOrigin&&!reducedMotion?{width:islandOrigin.exitWidth??islandOrigin.width,height:islandOrigin.exitHeight??islandOrigin.height,borderRadius:999,opacity:0}:{opacity:0,y:reducedMotion?0:8}}
-        transition={reducedMotion?{duration:0}:islandOrigin?islandMotion:{duration:.18,ease:'easeOut'}}
-        className={`terra-editor-shell ${islandOrigin?'warm-island-editor':''} relative w-full h-full max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-none sm:rounded-2xl shadow-xl overflow-hidden flex flex-col border-0 sm:border border-[var(--terra-border)] z-10 pt-[env(safe-area-inset-top,0px)] sm:pt-0 pb-[env(safe-area-inset-bottom,0px)] ${currentView==='main'?'max-w-4xl lg:max-w-5xl sm:h-[min(620px,88dvh)]':'sm:max-w-lg sm:h-auto'}`}
+        initial={reducedMotion?false:solisDrawer?drawerOff:islandOrigin?{width:islandOrigin.width,height:islandOrigin.height,borderRadius:islandOrigin.radius??999,backgroundColor:'var(--bg-island)',opacity:1}:{opacity:0,y:8}}
+        animate={solisDrawer?drawerOn:islandOrigin?{width:islandWidth,height:islandHeight,borderRadius:28,backgroundColor:'var(--terra-surface)',opacity:1}:{opacity:1,y:0}}
+        exit={solisDrawer?(reducedMotion?drawerOn:drawerOff):islandOrigin&&!reducedMotion?{width:islandOrigin.exitWidth??islandOrigin.width,height:islandOrigin.exitHeight??islandOrigin.height,borderRadius:999,opacity:0}:{opacity:0,y:reducedMotion?0:8}}
+        transition={reducedMotion?{duration:0}:solisDrawer?{duration:.42,ease:[.16,1,.3,1]}:islandOrigin?islandMotion:{duration:.18,ease:'easeOut'}}
+        className={`terra-editor-shell ${solisDrawer?'solis-tx-drawer':''} ${islandOrigin?'warm-island-editor':''} relative w-full h-full max-h-full sm:max-h-[88dvh] min-h-0 bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-none sm:rounded-2xl shadow-xl overflow-hidden flex flex-col border-0 sm:border border-[var(--terra-border)] z-10 pt-[env(safe-area-inset-top,0px)] sm:pt-0 pb-[env(safe-area-inset-bottom,0px)] ${currentView==='main'?'max-w-4xl lg:max-w-5xl sm:h-[min(620px,88dvh)]':'sm:max-w-lg sm:h-auto'}`}
         onClick={e => e.stopPropagation()}
       >
 
 
-        <AnimatePresence initial={false} mode="wait">
+        {(!solisDrawer||present)&&<AnimatePresence initial={false} mode="wait">
           {currentView === 'main' && (
             <div 
               key="main"
@@ -403,7 +411,7 @@ export default function AddTransactionModal({
 
               {initialDeleteRequested&&isConfirmingDelete&&<p data-testid="warm-feed-delete-confirm" className="px-3 py-2 text-xs text-[var(--terra-danger-text)] bg-[var(--terra-danger-soft)]">Удалить эту запись из истории? Подтвердите удаление или вернитесь к ленте.</p>}
               {repeatSource&&<p data-testid="warm-repeat-draft" className="px-3 py-2 text-xs text-[var(--terra-muted)] bg-[var(--terra-soft)]">Новая запись, не изменение исходной. Дата — сегодня. Можно изменить поля перед сохранением; связи и правила не копируются.</p>}
-              {discardPrompt&&<div className="warm-island-discard" role="alert"><p>Закрыть без сохранения?</p><div><button type="button" data-warm-discard-continue onClick={()=>{setDiscardPrompt(false);requestAnimationFrame(()=>surface.ref.current?.querySelector<HTMLInputElement>('[aria-label="Сумма операции"]')?.focus({preventScroll:true}));}}>Продолжить</button><button type="button" onClick={()=>{onDiscard?.();onClose();}}>Отменить ввод</button></div></div>}
+              {discardPrompt&&<div className="warm-island-discard" role="alert"><p>Закрыть без сохранения?</p><div><button type="button" data-warm-discard-continue onClick={()=>{(surface.ref.current?.querySelector<HTMLInputElement>('[aria-label="Сумма операции"]')??surface.ref.current)?.focus({preventScroll:true});setDiscardPrompt(false);}}>Продолжить</button><button type="button" onClick={()=>{onDiscard?.();onClose();}}>Отменить ввод</button></div></div>}
               {/* Validation Alert */}
               {validationError && (
                 <div role="alert" className="bg-[var(--terra-danger-soft)] text-[var(--terra-danger-text)] text-xs font-semibold px-6 py-2 border-b border-[var(--terra-border)] flex items-center justify-between">
@@ -1025,10 +1033,10 @@ export default function AddTransactionModal({
               </div>
             </motion.div>
           )}
-        </AnimatePresence>
+        </AnimatePresence>}
       </motion.div>
 
-      <AnimatePresence>
+      {(!solisDrawer||present)&&<AnimatePresence>
         {isDesktopCategoryPickerOpen && (
           <DesktopCategoryPickerModal
             isOpen={isDesktopCategoryPickerOpen}
@@ -1072,7 +1080,7 @@ export default function AddTransactionModal({
             transactions={transactions}
           />
         )}
-      </AnimatePresence>
+      </AnimatePresence>}
     </div>,
     document.body
   );

@@ -82,7 +82,7 @@ test('primary editors use the shared surface palette',()=>{
 
 test('desktop metric cards use shared surfaces and readable wrapping labels',()=>{
  const overview=read('components/TerraOverview.tsx');
- const section=overview.split('data-testid="overview-metrics-desktop"')[1]?.split('</section>')[0];
+ const section=overview.split('data-testid="overview-metrics-desktop"')[1]?.split('{hiddenSections}')[0];
  assert.ok(section);
  assert.match(overview,/data-testid="overview-metrics-desktop" className=\{DASHBOARD_CARD\+/);
  assert.match(section,/terra-overview-summary-main/);
@@ -150,12 +150,12 @@ test('desktop overview widgets retain actions and avoid decorative card clutter'
  const overview=read('components/TerraOverview.tsx');
  const section=overview.split('const desktopWidgets:')[1]?.split('const renderWidgets=')[0];
  assert.ok(section);
- assert.match(overview,/const mainWidgets=\['category_analysis','week_events'\] as const/);
- assert.match(overview,/renderWidgets\(desktopWidgets,mainWidgets\)/);
- assert.match(overview,/const asideWidgetIds=\['month_chart','recent_transactions','shopping'\] as const/);
- assert.match(overview,/renderAsideWidgets\(\)/);
- assert.match(overview,/widgetOrder\.filter\(id=>widgetVisible\(id\)&&asideWidgets\.some/);
- assert.match(overview,/data-overview-activity-pair/);
+ assert.match(overview,/const solisDefaultLowerOrder=\['recent_transactions','category_analysis','month_chart','shopping','week_events'\] as const/);
+ assert.match(overview,/renderWidgets\(desktopWidgets,\['recent_transactions','category_analysis'\]/);
+ assert.match(overview,/const solisReferenceOrder=!settings.widgets\?\.some\(w=>Number.isInteger\(w.overviewOrder\)\)/);
+ assert.match(overview,/renderWidgets\(desktopWidgets,stackWidgets\)/);
+ assert.match(overview,/\.filter\(id=>widgetVisible\(id\)&&\(!column\|\|column.includes\(id\)\)\)/);
+ assert.match(overview,/data-testid="solis-lower-pair"/);
  assert.doesNotMatch(section,/КАТЕГОРИИ РАСХОДОВ|СПИСОК ПОКУПОК|СОБЫТИЯ НА ЭТОЙ НЕДЕЛЕ|Все покупки сделаны!|whitespace-nowrap/);
  for(const action of ['renderCategoryRows()','handleToggleShopping={handleToggleShopping}','handleAddShoppingInline','onEditEvent(ev)'])assert.ok(section.includes(action),action);
  assert.match(section,/<QuickShoppingWidget/);

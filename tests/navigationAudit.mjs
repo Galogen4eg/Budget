@@ -26,7 +26,7 @@ async function clearSharedSearch(input,label){
 let label='desktop-1440';
 let action='';
 const mobile=()=>label.startsWith('mobile');
-const settingsButton=()=>button(panel('overview'),mobile()?'Настройки и профиль':'Настройки');
+const settingsButton=()=>button(page.locator('[data-solis-header]'),'Настройки');
 const readyControl={overview:()=>first(panel('overview').getByRole('group',{name:/Период динамики расходов/})),budget:()=>page.getByTestId('warm-island-add'),plans:()=>first(panel('plans').getByTestId('plans-scroll-container')),shopping:()=>button(panel('shopping'),/Быстрые списки/,false),chat:()=>mobile()?button(panel('chat'),'К спискам чатов'):panel('chat').getByRole('heading',{name:'Семейные беседы',exact:true}),services:()=>panel('services').locator('[data-testid="services-scroll-container"]')};
 async function openSettings(){action='open settings';await (mobile()?settingsButton():button(page,'Настройки')).click();const d=page.getByRole('dialog',{name:'Настройки',exact:true});await d.waitFor({state:'visible'});return d;}
 const nav=async(id,name)=>{
@@ -433,9 +433,9 @@ const closeEvent=async()=>{
 async function checkButtons(){
  if(!mobile())await buttonScenario('NAV-01-sidebar-toggle',async()=>{
   await nav('overview','Фокус');
-  action='expand island';const more=button(page,'Ещё');await more.click();const panel=page.getByRole('dialog',{name:'Дополнительные разделы'});await expectVisible(panel);
+  action='expand island';const more=page.getByTestId('warm-island-add');await more.click();const panel=page.getByRole('dialog',{name:'Добавить',exact:true});await expectVisible(panel);
   check(await page.locator('[data-warm-island]').getAttribute('data-expanded')==='true','Island not expanded');
-  action='collapse island';await button(panel,'Закрыть разделы').click();await panel.waitFor({state:'hidden'});await page.waitForFunction(()=>{const e=document.querySelector('[data-warm-island]');return e?.dataset.expanded==='false'&&e.getBoundingClientRect().height<=58;});check(await page.locator('[data-warm-island]').getAttribute('data-expanded')==='false','Island not collapsed');
+  action='collapse island';await button(panel,'Закрыть добавление').click();await panel.waitFor({state:'hidden'});await page.waitForFunction(()=>{const e=document.querySelector('[data-warm-island]');return e?.dataset.expanded==='false'&&e.getBoundingClientRect().height<=58;});check(await page.locator('[data-warm-island]').getAttribute('data-expanded')==='false','Island not collapsed');
   check(await page.locator('[data-terra-sidebar]').count()===0,'Duplicate old sidebar');
  });
  await buttonScenario('OVR-06-category-analytics',async()=>{

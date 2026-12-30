@@ -102,12 +102,18 @@ const USER_SPECIFIC_KEYS: (keyof AppSettings)[] = [
 ];
 
 // Subscribe to both Shared Settings (Family) and User Settings (Member)
-export const subscribeToAppSettings = (familyId: string, userId: string, callback: (settings: AppSettings) => void, onError?: (error: Error)=>void) => {
+export type AppSettingsReadStatus='loading'|'ready'|'stale'|'pending'|'error';
+export const subscribeToAppSettings = (familyId: string, userId: string, callback: (settings: AppSettings) => void, onError?: (error: Error)=>void, onReadStatus?: (status:AppSettingsReadStatus)=>void) => {
   if (!familyId || !userId) return () => {};
 
   let sharedSettings: Partial<AppSettings> = {};
   let userSettings: Partial<AppSettings> = {};
   let sharedReady=false,userReady=false;
+  // Optional read-only metadata for Family overview; the existing merged settings
+  // callback, write ownership and all previous consumers remain unchanged.
+  let sharedRead:AppSettingsReadStatus='loading',userRead:AppSettingsReadStatus='loading';
+  const reportRead=()=>{const states=[sharedRead,userRead];onReadStatus?.(states.includes('error')?'error':states.includes('stale')?'stale':states.includes('pending')?'pending':states.every(status=>status==='ready')?'ready':'loading');};
+  const readStatus=(metadata:{fromCache:boolean;hasPendingWrites:boolean}):AppSettingsReadStatus=>metadata.fromCache?'stale':metadata.hasPendingWrites?'pending':'ready';
   const selectKeys=(value:Record<string,unknown>,personal:boolean)=>Object.fromEntries(Object.entries(value).filter(([key])=>USER_SPECIFIC_KEYS.includes(key as keyof AppSettings)===personal)) as Partial<AppSettings>;
 
   const mergeAndCallback = () => {
@@ -115,18 +121,20 @@ export const subscribeToAppSettings = (familyId: string, userId: string, callbac
   };
 
   const unsubShared = onSnapshot(doc(db, 'families', familyId, 'config', 'settings'), {includeMetadataChanges:true}, (doc) => {
+    sharedRead=readStatus(doc.metadata);reportRead();
     if(doc.metadata.fromCache&&!sharedReady)return;
     sharedReady=true;
     sharedSettings=selectKeys(doc.data()??{},false);
     mergeAndCallback();
-  },error=>{sharedReady=false;onError?.(error);});
+  },error=>{sharedRead='error';reportRead();sharedReady=false;onError?.(error);});
 
   const unsubUser = onSnapshot(doc(db, 'families', familyId, 'members', userId, 'config', 'settings'), {includeMetadataChanges:true}, (doc) => {
+    userRead=readStatus(doc.metadata);reportRead();
     if(doc.metadata.fromCache&&!userReady)return;
     userReady=true;
     userSettings=selectKeys(doc.data()??{},true);
     mergeAndCallback();
-  },error=>{userReady=false;onError?.(error);});
+  },error=>{userRead='error';reportRead();userReady=false;onError?.(error);});
 
   return () => {
       unsubShared();

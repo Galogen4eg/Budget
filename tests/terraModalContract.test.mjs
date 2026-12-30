@@ -6,9 +6,10 @@ test('registered main and nested dialogs share focus management and names',()=>{
  for(const name of ['AddTransactionModal','EventModal','SettingsModal','ConfirmationModal','ImportModal','ReserveDetailsModal','DrillDownModal','DrillDownMobile','DesktopCategoryPickerModal','MobileCategoryPickerModal','UnrecognizedAnalyzerModal','MandatoryExpenseModal','AIChatModal']){
   const code=read('components/'+name+'.tsx');
   assert.match(code,/useModalSurface\(/,name);
-  assert.match(code,/role="(?:alert)?dialog"/,name);
-  assert.match(code,/aria-modal="true"/,name);
+  assert.match(code,name==='AddTransactionModal'?/role=\{solisDrawer&&!present\?undefined:"dialog"\}/:['AIChatModal','SettingsModal'].includes(name)?/role=\{present\?"dialog":undefined\}/:/role="(?:alert)?dialog"/,name);
+  assert.match(code,name==='AddTransactionModal'?/aria-modal=\{solisDrawer&&!present\?undefined:"true"\}/:['AIChatModal','SettingsModal'].includes(name)?/aria-modal=\{present\?"true":undefined\}/:/aria-modal="true"/,name);
  }
+ const ai=read('components/AIChatModal.tsx');assert.match(ai,/enabled:present/);assert.match(ai,/\{present&&<AIChat/);assert.match(ai,/aria-hidden=\{!present\|\|undefined\}/);const settings=read('components/SettingsModal.tsx');assert.match(settings,/enabled:present/);assert.match(settings,/\{present&&<><Terra|\{present&&<>\{showMobileMenu/);assert.match(read('App.tsx'),/AnimatePresence key=\{tabScope\+':settings'\}/);
  assert.match(read('components/ImportModal.tsx'),/return createPortal\(/);
 });
 test('nested category control is a real button and browser test verifies retained draft',()=>{
@@ -54,9 +55,9 @@ test('legacy goal, duplicate and loyalty windows share focus and accessible dial
  for(const name of ['GoalModal','DuplicatesModal','LoyaltyCardMobileModal']){
   const s=read('components/'+name+'.tsx');
   assert.match(s,/useModalSurface\(/,name);
-  assert.match(s,/role="dialog"/,name);
-  assert.match(s,/aria-modal="true"/,name);
-  assert.match(s,/useBodyScrollLock\(true\)/,name);
+  if(name==='LoyaltyCardMobileModal'){
+   assert.match(s,/role=\{open\?'dialog':undefined\}/);assert.match(s,/aria-modal=\{open\?'true':undefined\}/);assert.match(s,/useBodyScrollLock\(open\)/);assert.match(s,/\{open&&<>/);assert.match(s,/enabled:open/);
+  }else{assert.match(s,/role="dialog"/,name);assert.match(s,/aria-modal="true"/,name);assert.match(s,/useBodyScrollLock\(true\)/,name);}
  }
  assert.match(read('components/GoalModal.tsx'),/if\(!busy\)onClose\(\)/);
  assert.match(read('components/DuplicatesModal.tsx'),/if\(!deleting&&!isIgnoring&&!reconcileBusy\)onClose\(\)/);
@@ -192,4 +193,15 @@ test('canonical Terra controls are used by migrated editors without duplicating 
  for(const part of ['Header','Body','Footer'])assert.ok(du.includes('<TerraDialog'+part),part);
  assert.equal((read('components/GoalModal.tsx').match(/<TerraInput\b/g)||[]).length,3);
  assert.match(read('components/EventModal.tsx'),/<TerraInput\s+id="event-title-input"/);
+});
+
+test('SOLIS Settings exit has one explicit owner and detaches after actual visuals complete',()=>{
+ const source=read('components/SettingsModal.tsx'),browser=read('tests/solisSettingsPresenceBrowser.mjs');
+ assert.match(source,/const \[present,safeToRemove\]=usePresence\(\)/);
+ assert.match(source,/<PresenceContext\.Provider value=\{null\}>/);
+ assert.match(source,/generation!==presenceGeneration\.current/);
+ assert.match(source,/Promise\.all\(\[\s*backdropMotion\.start[\s\S]*?panelMotion\.start[\s\S]*?\]\)\.then\(complete/);
+ assert.match(source,/if\(reduced\)\{[\s\S]*?backdropMotion\.set\(backdrop\);panelMotion\.set\(panel\);[\s\S]*?complete\(\)/);
+ assert.match(browser,/portal\.waitFor\(\{state:'detached'/);
+ assert.match(browser,/x\.role===null&&x\.pointer==='none'&&x\.text===0&&x\.controls===0/);
 });

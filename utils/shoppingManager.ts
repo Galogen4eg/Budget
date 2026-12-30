@@ -133,7 +133,8 @@ export function mergeOrRestoreShoppingItems(
         completed: false,
         memberId: incoming.memberId || defaultMemberId,
         priority: incoming.priority || 'medium',
-        estimatedPrice: incoming.estimatedPrice || 100,
+        // Estimates are optional. Never create a guessed price or turn explicit zero into a default.
+        ...(typeof incoming.estimatedPrice==='number'&&Number.isFinite(incoming.estimatedPrice)&&incoming.estimatedPrice>=0?{estimatedPrice:incoming.estimatedPrice}:{}),
         note: incoming.note
       };
 

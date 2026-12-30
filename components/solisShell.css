@@ -1,0 +1,67 @@
+/* Shared reference chrome, using real application state rather than a second
+   navigation or data model. Inner route styling stays in its own stage. */
+[data-solis-shell]{isolation:isolate;}
+.solis-header{position:relative;z-index:60;flex:none;color:var(--solis-ink);background:var(--solis-glass);backdrop-filter:blur(26px) saturate(185%);box-shadow:inset 0 -1px 0 var(--solis-border),inset 0 1px 0 var(--solis-rim-side);}
+.solis-header-inner{max-width:1200px;margin:auto;padding:6px 24px;min-height:59px;display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.solis-header .solis-brand{flex:none;display:flex;align-items:center;gap:9px;font-size:18px;font-weight:650;letter-spacing:.13em;}
+.solis-header-context{display:flex;min-width:0;align-items:center;justify-content:center;gap:10px;}
+.solis-header-tools{display:flex;align-items:center;gap:2px;flex:none;color:var(--solis-ink);}
+.solis-header-tools button{min-width:44px!important;width:44px;min-height:44px!important;color:var(--solis-ink)!important;background:transparent!important;box-shadow:none!important;border-color:transparent!important;}
+.solis-header-tools button:hover{background:var(--solis-subtle)!important;}
+.solis-header-tools button[aria-pressed=true]{color:var(--solis-primary)!important;}
+.solis-header-context .terra-period-control,.solis-scope-control{color:var(--solis-ink);background:var(--solis-glass);}
+.solis-scope-control{position:relative;display:flex;align-items:center;gap:2px;padding:2px;border-radius:999px;border:1px solid var(--solis-card-border);box-shadow:inset 0 1px 0 var(--solis-rim-top);}
+.solis-scope-control button{position:relative;z-index:1;min-width:44px;height:44px;padding:0 12px;border-radius:999px;color:var(--solis-muted);font-size:13px;font-weight:550;white-space:nowrap;}
+.solis-scope-control button[aria-pressed=true]{color:var(--solis-ink);font-weight:650;}
+.solis-lens{position:absolute;left:0;top:0;width:0;height:0;display:block;opacity:0;pointer-events:none;z-index:0;transition:transform .46s cubic-bezier(.22,1.32,.36,1),width .46s cubic-bezier(.22,1.32,.36,1),height .46s cubic-bezier(.22,1.32,.36,1),opacity .22s ease;}
+.solis-lens[data-ready=true]{opacity:1;}
+.solis-lens-mode{transition-duration:.38s,.38s,.38s,.22s;}
+.solis-lens>span{display:block;width:100%;height:100%;border-radius:999px;background:var(--solis-lens);border:1px solid var(--solis-lens-border);box-shadow:inset 0 1px 0 var(--solis-rim-top);}
+.solis-dock-nav{position:relative;isolation:isolate;}
+.solis-dock-nav button{z-index:1;}
+.solis-hub-short{display:none;}
+[data-solis-shell] .warm-island-tab:hover,[data-solis-shell] .warm-island-list-item:hover,[data-solis-shell] .warm-island-close:hover{background:var(--solis-subtle);}
+[data-solis-shell] .warm-island-status-text,[data-solis-shell] .warm-island-status button{color:var(--solis-ink);}
+[data-solis-shell] .warm-island-status-text svg{color:var(--solis-primary);}
+.solis-section-strip{display:flex;align-items:center;gap:6px;flex:none;min-height:46px;overflow-x:auto;padding:3px max(14px,calc((100vw - 1152px)/2));background:var(--solis-glass);color:var(--solis-ink);scrollbar-width:none;}
+.solis-section-strip button{display:inline-flex;align-items:center;justify-content:center;flex:none;min-height:44px;padding:0 12px;font-size:13px;border-radius:999px;color:var(--solis-muted);white-space:nowrap;}
+.solis-section-strip button[aria-current=page]{background:var(--solis-lens);color:var(--solis-ink);box-shadow:inset 0 0 0 1px var(--solis-lens-border);}
+.solis-section-strip button:disabled{opacity:.5;}
+.solis-header button:focus-visible,.solis-section-strip button:focus-visible,.solis-dock-nav button:focus-visible{outline:2px solid var(--solis-primary);outline-offset:-2px;}
+[data-solis-portal]{--terra-surface:var(--solis-popover);--terra-ink:var(--solis-ink);--terra-muted:var(--solis-muted);--terra-border:color-mix(in srgb,var(--solis-muted) 24%,transparent);}
+.solis-tx-overlay{align-items:flex-end;justify-content:flex-end!important;padding:0!important;}
+.solis-tx-overlay[data-solis-drawer-present=false]{pointer-events:none;}
+.solis-tx-scrim{background:rgba(8,20,28,.42)!important;backdrop-filter:blur(12px);}
+.solis-tx-overlay .solis-tx-drawer[data-solis-drawer]{width:100%!important;height:min(90dvh,100%)!important;max-height:100%!important;max-width:100%!important;border-radius:24px 24px 0 0!important;--terra-surface:var(--solis-popover)!important;--terra-canvas:var(--solis-bg)!important;--terra-ink:var(--solis-ink)!important;--terra-muted:var(--solis-muted)!important;--terra-soft:var(--solis-subtle)!important;--terra-primary-text:var(--solis-primary)!important;--terra-primary-solid:#14776b!important;--terra-border:color-mix(in srgb,var(--solis-muted) 24%,transparent)!important;}
+.solis-tx-drawer :is(.md\:grid-cols-12,.md\:grid-cols-2){grid-template-columns:minmax(0,1fr);}
+.solis-tx-drawer :is(.md\:col-span-5,.md\:col-span-7,.md\:col-span-12){grid-column:auto;}
+.solis-tx-drawer[data-solis-drawer] > div{animation:none!important;}
+@media(min-width:640px){.solis-tx-overlay .solis-tx-drawer[data-solis-drawer]{width:448px!important;height:100%!important;max-width:100%!important;border-radius:24px 0 0 24px!important;}}
+@media(max-width:767px){
+ .solis-header-inner{flex-wrap:wrap;padding:4px 10px;gap:4px;justify-content:space-between;}
+ .solis-header-context{order:3;flex:1 0 100%;justify-content:space-between;gap:6px;}
+ .solis-header-tools{gap:0;}
+ .solis-header .solis-brand-text{display:none;}
+ .solis-header .solis-brand-emblem{width:30px;height:30px;}
+ .solis-scope-control button{padding:0 8px;font-size:12px;}
+ .solis-hub-label{display:none;}
+ .solis-hub-short{display:block;}
+ .solis-dock-nav{gap:1px;}
+ [data-warm-island-slot] .solis-hub-button{flex:1 1 0;min-width:44px;padding:0 3px;}
+ [data-solis-shell] [data-warm-island-slot] .warm-island-surface[data-expanded=false]:not([data-warm-collapsing]){width:calc(100vw - 20px)!important;max-width:430px;}
+ .solis-mobile-intro{padding:4px 0 0!important;}
+}
+.solis-header .solis-brand-text{white-space:nowrap;}
+@media(min-width:390px) and (max-width:767px){.solis-header .solis-brand-text{display:inline;font-size:16px;letter-spacing:.10em;}}
+@media(max-width:360px){.solis-header-inner{padding-inline:6px;}.solis-header-context{flex-wrap:wrap;justify-content:center;}.solis-scope-control{margin-right:auto;}.solis-header-tools button{width:44px!important;}}
+@media(prefers-reduced-motion:reduce){.solis-lens{transition:none!important;}}
+html[data-warm-reduced-motion=true] .solis-lens{transition:none!important;}
+/* No outgoing financial DOM is retained: the previously mounted canonical
+   panel is hidden synchronously, while the latest visible panel enters. */
+@media(prefers-reduced-motion:no-preference){html:not([data-warm-reduced-motion=true]) [data-solis-shell] [data-tab-panel][data-solis-parent-enter=true].flex,html:not([data-warm-reduced-motion=true]) [data-solis-shell] [data-tab-panel=chat][data-family-parent-enter=true].flex{animation:solis-view-in .46s cubic-bezier(.19,1,.22,1) backwards;}}
+/* Only the persistent Family canonical panel consumes its real hub entry. */
+@media(prefers-reduced-motion:no-preference){html:not([data-warm-reduced-motion=true]) [data-solis-shell] [data-tab-panel=chat].flex:not([data-family-parent-enter=true]){animation:none;}}
+/* A settled SOLIS panel must not fall through to the legacy .24s route entry. */
+@media(prefers-reduced-motion:no-preference){html:not([data-warm-reduced-motion=true]) [data-solis-shell] [data-tab-panel]:not([data-tab-panel=chat]).flex:not([data-solis-parent-enter=true]){animation:none;}}
+.solis-hidden-payments{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;flex:none;padding:8px 14px;color:var(--terra-ink);background:var(--terra-surface);font-size:13px;}
+.solis-hidden-payments button{min-height:44px;padding:0 12px;text-decoration:underline;}

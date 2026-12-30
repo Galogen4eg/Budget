@@ -656,7 +656,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   );
 
   return createPortal(
-    <div 
+    <div data-solis-portal="true"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           requestClose();

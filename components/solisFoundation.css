@@ -1,0 +1,109 @@
+/* One semantic palette for all authenticated screens and opt-in portal roots.
+ * Opaque fields/dialogs retain contrast; only intended surfaces are glass. */
+:is([data-solis-shell],[data-solis-portal]){
+ --terra-canvas:var(--solis-bg);--terra-surface:var(--solis-popover);--terra-soft:var(--solis-subtle);
+ --terra-ink:var(--solis-ink);--terra-muted:var(--solis-muted);--terra-border:color-mix(in srgb,var(--solis-muted) 24%,transparent);
+ --terra-control-border:var(--terra-border);--terra-primary-text:var(--solis-primary);--terra-primary-solid:#14776b;--terra-primary-hover:#0e6258;
+ --terra-primary-soft:color-mix(in srgb,var(--solis-primary) 16%,transparent);--terra-focus:var(--solis-primary);--terra-danger-text:var(--solis-danger);--terra-offline-text:var(--solis-gold);
+ --terra-expense-chart:var(--solis-wave-2);--terra-expense-chart-active:var(--solis-gold);--terra-income-chart:var(--solis-wave-1);
+ --bg-canvas:var(--solis-bg);--bg-surface:var(--solis-popover);--bg-surface-muted:var(--solis-subtle);--bg-surface-hover:var(--solis-lens);
+ --text-primary:var(--solis-ink);--text-secondary:var(--solis-muted);--hairline:var(--terra-border);--hairline-strong:var(--terra-border);
+ --accent-sage:var(--solis-primary);--accent-sage-soft:var(--terra-primary-soft);--accent-terracotta:var(--solis-wave-2);
+ --accent-amber:var(--solis-gold);--accent-terracotta-soft:color-mix(in srgb,var(--solis-danger) 12%,transparent);
+ color:var(--solis-ink);
+}
+[data-solis-shell]{isolation:isolate;background:var(--solis-bg);}
+/* Existing documents, scroll owners and actual screen boundaries, not all nested backgrounds. */
+[data-solis-shell]>main,[data-solis-shell] [data-tab-panel],
+[data-solis-shell] :is([data-warm-budget],[data-warm-shopping],[data-testid=shopping-scroll-container],[data-warm-plans],[data-warm-services],[data-testid=services-scroll-container],[data-warm-wallet],[data-warm-family-chat]),
+[data-solis-shell] [data-warm-family-chat]>section{background:transparent!important;}
+[data-solis-shell] [data-warm-family-chat]>aside{background:var(--solis-surface)!important;}
+[data-solis-shell] [data-warm-family-chat] [data-terra-mobile-header]{background:var(--solis-popover)!important;}
+/* F1 gives shared materials to existing surface groups. Their content/layout is
+ * unchanged; dedicated Home/Family composition follows separately. */
+[data-solis-shell][data-solis-hub=home] :is(.terra-plans-calendar-surface,.terra-plans-inspector,.terra-plans-mobile-inspector,[data-plans-agenda],.terra-service-row,[data-testid=shopping-library]),
+[data-solis-shell][data-solis-section=dashboard] [data-budget-block]{background:var(--solis-surface)!important;border-color:var(--solis-card-border)!important;border-radius:20px!important;box-shadow:inset 0 1px 0 var(--solis-rim-top),var(--solis-shadow);backdrop-filter:blur(24px) saturate(175%);}
+/* Avoid a full-card stacking-context transform on nonclickable editors. Only
+ * actual opt-in cards receive optical highlights, never the dense rows. */
+:is([data-solis-shell],[data-solis-portal]) :is([data-solis-spot],.solis-surface,.solis-finance-surface,.terra-plans-calendar-surface,.terra-plans-inspector,.terra-plans-mobile-inspector,[data-plans-agenda],.terra-service-row,[data-testid=shopping-library],[data-budget-block],[data-testid=overview-history-desktop],[data-testid=overview-categories-desktop],.terra-overview-list-card,.terra-overview-chart-card,[data-testid=overview-events-desktop],[data-testid=overview-events-mobile],[data-testid=overview-shopping-card],[data-warm-month-totals],[data-heritage-plan],[data-solis-operations-view=receipts]>section,.warm-wallet-face):not([data-shopping-id]){
+ position:relative;
+}
+:is([data-solis-shell],[data-solis-portal]) :is([data-solis-spot],.solis-surface,.solis-finance-surface,.terra-plans-calendar-surface,.terra-plans-inspector,.terra-plans-mobile-inspector,[data-plans-agenda],.terra-service-row,[data-testid=shopping-library],[data-budget-block],[data-testid=overview-history-desktop],[data-testid=overview-categories-desktop],.terra-overview-list-card,.terra-overview-chart-card,[data-testid=overview-events-desktop],[data-testid=overview-events-mobile],[data-testid=overview-shopping-card],[data-warm-month-totals],[data-heritage-plan],[data-solis-operations-view=receipts]>section):not([data-shopping-id]){isolation:isolate;}
+:is([data-solis-shell],[data-solis-portal]) :is([data-solis-spot],.solis-surface,.solis-finance-surface,.terra-plans-calendar-surface,.terra-plans-inspector,.terra-plans-mobile-inspector,[data-plans-agenda],.terra-service-row,[data-testid=shopping-library],[data-budget-block],[data-testid=overview-history-desktop],[data-testid=overview-categories-desktop],.terra-overview-list-card,.terra-overview-chart-card,[data-testid=overview-events-desktop],[data-testid=overview-events-mobile],[data-testid=overview-shopping-card],[data-warm-month-totals],[data-heritage-plan],[data-solis-operations-view=receipts]>section):not([data-shopping-id])::before{
+ content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;opacity:0;
+ background:radial-gradient(320px circle at var(--solis-mx,50%) var(--solis-my,28%),var(--solis-spot),transparent 66%);
+ transition:opacity .35s ease;z-index:-1;
+}
+[data-solis-shell] .solis-hero::before{background:radial-gradient(380px circle at var(--solis-mx,50%) var(--solis-my,28%),var(--solis-spot),transparent 66%);}
+@media(hover:hover) and (pointer:fine){
+ :is([data-solis-shell],[data-solis-portal]) :is([data-solis-spot],.solis-surface,.solis-finance-surface,.terra-plans-calendar-surface,.terra-plans-inspector,.terra-plans-mobile-inspector,[data-plans-agenda],.terra-service-row,[data-testid=shopping-library],[data-budget-block],[data-testid=overview-history-desktop],[data-testid=overview-categories-desktop],.terra-overview-list-card,.terra-overview-chart-card,[data-testid=overview-events-desktop],[data-testid=overview-events-mobile],[data-testid=overview-shopping-card],[data-warm-month-totals],[data-heritage-plan],[data-solis-operations-view=receipts]>section):not([data-shopping-id])[data-solis-optical-active=true]::before{opacity:1;}
+ :is([data-solis-shell],[data-solis-portal]) :is(button.solis-surface,button.solis-finance-surface,button.terra-service-row):not(:disabled):not([aria-disabled=true]):hover{translate:0 -3px;scale:1.006;}
+}
+:is([data-solis-shell],[data-solis-portal]) :is(.terra-press,.solis-action-primary,.solis-action-quiet,.solis-hub-button,.warm-island-add,.solis-section-strip button):not(:disabled):not([aria-disabled=true]){transition:scale .24s cubic-bezier(.22,1.32,.36,1),background-color .22s ease,border-color .22s ease;}
+:is([data-solis-shell],[data-solis-portal]) :is(.terra-press,.solis-action-primary,.solis-action-quiet,.solis-hub-button,.warm-island-add,.solis-section-strip button):not(:disabled):not([aria-disabled=true]):active{scale:.958;}
+:is([data-solis-shell],[data-solis-portal]) :is(button.solis-action-primary,button.warm-island-add,button[class*="bg-[var(--terra-primary-solid)]"]):not(:disabled):not([aria-disabled=true]){position:relative;overflow:hidden;}
+:is([data-solis-shell],[data-solis-portal]) :is(button.solis-action-primary,button.warm-island-add,button[class*="bg-[var(--terra-primary-solid)]"]):not(:disabled):not([aria-disabled=true])::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(110deg,transparent 24%,rgba(255,255,255,.32) 50%,transparent 76%);transform:translateX(-135%);}
+@media(hover:hover) and (pointer:fine){
+ :is([data-solis-shell],[data-solis-portal]) :is(button.solis-action-primary,button.warm-island-add,button[class*="bg-[var(--terra-primary-solid)]"]):not(:disabled):not([aria-disabled=true])::after{transition:transform .65s cubic-bezier(.19,1,.22,1);}
+ :is([data-solis-shell],[data-solis-portal]) :is(button.solis-action-primary,button.warm-island-add,button[class*="bg-[var(--terra-primary-solid)]"]):not(:disabled):not([aria-disabled=true]):hover::after{transform:translateX(135%);}
+}
+/* Popovers keep their existing focus/escape/close ownership. */
+[data-solis-shell] :is(#overview-month-options,.terra-editorial-month-menu){transform-origin:top right;animation:solis-popover-in .30s cubic-bezier(.22,1.32,.36,1) backwards;background:var(--solis-popover)!important;border:1px solid var(--solis-card-border);box-shadow:var(--solis-shadow);}
+@keyframes solis-popover-in{from{transform:translateY(-8px) scale(.96);opacity:0;}to{transform:none;opacity:1;}}
+html[data-solis-page-hidden=true] :is(.solis-orb,.solis-goal-wave){animation-play-state:paused!important;}
+@media(prefers-reduced-motion:reduce){
+ .solis-horizon-dark,.solis-orb{transition:none!important;}
+ :is([data-solis-shell],[data-solis-portal]) :is([data-solis-optical-active],.solis-action-primary,.terra-press,.solis-action-quiet,.solis-hub-button,.warm-island-add,.solis-section-strip button){transition:none!important;scale:1!important;translate:none!important;}
+ :is([data-solis-shell],[data-solis-portal]) [data-solis-optical-active]::before,:is([data-solis-shell],[data-solis-portal]) :is(.solis-action-primary,.warm-island-add,button[class*="bg-[var(--terra-primary-solid)]"])::after{display:none!important;}
+ [data-solis-shell] :is(#overview-month-options,.terra-editorial-month-menu){animation:none!important;}
+}
+html[data-warm-reduced-motion=true] :is(.solis-horizon-dark,.solis-orb){transition:none!important;}
+html[data-warm-reduced-motion=true] :is([data-solis-shell],[data-solis-portal]) :is([data-solis-optical-active],.solis-action-primary,.terra-press,.solis-action-quiet,.solis-hub-button,.warm-island-add,.solis-section-strip button){transition:none!important;scale:1!important;translate:none!important;}
+html[data-warm-reduced-motion=true] :is([data-solis-shell],[data-solis-portal]) [data-solis-optical-active]::before,html[data-warm-reduced-motion=true] :is([data-solis-shell],[data-solis-portal]) :is(.solis-action-primary,.warm-island-add,button[class*="bg-[var(--terra-primary-solid)]"])::after{display:none!important;}
+html[data-warm-reduced-motion=true] [data-solis-shell] :is(#overview-month-options,.terra-editorial-month-menu){animation:none!important;}
+html[data-solis-page-hidden=true] .solis-brand-emblem::before{animation-play-state:paused!important;}
+/* Genuine existing modal owners; exit shells contain no old private content. */
+.solis-overlay-scrim,[data-solis-portal] .warm-settings-backdrop{background:rgba(8,20,28,.42)!important;backdrop-filter:blur(12px);}
+[data-solis-overlay-present=false]{pointer-events:none;}
+.solis-ai-drawer{width:100%;height:min(90dvh,100%);max-height:100%;border-radius:24px 24px 0 0;border:1px solid var(--solis-card-border);background:var(--solis-popover);box-shadow:var(--solis-shadow);}
+@media(min-width:640px){.solis-ai-drawer{width:min(100%,448px);height:100%;border-radius:24px 0 0 24px;}}
+.solis-notification-panel{position:absolute;top:64px;right:max(14px,calc((100vw - 1200px)/2));width:min(420px,calc(100vw - 28px));height:auto;min-height:110px;max-height:min(480px,calc(100dvh - 84px));border-radius:20px;border:1px solid var(--solis-card-border);background:var(--solis-popover);box-shadow:var(--solis-shadow);transform-origin:top right;}
+@media(max-width:639px){.solis-notification-panel{top:64px;right:14px;max-height:calc(100dvh - 84px);}}
+[data-solis-portal] .warm-settings-dialog{background:var(--solis-popover);border:1px solid var(--solis-card-border);box-shadow:var(--solis-shadow);}
+/* Compact operation drawer where actual viewport permits. Preserve scroll for
+ * validation, input, transfer/advanced fields, short and keyboard viewport. */
+@media(max-width:639px){
+ .solis-tx-overlay .solis-tx-drawer[data-solis-drawer]{height:min(90dvh,100%)!important;}
+ .solis-tx-overlay .solis-tx-drawer[data-solis-editor-compact=true]{height:min(70dvh,100%)!important;}
+ .solis-tx-drawer [data-terra-dialog-body]{padding-block:8px;}
+ .solis-tx-drawer fieldset{display:flex;flex-direction:column;gap:8px;}
+ .solis-tx-drawer fieldset>*{margin-top:0!important;}
+}
+
+/* Loyalty card keeps its existing top brand stripe; optical layer is separate. */
+[data-solis-shell] .warm-wallet-face::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;opacity:0;background:radial-gradient(320px circle at var(--solis-mx,50%) var(--solis-my,28%),var(--solis-spot),transparent 66%);transition:opacity .35s ease;}
+@media(hover:hover) and (pointer:fine){[data-solis-shell] .warm-wallet-face[data-solis-optical-active=true]::after{opacity:1;}}
+:is([data-solis-shell],[data-solis-portal]) :is(button.solis-surface,button.solis-finance-surface,button.terra-service-row){transition:translate .34s var(--solis-ease),scale .24s cubic-bezier(.22,1.32,.36,1),box-shadow .34s ease,border-color .25s ease;}
+[data-solis-shell] [data-solis-status-exit=true]{pointer-events:none;animation:none!important;}
+[data-solis-portal].fixed[class*="bg-black/"],[data-solis-portal]>.absolute[class*="bg-black/"]{background:rgba(8,20,28,.42)!important;backdrop-filter:blur(12px);}
+[data-solis-portal] :is(.terra-editor-shell,.terra-compact-editor,.terra-v62-dialog,.warm-conflict-dialog){background:var(--solis-popover);color:var(--solis-ink);}
+/* Legacy inner semantic bridges must inherit SOLIS, not reintroduce Warm green. */
+:is([data-solis-shell],[data-solis-portal]) :is([data-warm-flow],[data-warm-budget],[data-warm-feed],[data-warm-smart],[data-warm-transaction-island]){--terra-primary-solid:#14776b;--terra-primary-hover:#0e6258;--terra-primary-text:var(--solis-primary);--terra-primary-soft:var(--accent-sage-soft);--terra-focus:var(--solis-primary);}
+.solis-header .solis-ai-prompt{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:44px;min-height:44px;padding:0 10px;border:1px solid var(--solis-card-border);border-radius:999px;color:var(--solis-ink);background:var(--solis-subtle);font-size:13px;white-space:nowrap;}
+.solis-header .solis-ai-prompt>svg{flex:none;color:var(--solis-primary);}.solis-header .solis-ai-prompt kbd{font-size:10px;color:var(--solis-muted);}.solis-header .solis-ai-prompt:focus-visible{outline:2px solid var(--solis-primary);outline-offset:2px;}
+@media(max-width:1023px){.solis-header .solis-ai-prompt{width:44px;padding:0;background:transparent;border-color:transparent;}.solis-header .solis-ai-prompt span,.solis-header .solis-ai-prompt kbd{display:none;}}
+@media(prefers-reduced-motion:reduce){:is([data-solis-shell],[data-solis-portal]) :is(button.solis-surface,button.solis-finance-surface,button.terra-service-row){translate:none!important;scale:1!important;transition:none!important;}[data-solis-shell] .warm-wallet-face::after{display:none!important;}}
+html[data-warm-reduced-motion=true] :is([data-solis-shell],[data-solis-portal]) :is(button.solis-surface,button.solis-finance-surface,button.terra-service-row){translate:none!important;scale:1!important;transition:none!important;}
+html[data-warm-reduced-motion=true] [data-solis-shell] .warm-wallet-face::after{display:none!important;}
+/* Reserve physical space for the desktop prompt, not overflowing a 44px icon. */
+@media(min-width:1024px){
+ .solis-header-tools .solis-ai-prompt{width:auto;min-width:160px!important;flex:none;padding-inline:12px;background:var(--solis-subtle)!important;border-color:var(--solis-card-border)!important;}
+}
+@media(max-width:767px){.solis-header-inner{padding-block:3px;gap:2px;}}
+/* One transform owner for real month popup open/exit; no old CSS entry replay. */
+[data-solis-shell] [data-solis-popover]{animation:none!important;transform-origin:top right;background:var(--solis-popover)!important;border-color:var(--solis-card-border)!important;box-shadow:var(--solis-shadow);}
+[data-solis-shell] [data-solis-popover=exit]{pointer-events:none;}
+
+/* Reduced motion suppresses even the closing optical fade after marker cleanup. */
+@media(prefers-reduced-motion:reduce){:is([data-solis-shell],[data-solis-portal]) :is([data-solis-spot],.solis-surface,.solis-finance-surface,.terra-plans-calendar-surface,.terra-plans-inspector,.terra-plans-mobile-inspector,[data-plans-agenda],.terra-service-row,[data-testid=shopping-library],[data-budget-block],[data-testid=overview-history-desktop],[data-testid=overview-categories-desktop],.terra-overview-list-card,.terra-overview-chart-card,[data-testid=overview-events-desktop],[data-testid=overview-events-mobile],[data-testid=overview-shopping-card],[data-warm-month-totals],[data-heritage-plan],[data-solis-operations-view=receipts]>section):not([data-shopping-id])::before{opacity:0!important;transition:none!important;}}
+html[data-warm-reduced-motion=true] :is([data-solis-shell],[data-solis-portal]) :is([data-solis-spot],.solis-surface,.solis-finance-surface,.terra-plans-calendar-surface,.terra-plans-inspector,.terra-plans-mobile-inspector,[data-plans-agenda],.terra-service-row,[data-testid=shopping-library],[data-budget-block],[data-testid=overview-history-desktop],[data-testid=overview-categories-desktop],.terra-overview-list-card,.terra-overview-chart-card,[data-testid=overview-events-desktop],[data-testid=overview-events-mobile],[data-testid=overview-shopping-card],[data-warm-month-totals],[data-heritage-plan],[data-solis-operations-view=receipts]>section):not([data-shopping-id])::before{opacity:0!important;transition:none!important;}

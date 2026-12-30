@@ -1,5 +1,15 @@
 import {WarmSoundToggle} from './components/WarmSoundToggle';
 import './components/warmFinal.css';
+import './components/overview/solis.css';
+import {SolisAtmosphere} from './components/overview/SolisPresentation';
+import {SolisHeader,SolisChromeContext} from './components/SolisHeader';
+import {SolisFinanceAnalytics,SolisSubscriptionsGap} from './components/SolisFinanceWorkspace';
+import './components/solisFinance.css';
+import {solisCanonical,solisHubDefault,solisService,type SolisRoute,type SolisHub,type SolisLedgerIntent} from './utils/solisNavigation';
+import './components/solisShell.css';
+import './components/solisOperations.css';
+import './components/solisFoundation.css';
+import {useWarmReducedMotion} from './hooks/useWarmFeedback';
 import { PendingReviewCountContext } from './contexts/PendingReviewCountContext';
 import { useMobileViewport } from './hooks/useMobileViewport';
 import { FinancialDataState } from './components/FinancialDataState';
@@ -9,6 +19,7 @@ import { Capacitor } from '@capacitor/core';
 import { isInstalledApp } from './utils/launchMode';
 import React, { useState, useEffect, useLayoutEffect, useMemo, useRef, Suspense } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import {flushSync} from 'react-dom';
 import { Upload, LayoutGrid, ShoppingBag, PieChart, Calendar, AppWindow, Users, User, Settings2, Bot, Plus, Users2, BrainCircuit, WifiOff, Wifi, LayoutDashboard, Leaf, Wallet, Sparkles, MessageSquare, ChevronLeft, ChevronRight } from 'lucide-react';
 import { 
   Transaction, SavingsGoal, ShoppingItem, FamilyMember, PantryItem, MandatoryExpense, Debt, Category, LearnedRule, WidgetConfig, AppNotification, FamilyEvent
@@ -45,9 +56,13 @@ import { alfaImportNotificationHtml } from './lib/telegramNotificationCopy.js';
 import { syncShoppingTelegram } from './utils/shoppingTelegramSync';
 import { enqueueTelegramMessage, initTelegramQueueSync } from './utils/telegramQueue';
 
+const SolisImportWorkspace = React.lazy(()=>import('./components/SolisImportWorkspace'));
+const SolisCategories = React.lazy(()=>import('./components/CategoriesSettings'));
 const TerraBudget = React.lazy(() => import('./components/TerraBudget'));
 const ShoppingList = React.lazy(() => import('./components/ShoppingList'));
 const FamilyChat = React.lazy(() => import('./components/FamilyChat'));
+import {SolisFamilyWorkspace} from './components/SolisFamilyWorkspace';
+import {useSolisFamilyParentEntry,useSolisRouteEntry} from './hooks/useSolisFamilyEntry';
 const ServicesHub = React.lazy(() => import('./components/ServicesHub'));
 
 const OnboardingModal = React.lazy(() => import('./components/OnboardingModal'));
@@ -143,9 +158,9 @@ export default function App() {
     goals, debts,
     members, setMembers,
     categories, setCategories,
-    importSourcesReady, settingsReady, financialDataStatus,retryFinancialData,workspaceStatuses,retryWorkspace,
+    importSourcesReady, settingsReady, financialDataStatus,retryFinancialData,workspaceStatuses,retryWorkspace,familyWorkspace,
     settings, financialSettings, householdPersonal, personalDisplayOnly, displaySettings, displayTransactions, displayMembers, displayDebts, updateSettings, updateMandatoryPaymentBundle,
-    setLearnedRules, learnedRules,
+    setLearnedRules, learnedRules, localRuleIds, deleteLearnedRule,
     filteredTransactions,
     totalBalance,
     currentMonthSpent,
@@ -153,6 +168,8 @@ export default function App() {
     budgetMode, setBudgetMode,
     notifications
   } = useData();
+  const updateCategoriesFromSettings=async(c:Category[])=>{if(!familyId)throw new Error('Войдите в семейное пространство для сохранения категорий.');await updateItemsBatch(familyId,'categories',c);};
+  const deleteCategoryFromSettings=async(id:string)=>{if(!familyId)throw new Error('Войдите в семейное пространство для удаления категории.');await deleteItem(familyId,'categories',id);};
 
   // Local Playwright automation may run only against this explicitly compatible,
   // authenticated version of Budget. Older deployed builds lack this marker.
@@ -165,9 +182,46 @@ export default function App() {
     return () => { delete (window as any).__budgetAlfaSyncProtocol; };
   }, [familyId, members.length, isAuthLoading, importSourcesReady]);
 
-  const [activeTab, setActiveTab] = useState('overview');
+  const solisReduced=useWarmReducedMotion();
+  const outgoing=useRef<{animation:Animation;node:HTMLElement;route:SolisRoute;identity:string;watchdog:number}|null>(null);
+  const intendedHub=useRef<SolisHub>('overview');
+  const [pendingHub,setPendingHub]=useState<SolisHub|null>(null);
+  const cancelOutgoing=()=>{const old=outgoing.current;outgoing.current=null;if(old){window.clearTimeout(old.watchdog);old.animation.cancel();old.node.inert=false;old.node.removeAttribute('aria-hidden');}intendedHub.current=solisRoute.hub;setPendingHub(null);};
+  const [solisRoute,setSolisRoute]=useState<SolisRoute>(()=>solisCanonical('overview'));
+  const activeTab=solisRoute.tab;
+  const setActiveTab=(tab:string)=>goSolis(solisCanonical(tab));
   const tabScope=JSON.stringify([user?.uid??null,familyId??null]);
+  const familyMotionKey=JSON.stringify([tabScope,solisRoute.hub,solisRoute.section,activeTab]);
+  const committedFamilyEntry=useRef({key:familyMotionKey,scope:tabScope,tab:activeTab,hub:solisRoute.hub,sequence:0,sectionMotion:false,parentMotion:true});
+  const formerFamilyEntry=committedFamilyEntry.current;
+  const familyMotionEntry=formerFamilyEntry.key===familyMotionKey?formerFamilyEntry:{key:familyMotionKey,scope:tabScope,tab:activeTab,hub:solisRoute.hub,sequence:formerFamilyEntry.sequence+1,sectionMotion:formerFamilyEntry.scope===tabScope&&formerFamilyEntry.tab==='chat'&&activeTab==='chat',parentMotion:formerFamilyEntry.scope!==tabScope||formerFamilyEntry.hub!==solisRoute.hub||formerFamilyEntry.tab!==activeTab};
+  useLayoutEffect(()=>{committedFamilyEntry.current=familyMotionEntry;},[familyMotionKey]);
+  const familyEntryKey=JSON.stringify([tabScope,familyMotionEntry.sequence]);
+  const familySectionMotion=familyMotionEntry.sectionMotion;
+  const familyParentEntry=useSolisFamilyParentEntry(familyEntryKey,activeTab==='chat'&&!pendingHub&&!isAuthLoading&&Boolean(user||isOfflineMode),!familySectionMotion);
+  const routeEntry=useSolisRouteEntry(familyEntryKey,activeTab!=='chat'&&!pendingHub&&!isAuthLoading&&Boolean(user||isOfflineMode),familyMotionEntry.parentMotion,activeTab!=='overview',activeTab==='overview');
+  const routeMotionAttrs=(tab:string)=>activeTab===tab?{ref:routeEntry.ref,'data-solis-parent-enter':routeEntry.parentEnter?'true':'false','data-solis-section-enter':routeEntry.sectionEnter?'true':'false','data-solis-stagger-enter':routeEntry.staggerEnter?'true':'false'}:{};
+
+  const tabScopeRef=useRef(tabScope);tabScopeRef.current=tabScope;
   const warmScope=JSON.stringify([tabScope,householdPersonal,personalDisplayOnly,budgetMode]);const warmScopeRef=useRef(warmScope);warmScopeRef.current=warmScope;const warmStatus=useWarmIslandStatus(warmScope);const undoPendingRef=useRef(false);const [undoBusy,setUndoBusy]=useState(false);
+  // Pulse only new records in authoritative confirmed snapshots, never
+  // latency-compensated writes, first hydration, or a previous scope. This
+  // lives above the ledger because pending financial readiness can unmount it.
+  const solisConfirmedSeen=useRef<{scope:string;ids:Set<string>}|null>(null),solisPulseSequence=useRef(0);
+  const [solisConfirmedPulse,setSolisConfirmedPulse]=useState<{id:number;rows:string[]}|null>(null);
+  useEffect(()=>{
+    const enabled=Boolean(familyId&&!isOfflineMode&&solisRoute.hub==='operations'&&solisRoute.section==='txs'&&!settings.privacyMode&&!solisReduced);
+    if(financialDataStatus!=='ready'){setSolisConfirmedPulse(previous=>previous?null:previous);return;}
+    const baseline=solisConfirmedSeen.current;
+    if(!baseline||baseline.scope!==warmScope){solisConfirmedSeen.current={scope:warmScope,ids:new Set(transactions.map(tx=>tx.id))};setSolisConfirmedPulse(previous=>previous?null:previous);return;}
+    const added=transactions.filter(tx=>!baseline.ids.has(tx.id)).map(tx=>tx.id);
+    transactions.forEach(tx=>baseline.ids.add(tx.id));
+    if(!enabled){setSolisConfirmedPulse(previous=>previous?null:previous);return;}
+    if(added.length)setSolisConfirmedPulse({id:++solisPulseSequence.current,rows:added});
+  },[financialDataStatus,transactions,warmScope,solisRoute.hub,solisRoute.section,settings.privacyMode,solisReduced,familyId,isOfflineMode]);
+  // Acknowledge receipt by the live ledger, rather than starting an expiry
+  // before React has rendered the confirmed row after a pending snapshot.
+  const consumeSolisConfirmedPulse=React.useCallback((id:number)=>setSolisConfirmedPulse(previous=>previous?.id===id?null:previous),[]);
   const [islandAiMode,setIslandAiMode]=useState<'smart'|'voice'|null>(null);
   const alfaScopeRef=useRef(tabScope);alfaScopeRef.current=tabScope;
   const [alfaReviewState,setAlfaReviewState]=useState<{scope:string;status:'ready'|'error';rows:AlfaReviewEntry[]}|null>(null);
@@ -261,14 +315,91 @@ export default function App() {
   // Hidden menu entries remain reachable through explicit overview shortcuts.
   // Visibility preferences do not control authorization.
   const [targetService, setTargetService] = useState<string | null>(null);
-  const navigateMenu=(id:string)=>{if(id==='services')setTargetService('menu');setActiveTab(id);};
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const commitSolis=(route:SolisRoute)=>{
+    intendedHub.current=route.hub;
+    if(route.tab==='services')setTargetService(route.section==='debts'?'debts':route.section==='receipts'?'receipts':route.section==='wallet'?'wallet':'menu');
+    setSolisRoute(route);
+  };
+  const claimNavigation=()=>{if(user&&!isAuthLoading)initialTabApplied.current=user.uid+':'+(familyId??'local');};
+  const goSolis=(route:SolisRoute)=>{claimNavigation();cancelOutgoing();commitSolis(route);};
+
+  const navigateMenu=(id:string)=>goSolis(id==='budget-dashboard'?{hub:'finance',section:'dashboard',tab:'budget'}:solisCanonical(id));
+  const navigateHub=(hub:SolisHub)=>{
+    const route=solisHubDefault(hub,visibleTabIds);
+    if(!route){cancelOutgoing();return;}
+    // Explicit navigation outranks late settings hydration for this identity.
+    claimNavigation();
+    if(hub===solisRoute.hub){
+      // A→B→A in one React batch must explicitly overwrite the queued B;
+      // a stale rendered route is not proof that the latest intent was applied.
+      if(intendedHub.current!==hub)goSolis(solisRoute);else cancelOutgoing();
+      return;
+    }
+    intendedHub.current=hub;
+    const node=document.querySelector<HTMLElement>('[data-tab-panel].flex');
+    if(route.tab===activeTab||!node||!node.animate||document.documentElement.dataset.warmReducedMotion==='true'||window.matchMedia('(prefers-reduced-motion: reduce)').matches||document.hidden){goSolis(route);return;}
+    // Latest intent is immediately reflected by the persistent lens. Only the
+    // old canonical view exits; it stays inert until the new one is committed.
+    const style=getComputedStyle(node),start={opacity:style.opacity,transform:style.transform==='none'?'translateY(0) scale(1)':style.transform,filter:style.filter==='none'?'blur(0)':style.filter};
+    const former=outgoing.current;outgoing.current=null;if(former){window.clearTimeout(former.watchdog);former.animation.cancel();}
+    if(former&&former.node!==node){former.node.inert=false;former.node.removeAttribute('aria-hidden');}
+    node.inert=true;node.setAttribute('aria-hidden','true');setPendingHub(hub);
+    const animation=node.animate([start,{opacity:0,transform:'translateY(-6px) scale(.992)',filter:'blur(5px)'}],{duration:140,easing:'ease',fill:'forwards'});
+    const complete=()=>{
+      const latest=outgoing.current;if(latest?.animation!==animation)return;
+      if(latest.identity!==tabScopeRef.current){cancelOutgoing();return;}
+      // Preserve current identity and scope. Commit while the former view is
+      // still inert/transparent, then clear the motion only after React hid it.
+      flushSync(()=>{commitSolis(latest.route);setPendingHub(null);});
+      if(outgoing.current?.animation===animation){outgoing.current=null;window.clearTimeout(latest.watchdog);animation.cancel();node.inert=false;node.removeAttribute('aria-hidden');}
+    };
+    // A real finish is the normal path. A cancelled/detached WAAPI animation
+    // must not eat the latest still-authorized navigation intent. Protect
+    // against browser suspension without adding any artificial normal delay.
+    const watchdog=window.setTimeout(complete,750);
+    outgoing.current={animation,node,route,identity:tabScope,watchdog};
+    animation.finished.then(complete).catch(complete);
+  };
+  useLayoutEffect(()=>{
+    // Scope-only hydration or privacy changes must end the old visual state
+    // immediately but must not silently lose a click in this same identity.
+    // User/family identity changes instead discard previous pending intent.
+    const pending=outgoing.current;
+    const preserve=pending&&pending.identity===tabScope?pending.route:null;
+    cancelOutgoing();
+    if(preserve)commitSolis(preserve);
+  },[warmScope,settings.privacyMode]);
+  useEffect(()=>()=>{const pending=outgoing.current;outgoing.current=null;if(pending){window.clearTimeout(pending.watchdog);pending.animation.cancel();pending.node.inert=false;pending.node.removeAttribute('aria-hidden');}},[]);
+  useEffect(()=>{if(solisReduced&&outgoing.current)outgoing.current.animation.finish();},[solisReduced]);
+  useLayoutEffect(()=>{
+    const rail=document.querySelector<HTMLElement>('[data-testid="solis-section-strip"]');
+    const active=rail?.querySelector<HTMLElement>('[aria-current="page"]');
+    if(!rail||!active)return;
+    const r=rail.getBoundingClientRect(),a=active.getBoundingClientRect();
+    const delta=a.left<r.left?a.left-r.left:a.right>r.right?a.right-r.right:0;
+    if(Math.abs(delta)>1)rail.scrollBy({left:delta,behavior:solisReduced?'auto':'smooth'});
+  },[solisRoute.hub,solisRoute.section,solisReduced]);
+
+  const goService=(id:'menu'|'wallet'|'receipts'|'debts')=>goSolis(solisService(id));
+  const [isAddModalOpen,setAddOpen]=useState(false);
+  const [editorEpoch,setEditorEpoch]=useState(0);
+  const [initialSavingsDirection,setInitialSavingsDirection]=useState<'expense'|'income'|undefined>();
+  const editorOpen=useRef(false),editorScope=useRef('');
+  const setIsAddModalOpen=(open:boolean,savingsDirection?:'expense'|'income')=>{
+    if(open&&!editorOpen.current){editorScope.current=warmScopeRef.current;setEditorEpoch(n=>n+1);setInitialSavingsDirection(savingsDirection);}
+    if(!open)setInitialSavingsDirection(undefined);
+    editorOpen.current=open;setAddOpen(open);
+  };
+  useLayoutEffect(()=>{if(editorOpen.current&&editorScope.current!==warmScope)setIsAddModalOpen(false);},[warmScope]);
   const [islandOrigin,setIslandOrigin]=useState<IslandOrigin|null>(null);
   const [newTransactionDate,setNewTransactionDate]=useState<Date|null>(null);
   const [isAddEventModalOpen, setIsAddEventModalOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState<FamilyEvent | null>(null);
   const eventEditSnapshot=useRef<PlanEditSnapshot|null>(null);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isSettingsOpen,setSettingsOpen]=useState(false);
+  const [settingsStart,setSettingsStart]=useState<'accounts'|'budget'|'goals'|'categories'|'navigation'|'account'|'family'|'integrations'|'diagnostics'|undefined>();
+  const openSolisSettings=(section?:typeof settingsStart)=>{setSettingsStart(section);setSettingsOpen(true);};
+  const setIsSettingsOpen=(open:boolean)=>{if(open)openSolisSettings();else setSettingsOpen(false);};
   const [isAIChatOpen, setIsAIChatOpen] = useState(false);
   const [isMandatoryModalOpen, setIsMandatoryModalOpen] = useState(false);
   const [selectedMandatoryExpense, setSelectedMandatoryExpense] = useState<MandatoryExpense | null>(null);
@@ -310,9 +441,21 @@ export default function App() {
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [drillDownState, setDrillDownState] = useState<{categoryId: string, merchantName?: string, budgetMemberId?:string, budgetMonthScope?:boolean,initialView?:'inspector'|'analytics'} | null>(null);
   const [memberFilter, setMemberFilter] = useState<string | 'all'>('all');
-  useEffect(()=>{
-    setMemberFilter('all');setIsAddEventModalOpen(false);setSelectedEvent(null);eventEditSnapshot.current=null;setRepeatSource(null);setFeedDeleteSource(null);setConfirmedFeedDeletes([]);setPendingFeedDelete(null);setSelectedTx(null);setNewTransactionDate(null);setIslandOrigin(null);setIsAddModalOpen(false);setSelectedMandatoryExpense(null);setIsMandatoryModalOpen(false);setEditingGoal(null);setIsGoalModalOpen(false);setImportPreview(null);setAlfaReviewOpen(false);setImportIssue(null);setImportReport(null);setDrillDownState(null);setIsDuplicatesOpen(false);setAssistantReconciliation(false);
+  useLayoutEffect(()=>{
+    setMemberFilter('all');setIsAddEventModalOpen(false);setSelectedEvent(null);eventEditSnapshot.current=null;setRepeatSource(null);setFeedDeleteSource(null);setConfirmedFeedDeletes([]);setPendingFeedDelete(null);setSelectedTx(null);setNewTransactionDate(null);setIslandOrigin(null);setIsAddModalOpen(false);setSelectedMandatoryExpense(null);mandatoryEditSnapshot.current=null;setIsMandatoryModalOpen(false);setEditingGoal(null);setIsGoalModalOpen(false);setImportPreview(null);setAlfaReviewOpen(false);setImportIssue(null);setImportReport(null);setDrillDownState(null);setIsDuplicatesOpen(false);setAssistantReconciliation(false);
   },[familyId,user?.uid,householdPersonal]);
+  const transientIdentity=useRef(tabScope);
+  useLayoutEffect(()=>{
+    // App survives sign-out/sign-in. Dialog-open booleans are transient UI,
+    // never transfer them or a notification target to another account/family.
+    // Same-identity budget-mode and privacy changes retain the user's settings.
+    if(transientIdentity.current===tabScope)return;
+    transientIdentity.current=tabScope;
+    setSettingsOpen(false);setSettingsStart(undefined);
+    setIsAIChatOpen(false);setIslandAiMode(null);
+    setShowNotifications(false);setNotificationFocusEvent(null);
+    setSelectedDate(null);setPinMode(null);setTargetService(null);
+  },[tabScope]);
   useEffect(()=>{setRepeatSource(null);setFeedDeleteSource(null);setConfirmedFeedDeletes([]);setPendingFeedDelete(null);if(repeatSource||feedDeleteSource)setIsAddModalOpen(false);},[warmScope]);
   useEffect(()=>{if(settings.privacyMode&&(repeatSource||feedDeleteSource)){setIsAddModalOpen(false);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);}},[settings.privacyMode,repeatSource,feedDeleteSource]);
   
@@ -346,6 +489,7 @@ export default function App() {
   useEffect(() => {
       mainRef.current?.scrollTo({ top: 0, behavior: 'auto' });
   }, [activeTab]);
+
 
   // Filter transactions for Budget tab widgets
   const budgetTransactions = useMemo(() => {
@@ -540,6 +684,16 @@ export default function App() {
   };
 
   const feedOwner=members.find(m=>m.userId===user?.uid)?.id;
+  const overviewLedgerSequence=useRef(0),[overviewLedgerIntent,setOverviewLedgerIntent]=useState<SolisLedgerIntent|null>(null);
+  const openOverviewLedger=()=>{
+    if(financialDataStatus!=='ready')return;
+    const personalFilter=!(householdPersonal||personalDisplayOnly)&&budgetMode==='personal';
+    const own=personalFilter?(isOfflineMode?feedOwner:familyWorkspace.membersStatus==='ready'?familyWorkspace.ownMemberId:null):null;
+    if(personalFilter&&!own){toast.error('Личный профиль не привязан. Настройте участника семьи.');return;}
+    setOverviewLedgerIntent({id:++overviewLedgerSequence.current,scope:warmScope,memberId:own??'all'});
+    goSolis(solisCanonical('budget'));
+  };
+  useEffect(()=>{if(overviewLedgerIntent&&(overviewLedgerIntent.scope!==warmScope||solisRoute.hub!=='operations'||solisRoute.section!=='txs'))setOverviewLedgerIntent(null);},[overviewLedgerIntent,warmScope,solisRoute.hub,solisRoute.section]);
   const canFeedRepeat=(row:Transaction)=>Boolean(familyId&&user?.uid&&feedOwner&&financialDataStatus==='ready'&&navigator.onLine&&!settings.privacyMode&&warmRepeatEligible(row,user.uid,feedOwner,categories,financialSettings.mandatoryExpenses,financialSettings.personalMandatoryExpenses));
   const canFeedDelete=(row:Transaction)=>Boolean(canFeedRepeat(row)&&user?.uid&&feedOwner&&warmOrdinaryOwnTransaction(row,user.uid,feedOwner));
   const openFeedAction=(row:Transaction,kind:'repeat'|'delete')=>{
@@ -1020,15 +1174,47 @@ export default function App() {
   if (pinMode === 'unlock') return <Suspense fallback={null}><PinScreen mode="unlock" savedPin={settings.pinCode} onSuccess={() => setPinMode(null)} onForgot={() => logout()} /></Suspense>;
 
   return (
-    <PendingReviewCountContext.Provider value={pendingReviewCount}>
-    <div data-terra-shell data-keyboard-open={mobileViewport.keyboardOpen?'true':'false'} style={mobileViewport.height===null?undefined:{height:mobileViewport.height}} className="terra-shell h-[100dvh] w-full bg-[var(--terra-canvas)] text-[var(--terra-ink)] flex flex-col overflow-hidden font-sans relative selection:bg-primary/20 selection:text-primary-dark">
+    <PendingReviewCountContext.Provider value={pendingReviewCount}><SolisChromeContext.Provider value={true}>
+    <div data-terra-shell data-solis-shell="solis" data-solis-active-tab={activeTab} data-solis-hub={solisRoute.hub} data-solis-section={solisRoute.section} data-solis-privacy={Boolean(settings.privacyMode)} data-keyboard-open={mobileViewport.keyboardOpen?'true':'false'} style={mobileViewport.height===null?undefined:{height:mobileViewport.height}} className="terra-shell h-[100dvh] w-full bg-[var(--terra-canvas)] text-[var(--terra-ink)] flex flex-col overflow-hidden font-sans relative selection:bg-primary/20 selection:text-primary-dark">
+      <SolisAtmosphere/>
       <TerraToaster scope={JSON.stringify([tabScope,activeTab])} theme={resolvedTheme === 'dark' ? 'dark' : 'light'} />
 
-      <header className="warm-desktop-utility" aria-label="Контекст приложения"><span>Terra</span><div><WarmSoundToggle/>
-        <button type="button" onClick={()=>setIsAIChatOpen(true)} title="AI Ассистент" aria-label="AI Ассистент" className={ICON_ACTION+' '+TOOLBAR_ACTION_QUIET}><Sparkles size={18} aria-hidden="true"/></button>
-        <TerraNotificationButton onClick={()=>setShowNotifications(true)} descriptionId="terra-desktop-unread-count"/>
-        <TerraSettingsButton onClick={()=>setIsSettingsOpen(true)} desktop/>
-      </div></header>
+      <SolisHeader route={solisRoute} month={currentMonth} onMonthChange={setCurrentMonth}
+        showScope={(activeTab==='overview'||solisRoute.hub==='finance'&&solisRoute.section==='analytics')&&!householdPersonal&&!personalDisplayOnly&&members.length>1&&settingsReady&&financialDataStatus==='ready'}
+        mode={budgetMode} onModeChange={setBudgetMode} privacy={Boolean(settings.privacyMode)} onPrivacy={()=>updateSettings({privacyMode:!settings.privacyMode})}
+        theme={resolvedTheme} onTheme={()=>updateSettings({theme:resolvedTheme==='dark'?'light':'dark'})}
+        onOpenAI={()=>setIsAIChatOpen(true)} onNotifications={()=>setShowNotifications(true)} onSettings={()=>openSolisSettings()}/>
+      {solisRoute.hub!=='overview'&&<div className="solis-section-strip" data-testid="solis-section-strip" aria-label="Разделы текущей области">
+        {solisRoute.hub==='operations'&&<>
+          {(visibleTabIds.includes('budget')||activeTab==='budget')&&<>
+            <button type="button" data-solis-section-button="txs" aria-current={solisRoute.section==='txs'?'page':undefined} onClick={()=>goSolis(solisCanonical('budget'))}>Лента</button>
+            <button type="button" data-solis-section-button="categories" aria-current={['categories','limits'].includes(solisRoute.section)?'page':undefined} onClick={()=>goSolis({hub:'operations',section:'categories',tab:'budget'})}>Категории и правила</button>
+            <button type="button" data-solis-section-button="import" aria-current={solisRoute.section==='import'?'page':undefined} onClick={()=>goSolis({hub:'operations',section:'import',tab:'budget'})}>Импорт Альфа</button>
+          </>}
+          {(visibleTabIds.includes('services')||activeTab==='services')&&<button type="button" data-solis-section-button="receipts" aria-current={solisRoute.section==='receipts'?'page':undefined} onClick={()=>goService('receipts')}>Чек / QR</button>}
+        </>}
+        {solisRoute.hub==='finance'&&<>
+          {(visibleTabIds.includes('budget')||activeTab==='budget')&&<>
+            <button type="button" data-solis-section-button="payments" aria-current={solisRoute.section==='payments'?'page':undefined} onClick={()=>goSolis({hub:'finance',section:'payments',tab:'budget'})}>Обязательные</button>
+            <button type="button" data-solis-section-button="savings" aria-current={solisRoute.section==='savings'?'page':undefined} onClick={()=>goSolis({hub:'finance',section:'savings',tab:'budget'})}>Накопления</button>
+          </>}
+          {(visibleTabIds.includes('services')||activeTab==='services')&&<button type="button" data-solis-section-button="debts" aria-current={solisRoute.section==='debts'?'page':undefined} onClick={()=>goService('debts')}>Долги</button>}
+          {(visibleTabIds.includes('budget')||activeTab==='budget')&&<>
+            <button type="button" data-solis-section-button="subscriptions" aria-current={solisRoute.section==='subscriptions'?'page':undefined} onClick={()=>goSolis({hub:'finance',section:'subscriptions',tab:'budget'})}>Подписки</button>
+            <button type="button" data-solis-section-button="analytics" aria-current={solisRoute.section==='analytics'?'page':undefined} onClick={()=>goSolis({hub:'finance',section:'analytics',tab:'budget'})}>Аналитика</button>
+            <button type="button" data-solis-section-button="dashboard" aria-current={solisRoute.section==='dashboard'?'page':undefined} onClick={()=>navigateMenu('budget-dashboard')}>Бюджет</button>
+          </>}
+        </>}
+        {solisRoute.hub==='home'&&<>
+          {(visibleTabIds.includes('shopping')||activeTab==='shopping')&&<><button type="button" data-solis-section-button="shopping" aria-current={solisRoute.section==='shopping'?'page':undefined} onClick={()=>goSolis(solisCanonical('shopping'))}>Покупки</button><button type="button" data-solis-section-button="pantry" aria-current={solisRoute.section==='pantry'?'page':undefined} onClick={()=>goSolis({hub:'home',section:'pantry',tab:'shopping'})}>Запасы</button></>}
+          {(visibleTabIds.includes('plans')||activeTab==='plans')&&<button type="button" data-solis-section-button="calendar" aria-current={solisRoute.section==='calendar'?'page':undefined} onClick={()=>goSolis(solisCanonical('plans'))}>Календарь</button>}
+          {(visibleTabIds.includes('services')||activeTab==='services')&&<><button type="button" data-solis-section-button="services" aria-current={solisRoute.section==='services'?'page':undefined} onClick={()=>goService('menu')}>Сервисы</button><button type="button" data-solis-section-button="wallet" aria-current={solisRoute.section==='wallet'?'page':undefined} onClick={()=>goService('wallet')}>Карты</button></>}
+        </>}
+        {solisRoute.hub==='family'&&<>
+          {(visibleTabIds.includes('chat')||activeTab==='chat')&&<><button type="button" data-solis-section-button="space" aria-current={solisRoute.section==='space'?'page':undefined} onClick={()=>goSolis({hub:'family',section:'space',tab:'chat'})}>Семья</button><button type="button" data-solis-section-button="chat" aria-current={solisRoute.section==='chat'?'page':undefined} onClick={()=>goSolis(solisCanonical('chat'))}>Чат</button></>}
+          <button type="button" onClick={()=>openSolisSettings('account')}>Профиль</button>
+        </>}
+      </div>}
 
       {/* Main Content Area */}
       <main 
@@ -1051,7 +1237,7 @@ export default function App() {
         {(activeTab==='overview'||activeTab==='budget')&&pendingAlfaReview.length>0&&<section className="shrink-0 px-4 py-2 border-b border-[var(--terra-border)] bg-[var(--terra-surface)]" aria-label="Операции на разбор"><button type="button" data-testid="alfa-review-open" disabled={!importSourcesReady||isImporting||!!importPreview} onClick={openAlfaReview} className="inline-flex max-w-full min-h-[44px] items-center justify-between gap-3 px-3 rounded-xl bg-[var(--terra-pending-soft)] text-[var(--terra-pending-text)] text-sm font-semibold disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><span>На разбор: {pendingAlfaReview.length}</span><span aria-hidden="true">›</span></button></section>}
         {isImporting&&<div role="status" className="shrink-0 px-4 py-2 text-sm bg-[var(--terra-pending-soft)] text-[var(--terra-pending-text)]">Чтение выписки…</div>}
         <div className="w-full flex-1 min-h-0 flex flex-col overflow-hidden">
-            <div key={tabScope+'-overview'} data-tab-panel="overview" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'overview' ? 'flex' : 'hidden'}`}>
+            <div key={tabScope+'-overview'} data-tab-panel="overview" {...routeMotionAttrs('overview')} className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'overview' ? 'flex' : 'hidden'}`}>
                 {financialDataStatus!=='ready'?<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<TerraOverview 
                     onOpenNotifications={()=>setShowNotifications(true)}
                     onOpenAddModal={()=>{setIslandOrigin(null);setNewTransactionDate(null);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);setIsAddModalOpen(true);}}
@@ -1060,7 +1246,7 @@ export default function App() {
                     onOpenAIChat={() => setIsAIChatOpen(true)}
                     onOpenSettings={() => setIsSettingsOpen(true)}
                     onEditTransaction={handleEditTransaction}
-                    onNavigateTab={navigateMenu}
+                    onNavigateTab={navigateMenu} onNavigateSolis={goSolis} onOpenSolisHistory={openOverviewLedger} solisActive={activeTab==='overview'&&!pendingHub}
                     onDrillDown={(catId) => setDrillDownState({ categoryId: catId })}
                     onEditMandatoryExpense={(expense) => {
                         mandatoryEditSnapshot.current={settings:financialSettings,debts};
@@ -1079,9 +1265,19 @@ export default function App() {
                 />}
             </div>
             
-            <div key={tabScope+'-budget'} data-tab-panel="budget" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'budget' ? 'flex' : 'hidden'}`}>
+            <div key={tabScope+'-budget'} data-tab-panel="budget" {...routeMotionAttrs('budget')} className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'budget' ? 'flex' : 'hidden'}`}>
                 {mountTab('budget') && <Suspense fallback={<TabLoading/>}>
-                  {financialDataStatus!=='ready'?<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<TerraBudget
+                  {financialDataStatus!=='ready'?(activeTab==='budget'&&solisRoute.hub==='finance'&&solisRoute.section==='subscriptions'?<SolisSubscriptionsGap onPayments={()=>goSolis({hub:'finance',section:'payments',tab:'budget'})}/>:<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>):<>
+                  <div className={(solisRoute.hub==='operations'&&['categories','import'].includes(solisRoute.section)||solisRoute.hub==='finance'&&['analytics','subscriptions'].includes(solisRoute.section))?'hidden':'flex flex-col min-h-0 min-w-0 flex-1 overflow-hidden'}>
+                  <TerraBudget solisFinance={solisRoute.hub==='finance'&&(solisRoute.section==='payments'||solisRoute.section==='savings')?solisRoute.section:undefined}
+                    solisLimits={solisRoute.hub==='operations'&&solisRoute.section==='limits'} onCloseSolisLimits={()=>goSolis({hub:'operations',section:'categories',tab:'budget'})}
+                    solisLedgerIntent={solisRoute.hub==='operations'&&solisRoute.section==='txs'&&overviewLedgerIntent?.scope===warmScope?overviewLedgerIntent:undefined}
+                    onSolisLedgerIntentConsumed={id=>setOverviewLedgerIntent(previous=>previous?.id===id?null:previous)}
+                    onOpenSavingsAccounts={()=>openSolisSettings('accounts')}
+                    onOpenSavingsPlan={()=>openSolisSettings('budget')}
+                    onOpenSavingsTransfer={direction=>{if(financialDataStatus!=='ready'||!displaySettings.savingsAccountOpening||settings.privacyMode||!user||!familyId||!isOnline||!feedOwner||editorOpen.current)return;warmStatus.clear();setIslandOrigin(null);setNewTransactionDate(null);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);setIsAddModalOpen(true,direction);}}
+                    onEditSavingsGoal={goal=>{if(settings.privacyMode||financialDataStatus!=='ready'||!user||!familyId||!isOnline||!feedOwner)return;setEditingGoal(goal);setIsGoalModalOpen(true);}}
+                    solisConfirmedPulse={solisConfirmedPulse} onSolisPulseConsumed={consumeSolisConfirmedPulse} solisLedger={solisRoute.hub==='operations'&&solisRoute.section==='txs'} onOpenFeed={()=>setDrillDownState({categoryId:'all',initialView:'inspector'})}
                     onOpenNotifications={()=>setShowNotifications(true)}
                     key={householdPersonal?'private-budget':personalDisplayOnly?'personal-display':'joint-budget'}
                     transactions={displayTransactions}
@@ -1134,13 +1330,36 @@ export default function App() {
                             return false;
                         }
                     }}
-                />}
+                /></div>
+                {activeTab==='budget'&&solisRoute.hub==='operations'&&solisRoute.section==='categories'&&
+                  <div data-solis-operations-view="categories" className="solis-operations-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain"><div className="solis-operations-page">
+                    <header className="solis-operations-heading"><div><h1>Категории и правила</h1><p>Справочник операций, лимиты и правила их распознавания</p></div></header>
+                    <SolisCategories solis settings={displaySettings} categories={categories}
+                      onUpdateCategories={updateCategoriesFromSettings} onDeleteCategory={deleteCategoryFromSettings}
+                      learnedRules={learnedRules} onUpdateRules={setLearnedRules} localRuleIds={localRuleIds} onDeleteRule={deleteLearnedRule}
+                      canDeleteCategory={financialDataStatus==='ready'&&Boolean(user&&!isOfflineMode&&isOnline)}
+                      transactions={transactions} categoryReadOnly={!familyId||isOfflineMode||!isOnline} onOpenLimits={()=>goSolis({hub:'operations',section:'limits',tab:'budget'})}/>
+                  </div></div>}
+                {activeTab==='budget'&&solisRoute.hub==='operations'&&solisRoute.section==='import'&&
+                  <SolisImportWorkspace uid={user?.uid} familyId={familyId} offline={isOfflineMode} privacyMode={Boolean(settings.privacyMode)}
+                    canImport={financialDataStatus==='ready'&&!isImporting&&!importPreview} busy={isImporting}
+                    pendingCount={pendingReviewCount} reviewAvailable={reviewCanOpen} onReview={openAlfaReview}
+                    onChoose={()=>{if(!importingRef.current)document.getElementById('import-input')?.click();}} onFile={file=>void handleImport(file)}
+                    onPreviewFile={previewAlfaFile}/>}
+                {activeTab==='budget'&&solisRoute.hub==='finance'&&solisRoute.section==='analytics'&&
+                  <SolisFinanceAnalytics key={warmScope} transactions={filteredTransactions} categories={categories}
+                    members={householdPersonal||personalDisplayOnly?displayMembers:members} month={currentMonth} privacy={Boolean(settings.privacyMode)}
+                    scopeLabel={householdPersonal||personalDisplayOnly||budgetMode==='personal'?'Личные операции':'Все участники'}
+                    scopeKnown={!(householdPersonal||personalDisplayOnly||budgetMode==='personal')||Boolean(feedOwner)}
+                    onDetail={categoryId=>{if(!(householdPersonal||personalDisplayOnly)&&budgetMode==='personal'&&!feedOwner)return;setDrillDownState({categoryId,initialView:'analytics',budgetMonthScope:true,budgetMemberId:!householdPersonal&&!personalDisplayOnly&&budgetMode==='personal'?feedOwner:undefined});}}/>}
+                {activeTab==='budget'&&solisRoute.hub==='finance'&&solisRoute.section==='subscriptions'&&<SolisSubscriptionsGap onPayments={()=>goSolis({hub:'finance',section:'payments',tab:'budget'})}/>}
+                  </>}
                 </Suspense>}
 
             </div>
             
-            <div key={tabScope+'-plans'} data-tab-panel="plans" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'plans' ? 'flex' : 'hidden'}`}>
-              {workspaceStatuses.plans!=='ready'?<FinancialDataState status={workspaceStatuses.plans} section="планы" onRetry={retryWorkspace} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<FamilyPlans 
+            <div key={tabScope+'-plans'} data-tab-panel="plans" {...routeMotionAttrs('plans')} className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'plans' ? 'flex' : 'hidden'}`}>
+              {workspaceStatuses.plans!=='ready'?<FinancialDataState status={workspaceStatuses.plans} section="планы" onRetry={retryWorkspace} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<FamilyPlans active={activeTab==='plans'&&!pendingHub}
                 events={events} 
                 focusEvent={notificationFocusEvent}
                 setEvents={setEvents} 
@@ -1150,13 +1369,13 @@ export default function App() {
                 onDeleteEvent={handleDeleteEvent}
                 onOpenSettings={() => setIsSettingsOpen(true)}
                 onOpenNotifications={() => setShowNotifications(true)}
-                onOpenBudget={() => setActiveTab('budget')}
+                onOpenBudget={() => navigateMenu('budget-dashboard')}
               />}
             </div>
 
-            <div key={tabScope+'-shopping'} data-tab-panel="shopping" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'shopping' ? 'flex' : 'hidden'}`}>
+            <div key={tabScope+'-shopping'} data-tab-panel="shopping" {...routeMotionAttrs('shopping')} className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'shopping' ? 'flex' : 'hidden'}`}>
               {mountTab('shopping') && <Suspense fallback={<TabLoading/>}>
-                  {workspaceStatuses.shopping!=='ready'?<FinancialDataState status={workspaceStatuses.shopping} section="покупки" onRetry={retryWorkspace} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<ShoppingList 
+                  {workspaceStatuses.shopping!=='ready'?<FinancialDataState status={workspaceStatuses.shopping} section="покупки" onRetry={retryWorkspace} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<ShoppingList active={activeTab==='shopping'&&!pendingHub} solisPantry={solisRoute.section==='pantry'} onSolisPantryChange={open=>setSolisRoute(previous=>previous.tab==='shopping'?{hub:'home',section:open?'pantry':'shopping',tab:'shopping'}:previous)}
                 items={shoppingItems} 
                 setItems={setShoppingItems} 
                 settings={settings} 
@@ -1170,18 +1389,22 @@ export default function App() {
 
             </div>
 
-            <div key={tabScope+'-chat'} data-tab-panel="chat" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'chat' ? 'flex' : 'hidden'}`}>
-              {mountTab('chat') && <Suspense fallback={<TabLoading/>}>
-                  <FamilyChat active={activeTab==='chat'} onOpenSettings={()=>setIsSettingsOpen(true)} onOpenNotifications={()=>setShowNotifications(true)} />
+            <div key={tabScope+'-chat'} ref={familyParentEntry.ref} data-family-parent-enter={familyParentEntry.parentEnter?'true':'false'} data-tab-panel="chat" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'chat' ? 'flex' : 'hidden'}`}>
+              {activeTab==='chat'&&solisRoute.section==='space'&&<SolisFamilyWorkspace online={isOnline} active={!pendingHub} entryKey={familyEntryKey} sectionMotion={familySectionMotion} onSettings={openSolisSettings} onAI={()=>setIsAIChatOpen(true)} onNotifications={()=>setShowNotifications(true)}/>}
+              <div aria-hidden={activeTab!=='chat'||solisRoute.section!=='chat'||undefined} className={activeTab==='chat'&&solisRoute.section==='chat'?'flex flex-col flex-1 min-h-0 overflow-hidden':'hidden'}>
+                {mountTab('chat') && <Suspense fallback={activeTab==='chat'&&solisRoute.section==='chat'?<TabLoading/>:null}>
+                  <FamilyChat active={activeTab==='chat'&&solisRoute.section==='chat'&&!pendingHub} entryKey={familyEntryKey} sectionMotion={familySectionMotion} onOpenSettings={()=>setIsSettingsOpen(true)} onOpenNotifications={()=>setShowNotifications(true)} />
                 </Suspense>}
+              </div>
 
             </div>
 
-            <div key={tabScope+'-services'} data-tab-panel="services" className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'services' ? 'flex' : 'hidden'}`}>
+            <div key={tabScope+'-services'} data-tab-panel="services" {...routeMotionAttrs('services')} className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'services' ? 'flex' : 'hidden'}`}>
               {mountTab('services') && <Suspense fallback={<TabLoading/>}>
-                  <ServicesHub 
+                  <ServicesHub active={activeTab==='services'&&!pendingHub} solisOperations={solisRoute.hub==='operations'} solisFinance={solisRoute.hub==='finance'}
                 onOpenNotifications={()=>setShowNotifications(true)}
                 initialService={targetService}
+                onServiceChange={service=>{setSolisRoute(previous=>previous.tab==='services'?solisService(service):previous);}}
                 onDebtPaymentConfirmed={paid=>{if(warmScopeRef.current===warmScope)warmStatus.publish("success",paid?"Отметка оплаты долга сохранена":"Отметка оплаты снята");}}
                 onClearService={() => setTargetService(null)} 
                 onNavigateHome={() => setActiveTab('overview')}
@@ -1193,24 +1416,25 @@ export default function App() {
         </div>
       </main>
 
-      <WarmIslandNavigation visibleTabs={visibleTabIds} activeTab={activeTab} shoppingCount={activeShoppingCount} keyboardOpen={mobileViewport.keyboardOpen} operationOpen={isAddModalOpen&&islandOrigin!==null} onNavigate={navigateMenu}
+      <WarmIslandNavigation visibleTabs={visibleTabIds} activeTab={activeTab} solisHub={solisRoute.hub} solisLensHub={pendingHub??solisRoute.hub} onHubNavigate={navigateHub} shoppingCount={activeShoppingCount} keyboardOpen={mobileViewport.keyboardOpen} operationOpen={isAddModalOpen&&islandOrigin!==null} onNavigate={navigateMenu}
         onAdd={origin=>{warmStatus.clear();setIslandOrigin(origin);setNewTransactionDate(null);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);setIsAddModalOpen(true);}}
         status={warmStatus.status} onPauseStatus={warmStatus.setPaused} onDismissStatus={warmStatus.clear} onUndo={handleWarmUndo} undoEnabled={Boolean(warmStatus.status?.undo)&&!undoBusy&&isOnline&&financialDataStatus==='ready'}
         onSmart={()=>{warmStatus.clear();setIslandAiMode('smart');setIsAIChatOpen(true);}} onVoice={()=>{warmStatus.clear();setIslandAiMode('voice');setIsAIChatOpen(true);}} voiceAvailable={Boolean((window as any).SpeechRecognition||(window as any).webkitSpeechRecognition)}
-        onReceipt={()=>{warmStatus.clear();setTargetService('receipts');setActiveTab('services');}} onBarcode={()=>{warmStatus.clear();setTargetService('wallet');setActiveTab('services');}} onEvent={()=>{warmStatus.clear();eventEditSnapshot.current=capturePlanEdit(null,events);setSelectedEvent(null);setIsAddEventModalOpen(true);}} onImport={()=>{warmStatus.clear();if(!importingRef.current)document.getElementById('import-input')?.click();}}
+        onReceipt={()=>{warmStatus.clear();goService('receipts');}} onBarcode={()=>{warmStatus.clear();goService('wallet');}} onEvent={()=>{warmStatus.clear();eventEditSnapshot.current=capturePlanEdit(null,events);setSelectedEvent(null);setIsAddEventModalOpen(true);}} onImport={()=>{warmStatus.clear();if(!importingRef.current)document.getElementById('import-input')?.click();}}
         financeReady={financialDataStatus==='ready'}
         onFeed={()=>setDrillDownState({categoryId:'all',initialView:'inspector'})}
         onFlows={()=>setDrillDownState({categoryId:'all',initialView:'analytics'})}/>
 
       <Suspense fallback={null}>
-        <AnimatePresence>
-            {isAddModalOpen && !(settings.privacyMode&&(repeatSource||feedDeleteSource)) && <AddTransactionModal
-                key={repeatSource?`repeat-tx-${repeatSource.id}`:selectedTx ? `edit-tx-${selectedTx.id}` : 'add-tx-modal'}
+        <AnimatePresence key={warmScope+':'+Boolean(settings.privacyMode)}>
+            {isAddModalOpen && editorScope.current===warmScope && !(settings.privacyMode&&(repeatSource||feedDeleteSource)) && <AddTransactionModal
+                solisDrawer key={editorEpoch+':'+(repeatSource?`repeat-tx-${repeatSource.id}`:selectedTx ? `edit-tx-${selectedTx.id}` : 'add-tx-modal')}
                 islandOrigin={islandOrigin??undefined}
                 onDiscard={()=>warmStatus.publish('cancel','Ввод отменён')}
                 onClose={() => { const wasIsland=Boolean(islandOrigin);setIsAddModalOpen(false); setIslandOrigin(null);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);setNewTransactionDate(null);if(wasIsland)requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('[data-testid=warm-island-add]')?.focus({preventScroll:true})); }}
                 onSubmit={handleTransactionSubmit} 
                 settings={personalDisplayOnly?{...financialSettings,mandatoryExpenses:displaySettings.mandatoryExpenses}:financialSettings}
+                initialSavingsDirection={initialSavingsDirection}
                 savingsScope={financialDataStatus==='ready'&&displaySettings.savingsAccountOpening?(householdPersonal||personalDisplayOnly?'personal':'shared'):undefined}
                 members={householdPersonal||personalDisplayOnly?displayMembers:members} 
                 categories={categories} 
@@ -1522,11 +1746,12 @@ export default function App() {
                 />
             )}
         </AnimatePresence>
-        {/* Settings owns its actual portal/focus lifecycle; outer exit presence must not retain it after scope changes. */}
-            {isSettingsOpen && <SettingsModal
+        {/* Same-scope close can animate only a scrubbed empty shell. Identity changes dispose it immediately. */}
+        <AnimatePresence key={tabScope+':settings'}>{isSettingsOpen && <SettingsModal
                 installPrompt={installPrompt}
                 onInstallPromptConsumed={()=>setInstallPrompt(null)} 
                 key="settings-modal"
+                initialSection={settingsStart}
                 settings={settings} 
                 onClose={() => setIsSettingsOpen(false)} 
                 onUpdate={async (s) => await updateSettings(s)} 
@@ -1537,9 +1762,12 @@ export default function App() {
                 onUpdateMembers={async (m) => {
                   // Do not acknowledge a family profile change until Firestore
                   // has accepted it; a stale local overwrite misattributes purchases.
+                  if(tabScopeRef.current!==tabScope)throw new Error('Семейный аккаунт изменился');
                   if (familyId) {
                     await updateItemsBatch(familyId, 'members', m);
                   }
+                  // A completed old-scope write must never hydrate a new account.
+                  if(tabScopeRef.current!==tabScope)return;
                   setMembers(m);
                   try {
                     localStorage.setItem('local_members', JSON.stringify(m));
@@ -1548,8 +1776,8 @@ export default function App() {
                   }
                 }}
                 categories={categories} 
-                onUpdateCategories={async (c) => { if (familyId) await updateItemsBatch(familyId, 'categories', c); }} 
-                onDeleteCategory={async id => { if (familyId) await deleteItem(familyId, 'categories', id); }} 
+                onUpdateCategories={updateCategoriesFromSettings}
+                onDeleteCategory={deleteCategoryFromSettings}
                 learnedRules={learnedRules} 
                 onUpdateRules={setLearnedRules} 
                 currentFamilyId={familyId} 
@@ -1563,7 +1791,7 @@ export default function App() {
                 onDeleteTransactionsByPeriod={handleDeleteTransactionsByPeriod} 
                 onOpenDuplicates={() => {setAssistantReconciliation(false);setIsDuplicatesOpen(true);}}
                 onEditGoal={goal=>{setEditingGoal(goal);setIsGoalModalOpen(true);}} 
-            />}
+            />}</AnimatePresence>
         {/* Drilldown manages its own bounded close fade; nested chart layout must not hold portal focus. */}
             {drillDownState && <DrillDownModal
                 key="drilldown-modal"
@@ -1600,6 +1828,6 @@ export default function App() {
         />
       </Suspense>
     </div>
-    </PendingReviewCountContext.Provider>
+    </SolisChromeContext.Provider></PendingReviewCountContext.Provider>
   );
 }

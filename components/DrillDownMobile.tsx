@@ -147,7 +147,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
   );
 
   return (
-    <motion.div {...surface} role="dialog" aria-modal="true" aria-label="Аналитика операций" data-testid="transaction-drilldown" data-view={viewMode} data-warm-feed={feedActions&&viewMode==='inspector'?'true':undefined} data-warm-flow={viewMode==='analytics'?'true':undefined} data-flow-closing={closing?'true':undefined}
+    <motion.div data-solis-portal="true" {...surface} role="dialog" aria-modal="true" aria-label="Аналитика операций" data-testid="transaction-drilldown" data-view={viewMode} data-warm-feed={feedActions&&viewMode==='inspector'?'true':undefined} data-warm-flow={viewMode==='analytics'?'true':undefined} data-flow-closing={closing?'true':undefined}
       initial={reduced?false:{opacity:0}}
       animate={{ opacity: closing?0:1 }}
       exit={{ opacity: 0 }}

@@ -24,12 +24,12 @@ import { FamilyEvent, AppSettings, FamilyMember } from '../types';
 import { findEventConflicts } from '../utils/eventConflicts';
 import { formatReminderLabel } from './EventModal';
 import { parseLocalCalendarDate, calendarEndTime, filterEventsForCalendarMonth, matchesCalendarMember, calendarViewPeriod, formatCalendarWeekRange, formatCalendarMonthTitle, calendarEventCountLabel } from '../utils/calendarDates';
-import { shiftCalendarMonth, selectedDayInMonth } from '../utils/calendarMonthNavigation';
 import TerraMobileHeader from './TerraMobileHeader';
 import { FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, SURFACE_CARD, SECTION_HEADING } from './filterUiTokens';
 import { ConflictResolverModal } from './ConflictResolverModal';
 
 interface FamilyPlansMobileProps {
+  active?:boolean;stepMonth:(direction:number)=>void;
   events: FamilyEvent[];
   members: FamilyMember[];
   settings: AppSettings;
@@ -66,7 +66,7 @@ interface FamilyPlansMobileProps {
 }
 
 const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
-  events,
+  active=true,stepMonth,events,
   members,
   settings,
   currentDate,
@@ -90,6 +90,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
 }) => {
   const [isConflictResolverOpen, setIsConflictResolverOpen] = useState(false);
   const [selectedConflictPair, setSelectedConflictPair] = useState<{ eventA: FamilyEvent; eventB: FamilyEvent } | null>(null);
+  useEffect(()=>{if(!active){setIsConflictResolverOpen(false);setSelectedConflictPair(null);}},[active]);
 
   const visiblePeriod=useMemo(()=>calendarViewPeriod(currentDate,selectedDate,viewMode),[currentDate,selectedDate,viewMode]);
   const periodEvents=useMemo(()=>events.filter(e=>e.date>=visiblePeriod.from&&e.date<=visiblePeriod.to),[events,visiblePeriod]);
@@ -110,11 +111,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
     return day === 0 ? 6 : day - 1; // 0 is Mon, 6 is Sun
   };
 
-  const changeMonth = (increment: number) => {
-    const newDate = shiftCalendarMonth(currentDate, increment);
-    setCurrentDate(newDate);
-    setSelectedDate(selectedDayInMonth(selectedDate,newDate));
-  };
+  const changeMonth=stepMonth;
 
   const handleDateClick = (year: number, month: number, day: number) => {
     const newDate = new Date(year, month, day);
@@ -329,19 +326,6 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
       const dayEvents = events.filter(e => e.date === dateStr && isEventMatchingFilter(e));
       const hasEvents = dayEvents.length > 0;
 
-      // Participant member colors for this day
-      const dayMemberIds = Array.from(new Set(dayEvents.flatMap(e => (e.memberIds && e.memberIds.length > 0) ? e.memberIds : ['all'])));
-      const dayMemberColors: string[] = [];
-      dayMemberIds.forEach(id => {
-        const mem = members.find(m => m.id === id);
-        if (mem?.color && !dayMemberColors.includes(mem.color)) {
-          dayMemberColors.push(mem.color);
-        }
-      });
-      if (hasEvents && dayMemberColors.length === 0) {
-        dayMemberColors.push('#4A7C59');
-      }
-
       cells.push(
         <button
           type="button"
@@ -361,21 +345,10 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
             {day}
           </span>
 
-          {/* Participant Colored Dots */}
-          <div aria-hidden="true" className="flex items-center justify-center gap-0.5 min-h-[6px]">
-            {hasEvents ? (
-              dayMemberColors.slice(0, 4).map((color, cIdx) => (
-                <span
-                  key={cIdx}
-                  className="w-1.5 h-1.5 rounded-full shrink-0 shadow-2xs"
-                  style={{ backgroundColor: color }}
-                />
-              ))
-            ) : (
-              <span className="w-1.5 h-1.5 opacity-0" />
-            )}
-          </div>
-          <span aria-hidden="true" data-plans-day-count className="min-h-[12px] leading-none text-xs tabular-nums">{hasEvents?dayEvents.length:''}</span>
+          <span className="solis-calendar-day-meta">
+            <span aria-hidden="true" className="solis-calendar-dots">{dayEvents.slice(0,3).map(e=><i key={e.id} data-kind={conflictingEventIds.has(e.id)?'conflict':e.recurrence&&e.recurrence!=='none'?'recurring':'once'}/>)}</span>
+            <span aria-hidden="true" data-plans-day-count className="leading-none text-xs tabular-nums">{hasEvents?dayEvents.length:''}</span>
+          </span>
           <span id={`plans-mobile-month-count-${dateStr}`} className="sr-only">{calendarEventCountLabel(dayEvents.length)}</span>
         </button>
       );
@@ -428,10 +401,6 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
         </div>
           </div>
         </div>
-        <button type="button" onClick={()=>{const target=document.getElementById('plans-selected-day-mobile');target?.scrollIntoView({block:'start',behavior:'auto'});target?.focus({preventScroll:true});}}
-          className="min-h-[44px] w-full flex items-center justify-between gap-2 rounded-xl px-2 text-sm font-semibold text-[var(--terra-primary-text)] hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
-          <span>События дня ({eventsForSelectedDay.length})</span><ChevronDown size={16} aria-hidden="true"/>
-        </button>
       </div>
     );
   };
@@ -733,7 +702,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
       
       {/* 1. UNIFIED MOBILE HEADER */}
       <TerraMobileHeader
-        title="Планы"
+        title="Календарь"
         onAdd={() => onOpenEvent(null, { date: selectedDateStr })}
         addTitle="Добавить событие"
         onOpenSettings={onOpenSettings}
@@ -752,41 +721,6 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
 
       {/* Main scroll content */}
       <div className="terra-plans-mobile-content px-3 pt-2 pb-4 space-y-3 max-w-3xl mx-auto w-full">
-        {beforeContent}
-        
-        {/* Banner: Conflict Warning if overlapping events exist */}
-        {conflictPairs.length > 0 && (
-          <button
-            type="button"
-            onClick={() => {
-              if(onCaptureConflict&&!onCaptureConflict(conflictPairs[0].eventA,conflictPairs[0].eventB))return;
-              setSelectedConflictPair(conflictPairs[0]);
-              setIsConflictResolverOpen(true);
-            }}
-            className="w-full p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/60 flex items-center justify-between gap-3 text-left shadow-xs hover:bg-rose-100/80 transition cursor-pointer "
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-rose-100 dark:bg-rose-900/60 text-rose-600 dark:text-rose-300 flex items-center justify-center shrink-0">
-                <AlertTriangle size={18} />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-[var(--terra-danger-text)]">
-                    Конфликт расписания
-                  </span>
-                </div>
-                <p className="text-sm font-medium text-[var(--terra-ink)] break-words mt-0.5">
-                  Пересечения в выбранном периоде: {conflictPairs.length}
-                </p>
-              </div>
-            </div>
-            <span className="text-xs font-bold text-rose-700 dark:text-rose-300 shrink-0 flex items-center gap-1">
-              <span>Разрешить</span>
-              <ChevronRight size={16} />
-            </span>
-          </button>
-        )}
-        
         <div data-testid="plans-period-toolbar" className="terra-plans-period-toolbar">
           <div className="terra-plans-period-navigation">
             <TerraPeriodStepButton direction={-1} label={viewMode==='day'?'Предыдущий день':viewMode==='week'?'Предыдущая неделя':'Предыдущий месяц'} onClick={()=>viewMode==='day'?changeDay(-1):viewMode==='week'?changeWeek(-1):changeMonth(-1)}/>
@@ -803,6 +737,12 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
             <select aria-label="Участник планов" value={filterMemberId} onChange={e=>setFilterMemberId(e.target.value)} className="terra-plans-select">
               {memberFilterStats.map(stat=><option key={stat.id} value={stat.id}>{stat.label} ({stat.count})</option>)}
             </select>
+            {conflictPairs.length>0&&<button type="button" className="solis-calendar-conflict-compact" title="Разрешить конфликт расписания" aria-label={`Пересечения в выбранном периоде: ${conflictPairs.length}. Разрешить`}
+              onClick={()=>{if(onCaptureConflict&&!onCaptureConflict(conflictPairs[0].eventA,conflictPairs[0].eventB))return;setSelectedConflictPair(conflictPairs[0]);setIsConflictResolverOpen(true);}}>
+              <AlertTriangle size={17} aria-hidden="true"/><span>{conflictPairs.length}</span><span className="sr-only">Разрешить</span>
+            </button>}
+            {viewMode==='month'&&<button type="button" aria-label={`События дня (${eventsForSelectedDay.length})`} title="Перейти к выбранному дню" className="solis-calendar-jump"
+              onClick={()=>{const target=document.getElementById('plans-selected-day-mobile');target?.scrollIntoView({block:'start',behavior:'auto'});target?.focus({preventScroll:true});}}><ChevronDown size={18}/></button>}
           </div>
         </div>
 
@@ -838,9 +778,9 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
                           : ''
                       }`}
                     >
-                      {/* Top Row: Color Dot + Time + Status Badge */}
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2 font-sans text-sm font-bold text-[var(--terra-ink)] dark:text-white">
+                      <button type="button" onClick={(event)=>{event.stopPropagation();onOpenEvent(ev);}} aria-label={`Открыть событие: ${ev.title}`} aria-describedby={`solis-selected-event-time-${ev.id}`} className="solis-selected-event-open min-h-[44px] w-full text-left text-sm font-semibold text-[var(--terra-ink)] break-words focus-visible:ring-2 focus-visible:ring-primary">
+                      <span className="flex items-center justify-between gap-2" id={`solis-selected-event-time-${ev.id}`}>
+                        <span className="flex items-center gap-2 font-sans text-sm font-bold text-[var(--terra-ink)] dark:text-white">
                           <span
                             className="w-2.5 h-2.5 rounded-full shrink-0"
                             style={{ backgroundColor: memberMeta?.color || '#D97706' }}
@@ -848,7 +788,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
                           <span>
                             {ev.time || 'Весь день'} {ev.time && ev.duration ? `— ${calendarEndTime(ev.time,ev.duration)}` : ''}
                           </span>
-                        </div>
+                        </span>
 
                         {isConflict ? (
                           <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
@@ -861,10 +801,8 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
                             <span>Совместно</span>
                           </span>
                         ) : null}
-                      </div>
-
-                      {/* Event Title */}
-                      <button type="button" onClick={(event)=>{event.stopPropagation();onOpenEvent(ev);}} aria-label={`Открыть событие: ${ev.title}`} className="min-h-[44px] w-full text-left text-sm font-semibold text-[var(--terra-ink)] break-words focus-visible:ring-2 focus-visible:ring-primary">{ev.title}</button>
+                      </span>
+                      <span className="solis-selected-event-title">{ev.title}</span></button>
 
                       {/* Description / Note */}
                       {ev.description && (
@@ -874,8 +812,8 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
                       )}
 
                       {/* Bottom Row: Member Chips + Notification & Actions */}
-                      <div className="flex flex-wrap items-center justify-between pt-1 gap-2 border-t border-[#EAE5DB]/60 dark:border-white/5">
-                        <div className="flex items-center gap-1.5 flex-wrap">
+                      <div className="solis-selected-event-meta">
+                        <div className="solis-selected-event-members flex items-center gap-1.5 flex-wrap">
                           {ev.memberIds && ev.memberIds.length > 0 ? (
                             ev.memberIds.map(mId => {
                               const m = getMemberMeta(mId);
@@ -900,8 +838,7 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
                           )}
                         </div>
 
-                        <div className="flex items-center gap-2 min-w-0 max-w-full">
-                          <span className="text-xs text-graphite-muted dark:text-gray-400 inline-flex items-center gap-1 min-w-0 break-words">
+                          <span className="solis-selected-event-reminder text-xs text-graphite-muted dark:text-gray-400 inline-flex items-center gap-1 min-w-0 break-words">
                             <Bell size={13} />
                             <span>{ev.reminders?.length ? ev.reminders.map(formatReminderLabel).join(', ') : 'Без напоминаний'}</span>
                           </span>
@@ -912,12 +849,11 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
                               e.stopPropagation();
                               onSendToTelegram(ev);
                             }}
-                            className="w-11 h-11 flex items-center justify-center text-[var(--terra-primary)] hover:bg-[var(--terra-soft)] dark:hover:bg-white/10 rounded-full transition-colors cursor-pointer"
+                            className="solis-selected-event-send w-11 h-11 flex items-center justify-center text-[var(--terra-primary-text)] hover:bg-[var(--terra-soft)] dark:hover:bg-white/10 rounded-full transition-colors cursor-pointer"
                             title="В Telegram"
                           >
                             <Send size={15} />
                           </button>
-                        </div>
                       </div>
                     </div>
                   );
@@ -955,10 +891,11 @@ const FamilyPlansMobile: React.FC<FamilyPlansMobileProps> = ({
           </section>
         )}
 
+        {beforeContent}
       </div>
 
       <ConflictResolverModal
-        isOpen={isConflictResolverOpen}
+        isOpen={active&&isConflictResolverOpen}
         onClose={() => setIsConflictResolverOpen(false)}
         conflictPair={selectedConflictPair}
         members={members}

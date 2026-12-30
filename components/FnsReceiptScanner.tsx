@@ -27,7 +27,7 @@ export const FnsReceiptScanner:React.FC<FnsReceiptScannerProps>=()=>{
   }catch(e){setError(e instanceof Error?e.message:'Некорректный QR-код');}
  };
  const parse=(event:React.FormEvent)=>{event.preventDefault();showReceipt(raw);};
- return <div data-warm-receipts="true" className="w-full min-w-0 space-y-3 text-[var(--terra-ink)]">
+ return <div data-warm-receipts="true" data-solis-operations-view="receipts" className="w-full min-w-0 space-y-3 text-[var(--terra-ink)]">
   <ReceiptPhotoItems privacyMode={settings.privacyMode}/>
   <section className={SURFACE_CARD+' space-y-3'}>
    <h3 className="text-base font-semibold font-headline text-[var(--terra-ink)]">Реквизиты чека</h3>

@@ -87,7 +87,7 @@ const WalletWidget: React.FC<WalletWidgetProps> = ({ cards, onClick }) => {
     {typeof document !== 'undefined' && createPortal(
         <AnimatePresence>
             {selectedCard && (
-                <div className="fixed inset-0 z-[2000] flex items-end sm:items-center justify-center p-0 sm:p-6">
+                <div data-solis-portal="true" className="fixed inset-0 z-[2000] flex items-end sm:items-center justify-center p-0 sm:p-6">
                     <motion.div 
                         initial={{ opacity: 0 }} 
                         animate={{ opacity: 1 }} 

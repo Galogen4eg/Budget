@@ -3,10 +3,14 @@ const ids={'Фокус':'overview','Бюджет':'budget','Планы':'plans',
 export async function clickIslandRoute(page,name){
  const id=ids[name];assert.ok(id,'Known actual route: '+name);
  const nav=page.locator('[data-terra-tabbar]');
- const direct=nav.locator('[data-warm-route="'+id+'"]');
- if(await direct.isVisible())await direct.click();else{
-  await nav.getByRole('button',{name:'Ещё',exact:true}).click();
-  await page.getByRole('dialog',{name:'Дополнительные разделы'}).locator('[data-warm-route="'+id+'"]').click();
+ const hub={overview:'overview',budget:'finance',plans:'home',shopping:'home',chat:'family',services:'home'}[id];
+ const button=nav.locator('[data-solis-hub-button="'+hub+'"]');
+ if(await button.getAttribute('aria-current')!=='page')await button.click();
+ if(hub==='home'||hub==='finance'){
+  const section={budget:'dashboard',plans:'calendar',shopping:'shopping',services:'services'}[id];
+  const control=page.locator('[data-solis-section-button="'+section+'"]');
+  await control.waitFor({state:'visible'});
+  if(await control.getAttribute('aria-current')!=='page')await control.click();
  }
  await page.locator('[data-tab-panel="'+id+'"]').waitFor({state:'visible'});
  await nav.waitFor({state:'visible'});

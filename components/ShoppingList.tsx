@@ -1,13 +1,17 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { ShoppingItem, AppSettings, FamilyMember } from '../types';
 import ShoppingListDesktop from './ShoppingListDesktop';
 import ShoppingListMobile from './ShoppingListMobile';
 import ShoppingQuickListsPanel from './ShoppingQuickListsPanel';
 import {useAuth} from '../contexts/AuthContext';
+import {useData} from '../contexts/DataContext';
+import {SolisPantryWorkspace} from './SolisShoppingPresentation';
 import {useWarmShoppingCompletion} from '../hooks/useWarmShoppingCompletion';
 import './warmShoppingServices.css';
+import './solisHome.css';
 
 export interface ShoppingListProps {
+  active?:boolean;solisPantry?:boolean;onSolisPantryChange?:(open:boolean)=>void;
   items: ShoppingItem[];
   setItems: React.Dispatch<React.SetStateAction<ShoppingItem[]>>;
   settings: AppSettings;
@@ -21,6 +25,10 @@ export interface ShoppingListProps {
 
 export const ShoppingList: React.FC<ShoppingListProps> = (props) => {
   const {familyId,user}=useAuth();
+  const {shoppingReady,pantry}=useData();
+  const pantryView=props.solisPantry===true,shoppingVisible=props.active!==false&&!pantryView;
+  const shoppingPane=useRef<HTMLDivElement>(null);
+  useLayoutEffect(()=>{if(shoppingPane.current)shoppingPane.current.inert=pantryView;},[pantryView]);
   const completion=useWarmShoppingCompletion(props.items,familyId,user?.uid);
   const [isDesktop, setIsDesktop] = useState(() => 
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
@@ -37,9 +45,10 @@ export const ShoppingList: React.FC<ShoppingListProps> = (props) => {
 
   return (
     <div data-warm-shopping="true" className="h-full min-h-0 flex flex-col">
-      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
-        {isDesktop ? <ShoppingListDesktop {...props} completion={completion} beforeContent={<ShoppingQuickListsPanel items={props.items} members={props.members}/>}/> : <ShoppingListMobile {...props} completion={completion} beforeContent={<ShoppingQuickListsPanel items={props.items} members={props.members}/>}/>}
+      <div data-solis-home-view="shopping" ref={shoppingPane} aria-hidden={pantryView||undefined} className={pantryView?"hidden":"flex-1 min-h-0 flex flex-col overflow-hidden"}>
+        {isDesktop ? <ShoppingListDesktop {...props} visible={shoppingVisible} completion={completion} beforeContent={<ShoppingQuickListsPanel items={props.items} members={props.members} dedicatedPantry={props.solisPantry!==undefined} pantryOpen={props.solisPantry} onPantryChange={props.onSolisPantryChange}/>}/> : <ShoppingListMobile {...props} visible={shoppingVisible} completion={completion} beforeContent={<ShoppingQuickListsPanel items={props.items} members={props.members} dedicatedPantry={props.solisPantry!==undefined} pantryOpen={props.solisPantry} onPantryChange={props.onSolisPantryChange}/>}/>}
       </div>
+      {pantryView&&<SolisPantryWorkspace familyId={familyId||null} items={pantry} ready={shoppingReady} onReturn={()=>props.onSolisPantryChange?.(false)}/>}
     </div>
   );
 };

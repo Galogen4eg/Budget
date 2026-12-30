@@ -32,7 +32,7 @@ export function ConflictResolverModal({isOpen,onClose,conflictPair,members,onUpd
   try{await onUpdateEvent(next);onClose();}catch(e){setError(e instanceof Error&&/изменено на другом устройстве|недоступна|изменилось/.test(e.message)?e.message:'Не удалось сохранить изменение. Проверьте подключение и повторите попытку.');}
   finally{pending.current=false;setBusy(false);}
  };
- return createPortal(<div className="warm-conflict-overlay" onClick={close}>
+ return createPortal(<div data-solis-portal="true" className="warm-conflict-overlay" onClick={close}>
   <section {...surface} role="dialog" aria-modal="true" aria-label="Конфликт расписания" aria-busy={busy} data-warm-plan-editor="true" data-testid="warm-conflict-dialog" className="warm-conflict-dialog" onClick={e=>e.stopPropagation()}>
    <header className="warm-conflict-header">
     <span className="warm-conflict-alert"><AlertTriangle size={20}/></span><div><h2>События пересекаются</h2><p>{proposal?interval(proposal.overlapStart,proposal.overlapEnd)+' · '+proposal.overlapMinutes+' мин':'Интервал изменился; обновите календарь'}</p></div>

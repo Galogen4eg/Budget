@@ -17,6 +17,7 @@ import {
 } from '../utils/shoppingListsDb';
 
 interface Props {
+  dedicatedPantry?:boolean;pantryOpen?:boolean;onPantryChange?:(open:boolean)=>void;
   items: ShoppingItem[];
   members: FamilyMember[];
 }
@@ -40,10 +41,11 @@ const BUILTIN: Pick<SavedShoppingList,'id'|'name'|'items'>[] = [
   ] }
 ];
 
-export const ShoppingQuickListsPanel: React.FC<Props> = ({ items, members }) => {
+export const ShoppingQuickListsPanel: React.FC<Props> = ({ items, members, dedicatedPantry=false, pantryOpen, onPantryChange }) => {
   const { familyId, user } = useAuth();
   const { shoppingReady, pantry } = useData();
-  const [section, setSection] = useState<'templates' | 'history' | 'pantry' | null>(null);
+  const [section, setSection] = useState<'templates' | 'history' | 'pantry' | null>(!dedicatedPantry&&pantryOpen?'pantry':null);
+  useEffect(()=>{if(!dedicatedPantry&&pantryOpen!==undefined)setSection(current=>pantryOpen?'pantry':current==='pantry'?null:current);},[pantryOpen,dedicatedPantry]);
   const [templates, setTemplates] = useState<SavedShoppingList[]>([]);
   const [history, setHistory] = useState<PurchasedProduct[]>([]);
   const [libraryFamily,setLibraryFamily]=useState<string|null>(null);
@@ -53,7 +55,7 @@ export const ShoppingQuickListsPanel: React.FC<Props> = ({ items, members }) => 
   const [previewId,setPreviewId]=useState<string|null>(null);
   const [libraryError,setLibraryError]=useState(false);
   const previewTemplate=[...templates,...BUILTIN].find(t=>t.id===previewId);
-  const toggleSection=(next:'templates'|'history'|'pantry')=>{setSection(previous=>previous===next?null:next);setPreviewId(null);};
+  const toggleSection=(next:'templates'|'history'|'pantry')=>{if(dedicatedPantry&&next==='pantry'){onPantryChange?.(true);return;}const selected=section===next?null:next;setSection(selected);if(next==='pantry'||section==='pantry')onPantryChange?.(selected==='pantry');setPreviewId(null);};
   const captured = useRef(new Set<string>());
   const recent = useMemo(() => recentRepeatItems(history, 20), [history]);
   const frequent=useMemo(()=>frequentFamilyPurchases(history),[history]);
@@ -154,7 +156,7 @@ export const ShoppingQuickListsPanel: React.FC<Props> = ({ items, members }) => 
           className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_IDLE+" grow"}>
           <RotateCcw size={16} aria-hidden="true"/> Повторить {section === 'history' && <ChevronUp size={14}/>}
         </button>
-        <button type="button" onClick={()=>toggleSection('pantry')} aria-expanded={section==='pantry'} aria-controls="shopping-pantry-options" className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_IDLE+" grow"}><Package size={16}/> Кладовая <span className="tabular-nums">{pantry.length}</span></button>
+        <button type="button" onClick={()=>toggleSection('pantry')} aria-expanded={dedicatedPantry?Boolean(pantryOpen):section==='pantry'} aria-controls={(!dedicatedPantry||pantryOpen)?"shopping-pantry-options":undefined} className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_IDLE+" grow"}><Package size={16}/> Кладовая <span className="tabular-nums">{pantry.length}</span></button>
       </div>
 
       {section === 'templates' && (
@@ -232,7 +234,7 @@ export const ShoppingQuickListsPanel: React.FC<Props> = ({ items, members }) => 
           </div>
         </div>
       )}
-      {section==='pantry'&&<section id="shopping-pantry-options" aria-label="Запасы кладовой" className="pt-2 border-t border-[var(--terra-border)]">
+      {!dedicatedPantry&&section==='pantry'&&<section id="shopping-pantry-options" aria-label="Запасы кладовой" className="pt-2 border-t border-[var(--terra-border)]">
         <PantryInventory key={familyId||'none'} familyId={familyId||null} items={pantry} ready={shoppingReady}/>
       </section>}
     </div>

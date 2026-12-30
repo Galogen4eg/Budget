@@ -12,11 +12,11 @@ import {
 import { FamilyEvent, AppSettings, FamilyMember, ChecklistItem } from '../types';
 import { findEventConflicts } from '../utils/eventConflicts';
 import { parseLocalCalendarDate, calendarEndTime, filterEventsForCalendarMonth, matchesCalendarMember, calendarViewPeriod, formatCalendarWeekRange, formatCalendarMonthTitle, upcomingCalendarEvents, calendarEventCountLabel } from '../utils/calendarDates';
-import { shiftCalendarMonth, selectedDayInMonth } from '../utils/calendarMonthNavigation';
 import { ConflictResolverModal } from './ConflictResolverModal';
 import { FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, SURFACE_CARD } from './filterUiTokens';
 
 interface FamilyPlansDesktopProps {
+  active?:boolean;stepMonth:(direction:number)=>void;
   events: FamilyEvent[];
   members: FamilyMember[];
   settings: AppSettings;
@@ -50,7 +50,7 @@ interface FamilyPlansDesktopProps {
 const WEEK_DAYS = ['ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС'];
 
 export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
-  events,
+  active=true,stepMonth,events,
   members,
   settings,
   currentDate, setCurrentDate,
@@ -64,6 +64,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
 }) => {
   const [isConflictResolverOpen, setIsConflictResolverOpen] = useState(false);
   const [selectedConflictPair, setSelectedConflictPair] = useState<{ eventA: FamilyEvent; eventB: FamilyEvent } | null>(null);
+  useEffect(()=>{if(!active){setIsConflictResolverOpen(false);setSelectedConflictPair(null);}},[active]);
 
   const visiblePeriod=useMemo(()=>calendarViewPeriod(currentDate,selectedDate,viewMode),[currentDate,selectedDate,viewMode]);
   const periodEvents=useMemo(()=>events.filter(e=>e.date>=visiblePeriod.from&&e.date<=visiblePeriod.to),[events,visiblePeriod]);
@@ -83,11 +84,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
     return `${year}-${month}-${day}`;
   };
 
-  const changeDate = (dir: number) => {
-    const newDate = shiftCalendarMonth(currentDate, dir);
-    setCurrentDate(newDate);
-    setSelectedDate(selectedDayInMonth(selectedDate,newDate));
-  };
+  const changeDate=stepMonth;
 
   // Week calculation helpers
   const getMondayDate = (d: Date): Date => {
@@ -247,7 +244,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
   };
 
   const getDayHeaderBadge = (dayEvents: FamilyEvent[], _isWeekend: boolean) => {
-    return dayEvents.length>0?<span aria-hidden="true" className="text-xs tabular-nums text-[var(--terra-muted)]">{dayEvents.length}</span>:null;
+    return dayEvents.length>0?<span aria-hidden="true" className="flex items-center gap-1 text-xs tabular-nums text-[var(--terra-muted)]"><span className="solis-calendar-dots">{dayEvents.slice(0,3).map(e=><i key={e.id} data-kind={conflictingEventIds.has(e.id)?'conflict':e.recurrence&&e.recurrence!=='none'?'recurring':'once'}/>)}</span>{dayEvents.length}</span>:null;
   };
   const inspectorScrollRef=useRef<HTMLDivElement>(null);
   useEffect(()=>{if(inspectorScrollRef.current)inspectorScrollRef.current.scrollTop=0;},[selectedDate.getTime(),filterMemberId]);
@@ -264,7 +261,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
     <div data-plans-revision="p2" data-plans-view={viewMode} className="terra-plans-desktop grid items-start min-w-0 w-full bg-[var(--terra-canvas)] text-[var(--terra-ink)] font-body">
       <header className="terra-plans-header">
         <div className="terra-plans-heading flex items-center justify-between gap-2 min-w-0">
-          <h1 className="font-headline text-xl font-bold">Планы</h1>
+          <h1 className="font-headline text-xl font-bold">Календарь</h1>
           <div className="flex items-center gap-1">
             <details className="terra-plans-menu">
               <summary aria-label="Дополнительные действия календаря" className="terra-plans-menu-trigger">•••</summary>
@@ -298,7 +295,6 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
           </div>
         </div>
       </header>
-      {beforeContent&&<div className="warm-plans-agenda-slot">{beforeContent}</div>}
       <main className="terra-plans-calendar-main flex flex-col min-w-0">
         {/* Сетка календаря */}
         <div className={`${SURFACE_CARD} terra-plans-calendar-surface flex flex-col min-h-0`}>
@@ -711,8 +707,9 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
       </aside>
       </div>
 
+      {beforeContent&&<div className="warm-plans-agenda-slot">{beforeContent}</div>}
       <ConflictResolverModal
-        isOpen={isConflictResolverOpen}
+        isOpen={active&&isConflictResolverOpen}
         onClose={() => setIsConflictResolverOpen(false)}
         conflictPair={selectedConflictPair}
         members={members}

@@ -8,16 +8,19 @@ const mobile=readFileSync(new URL('../components/BudgetMobile.tsx',import.meta.u
 
 const island=readFileSync(new URL('../components/WarmIslandNavigation.tsx',import.meta.url),'utf8');
 const islandCss=readFileSync(new URL('../components/warmIsland.css',import.meta.url),'utf8');
-test('mobile bottom navigation limits direct tabs and preserves access without clipped labels',()=>{
-  assert.match(island,/compact\?visibleTabs.slice\(0,4\):visibleTabs/);
-  assert.match(island,/overflow=visibleTabs.slice\(primary.length\)/);
-  assert.match(island,/aria-label="Ещё"/);
+test('mobile bottom navigation groups all canonical tabs in five accessible hubs, no overflow menu',()=>{
+  const shell=readFileSync(new URL('../components/solisShell.css',import.meta.url),'utf8');
+  assert.match(island,/SOLIS_HUBS.filter/);
+  assert.match(island,/aria-label=\{SOLIS_HUB_LABELS\[hub\]\}/);
+  assert.match(island,/data-solis-hub-button=\{hub\}/);
+  assert.match(island,/SolisLens owner=\{navRef\}/);
+  assert.match(shell,/min-width:44px/);
   assert.match(islandCss,/max-width:calc\(100vw - 24px\)/);
   assert.doesNotMatch(islandCss,/overflow-x:auto/);
 });
 test('one navigation surface exposes expanded state to assistive technology',()=>{
-  assert.match(island,/aria-expanded=\{expanded\}/);
-  assert.match(island,/role="dialog"[^>]+aria-label=\{mode==='add'\?'Добавить':'Дополнительные разделы'\}/);
+  assert.match(island,/aria-expanded=\{mode==='add'\}/);
+  assert.match(island,/role="dialog"[^>]+aria-label="Добавить"/);
   assert.match(app,/<WarmIslandNavigation/);
   assert.doesNotMatch(app,/data-terra-sidebar/);
 });

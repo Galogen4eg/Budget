@@ -39,7 +39,7 @@ export function ReceiptPhotoItems({privacyMode=false}:{privacyMode?:boolean}){
   </div>
   <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={select}/>
   <input ref={gallery} aria-label="Фотография чека" type="file" accept="image/*" hidden onChange={select}/>
-  {busy&&<p role="status" className="text-sm text-[var(--terra-muted)]">Распознаём товары на фото…</p>}
+  {busy&&<div className="solis-ocr-progress"><p role="status" className="text-sm text-[var(--terra-muted)]">Распознаём товары на фото…</p><span className="solis-real-scan-beam" aria-hidden="true"/></div>}
   {error&&<p role="alert" className="text-sm text-[var(--terra-danger-text)]">{error}</p>}
   {result&&<section aria-label="Распознанные товары" className="space-y-2">
    <p role="status" className="text-sm font-medium">Найдено строк: {result.items.length}. Сверьте их с чеком.</p>

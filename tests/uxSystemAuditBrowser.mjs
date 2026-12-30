@@ -1,4 +1,4 @@
-import {clickIslandRoute} from './islandNavigation.mjs';
+import {clickIslandRoute,waitForSolisEntry} from './islandNavigation.mjs';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -29,6 +29,7 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
   assert.equal(await page.locator('[data-warm-island]').getAttribute('data-current-route'),id,'navigation state');
   const ready={overview:()=>panel.getByRole('group',{name:/Период динамики расходов/}),budget:()=>page.getByTestId('warm-island-add'),plans:()=>panel.getByTestId('plans-scroll-container'),shopping:()=>panel.getByRole('button',{name:/Быстрые списки/}),chat:()=>page.viewportSize().width<768?panel.getByRole('button',{name:'К спискам чатов'}):panel.getByRole('heading',{name:'Семейные беседы',exact:true}),services:()=>panel.getByTestId('services-scroll-container')};
   await shown(ready[id]()).waitFor({state:'visible',timeout:15000});
+  await waitForSolisEntry(page);
   return panel;
  };
  const screenshot=async(page,id)=>{
@@ -113,7 +114,8 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
    const scrolls=[...el.querySelectorAll('*')].filter(e=>{if(!visible(e)||e.clientHeight<1)return false;const s=getComputedStyle(e);return ['auto','scroll'].includes(s.overflowY)&&e.scrollHeight-e.clientHeight>2;});
    const nested=scrolls.filter(e=>scrolls.some(p=>p!==e&&p.contains(e))).map(e=>({...desc(e),scrollHeight:e.scrollHeight,clientHeight:e.clientHeight,overscroll:getComputedStyle(e).overscrollBehaviorY,withinDialog:!!e.closest('[role=dialog]')}));
    const headers=[...el.querySelectorAll('[data-terra-mobile-header]')].filter(visible);
-   const headerActions=headers.flatMap(h=>[...h.querySelectorAll('button')].filter(visible).map(e=>{const s=getComputedStyle(e);return {...desc(e),radius:s.borderTopLeftRadius,background:s.backgroundColor,color:s.color};}));
+   const globalHeaders=el.matches('[data-tab-panel]')?[...document.querySelectorAll('[data-solis-header]')].filter(visible):[];
+   const headerActions=[...globalHeaders,...headers].flatMap(h=>[...h.querySelectorAll('button')].filter(visible).map(e=>{const s=getComputedStyle(e);return {...desc(e),radius:s.borderTopLeftRadius,background:s.backgroundColor,color:s.color};}));
    const rails=[...el.querySelectorAll('[data-category-share-rail]')].filter(visible).map(e=>{
     const t=e.querySelector('[data-category-share-track]'),p=e.querySelector('[data-category-share]'),f=e.querySelector('[data-category-share-fill]');
     if(!t||!p||!f)return {missing:true};
@@ -134,7 +136,7 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
     return !!hit&&(hit===e||e.contains(hit));
    };
    const densityInventory={viewport,visibleControls:controlList.filter(firstScreen).length,visibleHeadings:[...el.querySelectorAll('h1,h2,h3,h4')].filter(e=>visible(e)&&firstScreen(e)).map(desc),sections:[...el.querySelectorAll('section,[data-terra-dialog-header],[data-terra-dialog-footer]')].filter(visible).map(desc)};
-   return {densityInventory,mobile,privacy,hover:matchMedia('(hover: hover)').matches,coarse:matchMedia('(pointer: coarse)').matches,overflow:el.scrollWidth-el.clientWidth,controls:controlList.length,unnamed,undersized,labelTargets,nested,headerCount:headers.length,headerActions,rails};
+   return {densityInventory,mobile,privacy,hover:matchMedia('(hover: hover)').matches,coarse:matchMedia('(pointer: coarse)').matches,overflow:el.scrollWidth-el.clientWidth,controls:controlList.length,unnamed,undersized,labelTargets,nested,headerCount:headers.length,globalHeaderCount:globalHeaders.length,headerActions,rails};
   },{minimum:TOUCH_TARGET_MEASURED_MIN_PX,mobile,privacy});
   if(m.overflow>2)add(id,'VA-25','FAIL',{overflow:m.overflow});
   if(m.unnamed.length)add(id,'VA-22','REVIEW',{unnamed:m.unnamed});
@@ -176,7 +178,8 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
        density=await measureOverviewDensity(panel.getByTestId('overview-metrics-desktop'));
        for(const reason of overviewDensityIssues(density))add(id,'VA-28','FAIL',{reason,density});
       }
-      if(mobile&&measured.headerCount!==1)add(id,'VA-21','FAIL',{headerCount:measured.headerCount});
+      if(measured.globalHeaderCount!==1)add(id,'VA-21','FAIL',{globalHeaderCount:measured.globalHeaderCount});
+      if(mobile&&measured.headerCount!==({overview:0,budget:1,plans:1,shopping:1,chat:1,services:0}[section]))add(id,'VA-21','FAIL',{headerCount:measured.headerCount});
       if(section==='plans'&&mobile){
        const grid=panel.getByTestId('plans-month-grid').filter({visible:true});
        if(await grid.count()){
@@ -282,7 +285,7 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
     });
     if(includeSettings)await runCase(page,prefix+'-settings',async()=>{
      await nav(page,'overview','Фокус');
-     await shown(page.getByRole('button',{name:mobile?'Настройки и профиль':'Настройки',exact:true})).click();
+     await shown(page.locator('[data-solis-header]').getByRole('button',{name:'Настройки',exact:true})).click();
      const dialog=page.getByRole('dialog',{name:'Настройки',exact:true});
      await dialog.waitFor({state:'visible'});
      const measured=await measure(dialog,prefix+'-settings',mobile);
@@ -295,7 +298,7 @@ export async function runUxSystemAudit({mobilePage,desktopPage,mobileSettingsRef
      await runCase(page,prefix+'-privacy',async()=>{
       await settings.set({privacyMode:true},{merge:true});
       const overview=await nav(page,'overview','Фокус');
-      await shown(overview.getByRole('button',{name:'Показать суммы',exact:true})).waitFor({state:'visible',timeout:15000});
+      await shown(page.locator('[data-solis-header]').getByRole('button',{name:'Показать суммы',exact:true})).waitFor({state:'visible',timeout:15000});
       const a=await measure(overview,prefix+'-private-overview',mobile,true);
       const budget=await nav(page,'budget','Бюджет');
       const b=await measure(budget,prefix+'-private-budget',mobile,true);

@@ -174,8 +174,7 @@ async function openUser(user,viewport){
  console.log('PASS isolated emulator sign-in at '+viewport.width+'px');
  // The bank-import readiness flag depends on unrelated category restoration.
  // Gate this CRUD scenario on the actual authenticated UI and stored record.
- await visible(page.getByRole('button',{name:'Бюджет',exact:true})).waitFor({state:'visible',timeout:60000});
- await visible(page.getByRole('button',{name:'Бюджет',exact:true})).click();
+ await clickIslandRoute(page,'Бюджет');
  await edit(page,original.note).waitFor({state:'visible',timeout:20000});
  return page;
 }
@@ -247,7 +246,7 @@ if(process.argv.includes('--ux-system-audit')){
   const planning=page=>visible(page.getByTestId('budget-planning'));
   const food=page=>planning(page).locator('button[data-limit-category="food"]');
   for(const page of [a,b]){
-   await visible(page.locator('nav').getByRole('button',{name:'Бюджет',exact:true})).click();
+   await clickIslandRoute(page,'Бюджет');
    await planning(page).waitFor({state:'visible'});
   }
   const amount=page=>planning(page).getByRole('textbox',{name:/Лимит в месяц/});
@@ -364,7 +363,7 @@ if(process.argv.includes('--ux-system-audit')){
    await b.setViewportSize(previousCategoryViewport);
   }
   await refreshLimitSuccess();
-  await visible(b.locator('nav').getByRole('button',{name:'Фокус',exact:true})).click();
+  await clickIslandRoute(b,'Фокус');
   await limitSuccess.first().waitFor({state:'hidden',timeout:1500}).catch(()=>{throw Error('Previous limit success survives tab change');});
   assert.deepEqual((await limitSettings.get()).data().categoryBudgets,beforeLimits);
   assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),beforeLedger,'Feedback scope test changed ledger');
@@ -400,11 +399,11 @@ if(process.argv.includes('--ux-system-audit')){
    for(const theme of ['light','dark']){
     await settingsRef.set({theme,privacyMode:false},{merge:true});
     await b.reload({waitUntil:'domcontentloaded'});
-    await visible(b.locator('nav').getByRole('button',{name:'Фокус',exact:true})).waitFor({state:'visible',timeout:60000});
-    await visible(b.locator('nav').getByRole('button',{name:'Фокус',exact:true})).click();
+    await b.locator('[data-terra-tabbar] [data-solis-hub-button=overview]').waitFor({state:'visible',timeout:60000});
+    await clickIslandRoute(b,'Фокус');
     await b.getByTestId('overview-chart-desktop').waitFor({state:'visible',timeout:30000});
     await b.waitForFunction(theme=>document.documentElement.classList.contains('dark')===(theme==='dark'),theme);
-    await visible(b.locator('nav').getByRole('button',{name:'Планы',exact:true})).click();
+    await clickIslandRoute(b,'Планы');
     const plans=b.locator('[data-tab-panel="plans"]');
     const grid=plans.getByTestId('plans-month-grid');
     await grid.waitFor({state:'visible',timeout:30000});
@@ -459,7 +458,7 @@ if(process.argv.includes('--ux-system-audit')){
   await b.setViewportSize({width:1440,height:900});
   await b.emulateMedia({reducedMotion:'no-preference'});
   await b.reload({waitUntil:'domcontentloaded'});
-  await visible(b.locator('nav').getByRole('button',{name:'Фокус',exact:true})).waitFor({state:'visible',timeout:60000});
+  await b.locator('[data-terra-tabbar] [data-solis-hub-button=overview]').waitFor({state:'visible',timeout:60000});
   await b.waitForFunction(theme=>document.documentElement.classList.contains('dark')===(theme==='dark'),theme);
  };
  await navigationQa.run('navigation audit light',async()=>{
@@ -500,7 +499,7 @@ async function nav(p,id,name){
 async function reset(p){
  await p.reload({waitUntil:'domcontentloaded'});
  await p.waitForFunction(()=>window.__budgetAlfaSyncProtocol===2,null,{timeout:60000});
- await btn(p.locator('nav'),'Бюджет').waitFor({state:'visible',timeout:45000});
+ await p.locator('[data-terra-tabbar] [data-solis-hub-button=overview]').waitFor({state:'visible',timeout:45000});
 }
 const savingsSettingsOnly=process.argv.includes('--savings-settings-only');
 async function scenario(name,fn){
@@ -792,7 +791,7 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  },{key:notificationStorageKey,eventId:qaEvent.id});
  await reset(a);
  await a.setViewportSize({width:390,height:844});
- const qaBell=a.locator('[data-terra-mobile-header] button[aria-label="Уведомления"]:visible');
+ const qaBell=a.locator('[data-solis-header] button[aria-label="Уведомления"]:visible');
  await qaBell.waitFor({state:'visible'});
  await qaBell.click();
  const qaNotifications=a.getByTestId('terra-notifications-dialog');
@@ -818,7 +817,7 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  console.log('PASS deleted calendar event does not navigate');
  phase='notification review navigation';
  await a.setViewportSize({width:390,height:844});
- const mobileBell=a.locator('[data-terra-mobile-header] button[aria-label="Уведомления"]').first();
+ const mobileBell=a.locator('[data-solis-header] button[aria-label="Уведомления"]').first();
  await mobileBell.waitFor({state:'visible'});
  const bellDescriptionId=await mobileBell.getAttribute('aria-describedby');
  assert.ok(bellDescriptionId,'Mobile bell exposes pending review count');
@@ -826,7 +825,7 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  phase='shared notification count in both mobile chat headers';
  await clickIslandRoute(a,'Чат');
  const chat=a.locator('[data-tab-panel="chat"]');
- const chatBell=chat.getByRole('button',{name:'Уведомления',exact:true}).filter({visible:true});
+ const chatBell=a.locator('[data-solis-header]').getByRole('button',{name:'Уведомления',exact:true}).filter({visible:true});
  const checkChatBell=async()=>{
   await chatBell.waitFor({state:'visible'});
   assert.equal(await chatBell.count(),1);
@@ -846,7 +845,7 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  await visible(chat.getByRole('heading',{name:'Семейные беседы',exact:true})).waitFor({state:'visible'});
  await checkChatBell();
  await a.screenshot({path:'artifacts/terra-v2-pilot/chat-shared-notification-list-390.png',animations:'disabled'});
- await visible(a.locator('nav').getByRole('button',{name:'Фокус',exact:true})).click();
+ await clickIslandRoute(a,'Фокус');
  await mobileBell.waitFor({state:'visible'});
  console.log('PASS shared chat notification action in both mobile headers');
  phase='notification review navigation';
@@ -1009,7 +1008,7 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  await action.waitFor({state:'hidden'});
  phase='notification cleared after review';
  await a.setViewportSize({width:390,height:844});
- const resolvedBell=a.locator('[data-terra-mobile-header] button[aria-label="Уведомления"]').first();
+ const resolvedBell=a.locator('[data-solis-header] button[aria-label="Уведомления"]').first();
  await resolvedBell.waitFor({state:'visible'});
  await resolvedBell.click();
  const resolvedNotifications=a.getByTestId('terra-notifications-dialog');
@@ -1369,11 +1368,11 @@ await scenario('SET-02 personal theme persistence and isolation',async()=>{
   await b.emulateMedia({colorScheme:'dark'});await b.waitForFunction(()=>document.documentElement.classList.contains('dark'));
   await b.emulateMedia({colorScheme:'light'});await b.waitForFunction(()=>!document.documentElement.classList.contains('dark'));
   assert.equal((await other.get()).data().theme,'light');
-  await nav(b,'overview','Фокус');await btn(panel(b,'overview'),'Скрыть суммы').click();
+  await nav(b,'overview','Фокус');await btn(b.locator('[data-solis-header]'),'Скрыть суммы').click();
   await currentDoc(ref,x=>x.data()?.privacyMode===true,'personal privacy');
   assert.notEqual((await other.get()).data()?.privacyMode,true);
-  await reset(b);await nav(b,'overview','Фокус');await btn(panel(b,'overview'),'Показать суммы').waitFor({state:'visible'});
-  await btn(panel(b,'overview'),'Показать суммы').click();await currentDoc(ref,x=>x.data()?.privacyMode===false,'restore privacy');
+  await reset(b);await nav(b,'overview','Фокус');await btn(b.locator('[data-solis-header]'),'Показать суммы').waitFor({state:'visible'});
+  await btn(b.locator('[data-solis-header]'),'Показать суммы').click();await currentDoc(ref,x=>x.data()?.privacyMode===false,'restore privacy');
  }finally{
   await ref.set({theme:'light',privacyMode:false},{merge:true});await b.emulateMedia({colorScheme:null});
  }
@@ -1394,9 +1393,12 @@ await scenario('MENU restored hidden navigation on desktop and mobile',async()=>
    await hidden.waitFor({state:'visible',timeout:20000});
    for(const [id,name] of [['budget','Бюджет'],['plans','Планы'],['shopping','Покупки'],['chat','Чат'],['services','Сервисы']]){
     phase='open hidden '+name+' '+width;
-    assert.equal(await b.locator('nav').getByRole('button',{name,exact:true}).filter({visible:true}).count(),0);
+    const hubs=await b.locator('[data-terra-tabbar] [data-solis-hub-button]').filter({visible:true}).evaluateAll(nodes=>nodes.map(el=>el.dataset.solisHubButton));
+    assert.deepEqual(hubs,['overview'],'All non-overview destinations must be hidden in the dock');
     const link=btn(hidden,name);assert.ok(meetsTouchTarget(await link.boundingBox()));
     await link.click();await panel(b,id).waitFor({state:'visible'});
+    const [hub,section]={budget:['finance','dashboard'],plans:['home','calendar'],shopping:['home','shopping'],chat:['family','chat'],services:['home','services']}[id];
+    await b.locator('[data-solis-shell][data-solis-hub="'+hub+'"][data-solis-section="'+section+'"][data-solis-active-tab="'+id+'"]').waitFor({state:'visible'});
     await nav(b,'overview','Фокус');
    }
   }
@@ -1605,12 +1607,13 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
  assert.equal(await success.getAttribute('role'),'status');
  assert.equal(await success.evaluate(el=>getComputedStyle(el).position),'static','Wallet success feedback must be in normal flow');
  assert.equal(await b.locator('[data-sonner-toast]').filter({hasText:'Карта сохранена'}).count(),0,'Wallet save leaked into global toast');
- const serviceHeader=visible(panel(b,'services').locator('[data-terra-mobile-header]'));
+ const serviceHeader=visible(panel(b,'services').locator('[data-wallet-root] > header'));
+ const globalHeader=b.locator('[data-solis-header]');
  const addButton=btn(panel(b,'services'),'Добавить карту');
  await serviceHeader.waitFor({state:'visible'});
- const [statusBox,headerBox,addBox]=await Promise.all([success.boundingBox(),serviceHeader.boundingBox(),addButton.boundingBox()]);
+ const [statusBox,headerBox,addBox,globalBox]=await Promise.all([success.boundingBox(),serviceHeader.boundingBox(),addButton.boundingBox(),globalHeader.boundingBox()]);
  const intersects=(x,y)=>x.x<y.x+y.width&&x.x+x.width>y.x&&x.y<y.y+y.height&&x.y+x.height>y.y;
- assert.ok(statusBox&&headerBox&&addBox&&!intersects(statusBox,headerBox)&&!intersects(statusBox,addBox),'Wallet inline success overlaps controls');
+ assert.ok(statusBox&&headerBox&&addBox&&globalBox&&!intersects(statusBox,headerBox)&&!intersects(statusBox,addBox)&&!intersects(statusBox,globalBox),'Wallet inline success overlaps controls');
  await addButton.click({trial:true});
  await b.screenshot({path:'artifacts/terra-v2-pilot/wallet-success-header-390.png',animations:'disabled'});
  await b.setViewportSize({width:1440,height:900});
@@ -2049,7 +2052,7 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
  const saveOpening=p=>btn(section(p),'Сохранить остаток');
  const openSettings=async(p)=>{
   await nav(p,'overview','Фокус');
-  const trigger=p.viewportSize().width<768?btn(panel(p,'overview'),'Настройки и профиль'):btn(p,'Настройки');
+  const trigger=btn(p.locator('[data-solis-header]'),'Настройки');
   await trigger.click();await modal(p).waitFor({state:'visible'});
  };
  const selectSection=async(p,name)=>{
@@ -2373,7 +2376,7 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
   assert.equal(await btn(dialog,'Настройки внутренних переводов').count(),0);
   await btn(dialog,'Закрыть синхронизацию').click();await dialog.waitFor({state:'hidden'});
   await nav(a,'overview','Фокус');
-  await btn(panel(a,'overview'),'Настройки и профиль').click();
+  await btn(a.locator('[data-solis-header]'),'Настройки').click();
   const settings=a.locator('[data-terra-settings]');
   await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Банковские счета/,false).click();
   const accounts=settings.getByTestId('alfa-bank-accounts');
@@ -2413,7 +2416,7 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
   assert.equal(JSON.stringify((await inbox.get()).docs.map(d=>[d.id,d.data()])),queueBefore);
   await accounts.screenshot({path:'artifacts/terra-v2-pilot/bank-accounts-mobile.png'});
   await btn(settings,'Закрыть настройки').click();await settings.waitFor({state:'hidden'});
-  await reset(a);await nav(a,'overview','Фокус');await btn(panel(a,'overview'),'Настройки и профиль').click();
+  await reset(a);await nav(a,'overview','Фокус');await btn(a.locator('[data-solis-header]'),'Настройки').click();
   await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Банковские счета/,false).click();
   await accounts.getByText('Накопительный счёт 3',{exact:true}).waitFor({state:'visible'});
   await btn(settings,'Закрыть настройки').click();await settings.waitFor({state:'hidden'});

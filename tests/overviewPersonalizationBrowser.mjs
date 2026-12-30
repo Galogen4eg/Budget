@@ -9,7 +9,7 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
  const [original,otherBefore,sharedBefore]=await Promise.all([settingsRef,otherSettingsRef,sharedRef].map(ref=>ref.get()));
  const otherData=otherBefore.data(),sharedData=sharedBefore.data();
  const overview=page.locator('[data-tab-panel="overview"]');
- const nav=p=>visible(p.locator('nav').getByRole('button',{name:'Фокус',exact:true}));
+ const nav=p=>visible(p.locator('[data-terra-tabbar] [data-solis-hub-button=overview]'));
  const modal=page.getByRole('dialog',{name:'Настройки',exact:true});
  const section=modal.getByTestId('overview-widget-settings');
  const readOrder=()=>section.locator('[data-widget-id]').evaluateAll(nodes=>nodes.map(el=>el.dataset.widgetId));
@@ -18,12 +18,12 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
   throw new Error('Widget setting not persisted: '+label);
  };
  const open=async()=>{
-  const trigger=visible(overview.getByRole('button',{name:'Настройки',exact:true}));
+  const trigger=visible(page.locator('[data-solis-header]').getByRole('button',{name:'Настройки',exact:true}));
   // Do not force clicks or dismiss feedback: a passive success toast must not block navigation.
   const passive=page.locator('[data-sonner-toast][data-type="success"]:not(:has(button,a,[role="button"],input,select,textarea))').filter({visible:true});
   for(const item of await passive.all()){
    assert.equal(await item.evaluate(el=>getComputedStyle(el).pointerEvents),'none','Passive toast intercepts navigation');
-   const [toastBox,headerBox]=await Promise.all([item.boundingBox(),visible(overview.locator('[data-terra-mobile-header]')).boundingBox()]);
+   const [toastBox,headerBox]=await Promise.all([item.boundingBox(),visible(page.locator('[data-solis-header]')).boundingBox()]);
    if(toastBox&&headerBox)assert.ok(toastBox.y>=headerBox.y+headerBox.height-1,'Passive toast overlaps overview header');
   }
   await trigger.click();
@@ -67,9 +67,12 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
   assert.ok((await actualOrder()).indexOf('overview-categories-mobile')<(await actualOrder()).indexOf('overview-chart-mobile'),'order lost after reload');
   await page.setViewportSize({width:1440,height:900});
   const summary=overview.getByTestId('overview-metrics-desktop');
-  await summary.getByTestId('overview-chart-desktop').waitFor({state:'visible'});
+  await overview.getByTestId('overview-chart-desktop').waitFor({state:'visible'});
   assert.equal(await overview.getByTestId('overview-chart-desktop').count(),1,'promoted chart must not be duplicated');
-  assert.equal(await summary.getAttribute('data-chart-in-summary'),'true');
+  assert.equal(await summary.getAttribute('data-chart-in-summary'),'false','custom rank below category must not promote chart');
+  const customStack=summary.locator('[data-overview-lane=stack]');await customStack.waitFor({state:'visible'});
+  const customOrder=await customStack.locator(':scope > [data-testid]').evaluateAll(nodes=>nodes.map(el=>el.dataset.testid));
+  assert.ok(customOrder.indexOf('overview-categories-desktop')>=0&&customOrder.indexOf('overview-categories-desktop')<customOrder.indexOf('overview-chart-desktop'),'actual desktop custom rank lost');
   await page.setViewportSize({width:390,height:844});
   await open();await setVisible('month_chart',false);await setVisible('category_analysis',false);
   // Reset belongs to the enclosing settings section, not the widget list.
@@ -81,23 +84,20 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
   assert.deepEqual(await readOrder(),ids);
   for(const id of ['recent_transactions','shopping','week_events'])await setVisible(id,false);
   await close();
-  assert.equal(await summary.locator('[data-overview-lane] > [data-testid^="overview-"]').count(),0,'all hidden retains optional desktop widgets');
+  assert.equal(await overview.locator('[data-testid=overview-history-desktop],[data-testid=overview-chart-desktop],[data-testid=overview-categories-desktop],[data-testid=overview-events-desktop]').count(),0,'all hidden retains optional desktop widgets');
+  assert.equal(await overview.getByTestId('overview-shopping-card').count(),0,'all hidden retains shopping');
   assert.equal(await overview.locator('[data-terra-grid="mobile"]>section[data-testid^="overview-history-"],[data-terra-grid="mobile"]>section[data-testid^="overview-chart-"],[data-terra-grid="mobile"]>section[data-testid^="overview-categories-"],[data-terra-grid="mobile"]>section[data-testid="overview-shopping-card"],[data-terra-grid="mobile"]>section[data-testid^="overview-events-"]').count(),0,'all hidden retains mobile widgets');
   await open();for(const id of ['shopping','week_events'])await setVisible(id,true);await close();
   await page.setViewportSize({width:1440,height:900});
   assert.equal(await overview.getByTestId('overview-chart-desktop').count(),0,'hidden chart must not reserve a placeholder');
   assert.equal(await summary.getAttribute('data-chart-in-summary'),'false');
-  const left=summary.locator('[data-overview-lane="funds"]'),right=summary.locator('[data-overview-lane="analytics"]');
-  await left.waitFor({state:'visible'});
-  await right.waitFor({state:'visible'});
-  assert.equal(await left.getByTestId('overview-events-desktop').count(),1);
-  assert.equal(await right.getByTestId('overview-shopping-card').count(),1);
+  const visibleWidgets=summary.locator('[data-testid=overview-events-desktop],[data-testid=overview-shopping-card]').filter({visible:true});
+  await summary.getByTestId('overview-events-desktop').waitFor({state:'visible'});await summary.getByTestId('overview-shopping-card').waitFor({state:'visible'});
+  assert.equal(await visibleWidgets.count(),2,'only the two enabled widgets remain');
   assert.equal(await summary.getByTestId('overview-history-desktop').count(),0);
   assert.equal(await summary.getByTestId('overview-categories-desktop').count(),0);
-  for(const lane of [left,right]){
-   const gap=await lane.evaluate(el=>{const [a,b]=[...el.children].map(x=>x.getBoundingClientRect());return b.top-a.bottom;});
-   assert.ok(Math.abs(gap-16)<=2,'hidden widget must not reserve a hole');
-  }
+  const geometry=await visibleWidgets.evaluateAll(nodes=>nodes.map(e=>{const r=e.getBoundingClientRect();return{left:r.left,right:r.right,top:r.top,bottom:r.bottom,overflow:e.scrollWidth-e.clientWidth};}));
+  const [a,b]=geometry;assert.ok(a.overflow<=2&&b.overflow<=2&&Math.abs(a.left-b.left)<=2&&Math.abs(a.right-b.right)<=2&&Math.abs(b.top-a.bottom-16)<=2,'hidden widget must not reserve a hole '+JSON.stringify(geometry));
   await page.screenshot({path:'artifacts/terra-v2-pilot/overview-widget-single-column.png',animations:'disabled'});
   await nav(otherPage).click();
   await otherPage.locator('[data-tab-panel="overview"] [data-testid^="overview-chart-"]').filter({visible:true}).first().waitFor({state:'visible'});

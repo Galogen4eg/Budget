@@ -1,4 +1,5 @@
-import {clickIslandRoute,openIslandManual} from './islandNavigation.mjs';
+import {clickIslandRoute,openIslandManual,waitForSolisEntry} from './islandNavigation.mjs';
+import {measureOverviewDensity,overviewDensityIssues} from './densityAcceptance.mjs';
 import {createQaCollector} from './qaCaseCollector.mjs';
 import {meetsTouchDimension,meetsTouchTarget,TOUCH_TARGET_MEASURED_MIN_PX} from './touchTargetGeometry.mjs';
 import assert from 'node:assert/strict';
@@ -180,16 +181,12 @@ async function captureOverviewR2(page,label,width){
   assert.ok(geometry.padding>=16&&geometry.paddingTop>=16&&geometry.actualInset>=15&&geometry.actualTop>=15,
     label+': R2 financial card lost its inset '+JSON.stringify(geometry));
   assert.ok(geometry.accountOverflow<=2&&geometry.overflow<=2,label+': funds overflow '+JSON.stringify(geometry));
-  if(width>=1440){
-    const split=await summary.evaluate(el=>{
-      const funds=el.querySelector('[data-overview-summary-zone="balance"]'),period=el.querySelector('[data-overview-summary-zone="period"]'),chart=period.querySelector('[data-testid="overview-chart-desktop"]');
-      const a=funds.getBoundingClientRect(),b=period.getBoundingClientRect(),c=funds.querySelector('.terra-overview-funds-core').getBoundingClientRect();
-      const lanes=[...el.querySelectorAll('[data-overview-lane]')].map(l=>[...l.children].map(e=>e.getBoundingClientRect()));
-      const gaps=lanes.flatMap(l=>l.slice(1).map((child,i)=>child.top-l[i].bottom));
-      return {gap:b.left-a.right,top:Math.abs(a.top-b.top),share:a.width/(a.width+b.width),naturalHeight:a.height-c.height,chartInPeriod:!!chart,laneCount:lanes.length,gaps};
-    });
-    assert.ok(split.gap>=22&&split.gap<=26&&split.top<=2&&Math.abs(split.share-.46)<.015&&split.naturalHeight<=34&&split.chartInPeriod&&split.laneCount===2&&split.gaps.every(g=>Math.abs(g-16)<=2),label+': Overview Heritage geometry '+JSON.stringify(split));
-  }
+  // The accepted SOLIS overview replaces the old 46:54 in-card lanes with
+  // the actual 7:5 hero/trend and independent lower widgets. Validate the
+  // reference geometry, real header controls and financial scope, not old DOM.
+  await waitForSolisEntry(page);
+  const density=await measureOverviewDensity(summary);
+  assert.deepEqual(overviewDensityIssues(density),[],label+' SOLIS overview density '+JSON.stringify(density));
   await page.screenshot({path:'artifacts/budget-browser/'+label+'-overview-r2-populated.png',animations:'disabled'});
   if(width<768){
     await root.locator('[data-overview-category-row]:visible').first().scrollIntoViewIfNeeded();
@@ -215,25 +212,24 @@ async function assertR3Activity(page,label,width,expectedRows,expectedShopping){
  const geometry=await history.evaluate(el=>{
   const root=el.closest('[data-testid="overview-scroll-container"]');
   const shopping=[...root.querySelectorAll('[data-testid="overview-shopping-card"]')].find(e=>e.getBoundingClientRect().width>0);
-  const pair=el.closest('[data-overview-activity-pair]');
+  const pair=el.closest('.solis-lower-pair');
   const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,overflow:e.scrollWidth-e.clientWidth};};
+  const categories=pair?.querySelector('[data-testid="overview-categories-desktop"]');
   const h=rect(el),s=rect(shopping);
-  const grid=pair?.querySelector('.terra-overview-activity-grid');
-  return {history:h,shopping:s,pair:pair?rect(pair):null,grid: grid?rect(grid):null,
-   pairChildren:grid?.children.length??0,historyHead:rect(el.querySelector('[data-overview-section-head]')),
-   shoppingHead:rect(shopping.querySelector('[data-overview-section-head]')),
+  return {history:h,shopping:s,pair:pair?rect(pair):null,categories:categories?rect(categories):null,pairChildren:pair?.children.length??0,
+   historyHead:rect(el.querySelector('[data-overview-section-head]')),shoppingHead:rect(shopping.querySelector('[data-overview-section-head]')),
    rootOverflow:root.scrollWidth-root.clientWidth};
  });
  assert.ok(Math.max(geometry.history.overflow,geometry.shopping.overflow,geometry.rootOverflow)<=2,label+' R3 overflow '+JSON.stringify(geometry));
+ assert.ok(geometry.historyHead.left>=geometry.history.left-1&&geometry.historyHead.right<=geometry.history.right+1&&geometry.shoppingHead.left>=geometry.shopping.left-1&&geometry.shoppingHead.right<=geometry.shopping.right+1,label+' activity headings outside their actual cards');
  if(geometry.pair){
-  assert.equal(geometry.pairChildren,2,label+' default visible widgets must be paired');
-  for(const item of [geometry.history,geometry.shopping]){
-   assert.ok(Math.abs(item.width-geometry.grid.width)<=2,label+' activity must span the lane');
-   assert.ok(Math.abs(item.left-geometry.grid.left)<=2,label+' activity left rail');
-  }
-  assert.ok(Math.abs(geometry.shopping.top-geometry.history.bottom-20)<=2,label+' stacked activity gap');
-  assert.ok(Math.abs(geometry.grid.height-geometry.history.height-geometry.shopping.height-20)<=2,label+' stacked activity height');
- }else if(width>=1440)assert.fail(label+' missing wide desktop activity pair');
+  assert.equal(geometry.pairChildren,2,label+' default visible history/categories must be paired');
+  const {history:h,categories:c,pair,shopping}=geometry;
+  assert.ok(c&&c.overflow<=2,label+' actual category surface missing or clipped');
+  if(width>=1024){const usable=pair.width-20;assert.ok(Math.abs(h.left-pair.left)<=2&&Math.abs(c.right-pair.right)<=2&&Math.abs(c.left-h.right-20)<=2&&Math.abs(h.top-c.top)<=2&&Math.abs(h.width-usable*7/12)<=2&&Math.abs(c.width-usable*5/12)<=2,label+' reference history/category axes');}
+  else assert.ok(Math.abs(h.left-c.left)<=2&&Math.abs(h.right-c.right)<=2&&Math.abs(c.top-h.bottom-20)<=2,label+' stacked history/category axes');
+  assert.ok(shopping.top>=Math.max(h.bottom,c.bottom)-1,label+' independent shopping widget overlaps row');
+ }else if(width>=1440)assert.fail(label+' missing wide desktop history/category pair');
  assert.equal(await history.locator('[data-overview-history-row]').count(),expectedRows);
  assert.equal(await shopping.locator('.terra-overview-shopping-row').count(),expectedShopping);
  if(expectedRows===0)await history.getByText('Операций за выбранный период нет.',{exact:true}).waitFor({state:'visible'});
@@ -277,7 +273,7 @@ async function runFocusedOverview(page,label,width,theme){
   await page.getByRole('button',{name:/Локальный демо-режим/}).click({timeout:30000});
   await root.waitFor({state:'visible',timeout:15000});
   await page.waitForFunction(dark=>document.documentElement.classList.contains('dark')===dark,theme==='dark',{timeout:15000});
-  const family=root.getByRole('button',{name:'Семейный',exact:true}).filter({visible:true});
+  const family=page.locator('[data-solis-header]').getByRole('button',{name:'Семейный',exact:true}).filter({visible:true});
   await family.waitFor({state:'visible'});
   if(await family.getAttribute('aria-pressed')!=='true')await family.click();
   assert.equal(await family.getAttribute('aria-pressed'),'true',label+': family mode');
@@ -573,28 +569,29 @@ try{
 
       // The member chips are HISTORY filters. They must not reallocate
       // the shared family opening balance, paid bills or savings reserve.
-      await page.getByRole('button',{name:'Бюджет',exact:true}).first().click();
+      await clickIslandRoute(page,'Бюджет');
       const budgetPanel=page.locator('[data-tab-panel="budget"]');
       const budgetMetrics=budgetPanel.locator('.terra-budget-metrics');
       const familyLimit=budgetPanel.getByTestId('family-daily-limit-desktop');
-      const currentMonthButton=budgetPanel.getByRole('button',{name:'Текущий месяц',exact:true}).filter({visible:true});
+      const globalPeriod=page.locator('[data-solis-header]');
+      const selectCurrentMonth=async()=>{const picker=globalPeriod.getByRole('button',{name:/^Выбрать месяц/});const label=await page.evaluate(()=>{const raw=new Date().toLocaleDateString('ru-RU',{month:'long',year:'numeric'}).replace(/\s+г\.?$/u,'').trim();return raw.charAt(0).toUpperCase()+raw.slice(1);});await picker.click();await globalPeriod.getByRole('group',{name:'Доступные месяцы'}).getByRole('button',{name:label,exact:true}).click();};
       // Navigation can lazily mount this panel. Wait for its actual period
       // state instead of counting a conditional button before mount.
       await budgetMetrics.waitFor({state:'visible'});
       const initialPeriod=await budgetMetrics.getAttribute('data-current-period');
       assert.ok(['true','false'].includes(initialPeriod),'Budget period state missing');
       if(initialPeriod==='false'){
-        await currentMonthButton.click();
+        await selectCurrentMonth();
       }
       await budgetPanel.locator('.terra-budget-metrics[data-current-period="true"]').waitFor({state:'visible'});
       await familyLimit.waitFor({state:'visible'});
-      await budgetPanel.getByRole('button',{name:'Предыдущий месяц',exact:true}).filter({visible:true}).first().click();
+      await globalPeriod.getByRole('button',{name:'Предыдущий месяц',exact:true}).click();
       const archiveMetrics=budgetPanel.locator('.terra-budget-metrics[data-current-period="false"]');
       await archiveMetrics.waitFor({state:'visible'});
       await familyLimit.waitFor({state:'hidden'});
       assert.equal(await archiveMetrics.locator(':scope > div').count(),1,'Archive must not contain duplicate KPI cards');
       await page.screenshot({path:'artifacts/budget-browser/desktop-1920-budget-archive.png',animations:'disabled'});
-      await currentMonthButton.click();
+      await selectCurrentMonth();
       await budgetPanel.locator('.terra-budget-metrics[data-current-period="true"]').waitFor({state:'visible'});
       await familyLimit.waitFor({state:'visible'});
       const originalFamilyLimit=(await familyLimit.innerText()).trim();
@@ -692,7 +689,7 @@ try{
       // entry point and full modal save/delete in isolated demo state.
       await page.getByRole('button',{name:/Локальный демо-режим/}).click();
       if(width<768)await verifyMobileScroll(page,'overview-scroll-container',label,{requireOverflow:true});
-      await page.getByRole('button',{name:'Бюджет',exact:true}).first().click();
+      await clickIslandRoute(page,'Бюджет');
       if(width<768)await verifyMobileScroll(page,'budget-scroll-container',label,{requireOverflow:true});
       const add=page.getByRole('button',{name:'Добавить обязательный платёж'}).filter({visible:true}).last();
       const bounds=await add.boundingBox();
@@ -721,11 +718,11 @@ try{
     // expansion on each viewport, without writing any family data.
     const shoppingPanel=page.locator('[data-tab-panel="shopping"]');
     assert.equal(await shoppingPanel.locator('button').count(),0,label+': shopping mounted before first visit');
-    const shoppingTab=page.getByRole('button',{name:/Покупки/i}).filter({visible:true}).first();
-    await shoppingTab.click();
+    await clickIslandRoute(page,'Покупки');
     const quickLists=page.getByRole('button',{name:/Быстрые списки/}).filter({visible:true}).first();
     const repeat=page.getByRole('button',{name:/Повторить покупки/}).filter({visible:true}).first();
-    await quickLists.waitFor({state:'visible'});
+    await quickLists.waitFor({state:'visible'});await repeat.waitFor({state:'visible'});
+    await waitForSolisEntry(page);
     assert.ok(await shoppingPanel.locator('button').count()>0,label+': lazy shopping did not mount');
     for(const control of [quickLists,repeat]){
       const dimensions=await control.boundingBox();
@@ -779,7 +776,7 @@ try{
     console.log('PASS',label,'Shopping quick lists / repeat navigation and responsive layout');
     // Calendar is independent of the financial calendar. Exercise the actual
     // Plans screen in isolated demo mode, without saving or sending events.
-    await page.getByRole('button',{name:'Планы',exact:true}).filter({visible:true}).first().click();
+    await clickIslandRoute(page,'Планы');
     const plans=page.getByTestId('plans-scroll-container');
     await plans.waitFor({state:'visible'});
     assert.ok(await shoppingPanel.locator('button').count()>0,label+': previously visited shopping state was discarded');
@@ -841,9 +838,9 @@ try{
     const plansOverflow=await page.evaluate(()=>({viewport:innerWidth,body:document.body.scrollWidth,document:document.documentElement.scrollWidth}));
     assert.ok(plansOverflow.body<=plansOverflow.viewport+2&&plansOverflow.document<=plansOverflow.viewport+2,label+': plans horizontal overflow '+JSON.stringify(plansOverflow));
     await page.screenshot({path:'artifacts/budget-browser/'+label+'-plans.png',fullPage:true,animations:'disabled'});
-    await page.getByRole('button',{name:'Фокус',exact:true}).filter({visible:true}).first().click();
+    await clickIslandRoute(page,'Фокус');
     await plans.waitFor({state:'hidden'});
-    await page.getByRole('button',{name:'Планы',exact:true}).filter({visible:true}).first().click();
+    await clickIslandRoute(page,'Планы');
     await plans.waitFor({state:'visible'});
     assert.deepEqual(errors,[],label+': plans navigation runtime errors');
     console.log('PASS',label,'Plans views / day navigation / unsaved editor / return');
@@ -862,7 +859,7 @@ try{
       await verifyMobileScroll(page,'services-scroll-container',label);
       await page.getByRole('button',{name:/Долги/}).filter({visible:true}).first().click();
       await verifyMobileScroll(page,'services-scroll-container',label,{requireOverflow:true});
-      await nav.getByRole('button',{name:'Планы',exact:true}).click();
+      await clickIslandRoute(page,'Планы');
     }
     // Geometry, not a fixed pixel spacer, is the contract.
     if(width<768){
@@ -870,22 +867,22 @@ try{
         await clickIslandRoute(page,name);
         const panel=page.locator('[data-tab-panel="'+id+'"]');
         await panel.waitFor({state:'visible'});
-        await panel.locator('[data-terra-mobile-header]').filter({visible:true}).first().waitFor({state:'visible'});
+        await page.locator('[data-solis-header]').waitFor({state:'visible'});
         const layout=await panel.evaluate(el=>{
           const shell=document.querySelector('[data-terra-shell]'),tabbar=document.querySelector('[data-terra-tabbar]');
           const shown=e=>e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden';
-          return {headerCount:[...el.querySelectorAll('[data-terra-mobile-header]')].filter(shown).length,overlap:el.getBoundingClientRect().bottom>tabbar.getBoundingClientRect().top+2,overflow:shell.scrollWidth>shell.clientWidth+1};
+          return {globalHeaderCount:[...document.querySelectorAll('[data-solis-header]')].filter(shown).length,headerCount:[...el.querySelectorAll('[data-terra-mobile-header]')].filter(shown).length,overlap:el.getBoundingClientRect().bottom>tabbar.getBoundingClientRect().top+2,overflow:shell.scrollWidth>shell.clientWidth+1};
         });
-        assert.deepEqual(layout,{headerCount:1,overlap:false,overflow:false},label+': shell geometry '+id);
+        assert.deepEqual(layout,{globalHeaderCount:1,headerCount:{overview:0,budget:1,plans:1,shopping:1,chat:1,services:0}[id],overlap:false,overflow:false},label+': global and local shell geometry '+id);
       }
-      await page.getByRole('navigation',{name:'Основная навигация'}).getByRole('button',{name:'Планы',exact:true}).click();
+      await clickIslandRoute(page,'Планы');
     }
 
       });
       await phase('settings-interactions',async()=>{
     // Exercise the actual settings dialog at every viewport. Changes are local demo only.
     const nav=page.getByRole('navigation',{name:'Основная навигация'});
-    const openSettings=page.getByRole('button',{name:/^(Настройки|Настройки и профиль)$/}).filter({visible:true}).first();
+    const openSettings=page.locator('[data-solis-header]').getByRole('button',{name:'Настройки',exact:true});
     await openSettings.click();
     const settingsDialog=page.getByRole('dialog',{name:'Настройки',exact:true});
     await settingsDialog.waitFor({state:'visible'});
@@ -911,14 +908,14 @@ try{
       assert.equal(await showShared.getAttribute('aria-checked'),'false');
       await settingsDialog.getByRole('button',{name:'Закрыть настройки'}).filter({visible:true}).click();
       await settingsDialog.waitFor({state:'hidden'});
-      await nav.getByRole('button',{name:'Фокус',exact:true}).click();
+      await clickIslandRoute(page,'Фокус');
       assert.equal(await page.getByRole('button',{name:'Семейный',exact:true}).filter({visible:true}).count(),0);
-      assert.equal(await page.locator('[data-tab-panel="overview"]').getByRole('group',{name:'Область бюджета'}).filter({visible:true}).count(),0,label+' redundant personal-only toggle');
+      assert.equal(await page.locator('[data-solis-header]').getByRole('group',{name:'Область бюджета'}).filter({visible:true}).count(),0,label+' redundant personal-only toggle');
       await page.getByText(/итог личных операций/i).filter({visible:true}).first().waitFor({state:'visible'});
-      await nav.getByRole('button',{name:'Бюджет',exact:true}).click();
+      await clickIslandRoute(page,'Бюджет');
       await page.getByText('Ориентир на день',{exact:true}).filter({visible:true}).first().waitFor({state:'visible'});
       assert.equal(await page.getByText('Семейный ориентир в день',{exact:true}).filter({visible:true}).count(),0);
-      await nav.getByRole('button',{name:'Планы',exact:true}).click();
+      await clickIslandRoute(page,'Планы');
       await openSettings.click();
       await settingsDialog.waitFor({state:'visible'});
       await settingsDialog.getByRole('button',{name:/Внешний вид/}).filter({visible:true}).first().click();
@@ -979,11 +976,11 @@ try{
     await page.screenshot({path:'artifacts/budget-browser/'+label+'-settings.png',fullPage:true,animations:'disabled'});
     await settingsDialog.getByRole('button',{name:'Закрыть настройки'}).filter({visible:true}).click();
     await settingsDialog.waitFor({state:'hidden'});
-    await nav.getByRole('button',{name:'Фокус',exact:true}).click();
+    await clickIslandRoute(page,'Фокус');
     await page.getByRole('heading',{name:/^Список покупок$/i}).filter({visible:true}).first().waitFor({state:'hidden'});
     // Reopen from a section with an accessible header action, restore the card,
     // then inspect the PWA guide without opening a native installation dialog.
-    await nav.getByRole('button',{name:'Планы',exact:true}).click();
+    await clickIslandRoute(page,'Планы');
     await openSettings.click();
     await settingsDialog.getByRole('button',{name:/^Персонализация/}).filter({visible:true}).first().click();
     await settingsDialog.getByRole('group',{name:'Персонализация',exact:true}).getByRole('button',{name:'Фокус',exact:true}).click();
@@ -1007,11 +1004,11 @@ try{
     }
     await settingsDialog.getByRole('button',{name:'Закрыть настройки'}).filter({visible:true}).click();
     await settingsDialog.waitFor({state:'hidden'});
-    await nav.getByRole('button',{name:'Фокус',exact:true}).click();
+    await clickIslandRoute(page,'Фокус');
     await page.getByRole('heading',{name:/^Список покупок$/i}).filter({visible:true}).first().waitFor({state:'visible'});
     assert.deepEqual(errors,[],label+': settings runtime errors');
 
-      },{recover:async()=>{await page.getByRole('button',{name:'Планы',exact:true}).filter({visible:true}).first().click();}});
+      },{recover:async()=>{await clickIslandRoute(page,'Планы');}});
       await phase('chart-and-theme',async()=>{
     // Verify actual dashboard surface and interaction geometry at every width.
     const chart=page.getByTestId(width<768?'overview-chart-mobile':'overview-chart-desktop');
@@ -1058,7 +1055,7 @@ try{
     }
     console.log('PASS',label,'login visible, no horizontal overflow or page errors');
 
-      },{recover:async()=>{await page.getByRole('button',{name:'Фокус',exact:true}).filter({visible:true}).first().click();}});
+      },{recover:async()=>{await clickIslandRoute(page,'Фокус');}});
 
       // A populated geometry case must not depend on the default demo's historical dates.
       // Reuse the focused overview's current-month fixture in a separate isolated context.
@@ -1085,7 +1082,7 @@ try{
       if(['phone-390','desktop-1440'].includes(label)){
         await qa.run(label+'/personal-display-only',async()=>{
           await newPage({installed:true,enter:true});
-          const open=async()=>{await page.getByRole('button',{name:/^(Настройки|Настройки и профиль)$/}).filter({visible:true}).first().click();const dialog=page.getByRole('dialog',{name:'Настройки',exact:true});await dialog.waitFor({state:'visible'});return dialog;};
+          const open=async()=>{await page.locator('[data-solis-header]').getByRole('button',{name:'Настройки',exact:true}).click();const dialog=page.getByRole('dialog',{name:'Настройки',exact:true});await dialog.waitFor({state:'visible'});return dialog;};
           let dialog=await open();
           const nav=key=>dialog.locator('[data-settings-nav="'+key+'"]').filter({visible:true}).first();
           const back=async()=>{if(width<768)await dialog.getByRole('button',{name:'Назад',exact:true}).click();};
@@ -1112,26 +1109,26 @@ try{
             const overview=page.getByTestId('overview-scroll-container');
             await overview.waitFor({state:'visible'});
             assert.equal(await overview.getAttribute('data-finance-view'),'personal-only');
-            assert.equal(await overview.locator('[data-testid^="overview-scope-"]').count(),0);
+            assert.equal(await page.locator('[data-solis-header] [data-testid^="overview-scope-"]').count(),0);
             // The desktop summary shell also contains shared organizer widgets.
             // Check the actual financial zones, not their layout ancestor.
             const balance=overview.locator('[data-overview-summary-zone="balance"]').filter({visible:true});
-            const period=overview.locator('[data-overview-summary-zone="period"]').filter({visible:true});
+            const period=overview.locator('.solis-period,.solis-mobile-trend').filter({visible:true});
             await balance.waitFor({state:'visible'});
             await period.waitFor({state:'visible'});
             assert.equal(await balance.count(),1);
             assert.equal(await period.count(),1);
-            const finance=overview.locator('[data-overview-summary-zone="balance"], [data-overview-summary-zone="period"], [data-testid^="overview-chart-"]').filter({visible:true});
+            const finance=overview.locator('.solis-hero,.solis-period,.solis-mobile-trend,[data-warm-month-totals],[data-testid^="overview-chart-"]').filter({visible:true});
             const content=(await finance.allInnerTexts()).join(' ');
             assert.match(await balance.innerText(),/Баланс|Итог личных операций/u);
             assert.doesNotMatch(content,/семейн|сегодня\s*·\s*семья|семейного лимита/iu);
           };
           await close();
           await assertPersonalOverview();
-          await page.locator('nav').getByRole('button',{name:'Бюджет',exact:true}).filter({visible:true}).first().click();
+          await clickIslandRoute(page,'Бюджет');
           const budget=page.locator('[data-tab-panel="budget"]');await budget.waitFor({state:'visible'});
           assert.doesNotMatch(await budget.innerText(),/семейн|траты семьи|все участники/iu);
-          await page.locator('nav').getByRole('button',{name:'Фокус',exact:true}).filter({visible:true}).first().click();
+          await clickIslandRoute(page,'Фокус');
           await assertPersonalOverview();
           await page.reload({waitUntil:'domcontentloaded'});
           const demo=page.getByRole('button',{name:/Локальный демо-режим/});
@@ -1154,15 +1151,17 @@ try{
             await overview.evaluate(el=>{el.scrollTop=0;});
             const g=await overview.evaluate(el=>{
               const visible=e=>e&&e.getClientRects().length&&e.getBoundingClientRect().width>0;
-              const period=[...el.querySelectorAll('[data-overview-summary-zone="period"]')].find(visible);
-              const head=period.querySelector('[data-overview-period-heading]');
-              const title=head.querySelector('[data-overview-summary-heading]');
+              const period=[...el.querySelectorAll('.solis-period,.solis-mobile-trend')].find(visible);
+              const header=document.querySelector('[data-solis-header]'),head=header.querySelector('.solis-header-context');
+              const title=period?.querySelector('h2,h3');
               const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,overflow:e.scrollWidth-e.clientWidth};};
-              const children=[...head.children].filter(visible).map(rect);
+              const children=[...head.querySelectorAll('button')].filter(visible).map(e=>({...rect(e),label:e.getAttribute('aria-label'),hit:e.contains(document.elementFromPoint(e.getBoundingClientRect().x+e.getBoundingClientRect().width/2,e.getBoundingClientRect().y+e.getBoundingClientRect().height/2))}));
               return {head:rect(head),title:rect(title),children,period:rect(period),rootOverflow:el.scrollWidth-el.clientWidth};
             });
-            assert.ok(g.children.length>=2,label+' personal month header missing controls');
+            assert.equal(g.children.length,width<768?1:3,label+' actual personal month controls');
+            assert.ok(g.children.filter(x=>/^Выбрать месяц/.test(x.label)).length===1&&g.children.every(x=>meetsTouchTarget(x)&&x.hit),label+' month controls missing/clipped');
             assert.ok(Math.max(g.head.overflow,g.period.overflow,g.rootOverflow)<=2,label+' personal summary overflow '+JSON.stringify(g));
+            assert.ok(g.title.top>=g.period.top-1&&g.title.bottom<=g.period.bottom+1,label+' actual period heading outside card');
             for(const child of g.children)assert.ok(child.left>=g.head.left-2&&child.right<=g.head.right+2,label+' personal header outside rails');
             for(let i=0;i<g.children.length;i++)for(let j=i+1;j<g.children.length;j++){
               const a=g.children[i],b=g.children[j];
@@ -1178,7 +1177,7 @@ try{
             await page.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),theme);
             await close();
             await capturePersonalR3(theme);
-            await page.locator('nav').getByRole('button',{name:'Бюджет',exact:true}).filter({visible:true}).first().click();
+            await clickIslandRoute(page,'Бюджет');
             const budget=page.locator('[data-tab-panel="budget"]');
             const layout=budget.locator('[data-terra-layout="'+(width<768?'mobile':'desktop')+'"]').filter({visible:true});
             await layout.waitFor({state:'visible'});
@@ -1216,7 +1215,7 @@ try{
             assert.equal(await toggle.getAttribute('aria-expanded'),'true');
             await history.getByRole('combobox',{name:'Тип операций в истории'}).waitFor({state:'visible'});
             await toggle.click();
-            await page.locator('nav').getByRole('button',{name:'Фокус',exact:true}).filter({visible:true}).first().click();
+            await clickIslandRoute(page,'Фокус');
             await assertPersonalOverview();
             console.log('PASS BUDGET B1 PERSONAL '+label+' '+theme+' '+JSON.stringify(geometry));
           }
@@ -1239,7 +1238,7 @@ try{
         const settingsBack=async()=>{if(width<768)await settingsDialog.getByRole('button',{name:'Назад',exact:true}).click();};
         const openMatrix=async()=>{
           await newPage({installed:true,enter:true});
-          await page.getByRole('button',{name:/^(Настройки|Настройки и профиль)$/}).filter({visible:true}).first().click();
+          await page.locator('[data-solis-header]').getByRole('button',{name:'Настройки',exact:true}).click();
           settingsDialog=page.getByRole('dialog',{name:'Настройки',exact:true});
           await settingsDialog.waitFor({state:'visible'});
           await settingsNav('appearance').click();

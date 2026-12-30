@@ -1,5 +1,5 @@
 import {localCrudBundle} from './localCrudBundle.mjs';
-import {openIslandManual} from './islandNavigation.mjs';
+import {clickIslandRoute,openIslandManual} from './islandNavigation.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
@@ -74,8 +74,7 @@ async function openUser(user,viewport){
  console.log('PASS isolated emulator sign-in at '+viewport.width+'px');
  // The bank-import readiness flag depends on unrelated category restoration.
  // Gate this CRUD scenario on the actual authenticated UI and stored record.
- await visible(page.getByRole('button',{name:'Бюджет',exact:true})).waitFor({state:'visible',timeout:60000});
- await visible(page.getByRole('button',{name:'Бюджет',exact:true})).click();
+ await clickIslandRoute(page,'Бюджет');
  await edit(page,original.note).waitFor({state:'visible',timeout:20000});
  return page;
 }
@@ -124,15 +123,16 @@ try{
   await modal.waitFor({state:'hidden'});
   console.log('PASS RC-01 authenticated empty notifications, filter and reopen');
   const nav=b.getByRole('navigation',{name:'Основная навигация',exact:true});
-  const tabButton=name=>nav.getByRole('button',{name,exact:true});
+  const tabButton=name=>nav.locator('[data-solis-hub-button="'+(name==='Бюджет'?'finance':'overview')+'"]');
   const tabPanel=id=>b.locator('[data-tab-panel="'+id+'"]');
   async function requireTab(id,name){
    await tabPanel(id).waitFor({state:'visible',timeout:15000});
+   await b.locator('[data-solis-shell][data-solis-hub="'+(id==='budget'?'finance':'overview')+'"][data-solis-section="'+(id==='budget'?'dashboard':'overview')+'"][data-solis-active-tab="'+id+'"]').waitFor({state:'visible',timeout:15000});
    await nav.locator('button[aria-current="page"]').filter({visible:true}).and(tabButton(name)).waitFor({state:'visible',timeout:15000});
    assert.equal(await tabButton(name).getAttribute('aria-current'),'page','Expected selected tab '+name);
   }
   async function ensureBudget(){
-   if(await tabButton('Бюджет').getAttribute('aria-current')!=='page')await tabButton('Бюджет').click();
+   await clickIslandRoute(b,'Бюджет');
    await requireTab('budget','Бюджет');
    await tabPanel('overview').waitFor({state:'hidden',timeout:15000});
   }
@@ -172,7 +172,7 @@ try{
     phase='tab-transition';
     assert.equal(await tabButton('Бюджет').getAttribute('aria-current'),'page','Navigation source must be Budget');
     assert.notEqual(await tabButton('Фокус').getAttribute('aria-current'),'page','Navigation target must not already be selected');
-    await tabButton('Фокус').click();
+    await clickIslandRoute(b,'Фокус');
     await requireTab('overview','Фокус');
     await tabPanel('budget').waitFor({state:'hidden',timeout:15000});
     console.log('PASS F-04 actual Budget to Overview transition '+kind);
@@ -206,8 +206,7 @@ try{
   notificationFailure=true;
   console.error('FAIL RC-01 notifications:',String(error?.message??error).slice(0,500));
   await b.reload({waitUntil:'domcontentloaded'});
-  await visible(b.getByRole('button',{name:'Бюджет',exact:true})).waitFor({state:'visible',timeout:60000});
-  await visible(b.getByRole('button',{name:'Бюджет',exact:true})).click();
+  await clickIslandRoute(b,'Бюджет');
   await edit(b,original.note).waitFor({state:'visible',timeout:20000});
  }
 
@@ -344,8 +343,7 @@ try{
  console.log('PASS delete selected bank-like duplicate, preserve original, stale second-account editor reconciles server absence');
  // Persistence across reload is mandatory, not just optimistic React state.
  await b.reload({waitUntil:'domcontentloaded'});
- await visible(b.getByRole('button',{name:'Бюджет',exact:true})).waitFor({state:'visible',timeout:60000});
- await visible(b.getByRole('button',{name:'Бюджет',exact:true})).click();
+ await clickIslandRoute(b,'Бюджет');
  await edit(b,'QA переименовано').waitFor({state:'visible'});
  assert.equal((await rows.get()).size,1);
  console.log('PASS authenticated transaction CRUD, imported rename, real rules, two independent sessions, server reread and reload');

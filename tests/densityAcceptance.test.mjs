@@ -93,3 +93,15 @@ test('daily metric geometry accepts the new columns and responsive stacking, rej
  assert.ok(dailyPairGeometryIssues({...columns,rects:[columns.rects[0],rect(154,0,146,40,8)]}).length);
  assert.ok(dailyPairGeometryIssues({...columns,rects:[]}).length);
 });
+
+
+test('SOLIS reference density requires real shared context, 7:5 lead rails and safe stacked composition',()=>{
+ const hero={left:0,right:660,top:0,bottom:320,width:660,height:320},period={left:680,right:1152,top:0,bottom:320,width:472,height:320},lead={left:0,right:1152,width:1152};
+ const m={layout:'solis',hero,period,lead,split:true,adjacent:true,globalHeaderCount:1,toolLabelsValid:true,expectScope:true,monthControls:1,scopeButtons:2,scopeSelected:1,contextOverlap:false,current:true,todayVisible:true,reservePeriodMatches:true,heroHeading:true,periodHeading:true,headingGeometry:true,fundsContentFits:true,amountVisible:true,overflows:[0,0],headerHitIssues:[],headerOverlaps:[],controlSizes:[{width:44,height:44},{width:80,height:44}],moneyRows:[{gap:12,sameLine:true}]};
+ assert.deepEqual(overviewDensityIssues(m),[]);
+ for(const invalid of [{globalHeaderCount:2},{toolLabelsValid:false},{scopeButtons:0},{headingGeometry:false},{fundsContentFits:false},{monthControls:0},{scopeSelected:0},{contextOverlap:true},{todayVisible:false},{reservePeriodMatches:false},{overflows:[3]},{headerHitIssues:['AI Ассистент']},{headerOverlaps:[['Следующий месяц','AI Ассистент']]},{hero:{...hero,width:500,right:500}},{period:{...period,left:655}},{moneyRows:[{gap:-8,sameLine:true}]}])assert.ok(overviewDensityIssues({...m,...invalid}).length,JSON.stringify(invalid));
+ const stacked={...m,split:false,hero:{left:0,right:362,top:20,bottom:340,width:362},period:{left:0,right:362,top:360,bottom:620,width:362},lead:{left:0,right:362,width:362}};
+ assert.deepEqual(overviewDensityIssues(stacked),[]);
+ assert.ok(overviewDensityIssues({...stacked,period:{...stacked.period,top:330}}).length);
+ assert.ok(overviewDensityIssues({...stacked,period:{...stacked.period,left:3}}).length);
+});

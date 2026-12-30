@@ -1,4 +1,5 @@
-import {assertOverviewDensity} from './densityAcceptance.mjs';
+import {clickIslandRoute,waitForSolisEntry} from './islandNavigation.mjs';
+import {assertOverviewDensity,measureOverviewDensity,overviewDensityIssues} from './densityAcceptance.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {makeVisualDataProfiles} from './fixtures/visualDataProfiles.mjs';
@@ -145,14 +146,15 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
    await replace(db,events,profile.events.map(data=>({id:data.id,data})));
    await page.reload({waitUntil:'domcontentloaded'});
    const nav=page.locator('nav');
-   await visible(nav.getByRole('button',{name:'Фокус',exact:true})).waitFor({state:'visible',timeout:60000});
+   await page.locator('[data-terra-tabbar] [data-solis-hub-button=overview]').waitFor({state:'visible',timeout:60000});
    for(const theme of ['light','dark']){
     await settingsRef.set({theme,privacyMode:false,defaultBudgetMode:'family'},{merge:true});
     await page.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),theme);
     for(const [width,height] of [[320,568],[390,844],[1440,900]]){
      await page.setViewportSize({width,height});
      const suffix=width<768?'mobile':'desktop';
-     await visible(nav.getByRole('button',{name:'Фокус',exact:true})).click();
+     await clickIslandRoute(page,'Фокус');
+     await waitForSolisEntry(page);
      const overview=page.locator('[data-tab-panel="overview"]');
      await assertMoney(page,'[data-tab-panel="overview"] [data-overview-month-money]',[profile.expected.incomeCents,profile.expected.expenseCents],profile.id+' overview');
      const label=profile.id+'-'+theme+'-'+width;
@@ -183,9 +185,9 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
      }
      if(width<768){
        const order=await overview.locator('[data-terra-grid="mobile"]>section').filter({visible:true}).evaluateAll(nodes=>nodes.map(el=>el.dataset.testid));
-       const required=['overview-balance-mobile','overview-chart-mobile','overview-categories-mobile','overview-history-mobile'];
+       const required=['overview-balance-mobile','overview-history-mobile','overview-categories-mobile','overview-chart-mobile'];
        const indices=required.map(id=>order.indexOf(id));
-       assert.ok(indices.every((index,i)=>index>=0&&(!i||index>indices[i-1])),label+' A+ default mobile block order '+JSON.stringify(order));
+       assert.ok(indices.every((index,i)=>index>=0&&(!i||index>indices[i-1])),label+' SOLIS default mobile block order '+JSON.stringify(order));
        const stream=overview.locator('[data-terra-grid="mobile"]').filter({visible:true});
        const gap=width<=360?8:12;
        // Read all rects in a single paint: the route itself can translate during entrance.
@@ -195,17 +197,21 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
        });
        const {blocks}=sample;
        assert.equal(sample.rowGap,gap,label+' responsive stream gap '+JSON.stringify(sample));
-       const summary=blocks.find(b=>b.id==='overview-balance-mobile'),attentionRect=blocks.find(b=>b.id==='overview-attention');
+       const summary=blocks.find(b=>b.id==='overview-balance-mobile'),attention=overview.getByTestId('overview-attention').filter({visible:true}),attentionRect=await attention.count()?await attention.boundingBox():null;
+       const preview=await overview.locator('.solis-mobile-trend').filter({visible:true}).boundingBox(),history=await overview.getByTestId('overview-history-mobile').boundingBox();
+       assert.ok(preview&&history&&preview.y>=summary.bottom-1&&preview.y+preview.height<=history.y+1,label+' actual preview must precede history');
        assert.ok(summary,label+' measured balance');
        if(attentionRect){
-        assert.ok(attentionRect.bottom<=summary.top,label+' attention must precede balance');
-        assert.ok(Math.abs(summary.top-attentionRect.bottom-gap)<=1,label+' gap between attention and balance '+JSON.stringify(sample));
+        assert.ok(attentionRect.y+attentionRect.height<=summary.top,label+' attention must precede balance');
+        const intro=await overview.locator('.solis-mobile-intro').filter({visible:true}).boundingBox();
+        assert.ok(intro&&Math.abs(summary.top-(intro.y+intro.height)-gap)<=1,label+' gap between primary intro and balance '+JSON.stringify(sample));
        }
        for(let i=1;i<blocks.length;i++)assert.ok(Math.abs(blocks[i].top-blocks[i-1].bottom-gap)<=1,label+' gap before '+blocks[i].id+' '+JSON.stringify(sample));
        if(width===390&&profile.id==='skewed'&&!attentionRect){
-        const chart=await overview.getByTestId('overview-chart-mobile').boundingBox();
-        const header=await overview.locator('[data-terra-mobile-header]').filter({visible:true}).first().boundingBox();
-        assert.ok(chart.y+44<=height-56&&chart.y>=header.y+header.height,label+' chart heading outside initial viewport '+JSON.stringify(chart));
+        const chart=await overview.locator('.solis-mobile-trend h3').filter({visible:true}).boundingBox();
+        const header=await page.locator('[data-solis-header]').filter({visible:true}).first().boundingBox();
+        assert.ok(chart&&chart.y+chart.height<=height-56&&chart.y>=header.y+header.height,label+' actual forecast heading outside initial viewport '+JSON.stringify(chart));
+        const full=overview.getByTestId('overview-chart-mobile');await full.scrollIntoViewIfNeeded();const hit=await full.getByRole('group',{name:'Период динамики расходов'}).getByRole('button').first().evaluate(e=>{const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return !!t&&e.contains(t);});assert.ok(hit,label+' full chart remains physically reachable');await stream.evaluate(el=>el.closest('[data-testid=overview-scroll-container]').scrollTop=0);
        }
      }
      if(width>=768)await assertOverviewDensity(overview.getByTestId('overview-metrics-desktop'),label+'-profile');
@@ -241,11 +247,14 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
        assert.ok(plotHeight<=44,label+' empty chart wastes plot space '+plotHeight);
      }
      if(width<768){
-       const header=overview.locator('[data-terra-mobile-header]').filter({visible:true}).first();
-       const actions=await header.locator('.terra-mobile-actions>button').evaluateAll(nodes=>nodes.map(el=>{const box=el.getBoundingClientRect(),css=getComputedStyle(el);return {w:box.width,h:box.height,clip:css.backgroundClip,border:parseFloat(css.borderTopWidth)}}));
-       assert.ok(actions.length>=3,label+' missing mobile actions');
-       for(const action of actions){assert.ok(action.w>=43.999&&action.h>=43.999&&action.w<=44.001&&action.h<=44.001,label+' header target '+JSON.stringify(action));assert.equal(action.clip,'padding-box');assert.equal(action.border,4);}
-       assert.ok((await header.boundingBox()).height<=54,label+' header excessive height');
+       const header=page.locator('[data-solis-header]').filter({visible:true}).first();
+       const actions=await header.locator('.solis-header-tools button').evaluateAll(nodes=>nodes.map(el=>{const box=el.getBoundingClientRect(),hit=[[.5,.5],[.2,.2],[.8,.2],[.2,.8],[.8,.8]].every(([x,y])=>el.contains(document.elementFromPoint(box.x+x*box.width,box.y+y*box.height)));return {w:box.width,h:box.height,label:el.getAttribute('aria-label'),disabled:el.disabled||el.getAttribute('aria-disabled')==='true',hit};}));
+       assert.equal(actions.length,6,label+' six real global mobile actions');
+       for(const action of actions){assert.ok(action.w>=43.999&&action.h>=43.999&&action.w<=44.001&&action.h<=44.001&&(action.disabled||action.hit),label+' physical header target '+JSON.stringify(action));}
+       assert.ok((await header.boundingBox()).height<=112,label+' excessive two-row SOLIS header height');
+       // Measures one actual selected period and two scopes, no overlap, no clip
+       // and exact six named tool owners after scrolling back to the real hero.
+       const summary=overview.getByTestId('overview-balance-mobile');const density=await measureOverviewDensity(summary);assert.deepEqual(overviewDensityIssues(density),[],label+' native global mobile context '+JSON.stringify(density));
      }
      if(profile.expected.expenseCents>0){
        const tableButton=chart.getByRole('button',{name:'Таблица',exact:true});
@@ -300,7 +309,7 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
        label,width,expected:profile.expected,elapsedDays:now.getUTCDate()
      });
      if(sections.includes('budget')){
-     await visible(nav.getByRole('button',{name:'Бюджет',exact:true})).click();
+     await clickIslandRoute(page,'Бюджет');
      const budget=page.locator('[data-tab-panel="budget"]');
      await assertMoney(page,'[data-tab-panel="budget"] [data-testid="budget-month-totals"]',[profile.expected.incomeCents,profile.expected.expenseCents,profile.expected.incomeCents-profile.expected.expenseCents],profile.id+' budget',true);
      const layout=visible(budget.locator('[data-terra-layout="'+suffix+'"]'));
@@ -321,7 +330,7 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
   // asynchronous startup-tab effect override navigation before settings arrive.
   // Wait for the real transaction subscription to reflect the new fixture.
   const nav=page.locator('nav');
-  await visible(nav.getByRole('button',{name:'Бюджет',exact:true})).click();
+  await clickIslandRoute(page,'Бюджет');
   const budget=page.locator('[data-tab-panel="budget"]');
   const toolbar=budget.getByTestId('budget-desktop-toolbar');
   await toolbar.waitFor({state:'visible',timeout:60000});

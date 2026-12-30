@@ -214,21 +214,61 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
         const full=overview.getByTestId('overview-chart-mobile');await full.scrollIntoViewIfNeeded();const hit=await full.getByRole('group',{name:'Период динамики расходов'}).getByRole('button').first().evaluate(e=>{const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return !!t&&e.contains(t);});assert.ok(hit,label+' full chart remains physically reachable');await stream.evaluate(el=>el.closest('[data-testid=overview-scroll-container]').scrollTop=0);
        }
      }
-     if(width>=768)await assertOverviewDensity(overview.getByTestId('overview-metrics-desktop'),label+'-profile');
+     if(width>=768)await assertOverviewDensity(overview.getByTestId('overview-metrics-desktop'),label+'-profile',{expectWideMonthlyRows:profile.id==='large-and-long'});
      await inspect(page,visible(overview.locator('[data-terra-layout="'+suffix+'"]')),label+'-overview');
      const category=overview.getByTestId('overview-categories-'+suffix);
      await category.scrollIntoViewIfNeeded();
-     const bars=await category.locator('[data-overview-category-fill]').evaluateAll(nodes=>nodes.map(el=>{
-       const canvas=document.createElement('canvas');canvas.width=1;canvas.height=1;
-       const ctx=canvas.getContext('2d');
-       function rgb(color){ctx.clearRect(0,0,1,1);ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data].slice(0,3);}
-       function luminance(channels){return channels.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);}
-       const a=luminance(rgb(getComputedStyle(el).backgroundColor)),b=luminance(rgb(getComputedStyle(el.parentElement).backgroundColor));
-       return {contrast:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),width:parseFloat(el.style.width)};
-     }));
-     for(const bar of bars){assert.ok(bar.contrast>=3,label+' category bar contrast '+JSON.stringify(bar));assert.ok(bar.width>0,label+' nonzero category share vanished');}
+     const bars=[];
+     // SOLIS rail tracks can be translucent glass over an actual ambient
+     // backdrop. Compare the rendered interior pixels, not uncomposited RGB.
+     for(const fill of await category.locator('[data-overview-category-fill]').all()){
+       await fill.scrollIntoViewIfNeeded();
+       const original=await fill.evaluate(e=>({width:e.style.width,paintedWidth:e.getBoundingClientRect().width,trackWidth:e.parentElement.getBoundingClientRect().width,share:e.closest('[data-category-share-rail]')?.querySelector('[data-overview-category-percent]')?.textContent,row:e.closest('[data-category-share-rail]')?.parentElement?.textContent}));
+       const percent=parseFloat(original.width),expectedWidth=original.trackWidth*percent/100,layoutUnit=1/64;
+       // Actual nonzero amounts below a Chromium layout unit must not be
+       // rounded up to a misleading visual minimum. The exact percentage and
+       // accessible label survive even when no physical pixel can represent it.
+       assert.ok(percent>0&&Number.isFinite(expectedWidth)&&expectedWidth>0,label+' nonzero category share vanished');
+       assert.ok(Math.abs(original.paintedWidth-expectedWidth)<=layoutUnit+0.000001&&(expectedWidth<layoutUnit||original.paintedWidth>0),label+' actual share width inaccurate '+JSON.stringify({original,expectedWidth}));
+       if(percent<1)assert.equal(original.share,'<1%',label+' tiny category share label');
+       const tinyMissing=profile.id==='large-and-long'&&norm(original.row??'').startsWith('Без категории');
+       if(tinyMissing){
+         const truePercent=100*100/profile.expected.expenseCents;
+         assert.ok(Math.abs(percent-truePercent)<=truePercent*1e-5,label+' true one-ruble share must not be visually inflated');
+         assert.match(norm(original.row),/Без категории\s*1 ₽<1%/u,label+' genuine one-ruble tiny category amount and label');
+       }
+       try{
+         // Visual-only probe exposes equal areas even for a 100% fill or a
+         // subpixel share, without touching its true percentage/data/label.
+         await fill.evaluate(e=>{e.style.width='50%';});
+         const box=await fill.evaluate(e=>new Promise((resolve,reject)=>{
+           let stable=0,last='',started=performance.now();
+           const tick=()=>{const r=e.getBoundingClientRect(),t=e.parentElement.getBoundingClientRect(),next=JSON.stringify([r.x,r.y,r.width,r.height,t.x,t.y,t.width,t.height]);
+             const running=e.getAnimations().some(a=>(a.playState==='running'||a.pending)&&Number.isFinite(a.effect?.getComputedTiming().endTime));stable=next===last&&!running?stable+1:0;last=next;
+             if(stable>=2&&Math.abs(r.width-t.width/2)<=1)return resolve({x:t.x,y:t.y,w:t.width,h:t.height});
+             if(performance.now()-started>2000)return reject(Error('Actual category rail did not settle'));requestAnimationFrame(tick);
+           };requestAnimationFrame(tick);
+         }));
+         const screenshot=await page.screenshot({scale:'css',animations:'allow'});
+         const bar=await page.evaluate(async({png,box,width})=>{
+           const bytes=Uint8Array.from(atob(png),c=>c.charCodeAt(0));const bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+           const canvas=document.createElement('canvas');canvas.width=bitmap.width;canvas.height=bitmap.height;const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(bitmap,0,0);bitmap.close();
+           const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)];
+           const y=Math.floor(box.y+box.h/2),radius=Math.min(2,Math.floor(box.w/25));
+           const color=fraction=>{const x=Math.floor(box.x+box.w*fraction);if(y<0||y>=canvas.height||x-radius<0||x+radius>=canvas.width)throw Error('Rail interior pixel outside viewport');const pixels=Array.from({length:radius*2+1},(_,i)=>Array.from(ctx.getImageData(x-radius+i,y,1,1).data));return [0,1,2].map(channel=>median(pixels.map(p=>p[channel])));};
+           const luminosity=channels=>channels.map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
+           const fills=[.2,.35].map(color),tracks=[.65,.8].map(color);
+           const contrasts=fills.flatMap(a=>tracks.map(b=>{const x=luminosity(a),y=luminosity(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}));return {contrast:Math.min(...contrasts),width,fills,tracks};
+         },{png:screenshot.toString('base64'),box,width:parseFloat(original.width)});
+         bars.push({...bar,tinyMissing});assert.ok(bar.contrast>=3,label+' actual painted category bar contrast '+JSON.stringify(bar));assert.ok(bar.width>0,label+' nonzero category share vanished');
+       }finally{
+         await fill.evaluate((e,width)=>{e.style.width=width;},original.width);
+         assert.equal(await fill.evaluate(e=>e.style.width),original.width,label+' visual probe must restore exact share');
+       }
+     }
+     if(profile.id==='large-and-long')assert.equal(bars.filter(b=>b.tinyMissing).length,1,label+' exact tiny missing-category row');
      if(profile.id==='skewed')assert.ok(bars.length>=6,label+' expected six preview categories');
-     const heading=category.locator('h3');
+     const heading=category.getByRole('heading',{name:'Категории',exact:true});
      if(width>=390&&width<768){const lines=await heading.evaluate(el=>el.getBoundingClientRect().height/parseFloat(getComputedStyle(el).lineHeight));assert.ok(lines<=1.05,label+' category heading wraps unnecessarily');}
 
      await page.screenshot({path:out+'/profile-'+label+'-categories.png',animations:'disabled'});
@@ -332,7 +372,7 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
   const nav=page.locator('nav');
   await clickIslandRoute(page,'Бюджет');
   const budget=page.locator('[data-tab-panel="budget"]');
-  const toolbar=budget.getByTestId('budget-desktop-toolbar');
+  const toolbar=page.locator('[data-solis-header]');
   await toolbar.waitFor({state:'visible',timeout:60000});
   const totals='[data-tab-panel="budget"] [data-testid="budget-month-totals"]';
   await assertMoney(page,totals,[0,0,0],'future fixture current month',true);

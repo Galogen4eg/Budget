@@ -782,11 +782,13 @@ try{
     assert.ok(await shoppingPanel.locator('button').count()>0,label+': previously visited shopping state was discarded');
     assert.equal(await shoppingPanel.isVisible(),false,label+': hidden shopping remains visible');
     const calendarView=plans.getByRole('combobox',{name:'Вид календаря',exact:true}).filter({visible:true}).first();
+    await calendarView.waitFor({state:'visible'});await waitForSolisEntry(page);
     for(const value of ['month','week','day','list']){
       await calendarView.selectOption(value);
       assert.equal(await calendarView.inputValue(),value,label+': calendar view '+value);
       const bounds=await calendarView.boundingBox();
-      assert.ok(bounds && bounds.height>=43.95,label+': calendar view target '+value);
+      assert.ok(meetsTouchTarget(bounds),label+': settled calendar view target '+value);
+      assert.ok(await calendarView.evaluate(e=>{const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return !!t&&e.contains(t);}),label+': actual calendar target obstructed '+value);
     }
     await calendarView.selectOption('day');
     await plans.getByRole('button',{name:'Следующий день',exact:true}).filter({visible:true}).first().click();
@@ -1014,6 +1016,8 @@ try{
     const chart=page.getByTestId(width<768?'overview-chart-mobile':'overview-chart-desktop');
     await chart.waitFor({state:'visible'});
     const periods=chart.getByRole('group',{name:/Период динамики расходов/});
+    const day=periods.getByRole('button',{name:'День',exact:true});if(await day.getAttribute('aria-pressed')!=='true')await day.click();
+    await waitForSolisEntry(page);
     const baseHeight=await chart.boundingBox();
     for(const name of ['Неделя','Месяц','День']){
       const tab=periods.getByRole('button',{name,exact:true});
@@ -1022,19 +1026,22 @@ try{
       const size=await tab.boundingBox();
       assert.ok(meetsTouchTarget(size),label+': chart control too small');
     }
+    await waitForSolisEntry(page);
     const endHeight=await chart.boundingBox();
-    assert.ok(baseHeight&&endHeight&&Math.abs(baseHeight.height-endHeight.height)<=2,label+': chart layout jumps after cycling periods');
-    const style=await chart.evaluate(el=>{const s=getComputedStyle(el);return {radius:s.borderTopLeftRadius,bg:s.backgroundColor,border:s.borderTopWidth,shadow:s.boxShadow,overflow:el.scrollWidth-el.clientWidth};});
-    assert.equal(style.radius,'0px',label+': Editorial chart must not have a rounded card frame');
-    assert.equal(style.bg,'rgba(0, 0, 0, 0)',label+': Editorial chart must use the page canvas');
-    assert.equal(style.border,'0px',label+': Editorial chart must not have a decorative border');
-    assert.equal(style.shadow,'none',label+': Editorial chart must not have a decorative shadow');
+    assert.equal(await day.getAttribute('aria-pressed'),'true',label+': chart did not return to same period');
+    assert.ok(baseHeight&&endHeight&&Math.abs(baseHeight.height-endHeight.height)<=2&&Math.abs(baseHeight.width-endHeight.width)<=2,label+': chart layout jumps after settled return to same period');
+    const style=await chart.evaluate(el=>{const s=getComputedStyle(el);return {radius:s.borderTopLeftRadius,bg:s.backgroundColor,border:s.borderTopWidth,shadow:s.boxShadow,blur:s.backdropFilter,overflow:el.scrollWidth-el.clientWidth};});
+    assert.equal(style.radius,'24px',label+': actual SOLIS chart rounded reference surface');
+    assert.notEqual(style.bg,'rgba(0, 0, 0, 0)',label+': actual SOLIS glass material');
+    assert.equal(style.border,'1px',label+': actual SOLIS chart rim');
+    assert.ok(style.blur.includes('blur(28px)'),label+': actual SOLIS chart backdrop blur');
+    assert.equal(style.shadow,'none',label+': lower chart must not add decorative shadow');
     assert.ok(style.overflow<=2,label+': chart horizontal overflow');
     const surface=chart.locator('.recharts-wrapper[tabindex], .recharts-surface[tabindex]').filter({visible:true}).first();
     if(await surface.count()){
       await surface.click({position:{x:8,y:8}});
-      const focus=await surface.evaluate(el=>({visible:el.matches(':focus-visible'),outline:getComputedStyle(el).outlineColor,style:getComputedStyle(el).outlineStyle}));
-      assert.ok(focus.style==='none'||focus.outline==='rgb(74, 124, 89)'||focus.outline==='rgb(139, 196, 155)',label+': unexpected chart focus '+JSON.stringify(focus));
+      const focus=await surface.evaluate(el=>({visible:el.matches(':focus-visible'),outline:getComputedStyle(el).outlineColor,style:getComputedStyle(el).outlineStyle,token:(()=>{const probe=document.createElement('span');probe.style.color='var(--terra-focus)';el.appendChild(probe);const value=getComputedStyle(probe).color;probe.remove();return value;})()}));
+      assert.ok(focus.style==='none'||focus.outline===focus.token,label+': unexpected chart focus '+JSON.stringify(focus));
     }
 
     await page.emulateMedia({reducedMotion:'reduce'});
@@ -1120,7 +1127,7 @@ try{
             assert.equal(await period.count(),1);
             const finance=overview.locator('.solis-hero,.solis-period,.solis-mobile-trend,[data-warm-month-totals],[data-testid^="overview-chart-"]').filter({visible:true});
             const content=(await finance.allInnerTexts()).join(' ');
-            assert.match(await balance.innerText(),/Баланс|Итог личных операций/u);
+            assert.equal(await balance.getByRole('heading',{name:/^(Баланс|Итог личных операций)$/iu}).count(),1,'actual personal finance heading');
             assert.doesNotMatch(content,/семейн|сегодня\s*·\s*семья|семейного лимита/iu);
           };
           await close();

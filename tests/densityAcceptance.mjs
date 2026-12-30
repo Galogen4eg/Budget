@@ -25,7 +25,11 @@ export function overviewDensityIssues(m){
     if(Math.abs(hero.left-period.left)>2||Math.abs(hero.right-period.right)>2)issues.push('stacked SOLIS financial surfaces do not share rails');
    }
   }
-  if(moneyRows.some(r=>r.sameLine&&r.gap>300))issues.push('amounts unnecessarily detached from labels');
+  const wideRows=moneyRows.filter(r=>r.wideMonth);
+  const wideLabels=['Доходы за месяц','Расходы за месяц','Результат месяца'];
+  const intentionalWide=m.expectWideMonthlyRows===true&&wideRows.length===3&&wideRows.every((r,i)=>r.label===wideLabels[i]&&r.value&&r.sameLine&&r.aligned&&r.row&&r.group&&Math.abs(r.row.left-r.group.left)<=1&&Math.abs(r.row.right-r.group.right)<=1&&(!i||r.row.top>=wideRows[i-1].row.bottom-1)&&Math.abs(r.group.left-wideRows[0].group.left)<=1&&Math.abs(r.group.right-wideRows[0].group.right)<=1);
+  if(m.expectWideMonthlyRows===true&&!intentionalWide)issues.push('known wide monthly totals must retain three aligned real rows');
+  if(moneyRows.some(r=>r.sameLine&&r.gap>300&&!(intentionalWide&&r.wideMonth)))issues.push('amounts unnecessarily detached from labels');
   if(moneyRows.some(r=>r.sameLine&&r.gap < -1))issues.push('label overlaps value');
   return issues;
  }
@@ -110,7 +114,9 @@ export async function measureOverviewDensity(summary,{expectScope=true}={}){
    const overlap=context.length===2&&Math.min(context[0].right,context[1].right)-Math.max(context[0].left,context[1].left)>1&&Math.min(context[0].bottom,context[1].bottom)-Math.max(context[0].top,context[1].top)>1;
    const soundRows=[...overview.querySelectorAll('.terra-overview-money-pair>div,.terra-overview-month-result,.terra-daily-pair>div,.solis-trend-metrics>div')].filter(shown).flatMap(row=>{
     const label=row.querySelector('dt,span'),value=row.querySelector('dd,strong');if(!shown(label)||!shown(value))return [];
-    const a=textRect(label),b=textRect(value);return [{gap:b.left-a.right,sameLine:Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1}];
+    const a=textRect(label),b=textRect(value),r=rect(row),group=row.closest('.solis-desktop-totals .terra-overview-month-group[data-wide-money=true]');
+    const inside=x=>x.left>=r.left-1&&x.right<=r.right+1&&x.top>=r.top-1&&x.bottom<=r.bottom+1;
+    return [{gap:b.left-a.right,sameLine:Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1,wideMonth:!!group,label:label.textContent.trim(),value:value.textContent.trim(),row:r,group:group?rect(group):null,aligned:!!group&&row.scrollWidth<=row.clientWidth+1&&getComputedStyle(row).justifyContent==='space-between'&&inside(a)&&inside(b)&&a.right<=b.left+1&&Math.abs(a.left-r.left)<=1&&Math.abs(b.right-r.right)<=1}];
    });
    return {layout:'solis',split:innerWidth>=1024,adjacent:desktop||Boolean(trend),hero:hero?rect(hero):null,period:period?rect(period):null,lead:rect(lead),globalHeaderCount:headers.length,toolLabelsValid,expectScope,monthControls:months.length,scopeButtons:scopeButtons.length,scopeSelected:scopeButtons.filter(b=>b.getAttribute('aria-pressed')==='true').length,contextOverlap:overlap,current:el.dataset.currentPeriod==='true',todayVisible:!!(hero&&first(hero,'[data-testid="overview-daily-desktop"],[data-testid="overview-daily-mobile"]')),reservePeriodMatches:!!reserveLabel&&!!monthLabel&&(monthLabel.includes(reserveLabel)||reserveLabel.includes(monthLabel)),heroHeading:!!heroHeading,periodHeading:!!(periodHeading||period?.getAttribute('aria-label')),headingGeometry:attached(heroHeading,hero)&&attached(periodHeading,period),fundsContentFits,amountVisible:!!amount&&!!accessibleAmount?.textContent?.trim(),overflows:[el,hero,period,header,amount].filter(shown).map(n=>n.scrollWidth-n.clientWidth),headerHitIssues,headerOverlaps,controlSizes:headerButtons.map(rect),moneyRows:soundRows};
   }
@@ -132,8 +138,8 @@ export async function measureOverviewDensity(summary,{expectScope=true}={}){
   return {heritage:!!el.closest('[data-heritage="overview"]'),layout:el.closest('[data-warm-kinetic=foundation]')&&el.closest('[data-terra-layout=mobile]')?'warm-mobile-period-first':el.dataset.overviewLayout,containerWidth,lanes,balanceContentHeight:el.querySelector('.terra-overview-funds-core')?.getBoundingClientRect().height,width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,current:el.dataset.currentPeriod==='true',zones,headings,monthPickerZone:zoneOf('[data-testid="overview-month-selector-desktop"],[data-testid="overview-month-selector"]'),scopeZone:zoneOf('[data-testid="overview-scope-desktop"],[data-testid="overview-scope-mobile"]'),todayZone:zoneOf('[data-testid="overview-daily-desktop"],[data-testid="overview-daily-mobile"]'),reservePeriodVisible:!!el.querySelector('.terra-overview-reserve-period')?.getClientRects().length||!![...el.closest('[data-testid=overview-scroll-container]').querySelectorAll('.warm-mobile-account-details .terra-overview-reserve-period')].find(e=>e.getClientRects().length),periodTitleLines,moneyRows:pairs};
  },expectScope);
 }
-export async function assertOverviewDensity(summary,label){
- const m=await measureOverviewDensity(summary),issues=overviewDensityIssues(m);
+export async function assertOverviewDensity(summary,label,{expectWideMonthlyRows=false}={}){
+ const m=await measureOverviewDensity(summary);m.expectWideMonthlyRows=expectWideMonthlyRows;const issues=overviewDensityIssues(m);
  console.log('DENSITY OVERVIEW '+label+' '+JSON.stringify({m,issues}));
  assert.equal(issues.length,0,label+' '+issues.join('; '));
  return m;

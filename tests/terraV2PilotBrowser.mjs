@@ -18,6 +18,25 @@ async function targetSize(locator,label){
  for(let frame=0;frame<40&&!meetsTouchTarget(rect);frame++){await new Promise(r=>setTimeout(r,25));rect=await locator.boundingBox();}
  assert.ok(meetsTouchTarget(rect),label+' too small after bounded entrance settling '+JSON.stringify(rect));
 }
+// SOLIS intentionally retains the full-height right drawer during a nested
+// selector. Its actual content must remain as compact as the former dialog,
+// with every real option and back action physically reachable.
+async function compactDrawerSelector(dialog,label,contentMax,buttonCount){
+ await dialog.getByRole('button',{name:'Назад',exact:true}).waitFor({state:'visible'});
+ const controls=await dialog.getByRole('button').filter({visible:true}).all();
+ assert.equal(controls.length,buttonCount,label+' real selector option count');
+ for(const c of controls)await targetSize(c,label+' real selector control');
+ const g=await dialog.evaluate(root=>{
+  const rect=e=>{const r=e.getBoundingClientRect();return{x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom}};
+  const bounds=rect(root),heading=root.querySelector('h2'),buttons=[...root.querySelectorAll('button')].filter(e=>e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');
+  return {drawer:root.getAttribute('data-solis-drawer'),bounds,viewport:[innerWidth,innerHeight],heading:heading?rect(heading):null,buttons:buttons.map(e=>{const r=rect(e);return{label:e.getAttribute('aria-label')||e.textContent.trim(),rect:r,hit:[[.5,.5],[.2,.2],[.8,.2],[.2,.8],[.8,.8]].every(([x,y])=>e.contains(document.elementFromPoint(r.x+x*r.w,r.y+y*r.h)))};})};
+ });
+ assert.ok(g.drawer==='true'&&Math.abs(g.bounds.w-448)<=1&&Math.abs(g.bounds.right-g.viewport[0])<=1&&Math.abs(g.bounds.y)<=1&&Math.abs(g.bounds.h-g.viewport[1])<=1,label+' expected actual SOLIS right drawer '+JSON.stringify(g));
+ assert.ok(g.heading&&g.buttons.length===buttonCount&&Math.max(g.heading.bottom,...g.buttons.map(b=>b.rect.bottom))-g.bounds.y<=contentMax,label+' oversized nested selector content '+JSON.stringify(g));
+ assert.ok(g.buttons.every(b=>b.rect.w>=43.999&&b.rect.h>=43.999&&b.rect.x>=g.bounds.x-1&&b.rect.right<=g.bounds.right+1&&b.rect.y>=g.bounds.y-1&&b.rect.bottom<=g.bounds.bottom+1&&b.hit),label+' inaccessible nested selector '+JSON.stringify(g));
+ console.log('SOLIS COMPACT SELECTOR '+JSON.stringify({label,...g}));
+}
+
 // Capture extra narrow sizes in the same open draft, not another full navigation matrix.
 async function captureNarrowStates(page,mobile,theme,inspect){
  if(!mobile)return;
@@ -52,20 +71,29 @@ async function modalPointerSample(page,control,id,results){
  await control.scrollIntoViewIfNeeded();
  const fine=await page.evaluate(()=>matchMedia('(hover: hover) and (pointer: fine)').matches);
  assert.ok(fine,id+' desktop hover requires fine pointer');
- const settle=()=>new Promise(r=>setTimeout(r,220));
+ // In a loaded native browser the transition may still be pending even
+ // after 220ms wall time. Wait for actual finite effects and stable geometry
+ // and computed appearance on the requested pointer state instead.
+ const settle=hovered=>control.evaluate((e,hovered)=>new Promise((resolve,reject)=>{
+  let previous='',stable=0,frames=0;const start=performance.now();
+  const tick=()=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e),next=JSON.stringify([r.x,r.y,r.width,r.height,s.backgroundColor,s.color,s.borderColor,s.borderRadius,s.boxShadow,s.outlineStyle,s.outlineWidth,s.padding]);
+   const running=e.getAnimations().some(a=>(a.playState==='running'||a.pending)&&Number.isFinite(a.effect?.getComputedTiming().endTime));frames++;stable=next===previous&&!running&&e.matches(':hover')===hovered?stable+1:0;previous=next;
+   if(frames>=3&&stable>=2)return resolve();if(performance.now()-start>2000)return reject(Error('Actual pointer state did not settle: '+JSON.stringify({hovered,running,next})));requestAnimationFrame(tick);
+  };requestAnimationFrame(tick);
+ }),hovered);
  const state=()=>control.evaluate(e=>{
   const r=e.getBoundingClientRect(),s=getComputedStyle(e);
   return {x:r.x,y:r.y,w:r.width,h:r.height,background:s.backgroundColor,color:s.color,border:s.borderColor,radius:s.borderRadius,shadow:s.boxShadow,outline:s.outlineStyle,outlineWidth:s.outlineWidth,padding:s.padding,disabled:e.matches(':disabled')||e.getAttribute('aria-disabled')==='true',selected:e.getAttribute('aria-pressed')??e.getAttribute('aria-selected'),busy:e.getAttribute('aria-busy'),hovered:e.matches(':hover')};
  });
  const appearance=s=>[s.background,s.color,s.border,s.radius,s.shadow,s.outline,s.outlineWidth,s.padding].join('|');
  const stable=(a,b)=>['x','y','w','h'].every(k=>Math.abs(a[k]-b[k])<=1)&&a.padding===b.padding&&a.radius===b.radius;
- await page.mouse.move(0,0);await settle();
+ await page.mouse.move(0,0);await settle(false);
  const idle=await state();
  await capture(page,'pointer-'+id+'-idle');
- await control.hover();await settle();
+ await control.hover();await settle(true);
  const hovered=await state();
  await capture(page,'pointer-'+id+'-hover');
- await page.mouse.move(0,0);await settle();
+ await page.mouse.move(0,0);await settle(false);
  const exit=await state();
  const problems=[];
  if(!stable(idle,hovered)||!stable(idle,exit))problems.push('geometry changed');
@@ -138,7 +166,7 @@ async function assertTerraLayoutGeometry(overview,label,width){
  const g=await layout.evaluate(root=>{
   const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
   const visible=e=>e&&e.getClientRects().length>0;
-  const surfaces=[...root.querySelectorAll('.terra-layout-surface,.solis-hero,.solis-period,.solis-mobile-trend')].filter(visible).map(e=>{const c=getComputedStyle(e),head=e.querySelector('[data-overview-section-head]');return {id:e.dataset.testid||e.className,material:e.matches('.solis-hero,.solis-period,.solis-mobile-trend,.terra-overview-list-card,.terra-overview-chart-card'),rect:rect(e),padding:[c.paddingTop,c.paddingRight,c.paddingBottom,c.paddingLeft].map(parseFloat),head:visible(head)?rect(head):null,overflow:e.scrollWidth-e.clientWidth};});
+  const surfaces=[...root.querySelectorAll('.terra-layout-surface,.solis-hero,.solis-period,.solis-mobile-trend')].filter(visible).map(e=>{const c=getComputedStyle(e),head=e.querySelector('[data-overview-section-head]');return {id:e.dataset.testid||e.className,material:e.matches('.solis-hero,.solis-period,.solis-mobile-trend,.terra-overview-list-card,.terra-overview-chart-card'),hero:e.matches('.solis-hero'),rect:rect(e),padding:[c.paddingTop,c.paddingRight,c.paddingBottom,c.paddingLeft].map(parseFloat),head:visible(head)?rect(head):null,overflow:e.scrollWidth-e.clientWidth};});
   const lead=root.querySelector('.solis-lead-grid'),stream=root.querySelector('[data-terra-grid=mobile]');
   return {surfaces,lead:lead?rect(lead):null,stream:stream?{rect:rect(stream),children:[...stream.children].filter(visible).map(rect)}:null,containerWidth:root.clientWidth};
  });
@@ -146,7 +174,7 @@ async function assertTerraLayoutGeometry(overview,label,width){
  for(const card of g.surfaces){
   assert.ok(card.rect.width>0&&card.rect.height>0&&card.overflow<=2,label+' surface clipped '+JSON.stringify(card));
   assert.ok(card.padding.every(p=>Number.isFinite(p)&&p>=0&&p<=32),label+' unreasonable card padding '+JSON.stringify(card));
-  if(card.material)assert.ok(card.padding[1]>=13&&card.padding[3]>=13&&Math.abs(card.padding[1]-card.padding[3])<=1,label+' actual reference card inset/alignment '+JSON.stringify(card));
+  if(card.material){if(width<=320&&card.hero)assert.ok(card.padding.every((n,i)=>Math.abs(n-[10,8,10,8][i])<=1)&&Math.abs(card.padding[1]-card.padding[3])<=1,label+' authored narrow hero inset '+JSON.stringify(card));else assert.ok(card.padding[1]>=13&&card.padding[3]>=13&&Math.abs(card.padding[1]-card.padding[3])<=1,label+' actual reference card inset/alignment '+JSON.stringify(card));}
   if(card.head)assert.ok(card.head.left>=card.rect.left-1&&card.head.right<=card.rect.right+1&&card.head.top>=card.rect.top-1&&card.head.bottom<=card.rect.bottom+1,label+' card heading not on content rails '+card.id);
  }
  if(width<768){assert.ok(g.stream&&g.stream.children.length>=5,label+' mobile stream');for(let i=1;i<g.stream.children.length;i++){const a=g.stream.children[i-1],b=g.stream.children[i];assert.ok(b.top>=a.bottom-1,label+' overlapping mobile sections');}}
@@ -335,7 +363,10 @@ async function overviewGeometryCase(page,{theme,width,height}){
       const labels=await group.locator('dt,[data-testid="overview-month-result"]>span').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
       const amounts=await group.locator('dd,[data-testid="overview-month-result"]>strong').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
       assert.equal(labels.length,3,label+' missing monthly values');assert.equal(amounts.length,3);
-      assert.ok(labels.every((x,i)=>Math.abs(x.top-labels[0].top)<=1&&amounts[i].top>=x.bottom-1&&Math.abs(amounts[i].left-x.left)<=1&&(!i||x.left>labels[i-1].right)),label+' monthly column axes');
+      const bounds=await group.boundingBox(),right=bounds.x+bounds.width,bottom=bounds.y+bounds.height;
+      assert.ok(labels.every((x,i)=>amounts[i].top>=x.bottom-1&&Math.abs(amounts[i].left-x.left)<=1&&x.width>0&&amounts[i].width>0&&[x,amounts[i]].every(r=>r.left>=bounds.x-1&&r.right<=right+1&&r.top>=bounds.y-1&&r.bottom<=bottom+1)),label+' all three actual monthly labels/amounts aligned within own surface');
+      assert.ok(Math.abs(labels[0].top-labels[1].top)<=1&&Math.abs(amounts[0].top-amounts[1].top)<=1&&labels[1].left>=Math.max(labels[0].right,amounts[0].right)+1,label+' actual income/expense column axes');
+      assert.ok(labels[2].top>=Math.max(amounts[0].bottom,amounts[1].bottom)-1&&amounts[2].top>=labels[2].bottom-1,label+' monthly result must occupy its separate nonoverlapping row');
      }
      const zones=await summary.locator('.solis-lead-grid > :is(.solis-hero,.solis-period)').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
      assert.equal(zones.length,2,label+' two primary SOLIS zones');
@@ -677,6 +708,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
  const selected=new Set(sections);
  if(!selected.size||selected.size!==sections.length||sections.some(s=>!NAVIGATION_SECTIONS.includes(s)))throw Error('Invalid pilot selection');
  const overview=page.locator('[data-tab-panel="overview"]');
+ const globalHeader=page.locator('[data-solis-header]');
  try{
   for(const theme of ['light','dark']){
    for(const [width,height] of [[1440,900],[390,844]]){
@@ -768,8 +800,8 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     assert.equal(await button(periods,'День').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
     await page.emulateMedia({reducedMotion:'no-preference'});
     if(mobile){
-     const picker=button(overview,/^Выбрать месяц:/,false);
-     await picker.click();const monthGroup=overview.locator('#overview-month-controls-mobile');
+     const picker=button(globalHeader,/^Выбрать месяц:/,false);
+     await picker.click();const monthGroup=globalHeader.locator('#solis-overview-months');
      await monthGroup.waitFor({state:'visible'});
      const menuBounds=await monthGroup.boundingBox();
      assert.ok(menuBounds&&menuBounds.x>=-1&&menuBounds.x+menuBounds.width<=width+1,label+' month menu outside viewport '+JSON.stringify(menuBounds));
@@ -790,10 +822,10 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const expectedWeek='Текущий период: 26–29 ноября 2026';
     assert.equal(await eventPeriod.innerText(),expectedWeek,label+' current week scope');
     const emptyMonthHistory=overview.getByTestId(mobile?'overview-history-mobile':'overview-history-desktop');
-    const monthPicker=button(overview,/^Выбрать месяц/,false);
+    const monthPicker=button(globalHeader,/^Выбрать месяц/,false);
     const moveMonth=async(step,count)=>{
      if(mobile&&await monthPicker.getAttribute('aria-expanded')!=='true')await monthPicker.click();
-     const controls=mobile?overview.locator('#overview-month-controls-mobile'):overview;
+     const controls=mobile?globalHeader.locator('#solis-overview-months'):globalHeader;
      for(let i=0;i<count;i++){
       const beforeMonth=await monthPicker.getAttribute('aria-label');
       await button(controls,step>0?'Следующий месяц':'Предыдущий месяц').click();
@@ -832,7 +864,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
      await assertDailyPairGeometry(daily.locator('dl'),label);
     }
     // Exercise modal focus and real UI states without contacting AI providers or writing a ledger.
-    const notificationTrigger=button(mobile?overview:page,'Уведомления');
+    const notificationTrigger=button(globalHeader,'Уведомления');
     await notificationTrigger.click();
     const notificationDialog=page.getByTestId('terra-notifications-dialog');
     await notificationDialog.waitFor({state:'visible'});
@@ -843,14 +875,18 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     if(!mobile)await modalPointerSample(page,unreadFilter,'notifications-filter-'+label,modalPointerResults);
     const unreadCount=Number((await unreadFilter.innerText()).match(/\d+/)?.[0]);
     assert.ok(Number.isInteger(unreadCount)&&unreadCount>=0,label+' unread count absent');
-    assert.equal(await describedText(notificationTrigger),unreadCount?'Непрочитанных уведомлений: '+unreadCount:null,label+' notification accessible count');
+    const pendingReview=notificationDialog.getByTestId('pending-review-notification');
+    const pendingCountText=await pendingReview.isVisible()?await pendingReview.getByText(/^На разбор:/).innerText():null;
+    const pendingCount=pendingCountText===null?0:Number(pendingCountText.match(/^На разбор: (\d+)$/)?.[1]);
+    assert.ok(Number.isInteger(pendingCount)&&pendingCount>=0&&(pendingCountText===null||pendingCount>0&&unreadCount>=1),label+' actual review count absent');
+    assert.equal(await describedText(notificationTrigger),unreadCount?'Уведомлений: '+unreadCount+', операций на разбор: '+pendingCount:null,label+' notification and actual pending-review accessible counts');
     await targetSize(unreadFilter,label+' unread filter');await unreadFilter.click();
     assert.equal(await unreadFilter.getAttribute('aria-pressed'),'true');
     if(!mobile)await modalPointerSample(page,unreadFilter,'notifications-selected-'+label,modalPointerResults);
     await capture(page,'overview-notifications-'+label);
     await page.keyboard.press('Escape');await notificationDialog.waitFor({state:'hidden'});
     assert.equal(await notificationTrigger.evaluate(el=>document.activeElement===el),true,label+' notifications focus return');
-    const assistantTrigger=button(mobile?overview:page.locator('.warm-desktop-utility'),'AI Ассистент');
+    const assistantTrigger=button(globalHeader,'AI Ассистент');
     await assistantTrigger.click();
     const assistant=page.getByTestId('terra-ai-dialog');await assistant.waitFor({state:'visible'});
     await noOverflow(assistant,label+' assistant');
@@ -963,14 +999,14 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await targetSize(assigneeTrigger,label+' assignee trigger');await assigneeTrigger.click();
     const backFromAssignee=button(dayEditor,'Назад');await backFromAssignee.waitFor({state:'visible'});
     await targetSize(backFromAssignee,label+' assignee back');
-    if(!mobile){const bounds=await dayEditor.boundingBox();assert.ok(bounds&&bounds.width<=512.01&&bounds.height<=360,label+' oversized two-member selector '+JSON.stringify(bounds));}
+    if(!mobile)await compactDrawerSelector(dayEditor,label+' two-member selector',360,3);
     await noOverflow(dayEditor,label+' assignee selector');await capture(page,'overview-day-assignee-'+label);
     await page.keyboard.press('Escape');await assigneeTrigger.waitFor({state:'visible'});
     assert.equal(await assigneeTrigger.evaluate(el=>document.activeElement===el),true,label+' assignee focus return');
     const bindingTrigger=button(dayEditor,'Привязать к платежу');
     await targetSize(bindingTrigger,label+' payment link');await bindingTrigger.click();
     await button(dayEditor,'Не привязывать').waitFor({state:'visible'});
-    if(!mobile){const bounds=await dayEditor.boundingBox();assert.ok(bounds&&bounds.width<=512.01&&bounds.height<=480,label+' oversized three-payment selector '+JSON.stringify(bounds));}
+    if(!mobile)await compactDrawerSelector(dayEditor,label+' three-payment selector',480,5);
     await noOverflow(dayEditor,label+' payment selector');await capture(page,'overview-day-payment-binding-'+label);
     // Exercise the real history entry as well as Escape in the preceding selector.
     await page.evaluate(()=>window.history.back());await bindingTrigger.waitFor({state:'visible'});
@@ -1077,7 +1113,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await capture(page,'overview-reserve-invalid-'+label);
     await page.keyboard.press('Escape');await reserveDialog.waitFor({state:'hidden'});
     assert.equal(await reserveTrigger.evaluate(el=>document.activeElement===el),true,label+' reserve focus return');
-    const overviewSettingsTrigger=button(mobile?overview:page,mobile?'Настройки и профиль':'Настройки');
+    const overviewSettingsTrigger=button(globalHeader,'Настройки');
     await overviewSettingsTrigger.click();
     const overviewSettings=page.getByRole('dialog',{name:'Настройки',exact:true});
     await overviewSettings.waitFor({state:'visible'});
@@ -1527,7 +1563,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await button(dialog,mobile?'Закрыть или вернуться назад':'Закрыть').click();
     await dialog.waitFor({state:'hidden'});
     // Privacy is the existing personal setting, not a local mock.
-    const hide=button(overview,'Скрыть суммы');await hide.click();
+    const hide=button(globalHeader,'Скрыть суммы');await hide.click();
     await chart.getByText('График скрыт в режиме приватности',{exact:true}).waitFor({state:'visible'});
     assert.equal(await chart.locator('.recharts-wrapper').count(),0);
     if(await daily.isVisible()){
@@ -1550,7 +1586,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     await button(dialog,mobile?'Назад к операциям':'Реестр операций').click();
     await button(dialog,mobile?'Закрыть или вернуться назад':'Закрыть').click();
     await dialog.waitFor({state:'hidden'});
-    await button(overview,'Показать суммы').click();
+    await button(globalHeader,'Показать суммы').click();
     await chart.getByText('График скрыт в режиме приватности',{exact:true}).waitFor({state:'hidden'});
     console.log('PASS TERRA V2 PILOT '+label+' overview/analytics, period, targets, chart geometry and privacy');
     // Budget uses the exact same populated family and selected month.
@@ -2120,7 +2156,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     });
     if(selected.has('settings'))await sectionCase('settings',async()=>{
     await clickIslandRoute(page,'Фокус');
-    await button(mobile?overview:page,mobile?'Настройки и профиль':'Настройки').click();
+    await button(globalHeader,'Настройки').click();
     const settings=page.getByRole('dialog',{name:'Настройки',exact:true});
     await settings.waitFor({state:'visible'});
     await button(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Мой профиль/,false).click();

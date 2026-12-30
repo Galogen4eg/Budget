@@ -32,7 +32,7 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
   await modal.getByRole('group',{name:'Персонализация',exact:true}).getByRole('button',{name:'Фокус',exact:true}).click();
   await section.waitFor({state:'visible'});
  };
- const close=async()=>{await visible(modal.getByRole('button',{name:'Закрыть настройки',exact:true})).click();await modal.waitFor({state:'hidden'});};
+ const close=async()=>{await visible(modal.getByRole('button',{name:'Закрыть настройки',exact:true})).click();await modal.waitFor({state:'hidden'});/* A fresh-open menu is defined after the actual retained visual exit detaches. Rapid same-owner reentry intentionally keeps its submenu. */await page.locator('[data-solis-portal] .warm-settings-dialog').waitFor({state:'detached',timeout:2500});};
  const setVisible=async(id,value)=>{
   const box=section.locator('[data-widget-id="'+id+'"]').getByRole('checkbox');
   await box.setChecked(value);

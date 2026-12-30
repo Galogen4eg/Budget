@@ -90,11 +90,11 @@ async function inventory(id){
    const balance=mobile?el.querySelector('[data-testid="overview-balance-mobile"]'):metrics;
    if(!chart||!balance)return null;
    const hero=balance.querySelector('.solis-hero'),period=el.querySelector(mobile?'.solis-mobile-trend':'.solis-period');
-   const glass=e=>{if(!e||!e.getClientRects().length)return false;const s=getComputedStyle(e);return (s.backgroundImage!=='none'||s.backgroundColor!=='rgba(0, 0, 0, 0)')&&parseFloat(s.borderRadius)>=14&&parseFloat(s.borderTopWidth)>=1&&s.borderTopColor!=='rgba(0, 0, 0, 0)'&&s.boxShadow!=='none'&&s.backdropFilter.includes('blur(')&&e.scrollWidth<=e.clientWidth+2;};
+   const glass=(e,shadow=true)=>{if(!e||!e.getClientRects().length)return false;const s=getComputedStyle(e);return (s.backgroundImage!=='none'||s.backgroundColor!=='rgba(0, 0, 0, 0)')&&parseFloat(s.borderRadius)>=14&&parseFloat(s.borderTopWidth)>=1&&s.borderTopColor!=='rgba(0, 0, 0, 0)'&&(shadow?s.boxShadow!=='none':s.boxShadow==='none')&&s.backdropFilter.includes('blur(')&&e.scrollWidth<=e.clientWidth+2;};
    // The formerly flat Warm anchor is now actual reference glass. Keep the
    // money/real chart contract and explicitly verify all three actual surfaces.
    const amount=balance.querySelector('[data-warm-money-value]');
-   const financialSurface=balance.hasAttribute('data-overview-financial-summary')&&Boolean(amount?.getClientRects().length&&amount.textContent?.trim())&&glass(hero)&&glass(period)&&glass(chart);
+   const financialSurface=balance.hasAttribute('data-overview-financial-summary')&&Boolean(amount?.getClientRects().length&&amount.textContent?.trim())&&glass(hero)&&glass(period)&&glass(chart,false);
    return {financialSurface,chartFits:chart.scrollWidth<=chart.clientWidth+1,chartWidth:chart.clientWidth,metricsFit:mobile||Array.from(metrics.children).every(e=>e.scrollWidth<=e.clientWidth+1)};
   });
   if(!result||!result.financialSurface||!result.chartFits||result.chartWidth<220||!result.metricsFit)throw new Error('Overview visual contract: '+JSON.stringify(result));
@@ -281,6 +281,10 @@ async function checkSections(){
   action='cancel editor';await button(editor,'Закрыть модальное окно').click();
   const discard=page.getByRole('button',{name:'Отменить ввод',exact:true});await discard.waitFor({state:'visible'});await discard.click();
   await heading.waitFor({state:'hidden'});
+  // Logical close scrubs the dialog immediately; the actual FAB owner restores
+  // focus after the retained exit shell physically detaches.
+  await page.locator('[data-solis-drawer-present]').waitFor({state:'detached',timeout:2500});
+  await page.waitForFunction(()=>document.activeElement===document.querySelector('[data-testid=warm-island-add]'),{},{timeout:2000});
   if(!await page.getByTestId('warm-island-add').evaluate(el=>document.activeElement===el))throw new Error('Focus not restored to editor trigger');
  });
  await reload();
@@ -339,7 +343,10 @@ async function checkSections(){
   await grid.waitFor({state:'hidden'});
   if(target==='debt')await expectVisible(p.getByRole('region',{name:'Сводка по долгам'}));
   else{
-   await expectVisible(p.getByRole('heading',{name,exact:true}));
+   if(target==='receipts'){
+    await expectVisible(page.locator('[data-solis-shell][data-solis-hub=operations][data-solis-section=receipts][data-solis-active-tab=services]'));
+    await expectVisible(p.locator('[data-solis-receipt-shell=true]').getByRole('heading',{name:'Чек / QR',exact:true}));
+   }else await expectVisible(p.getByRole('heading',{name,exact:true}));
    await button(p,'Все сервисы').click();
    await expectVisible(grid);
   }

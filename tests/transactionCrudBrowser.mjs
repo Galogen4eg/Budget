@@ -117,8 +117,12 @@ try{
   await modal.getByText('Нет новых уведомлений',{exact:true}).waitFor({state:'visible'});
   await modal.getByRole('button',{name:'Закрыть',exact:true}).click();
   await modal.waitFor({state:'hidden'});
+  // The dialog is logically closed immediately; wait for its real retained
+  // .30s exit owner to detach before asserting a genuinely fresh all filter.
+  await b.locator('[data-solis-portal].solis-notification-overlay').waitFor({state:'detached',timeout:2000});
   await open.click();
   await modal.getByText('Нет уведомлений',{exact:true}).waitFor({state:'visible'});
+  assert.equal(await modal.getByRole('button',{name:'Все 0',exact:true}).getAttribute('aria-pressed'),'true','Fresh open must reset the actual all filter');
   await modal.getByRole('button',{name:'Закрыть',exact:true}).click();
   await modal.waitFor({state:'hidden'});
   console.log('PASS RC-01 authenticated empty notifications, filter and reopen');

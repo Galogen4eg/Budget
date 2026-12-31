@@ -1,5 +1,5 @@
 import {localCrudBundle} from './localCrudBundle.mjs';
-import {clickIslandRoute,openIslandManual} from './islandNavigation.mjs';
+import {clickIslandRoute,openIslandManual,waitForSolisEntry} from './islandNavigation.mjs';
 import {createQaCollector} from './qaCaseCollector.mjs';
 import {meetsTouchTarget} from './touchTargetGeometry.mjs';
 import {runTerraV2Pilot,runTerraGeometryPilot} from './terraV2PilotBrowser.mjs';
@@ -174,8 +174,7 @@ async function openUser(user,viewport){
  console.log('PASS isolated emulator sign-in at '+viewport.width+'px');
  // The bank-import readiness flag depends on unrelated category restoration.
  // Gate this CRUD scenario on the actual authenticated UI and stored record.
- await visible(page.getByRole('button',{name:'Бюджет',exact:true})).waitFor({state:'visible',timeout:60000});
- await visible(page.getByRole('button',{name:'Бюджет',exact:true})).click();
+ await clickIslandRoute(page,'Бюджет');
  await edit(page,original.note).waitFor({state:'visible',timeout:20000});
  return page;
 }
@@ -247,7 +246,7 @@ if(process.argv.includes('--ux-system-audit')){
   const planning=page=>visible(page.getByTestId('budget-planning'));
   const food=page=>planning(page).locator('button[data-limit-category="food"]');
   for(const page of [a,b]){
-   await visible(page.locator('nav').getByRole('button',{name:'Бюджет',exact:true})).click();
+   await clickIslandRoute(page,'Бюджет');
    await planning(page).waitFor({state:'visible'});
   }
   const amount=page=>planning(page).getByRole('textbox',{name:/Лимит в месяц/});
@@ -364,7 +363,7 @@ if(process.argv.includes('--ux-system-audit')){
    await b.setViewportSize(previousCategoryViewport);
   }
   await refreshLimitSuccess();
-  await visible(b.locator('nav').getByRole('button',{name:'Фокус',exact:true})).click();
+  await clickIslandRoute(b,'Фокус');
   await limitSuccess.first().waitFor({state:'hidden',timeout:1500}).catch(()=>{throw Error('Previous limit success survives tab change');});
   assert.deepEqual((await limitSettings.get()).data().categoryBudgets,beforeLimits);
   assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),beforeLedger,'Feedback scope test changed ledger');
@@ -400,11 +399,11 @@ if(process.argv.includes('--ux-system-audit')){
    for(const theme of ['light','dark']){
     await settingsRef.set({theme,privacyMode:false},{merge:true});
     await b.reload({waitUntil:'domcontentloaded'});
-    await visible(b.locator('nav').getByRole('button',{name:'Фокус',exact:true})).waitFor({state:'visible',timeout:60000});
-    await visible(b.locator('nav').getByRole('button',{name:'Фокус',exact:true})).click();
+    await b.locator('[data-terra-tabbar] [data-solis-hub-button=overview]').waitFor({state:'visible',timeout:60000});
+    await clickIslandRoute(b,'Фокус');
     await b.getByTestId('overview-chart-desktop').waitFor({state:'visible',timeout:30000});
     await b.waitForFunction(theme=>document.documentElement.classList.contains('dark')===(theme==='dark'),theme);
-    await visible(b.locator('nav').getByRole('button',{name:'Планы',exact:true})).click();
+    await clickIslandRoute(b,'Планы');
     const plans=b.locator('[data-tab-panel="plans"]');
     const grid=plans.getByTestId('plans-month-grid');
     await grid.waitFor({state:'visible',timeout:30000});
@@ -416,7 +415,11 @@ if(process.argv.includes('--ux-system-audit')){
     const more=grid.getByRole('button',{name:'Показать все события на '+eventDate+', ещё 11 событий',exact:true});
     await more.waitFor({state:'visible',timeout:30000});
     assert.match(await more.innerText(),/Ещё 11/);
+    // The genuine route entrance can still scale the 44px target. Require
+    // natural settled geometry and an actual native hit, not a smaller bound.
+    await waitForSolisEntry(b);await more.scrollIntoViewIfNeeded();
     assert.ok(meetsTouchTarget(await more.boundingBox()),theme+' remaining-event button target');
+    assert.ok(await more.evaluate(e=>{const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return !!t&&e.contains(t);}),theme+' remaining-event actual target obstructed');
     const describedBy=await dayButton.getAttribute('aria-describedby');
     assert.equal(describedBy,'plans-desktop-month-count-'+eventDate);
     assert.equal((await grid.locator('[id="'+describedBy+'"]').textContent()).trim(),'12 событий');
@@ -459,7 +462,7 @@ if(process.argv.includes('--ux-system-audit')){
   await b.setViewportSize({width:1440,height:900});
   await b.emulateMedia({reducedMotion:'no-preference'});
   await b.reload({waitUntil:'domcontentloaded'});
-  await visible(b.locator('nav').getByRole('button',{name:'Фокус',exact:true})).waitFor({state:'visible',timeout:60000});
+  await b.locator('[data-terra-tabbar] [data-solis-hub-button=overview]').waitFor({state:'visible',timeout:60000});
   await b.waitForFunction(theme=>document.documentElement.classList.contains('dark')===(theme==='dark'),theme);
  };
  await navigationQa.run('navigation audit light',async()=>{
@@ -500,7 +503,7 @@ async function nav(p,id,name){
 async function reset(p){
  await p.reload({waitUntil:'domcontentloaded'});
  await p.waitForFunction(()=>window.__budgetAlfaSyncProtocol===2,null,{timeout:60000});
- await btn(p.locator('nav'),'Бюджет').waitFor({state:'visible',timeout:45000});
+ await p.locator('[data-terra-tabbar] [data-solis-hub-button=overview]').waitFor({state:'visible',timeout:45000});
 }
 const savingsSettingsOnly=process.argv.includes('--savings-settings-only');
 async function scenario(name,fn){
@@ -596,12 +599,13 @@ await scenario('AI assistant history survives close, reopen and page reload on m
     const panel=document.querySelector('[data-testid="terra-ai-dialog"]');
     if(!panel)return false;
     const rect=panel.getBoundingClientRect();
-    return rect.top>=-1&&rect.bottom<=innerHeight+1&&rect.left>=-1&&rect.right<=innerWidth+1;
+    return rect.top>=-1&&Math.abs(rect.bottom-innerHeight)<=1&&rect.left>=-1&&Math.abs(rect.right-innerWidth)<=1;
    });
    const box=await d.boundingBox();
    const view=page.viewportSize();
-   assert.ok(box&&box.width>=(desktop?Math.min(1200,view.width-48)-2:view.width-2),'Chat must use available viewport width');
-   assert.ok(box&&box.height>=(desktop?view.height-50:view.height-2),'Chat must use available viewport height');
+   const wide=view.width>=640,expectedWidth=wide?Math.min(view.width,448):view.width,expectedHeight=wide?view.height:view.height*.90;
+   assert.ok(box&&Math.abs(box.width-expectedWidth)<=2,'Chat must use the actual reference drawer width');
+   assert.ok(box&&Math.abs(box.height-expectedHeight)<=2&&Math.abs(box.x+box.width-view.width)<=1&&Math.abs(box.y+box.height-view.height)<=1,'Chat must use its bottom/right anchored reference drawer');
    assert.ok(box.x>=-1&&box.y>=-1&&box.x+box.width<=view.width+1&&box.y+box.height<=view.height+1,'Chat must fit viewport');
    const composer=await d.getByTestId('terra-ai-composer').boundingBox();
    assert.ok(composer&&composer.y+composer.height<=view.height+1,'Composer must remain inside viewport');
@@ -792,7 +796,7 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  },{key:notificationStorageKey,eventId:qaEvent.id});
  await reset(a);
  await a.setViewportSize({width:390,height:844});
- const qaBell=a.locator('[data-terra-mobile-header] button[aria-label="Уведомления"]:visible');
+ const qaBell=a.locator('[data-solis-header] button[aria-label="Уведомления"]:visible');
  await qaBell.waitFor({state:'visible'});
  await qaBell.click();
  const qaNotifications=a.getByTestId('terra-notifications-dialog');
@@ -818,7 +822,7 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  console.log('PASS deleted calendar event does not navigate');
  phase='notification review navigation';
  await a.setViewportSize({width:390,height:844});
- const mobileBell=a.locator('[data-terra-mobile-header] button[aria-label="Уведомления"]').first();
+ const mobileBell=a.locator('[data-solis-header] button[aria-label="Уведомления"]').first();
  await mobileBell.waitFor({state:'visible'});
  const bellDescriptionId=await mobileBell.getAttribute('aria-describedby');
  assert.ok(bellDescriptionId,'Mobile bell exposes pending review count');
@@ -826,7 +830,7 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  phase='shared notification count in both mobile chat headers';
  await clickIslandRoute(a,'Чат');
  const chat=a.locator('[data-tab-panel="chat"]');
- const chatBell=chat.getByRole('button',{name:'Уведомления',exact:true}).filter({visible:true});
+ const chatBell=a.locator('[data-solis-header]').getByRole('button',{name:'Уведомления',exact:true}).filter({visible:true});
  const checkChatBell=async()=>{
   await chatBell.waitFor({state:'visible'});
   assert.equal(await chatBell.count(),1);
@@ -846,7 +850,7 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  await visible(chat.getByRole('heading',{name:'Семейные беседы',exact:true})).waitFor({state:'visible'});
  await checkChatBell();
  await a.screenshot({path:'artifacts/terra-v2-pilot/chat-shared-notification-list-390.png',animations:'disabled'});
- await visible(a.locator('nav').getByRole('button',{name:'Фокус',exact:true})).click();
+ await clickIslandRoute(a,'Фокус');
  await mobileBell.waitFor({state:'visible'});
  console.log('PASS shared chat notification action in both mobile headers');
  phase='notification review navigation';
@@ -869,12 +873,6 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  const originalViewport=a.viewportSize();
  const personalThemeRef=family.collection('members').doc(owner.uid).collection('config').doc('settings');
  const originalTheme=(await personalThemeRef.get()).data()?.theme??'light';
- const luminance=rgb=>{
-  const channels=rgb.match(/[\d.]+/g)?.slice(0,3).map(Number);
-  assert.equal(channels?.length,3,'Expected computed RGB: '+rgb);
-  return channels.map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[0.2126,0.7152,0.0722][i],0);
- };
- const contrast=(fg,bg)=>{const a=luminance(fg),b=luminance(bg);return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05);};
  await mkdir('artifacts/terra-v2-pilot',{recursive:true});
  try{
  for(const theme of ['light','dark']){
@@ -888,11 +886,21 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
   await list.evaluate(el=>{el.scrollTop=0;});
   // Capture before assertions, including both themes and narrow viewports.
   await dialog.screenshot({path:'artifacts/terra-v2-pilot/budget-import-review-'+label+'-geometry.png',animations:'disabled'});
-  const badge=await dialog.getByTestId('import-unrecognized-status').evaluate(el=>({fg:getComputedStyle(el).color,bg:getComputedStyle(el).backgroundColor}));
-  const searchColors=await header.getByRole('searchbox',{name:'Поиск по выписке'}).evaluate(el=>({fg:getComputedStyle(el,'::placeholder').color,bg:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderTopColor}));
-  assert.ok(contrast(badge.fg,badge.bg)>=4.5,'Import '+label+' unrecognized status contrast '+JSON.stringify(badge));
-  assert.ok(contrast(searchColors.fg,searchColors.bg)>=4.5,'Import '+label+' search placeholder contrast '+JSON.stringify(searchColors));
-  assert.ok(contrast(searchColors.border,searchColors.bg)>=3,'Import '+label+' search boundary contrast '+JSON.stringify(searchColors));
+  // Check actually painted colors, not opaque interpretations of CSSOM
+  // color(srgb ... / alpha). Both the field and outside boundary must pass.
+  const actual=await dialog.evaluate(root=>{
+    const cvs=document.createElement('canvas');cvs.width=cvs.height=1;const ctx=cvs.getContext('2d',{willReadFrequently:true});
+    const parse=c=>{ctx.clearRect(0,0,1,1);ctx.fillStyle='rgba(0,0,0,0)';ctx.fillStyle=c;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data].map((n,i)=>i===3?n/255:n);};
+    const blend=(a,b)=>a.slice(0,3).map((v,i)=>v*a[3]+b[i]*(1-a[3]));
+    const painted=e=>{const raw=[];for(let n=e;n;n=n.parentElement){const s=getComputedStyle(n),bg=parse(s.backgroundColor);raw.push({color:s.backgroundColor,rgba:bg,image:s.backgroundImage});if(bg[3]>=.9999)break;}let bg=[255,255,255];for(const v of raw.slice().reverse())bg=blend(v.rgba,bg);return{raw,bg,solid:raw.at(-1)?.rgba[3]>=.9999&&raw.every(v=>v.image==='none')};};
+    const lum=c=>c.slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0),ratio=(a,b)=>(Math.max(lum(a),lum(b))+.05)/(Math.min(lum(a),lum(b))+.05);
+    const badge=root.querySelector('[data-testid=import-unrecognized-status]'),search=root.querySelector('input[aria-label="Поиск по выписке"]'),bulb=painted(badge),field=painted(search),s=getComputedStyle(search),ancestor=painted(search.parentElement),bc=parse(s.borderTopColor),outer=s.backgroundClip==='padding-box'?ancestor.bg:field.bg,border=blend(bc,outer),fg=parse(getComputedStyle(search,'::placeholder').color),warning=parse(getComputedStyle(badge).color);
+    return {badge:{fg:getComputedStyle(badge).color,background:bulb,ratio:ratio(blend(warning,bulb.bg),bulb.bg)},search:{fg:getComputedStyle(search,'::placeholder').color,bg:field,clip:s.backgroundClip,borderColor:s.borderTopColor,borderPainted:border,ancestor,placeholderRatio:ratio(blend(fg,field.bg),field.bg),boundaryRatio:ratio(border,field.bg),externalBoundaryRatio:ratio(border,ancestor.bg)}};
+  });
+  assert.ok(actual.badge.background.solid&&actual.badge.ratio>=4.5,'Import '+label+' actual unrecognized status contrast '+JSON.stringify(actual.badge));
+  assert.ok(actual.search.bg.solid&&actual.search.placeholderRatio>=4.5,'Import '+label+' actual search placeholder contrast '+JSON.stringify(actual.search));
+  assert.ok(actual.search.ancestor.solid&&actual.search.boundaryRatio>=3&&actual.search.externalBoundaryRatio>=3,'Import '+label+' actual composited search boundary contrast '+JSON.stringify(actual.search));
+  console.log('PASS ACTUAL IMPORT CONTRAST '+label+' '+JSON.stringify(actual));
   for(const area of [header,list,footer]){
    const geometry=await area.evaluate(el=>({id:el.dataset.testid,width:el.clientWidth,scrollWidth:el.scrollWidth,height:el.clientHeight,overflowing:[...el.querySelectorAll('*')].filter(n=>n.getClientRects().length&&n.getBoundingClientRect().right>el.getBoundingClientRect().right+2&&!n.closest('[aria-label="Фильтр операций выписки"]')).slice(0,8).map(n=>({tag:n.tagName,label:n.getAttribute('aria-label'),width:n.getBoundingClientRect().width,right:n.getBoundingClientRect().right}))}));
    assert.ok(geometry.scrollWidth<=geometry.width+2,'Import '+width+' horizontal overflow '+JSON.stringify(geometry));
@@ -1009,7 +1017,7 @@ await scenario('ALFA partial import, replay, mobile review action and persistenc
  await action.waitFor({state:'hidden'});
  phase='notification cleared after review';
  await a.setViewportSize({width:390,height:844});
- const resolvedBell=a.locator('[data-terra-mobile-header] button[aria-label="Уведомления"]').first();
+ const resolvedBell=a.locator('[data-solis-header] button[aria-label="Уведомления"]').first();
  await resolvedBell.waitFor({state:'visible'});
  await resolvedBell.click();
  const resolvedNotifications=a.getByTestId('terra-notifications-dialog');
@@ -1239,8 +1247,8 @@ await scenario('SHP Terra filtered clear, template preview and pantry transfer',
  const peerStock=p.locator('[data-pantry-id="'+moved.id+'"]');
  await peerStock.waitFor({state:'visible',timeout:20000});
  await b.waitForFunction(id=>Array.from(document.querySelectorAll('[data-pantry-id]')).some(el=>el.getAttribute('data-pantry-id')===id&&el.textContent.includes('1.25 кг')&&el.getClientRects().length),moved.id).catch(async()=>{assert.match(await peerStock.innerText(),/1\.25 кг/);});
- await btn(p,/^Кладовая/,false).click();
- await btn(q,/^Кладовая/,false).click();
+ await btn(p,'К покупкам').click();
+ await btn(q,'К покупкам').click();
  phase='template preview does not write';
  const before=JSON.stringify((await shopping.get()).docs.map(doc=>[doc.id,doc.data()]));
  await btn(p,/Быстрые списки/,false).click();
@@ -1369,11 +1377,11 @@ await scenario('SET-02 personal theme persistence and isolation',async()=>{
   await b.emulateMedia({colorScheme:'dark'});await b.waitForFunction(()=>document.documentElement.classList.contains('dark'));
   await b.emulateMedia({colorScheme:'light'});await b.waitForFunction(()=>!document.documentElement.classList.contains('dark'));
   assert.equal((await other.get()).data().theme,'light');
-  await nav(b,'overview','Фокус');await btn(panel(b,'overview'),'Скрыть суммы').click();
+  await nav(b,'overview','Фокус');await btn(b.locator('[data-solis-header]'),'Скрыть суммы').click();
   await currentDoc(ref,x=>x.data()?.privacyMode===true,'personal privacy');
   assert.notEqual((await other.get()).data()?.privacyMode,true);
-  await reset(b);await nav(b,'overview','Фокус');await btn(panel(b,'overview'),'Показать суммы').waitFor({state:'visible'});
-  await btn(panel(b,'overview'),'Показать суммы').click();await currentDoc(ref,x=>x.data()?.privacyMode===false,'restore privacy');
+  await reset(b);await nav(b,'overview','Фокус');await btn(b.locator('[data-solis-header]'),'Показать суммы').waitFor({state:'visible'});
+  await btn(b.locator('[data-solis-header]'),'Показать суммы').click();await currentDoc(ref,x=>x.data()?.privacyMode===false,'restore privacy');
  }finally{
   await ref.set({theme:'light',privacyMode:false},{merge:true});await b.emulateMedia({colorScheme:null});
  }
@@ -1394,9 +1402,13 @@ await scenario('MENU restored hidden navigation on desktop and mobile',async()=>
    await hidden.waitFor({state:'visible',timeout:20000});
    for(const [id,name] of [['budget','Бюджет'],['plans','Планы'],['shopping','Покупки'],['chat','Чат'],['services','Сервисы']]){
     phase='open hidden '+name+' '+width;
-    assert.equal(await b.locator('nav').getByRole('button',{name,exact:true}).filter({visible:true}).count(),0);
-    const link=btn(hidden,name);assert.ok(meetsTouchTarget(await link.boundingBox()));
+    const hubs=await b.locator('[data-terra-tabbar] [data-solis-hub-button]').filter({visible:true}).evaluateAll(nodes=>nodes.map(el=>el.dataset.solisHubButton));
+    assert.deepEqual(hubs,['overview'],'All non-overview destinations must be hidden in the dock');
+    const link=btn(hidden,name);await link.waitFor({state:'visible'});await waitForSolisEntry(b);await link.scrollIntoViewIfNeeded();assert.ok(meetsTouchTarget(await link.boundingBox()));
+    assert.ok(await link.evaluate(e=>{const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return !!t&&e.contains(t);}),name+' actual hidden shortcut center hit');
     await link.click();await panel(b,id).waitFor({state:'visible'});
+    const [hub,section]={budget:['finance','dashboard'],plans:['home','calendar'],shopping:['home','shopping'],chat:['family','chat'],services:['home','services']}[id];
+    await b.locator('[data-solis-shell][data-solis-hub="'+hub+'"][data-solis-section="'+section+'"][data-solis-active-tab="'+id+'"]').waitFor({state:'visible'});
     await nav(b,'overview','Фокус');
    }
   }
@@ -1492,18 +1504,20 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
    await b.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),theme);
    await b.setViewportSize({width:390,height:844});
    const pairs=await editor.locator('input[placeholder]').evaluateAll(inputs=>inputs.map(el=>{
-    const luminance=color=>{
-     const channels=color.match(/[\d.]+/g).slice(0,3).map(v=>Number(v)/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4);
-     return .2126*channels[0]+.7152*channels[1]+.0722*channels[2];
-    };
-    const placeholder=getComputedStyle(el,'::placeholder'),style=getComputedStyle(el);
-    const fg=placeholder.color,bg=style.backgroundColor,ink=style.color;
-    const a=luminance(fg),b=luminance(bg),c=luminance(ink);
-    return {id:el.id,fg,bg,ink,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),inkRatio:(Math.max(c,b)+.05)/(Math.min(c,b)+.05),opacity:Number(placeholder.opacity),transition:style.transitionProperty};
+    const canvas=document.createElement('canvas');canvas.width=canvas.height=1;const ctx=canvas.getContext('2d',{willReadFrequently:true});
+    const parse=color=>{ctx.clearRect(0,0,1,1);ctx.fillStyle='rgba(0,0,0,0)';ctx.fillStyle=color;ctx.fillRect(0,0,1,1);return [...ctx.getImageData(0,0,1,1).data].map((v,i)=>i===3?v/255:v);};
+    const composite=(fg,bg)=>fg.slice(0,3).map((v,i)=>v*fg[3]+bg[i]*(1-fg[3]));
+    const layers=[];for(let n=el;n;n=n.parentElement){const s=getComputedStyle(n),rgba=parse(s.backgroundColor);layers.push({bg:s.backgroundColor,rgba,image:s.backgroundImage});if(rgba[3]>=.9999)break;}
+    const solid=layers.at(-1)?.rgba[3]>=.9999&&layers.every(x=>x.image==='none');
+    let effectiveBg=[255,255,255];for(const layer of layers.slice().reverse())effectiveBg=composite(layer.rgba,effectiveBg);
+    const luminance=channels=>channels.slice(0,3).map(v=>v/255).map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+    const placeholder=getComputedStyle(el,'::placeholder'),style=getComputedStyle(el),fg=placeholder.color,bg=style.backgroundColor,ink=style.color;
+    const a=luminance(composite(parse(fg),effectiveBg)),b=luminance(effectiveBg),c=luminance(composite(parse(ink),effectiveBg));
+    return {id:el.id,fg,bg,ink,effectiveBg,solid,ratio:(Math.max(a,b)+.05)/(Math.min(a,b)+.05),inkRatio:(Math.max(c,b)+.05)/(Math.min(c,b)+.05),opacity:Number(placeholder.opacity),transition:style.transitionProperty};
    }));
    assert.equal(pairs.length,5,'Expected all five wallet placeholders');
    for(const pair of pairs){
-    assert.ok(pair.ratio>=4.5&&pair.opacity===1,theme+' wallet placeholder contrast '+JSON.stringify(pair));
+    assert.ok(pair.solid&&pair.ratio>=4.5&&pair.opacity===1,theme+' wallet actual painted placeholder contrast '+JSON.stringify(pair));
     assert.ok(pair.inkRatio>=4.5&&pair.transition==='none',theme+' wallet field theme transition '+JSON.stringify(pair));
    }
    const selectStyle=await editor.locator('#wallet-category').evaluate(el=>({bg:getComputedStyle(el).backgroundColor,ink:getComputedStyle(el).color,transition:getComputedStyle(el).transitionProperty}));
@@ -1605,12 +1619,13 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
  assert.equal(await success.getAttribute('role'),'status');
  assert.equal(await success.evaluate(el=>getComputedStyle(el).position),'static','Wallet success feedback must be in normal flow');
  assert.equal(await b.locator('[data-sonner-toast]').filter({hasText:'Карта сохранена'}).count(),0,'Wallet save leaked into global toast');
- const serviceHeader=visible(panel(b,'services').locator('[data-terra-mobile-header]'));
+ const serviceHeader=visible(panel(b,'services').locator('[data-wallet-root] > header'));
+ const globalHeader=b.locator('[data-solis-header]');
  const addButton=btn(panel(b,'services'),'Добавить карту');
  await serviceHeader.waitFor({state:'visible'});
- const [statusBox,headerBox,addBox]=await Promise.all([success.boundingBox(),serviceHeader.boundingBox(),addButton.boundingBox()]);
+ const [statusBox,headerBox,addBox,globalBox]=await Promise.all([success.boundingBox(),serviceHeader.boundingBox(),addButton.boundingBox(),globalHeader.boundingBox()]);
  const intersects=(x,y)=>x.x<y.x+y.width&&x.x+x.width>y.x&&x.y<y.y+y.height&&x.y+x.height>y.y;
- assert.ok(statusBox&&headerBox&&addBox&&!intersects(statusBox,headerBox)&&!intersects(statusBox,addBox),'Wallet inline success overlaps controls');
+ assert.ok(statusBox&&headerBox&&addBox&&globalBox&&!intersects(statusBox,headerBox)&&!intersects(statusBox,addBox)&&!intersects(statusBox,globalBox),'Wallet inline success overlaps controls');
  await addButton.click({trial:true});
  await b.screenshot({path:'artifacts/terra-v2-pilot/wallet-success-header-390.png',animations:'disabled'});
  await b.setViewportSize({width:1440,height:900});
@@ -1706,8 +1721,14 @@ await scenario('SVC-wallet create, rename, second-user read, delete',async()=>{
     await b.screenshot({path:'artifacts/terra-v2-pilot/wallet-card-'+theme+'-'+width+'.png',animations:'disabled'});
     await walletCard.locator('[data-wallet-code-trigger]').click();
     await walletDialog.waitFor({state:'visible'});
+    // Visibility is logical while the genuine .36 entrance still scales the
+    // panel. Await native actionability + neutral matrix before strict targets.
+    await walletDialog.getByRole('button',{name:'Редактировать',exact:true}).click({trial:true});
+    await b.waitForFunction(()=>{const e=document.querySelector('[data-solis-wallet-code-overlay] [role=dialog]');if(!e)return false;const raw=getComputedStyle(e).transform,m=new DOMMatrixReadOnly(raw==='none'?undefined:raw);return Math.abs(m.a-1)<.00001&&Math.abs(m.d-1)<.00001&&Math.abs(m.b)<.00001&&Math.abs(m.c)<.00001&&Math.abs(m.e)<.5&&Math.abs(m.f)<.5;},{},{timeout:2000});
     assert.ok(await walletDialog.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Wallet code dialog overflow '+width);
-    for(const control of await walletDialog.getByRole('button').all())assert.ok(meetsTouchTarget(await control.boundingBox()),'Wallet dialog touch target '+width);
+    const codeControls=await walletDialog.getByRole('button').all();assert.equal(codeControls.length,6,'Six real wallet dialog controls');
+    for(const control of codeControls){await control.scrollIntoViewIfNeeded();assert.ok(meetsTouchTarget(await control.boundingBox()),'Wallet dialog settled touch target '+width);assert.ok(await control.evaluate(e=>{const r=e.getBoundingClientRect(),t=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return e.disabled||!!t&&e.contains(t);}), 'Wallet dialog actual target obstructed '+width);}
+    await walletDialog.locator('[data-wallet-code-scroll]').evaluate(e=>e.scrollTop=0);
     const scroll=walletDialog.locator('[data-wallet-code-scroll]');
     const footer=walletDialog.locator('[data-wallet-code-actions]');
     const assertFooter=async()=>{
@@ -2049,7 +2070,7 @@ await scenario('SET-savings account opening UI persistence, scope isolation and 
  const saveOpening=p=>btn(section(p),'Сохранить остаток');
  const openSettings=async(p)=>{
   await nav(p,'overview','Фокус');
-  const trigger=p.viewportSize().width<768?btn(panel(p,'overview'),'Настройки и профиль'):btn(p,'Настройки');
+  const trigger=btn(p.locator('[data-solis-header]'),'Настройки');
   await trigger.click();await modal(p).waitFor({state:'visible'});
  };
  const selectSection=async(p,name)=>{
@@ -2373,7 +2394,7 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
   assert.equal(await btn(dialog,'Настройки внутренних переводов').count(),0);
   await btn(dialog,'Закрыть синхронизацию').click();await dialog.waitFor({state:'hidden'});
   await nav(a,'overview','Фокус');
-  await btn(panel(a,'overview'),'Настройки и профиль').click();
+  await btn(a.locator('[data-solis-header]'),'Настройки').click();
   const settings=a.locator('[data-terra-settings]');
   await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Банковские счета/,false).click();
   const accounts=settings.getByTestId('alfa-bank-accounts');
@@ -2413,7 +2434,7 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
   assert.equal(JSON.stringify((await inbox.get()).docs.map(d=>[d.id,d.data()])),queueBefore);
   await accounts.screenshot({path:'artifacts/terra-v2-pilot/bank-accounts-mobile.png'});
   await btn(settings,'Закрыть настройки').click();await settings.waitFor({state:'hidden'});
-  await reset(a);await nav(a,'overview','Фокус');await btn(panel(a,'overview'),'Настройки и профиль').click();
+  await reset(a);await nav(a,'overview','Фокус');await btn(a.locator('[data-solis-header]'),'Настройки').click();
   await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Банковские счета/,false).click();
   await accounts.getByText('Накопительный счёт 3',{exact:true}).waitFor({state:'visible'});
   await btn(settings,'Закрыть настройки').click();await settings.waitFor({state:'hidden'});
@@ -2425,6 +2446,8 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
   const savedBefore=await snapshot(rows),queuedBefore=await snapshot(inbox);
   await btn(panel(a,'budget'),'Синхронизация Альфа-Банка').click();
   const sync=a.getByTestId('alfa-sync-dialog');
+  // The actual unpaired status request resolves after the modal mounts.
+  await btn(sync,'Подключить компьютер').waitFor({state:'visible'});
   const viewport=a.viewportSize();
   await mkdir('artifacts/terra-v2-pilot',{recursive:true});
   for(const [width,height] of [[320,568],[1280,800]]){
@@ -2546,7 +2569,7 @@ await scenario('SET-duplicates nested review focus, cancel and return',async()=>
  for(const page of [a,b]){
   phase='duplicate review '+page.viewportSize().width;
   await nav(page,'overview','Фокус');
-  await btn(page,page.viewportSize().width<768?'Настройки и профиль':'Настройки').click();
+  await btn(page,'Настройки').click();
   const settings=page.locator('[data-terra-settings]');
   await btn(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Управление данными/,false).click();
   const trigger=btn(settings,'Найти дубли');

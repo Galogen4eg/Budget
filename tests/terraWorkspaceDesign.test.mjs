@@ -15,12 +15,13 @@ test('voice and transaction forms have no decorative bounce or full-dialog drag 
  const shopping=read('components/ShoppingListDesktop.tsx'),form=read('components/AddTransactionModal.tsx');
  assert.doesNotMatch(shopping,/animate-bounce|animate-ping/);
  assert.doesNotMatch(form,/drag="y"|Автоправило уже запомнено|АКТИВНО/);
- assert.match(form,/role="dialog" aria-modal="true"/);
+ assert.match(form,/role=\{solisDrawer&&!present\?undefined:"dialog"\} aria-modal=\{solisDrawer&&!present\?undefined:"true"\}/);
 });
 test('desktop month picker exposes a named options group',()=>{
  const code=read('components/overview/OverviewHeaderBar.tsx');
  assert.match(code,/aria-controls="overview-month-options"/);
- assert.match(code,/id="overview-month-options" role="group" aria-label="Доступные месяцы"/);
+ assert.match(code,/<SolisPopoverFrame[^>]*id="overview-month-options" label="Доступные месяцы"/);
+ const popup=read('components/SolisPopoverFrame.tsx');assert.match(popup,/id=\{present\?id:undefined\} role=\{present\?'group':undefined\} aria-label=\{present\?label:undefined\}/);assert.match(popup,/\{present\?children:null\}/);
 });
 
 test('mobile budget calendar uses a fluid seven-column grid and semantic selected state',()=>{
@@ -38,6 +39,7 @@ test('Editorial merge retains accessible history filter disclosure',()=>{
  const s=read('components/BudgetHistoryControls.tsx');
  assert.match(s,/const filtersId=React.useId\(\)/);
  assert.match(s,/aria-expanded=\{filtersOpen\} aria-controls=\{filtersId\}/);
- assert.match(s,/\{filtersOpen&&<div id=\{filtersId\}/);
+ assert.match(s,/\{\(solis\|\|filtersOpen\)&&<div id=\{filtersId\}/);
+ assert.match(s,/\{!solis&&<button[^>]+aria-expanded=\{filtersOpen\}/);
  assert.match(s,/Number\(historyType!=='all'\)\+Number\(historyCategory!==null\)/);
 });

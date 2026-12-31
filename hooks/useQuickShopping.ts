@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useRef } from 'react';
 import { ShoppingItem } from '../types';
-import { parseQuickShoppingInput, createShoppingItemsFromQuickText } from '../utils/quickShoppingParser';
+import { parseQuickShoppingInput, createShoppingItemsFromQuickText, QUICK_SHOPPING_CLARIFY } from '../utils/quickShoppingParser';
 import { recordCommittedShoppingEvents, applyCommittedShoppingChanges } from '../utils/shoppingManager';
 import { saveShoppingMerge } from '../utils/db';
 import {useWarmShoppingCompletion,type WarmShoppingCompletion} from './useWarmShoppingCompletion';
@@ -61,7 +61,7 @@ export function useQuickShopping({
       }
       const targetMemberId = currentMemberId;
       const parsedItems = createShoppingItemsFromQuickText(raw, targetMemberId);
-      if (parsedItems.length === 0) return;
+      if (parsedItems.length === 0) {toast.error(QUICK_SHOPPING_CLARIFY);return;}
 
             if (!familyId) throw new Error('Семейный аккаунт недоступен');
       const {

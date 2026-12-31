@@ -10,8 +10,8 @@ test('overview uses content-width layout and matching dashboard card surfaces',(
  // The shared layout context replaces the old overview-only container.
  assert.match(s,/className="terra-layout-context[^"]*" data-terra-layout="mobile"/);
  assert.match(s,/data-terra-layout="desktop" className="terra-layout-context[^"]*terra-layout-page/);
- assert.match(s,/data-overview-lane="funds"/);
- assert.match(s,/data-overview-lane="analytics"/);
+ assert.match(s,/className="solis-lead-grid"/);
+ assert.match(s,/className="solis-dashboard-lower"/);
  assert.match(s,/data-overview-lane="stack"/);
  assert.match(s,/new ResizeObserver\(update\)/);
  assert.match(css,/\.terra-overview-lane\{\s*display:flex;flex-direction:column;align-items:stretch;gap:16px/);
@@ -48,38 +48,43 @@ test('overview list actions use readable semantic colors and short shopping prev
  assert.match(q,/displayShoppingItems.slice\(0, 4\)/);assert.match(c,/width=\{analyticsMoneyAxisWidth\(axis\.domainMax,mobile\)\}/);
 });
 
-test('Overview A keeps daily guidance with funds and places period analytics beside them',()=>{
+test('SOLIS keeps daily guidance with funds, period context and accessible full analytics',()=>{
  const s=read('components/TerraOverview.tsx'),css=read('public/terra-ui.css');
  assert.match(s,/data-overview-composition="b-plus-r2"/);
  for(const id of ['overview-daily-mobile','overview-daily-reserve-desktop']){
   const daily=s.indexOf('data-testid="'+id+'"');
   assert.ok(daily>=0,id);
   const identity=s.lastIndexOf('terra-overview-funds-identity',daily);
-  const accounts=s.indexOf('terra-overview-funds-accounts',daily);
-  assert.ok(identity>=0&&accounts>daily,id+' must precede accounts within the funds zone');
+  const accounts=id==='overview-daily-mobile'?s.lastIndexOf('{mobileAccountDetails}',daily):s.indexOf('terra-overview-funds-accounts',daily);
+  assert.ok(identity>=0&&(id==='overview-daily-mobile'?accounts>identity&&accounts<daily:accounts>daily),id+' keeps actual accounts and daily guidance inside hero in the specified reading order');
  }
- assert.match(s,/const mainWidgets=\['category_analysis','week_events'\]/);
- assert.match(s,/const asideWidgetIds=\['month_chart','recent_transactions','shopping'\]/);
+ assert.match(s,/const solisDefaultLowerOrder=\['recent_transactions','category_analysis','month_chart','shopping','week_events'\]/);
+ assert.match(s,/const solisReferenceOrder=!settings.widgets\?\.some\(w=>Number.isInteger\(w.overviewOrder\)\)/);
  assert.match(s,/const chartInSummary=firstAsideWidget==='month_chart'/);
- assert.match(s,/const asideWidgets=asideWidgetIds\.filter\(id=>!chartInSummary\|\|id!=='month_chart'\)/);
+ assert.match(s,/const firstAsideWidget=widgetOrder.find\(id=>widgetVisible\(id\)\)/);
  assert.match(s,/data-overview-layout=\{wideDesktop\?'split-a-plus':'stack-a-plus'\}/);
- assert.match(s,/\{chartInSummary&&desktopWidgets\.month_chart\}/);
+ assert.match(s,/\{chartInSummary\?solisTrend\('desktop'\):/);
  assert.match(css,/\[data-overview-layout="split-a-plus"\]\{\s*grid-template-columns:minmax\(0,2fr\) minmax\(0,3fr\)/);
  assert.match(css,/\[data-overview-layout\]\[data-terra-grid="summary"\] \.terra-overview-summary-main\{[^}]*align-self:start/);
- assert.ok(s.includes('renderWidgets(desktopWidgets,mainWidgets)'));
- assert.ok(s.includes('renderAsideWidgets()'));
- assert.ok(s.includes('renderWidgets(mobileWidgets)'));
- assert.match(s,/widgetOrder\s*\.filter\(id=>widgetVisible\(id\)/);
+ assert.match(s,/renderWidgets\(desktopWidgets,\['recent_transactions','category_analysis'\]/);
+ assert.match(s,/renderWidgets\(desktopWidgets,stackWidgets\)/);
+ assert.match(s,/solis-lead-grid[^>]*>\{funds\}\{period\}/);
+ assert.match(s,/const stackWidgets=widgetOrder;/);
+ assert.match(read('components/overview/solis.css'),/\.solis-lead-grid\{display:grid;grid-template-columns:minmax\(0,7fr\) minmax\(0,5fr\)/);
+ assert.match(s,/solisReferenceOrder&&renderWidgets\(mobileWidgets,\['recent_transactions','category_analysis'\]/);
+ assert.match(s,/renderWidgets\(mobileWidgets,solisReferenceOrder\?\['month_chart','shopping','week_events'\]:undefined,solisReferenceOrder\?/);
+ assert.match(s,/order\s*\.filter\(id=>widgetVisible\(id\)/);
  assert.ok(css.includes('[data-overview-composition="b-plus-r2"]'));
  assert.match(css,/\[data-overview-composition="b-plus-r2"\][^\n]*\.terra-overview-columns\[data-single-column="false"\]\{\s*grid-template-columns:minmax\(0,1\.08fr\) minmax\(0,1fr\)/);
 });
 
 
-test('R3 pairs only adjacent visible history and shopping widgets in their existing analytics lane',()=>{
+test('SOLIS pairs actual history and category limits on the reference default and retains explicit widget ordering',()=>{
  const s=read('components/TerraOverview.tsx'),css=read('public/terra-ui.css');
  assert.match(s,/data-overview-revision="r3"/);
- assert.match(s,/data-overview-activity-pair/);
- assert.match(css,/\.terra-overview-activity-grid\s*\{[^}]*align-items:start/);
- assert.match(css,/@container overview-activity \(min-width:640px\)/);
- assert.match(css,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+ assert.match(s,/data-testid="solis-lower-pair"/);
+ assert.match(s,/data-single-widget=\{!widgetVisible\('recent_transactions'\)\|\|!widgetVisible\('category_analysis'\)\}/);
+ assert.match(read('components/overview/solis.css'),/\.solis-lower-pair\{display:grid;grid-template-columns:minmax\(0,7fr\) minmax\(0,5fr\)/);
+ assert.match(read('components/overview/solis.css'),/@media\(max-width:1023px\)\{\[data-solis-overview\] \.solis-lower-pair\{grid-template-columns:minmax\(0,1fr\)/);
+ assert.match(s,/categoryBudgetRows=guideApplicable\?buildCategoryBudgetRows/);
 });

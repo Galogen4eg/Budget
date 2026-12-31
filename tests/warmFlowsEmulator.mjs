@@ -1,3 +1,4 @@
+import {clickIslandRoute} from './islandNavigation.mjs';
 import {openIslandManual} from './islandNavigation.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
@@ -116,8 +117,8 @@ async function holdWrite(page,marker){
 const budget=p=>p.locator('[data-warm-budget="true"]');
 const payment=p=>visible(budget(p).locator('[data-budget-payment-row="p-rent"]'));
 const flow=p=>p.getByTestId('transaction-drilldown');
-async function openBudget(p){await p.locator('[data-warm-route="budget"]').click();await budget(p).waitFor({state:'visible'});await payment(p).waitFor({state:'visible'});}
-async function openFlow(p){await p.locator('[data-warm-route="overview"]').click();await p.getByRole('button',{name:'Ещё',exact:true}).click();await p.getByRole('button',{name:'Потоки',exact:true}).click();await flow(p).waitFor();}
+async function openBudget(p){await clickIslandRoute(p,'Бюджет');await budget(p).waitFor({state:'visible'});await payment(p).waitFor({state:'visible'});}
+async function openFlow(p){await p.locator('[data-solis-hub-button="overview"]').click();await p.locator('[data-solis-hub-button=finance]').click();await p.locator('[data-solis-section-button=analytics]').click();await p.getByRole('button',{name:'Расширенная аналитика',exact:true}).click();await flow(p).waitFor();}
 try{
  const build=spawnSync(process.execPath,['node_modules/vite/bin/vite.js','build','--config','tests/fixtures/viteCrud.config.ts','--outDir','dist-warm-stage7-emulator'],{stdio:'inherit',timeout:240000});assert.equal(build.status,0);
  server=spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--config','tests/fixtures/viteCrud.config.ts','--outDir','dist-warm-stage7-emulator','--host','127.0.0.1','--port','4266','--strictPort'],{stdio:'inherit'});await waitServer();
@@ -138,7 +139,7 @@ try{
  await flow(a).getByRole('button',{name:'Без переводов',exact:true}).click();await flow(a).locator('[data-drilldown-row="transfer-out"]').waitFor();assert.equal((await flow(a).getByTestId('drilldown-expense-total').innerText()).trim(),'14,82 ₽');assert.deepEqual(await docs(),before);await shot(a,'actual-transfer-panel');record('actual child category exact 10.32, prior 2.01, transfers separate, KPI excludes both movements',{});
  // Open actual current row editor but cancel without any write.
  await flow(a).locator('[data-drilldown-row="child"]').click();const editor=a.getByRole('dialog',{name:'Редактирование операции'});await editor.waitFor({state:'visible'});assert.equal(await editor.getByRole('textbox',{name:'Сумма операции'}).inputValue(),'0.01');await editor.getByRole('button',{name:'Отмена',exact:true}).click();await editor.waitFor({state:'hidden'});assert.deepEqual(await docs(),before);record('real category accordion opens existing transaction editor; cancel leaves exact data',{});
- await flow(a).focus();await a.keyboard.press('Escape');await flow(a).waitFor({state:'hidden'});await visible(root(a).getByRole('button',{name:'Личный',exact:true})).click();await openFlow(a);await a.waitForFunction(()=>document.querySelector('[data-testid="drilldown-expense-total"]')?.textContent?.includes('14,81'));assert.equal(await flow(a).locator('[data-drilldown-row="child"]').count(),0);assert.equal((await flow(a).getByTestId('drilldown-expense-total').innerText()).trim(),'14,81 ₽');assert.deepEqual(await docs(),before);record('actual personal scope excludes other member 0.01 and preserves entire ledger',{});
+ await flow(a).focus();await a.keyboard.press('Escape');await flow(a).waitFor({state:'hidden'});await visible(a.getByRole('button',{name:'Личный',exact:true})).click();await openFlow(a);await a.waitForFunction(()=>document.querySelector('[data-testid="drilldown-expense-total"]')?.textContent?.includes('14,81'));assert.equal(await flow(a).locator('[data-drilldown-row="child"]').count(),0);assert.equal((await flow(a).getByTestId('drilldown-expense-total').innerText()).trim(),'14,81 ₽');assert.deepEqual(await docs(),before);record('actual personal scope excludes other member 0.01 and preserves entire ledger',{});
 
  results.status='PASS';
 }catch(error){results.status='FAIL';results.error=String(error);console.error(error);throw error;}

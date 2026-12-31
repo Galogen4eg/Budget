@@ -1,3 +1,4 @@
+import {clickIslandRoute} from './islandNavigation.mjs';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 const visible=locator=>locator.filter({visible:true}).first();
@@ -9,7 +10,7 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
  const [original,otherBefore,sharedBefore,before]=await Promise.all([settingsRef.get(),otherSettingsRef.get(),sharedRef.get(),ledger()]);
  const originalWidgets=original.data()?.widgets??[],otherData=otherBefore.data(),sharedData=sharedBefore.data();
  const overview=page.locator('[data-tab-panel="overview"]'),budget=page.locator('[data-tab-panel="budget"]');
- const nav=(p,name)=>visible(p.locator('nav').getByRole('button',{name,exact:true}));
+ const nav=(p,name)=>visible(p.locator('[data-terra-tabbar] [data-solis-hub-button="'+(name==='Бюджет'?'finance':'overview')+'"]'));
  const modal=page.getByRole('dialog',{name:'Настройки',exact:true}),section=modal.getByTestId('budget-widget-settings');
  const row=id=>section.locator('[data-budget-widget-id="'+id+'"]');
  const waitSaved=async(predicate,label)=>{
@@ -18,12 +19,9 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
  };
  const idle=()=>page.waitForFunction(()=>document.querySelector('[data-testid="budget-widget-settings"]')?.getAttribute('aria-busy')==='false');
  const open=async()=>{
-  await nav(page,'Фокус').click();
+  await clickIslandRoute(page,'Фокус');
   await nav(page,'Фокус').and(page.locator('[aria-current="page"]')).waitFor({state:'visible'});
-  const mobile=page.viewportSize().width<768;
-  const trigger=mobile
-   ?visible(overview.getByRole('button',{name:'Настройки и профиль',exact:true}))
-   :visible(page.getByRole('button',{name:'Настройки',exact:true}));
+  const trigger=page.locator('[data-solis-header]').getByRole('button',{name:'Настройки',exact:true});
   await trigger.click();
   await modal.waitFor({state:'visible'});
   await visible(modal.getByRole('navigation',{name:'Разделы настроек'}).getByRole('button',{name:/^Персонализация/})).click();
@@ -78,9 +76,9 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   await page.setViewportSize({width:390,height:844});
   // The preceding personalization pilot reloads the app in its cleanup. Wait for the
   // authenticated financial screen, not just the navigation shell, before switching tabs.
-  await nav(page,'Фокус').click();
+  await clickIslandRoute(page,'Фокус');
   await visible(overview.getByTestId('overview-chart-mobile')).waitFor({state:'visible',timeout:60000});
-  await nav(page,'Бюджет').click();
+  await clickIslandRoute(page,'Бюджет');
   try{
    await layout('mobile').getByTestId('budget-history-mobile').waitFor({state:'visible'});
   }catch(error){
@@ -98,16 +96,16 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   await waitSaved(w=>w.some(x=>x.id==='budget_calendar'&&x.budgetMobileOrder===0),'calendar up');await idle();
   await setVisible('budget_history',false);
   await capture('settings-mobile-light');await theme('dark');await capture('settings-mobile-dark');
-  await close();await nav(page,'Бюджет').click();
+  await close();await clickIslandRoute(page,'Бюджет');
   assert.equal(await layout('mobile').getByTestId('budget-history-mobile').count(),0);
   assert.equal(await layout('mobile').getByRole('group',{name:'Разделы бюджета'}).getByRole('button',{name:'Операции',exact:true}).count(),0);
   assert.deepEqual(await order('mobile'),ids.filter(id=>id!=='budget_history'));
   await page.reload({waitUntil:'domcontentloaded'});
-  await nav(page,'Фокус').waitFor({state:'visible',timeout:60000});await nav(page,'Фокус').click();
+  await nav(page,'Фокус').waitFor({state:'visible',timeout:60000});await clickIslandRoute(page,'Фокус');
   // App startup applies startTab after the personal settings snapshot arrives.
   // Wait for that authenticated screen before navigating, as at pilot entry.
   await visible(overview.getByTestId('overview-chart-mobile')).waitFor({state:'visible',timeout:60000});
-  await nav(page,'Бюджет').click();
+  await clickIslandRoute(page,'Бюджет');
   await nav(page,'Бюджет').and(page.locator('[aria-current="page"]')).waitFor({state:'visible'});
   await expectOrder('mobile',ids.filter(id=>id!=='budget_history'));
   await page.setViewportSize({width:1440,height:900});await open();
@@ -128,7 +126,7 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
    await capture('settings-desktop-mode-'+width);
   }
   await page.setViewportSize({width:1440,height:900});
-  await close();await nav(page,'Бюджет').click();
+  await close();await clickIslandRoute(page,'Бюджет');
   const workspace=layout('desktop').locator('[data-terra-grid="workspace"]');
   assert.equal(await workspace.getAttribute('data-single-column'),'true');
   assert.equal(await workspace.locator('[data-terra-stack="aside"]').count(),0);
@@ -137,7 +135,7 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   const [whole,stack]=await Promise.all([workspace.boundingBox(),main.boundingBox()]);
   assert.ok(whole&&stack&&Math.abs(whole.width-stack.width)<=1,'hidden column still occupies width');
   await page.screenshot({path:'artifacts/terra-v2-pilot/budget-widget-single-column.png',animations:'disabled'});
-  await nav(otherPage,'Бюджет').click();
+  await clickIslandRoute(otherPage,'Бюджет');
   await visible(otherPage.locator('[data-tab-panel="budget"] [data-testid^="budget-history-"]')).waitFor({state:'visible'});
   assert.deepEqual((await otherSettingsRef.get()).data(),otherData,'other account settings changed');
   assert.deepEqual((await sharedRef.get()).data(),sharedData,'shared settings changed');
@@ -145,7 +143,7 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   await section.getByRole('button',{name:'ПК',exact:true}).click();
   await row('budget_calendar').getByRole('combobox').selectOption('aside');
   await waitSaved(w=>w.some(x=>x.id==='budget_calendar'&&x.budgetColumn==='aside'),'calendar aside');await idle();
-  await close();await nav(page,'Бюджет').click();
+  await close();await clickIslandRoute(page,'Бюджет');
   const asideCalendar=layout('desktop').locator('[data-terra-stack="aside"]').getByTestId('budget-calendar-desktop');
   await asideCalendar.waitFor({state:'visible'});
   for(const width of [1440,1280,1024,768]){
@@ -182,7 +180,7 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   await page.setViewportSize({width:1440,height:900});
   await open();
   for(const id of ['budget_calendar','budget_day','budget_categories'])await setVisible(id,false);
-  await close();await nav(page,'Бюджет').click();
+  await close();await clickIslandRoute(page,'Бюджет');
   await expectOrder('desktop',[]);
   await layout('desktop').getByTestId('budget-hidden-blocks').waitFor({state:'visible'});
   await layout('desktop').getByTestId('budget-metrics-desktop').waitFor({state:'visible'});
@@ -192,7 +190,7 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   await layout('mobile').getByTestId('budget-hidden-blocks').waitFor({state:'visible'});
   await open();await section.getByRole('button',{name:'Вернуть стандартные блоки',exact:true}).click();
   await waitSaved(w=>!w.some(x=>ids.includes(x.id)),'restore defaults');await idle();await close();
-  await nav(page,'Бюджет').click();
+  await clickIslandRoute(page,'Бюджет');
   await expectOrder('mobile',ids);
   await page.setViewportSize({width:1440,height:900});
   await expectOrder('desktop',['budget_history','budget_categories','budget_limits','budget_calendar','budget_day','budget_payments']);
@@ -202,7 +200,7 @@ export async function runBudgetPersonalization(page,otherPage,{family,settingsRe
   if(original.exists)await settingsRef.set(original.data());else await settingsRef.delete();
   await page.setViewportSize({width:1440,height:900});
   await page.reload({waitUntil:'domcontentloaded'});
-  await nav(page,'Фокус').waitFor({state:'visible',timeout:60000});await nav(page,'Фокус').click();
-  await nav(otherPage,'Фокус').click();
+  await nav(page,'Фокус').waitFor({state:'visible',timeout:60000});await clickIslandRoute(page,'Фокус');
+  await clickIslandRoute(otherPage,'Фокус');
  }
 }

@@ -197,7 +197,7 @@ export const UnrecognizedAnalyzerModal: React.FC<UnrecognizedAnalyzerModalProps>
 
   if (!remaining.length) {
     return createPortal(
-      <div className="fixed inset-0 z-[3000] bg-stone-950/60 flex items-center justify-center p-4">
+      <div data-solis-portal="true" className="fixed inset-0 z-[3000] bg-stone-950/60 flex items-center justify-center p-4">
         <div {...surface} role="dialog" aria-modal="true" aria-label="Разбор завершён"
           className="bg-[#FAF8F5] dark:bg-[#1C1C1E] rounded-3xl p-7 max-w-6xl w-full h-[88dvh] max-h-[820px] flex flex-col items-center justify-center text-center gap-4 shadow-2xl">
           <CheckCheck className="mx-auto text-[#4A7C59]" size={38} />
@@ -213,7 +213,7 @@ export const UnrecognizedAnalyzerModal: React.FC<UnrecognizedAnalyzerModalProps>
   }
 
   return createPortal(
-    <div className="fixed inset-0 z-[3000] bg-stone-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-5"
+    <div data-solis-portal="true" className="fixed inset-0 z-[3000] bg-stone-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-5"
       onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
       <div {...surface} role="dialog" aria-modal="true" aria-label="Разбор операций"
         className="bg-[#FAF8F5] dark:bg-[#1C1C1E] text-stone-900 dark:text-white w-full max-w-6xl h-[100dvh] sm:h-[88dvh] sm:max-h-[820px] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col">

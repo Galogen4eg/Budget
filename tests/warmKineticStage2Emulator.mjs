@@ -163,7 +163,7 @@ try{
  await panel(a).waitFor({state:'hidden',timeout:20000});assert.equal((await shared.get()).data().targetMonthlyBudget,32.25);
  record('real delayed settings write preserves prior confirmed target until acknowledgement',{before:31.25,after:32.25});
 
- await visible(root(a).getByRole('button',{name:'Личный',exact:true})).click();assert.equal(await root(a).locator('[data-warm-monthly-limit]').count(),0);await visible(root(a).getByRole('button',{name:'Семейный',exact:true})).click();
+ await visible(a.getByRole('button',{name:'Личный',exact:true})).click();assert.equal(await root(a).locator('[data-warm-monthly-limit]').count(),0);await visible(a.getByRole('button',{name:'Семейный',exact:true})).click();
  // Add exactly one kopeck via real transaction form and server acknowledgement.
  const title='QA-motion-one-kopeck',form=await openNew(a,title,'0.01');
  const blockedTransaction=await holdWrite(a,title);
@@ -179,23 +179,43 @@ try{
  }finally{await blockedTransaction.release();}
  await form.waitFor({state:'hidden',timeout:20000});await waitExact(a,'985,81 ₽');await waitExact(b,'985,81 ₽');
  const added=await rows.where('note','==',title).get();assert.equal(added.size,1);const ref=added.docs[0].ref;assert.equal((await ref.get()).data().amount,.01);
- await a.waitForTimeout(650);
+ // Wait for an observed settled frame rather than a guessed timeout. SOLIS
+ // deliberately applies the supplied 640ms odometer timing on Overview only.
+ await a.waitForFunction(()=>window.__warmFrames?.some(f=>f.text==='985,81 ₽'&&Math.abs(f.y+f.height)<1.5),null,{timeout:3500});
  const frames=await a.evaluate(()=>window.__warmFrames);results.frames=frames;
  const during=frames.filter(f=>f.text==='985,81 ₽');
- assert.ok(during.some(f=>f.duration==='0.52s'&&Math.abs(f.y+f.height)>0.5&&Math.abs(f.y+2*f.height)>0.5),'No actual intermediate digit translation');
+ const duration=await root(a).getAttribute('data-solis-overview')!==null?'0.64s':'0.52s';
+ assert.ok(during.some(f=>f.duration===duration&&Math.abs(f.y+f.height)>0.5&&Math.abs(f.y+2*f.height)>0.5),'No actual intermediate digit translation');
  assert.ok(during.some(f=>Math.abs(f.y+f.height)<1.5),'Drum did not settle to exact final digit');
  record('confirmed one-kopeck addition, real intermediate drum frames',{rows:(await rows.get()).size,frameCount:frames.length,postAckFrames:during.length,amount:.01});
  await root(a).evaluate(el=>el.scrollTop=0);await shot(a,'after-add');
  // Second user edits same document; reduced motion uses immediate final transform.
  await edit(b,title).click();await amount(b).fill('0.11');await b.emulateMedia({reducedMotion:'reduce'});
  await startFrames(a,'fraction-0');
+ // Arm an actual UI privacy action before the remote edit is acknowledged.
+ // Compare the actual computed matrix in rAF and click within that same frame.
+ // This avoids missing the transient position due to a fixed Node-side sleep.
+ const privacyAtIntermediate=a.evaluate(()=>new Promise((resolve,reject)=>{
+  const began=performance.now();let frame=0;
+  const tick=()=>{
+   const value=[...document.querySelectorAll('.terra-overview-main-amount')].find(e=>e.getBoundingClientRect().width>0);
+   const track=value?.querySelector('[data-warm-digit-place="fraction-0"] .warm-digit-track');
+   if(track&&value.querySelector('[data-warm-money-value]')?.textContent==='985,71 ₽'){
+    const moving={y:new DOMMatrixReadOnly(getComputedStyle(track).transform).m42,height:track.parentElement.getBoundingClientRect().height};
+    if(Math.abs(moving.y+moving.height*8)>.5&&Math.abs(moving.y+moving.height*7)>.5){
+     const hide=[...document.querySelectorAll('button[aria-label="Скрыть суммы"]')].find(e=>e.getClientRects().length);
+     if(!hide){reject(Error('Privacy control absent during actual animation'));return;}
+     hide.click();resolve(moving);return;
+    }
+   }
+   if(performance.now()-began>20000){cancelAnimationFrame(frame);reject(Error('Privacy test did not catch actual intermediate digit'));return;}
+   frame=requestAnimationFrame(tick);
+  };frame=requestAnimationFrame(tick);
+ }));
  await b.getByRole('button',{name:'Сохранить изменения',exact:true}).click();
- await waitExact(a,'985,71 ₽');
- await a.waitForTimeout(100);
- const moving=await visible(root(a).locator('[data-warm-digit-place="fraction-0"] .warm-digit-track')).evaluate(e=>({y:new DOMMatrixReadOnly(getComputedStyle(e).transform).m42,height:e.parentElement.getBoundingClientRect().height}));
- assert.ok(Math.abs(moving.y+moving.height*8)>.5&&Math.abs(moving.y+moving.height*7)>.5,'Privacy test did not catch an intermediate digit: '+JSON.stringify(moving));
- // Actual privacy click during rolling strips removes both responsive copies.
- await visible(root(a).getByRole('button',{name:'Скрыть суммы',exact:true})).click();
+ const moving=await privacyAtIntermediate;
+ assert.ok(Math.abs(moving.y+moving.height*8)>.5&&Math.abs(moving.y+moving.height*7)>.5);
+ // The actual privacy click must remove both responsive copies immediately.
  await a.waitForFunction(()=>document.querySelector('[data-warm-private="true"]'));
  assert.equal(await root(a).locator('.warm-digit-track,[data-warm-money-value],[data-warm-monthly-limit],[data-terra-chart-visual="true"]').count(),0);
  assert.equal(await root(a).evaluate(e=>getComputedStyle(e,'::before').transitionDuration),'0s');

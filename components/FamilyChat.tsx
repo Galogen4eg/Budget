@@ -1,8 +1,19 @@
 import {TerraSearchField} from './TerraFields';
-import { Search, ArrowDown, ArrowLeft, Send } from 'lucide-react';
+import { Search, ArrowDown, ArrowLeft, ArrowRight, Send, Receipt, Tag, CheckCheck, X } from 'lucide-react';
+import {SolisChromeContext} from './SolisHeader';
 import {TerraNotificationButton,TerraSettingsButton} from './TerraIconButton';
 import { ICON_ACTION } from './filterUiTokens';
 import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import {createPortal} from 'react-dom';
+import {motion} from 'framer-motion';
+import {useModalSurface} from '../hooks/useDialogFocus';
+import useBodyScrollLock from '../hooks/useBodyScrollLock';
+import {useModalBackHandler} from '../hooks/useModalBackHandler';
+import {useSolisModalMotion} from '../hooks/useSolisModalMotion';
+import './solisFamily.css';
+import {NoOrphanMoney} from './NoOrphanMoney';
+import {useSolisFamilyEntry} from '../hooks/useSolisFamilyEntry';
+import {formatBudgetMoney} from '../utils/budgetFinancialMath';
 import { useAuth } from '../contexts/AuthContext';
 import { useData } from '../contexts/DataContext';
 import { subscribeToWorkspaceCollection, addItem, setChatHeart } from '../utils/db';
@@ -46,9 +57,34 @@ const INITIAL_TOPICS: TopicItem[] = [
 
 const INITIAL_MESSAGES_MAP: Record<string, ChatMessage[]> = { general: [] };
 
-export default function FamilyChat({active=true,onOpenSettings,onOpenNotifications}:{active?:boolean;onOpenSettings?:()=>void;onOpenNotifications?:()=>void}) {
+const receiptMoney=(value:unknown,privacy:boolean,currency:string)=>privacy?'•••':typeof value==='number'&&Number.isFinite(value)?currency==='₽'?<NoOrphanMoney formatted={formatBudgetMoney(value)}/>: `${formatBudgetMoney(value)} ${currency}`:'Не указана';
+type ReceiptSelection={scope:string;id:string;open:boolean};
+type ReceiptDialogSelection=ReceiptSelection&{receipt:NonNullable<ChatMessage['receiptData']>};
+function ReceiptDetailsDialog({selection,privacy,currency,onClose,onExited}:{selection:ReceiptDialogSelection;privacy:boolean;currency:string;onClose:()=>void;onExited:()=>void}){
+ const {open,receipt}=selection;
+ const surface=useModalSurface(onClose,{enabled:open,initialSelector:'[aria-label="Закрыть детали чека"]'});
+ useBodyScrollLock(open);useModalBackHandler(open,onClose);
+ const pose=useSolisModalMotion(open,onExited,surface.ref);
+ if(!open&&pose.reduced)return null;
+ return createPortal(<div data-solis-portal="true" data-solis-chat-receipt-dialog data-present={open?'true':'false'} aria-hidden={!open||undefined} style={!open?{pointerEvents:'none'}:undefined} className="fixed inset-0 z-[2000] flex items-end sm:items-center justify-center p-0 sm:p-4">
+  <motion.div aria-hidden="true" className="solis-overlay-scrim absolute inset-0" initial={pose.reduced?false:{opacity:0}} animate={pose.scrim} onClick={open?onClose:undefined}/>
+  <motion.div {...surface} role={open?'dialog':undefined} aria-modal={open?'true':undefined} aria-label={open?'Детали чека':undefined} aria-hidden={!open||undefined} initial={pose.reduced?false:pose.closedPose} animate={pose.panel} style={pose.closedHeight?{height:pose.closedHeight}:undefined} className="solis-chat-receipt-panel relative w-full max-w-md max-h-[90dvh] overflow-y-auto solis-surface">
+   {open&&<><header><span className="solis-family-integration-icon"><Receipt size={21}/></span><div><h2>Детали чека</h2><p>Данные прикреплённого сообщения</p></div><button type="button" className="solis-action-quiet" aria-label="Закрыть детали чека" onClick={onClose}><X size={20}/></button></header>
+    <dl className="solis-family-details"><div className="solis-family-detail"><dt>Сумма покупки</dt><dd data-solis-receipt-amount>{receiptMoney(receipt.amount,privacy,currency)}</dd></div><div className="solis-family-detail"><dt>Категория</dt><dd>{receipt.category}</dd></div><div className="solis-family-detail"><dt>Дата и время</dt><dd>{receipt.date}</dd></div></dl>
+    <button type="button" className="solis-action-primary" onClick={onClose}>Понятно</button></>}
+  </motion.div>
+ </div>,document.body);
+}
+
+
+export default function FamilyChat({active=true,entryKey='chat',sectionMotion=false,onOpenSettings,onOpenNotifications}:{active?:boolean;entryKey?:string;sectionMotion?:boolean;onOpenSettings?:()=>void;onOpenNotifications?:()=>void}) {
+ const externalChrome=React.useContext(SolisChromeContext);
+ const entry=useSolisFamilyEntry(entryKey,active,sectionMotion,false);
   const { user, familyId } = useAuth();
-  const { members, settings } = useData();
+  const {familyWorkspace,settings,settingsReady} = useData();
+  const members=familyWorkspace.members;
+  const privacy=!settingsReady||Boolean(settings.privacyMode);
+  const activeRef=useRef(active);activeRef.current=active;
 
   const [topics, setTopics] = useState<TopicItem[]>(INITIAL_TOPICS);
   const [activeTopicId, setActiveTopicId] = useState<string>('general');
@@ -61,6 +97,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
   const [loadedScope,setLoadedScope]=useState<string|null>(null);
   const [loadError,setLoadError]=useState(false);
   const [chatStale,setChatStale]=useState(false);
+  const [chatPending,setChatPending]=useState(false);
   const [chatRetry,setChatRetry]=useState(0);
   const retryAfter=useRef(0);
   const retryChat=()=>{if(Date.now()<retryAfter.current){toast.info('Повторная проверка временно недоступна');return;}retryAfter.current=Date.now()+10000;setChatRetry(n=>n+1);};
@@ -83,23 +120,29 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
     if(text)next.set(draftKey,text);else next.delete(draftKey);
     return next;
   });
-  const composerRef=useRef<HTMLTextAreaElement>(null);
+  const composerRef=useRef<HTMLTextAreaElement>(null),sendButton=useRef<HTMLButtonElement>(null);
   useEffect(()=>{const el=composerRef.current;if(el){el.style.height='auto';el.style.height=Math.min(el.scrollHeight,128)+'px';}},[inputText]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
+  const searchingRef=useRef(isSearching);searchingRef.current=isSearching;
+  const heartFocus=useRef<{scope:string;topicId:string;row:HTMLElement;button:HTMLButtonElement;id:string}|null>(null);
   const searchTrigger=useRef<HTMLButtonElement>(null);
   const beforeSearch=useRef<{top:number;follow:boolean}|null>(null);
   const restoreSearch=useRef<{top:number;follow:boolean}|null>(null);
-  const [selectedReceipt, setSelectedReceipt] = useState<ChatMessage['receiptData'] | null>(null);
-  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
+  const [receiptDialog,setReceiptDialog]=useState<ReceiptSelection|null>(null);
+  useEffect(()=>{if(!active)setReceiptDialog(null);},[active]);
   
   // Mobile View Navigation State: 'list' (topic folders) vs 'chat' (active conversation)
   const [mobileView, setMobileView] = useState<'list' | 'chat'>('chat');
 
   const messagesContainerRef = useRef<HTMLDivElement>(null);
 
-  const activeTopic = topics.find(t => t.id === activeTopicId) || topics[0];
+  const visibleTopics=scope&&loadedScope===scope?topics:INITIAL_TOPICS;
+  const activeTopic=visibleTopics.find(t=>t.id===activeTopicId)||visibleTopics[0];
   const currentMessages = loadedScope===scope?(messagesMap[activeTopicId] || []):[];
+  const selectedReceipt=active&&!loadError&&!chatStale&&!chatPending&&loadedScope===scope&&receiptDialog&&receiptDialog.scope===scope?currentMessages.find(message=>message.id===receiptDialog.id&&message.type==='receipt')?.receiptData:undefined;
+  const visibleReceipt=receiptDialog&&selectedReceipt?{...receiptDialog,receipt:selectedReceipt}:null;
+  useEffect(()=>{if(receiptDialog&&(!active||receiptDialog.scope!==scope||loadedScope===scope&&!selectedReceipt))setReceiptDialog(null);},[active,scope,loadedScope,receiptDialog,selectedReceipt]);
 
   const jumpToLatest=()=>{
     const el=messagesContainerRef.current;
@@ -137,16 +180,16 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
   },[active,activeTopicId,currentMessages.length,mobileView,isSearching]);
 
   // Keep each message in its own topic. Empty snapshots must clear stale messages.
-  useEffect(()=>{setDrafts(new Map());setSearchQuery('');setIsSearching(false);setActiveTopicId('general');setMobileView('chat');setSelectedReceipt(null);setIsReceiptModalOpen(false);beforeSearch.current=null;restoreSearch.current=null;followChat.current=true;setNearEnd(true);},[scope]);
+  useEffect(()=>{setDrafts(new Map());setSearchQuery('');setIsSearching(false);setActiveTopicId('general');setMobileView('chat');setReceiptDialog(null);sendingRef.current=false;setIsSendingMessage(false);pendingHearts.current.clear();setHeartBusy([]);heartFocus.current=null;beforeSearch.current=null;restoreSearch.current=null;followChat.current=true;setNearEnd(true);},[scope]);
   useEffect(() => {
     setMessagesMap({ general: [] });setTopics(INITIAL_TOPICS);
-    setLoadedScope(null);setLoadError(false);setChatStale(false);
+    setLoadedScope(null);setLoadError(false);setChatStale(false);setChatPending(false);
     if (!familyId||!scope||openedScope!==scope) return;
     let activeSubscription=true;
     const unsub = subscribeToWorkspaceCollection(familyId, 'chat', (data,metadata) => {
       if(!activeSubscription)return;
-      setChatStale(metadata.fromCache);
-      if(metadata.fromCache)return;
+      setChatStale(metadata.fromCache);setChatPending(metadata.hasPendingWrites);
+      if(metadata.fromCache||metadata.hasPendingWrites)return;
       setLoadedScope(scope);setLoadError(false);
       const grouped: Record<string, ChatMessage[]> = { general: [] };
       if (Array.isArray(data)) {
@@ -171,7 +214,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
         }));
         return discovered.length ? [...prev, ...discovered] : prev;
       });
-    },error=>{if(activeSubscription){setLoadError(true);if(/quota|resource.exhausted|429/i.test(error.message))retryAfter.current=Date.now()+300000;}});
+    },error=>{if(activeSubscription){setLoadError(true);setChatPending(false);setLoadedScope(null);setMessagesMap(INITIAL_MESSAGES_MAP);setTopics(INITIAL_TOPICS);setReceiptDialog(null);if(/quota|resource.exhausted|429/i.test(error.message))retryAfter.current=Date.now()+300000;}});
     return () => {activeSubscription=false;unsub();};
   }, [familyId,scope,openedScope,chatRetry]);
 
@@ -190,12 +233,15 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
     if (e) e.preventDefault();
     const rawDraft=inputText;
     const text = rawDraft.trim();
-    if (!text || sendingRef.current || loadError || chatStale || (scope&&loadedScope!==scope)) return;
+    if (!active||!text || sendingRef.current || loadError || chatStale || chatPending || (scope&&loadedScope!==scope)) return;
     if (!familyId || !user) {
       toast.error('Для отправки сообщений войдите в семейное пространство');
       return;
     }
 
+    // A real focused submit button is about to become disabled. Retain the
+    // keyboard owner in the existing editable composer, not the document body.
+    if(document.activeElement===sendButton.current)composerRef.current?.focus({preventScroll:true});
     sendingRef.current=true;setIsSendingMessage(true);
     const topicId = activeTopicId;
     const newMsg: ChatMessage = {
@@ -212,9 +258,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
       if(currentScopeRef.current!==scope)return;
       triggerHaptic('medium');
       // An acknowledgement must not clear a draft or interrupt search in another topic.
-      if(activeTopicRef.current===topicId){
-        beforeSearch.current=null;restoreSearch.current=null;setIsSearching(false);setSearchQuery('');jumpToLatest();
-      }
+      if(activeRef.current&&activeTopicRef.current===topicId&&!searchingRef.current&&followChat.current)jumpToLatest();
       setDrafts(prev=>{
         if(prev.get(draftKey)!==rawDraft)return prev;
         const next=new Map(prev);next.delete(draftKey);return next;
@@ -228,22 +272,35 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
       console.error('Failed to send chat message:', err);
       if(currentScopeRef.current===scope)toast.error('Сообщение не отправлено. Повторите попытку.');
     } finally {
-      sendingRef.current=false;setIsSendingMessage(false);
+      if(currentScopeRef.current===scope){sendingRef.current=false;setIsSendingMessage(false);}
     }
   };
 
   // Shared, per-account heart reactions. No local-only mutation of message counts.
-  const handleToggleReaction=async(msg:ChatMessage)=>{
-    if(!familyId||!user?.uid||pendingHearts.current.has(msg.id))return;
+  const handleToggleReaction=async(msg:ChatMessage,source:HTMLButtonElement)=>{
+    if(!active||!familyId||!user?.uid||loadedScope!==scope||loadError||chatStale||chatPending||pendingHearts.current.has(msg.id))return;
+    if(document.activeElement===source&&scope){
+      const row=source.closest<HTMLElement>('[data-chat-message-id]');
+      if(row?.isConnected&&!row.closest('[inert]')){heartFocus.current={scope,topicId:activeTopicId,row,button:source,id:msg.id};row.focus({preventScroll:true});}
+    }
     pendingHearts.current.add(msg.id);setHeartBusy(prev=>[...prev,msg.id]);
     try{
       await setChatHeart(familyId,msg.id,user.uid,!(msg.heartUsers||[]).includes(user.uid));
       if(currentScopeRef.current===scope)triggerHaptic('selection');
-    }catch{toast.error('Не удалось сохранить реакцию');}
-    finally{pendingHearts.current.delete(msg.id);setHeartBusy(prev=>prev.filter(id=>id!==msg.id));}
+    }catch{if(currentScopeRef.current===scope)toast.error('Не удалось сохранить реакцию');}
+    finally{if(currentScopeRef.current===scope){pendingHearts.current.delete(msg.id);setHeartBusy(prev=>prev.filter(id=>id!==msg.id));}}
   };
 
-  const filteredMessages=filterChatMessages(currentMessages,searchQuery,isSearching);
+  useLayoutEffect(()=>{
+    const hold=heartFocus.current;if(!hold)return;
+    if(!active||hold.scope!==scope||hold.topicId!==activeTopicId||!hold.row.isConnected||loadError||chatStale){heartFocus.current=null;return;}
+    if(document.activeElement!==hold.row&&document.activeElement!==document.body){heartFocus.current=null;return;}
+    if(heartBusy.includes(hold.id)||chatPending)return;
+    heartFocus.current=null;
+    if(hold.button.isConnected&&hold.row.contains(hold.button)&&!hold.button.disabled&&!hold.button.closest('[inert]')&&hold.button.getClientRects().length)hold.button.focus({preventScroll:true});
+  });
+
+  const filteredMessages=privacy&&isSearching?filterChatMessages(currentMessages.map(message=>message.type==='receipt'?{...message,text:'Прикреплённый чек'}:message),searchQuery,isSearching):filterChatMessages(currentMessages,searchQuery,isSearching);
 
   // Dynamic virtualization: activates when exceeding 500 records
   const {
@@ -258,7 +315,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
   });
 
   return (
-    <div data-warm-family-chat="true" className="w-full h-full flex-1 flex bg-[var(--terra-canvas)] dark:bg-[var(--terra-canvas)] text-on-surface dark:text-white font-body antialiased relative rounded-none md:rounded-2xl overflow-hidden border-0 md:border md:border-[var(--terra-border)] dark:md:border-white/10 min-h-0">
+    <div data-warm-family-chat="true" data-solis-family-view="chat" data-family-active={active?'true':'false'} ref={entry.ref} data-family-section-enter={entry.sectionEnter?'true':'false'} className="w-full h-full flex-1 flex bg-[var(--terra-canvas)] dark:bg-[var(--terra-canvas)] text-on-surface dark:text-white font-body antialiased relative rounded-none md:rounded-2xl overflow-hidden border-0 md:border md:border-[var(--terra-border)] dark:md:border-white/10 min-h-0">
       
       {/* LEFT COLUMN: CHAT FOLDERS / TOPICS LIST (Always visible on desktop md+, toggleable on mobile) */}
       <aside className={`w-full md:w-[216px] xl:w-[280px] border-r border-outline-variant/30 bg-[var(--terra-soft)] dark:bg-[var(--terra-surface)] flex-col shrink-0 h-full ${
@@ -269,20 +326,21 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
           <div>
             <h1 className="font-headline font-bold text-xl tracking-tight text-[var(--terra-ink)] dark:text-white">Семейные беседы</h1>
             <p className="text-[11.5px] font-body text-on-surface-variant dark:text-stone-400 flex items-center gap-1.5 mt-0.5">
-              <span className="w-2 h-2 rounded-full bg-[#4A7C59] inline-block"></span>
-              <span>{members.length} участников семьи</span>
+              <span>{familyWorkspace.membersStatus==='ready'?`${members.length} участников семьи`:'Профили не подтверждены'}</span>
             </p>
           </div>
-          <div className="flex items-center gap-1 shrink-0">{onOpenNotifications&&<TerraNotificationButton onClick={onOpenNotifications} mobileOnly/>}{onOpenSettings&&<TerraSettingsButton onClick={onOpenSettings} mobileOnly/>}</div>
+          <div className="flex items-center gap-1 shrink-0">{!externalChrome&&onOpenNotifications&&<TerraNotificationButton onClick={onOpenNotifications} mobileOnly/>}{!externalChrome&&onOpenSettings&&<TerraSettingsButton onClick={onOpenSettings} mobileOnly/>}</div>
         </header>
 
         {/* Topics List */}
         <div data-testid="chat-topics-scroll-container" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain p-2 space-y-1.5 custom-scrollbar pb-4 md:pb-2">
-          {topics.map(t => {
+          {visibleTopics.map(t => {
             const isActive = t.id === activeTopicId;
+            const latest=scope&&loadedScope===scope?messagesMap[t.id]?.at(-1):undefined;
             return (
               <button
                 key={t.id}
+                data-solis-chat-topic={t.id}
                 type="button"
                 onClick={() => handleSelectTopic(t.id)}
                 aria-pressed={isActive}
@@ -303,7 +361,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
                     <span className="text-[10.5px] font-body text-on-surface-variant dark:text-stone-400 shrink-0 ml-1">{t.time}</span>
                   </div>
                   <p className="text-xs font-body text-on-surface-variant dark:text-stone-400 truncate mt-0.5">
-                    {scope&&loadedScope!==scope?(loadError?'Недоступно':'Загрузка…'):messagesMap[t.id]?.length ? messagesMap[t.id][messagesMap[t.id].length - 1].text : t.lastMessage}
+                    {scope&&loadedScope!==scope?(loadError?'Недоступно':'Загрузка…'):latest?.type==='receipt'?'Прикреплённый чек':latest?.text??t.lastMessage}
                   </p>
                 </div>
               </button>
@@ -353,7 +411,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
                 <Search size={20} aria-hidden="true"/>
               </button>
 
-              {onOpenNotifications&&<TerraNotificationButton onClick={onOpenNotifications} mobileOnly/>}{onOpenSettings&&<TerraSettingsButton onClick={onOpenSettings} mobileOnly/>}
+              {!externalChrome&&onOpenNotifications&&<TerraNotificationButton onClick={onOpenNotifications} mobileOnly/>}{!externalChrome&&onOpenSettings&&<TerraSettingsButton onClick={onOpenSettings} mobileOnly/>}
             </div>
 
           </div>
@@ -384,6 +442,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
             className="px-3 md:px-6 py-2 flex-1 overflow-y-auto overscroll-y-contain touch-pan-y flex flex-col gap-2 min-h-0 custom-scrollbar"
           >
             {(loadError||chatStale)&&<div role="status" className="rounded-xl p-3 bg-[var(--terra-soft)] text-sm text-[var(--terra-ink)]">{loadError?'Не удалось обновить сообщения':'Сообщения не подтверждены сервером'}. <button type="button" onClick={retryChat} className="min-h-[44px] px-3 text-[var(--terra-primary-text)] font-semibold">Повторить загрузку</button></div>}
+            {(chatPending||isSendingMessage)&&<div role="status" data-solis-chat-pending className="text-xs text-[var(--terra-muted)] px-3 py-2">Ожидается подтверждение сервера</div>}
             {/* Date Separator */}
             <div className="flex shrink-0 items-center justify-center my-1">
               <div className="px-3 py-1 text-[var(--terra-muted)] text-xs font-medium flex items-center gap-1.5">
@@ -418,7 +477,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
 
               if (msg.type === 'receipt' && msg.receiptData) {
                 return (
-                  <div key={msg.id} className="flex items-start gap-2.5 max-w-[90%]">
+                  <div key={msg.id} data-chat-message-id={msg.id} className="flex items-start gap-2.5 max-w-[90%]">
                     <div className="w-9 h-9 rounded-full bg-[#e8a598] text-[#5c241a] font-headline font-bold text-sm flex items-center justify-center shrink-0 shadow-sm">
                       {(msg.userName||'Участник').charAt(0).toUpperCase()}
                     </div>
@@ -430,42 +489,42 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
                         </span>
                       </div>
 
-                      <div className="bg-surface-container-low dark:bg-[var(--terra-surface)] rounded-xl p-3.5 shadow-sm flex flex-col gap-2.5 border border-outline-variant/20 dark:border-white/10">
+                      <div data-solis-chat-receipt className="bg-surface-container-low dark:bg-[var(--terra-surface)] rounded-xl p-3.5 shadow-sm flex flex-col gap-2.5 border border-outline-variant/20 dark:border-white/10">
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-2.5 min-w-0">
                             <div className="w-9 h-9 rounded-full bg-primary-fixed dark:bg-emerald-950 flex items-center justify-center shrink-0 text-primary dark:text-emerald-400">
-                              <span className="material-symbols-outlined text-[20px]">check_circle</span>
+                              <Receipt size={20} aria-hidden="true"/>
                             </div>
                             <div className="min-w-0">
-                              <p className="text-xs font-body font-medium text-on-surface-variant dark:text-stone-300">Трата внесена в бюджет</p>
-                              <p className="text-base font-headline font-bold text-on-surface dark:text-white leading-tight mt-0.5">
-                                {msg.receiptData.amount.toLocaleString('ru-RU')} {settings.currency || '₽'}
+                              <p className="text-xs font-body font-medium text-on-surface-variant dark:text-stone-300">Чек в сообщении</p>
+                              <p data-solis-receipt-amount className="text-base font-headline font-bold text-on-surface dark:text-white leading-tight mt-0.5">
+                                {receiptMoney(msg.receiptData.amount,privacy,settings.currency||'₽')}
                               </p>
                             </div>
                           </div>
                           <span className="text-[11px] font-body font-semibold px-2 py-0.5 rounded-full bg-tertiary-fixed dark:bg-amber-950/60 text-on-tertiary-fixed dark:text-amber-300 shrink-0">
-                            Чек учтен
+                            Прикреплён
                           </span>
                         </div>
 
                         <div className="flex items-center justify-between pt-2 bg-surface-container/60 dark:bg-white/5 -mx-3.5 -mb-3.5 px-3.5 py-2.5 rounded-b-xl border-t border-surface-variant/30 dark:border-white/5">
                           <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="material-symbols-outlined text-[17px] text-tertiary dark:text-amber-400">medication</span>
+                            <Tag size={17} aria-hidden="true" className="shrink-0 text-[var(--solis-gold)]"/>
                             <span className="text-xs font-body text-on-surface-variant dark:text-stone-300 truncate">
                               Категория: {msg.receiptData.category}
                             </span>
                           </div>
                           <button 
-                            type="button"
+                            type="button" disabled={!active||loadError||chatStale||chatPending||loadedScope!==scope}
                             onClick={() => {
-                              setSelectedReceipt(msg.receiptData!);
-                              setIsReceiptModalOpen(true);
+                              if(!active||!scope||loadedScope!==scope||loadError||chatStale||chatPending)return;
+                              setReceiptDialog({scope,id:msg.id,open:true});
                               triggerHaptic('light');
                             }}
-                            className="text-xs font-body font-bold text-primary dark:text-emerald-400 hover:text-on-primary-fixed-variant flex items-center gap-0.5 shrink-0 pl-2 py-1 cursor-pointer"
+                            className="solis-action-quiet min-h-[44px] shrink-0"
                           >
                             <span>Детали</span>
-                            <span className="material-symbols-outlined text-[15px]">arrow_forward</span>
+                            <ArrowRight size={15} aria-hidden="true" className="shrink-0"/>
                           </button>
                         </div>
                       </div>
@@ -476,7 +535,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
 
               if (!isMe) {
                 return (
-                  <div key={msg.id} data-chat-message-id={msg.id} data-chat-direction="received" className="flex shrink-0 items-start gap-2 max-w-[96%]">
+                  <div key={msg.id} data-chat-message-id={msg.id} data-chat-direction="received" tabIndex={-1} className="flex shrink-0 items-start gap-2 max-w-[96%]">
                     <div className="w-9 h-9 rounded-full bg-[#e8a598] text-[#5c241a] font-headline font-bold text-sm flex items-center justify-center shrink-0 shadow-sm">
                       {(msg.userName||'Участник').charAt(0).toUpperCase()}
                     </div>
@@ -493,8 +552,8 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
                           <span data-testid="chat-message-text">{msg.text}</span>
                           {!!msg.reactions?.['❤️']&&<span className="block text-xs text-[var(--terra-muted)]">Старые реакции: {msg.reactions['❤️']}</span>}
                         </div>
-                        <button type="button" aria-label="Реакция сердце" aria-pressed={Boolean(user?.uid&&msg.heartUsers?.includes(user.uid))}
-                          aria-busy={heartBusy.includes(msg.id)} disabled={!user||heartBusy.includes(msg.id)} onClick={()=>void handleToggleReaction(msg)}
+                        <button type="button" data-solis-chat-heart aria-label="Реакция сердце" aria-pressed={Boolean(user?.uid&&msg.heartUsers?.includes(user.uid))}
+                          aria-busy={heartBusy.includes(msg.id)} disabled={!active||!user||loadError||chatStale||chatPending||loadedScope!==scope||heartBusy.includes(msg.id)} onClick={event=>void handleToggleReaction(msg,event.currentTarget)}
                           className="terra-action-quiet min-h-[44px] min-w-[44px] shrink-0 flex items-center justify-center rounded-lg px-1 text-xs disabled:opacity-50 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
                           <span data-chat-reaction-paint className={'min-w-7 h-7 px-1 flex items-center justify-center gap-0.5 rounded-lg tabular-nums '+(user?.uid&&msg.heartUsers?.includes(user.uid)?'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] font-semibold':'text-[var(--terra-muted)]')}>♥ {(msg.heartUsers||[]).length||''}</span>
                         </button>
@@ -519,7 +578,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
                   {!!msg.heartUsers?.length&&<span className="text-xs text-graphite-muted dark:text-gray-400">♥ {msg.heartUsers.length}</span>}
 
                   <div className="flex items-center gap-1 pr-1 text-[11px] text-on-surface-variant dark:text-stone-400 font-body">
-                    <span className="material-symbols-outlined text-[15px] text-[var(--terra-primary)] dark:text-emerald-400">done_all</span>
+                    <CheckCheck size={15} aria-hidden="true" className="shrink-0 text-[var(--solis-primary)]"/>
                     <span>Отправлено</span>
                   </div>
                 </div>
@@ -544,7 +603,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
 
         {/* Composer Bar */}
         <footer className="shrink-0 bg-surface-container-lowest dark:bg-[var(--terra-surface)] border-t border-[var(--terra-border)] pb-1 md:pb-2">
-          <form className="p-2 sm:p-3 flex items-end gap-1.5 sm:gap-2" onSubmit={handleSendMessage}>
+          <form data-solis-chat-composer className="p-2 sm:p-3 flex items-end gap-1.5 sm:gap-2" onSubmit={handleSendMessage}>
             <div className="flex-1 min-w-0 bg-[var(--terra-surface)] rounded-xl border border-[var(--terra-control-border)] px-3 py-1 flex items-center focus-within:ring-2 focus-within:ring-[var(--terra-focus)]">
               <textarea ref={composerRef} rows={1} value={inputText}
                 onChange={e=>setInputText(e.target.value)}
@@ -554,9 +613,9 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
             </div>
 
             <button 
-              type="submit"
-              aria-label="Отправить сообщение"
-              disabled={isSendingMessage || !inputText.trim() || !familyId || !user || loadError || chatStale || loadedScope!==scope}
+              type="submit" ref={sendButton}
+              aria-label="Отправить сообщение" aria-busy={isSendingMessage}
+              disabled={!active||isSendingMessage || !inputText.trim() || !familyId || !user || loadError || chatStale || chatPending || loadedScope!==scope}
               className="h-11 min-w-[44px] px-3 sm:px-4 rounded-xl bg-[var(--terra-primary-solid)] hover:bg-[var(--terra-primary-hover)] text-[var(--terra-on-primary)] font-body font-semibold text-sm flex items-center justify-center gap-1.5 transition-colors terra-press shrink-0 cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] disabled:opacity-50"
             >
               <span className="hidden sm:inline text-white">Отправить</span>
@@ -567,59 +626,7 @@ export default function FamilyChat({active=true,onOpenSettings,onOpenNotificatio
 
       </section>
 
-      {/* EXPENSE DETAILS MODAL SHEET */}
-      {isReceiptModalOpen && selectedReceipt && (
-        <div className="fixed inset-0 z-[100] bg-black/70 backdrop-blur-md flex items-end justify-center p-0 transition-opacity">
-          <div className="w-full max-w-md !bg-white dark:!bg-[var(--terra-surface)] rounded-t-3xl p-5 shadow-2xl flex flex-col gap-4 animate-in fade-in slide-in-from-bottom-6 duration-200 motion-reduce:animate-none border-t border-stone-200 dark:border-white/10 relative z-10">
-            <div className="w-12 h-1.5 rounded-full bg-stone-300 dark:bg-stone-600 mx-auto"></div>
-            
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <div className="w-10 h-10 rounded-full bg-emerald-100 dark:bg-emerald-950 text-[var(--terra-primary)] dark:text-emerald-400 flex items-center justify-center">
-                  <span className="material-symbols-outlined text-[22px]">receipt_long</span>
-                </div>
-                <div>
-                  <h3 className="font-headline font-bold text-base text-on-surface dark:text-white">Детали расхода</h3>
-                  <p className="text-xs text-on-surface-variant dark:text-stone-400 font-body">Данные прикреплённого чека</p>
-                </div>
-              </div>
-              <button 
-                type="button"
-                onClick={() => setIsReceiptModalOpen(false)}
-                className="w-9 h-9 rounded-full bg-stone-100 dark:bg-white/10 flex items-center justify-center text-on-surface-variant dark:text-stone-300 cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-[20px]">close</span>
-              </button>
-            </div>
-
-            <div className="bg-stone-50 dark:bg-[var(--terra-canvas)] rounded-xl p-3.5 space-y-2 text-xs font-body text-on-surface dark:text-stone-200 border border-stone-200 dark:border-white/10">
-              <div className="flex justify-between">
-                <span className="text-on-surface-variant dark:text-stone-400">Сумма покупки:</span>
-                <span className="font-bold text-sm text-on-surface dark:text-white">
-                  {selectedReceipt.amount.toLocaleString('ru-RU')} {settings.currency || '₽'}
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-on-surface-variant dark:text-stone-400">Категория:</span>
-                <span className="font-semibold text-[var(--terra-primary)] dark:text-emerald-400">{selectedReceipt.category}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-on-surface-variant dark:text-stone-400">Дата и время:</span>
-                <span>{selectedReceipt.date}</span>
-              </div>
-            </div>
-
-            <button 
-              type="button"
-              onClick={() => setIsReceiptModalOpen(false)}
-              className="w-full py-3 bg-[#2D5A3F] hover:bg-[#244933] text-white rounded-xl font-headline font-semibold text-sm shadow-sm active:scale-95 transition-transform cursor-pointer"
-            >
-              Понятно
-            </button>
-          </div>
-        </div>
-      )}
-
+      {visibleReceipt&&<ReceiptDetailsDialog key={visibleReceipt.id} selection={visibleReceipt} privacy={privacy} currency={settings.currency||'₽'} onClose={()=>setReceiptDialog(current=>current&&current.scope===scope&&current.id===visibleReceipt.id?{...current,open:false}:current)} onExited={()=>setReceiptDialog(current=>current&&current.scope===scope&&current.id===visibleReceipt.id&&!current.open?null:current)}/>}
 
     </div>
   );

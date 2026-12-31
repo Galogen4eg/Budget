@@ -4,10 +4,9 @@ import {TerraDialogHeader,TerraDialogBody} from './TerraDialogParts';
 import {TerraCloseButton} from './TerraIconButton';
 import React, { useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import {motion} from 'framer-motion';
+import {motion,useIsPresent} from 'framer-motion';
 import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
 import useModalBackHandler from '../hooks/useModalBackHandler';
-import {terraTransition} from '../utils/uiMotion';
 import { X } from 'lucide-react';
 import { useData } from '../contexts/DataContext';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
@@ -24,20 +23,23 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({ onClose,
  const visibleCount = items.length + (hasReview ? 1 : 0);
  const headingId = useId();
  const closeRef = useRef<HTMLButtonElement>(null);
- useBodyScrollLock();
- useModalBackHandler(true,onClose);
+ const present=useIsPresent();
+ useBodyScrollLock(present);
+ useModalBackHandler(present,onClose);
  const reduced=Boolean(useReducedMotion());
  const dialogRef=useRef<HTMLDivElement>(null);
- const onDialogKeyDown=useDialogFocus(dialogRef,closeRef,onClose);
+ const measuredHeight=useRef(110);
+ React.useLayoutEffect(()=>{const node=dialogRef.current;if(!present||!node)return;const sync=()=>{measuredHeight.current=node.offsetHeight;};const observer=new ResizeObserver(sync);observer.observe(node);sync();return()=>observer.disconnect();},[present]);
+ const onDialogKeyDown=useDialogFocus(dialogRef,closeRef,onClose,{enabled:present});
  return createPortal(
-  <div className="fixed inset-0 z-[2000] flex items-end sm:items-center justify-center sm:p-4">
-   <motion.div initial={reduced?false:{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={terraTransition(reduced,.18)} onClick={onClose} aria-hidden="true" className="absolute inset-0 bg-black/40"/>
-   <motion.div ref={dialogRef} tabIndex={-1} data-terra-dialog role="dialog" aria-modal="true" aria-labelledby={headingId}
+  <div data-solis-portal="true" data-solis-overlay-present={present} className="solis-notification-overlay fixed inset-0 z-[2000]">
+   <motion.div initial={reduced?false:{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={{duration:reduced?0:.26,ease:'easeOut'}} onClick={present?onClose:undefined} aria-hidden="true" className="absolute inset-0 solis-overlay-scrim"/>
+   <motion.div ref={dialogRef} tabIndex={-1} data-terra-dialog role={present?"dialog":undefined} aria-modal={present?"true":undefined} aria-hidden={!present||undefined} aria-labelledby={present?headingId:undefined}
     onKeyDown={onDialogKeyDown}
-    data-terra-settle-panel data-testid="terra-notifications-dialog"
-    initial={reduced?false:{opacity:0,y:8}} animate={{opacity:1,y:0}} exit={{opacity:0,y:8}} transition={terraTransition(reduced,.18)}
-    className="relative w-full max-w-[480px] h-[100dvh] sm:h-auto sm:max-h-[85dvh] bg-[var(--terra-surface)] text-[var(--terra-ink)] sm:rounded-2xl sm:border border-[var(--terra-border)] flex flex-col overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]">
-    <TerraDialogHeader className="flex-wrap">
+    data-terra-settle-panel data-testid={present?"terra-notifications-dialog":undefined} data-solis-overlay-exit={!present?"notifications":undefined}
+    initial={reduced?false:{opacity:0,y:-8,scale:.96}} animate={{opacity:1,y:0,scale:1}} exit={reduced?{opacity:0}:{opacity:0,y:-8,scale:.96}} transition={{duration:reduced?0:.30,ease:[.22,1.32,.36,1]}}
+    style={!present?{height:measuredHeight.current}:undefined} className="solis-notification-panel bg-[var(--terra-surface)] text-[var(--terra-ink)] flex flex-col overflow-hidden">
+    {present&&<><TerraDialogHeader className="flex-wrap">
      <div className="flex items-center gap-2 min-w-0">
       <TerraCloseButton ref={closeRef} label="Закрыть" onClick={onClose}/>
       <h2 id={headingId} className="text-lg font-semibold">Уведомления</h2>
@@ -62,7 +64,7 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({ onClose,
        <button type="button" onClick={()=>dismissNotification(item.id)} aria-label={'Скрыть уведомление: '+item.title} className={control+' flex items-center justify-center hover:bg-[var(--terra-surface)]'}><X size={18} aria-hidden="true"/></button>
       </article>)}</>
      }
-    </TerraDialogBody>
+    </TerraDialogBody></>}
    </motion.div>
   </div>,document.body
  );

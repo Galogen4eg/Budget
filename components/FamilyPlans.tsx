@@ -1,7 +1,8 @@
 
 
-import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { AnimatePresence } from 'framer-motion';
+import React, { useState, useMemo, useEffect, useRef, useLayoutEffect } from 'react';
+import {useWarmReducedMotion} from '../hooks/useWarmFeedback';
+import {shiftCalendarMonth,selectedDayInMonth} from '../utils/calendarMonthNavigation';
 import { FamilyEvent, AppSettings, FamilyMember } from '../types';
 import EventModal from './EventModal';
 import { GoogleGenAI } from "@google/genai";
@@ -21,9 +22,11 @@ import { enableCalendarPush, disableCalendarPush, isCalendarPushRegisteredLocall
 import FamilyPlansMobile from './FamilyPlansMobile';
 import FamilyPlansDesktop from './FamilyPlansDesktop';
 import './warmPlans.css';
+import './solisPlanner.css';
 import { filterEventsForCalendarMonth, parseLocalCalendarDate } from '../utils/calendarDates';
 
 interface FamilyPlansProps {
+  active?:boolean;
   events: FamilyEvent[];
   setEvents: (events: FamilyEvent[] | ((prev: FamilyEvent[]) => FamilyEvent[])) => void;
   settings: AppSettings;
@@ -37,7 +40,7 @@ interface FamilyPlansProps {
 }
 
 const FamilyPlans: React.FC<FamilyPlansProps> = ({ 
-  events, 
+  active=true,events,
   setEvents, 
   settings, 
   members, 
@@ -61,9 +64,13 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
   );
   
   // Modal & Logic State
-  const [activeEvent, setActiveEvent] = useState<{ event: FamilyEvent | null; prefill?: any; snapshot:PlanEditSnapshot } | null>(null);
+  const [activeEvent, setActiveEvent] = useState<{ event: FamilyEvent | null; prefill?: any; snapshot:PlanEditSnapshot;open:boolean;request:number } | null>(null);
+  const editorRequest=useRef(0),activeRef=useRef(active);activeRef.current=active;
+  const closePlanEditor=(request:number)=>setActiveEvent(previous=>previous?.request===request?{...previous,open:false}:previous);
+  const removePlanEditor=(request:number)=>setActiveEvent(previous=>previous?.request===request&&!previous.open?null:previous);
+  useLayoutEffect(()=>{if(!active){setActiveEvent(null);conflictSnapshot.current=null;}},[active]);
   const conflictSnapshot=useRef<{a:PlanEditSnapshot;b:PlanEditSnapshot}|null>(null);
-  const openPlanEditor=(event?:FamilyEvent|null,prefill?:any)=>{try{setActiveEvent({event:event??null,prefill,snapshot:capturePlanEdit(event,events)});}catch(error){toast.error(error instanceof Error?error.message:'Событие недоступно');}};
+  const openPlanEditor=(event?:FamilyEvent|null,prefill?:any)=>{if(!activeRef.current)return;try{setActiveEvent({event:event??null,prefill,snapshot:capturePlanEdit(event,events),open:true,request:++editorRequest.current});}catch(error){toast.error(error instanceof Error?error.message:'Событие недоступно');}};
   const captureConflict=(event:FamilyEvent,other:FamilyEvent)=>{try{conflictSnapshot.current={a:capturePlanEdit(event,events),b:capturePlanEdit(other,events)};return true;}catch(error){toast.error(error instanceof Error?error.message:'Событие недоступно');return false;}};
   const [isListening, setIsListening] = useState(false);
   const [isProcessingVoice, setIsProcessingVoice] = useState(false);
@@ -93,15 +100,16 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
     return () => window.removeEventListener('resize', checkDesktop);
   }, []);
 
+  const consumedFocus=useRef<number|null>(null);
   useEffect(()=>{
-    if(!focusEvent)return;
+    if(!active||!focusEvent||consumedFocus.current===focusEvent.request)return;
     const candidates=buildCalendarOccurrences(events,focusEvent.date,focusEvent.date);
     const found=candidates.find(event=>event.id===focusEvent.id||event.seriesId===focusEvent.id);
     if(!found)return;
     const date=parseLocalCalendarDate(focusEvent.date);
     if(date){setCurrentDate(date);setSelectedDate(date);}
-    openPlanEditor(found);
-  },[focusEvent?.request]);
+    consumedFocus.current=focusEvent.request;openPlanEditor(found);
+  },[focusEvent?.request,active]);
 
   // --- Voice Logic ---
   const getLocalDateString = (date: Date) => {
@@ -409,7 +417,7 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
       await saveFamilyPlanEvent(familyId,next,expected);
     }
     if(calendarScopeRef.current!==initiatingScope)return;
-    setActiveEvent(null);
+    if(activeEvent)closePlanEditor(activeEvent.request);
     toast.success('План сохранён');
     if(settings.autoSendEventsToTelegram)void onSendToTelegram(next);
   };
@@ -427,7 +435,7 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
       await deleteFamilyPlanEvent(familyId,expected.id,expected);
     }
     if(calendarScopeRef.current!==initiatingScope)return;
-    setActiveEvent(null);
+    if(activeEvent)closePlanEditor(activeEvent.request);
     toast.success('Событие удалено');
   };
 
@@ -454,7 +462,22 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
     }else await saveFamilyPlanEvent(familyId,updated,base);
   };
 
+  const monthIntent=useRef({currentDate,selectedDate});
+  useLayoutEffect(()=>{monthIntent.current={currentDate,selectedDate};},[currentDate,selectedDate]);
+  const stepMonth=(direction:number)=>{const previous=monthIntent.current,next=shiftCalendarMonth(previous.currentDate,direction),day=selectedDayInMonth(previous.selectedDate,next);monthIntent.current={currentDate:next,selectedDate:day};setCurrentDate(next);setSelectedDate(day);};
+  const calendarRoot=useRef<HTMLDivElement>(null),monthKey=currentDate.getFullYear()*12+currentDate.getMonth(),previousMonth=useRef(monthKey),reduced=useWarmReducedMotion();
+  useLayoutEffect(()=>{
+    const from=previousMonth.current;previousMonth.current=monthKey;
+    if(from===monthKey||!active||reduced||viewMode!=='month'||document.hidden)return;
+    const grid=calendarRoot.current?.querySelector<HTMLElement>('[data-testid=plans-month-grid]');if(!grid?.getClientRects().length)return;
+    const direction=monthKey>from?14:-14;grid.dataset.solisCalendarDirection=String(direction);
+    const animation=grid.animate([{opacity:0,transform:`translateX(${direction}px)`},{opacity:1,transform:'translateX(0px)'}],{duration:360,easing:'cubic-bezier(.19,1,.22,1)',fill:'none'});
+    const finish=()=>{delete grid.dataset.solisCalendarDirection;};animation.addEventListener('finish',finish,{once:true});
+    const visibility=()=>{if(document.hidden){animation.cancel();finish();}};document.addEventListener('visibilitychange',visibility);
+    return()=>{document.removeEventListener('visibilitychange',visibility);animation.removeEventListener('finish',finish);animation.cancel();finish();};
+  },[monthKey,active,reduced,viewMode]);
   const commonProps = {
+      active,stepMonth,
       events:visibleEvents,
       filterMemberId,setFilterMemberId,
       members,
@@ -486,12 +509,12 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
   };
 
   return (
-    <div className="flex h-full min-h-0 w-full flex-col overflow-y-auto overscroll-y-contain touch-pan-y" data-testid="plans-scroll-container" data-warm-plans="true">
+    <div ref={calendarRoot} data-solis-home-view="calendar" className="flex h-full min-h-0 w-full flex-col overflow-y-auto overscroll-y-contain touch-pan-y" data-testid="plans-scroll-container" data-warm-plans="true">
         <div className="flex-none min-w-0">
         {isDesktop ? (
             <FamilyPlansDesktop 
                 {...commonProps} 
-                beforeContent={<FamilyAgendaPanel events={events} members={members}
+                beforeContent={<FamilyAgendaPanel active={active} events={events} members={members}
         onOpenEvent={openPlanEditor}
         onToggleTask={handleToggleTask}
         onEnableReminders={()=>void enableReminders()}
@@ -505,7 +528,7 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
             <FamilyPlansMobile 
                 {...commonProps}
                 groupedListEvents={groupedListEvents}
-                beforeContent={<FamilyAgendaPanel events={events} members={members}
+                beforeContent={<FamilyAgendaPanel active={active} events={events} members={members}
         onOpenEvent={openPlanEditor}
         onToggleTask={handleToggleTask}
         onEnableReminders={()=>void enableReminders()}
@@ -520,13 +543,12 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
 
 
 
-        <AnimatePresence>
-            {activeEvent && (
-            <EventModal 
+            {active&&activeEvent && (
+            <EventModal key={activeEvent.request} open={activeEvent.open} onExited={()=>removePlanEditor(activeEvent.request)}
                 event={activeEvent.event} 
                 prefill={activeEvent.prefill} 
                 members={members} 
-                onClose={() => setActiveEvent(null)} 
+                onClose={() => closePlanEditor(activeEvent.request)}
                 onSave={handleSaveEvent} 
                 onDelete={handleDeleteEvent}
                 onSendToTelegram={onSendToTelegram} 
@@ -535,7 +557,6 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
                 allEvents={events} // Pass all events for conflict detection
             />
             )}
-        </AnimatePresence>
     </div>
   );
 };

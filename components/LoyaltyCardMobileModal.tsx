@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import {motion} from 'framer-motion';
-import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
+import {createPortal} from 'react-dom';
+import {useSolisModalMotion} from '../hooks/useSolisModalMotion';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import useBodyScrollLock from '../hooks/useBodyScrollLock';
 import useModalBackHandler from '../hooks/useModalBackHandler';
@@ -15,6 +16,7 @@ import { LoyaltyCodeImage } from './LoyaltyCodeImage';
 import { normalizeLoyaltyCode } from '../utils/loyaltyCode';
 
 interface LoyaltyCardMobileModalProps {
+  open?:boolean;onExited?:()=>void;
   card: LoyaltyCard;
   onClose: () => void;
   onEdit: (card: LoyaltyCard) => void;
@@ -52,7 +54,7 @@ export const formatSpacedCardDigits = (num: string): string => {
 };
 
 export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
-  card,
+  open=true,onExited,card,
   onClose,
   onEdit,
   onDelete,
@@ -60,12 +62,12 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
   pinned=false,privacyMode=false,
   onTogglePinned
 }) => {
-  const reduced = useReducedMotion();
   const [copied, setCopied] = useState(false);
   const [isMaxBrightness, setIsMaxBrightness] = useState(false);
-  const surface=useModalSurface(onClose,{initialSelector:'[aria-label="Закрыть модальное окно"]'});
-  useBodyScrollLock(true);
-  useModalBackHandler(true,onClose);
+  const surface=useModalSurface(onClose,{enabled:open,initialSelector:'[aria-label="Закрыть модальное окно"]'});
+  useBodyScrollLock(open);
+  useModalBackHandler(open,onClose);
+  const pose=useSolisModalMotion(open,onExited,surface.ref);
 
   const cleanNumber = useMemo(() => {
     return normalizeLoyaltyCode(card.number||'',card.barcodeFormat||'code128');
@@ -82,11 +84,14 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
     try{if(!navigator.clipboard)throw new Error('Буфер обмена недоступен');await navigator.clipboard.writeText(cleanNumber);setCopied(true);setTimeout(()=>setCopied(false),2000);}catch{toast.error('Не удалось скопировать номер карты');}
   };
 
-  return (
-    <div className="terra-wallet-code-overlay fixed inset-0 z-[2500] bg-black/60 flex items-center justify-center p-0 sm:p-4 font-body" onClick={e=>{if(e.target===e.currentTarget)onClose();}}>
-      <motion.div {...surface} role="dialog" aria-modal="true" aria-label="Карта лояльности" data-warm-wallet="true"
-        initial={reduced?false:{opacity:0,y:6}} animate={{opacity:1,y:0}} transition={{duration:reduced?0:0.2,ease:[0.16,1,0.3,1]}}
-        className="terra-wallet-code-dialog w-full h-full sm:h-auto sm:max-w-lg bg-[var(--terra-canvas)] text-[var(--terra-ink)] flex flex-col sm:rounded-2xl sm:border sm:border-[var(--terra-border)] max-h-[100dvh] sm:max-h-[92dvh] overflow-hidden">
+  if(!open&&pose.reduced)return null;
+  return createPortal(
+    <div data-solis-portal="true" data-solis-wallet-code-overlay data-solis-overlay-present={open} className="terra-wallet-code-overlay fixed inset-0 z-[2500] flex items-center justify-center p-0 sm:p-4 font-body">
+      <motion.div aria-hidden="true" className="solis-overlay-scrim absolute inset-0" initial={pose.reduced?false:{opacity:0}} animate={pose.scrim} onClick={open?onClose:undefined}/>
+      <motion.div {...surface} style={pose.closedHeight?{height:pose.closedHeight}:undefined} role={open?'dialog':undefined} aria-modal={open?'true':undefined} aria-label={open?'Карта лояльности':undefined} aria-hidden={!open||undefined} data-warm-wallet="true"
+        initial={pose.reduced?false:pose.closedPose} animate={pose.panel}
+        className="terra-wallet-code-dialog solis-wallet-code-dialog relative w-full h-full sm:h-auto sm:max-w-lg bg-[var(--terra-canvas)] text-[var(--terra-ink)] flex flex-col sm:rounded-2xl sm:border sm:border-[var(--terra-border)] max-h-[100dvh] sm:max-h-[92dvh] overflow-hidden">
+        {open&&<>
         <header className="shrink-0 pt-[env(safe-area-inset-top,0px)] border-b border-[var(--terra-border)]">
           <div className="min-h-14 px-4 flex items-center justify-between gap-2 [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:min-h-11">
             <h1 className="font-headline text-lg font-semibold">Карта лояльности</h1>
@@ -111,7 +116,7 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
             </div>
           </section>
           <div className={`terra-wallet-code-image min-w-0 [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:col-start-2 [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:row-start-1 [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:row-span-3 [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:self-start [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:p-2 [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:[&>img[data-loyalty-code=qr]]:max-h-[112px] [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:[&>img[data-loyalty-code=qr]]:w-auto rounded-xl bg-white p-2 sm:p-3 flex flex-col items-center border border-[var(--terra-border)] ${isMaxBrightness?'ring-2 ring-black':''}`}>
-            <LoyaltyCodeImage code={cleanNumber} format={card.barcodeFormat||'code128'} height={112}/>
+            <LoyaltyCodeImage code={cleanNumber} format={card.barcodeFormat||'code128'} height={card.barcodeFormat==='ean13'?144:112}/>
             <p className="mt-2 text-base font-semibold text-stone-900 text-center break-all whitespace-pre-wrap select-text">{cleanNumber||'Номер не указан'}</p>
           </div>
           <div className="flex flex-wrap gap-1 [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:col-start-1 [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:row-start-2 [@media(max-height:400px)_and_(orientation:landscape)_and_(min-width:480px)]:flex-col">          <button type="button" disabled={!cleanNumber} onClick={handleCopy} className="flex-1 min-w-0 min-h-[44px] flex items-center justify-center gap-2 rounded-xl text-sm font-semibold text-[var(--terra-primary-text)] hover:bg-[var(--terra-soft)] terra-press disabled:opacity-50">
@@ -127,8 +132,9 @@ export const LoyaltyCardMobileModal: React.FC<LoyaltyCardMobileModalProps> = ({
             <button type="button" onClick={()=>onDelete(card)} aria-label="Удалить карту" className="w-11 h-11 shrink-0 flex items-center justify-center rounded-xl text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)] terra-press"><Trash2 size={18}/></button>
           </div>
 
+        </>}
       </motion.div>
-    </div>
+    </div>,document.body
   );
 };
 

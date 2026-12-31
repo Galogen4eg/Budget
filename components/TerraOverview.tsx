@@ -2,6 +2,13 @@ import {triggerWarmFeedback} from '../utils/warmFeedback';
 import {currentWarmFeedbackScope} from '../utils/warmFeedback';
 import './overview/heritage.css';
 import './overview/warmKinetic.css';
+import {SolisActions,SolisAllocation,SolisTrend,type SolisTrendReveal} from './overview/SolisPresentation';
+import {solisSavingsLabel} from '../utils/solisPresentationMoney';
+import {solisShoppingEstimate} from '../utils/solisHomePresentation';
+import {buildMonthlyBudgetReport} from '../utils/budgetMonthlyReport';
+import type {SolisRoute} from '../utils/solisNavigation';
+import {SolisMonthlyReport,type SolisReportItem} from './overview/SolisMonthlyReport';
+import {solisObservedTrend,solisEligibleExpenses} from '../utils/solisTrend';
 import {WarmRollingMoney} from './overview/WarmRollingMoney';
 import {WarmMonthlyLimitEditor, type WarmLimitDraft} from './overview/WarmMonthlyLimitEditor';
 import {parseWarmMonthlyTarget,warmMonthlyTargetPatch} from '../utils/warmKineticMoney';
@@ -30,6 +37,7 @@ import CategoriesModal from './CategoriesModal';
 import DayDetailModal from './DayDetailModal';
 import BrandIcon from './BrandIcon';
 import TerraMobileHeader from './TerraMobileHeader';
+import {SolisChromeContext} from './SolisHeader';
 import { FILTER_CHIP_ACTIVE, SURFACE_CARD, SECTION_HEADING, DASHBOARD_CARD, TOOLBAR_ACTION, TOOLBAR_ACTION_IDLE, ICON_ACTION } from './filterUiTokens';
 import { OverviewHeaderBar, OverviewDesktopMonthPicker } from './overview/OverviewHeaderBar';
 import { OverviewMetricsCards } from './overview/OverviewMetricsCards';
@@ -45,7 +53,7 @@ import { budgetDailyLimit, sumMoney, daysUntilNextSalary, formatBudgetMoney, cen
 import {projectSavingsAccount} from '../utils/savingsAccount';
 import { buildBudgetCategoryBreakdown } from '../utils/budgetCategoryBreakdown';
 import {analyticsDateElapsed} from '../utils/analyticsPresentation';
-import {buildCategoryBudgetRows} from '../utils/budgetPlanning';
+import {buildCategoryBudgetRows,forecastUntilSalary} from '../utils/budgetPlanning';
 import {overviewLimitState} from '../utils/overviewLimitState';
 import { calculateFamilyBudgetProjection } from '../utils/familyBudgetProjection';
 import { planMandatoryDebtChanges, projectResolvedDebtLinks } from '../utils/debtPaymentSync';
@@ -62,6 +70,9 @@ interface TerraOverviewProps {
   onOpenNotifications?: () => void;
   onEditTransaction: (tx: Transaction) => void;
   onNavigateTab: (tabId: string) => void;
+  onNavigateSolis?: (route:SolisRoute)=>void;
+  onOpenSolisHistory?:()=>void;
+  solisActive?:boolean;
   onDrillDown: (categoryId: string) => void;
   onEditMandatoryExpense?: (expense: MandatoryExpense) => void;
   currentMonth?: Date;
@@ -79,7 +90,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   onOpenSettings,
   onOpenNotifications,
   onEditTransaction,
-  onNavigateTab,
+  onNavigateTab,onNavigateSolis,onOpenSolisHistory,solisActive=true,
   onDrillDown,
   onEditMandatoryExpense,
   currentMonth,
@@ -87,6 +98,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   onOpenAddEventModal,
   onEditEvent
 }) => {
+  const externalChrome=React.useContext(SolisChromeContext);
   const { 
     transactions:allTransactions,
     displayTransactions:transactions,
@@ -94,11 +106,11 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     filteredTransactions, 
     currentMonthSpent, 
     displayGoals:goals, debts,
-    financialSettings, displaySettings:settings, householdPersonal, personalDisplayOnly, personalOpeningKnown,
+    financialSettings, displaySettings:settings, householdPersonal, personalDisplayOnly, personalOpeningKnown,familyWorkspace,familyPersonalOpeningKnown,
     updateSettings, updateMandatoryPaymentBundle, settingsReady, financialDataStatus,
     members, displayMembers,
     categories, 
-    shoppingItems, 
+    shoppingItems, shoppingReady,
     setShoppingItems, 
     events,
     budgetMode, 
@@ -113,12 +125,13 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   const hiddenSections=hiddenTabs.length>0?<section aria-label="Другие разделы" data-testid="overview-hidden-sections" className="min-w-0 space-y-1">
     {hiddenTabs.length>1&&<h2 className="text-sm font-semibold text-[var(--terra-ink)]">Другие разделы</h2>}
     <div className="flex flex-wrap gap-2 min-w-0">
-      {MENU_TABS.filter(tab=>hiddenTabs.includes(tab.id)).map(tab=><button key={tab.id} type="button" onClick={()=>onNavigateTab(tab.id)} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' max-w-full'}>{tab.label}<ChevronRight size={14} aria-hidden="true"/></button>)}
+      {MENU_TABS.filter(tab=>hiddenTabs.includes(tab.id)).map(tab=><button key={tab.id} type="button" onClick={()=>onNavigateTab(tab.id==='budget'?'budget-dashboard':tab.id)} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' max-w-full'}>{tab.label}<ChevronRight size={14} aria-hidden="true"/></button>)}
     </div>
   </section>:null;
   const showShopping=settings.widgets?.find(w=>w.id==='shopping')?.isVisible!==false;
   const showWeekEvents=settings.widgets?.find(w=>w.id==='week_events')?.isVisible!==false;
 
+  const overviewRef=useRef<HTMLDivElement>(null);
   const desktopSummaryRef=useRef<HTMLElement>(null);
   const [wideDesktop,setWideDesktop]=useState(false);
   useLayoutEffect(()=>{
@@ -134,6 +147,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   const [chartScale, setChartScale] = useState<'day' | 'week' | 'month'>('day');
   const [chartWeek,setChartWeek]=useState<{month:string;start:Date}|null>(null);
   const [isReserveModalOpen, setIsReserveModalOpen] = useState(false);
+  const [monthReport,setMonthReport]=useState<{scope:string;open:boolean}|null>(null);
   const [isCatModalOpen, setIsCatModalOpen] = useState(false);
   const [allCategoriesOpen,setAllCategoriesOpen]=useState(false);
   const [selectedCatModalId, setSelectedCatModalId] = useState<string | null>(null);
@@ -370,7 +384,32 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   const futureDues=warmFutureDues(detailedMandatoryExpenses,new Date(activeMonth.getFullYear(),activeMonth.getMonth()+1,0).getDate(),currentDay,guideApplicable);
   const chartDailyLimit = overviewChartGuide('day', settings.targetMonthlyBudget, dailyLimit, guideApplicable).value;
   const actualMonthlyLimit=overviewChartGuide('month',settings.targetMonthlyBudget,dailyLimit,guideApplicable).value;
-  const limitContextKey=[familyId??'demo',firebaseUser?.uid??'local',householdPersonal?'household-personal':personalDisplayOnly?'personal-display':budgetMode,currentMonthKey].join(':');
+  // The financial draft is month-specific; the visual odometer retains its
+  // significance tracks across month changes only within the SAME actor/scope.
+  const rollingMoneyScopeKey=[familyId??'demo',firebaseUser?.uid??'local',householdPersonal?'household-personal':personalDisplayOnly?'personal-display':budgetMode].join(':');
+  const reportScopeKey=rollingMoneyScopeKey+':'+currentMonthKey;
+  const reportPersonal=personalOnly||budgetMode==='personal';
+  const reportOwnKnown=familyId?familyWorkspace.policyStatus==='ready'&&familyWorkspace.membersStatus==='ready'&&Boolean(familyWorkspace.ownMemberId):currentMember.id!=='unlinked';
+  const reportFlowKnown=!reportPersonal||reportOwnKnown;
+  const reportBalanceKnown=isCurrentCalendarMonth&&(personalOnly?reportOwnKnown&&(familyId?familyPersonalOpeningKnown:personalOpeningKnown):budgetMode==='family'&&personalOpeningKnown);
+  const reportVisible=solisActive&&financialDataStatus==='ready'&&settingsReady&&monthReport?.scope===reportScopeKey;
+  const reportValues=useMemo(()=>reportVisible&&reportFlowKnown?buildMonthlyBudgetReport(filteredTransactions,categories,settings.categoryBudgets??{},activeMonth):null,[reportVisible,reportFlowKnown,filteredTransactions,categories,settings.categoryBudgets,activeMonth]);
+  const reportDeposits=reportFlowKnown?sumMoney(currentMonthTransactions.filter(t=>t.type==='expense'&&isSavingsAccountTransfer(t)).map(t=>t.amount)):null;
+  const reportRows:readonly SolisReportItem[]=[
+    {id:'income',label:'Реальные доходы',value:reportValues?.income??null},
+    {id:'expense',label:'Потребительские расходы',value:reportValues?.expense??null},
+    {id:'deposits',label:'Переводы в накопления (отдельно)',value:reportDeposits},
+    {id:'balance',label:'Текущий учётный остаток',value:reportBalanceKnown?sharedLedger:null},
+    {id:'reserve',label:'Общий резерв',value:reportBalanceKnown?reservedAmount:null},
+    {id:'available',label:'Доступно к тратам',value:reportBalanceKnown?availableBalance:null}
+  ];
+  const reportNote=!reportFlowKnown?'Свяжите свой аккаунт с участником семьи, чтобы видеть личные операции.':!reportBalanceKnown?(reportPersonal&&!personalOnly?'Семейный остаток не относится к фильтру личных операций.':!isCurrentCalendarMonth?'Учётный остаток и резерв показаны только для текущего месяца; исторический остаток не рассчитывается.':'Начальный остаток личного бюджета не подтверждён.'):'Резерв не является расходом. Остаток рассчитан по сохранённым операциям, это не банковская выписка.';
+  useEffect(()=>{if(!solisActive||financialDataStatus!=='ready'||!settingsReady||monthReport&&monthReport.scope!==reportScopeKey)setMonthReport(null);},[solisActive,financialDataStatus,settingsReady,reportScopeKey,monthReport]);
+  const openMonthReport=()=>{if(solisActive&&financialDataStatus==='ready'&&settingsReady)setMonthReport({scope:reportScopeKey,open:true});};
+  const closeMonthReport=()=>setMonthReport(previous=>previous?{...previous,open:false}:null);
+  const openSolisLimits=()=>onNavigateSolis?onNavigateSolis({hub:'operations',section:'limits',tab:'budget'}):onNavigateTab('budget-dashboard');
+
+  const limitContextKey=[rollingMoneyScopeKey,currentMonthKey].join(':');
   const [limitDraft,setLimitDraft]=useState<WarmLimitDraft|null>(null);
   const [pendingLimit,setPendingLimit]=useState<{key:string;base:number}|null>(null);
   const [limitError,setLimitError]=useState('');
@@ -707,7 +746,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   });
   const savingsSummary=settings.savingsAccountOpening!=null?<div data-testid="overview-savings-account" className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-1 text-sm">
     <span className="text-[var(--terra-muted)]">Накопительный счёт</span>
-    <strong className="tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{settings.privacyMode?'••••••':savingsProjection.balance===null?'Нужна сверка':formatBudgetMoney(savingsProjection.balance)+' ₽'}</strong>
+    <strong className="tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{solisSavingsLabel(savingsProjection,Boolean(settings.privacyMode),formatBudgetMoney)}</strong>
     {!settings.privacyMode&&savingsProjection.status==='overdrawn'&&<p className="basis-full text-xs text-[var(--terra-danger-text)]">Проверьте начальный остаток и переводы</p>}
   </div>:<button type="button" data-testid="overview-savings-setup" onClick={onOpenSettings} aria-label="Настроить накопительный счёт" className="terra-overview-savings-setup min-h-[44px] w-full flex flex-wrap items-center justify-between gap-1 text-left rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
     <span className="text-sm text-[var(--terra-muted)]">Накопительный счёт</span><span className="text-sm font-semibold text-[var(--terra-primary-text)] inline-flex items-center gap-1">Настроить<ChevronRight size={14} aria-hidden="true"/></span>
@@ -747,31 +786,45 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   const monthResultRow=<p data-testid="overview-month-result" className="terra-overview-month-result flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs"><span className="text-[var(--terra-muted)]">Результат месяца</span><strong className={'tabular-nums text-sm '+(!settings.privacyMode&&monthResult<0?'text-[var(--terra-danger-text)]':!settings.privacyMode&&monthResult>0?'text-[var(--terra-primary-text)]':'text-[var(--terra-ink)]')}>{settings.privacyMode?'••••••':(monthResult>0?'+':'')+formatAmount(monthResult)+' ₽'}</strong></p>;
   const monthMoneyGroup=<div className="terra-overview-month-group min-w-0" data-wide-money={wideMonthlyMoney||(!settings.privacyMode&&formatAmount(monthResult).length>12)}>{monthMoneyPair}{monthResultRow}</div>;
   const attention=overviewAttention(detailedMandatoryExpenses.map(x=>({id:x.expense.id,name:x.expense.name,day:x.expense.day,amountNeeded:x.amountNeeded,isPaid:x.isPaid})),currentMonthTransactions,categories.map(c=>c.id),realToday,0);
-  const categoryOverages=guideApplicable?buildCategoryBudgetRows(currentMonthTransactions,categories,settings.categoryBudgets??{}).filter(x=>x.overLimit):[];
+  const categoryBudgetRows=guideApplicable?buildCategoryBudgetRows(currentMonthTransactions,categories,settings.categoryBudgets??{}):[];
+  const categoryOverages=categoryBudgetRows.filter(x=>x.overLimit);
   const attentionCount=attention.payments.length+attention.missingIds.length+categoryOverages.length;
   const attentionCard=isCurrentCalendarMonth&&!settings.privacyMode&&attentionCount>0?<details data-testid="overview-attention" className="terra-overview-attention">
-    <summary data-overview-attention-toggle className="terra-overview-attention-toggle min-h-[44px] rounded-lg cursor-pointer">
+    <summary data-overview-attention-toggle aria-label={"Требует внимания "+attentionCount} className="terra-overview-attention-toggle min-h-[44px] rounded-lg cursor-pointer">
       <AlertTriangle size={17} className="shrink-0 text-[var(--terra-offline-text)]" aria-hidden="true"/>
-      <span className="min-w-0 flex-1 text-sm font-semibold">Требует внимания <span className="terra-attention-count tabular-nums">{attentionCount}</span></span>
+      <span className="min-w-0 flex-1 text-sm font-semibold"><span className="solis-attention-long">Требует внимания </span><span className="solis-attention-short">Внимание </span><span className="terra-attention-count tabular-nums">{attentionCount}</span></span>
       <ChevronDown size={16} className="terra-attention-chevron shrink-0" aria-hidden="true"/>
     </summary>
     <div className="terra-overview-attention-items divide-y divide-[var(--terra-border)]">
       {attention.payments.length>0&&<button type="button" onClick={()=>setIsReserveModalOpen(true)} className="min-h-[44px] w-full flex items-center gap-2 text-left py-1 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><AlertTriangle size={16} className="shrink-0 text-[var(--terra-offline-text)]" aria-hidden="true"/><span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">{attention.payments[0].name} · {attention.payments[0].days<0?'Просрочен':attention.payments[0].days===0?'Сегодня':attention.payments[0].days===1?'Завтра':'Через '+attention.payments[0].days+' дн.'}<span className="block text-xs text-[var(--terra-muted)]">К оплате {formatAmount(attention.payments[0].amountNeeded)} ₽{attention.payments.length>1?' · ещё '+(attention.payments.length-1):''}</span></span><ChevronRight size={14} className="shrink-0" aria-hidden="true"/></button>}
-      {categoryOverages.length>0&&<button type="button" onClick={()=>onNavigateTab('budget')} className="min-h-[44px] w-full flex items-center gap-2 text-left py-1 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><AlertTriangle size={16} className="shrink-0 text-[var(--terra-danger-text)]" aria-hidden="true"/><span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">Превышены лимиты категорий: {categoryOverages.length}</span><ChevronRight size={14} className="shrink-0" aria-hidden="true"/></button>}
+      {categoryOverages.length>0&&<button type="button" onClick={()=>onNavigateTab('budget-dashboard')} className="min-h-[44px] w-full flex items-center gap-2 text-left py-1 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><AlertTriangle size={16} className="shrink-0 text-[var(--terra-danger-text)]" aria-hidden="true"/><span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">Превышены лимиты категорий: {categoryOverages.length}</span><ChevronRight size={14} className="shrink-0" aria-hidden="true"/></button>}
       {attention.missingIds.length>0&&<button type="button" aria-label="Проверить первую операцию без категории" onClick={()=>{const tx=currentMonthTransactions.find(t=>t.id===attention.missingIds[0]);if(tx)onEditTransaction(tx);}} className="min-h-[44px] w-full flex items-center gap-2 text-left py-1 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><Tag size={16} className="shrink-0 text-[var(--terra-muted)]" aria-hidden="true"/><span className="min-w-0 flex-1 text-sm">Без категории: {attention.missingIds.length}<span className="block text-xs text-[var(--terra-muted)]">Проверить операцию</span></span><ChevronRight size={14} className="shrink-0" aria-hidden="true"/></button>}
     </div>
   </details>:null;
+  const solisLimits=guideApplicable&&!settings.privacyMode?<section className="solis-category-limits" data-testid="solis-category-limits">
+    <div className="solis-limits-heading"><h3>Лимиты по категориям</h3><button type="button" className="terra-overview-link min-h-[44px]" onClick={openSolisLimits}>Настроить <ChevronRight size={14} aria-hidden="true"/></button></div>
+    {categoryBudgetRows.length===0?<p className="text-sm text-[var(--terra-muted)]">Лимиты по категориям не заданы</p>:categoryBudgetRows.slice(0,6).map(row=><div key={row.categoryId} className="solis-limit-row">
+      <div><span>{row.label}</span><strong>{formatAmount(row.spent)} / {formatAmount(row.limit)} ₽</strong></div>
+      <div className="solis-limit-rail" role="progressbar" aria-label={'Лимит: '+row.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={row.percentage} aria-valuetext={formatAmount(row.spent)+' из '+formatAmount(row.limit)+' ₽'}><span data-over-limit={row.overLimit} style={{width:row.percentage+'%'}}/></div>
+    </div>)}
+    {categoryBudgetRows.length>6&&<button type="button" className="terra-overview-link min-h-[44px]" onClick={openSolisLimits}>Все лимиты</button>}
+  </section>:null;
   const dailyStatusText=overviewDailyStatusText(Boolean(settings.privacyMode),personalOpeningKnown,dailyLimit,isOverDailyLimit,overLimitDelta,remainingToday);
   const wideDailyMoney = !settings.privacyMode && Math.max(formatAmount(dailyLimit).length,formatAmount(spentToday).length)>12;
+  const monthlyLimitEditor=!settings.privacyMode&&guideApplicable&&isCurrentCalendarMonth&&<WarmMonthlyLimitEditor
+        confirmed={totalMonthlyLimit} spent={displayMonthSpent} scopeLabel={personalOnly?'Личный бюджет':'Семейный бюджет'}
+        draft={shownLimitDraft} stale={staleLimitDraft} pending={Boolean(pendingLimit)} error={limitError} available={canEditMonthlyLimit}
+        onOpen={openMonthlyLimit} onCancel={cancelMonthlyLimit} onChange={changeMonthlyLimit} onApply={applyMonthlyLimit}/>;
   const monthlySummary = !settings.privacyMode && guideApplicable && (
     <section data-heritage-plan aria-label="План месяца">
       <div className="heritage-plan-head">
         <h3 className={SECTION_HEADING}>План месяца</h3>
-        <button type="button" className="terra-overview-link" onClick={()=>onNavigateTab('budget')}>
+        <button type="button" className="terra-overview-link" onClick={()=>onNavigateTab('budget-dashboard')}>
           К бюджету <ChevronRight size={15} aria-hidden="true"/>
         </button>
       </div>
       {limitDetails || <p className="text-sm text-[var(--terra-muted)]">Лимит расходов не задан</p>}
+      {monthlyLimitEditor}
     </section>
   );
   const dailySummary = (
@@ -792,10 +845,6 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       {!personalOpeningKnown&&<p className="text-xs text-[var(--terra-muted)]">Укажите начальный остаток для расчёта ориентира.</p>}
       {!settings.privacyMode&&personalOpeningKnown&&dailyLimit<=0&&<p className="text-xs text-[var(--terra-muted)]">{availableBalance<=0?'Нет свободных средств после резерва.':'Дневной ориентир сейчас равен нулю.'}</p>}
       {!settings.privacyMode&&personalOpeningKnown&&isOverDailyLimit&&dailyLimit>0&&<button type="button" onClick={onOpenSettings} className="terra-overview-daily-settings min-h-[44px] justify-self-start text-sm font-semibold text-[var(--terra-primary-text)] rounded-lg hover:underline">Настройки бюджета</button>}
-      {!settings.privacyMode&&guideApplicable&&isCurrentCalendarMonth&&<WarmMonthlyLimitEditor
-        confirmed={totalMonthlyLimit} spent={displayMonthSpent} scopeLabel={personalOnly?'Личный бюджет':'Семейный бюджет'}
-        draft={shownLimitDraft} stale={staleLimitDraft} pending={Boolean(pendingLimit)} error={limitError} available={canEditMonthlyLimit}
-        onOpen={openMonthlyLimit} onCancel={cancelMonthlyLimit} onChange={changeMonthlyLimit} onApply={applyMonthlyLimit}/>}
     </div>
   );
 
@@ -823,6 +872,8 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
   const widgetOrder=overviewWidgetOrder(settings.widgets);
   const widgetVisible=(id:OverviewWidgetId)=>settings.widgets?.find(w=>w.id===id)?.isVisible!==false;
+  const solisReferenceOrder=!settings.widgets?.some(w=>Number.isInteger(w.overviewOrder));
+  const solisDefaultLowerOrder=['recent_transactions','category_analysis','month_chart','shopping','week_events'] as const;
   const mobileWidgets:Record<OverviewWidgetId,React.ReactNode>={
     recent_transactions: (<section data-testid="overview-history-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-overview-list-card space-y-2`}>
             <div data-overview-section-head className="terra-overview-section-head flex items-center justify-between gap-2">
@@ -833,7 +884,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => onDrillDown('all')}
+                onClick={onOpenSolisHistory??(()=>onDrillDown('all'))}
                 data-testid="overview-history-all-mobile" aria-label="Все операции" className="terra-overview-link min-h-[44px] px-2 flex items-center gap-1 text-sm font-semibold text-[var(--terra-primary-text)] transition-colors rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
               >
                 <span>Все</span>
@@ -861,10 +912,11 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                 limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} limitPreview={chartScale==='month'&&parsedPreview!==null} futureDues={chartScale==='day'?futureDues:[]} onOpenDues={()=>setIsReserveModalOpen(true)} complianceText={dynamicsData.complianceText} comparison={chartScale==='day'?periodComparison:null}
                 monthExpenseTotal={displayMonthSpent} privacyMode={settings.privacyMode===true} formatAmount={formatAmount}
                 onPointSelect={point=>{if(chartScale==='month')handleMonthChange(new Date(point.dateObj));else setSelectedDayDetailDate(new Date(point.dateObj));}}
-                onOpenBudget={()=>onNavigateTab('budget')}
+                onOpenBudget={()=>onNavigateTab('budget-dashboard')}
               />
           </section>),
     category_analysis: (<section data-testid="overview-categories-mobile" className={`${SURFACE_CARD} terra-layout-surface terra-overview-list-card space-y-2`}>
+            {solisLimits}
             <div data-overview-section-head className="terra-overview-section-head terra-overview-category-header flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h3 className={SECTION_HEADING}>
@@ -898,7 +950,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               </div>
             </div>
 
-            <div className="divide-y divide-[var(--terra-border)]">
+                        <div className="divide-y divide-[var(--terra-border)]">
               {mobileCategories.length === 0 && (
                 <TerraEmptyState compact message="За выбранный период пока нет расходов по категориям."/>
               )}
@@ -1009,10 +1061,11 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                 limit={dynamicsData.limit} limitLabel={dynamicsData.limitLabel} limitPreview={chartScale==='month'&&parsedPreview!==null} futureDues={chartScale==='day'?futureDues:[]} onOpenDues={()=>setIsReserveModalOpen(true)} complianceText={dynamicsData.complianceText} comparison={chartScale==='day'?periodComparison:null}
                 monthExpenseTotal={displayMonthSpent} privacyMode={settings.privacyMode===true} formatAmount={formatAmount}
                 onPointSelect={point=>{if(chartScale==='month')handleMonthChange(new Date(point.dateObj));else setSelectedDayDetailDate(new Date(point.dateObj));}}
-                onOpenBudget={()=>onNavigateTab('budget')}
+                onOpenBudget={()=>onNavigateTab('budget-dashboard')}
               />
             </div>),
     category_analysis: (<div data-testid="overview-categories-desktop" className={`${DASHBOARD_CARD} terra-layout-surface flex flex-col gap-2`}>
+              {solisLimits}
               <div data-overview-section-head className="terra-overview-section-head terra-overview-category-header flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <h3 className={SECTION_HEADING}>Категории расходов</h3>
@@ -1024,7 +1077,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                 </div>
               </div>
 
-              <div className="terra-overview-category-grid divide-y divide-[var(--terra-border)]">
+                            <div className="terra-overview-category-grid divide-y divide-[var(--terra-border)]">
                 {mobileCategories.length===0&&<TerraEmptyState compact message="За выбранный период пока нет расходов по категориям."/>}
                 {renderCategoryRows()}
               </div>
@@ -1042,7 +1095,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                 </div>
                 <button 
                   type="button"
-                  onClick={() => onDrillDown('all')}
+                  onClick={onOpenSolisHistory??(()=>onDrillDown('all'))}
                   data-testid="overview-history-all-desktop" aria-label="Все операции" className="terra-overview-link min-h-[44px] px-2 rounded-lg text-sm text-[var(--terra-primary-text)] transition-colors flex items-center gap-1 font-semibold cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
                 >
                   Все
@@ -1151,67 +1204,70 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               </div>
             ))
   };
-  // A+: permanent semantic anchors, independent natural-height lanes.
-  const mainWidgets=['category_analysis','week_events'] as const;
-  const asideWidgetIds=['month_chart','recent_transactions','shopping'] as const;
-  const firstAsideWidget=widgetOrder.find(id=>widgetVisible(id)&&(!wideDesktop||asideWidgetIds.some(candidate=>candidate===id)));
+  const firstAsideWidget=widgetOrder.find(id=>widgetVisible(id));
   const chartInSummary=firstAsideWidget==='month_chart';
+  const solisPreviewPoints=solisObservedTrend(filteredTransactions,activeMonth,realToday);
+  // The canonical pace estimator is read-only. Month-end horizon is explicit,
+  // and a private history cannot be projected against the shared cash balance.
+  const periodEstimate=!settings.privacyMode&&isCurrentCalendarMonth&&personalOpeningKnown&&(personalOnly||budgetMode==='family')&&solisEligibleExpenses(filteredTransactions,realToday).length>=2
+    ?forecastUntilSalary({transactions:solisEligibleExpenses(filteredTransactions,realToday),now:realToday,daysRemaining:new Date(activeMonth.getFullYear(),activeMonth.getMonth()+1,0).getDate()-currentDay+1,totalBalance:sharedLedger,reservedAmount}):null;
+  const [solisTrendReveal,setSolisTrendReveal]=useState<SolisTrendReveal>({token:'',owner:null,phase:'waiting'});
+  const solisTrend=(owner:'mobile'|'desktop')=><SolisTrend owner={owner} reveal={solisTrendReveal} setReveal={setSolisTrendReveal} points={solisPreviewPoints} average={solisPreviewPoints.length?money(Math.round(cents(sumMoney(solisPreviewPoints.map(p=>p.amount)))/solisPreviewPoints.length)):0} guide={chartDailyLimit} estimate={periodEstimate?.hasHistory&&periodEstimate.projectedFreeBalance!==null&&periodEstimate.projectedSpending!==null?{balance:money(cents(sharedLedger)-cents(reservedAmount)-cents(periodEstimate.projectedSpending)),spending:periodEstimate.projectedSpending}:undefined} privateMode={Boolean(settings.privacyMode)} format={formatAmount} periodKey={rollingMoneyScopeKey+':'+currentMonthKey}/>;
   const mobileChartLeads=widgetOrder.find(id=>widgetVisible(id))==='month_chart';
-  const mobileAfterChart=widgetOrder.filter(id=>id!=='month_chart');
-  const asideWidgets=asideWidgetIds.filter(id=>!chartInSummary||id!=='month_chart');
-  const stackWidgets=widgetOrder.filter(id=>!chartInSummary||id!=='month_chart');
-  const renderWidgets=(widgets:Record<OverviewWidgetId,React.ReactNode>,column?:readonly OverviewWidgetId[])=>widgetOrder
+
+  const stackWidgets=widgetOrder;
+  const renderWidgets=(widgets:Record<OverviewWidgetId,React.ReactNode>,column?:readonly OverviewWidgetId[],order=widgetOrder)=>order
     .filter(id=>widgetVisible(id)&&(!column||column.includes(id)))
     .map(id=><React.Fragment key={id}>{widgets[id]}</React.Fragment>);
-  // Preserve the configured order. Pair only consecutive, enabled activity widgets;
-  // an intervening chart must retain its position. The container controls the
-  // responsive columns, so changes to the number of records never move widgets.
-  const renderAsideWidgets=()=>{
-    const visible=widgetOrder.filter(id=>widgetVisible(id)&&asideWidgets.some(candidate=>candidate===id));
-    const groups:OverviewWidgetId[][]=[];
-    for(const id of visible){
-      const previous=groups[groups.length-1];
-      if(id!=='month_chart'&&previous?.length===1&&previous[0]!=='month_chart'){
-        previous.push(id);
-      }else groups.push([id]);
-    }
-    return groups.map(ids=>ids[0]==='month_chart'
-      ? <React.Fragment key={ids[0]}>{desktopWidgets[ids[0]]}</React.Fragment>
-      : <div key={ids.join(':')} data-overview-activity-pair data-activity-count={ids.length} className="terra-overview-activity-pair min-w-0">
-          <div className="terra-overview-activity-grid">
-            {ids.map(id=><React.Fragment key={id}>{desktopWidgets[id]}</React.Fragment>)}
-          </div>
-        </div>);
-  };
-
   const mobileAccountDetails = (<div className="terra-overview-funds-accounts" data-wide-money={wideAccountMoney}>
             {ledgerDetail(formatAmount(sharedLedger))}
-              {savingsSummary}
-            <button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности резерва':'Открыть подробности семейного резерва'} className="terra-overview-reserve-link min-h-[44px] w-full flex flex-wrap items-center justify-between gap-2 text-left border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
+            <button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности резерва':'Открыть подробности семейного резерва'} aria-description={currentMonthName} className="terra-overview-reserve-link min-h-[44px] w-full flex flex-wrap items-center justify-between gap-2 text-left border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
               <span className="text-sm text-[var(--terra-muted)]">{personalOnly?'Резерв':'Семейный резерв'}<span className="terra-overview-reserve-period"> · {currentMonthName}</span></span><span className="flex items-center gap-1 text-sm font-semibold tabular-nums text-[var(--terra-ink)] min-w-0 [overflow-wrap:anywhere]">{formatAmount(reservedAmount)}{!settings.privacyMode&&" ₽"}<ChevronRight size={16} aria-hidden="true"/></span>
             </button>
+            {savingsSummary}
             </div>);
+  const solisParts=[
+    {label:'Доступно',amount:availableBalance,kind:'free' as const},
+    {label:'Обязательные',amount:unpaidMandatoryTotal,kind:'mandatory' as const},
+    {label:'Накопления',amount:savingsAmount,kind:'saving' as const},
+    {label:'Ручной резерв',amount:manualReserved,kind:'manual' as const}
+  ];
+  const canShowAllocation=!settings.privacyMode&&personalOpeningKnown&&isCurrentCalendarMonth&&sharedLedger>0
+    &&solisParts.every(part=>Number.isFinite(part.amount)&&part.amount>=0)
+    &&solisParts.reduce((total,part)=>total+cents(part.amount),0)===cents(sharedLedger);
+  const solisAllocation=canShowAllocation?<SolisAllocation parts={solisParts.map(part=>({
+    label:part.label,kind:part.kind,format:formatAmount(part.amount)+' ₽',weight:100*cents(part.amount)/cents(sharedLedger)
+  }))}/>:null;
+  const hiddenValue='••••••';
+  const displayMoney=(amount:number)=>settings.privacyMode?hiddenValue:formatAmount(amount)+' ₽';
+  const shoppingEstimate=solisShoppingEstimate(presentedShoppingItems);
+  const shoppingDetail=!shoppingReady?'Список пока не подтверждён':settings.privacyMode?'Оценка скрыта':shoppingEstimate.known?(shoppingEstimate.unknown?'От ':'Оценка: ')+formatBudgetMoney(money(shoppingEstimate.totalCents))+' ₽'+(shoppingEstimate.unknown?' · без цены '+shoppingEstimate.unknown:''):shoppingEstimate.unknown?'Нет цен':'Оценка: 0 ₽';
+  const solisActions=<SolisActions
+    mandatory={{label:'Обязательные',value:displayMoney(sumMoney(detailedMandatoryExpenses.filter(item=>!item.isPaid).map(item=>item.amountNeeded))),detail:settings.privacyMode?'Открыть платежи':detailedMandatoryExpenses.filter(item=>!item.isPaid).length+' не оплачено',onClick:()=>onNavigateSolis?onNavigateSolis({hub:'finance',section:'payments',tab:'budget'}):personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()}}
+    savings={{label:'Накопления',value:solisSavingsLabel(savingsProjection,Boolean(settings.privacyMode),formatBudgetMoney),detail:'Открыть счёт',onClick:()=>onNavigateSolis?onNavigateSolis({hub:'finance',section:'savings',tab:'budget'}):onOpenSettings()}}
+    shopping={showShopping?{label:'Список покупок',value:shoppingReady?activeShoppingItems.length+' поз.':'—',detail:shoppingDetail,onClick:()=>onNavigateTab('shopping')}:undefined}
+    calendar={showWeekEvents?{label:'Семейный календарь',value:upcomingWeekEvents[0]?.title||'Нет событий',detail:upcomingWeekEvents[0]?.date?new Date(/^\d{4}-\d{2}-\d{2}$/.test(upcomingWeekEvents[0].date)?upcomingWeekEvents[0].date+'T12:00:00':upcomingWeekEvents[0].date).toLocaleDateString('ru-RU',{day:'numeric',month:'short'}):'Открыть планы',onClick:()=>onNavigateTab('plans')}:undefined}/>
   return (
-    <div data-warm-kinetic="foundation" data-warm-private={Boolean(settings.privacyMode)} data-warm-aura={settings.privacyMode ? "neutral" : isCurrentCalendarMonth && personalOpeningKnown && isOverDailyLimit && dailyLimit > 0 ? "overspend" : !personalOnly && budgetMode === "family" ? "family" : "neutral"} data-heritage="overview" data-testid="overview-scroll-container" data-finance-view={personalOnly?'personal-only':'shared-available'} data-terra-editorial="overview" data-overview-composition="b-plus-r2" data-overview-revision="r3" className="flex-1 min-h-0 flex flex-col min-w-0 bg-[var(--terra-canvas)] overflow-y-auto overscroll-y-contain no-scrollbar pb-4 md:pb-8 text-[var(--terra-ink)]">
+    <div ref={overviewRef} data-solis-overview data-warm-kinetic="foundation" data-warm-private={Boolean(settings.privacyMode)} data-warm-aura={settings.privacyMode ? "neutral" : isCurrentCalendarMonth && personalOpeningKnown && isOverDailyLimit && dailyLimit > 0 ? "overspend" : !personalOnly && budgetMode === "family" ? "family" : "neutral"} data-heritage="overview" data-testid="overview-scroll-container" data-finance-view={personalOnly?'personal-only':'shared-available'} data-terra-editorial="overview" data-overview-composition="b-plus-r2" data-overview-revision="r3" className="flex-1 min-h-0 flex flex-col min-w-0 bg-[var(--terra-canvas)] overflow-y-auto overscroll-y-contain no-scrollbar pb-4 md:pb-8 text-[var(--terra-ink)]">
       {/* ========================================================= */}
       {/* MOBILE VIEW (strictly matches screenshot image.png on < md) */}
       {/* ========================================================= */}
       <div className="terra-layout-context md:hidden flex flex-col min-w-0 w-full" data-terra-layout="mobile">
         {/* Shared app header; date selection is a secondary control, not competing navigation. */}
-        <TerraMobileHeader
-          title="Фокус" soundToggle
+        {!externalChrome&&<TerraMobileHeader
+          title="Обзор" brand={<span className="solis-brand solis-mobile-brand"><span className="solis-brand-emblem" aria-hidden="true"/>SOLIS</span>} soundToggle
           onOpenSettings={onOpenSettings}
           onOpenNotifications={onOpenNotifications}
           rightExtra={
             <TerraIconButton label="AI Ассистент" onClick={onOpenAIChat} tone="idle"><Sparkles size={18} aria-hidden="true"/></TerraIconButton>
           }
-        />
+        />}
         {/* Mobile Dashboard Cards Stream */}
         <div data-terra-grid="mobile" className="terra-layout-grid terra-layout-inset terra-overview-stream pt-2 pb-2">
-          {attentionCard}
+          <div className="solis-mobile-intro"><h1>{personalOnly?'Личные финансы':'Финансовое состояние семьи'}</h1><p>Баланс, резервы и динамика расходов</p><div className="solis-overview-actions"><button type="button" className="solis-action-primary" onClick={onOpenAddModal}><Plus size={16}/>Операция</button><button type="button" className="solis-action-quiet" onClick={openMonthReport}>Отчёт месяца</button>{attentionCard}</div></div>
           {/* Financial anchor; preserve the existing widget order below the summary. */}
           <section data-testid="overview-balance-mobile" className={`${DASHBOARD_CARD} terra-layout-surface terra-overview-balance-card`} data-current-period={isCurrentCalendarMonth} data-overview-financial-summary>
-            <div className="terra-overview-month-mobile warm-month-context" data-overview-summary-zone="period">
+            {!externalChrome&&<div className="terra-overview-month-mobile warm-month-context solis-mobile-period" data-overview-summary-zone="period">
               <div className="terra-overview-period-heading terra-overview-mobile-controls" data-overview-period-heading data-overview-mobile-controls>
                 <h3 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">За месяц</h3>
                 <TerraMobileMonthPicker label={currentMonthName} testId="overview-month-selector" controlsId="overview-month-controls-mobile"
@@ -1246,8 +1302,8 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           </div>
         </div>}
               </div>
-            </div>
-            <div className="terra-overview-summary-main terra-overview-summary-zone min-w-0" data-overview-summary-zone="balance">
+            </div>}
+            <div className="terra-overview-summary-main terra-overview-summary-zone min-w-0 solis-surface solis-hero" data-solis-spot data-overview-summary-zone="balance">
             <div className="terra-overview-funds-core"><div className="terra-overview-funds-identity terra-overview-balance-accent">
             <div className="terra-editorial-balance-heading"><h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">
                   {showAvailable?(personalOnly?'Доступно после резерва':'Семье доступно после резерва'):personalOnly?(personalOpeningKnown?'Баланс':'Итог личных операций'):'Семейный баланс'}
@@ -1255,28 +1311,28 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
         </div>
 <div className="terra-editorial-balance-value"><div data-testid="overview-balance-value-mobile" data-wide-money={wideBalance} className="mt-0.5 terra-overview-main-amount text-[30px] leading-tight font-headline font-bold text-[var(--terra-ink)] tabular-nums [overflow-wrap:anywhere]" data-negative={!settings.privacyMode&&sharedLedger<0}>
-                  <WarmRollingMoney key={limitContextKey} formatted={formatAmount(headlineBalance)} privacy={Boolean(settings.privacyMode)}/>
+                  <WarmRollingMoney key={rollingMoneyScopeKey} formatted={formatAmount(headlineBalance)} privacy={Boolean(settings.privacyMode)}/>
                 </div>
-<button type="button" aria-label={settings.privacyMode?'Показать суммы':'Скрыть суммы'} aria-pressed={settings.privacyMode===true}
+{!externalChrome&&<button type="button" aria-label={settings.privacyMode?'Показать суммы':'Скрыть суммы'} aria-pressed={settings.privacyMode===true}
                 onClick={()=>updateSettings({privacyMode:!settings.privacyMode})} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' terra-press'}>
                 {settings.privacyMode?<EyeOff size={18}/>:<Eye size={18}/>}
-              </button></div>
+              </button>}</div>
             {balanceExplanation&&<p data-testid="overview-balance-explanation" className="text-xs text-[var(--terra-muted)]">{balanceExplanation}</p>}
-            {isCurrentCalendarMonth&&<div className="terra-overview-summary-today min-w-0" data-testid="overview-daily-mobile">{dailySummary}</div>}
             </div>
-            {!mobileChartLeads&&mobileAccountDetails}
+            {mobileAccountDetails}
+            {isCurrentCalendarMonth&&<div className="terra-overview-summary-today min-w-0" data-testid="overview-daily-mobile">{dailySummary}</div>}
+            {solisAllocation}
             </div>
             </div>
           </section>
           {/* The chart moves ahead of secondary totals only when it already leads
               the configured widget order. Hidden and reordered widgets stay respected. */}
-          {mobileChartLeads&&mobileWidgets.month_chart}
-          {mobileChartLeads&&<section aria-label="Счета и резерв" className="warm-mobile-account-details">{mobileAccountDetails}</section>}
-          <section aria-label="Итоги месяца" data-warm-month-totals>
-            {monthMoneyGroup}
-          </section>
+          {mobileChartLeads&&<div className="solis-surface solis-mobile-trend">{solisTrend('mobile')}</div>}
+          {solisActions}
+          {solisReferenceOrder&&renderWidgets(mobileWidgets,['recent_transactions','category_analysis'],[...solisDefaultLowerOrder])}
+          <section aria-label="Итоги месяца" data-warm-month-totals>{monthMoneyGroup}</section>
           {monthlySummary}
-          {mobileChartLeads?renderWidgets(mobileWidgets,mobileAfterChart):renderWidgets(mobileWidgets)}
+          {renderWidgets(mobileWidgets,solisReferenceOrder?['month_chart','shopping','week_events']:undefined,solisReferenceOrder?[...solisDefaultLowerOrder]:widgetOrder)}
           {hiddenSections}
 
 
@@ -1290,22 +1346,24 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         {/* Main Dashboard Container */}
         <div data-terra-layout="desktop" className="terra-layout-context terra-overview-layout terra-layout-page max-w-[1600px] mx-auto w-full">
           {/* Top Navigation Bar (Extracted Subcomponent) */}
-          <OverviewHeaderBar
+          <OverviewHeaderBar externalChrome={externalChrome}
             settings={settings}
             updateSettings={updateSettings}
             currentMemberName={currentMember.name || 'Пользователь'}
             memberInitial={memberInitial}
             attention={attentionCard}
+            title={personalOnly?'Личные финансы':'Финансовое состояние семьи'}
             onOpenAddModal={onOpenAddModal}
+            onOpenBudgetReport={openMonthReport}
           />
         {/* Family/account funds and selected-period statistics */}
         <section data-testid="overview-metrics-desktop" className={DASHBOARD_CARD+' terra-layout-grid terra-overview-metrics terra-overview-summary terra-layout-surface'} data-terra-grid="summary" data-current-period={isCurrentCalendarMonth} data-overview-layout={wideDesktop?'split-a-plus':'stack-a-plus'} data-chart-in-summary={chartInSummary} data-overview-financial-summary ref={desktopSummaryRef}>
           {(()=>{
-          const funds=(<div className="terra-overview-summary-main terra-overview-summary-zone min-w-0" data-overview-summary-zone="balance">
+          const funds=(<div className="terra-overview-summary-main terra-overview-summary-zone min-w-0 solis-surface solis-hero" data-solis-spot data-overview-summary-zone="balance">
             <div className="terra-overview-funds-core">
             <div className="terra-overview-funds-identity terra-overview-balance-accent">
             <h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">{showAvailable?(personalOnly?'Доступно после резерва':'Семье доступно после резерва'):personalOnly?(personalOpeningKnown?'Баланс':'Итог личных операций'):'Семейный баланс'}</h2>
-            <div data-wide-money={wideBalance} className="terra-overview-balance terra-overview-main-amount font-headline font-bold text-[var(--terra-ink)] tracking-tight tabular-nums [overflow-wrap:anywhere] min-w-0" data-negative={!settings.privacyMode&&sharedLedger<0}><WarmRollingMoney key={limitContextKey} formatted={formatAmount(headlineBalance)} privacy={Boolean(settings.privacyMode)}/></div>
+            <div data-wide-money={wideBalance} className="terra-overview-balance terra-overview-main-amount font-headline font-bold text-[var(--terra-ink)] tracking-tight tabular-nums [overflow-wrap:anywhere] min-w-0" data-negative={!settings.privacyMode&&sharedLedger<0}><WarmRollingMoney key={rollingMoneyScopeKey} formatted={formatAmount(headlineBalance)} privacy={Boolean(settings.privacyMode)}/></div>
             {balanceExplanation&&<p className="text-xs text-[var(--terra-muted)]">{balanceExplanation}</p>}
             {isCurrentCalendarMonth&&<div className="terra-overview-summary-today min-w-0" data-testid="overview-daily-reserve-desktop">
               <div data-testid="overview-daily-desktop">{dailySummary}</div>
@@ -1313,19 +1371,19 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             </div>
             <div className="terra-overview-funds-accounts" data-wide-money={wideAccountMoney}>
             {ledgerDetail(formatAmount(sharedLedger))}
-              {savingsSummary}
             <button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности резерва':'Открыть подробности семейного резерва'}
               className="terra-overview-reserve-link min-h-[44px] w-full text-left flex flex-wrap items-center justify-between gap-1 border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] hover:bg-[var(--terra-soft)]">
               <span className="text-xs text-[var(--terra-muted)] inline-flex items-center gap-1"><Lock size={14} aria-hidden="true"/>{personalOnly?'Резерв':'Семейный резерв'}<span className="terra-overview-reserve-period"> · {currentMonthName}</span></span>
               <span className="text-sm font-semibold text-[var(--terra-ink)] tabular-nums flex items-center gap-1 [overflow-wrap:anywhere]">{formatAmount(reservedAmount)}{!settings.privacyMode&&" ₽"}<ChevronRight size={16} aria-hidden="true"/></span>
             </button>
+            {savingsSummary}
             </div>
+            {solisAllocation}
             </div>
             
           </div>);
-          const period=(<div className="terra-overview-summary-period terra-overview-summary-zone min-w-0 flex flex-col gap-2" data-overview-summary-zone="period">
-            <div className="terra-overview-period-heading" data-overview-period-heading>
-            <h3 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">Операции за месяц</h3>
+          const context=(<div className="solis-desktop-context terra-overview-period-heading" data-overview-period-heading data-overview-summary-zone="period">
+            <h3 data-overview-summary-heading className="sr-only">Операции за месяц</h3>
       {canSwitchScope&&<div data-testid="overview-scope-desktop" role="group" aria-label="Область бюджета" className="terra-overview-scope grid grid-cols-2 items-center gap-0.5 bg-[var(--terra-soft)] rounded-xl min-w-0">
         <button
           type="button"
@@ -1364,21 +1422,27 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               onMonthChange={handleMonthChange}
               onStepMonth={handleStepMonth}
             />
-            </div>
-            {monthMoneyGroup}
-            {!wideDesktop&&monthlySummary}
-            {chartInSummary&&desktopWidgets.month_chart}
           </div>);
-          return wideDesktop?<><div data-overview-lane="funds" className="terra-overview-lane">
-            {funds}
-            {monthlySummary}
-            {renderWidgets(desktopWidgets,mainWidgets)}
-          </div><div data-overview-lane="analytics" className="terra-overview-lane">
-            {period}
-            {renderAsideWidgets()}
-          </div></>:<div data-overview-lane="stack" className="terra-overview-lane">
-            {funds}{period}{renderWidgets(desktopWidgets,stackWidgets)}
-          </div>;
+          const period=(<div className="solis-surface solis-period" data-solis-spot>
+            {chartInSummary?solisTrend('desktop'):<><h3 className="font-semibold text-sm">Итоги месяца</h3>{monthMoneyGroup}</>}
+          </div>);
+          return <>
+            {!externalChrome&&context}
+            <div className="solis-lead-grid">{funds}{period}</div>
+            {solisActions}
+            {solisReferenceOrder?<div className="solis-dashboard-lower">
+              <div className="solis-lower-pair" data-testid="solis-lower-pair" data-single-widget={!widgetVisible('recent_transactions')||!widgetVisible('category_analysis')}>
+                {renderWidgets(desktopWidgets,['recent_transactions','category_analysis'],[...solisDefaultLowerOrder])}
+              </div>
+              {chartInSummary&&<section aria-label="Итоги месяца" data-warm-month-totals className="solis-desktop-totals">{monthMoneyGroup}</section>}
+              {monthlySummary}
+              <div className="solis-lower-other">{renderWidgets(desktopWidgets,['month_chart','shopping','week_events'],[...solisDefaultLowerOrder])}</div>
+            </div>:<>
+              {chartInSummary&&<section aria-label="Итоги месяца" data-warm-month-totals className="solis-desktop-totals">{monthMoneyGroup}</section>}
+              {monthlySummary}
+              <div data-overview-lane="stack" className="terra-overview-lane">{renderWidgets(desktopWidgets,stackWidgets)}</div>
+            </>}
+          </>;
           })()}
         </section>
         {hiddenSections}
@@ -1411,6 +1475,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         />
       )}
 
+      {reportVisible&&monthReport&&<SolisMonthlyReport open={monthReport.open} period={currentMonthName} scope={reportPersonal?'Личные операции':'Семейный бюджет'} rows={reportRows} privacy={Boolean(settings.privacyMode)} note={reportNote} onClose={closeMonthReport} onExited={()=>setMonthReport(previous=>previous&&!previous.open?null:previous)} onOpenBudget={()=>{setMonthReport(null);onNavigateTab('budget-dashboard');}}/>}
       {allCategoriesOpen&&<OverviewCategoriesModal items={categoryBreakdown.items} total={categoryBreakdown.total} period={currentMonthName} privacyMode={settings.privacyMode===true}
         onClose={()=>setAllCategoriesOpen(false)} onSelect={id=>{setAllCategoriesOpen(false);onDrillDown(id);}}/>}
       {/* Expense Categories Breakdown Modal */}

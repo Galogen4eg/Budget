@@ -38,7 +38,7 @@ test('mobile, chat and desktop notification and settings actions share one imple
  assert.match(actions,/aria-describedby=\{notificationCount>0\?unreadDescriptionId:undefined\}/);
  assert.match(actions,/data-terra-unread-indicator/);
  assert.match(actions,/React\.forwardRef<HTMLButtonElement/);
- for(const path of ['components/TerraMobileHeader.tsx','components/FamilyChat.tsx','App.tsx']){
+ for(const path of ['components/TerraMobileHeader.tsx','components/FamilyChat.tsx','components/SolisHeader.tsx']){
   const s=read(path);
   assert.match(s,/<TerraNotificationButton\b/,path);
   assert.match(s,/<TerraSettingsButton\b/,path);
@@ -122,12 +122,13 @@ test('financial and notification dialogs share structural parts without moving t
   const source=read(path);
   assert.match(source,/<TerraDialogHeader\b/,path);
   assert.match(source,/<TerraDialogBody\b/,path);
-  assert.match(source,/role="dialog" aria-modal="true"/,path);
+  assert.match(source,path.endsWith('AddTransactionModal.tsx')?/role=\{solisDrawer&&!present\?undefined:"dialog"\} aria-modal=\{solisDrawer&&!present\?undefined:"true"\}/ :path.endsWith('NotificationsModal.tsx')?/role=\{present\?"dialog":undefined\} aria-modal=\{present\?"true":undefined\}/:/role="dialog" aria-modal="true"/,path);
   assert.match(source,/useModalSurface\(|useDialogFocus\(/,path);
  }
  for(const path of ['components/DayDetailModal.tsx','components/ReserveDetailsModal.tsx','components/AddTransactionModal.tsx']){
   assert.match(read(path),/<TerraDialogFooter\b/,path);
  }
+ const note=read('components/NotificationsModal.tsx');assert.match(note,/enabled:present/);assert.match(note,/\{present&&<><TerraDialogHeader/);
  assert.match(read('components/AddTransactionModal.tsx'),/onClick=\{handleSave\}/);
  assert.match(read('components/AddTransactionModal.tsx'),/onClickCapture=\{e=>\{if\(mutationPending.current\)/);
  assert.match(read('components/ReserveDetailsModal.tsx'),/onClick=\{handlePay\}/);

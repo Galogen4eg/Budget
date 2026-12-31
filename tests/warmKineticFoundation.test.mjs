@@ -15,12 +15,16 @@ test('Warm Kinetic foundation includes a semantic light/dark palette, numeric ty
   assert.match(overview,/showAvailable \? availableBalance : sharedLedger/);
 });
 
-test('Warm mobile layout prioritises period context, amount and existing leading chart without overriding saved widget order or duplicating chart',()=>{
+test('SOLIS mobile layout prioritises period and amount, adds a read-only trend and preserves interactive widget order',()=>{
   const s=read('components/TerraOverview.tsx');
   const mobile=s.split('data-testid="overview-balance-mobile"')[1].split('DESKTOP VIEW')[0];
-  const order=['warm-month-context','data-testid="overview-balance-value-mobile"','data-testid="overview-daily-mobile"','mobileChartLeads&&mobileWidgets.month_chart','data-warm-month-totals','{monthlySummary}','mobileChartLeads?renderWidgets(mobileWidgets,mobileAfterChart):renderWidgets(mobileWidgets)'];
+  const order=['warm-month-context','data-testid="overview-balance-value-mobile"','{mobileAccountDetails}','data-testid="overview-daily-mobile"','mobileChartLeads&&<div className="solis-surface solis-mobile-trend">','{solisActions}',"renderWidgets(mobileWidgets,['recent_transactions','category_analysis']",'data-warm-month-totals','{monthlySummary}',"renderWidgets(mobileWidgets,solisReferenceOrder?['month_chart','shopping','week_events']:undefined"];
   for(let i=1;i<order.length;i++)assert.ok(mobile.indexOf(order[i-1])>=0&&mobile.indexOf(order[i])>mobile.indexOf(order[i-1]),order[i]);
   assert.match(s,/const mobileChartLeads=widgetOrder\.find\(id=>widgetVisible\(id\)\)==='month_chart'/);
-  assert.match(s,/const mobileAfterChart=widgetOrder\.filter\(id=>id!=='month_chart'\)/);
+  assert.equal((mobile.match(/renderWidgets\(mobileWidgets,/g)||[]).length,2);
+  assert.match(mobile,/solisReferenceOrder&&renderWidgets\(mobileWidgets,\['recent_transactions','category_analysis'\]/);
+  assert.match(mobile,/renderWidgets\(mobileWidgets,solisReferenceOrder\?\['month_chart','shopping','week_events'\]:undefined,solisReferenceOrder\?\[\.\.\.solisDefaultLowerOrder\]:widgetOrder\)/);
+  assert.match(s,/const solisTrend=\(owner:'mobile'\|'desktop'\)=><SolisTrend owner=\{owner\} reveal=\{solisTrendReveal\} setReveal=\{setSolisTrendReveal\}/);
+  assert.match(s,/points=\{solisPreviewPoints\}/);
   assert.match(mobile,/<WarmRollingMoney[^>]*privacy=\{Boolean\(settings\.privacyMode\)\}/);
 });

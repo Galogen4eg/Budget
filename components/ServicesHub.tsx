@@ -10,10 +10,15 @@ import DebtSnowball from './DebtSnowball';
 import WalletApp from './Wallet';
 import FnsReceiptScanner from './FnsReceiptScanner';
 import './warmShoppingServices.css';
+import './solisPlanner.css';
 
 type ServiceType = 'menu' | 'debts' | 'wallet' | 'receipts';
 
 interface ServicesHubProps {
+  active?:boolean;
+  solisOperations?:boolean;
+  solisFinance?:boolean;
+  onServiceChange?:(service:ServiceType)=>void;
   initialService?: string | null;
   onClearService?: () => void;
   onNavigateHome?: () => void;
@@ -23,15 +28,19 @@ interface ServicesHubProps {
 }
 
 const ServicesHub: React.FC<ServicesHubProps> = ({ 
-  initialService, 
+  active=true,initialService, solisOperations=false, solisFinance=false,
   onClearService, 
   onNavigateHome,
   onOpenSettings,
   onOpenNotifications,onDebtPaymentConfirmed
-}) => {
+,onServiceChange}) => {
   const isValidService = (value: string | null | undefined): value is ServiceType =>
     value === 'menu' || value === 'debts' || value === 'wallet' || value === 'receipts';
-  const [activeService, setActiveService] = useState<ServiceType>(() => isValidService(initialService) ? initialService : 'menu');
+  const [activeService, setServiceState] = useState<ServiceType>(() => isValidService(initialService) ? initialService : 'menu');
+  const receiptView=solisOperations&&activeService==='receipts';
+  const debtView=solisFinance&&activeService==='debts';
+  const homeView=!solisOperations&&!solisFinance&&(activeService==='menu'||activeService==='wallet');
+  const setActiveService=(service:ServiceType)=>{setServiceState(service);onServiceChange?.(service);};
   const scrollRef=useRef<HTMLDivElement>(null);
   const returnService=useRef<ServiceType|null>(null);
   const previousService=useRef<ServiceType>(activeService);
@@ -74,7 +83,7 @@ const ServicesHub: React.FC<ServicesHubProps> = ({
         </svg>
       ),
       component: (
-        financialDataStatus!=='ready'?<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={onOpenSettings}/>:<DebtSnowball key={personalDisplayOnly?'personal-display':'normal-display'}
+        financialDataStatus!=='ready'?<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={onOpenSettings}/>:<DebtSnowball solisFinance={debtView} key={personalDisplayOnly?'personal-display':'normal-display'}
           debts={debts} 
           setDebts={setDebts} 
           settings={settings} 
@@ -97,7 +106,7 @@ const ServicesHub: React.FC<ServicesHubProps> = ({
         </svg>
       ),
       component: (
-        workspaceStatuses.wallet!=='ready'?<FinancialDataState status={workspaceStatuses.wallet} section="карты лояльности" onRetry={retryWorkspace}/>:<WalletApp 
+        workspaceStatuses.wallet!=='ready'?<FinancialDataState status={workspaceStatuses.wallet} section="карты лояльности" onRetry={retryWorkspace}/>:<WalletApp active={active&&activeService==='wallet'}
           cards={loyaltyCards} 
           setCards={setLoyaltyCards}
           privacyMode={Boolean(settings.privacyMode)}
@@ -122,22 +131,22 @@ const ServicesHub: React.FC<ServicesHubProps> = ({
   ];
 
   return (
-    <div data-warm-services="true" className="flex-1 min-h-0 flex flex-col min-w-0 w-full h-full overflow-hidden">
+    <div data-warm-services="true" data-solis-home-view={homeView?(activeService==='wallet'?'wallet':'services'):undefined} data-solis-receipt-shell={receiptView?"true":undefined} data-solis-debt-shell={debtView?"true":undefined} className="flex-1 min-h-0 flex flex-col min-w-0 w-full h-full overflow-hidden">
       {/* Mobile Top Header */}
-      <div className="md:hidden shrink-0">
+      {!homeView&&!receiptView&&!debtView&&<div className="md:hidden shrink-0">
         <TerraMobileHeader 
           title="Сервисы" 
           onOpenSettings={onOpenSettings}
           onOpenNotifications={onOpenNotifications} 
         />
-      </div>
+      </div>}
 
       <div ref={scrollRef} data-testid="services-scroll-container" className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain no-scrollbar w-full max-w-[1440px] mx-auto px-4 py-2.5 sm:p-6 md:p-8 pt-2 sm:pt-4 md:pt-6 pb-4 md:pb-8 space-y-4">
         {activeService === 'menu' ? (
           <div className="flex flex-col space-y-3 sm:space-y-5">
-            <h1 className={`hidden md:block ${PAGE_HEADING}`}>Сервисы</h1>
+            <header className="solis-service-heading"><h1 className={PAGE_HEADING}>Сервисы</h1><p>Полезные инструменты для семьи</p></header>
             {/* BEGIN: Services Grid (Compact 2-col on mobile, 3-col on desktop) */}
-            <div className="terra-service-grid w-full md:max-w-3xl" data-purpose="service-cards-grid">
+            <div className="terra-service-grid w-full" data-purpose="service-cards-grid">
               {SERVICES.map(app => (
                 <button
                   type="button"
@@ -156,10 +165,11 @@ const ServicesHub: React.FC<ServicesHubProps> = ({
               ))}
             </div>
             {/* END: Services Grid */}
+            {homeView&&<p className="solis-services-gap">Семейные проекты, список желаний и коммунальные счётчики пока недоступны.</p>}
           </div>
         ) : (
           <div className="flex flex-col space-y-4">
-            {(activeService !== 'debts' || financialDataStatus!=='ready') && (
+            {receiptView?<header className="solis-operations-heading solis-receipt-heading"><div><h1>Чек / QR</h1><p>Фото чека и локальное чтение реквизитов</p></div><button type="button" className="solis-action-quiet" onClick={()=>setActiveService('menu')} aria-label="Все сервисы"><ChevronLeft size={16}/>Сервисы</button></header>:!homeView&&(activeService !== 'debts' || financialDataStatus!=='ready') && (
               <div className="flex flex-wrap items-center gap-2">
                 <button 
                   type="button"

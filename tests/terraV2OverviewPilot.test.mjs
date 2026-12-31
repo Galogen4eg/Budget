@@ -16,7 +16,7 @@ test('active overview uses shared expense chart on both breakpoints, with exact 
 test('mobile month selector belongs to monthly statistics and uses shared touch controls',()=>{
  const s=read('components/TerraOverview.tsx'),picker=read('components/TerraPeriodControls.tsx');
  const start=s.indexOf('testId="overview-month-selector"'),end=s.indexOf('{monthMoneyGroup}',start);
- const period=s.indexOf('className="terra-overview-month-mobile warm-month-context" data-overview-summary-zone="period"');
+ const period=s.indexOf('className="terra-overview-month-mobile warm-month-context solis-mobile-period" data-overview-summary-zone="period"');
  assert.ok(period>0&&period<start&&s.indexOf('data-testid="overview-balance-mobile"')<period);
  assert.ok(start>=0&&end>start);
  const block=s.slice(start,end);
@@ -79,9 +79,9 @@ test('empty month and week scope share presentation logic on mobile and desktop'
 test('navigation preserves accessible names and exposes nonzero counts with resolvable descriptions',()=>{
  const app=read('App.tsx'),header=read('components/TerraMobileHeader.tsx'),actions=read('components/TerraIconButton.tsx');
  const island=read('components/WarmIslandNavigation.tsx');
- assert.match(island,/aria-describedby=\{id==='shopping'&&shoppingCount>0\?'warm-shopping-count':undefined\}/);
+ assert.match(island,/aria-describedby=\{hub==='home'&&shoppingCount>0\?'warm-shopping-count':undefined\}/);
  assert.match(island,/id="warm-shopping-count"/);
- assert.match(app,/<TerraNotificationButton[^\n]+descriptionId="terra-desktop-unread-count"/);
+ assert.match(read('components/SolisHeader.tsx'),/<TerraNotificationButton[^\n]+descriptionId="solis-unread-count"/);
  assert.match(app,/pendingReviewCount=\{pendingReviewCount\}/);
  assert.match(header,/<TerraNotificationButton onClick=\{onOpenNotifications\}/);
  assert.match(actions,/const generatedId=React\.useId\(\)/);
@@ -116,7 +116,7 @@ test('two distinct financial zones keep the current funds and monthly controls s
  assert.ok(desktop.indexOf('<OverviewDesktopMonthPicker')>period);
  assert.match(s,/data-testid="overview-savings-setup" onClick=\{onOpenSettings\}/);
  assert.match(s,/data-testid="overview-savings-account"/);
- assert.match(s,/settings\.privacyMode\?'••••••':savingsProjection\.balance/);
+ assert.match(s,/solisSavingsLabel\(savingsProjection,Boolean\(settings\.privacyMode\),formatBudgetMoney\)/);
  assert.doesNotMatch(css.slice(css.indexOf('/* qa-scope:overview-summary:begin */')),/grid-template-columns:minmax\(0,100px\)|padding-bottom:8px/);
 });
 
@@ -146,11 +146,11 @@ test('approved financial rail places scope and month in the period band and keep
   assert.ok(scope>period&&daily>balance);
   if(suffix==='mobile'){
    assert.ok(period<scope&&scope<balance,'Warm context precedes the amount in reading and focus order');
-   assert.match(block,/!mobileChartLeads&&mobileAccountDetails/);
-   assert.match(source,/mobileChartLeads&&mobileWidgets\.month_chart[\s\S]*?mobileChartLeads&&<section aria-label="Счета и резерв"[\s\S]*?mobileAccountDetails/);
+   assert.match(block,/\{mobileAccountDetails\}/);
+   assert.match(source,/\{mobileAccountDetails\}[\s\S]*?<\/section>[\s\S]*?mobileChartLeads&&<div className="solis-surface solis-mobile-trend">\{solisTrend\('mobile'\)\}/);
    assert.match(source.split('const mobileAccountDetails =')[1].split('return (')[0],/terra-overview-reserve-period"> · \{currentMonthName\}/);
   }else{
-   assert.ok(reserve>balance&&daily<reserve&&period>reserve,'Desktop 46/54 data lanes remain independent');
+   assert.ok(reserve>balance&&daily<reserve&&period>reserve,'Desktop financial controls retain explicit selected-period semantics');
    assert.match(block,/terra-overview-reserve-period"> · \{currentMonthName\}/);
   }
  }

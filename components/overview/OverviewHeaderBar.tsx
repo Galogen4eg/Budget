@@ -1,5 +1,7 @@
 import {TerraPeriodStepButton} from '../TerraPeriodControls';
 import React from 'react';
+import {AnimatePresence} from 'framer-motion';
+import SolisPopoverFrame from '../SolisPopoverFrame';
 import { 
   Eye, EyeOff, Plus, ChevronDown, Calendar, ChevronLeft, ChevronRight 
 } from 'lucide-react';
@@ -12,7 +14,10 @@ interface OverviewHeaderBarProps {
   currentMemberName: string;
   memberInitial: string;
   attention?: React.ReactNode;
+  title?:string;
+  externalChrome?:boolean;
   onOpenAddModal: () => void;
+  onOpenBudgetReport?:()=>void;
 }
 
 export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
@@ -20,14 +25,14 @@ export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
   updateSettings,
   currentMemberName,
   memberInitial,
-  attention,
-  onOpenAddModal
+  attention,title,externalChrome=false,
+  onOpenAddModal,onOpenBudgetReport
 }) => {
   return (
     <header data-overview-toolbar className="terra-overview-toolbar w-full min-w-0">
-      <h1 className={PAGE_HEADING}>Фокус</h1>
+      <div><h1 className={PAGE_HEADING}>{title||'Фокус'}</h1><p className="solis-overview-subtitle">Баланс, резервы и динамика расходов</p></div>
       {/* Toolbar Controls Subgrid: Auto-flowing columns pinned to the right edge */}
-      <div data-overview-toolbar-actions className="terra-overview-toolbar-actions flex flex-wrap items-center justify-end gap-2 min-w-0">
+      {!externalChrome&&<div data-overview-toolbar-actions className="terra-overview-toolbar-actions flex flex-wrap items-center justify-end gap-2 min-w-0">
         {/* Privacy Toggle */}
         <button
           type="button"
@@ -40,14 +45,16 @@ export const OverviewHeaderBar: React.FC<OverviewHeaderBarProps> = ({
           {settings.privacyMode ? <EyeOff size={16} /> : <Eye size={16} />}
         </button>
 
-      </div>
+      </div>}
       {attention}
+      {externalChrome&&<div className="solis-overview-actions"><button type="button" className="solis-action-primary" onClick={onOpenAddModal}><Plus size={16}/>Операция</button>{onOpenBudgetReport&&<button type="button" className="solis-action-quiet" onClick={onOpenBudgetReport}>Отчёт месяца</button>}</div>}
     </header>
   );
 };
 
 /** Same desktop month interaction, placed with the financial summary. */
 interface OverviewDesktopMonthPickerProps {
+  testId?:string;
   currentMonthName: string;
   isMonthPickerOpen: boolean;
   setIsMonthPickerOpen: (open: boolean | ((prev: boolean) => boolean)) => void;
@@ -57,7 +64,7 @@ interface OverviewDesktopMonthPickerProps {
   onStepMonth: (step: number) => void;
 }
 export const OverviewDesktopMonthPicker: React.FC<OverviewDesktopMonthPickerProps> = ({
-  currentMonthName,
+  testId="overview-month-selector-desktop",currentMonthName,
   isMonthPickerOpen,
   setIsMonthPickerOpen,
   monthOptions,
@@ -65,7 +72,7 @@ export const OverviewDesktopMonthPicker: React.FC<OverviewDesktopMonthPickerProp
   onMonthChange,
   onStepMonth
 }) => (
-        <div data-testid="overview-month-selector-desktop" className="terra-overview-month-step flex items-center gap-1 min-w-0">
+        <div data-testid={testId} className="terra-overview-month-step flex items-center gap-1 min-w-0">
           <TerraPeriodStepButton direction={-1} onClick={()=>onStepMonth(-1)}/>
           <div className="relative min-w-0" onKeyDown={e=>{if(e.key==="Escape"&&isMonthPickerOpen){e.stopPropagation();setIsMonthPickerOpen(false);e.currentTarget.querySelector("button")?.focus();}}}>
           <button
@@ -80,13 +87,8 @@ export const OverviewDesktopMonthPicker: React.FC<OverviewDesktopMonthPickerProp
             <ChevronDown size={14} className={`text-graphite-muted transition-transform ${isMonthPickerOpen ? 'rotate-180' : ''}`} />
           </button>
 
-          {isMonthPickerOpen && (
-            <>
-              <div 
-                className="fixed inset-0 z-20" 
-                onClick={() => setIsMonthPickerOpen(false)} 
-              />
-              <div id="overview-month-options" role="group" aria-label="Доступные месяцы" className="absolute right-0 top-full mt-2 w-48 max-h-[min(50dvh,22rem)] bg-[var(--terra-surface)] dark:bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-2xl shadow-lg z-30 py-1.5 overflow-y-auto overscroll-y-contain font-sans terra-menu">
+          {isMonthPickerOpen&&<div className="fixed inset-0 z-20" onClick={()=>{setIsMonthPickerOpen(false);document.querySelector<HTMLButtonElement>('[aria-controls="overview-month-options"]')?.focus({preventScroll:true});}} aria-hidden="true"/>}
+          <AnimatePresence>{isMonthPickerOpen&&<SolisPopoverFrame key="month-options" id="overview-month-options" label="Доступные месяцы" className="absolute right-0 top-full mt-2 w-48 max-h-[min(50dvh,22rem)] bg-[var(--terra-surface)] dark:bg-[var(--terra-surface)] border border-[var(--terra-border)] rounded-2xl shadow-lg z-30 py-1.5 overflow-y-auto overscroll-y-contain font-sans terra-menu">
                 {monthOptions.map(m => {
                   const isSelected = 
                     m.date.getMonth() === activeMonth.getMonth() && 
@@ -109,9 +111,7 @@ export const OverviewDesktopMonthPicker: React.FC<OverviewDesktopMonthPickerProp
                     </button>
                   );
                 })}
-              </div>
-            </>
-          )}
+              </SolisPopoverFrame>}</AnimatePresence>
         </div>
 
           <TerraPeriodStepButton direction={1} onClick={()=>onStepMonth(1)}/>

@@ -27,10 +27,12 @@ test('member filters distinguish explicit assignment and common events',()=>{
 test('both calendar layouts use shared schedule and member semantics',()=>{
  for(const name of ['FamilyPlansMobile','FamilyPlansDesktop']){
   const source=readFileSync(new URL('../components/'+name+'.tsx',import.meta.url),'utf8');
-  assert.match(source,/setSelectedDate\(selectedDayInMonth\(selectedDate,newDate\)\)/);
+  assert.match(source,/const change(?:Month|Date)=stepMonth/);
   assert.match(source,/filterEventsForCalendarMonth\(currentMonthEvents,currentDate,'upcoming'\)/);
   assert.match(source,/matchesCalendarMember\(e(?:vent)?,filterMemberId,memberIds\)/);
  }
+ const controller=readFileSync(new URL('../components/FamilyPlans.tsx',import.meta.url),'utf8');
+ assert.match(controller,/selectedDayInMonth\(previous.selectedDate,next\)/);
  const desktop=readFileSync(new URL('../components/FamilyPlansDesktop.tsx',import.meta.url),'utf8');
  assert.match(desktop,/filteredDayEvents.map/);
  assert.doesNotMatch(desktop,/isEventDimmed/);

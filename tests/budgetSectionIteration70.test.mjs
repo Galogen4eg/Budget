@@ -71,7 +71,9 @@ test('iteration 70: desktop day operations and month history have keyboard acces
   for(const token of ['min-h-[48px]','w-full','text-left','focus-visible:ring-2'])assert.ok(sharedClass.includes(token),token);
   assert.match(src,/<TerraTransactionRow[^>]*title=\{displayTitle\}/);
   const controls=read('../components/BudgetHistoryControls.tsx');
-  assert.equal((src.match(/<BudgetHistoryControls\b/g)||[]).length,2);
+  assert.equal((src.match(/<BudgetHistoryControls\b/g)||[]).length,3);
+ assert.match(src,/<BudgetHistoryControls solis onAdd=\{onOpenAddModal\}/);
+ assert.match(src,/data-solis-operations-view="txs"[\s\S]*?\{renderBudgetHistoryRows\(\)\}/);
   assert.match(controls,/<TerraSearchField[^\n]*label="Поиск по истории операций"/);
   assert.match(read('../components/filterUiTokens.ts'),/FIELD_CONTROL = '[^']*min-h-\[44px\]/);
 });

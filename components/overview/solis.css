@@ -1,0 +1,404 @@
+/* SOLIS optical color contract; overview-specific composition below. */
+:is([data-solis-shell],[data-solis-portal]){
+ --solis-bg:#d7e6ef;--solis-surface:rgba(255,255,255,.58);
+ --solis-hero:linear-gradient(145deg,rgba(255,255,255,.76),rgba(255,255,255,.54));
+ --solis-subtle:rgba(255,255,255,.48);--solis-popover:#f8fbfd;
+ --solis-border:rgba(255,255,255,.65);--solis-card-border:rgba(255,255,255,.82);
+ --solis-rim-top:rgba(255,255,255,.96);--solis-rim-side:rgba(255,255,255,.62);--solis-rim-bottom:rgba(16,40,56,.07);
+ --solis-shadow:0 18px 40px -18px rgba(18,44,62,.15),0 2px 6px rgba(18,44,62,.05);
+ --solis-ink:#0f232e;--solis-muted:#425b6a;--solis-primary:#14776b;--solis-danger:#c24141;
+ --solis-wave-1:#289e8f;--solis-wave-2:#df9450;--solis-gold:#b55f20;
+ --solis-glass:rgba(255,255,255,.42);--solis-dock:rgba(255,255,255,.56);
+ --solis-lens:linear-gradient(180deg,rgba(255,255,255,.94),rgba(255,255,255,.70));--solis-lens-border:rgba(255,255,255,.98);
+ --solis-spot:rgba(255,255,255,.56);--solis-sky:#a8cce5;--solis-mid:#d7e7f0;--solis-horizon:#efe2cf;--solis-ground:#e5caa7;
+ --solis-orb-a:rgba(255,224,166,.65);--solis-orb-b:rgba(122,206,192,.38);--solis-orb-c:rgba(255,255,255,.68);
+ --solis-ease:cubic-bezier(.16,1,.3,1);
+}
+html.dark :is([data-solis-shell],[data-solis-portal]){
+ --solis-bg:#0d202c;--solis-surface:rgba(19,39,51,.50);--solis-hero:linear-gradient(145deg,rgba(28,55,70,.62),rgba(16,33,44,.46));
+ --solis-subtle:rgba(255,255,255,.085);--solis-popover:#162b37;--solis-border:rgba(255,255,255,.14);--solis-card-border:rgba(255,255,255,.21);
+ --solis-rim-top:rgba(255,255,255,.36);--solis-rim-side:rgba(255,255,255,.15);--solis-rim-bottom:rgba(0,0,0,.26);
+ --solis-shadow:0 22px 48px -20px rgba(3,10,16,.56),0 2px 8px rgba(3,10,16,.24);
+ --solis-ink:#eef5f8;--solis-muted:#a7bfcb;--solis-primary:#5ed6c0;--solis-danger:#f37b74;
+ --solis-wave-1:#58d5be;--solis-wave-2:#f0a465;--solis-gold:#efa364;
+ --solis-glass:rgba(13,29,39,.44);--solis-dock:rgba(18,38,50,.56);
+ --solis-lens:linear-gradient(180deg,rgba(255,255,255,.24),rgba(255,255,255,.09));--solis-lens-border:rgba(255,255,255,.36);
+ --solis-spot:rgba(255,255,255,.13);--solis-sky:#0c1f2c;--solis-mid:#163343;--solis-horizon:#59392a;--solis-ground:#0a1822;
+ --solis-orb-a:rgba(88,213,190,.25);--solis-orb-b:rgba(240,164,101,.34);--solis-orb-c:rgba(110,176,212,.22);
+}
+[data-solis-shell][data-solis-active-tab="overview"] [data-solis-overview]{
+ --terra-canvas:var(--solis-bg);--terra-surface:var(--solis-popover);--terra-soft:var(--solis-subtle);
+ --terra-ink:var(--solis-ink);--terra-muted:var(--solis-muted);--terra-border:color-mix(in srgb,var(--solis-muted) 24%,transparent);
+ --terra-primary-text:var(--solis-primary);--terra-primary-solid:#14776b;--terra-primary-hover:#0e6258;
+ --terra-primary-soft:color-mix(in srgb,var(--solis-primary) 16%,transparent);--terra-focus:var(--solis-primary);
+ --terra-danger-text:var(--solis-danger);--terra-offline-text:var(--solis-gold);
+ --terra-expense-chart:var(--solis-wave-2);--terra-expense-chart-active:var(--solis-gold);--terra-income-chart:var(--solis-wave-1);
+ --text-primary:var(--solis-ink);--text-secondary:var(--solis-muted);--hairline:var(--terra-border);--hairline-strong:var(--terra-border);
+ --accent-sage:var(--solis-primary);--accent-sage-soft:var(--terra-primary-soft);--accent-terracotta:var(--solis-wave-2);
+ color:var(--solis-ink);background:var(--solis-bg);
+}
+[data-solis-shell][data-solis-active-tab="overview"]{isolation:isolate;}
+[data-solis-shell][data-solis-active-tab="overview"]>main{background:transparent!important;}
+[data-solis-shell][data-solis-active-tab="overview"] [data-solis-overview]{background:transparent!important;isolation:auto;font-feature-settings:normal;letter-spacing:-.008em;}
+[data-solis-overview]::before{display:none!important;}
+.solis-wallpaper{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:-1;}
+.solis-horizon{position:absolute;inset:0;}
+.solis-horizon-light{background:linear-gradient(180deg,#a8cce5 0%,#d7e7f0 46%,#efe2cf 76%,#e5caa7 100%);}
+.solis-horizon-dark{background:linear-gradient(180deg,#0c1f2c 0%,#163343 46%,#59392a 76%,#0a1822 100%);opacity:0;transition:opacity .7s ease;}
+html.dark .solis-horizon-dark{opacity:1;}
+.solis-orb{position:absolute;border-radius:9999px;filter:blur(72px);will-change:transform;transition:background-color .7s ease;}
+.solis-orb-a{width:52vw;height:52vw;min-width:340px;min-height:340px;top:-12%;left:-8%;background:var(--solis-orb-a);animation:solis-drift-a 22s ease-in-out infinite alternate;}
+.solis-orb-b{width:60vw;height:42vw;min-width:360px;min-height:280px;bottom:-8%;right:-10%;background:var(--solis-orb-b);animation:solis-drift-b 26s ease-in-out infinite alternate;}
+.solis-orb-c{width:44vw;height:44vw;min-width:300px;min-height:300px;top:28%;left:32%;background:var(--solis-orb-c);animation:solis-drift-c 20s ease-in-out infinite alternate;}
+@keyframes solis-drift-a{to{transform:translate3d(6vw,4vh,0) scale(1.08);}}
+@keyframes solis-drift-b{to{transform:translate3d(-7vw,-5vh,0) scale(1.1);}}
+@keyframes solis-drift-c{from{transform:scale(.96);}to{transform:translate3d(4vw,-6vh,0) scale(1.06);}}
+[data-solis-shell][data-solis-active-tab="overview"] .warm-desktop-utility,[data-solis-overview] [data-terra-mobile-header]{background:var(--solis-glass)!important;backdrop-filter:blur(26px) saturate(185%);box-shadow:inset 0 -1px 0 var(--solis-border),inset 0 1px 0 var(--solis-rim-side);}
+.solis-brand{display:inline-flex!important;align-items:center;gap:10px;font-size:14px!important;font-weight:600;letter-spacing:.12em!important;color:var(--solis-ink);}
+.solis-brand-emblem{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--solis-lens);border:1px solid var(--solis-lens-border);}
+.solis-brand-emblem::before{content:"";width:16px;height:16px;border-radius:50%;background:radial-gradient(circle at 38% 35%,#fff2c6,#f0a764 52%,#2ba695);box-shadow:inset 0 1.5px 2px rgba(255,255,255,.8),0 4px 12px -3px rgba(239,163,100,.45);animation:solis-sun 6s ease-in-out infinite alternate;}
+@keyframes solis-sun{to{transform:scale(1.05);filter:brightness(1.06);}}
+/* Keep the current menu and mechanics. Apply only the reference dock material. */
+[data-solis-shell][data-solis-active-tab="overview"] :is(.warm-island-shell,.warm-island){background:var(--solis-dock);color:var(--solis-ink);backdrop-filter:blur(30px) saturate(195%);}
+[data-solis-overview] .terra-overview-layout{max-width:1152px;}
+[data-solis-overview] .terra-overview-toolbar{margin-block:4px 14px;}
+[data-solis-overview] [data-overview-toolbar] h1{font-size:clamp(22px,2vw,26px)!important;font-weight:600;line-height:1.2;letter-spacing:-.025em;}
+.solis-overview-subtitle{font-size:13px;color:var(--solis-muted);margin-top:5px;}
+[data-solis-overview] .solis-lead-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);align-items:stretch;gap:20px;grid-column:1/-1;width:100%;margin-bottom:20px;}
+[data-solis-overview] .solis-dashboard-lower{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);align-items:start;gap:20px;grid-column:1/-1;width:100%;}
+[data-solis-overview] .solis-dashboard-lower>.terra-overview-lane{display:flex;flex-direction:column;gap:16px;min-width:0;}
+/* No overflow:hidden on the period card: month popover must escape the card. */
+[data-solis-overview][data-overview-composition] [data-overview-financial-summary] .solis-surface,
+[data-solis-overview][data-overview-composition] .solis-surface,
+[data-solis-overview][data-overview-composition] :is([data-warm-month-totals], [data-heritage-plan], .terra-overview-chart-card,.terra-overview-list-card,[data-testid="overview-shopping-card"],[data-testid^="overview-events-"]) {
+ position:relative;min-width:0;background:var(--solis-surface)!important;
+ backdrop-filter:blur(28px) saturate(180%);border:1px solid var(--solis-card-border)!important;border-radius:24px;
+ box-shadow:inset 0 1.5px 0 var(--solis-rim-top),inset 1px 0 0 var(--solis-rim-side),inset 0 -1px 0 var(--solis-rim-bottom),var(--solis-shadow);
+ padding:clamp(14px,1.8vw,22px)!important;
+}
+[data-solis-overview][data-overview-composition] [data-overview-financial-summary] .solis-hero {
+ background:var(--solis-hero)!important;backdrop-filter:blur(32px) saturate(190%);isolation:isolate;
+}
+
+[data-solis-overview][data-overview-composition] [data-overview-summary-zone=balance] .terra-overview-main-amount:not([data-wide-money=true]){font-size:clamp(34px,3.9vw,50px)!important;font-weight:600;letter-spacing:-.04em;line-height:1.1;}
+[data-solis-overview][data-overview-composition] [data-overview-summary-zone=balance] .terra-overview-main-amount[data-wide-money=true]{font-size:clamp(24px,3.3vw,40px)!important;}
+[data-solis-overview] .solis-hero [data-overview-summary-heading]{color:var(--solis-muted);font-weight:600;}
+[data-solis-overview] .solis-hero h2[data-overview-summary-heading]{text-transform:uppercase;letter-spacing:.06em;font-size:12px;}
+[data-solis-overview][data-overview-composition] .solis-hero .terra-overview-funds-core{display:flex!important;flex-direction:column;align-items:stretch;gap:12px!important;}
+[data-solis-overview][data-overview-composition] .solis-hero .terra-overview-funds-identity{display:grid;gap:10px!important;}
+[data-solis-overview][data-overview-composition] .solis-hero .terra-overview-summary-today{background:var(--solis-subtle);border:1px solid var(--solis-border);border-radius:16px;padding:12px!important;min-width:0;margin:0;}
+[data-solis-overview] .solis-hero .heritage-ledger{min-height:32px;border:0;border-radius:999px;background:color-mix(in srgb,var(--solis-wave-1) 15%,var(--solis-subtle));padding:4px 12px;}
+[data-solis-overview] .solis-hero .terra-overview-reserve-link{background:color-mix(in srgb,var(--solis-wave-2) 12%,var(--solis-subtle));border:1px solid var(--solis-border);border-radius:12px;padding:8px 10px;}
+[data-solis-overview] .solis-hero .terra-overview-funds-accounts{border:0!important;padding:0!important;gap:6px!important;}
+[data-solis-overview][data-overview-composition] [data-overview-layout] .solis-period>[data-testid=overview-chart-desktop]{padding:4px 0 0!important;box-shadow:none;background:transparent!important;backdrop-filter:none;border:0!important;border-radius:0;}
+[data-solis-overview] .solis-period{overflow:visible!important;}
+[data-solis-overview] .solis-period [id=overview-month-options]{background:var(--solis-popover);}
+[data-solis-overview] .terra-overview-scope{border:1px solid var(--solis-border);background:var(--solis-subtle);}
+[data-solis-overview] .terra-overview-scope button[aria-pressed=true]{background:var(--solis-lens);border:1px solid var(--solis-lens-border);color:var(--solis-ink);}
+.solis-allocation{min-width:0;margin-top:8px;}
+.solis-allocation-heading{display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--solis-muted);}
+.solis-allocation-heading h3{font-weight:600;}
+.solis-allocation-rail{height:10px;margin-block:10px;background:var(--solis-subtle);border:1px solid var(--solis-border);border-radius:999px;display:flex;gap:2px;overflow:hidden;}
+.solis-allocation-rail span{width:var(--solis-part);transition:width .76s var(--solis-ease);}
+.solis-allocation dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;line-height:1.3;font-size:12px;}
+.solis-allocation dt{color:var(--solis-muted);display:flex;align-items:center;gap:5px;}
+.solis-allocation dt i{display:inline-block;width:7px;height:7px;border-radius:50%;flex:none;}
+.solis-allocation dd{font-weight:600;overflow-wrap:anywhere;padding-left:12px;}
+.solis-allocation [data-kind=free]{background:var(--solis-wave-1);}
+.solis-allocation [data-kind=mandatory]{background:var(--solis-wave-2);}
+.solis-allocation [data-kind=saving]{background:#58b4c9;}
+.solis-allocation [data-kind=manual]{background:#d6856e;}
+.solis-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-column:1/-1;gap:14px;margin-bottom:20px;min-width:0;}
+[data-solis-overview] .solis-action{isolation:isolate;min-height:126px;text-align:left;display:flex;flex-direction:column;gap:9px;justify-content:space-between;transition:transform .34s var(--solis-ease),box-shadow .34s ease,border-color .25s ease;}
+.solis-action-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--solis-muted);}
+.solis-action-icon{display:grid;place-items:center;flex:none;width:33px;height:33px;border-radius:12px;border:1px solid var(--solis-border);background:color-mix(in srgb,var(--solis-wave-1) 18%,var(--solis-subtle));color:var(--solis-primary);}
+.solis-action-icon:is([data-kind=mandatory],[data-kind=calendar]){background:color-mix(in srgb,var(--solis-wave-2) 18%,var(--solis-subtle));color:var(--solis-gold);}
+.solis-action strong{font-size:clamp(18px,2vw,22px);font-weight:600;line-height:1.2;letter-spacing:-.025em;overflow-wrap:anywhere;color:var(--solis-ink);}
+.solis-action-detail{color:var(--solis-primary);display:flex;align-items:center;gap:4px;justify-content:space-between;font-size:12px;line-height:1.4;}
+.solis-action-detail svg{flex:none;}
+@media(hover:hover) and (pointer:fine){[data-solis-overview] .solis-action:hover{border-color:var(--solis-rim-top)!important;}}
+[data-solis-overview] .solis-action:active{scale:.958;}
+@media(max-width:1023px){
+ [data-solis-overview] .solis-lead-grid,[data-solis-overview] .solis-dashboard-lower{grid-template-columns:minmax(0,1fr);}
+ .solis-actions{grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media(min-width:1024px){
+ [data-solis-overview] .solis-period{align-self:stretch;}
+ [data-solis-overview] .solis-hero{align-self:stretch!important;}
+ [data-solis-overview] .solis-hero .terra-overview-funds-identity{grid-template-columns:minmax(0,1fr) minmax(0,.8fr)!important;align-items:start;}
+ [data-solis-overview] .solis-hero .terra-overview-funds-identity>:not(.terra-overview-summary-today){grid-column:1;}
+ [data-solis-overview] .solis-hero .terra-overview-summary-today{grid-column:2;grid-row:1/span 4;}
+}
+@media(max-width:767px){
+ [data-solis-overview] .solis-mobile-period{padding:10px 0!important;box-shadow:none;background:transparent;}
+ [data-solis-overview][data-overview-composition] [data-overview-financial-summary]>.solis-hero{padding:20px!important;}
+ [data-solis-overview] .solis-action{padding:13px!important;min-height:114px;}
+ .solis-actions{margin-bottom:0;gap:10px;}
+ .solis-allocation dl{grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media(max-width:360px){
+ [data-solis-overview] .solis-action{padding:10px!important;}
+ [data-solis-overview][data-overview-composition] [data-overview-financial-summary]>.solis-hero{padding:14px!important;}
+}
+@supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){
+ [data-solis-overview] :is(.solis-surface,.solis-hero,.terra-overview-chart-card,.terra-overview-list-card){background:var(--solis-popover)!important;}
+}
+@media(prefers-reduced-motion:reduce){
+ [data-solis-shell] :is(.solis-orb,.solis-brand-emblem)::before,[data-solis-shell] .solis-orb{animation:none!important;transform:none!important;will-change:auto;}
+ [data-solis-overview] :is(.solis-action,.solis-allocation-rail span){transition:none!important;transform:none!important;}
+ [data-solis-overview] [data-solis-spot]::before{display:none;}
+}
+html[data-warm-reduced-motion=true] [data-solis-shell] :is(.solis-orb,.solis-brand-emblem)::before,
+html[data-warm-reduced-motion=true] [data-solis-shell] .solis-orb{animation:none!important;transform:none!important;will-change:auto;}
+html[data-warm-reduced-motion=true] [data-solis-overview] :is(.solis-action,.solis-allocation-rail span){transition:none!important;transform:none!important;}
+html[data-warm-reduced-motion=true] [data-solis-overview] [data-solis-spot]::before{display:none;}
+/* Reference geometry overrides for the previously flat Warm card. */
+[data-solis-overview][data-terra-editorial][data-overview-composition][data-heritage] [data-overview-financial-summary] .solis-hero{
+ border-radius:24px!important;border:1px solid var(--solis-card-border)!important;
+ box-shadow:inset 0 1.5px 0 var(--solis-rim-top),inset 1px 0 0 var(--solis-rim-side),inset 0 -1px 0 var(--solis-rim-bottom),var(--solis-shadow)!important;
+ padding:clamp(16px,2vw,28px)!important;
+}
+[data-solis-overview][data-terra-editorial][data-overview-composition][data-heritage] .solis-hero .terra-overview-funds-core,
+[data-solis-overview][data-terra-editorial][data-overview-composition][data-heritage] .solis-hero .terra-overview-funds-identity,
+[data-solis-overview][data-terra-editorial][data-overview-composition][data-heritage] .solis-hero .terra-overview-funds-accounts{width:100%;max-width:none;min-width:0;}
+[data-solis-overview][data-terra-editorial] .solis-hero .terra-overview-funds-accounts>*{max-width:none;}
+[data-solis-overview][data-terra-editorial] .solis-hero .terra-overview-reserve-link{border-radius:999px!important;}
+[data-solis-overview][data-terra-editorial][data-overview-composition][data-heritage] .solis-period .terra-overview-month-group{display:block!important;max-width:none!important;}
+[data-solis-overview][data-overview-composition][data-heritage] .solis-period .terra-overview-money-pair{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important;}
+[data-solis-overview][data-overview-composition][data-heritage] .solis-period .terra-overview-money-pair>div{background:var(--solis-subtle);border:1px solid var(--solis-border)!important;border-radius:12px;padding:12px!important;}
+[data-solis-overview][data-overview-composition][data-heritage] .solis-period .terra-overview-summary-value{font-size:clamp(15px,1.3vw,19px)!important;}
+[data-solis-overview][data-overview-composition][data-heritage] .solis-period .terra-overview-month-result{display:flex!important;flex-direction:row!important;justify-content:space-between;margin-top:8px;padding:0!important;border:0!important;}
+[data-solis-overview][data-overview-composition] .solis-hero [data-overview-summary-zone=balance]{color:inherit;}
+.solis-trend{display:grid;gap:8px;min-width:0;}
+.solis-trend h3{font-size:15px;font-weight:600;}
+.solis-trend p,.solis-trend-dates{color:var(--solis-muted);font-size:12px;}
+.solis-trend-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+.solis-trend-metrics>div{border:1px solid var(--solis-border);border-radius:12px;background:var(--solis-subtle);padding:10px 12px;}
+.solis-trend-metrics dt{font-size:12px;color:var(--solis-muted);}
+.solis-trend-metrics dd{font-size:17px;font-weight:600;overflow-wrap:anywhere;}
+.solis-trend svg{display:block;width:100%;max-height:124px;overflow:visible;}
+.solis-trend-area{fill:color-mix(in srgb,var(--solis-wave-1) 23%,transparent);}
+.solis-trend-line{fill:none;stroke:var(--solis-wave-1);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1;stroke-dashoffset:0;animation:solis-draw .7s var(--solis-ease) both;}
+.solis-trend-guide{stroke:var(--solis-wave-2);stroke-width:1.75;stroke-dasharray:3 4;fill:none;}
+.solis-trend-baseline{stroke:var(--terra-border);stroke-width:1;}
+.solis-trend-dates{display:flex;justify-content:space-between;}
+@keyframes solis-draw{from{stroke-dashoffset:1;}to{stroke-dashoffset:0;}}
+[data-solis-shell] [data-warm-island-slot]{background:transparent;}
+[data-solis-shell] .warm-island-surface{background:var(--solis-dock);color:var(--solis-ink);backdrop-filter:blur(30px) saturate(195%);border:1px solid var(--solis-card-border);box-shadow:inset 0 1.5px 0 var(--solis-rim-top),inset 0 -1px 0 var(--solis-rim-bottom),var(--solis-shadow);}
+[data-solis-shell] :is(.warm-island-tab,.warm-island-list-item,.warm-island-mode,.warm-island-close){color:var(--solis-ink);}
+[data-solis-shell] .warm-island-active{background:var(--solis-lens);border:1px solid var(--solis-lens-border);}
+[data-solis-shell] .warm-island-tab[aria-current=page]{color:var(--solis-ink);}
+[data-solis-shell] .warm-island-add{background:#14776b;color:white;}
+[data-solis-overview] :is(.terra-overview-reserve-link,.terra-overview-toolbar-actions>button,.terra-overview-month-step button,.terra-editorial-chart-mode button,.terra-overview-balance-accent .terra-editorial-balance-value>button){background-color:var(--solis-subtle);}
+[data-solis-overview] .terra-overview-scope button[aria-pressed=true]{color:var(--solis-ink)!important;}
+[data-solis-overview] .terra-overview-chart-card [aria-pressed=true]{color:var(--solis-ink);background:var(--solis-subtle);}
+[data-solis-overview] .terra-overview-attention{background:color-mix(in srgb,var(--solis-wave-2) 12%,var(--solis-subtle));color:var(--solis-ink);border:1px solid var(--solis-border);border-radius:14px;}
+[data-solis-overview] .terra-overview-summary-today .terra-progress{background:var(--solis-wave-1);}
+@media(min-width:1024px){
+ [data-solis-overview][data-terra-editorial][data-overview-composition] .solis-hero .terra-overview-funds-identity{grid-template-columns:minmax(0,1fr) minmax(168px,31%)!important;gap:9px 16px!important;}
+ [data-solis-overview][data-terra-editorial][data-overview-composition] .solis-hero .terra-overview-funds-accounts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;align-items:center;}
+ [data-solis-overview] .solis-hero [data-testid=overview-savings-account],[data-solis-overview] .solis-hero [data-testid=overview-savings-setup]{grid-row:2;grid-column:1/-1;}
+ [data-solis-overview] .solis-hero .terra-overview-main-amount:not([data-wide-money=true]){font-size:clamp(30px,3.55vw,48px)!important;}
+}
+@media(max-width:767px){
+ [data-solis-overview] .solis-hero .terra-overview-summary-today{padding:10px!important;}
+ .solis-trend svg{max-height:110px;}
+}
+@media(prefers-reduced-motion:reduce){.solis-trend-line{animation:none!important;}}
+html[data-warm-reduced-motion=true] .solis-trend-line{animation:none!important;}
+[data-solis-overview] .solis-desktop-context{grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px;min-width:0;}
+[data-solis-overview] .solis-desktop-context .terra-overview-scope{min-width:220px;}
+[data-solis-overview] .solis-desktop-context .terra-overview-month-step button{border-radius:999px;}
+[data-solis-overview][data-overview-composition] .solis-lead-grid{margin-bottom:0;}
+[data-solis-overview][data-overview-composition] .solis-actions{margin-bottom:0;}
+[data-solis-overview] .solis-desktop-totals{grid-column:1/-1;}
+[data-solis-overview] .solis-desktop-totals .terra-overview-month-group{max-width:none!important;}
+[data-solis-overview] .solis-hero{justify-items:stretch;}
+[data-solis-overview] .solis-hero .solis-allocation{width:100%;max-width:none;}
+[data-solis-overview] .solis-hero .terra-overview-funds-core{gap:7px!important;}
+[data-solis-overview] .solis-period{display:flex;flex-direction:column;justify-content:center;gap:12px;}
+[data-solis-overview] .solis-trend{gap:9px;}
+[data-solis-overview] .solis-trend svg{height:124px;max-height:124px;}
+[data-solis-overview] .solis-mobile-intro h1{font-size:clamp(20px,5.5vw,25px)!important;font-weight:600;letter-spacing:-.025em;}
+[data-solis-overview] .solis-mobile-intro p{font-size:12px;color:var(--solis-muted);margin-top:4px;}
+@media(min-width:1024px){
+ [data-solis-overview] .terra-overview-layout{padding-inline:0!important;}
+ [data-solis-overview] .solis-desktop-context{justify-content:flex-end;position:relative;}
+ [data-solis-overview] .solis-hero .terra-overview-funds-identity{min-height:130px;}
+ [data-solis-overview] .solis-hero .terra-overview-funds-accounts{gap:4px!important;}
+ [data-solis-overview] .solis-hero .terra-overview-reserve-period{display:none!important;}
+ [data-solis-overview] .solis-hero .terra-overview-summary-today{padding:10px!important;}
+ [data-solis-overview] .solis-hero .terra-overview-funds-core .solis-allocation{margin-top:4px;}
+}
+.solis-trend-dot{fill:var(--solis-wave-1);}
+@media(min-width:1024px){
+ [data-solis-overview] .solis-hero .terra-overview-reserve-period{display:inline!important;font-size:11px;}
+}
+.solis-mobile-brand{font-size:12px!important;gap:7px;}
+.solis-mobile-brand .solis-brand-emblem{width:26px;height:26px;}
+.solis-mobile-brand .solis-brand-emblem::before{width:12px;height:12px;}
+/* Reference: latest real operations at left, real selected-period limits at right.
+ * An explicit user widget order remains the authoritative ordering instead. */
+[data-solis-overview] .solis-dashboard-lower{display:grid;grid-template-columns:1fr;gap:16px;}
+[data-solis-overview] .solis-lower-pair{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:20px;align-items:start;grid-column:1/-1;}
+[data-solis-overview] .solis-lower-pair[data-single-widget=true]{grid-template-columns:minmax(0,1fr);}
+[data-solis-overview] .solis-lower-pair:empty{display:none;}
+[data-solis-overview] .solis-lower-other{display:flex;flex-direction:column;gap:16px;min-width:0;}
+[data-solis-overview][data-overview-composition][data-heritage] :is([data-testid=overview-history-desktop],[data-testid=overview-categories-desktop]){
+ position:relative;min-width:0;background:var(--solis-surface)!important;backdrop-filter:blur(28px) saturate(180%);
+ border:1px solid var(--solis-card-border)!important;border-radius:24px;
+ box-shadow:inset 0 1.5px 0 var(--solis-rim-top),inset 1px 0 0 var(--solis-rim-side),inset 0 -1px 0 var(--solis-rim-bottom),var(--solis-shadow);
+ padding:clamp(16px,1.8vw,22px)!important;
+}
+.solis-category-limits{border-block:1px solid var(--terra-border);padding-block:5px 12px;display:grid;gap:10px;}
+.solis-limits-heading{display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap;font-size:14px;font-weight:600;}
+.solis-limits-heading button{display:inline-flex;align-items:center;gap:4px;}
+.solis-limit-row{min-width:0;display:grid;gap:6px;}
+.solis-limit-row>div:first-child{display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:12px;}
+.solis-limit-row strong{font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.solis-limit-rail{height:6px;border-radius:999px;background:var(--solis-subtle);overflow:hidden;}
+.solis-limit-rail span{height:100%;display:block;border-radius:inherit;background:var(--solis-wave-1);transition:width .76s var(--solis-ease);}
+.solis-limit-rail span[data-over-limit=true]{background:var(--solis-danger);}
+@media(max-width:1023px){[data-solis-overview] .solis-lower-pair{grid-template-columns:minmax(0,1fr);}}
+@media(prefers-reduced-motion:reduce){.solis-limit-rail span{transition:none!important;}}
+/* Explicit widget ranks keep their full-width reading-order stack. The legacy
+ * split grid must not leave the second lane empty. */
+[data-solis-overview] [data-overview-financial-summary]>[data-overview-lane=stack]{grid-column:1/-1!important;min-width:0;width:100%;max-width:none;}
+/* Reference motion timings for the Overview vertical slice only. The real
+ * odometer value still originates in WarmRollingMoney. No delayed privacy. */
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-warm-reduced-motion=true]) [data-solis-shell][data-solis-active-tab=overview] [data-tab-panel=overview][data-solis-stagger-enter=true].flex :is(.solis-hero,.solis-period,.solis-actions,.solis-lower-pair){animation:solis-card-in .52s var(--solis-ease) backwards;animation-delay:70ms;}
+ html:not([data-warm-reduced-motion=true]) [data-solis-shell][data-solis-active-tab=overview] [data-tab-panel=overview][data-solis-stagger-enter=true].flex .solis-period{animation-delay:122ms;}
+ html:not([data-warm-reduced-motion=true]) [data-solis-shell][data-solis-active-tab=overview] [data-tab-panel=overview][data-solis-stagger-enter=true].flex .solis-actions{animation-delay:174ms;}
+ html:not([data-warm-reduced-motion=true]) [data-solis-shell][data-solis-active-tab=overview] [data-tab-panel=overview][data-solis-stagger-enter=true].flex .solis-lower-pair{animation-delay:226ms;}
+ html:not([data-warm-reduced-motion=true]) [data-solis-overview] .warm-digit-track{transition:transform .64s var(--solis-ease)!important;transition-delay:0ms!important;}
+}
+@keyframes solis-view-in{from{opacity:0;transform:translateY(14px) scale(.986);filter:blur(8px);}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0);}}
+
+@keyframes solis-card-in{from{opacity:0;transform:translateY(16px) scale(.984);}to{opacity:1;transform:translateY(0) scale(1);}}
+/* F1: responsive reference composition, retaining every existing account detail. */
+.solis-trend-line{stroke-dasharray:none;stroke-dashoffset:0;animation:none;}
+.solis-trend-smooth{stroke:var(--solis-wave-2);}
+.solis-trend-legend{display:flex;flex-wrap:wrap;gap:6px 12px;color:var(--solis-muted);font-size:11px;}
+.solis-trend-legend span{display:inline-flex;align-items:center;gap:5px;}
+.solis-trend-legend i{width:7px;height:7px;border-radius:50%;background:var(--solis-wave-1);}
+.solis-trend-legend span+span i{background:var(--solis-wave-2);}
+.solis-trend [data-solis-trend-reveal=waiting]{clip-path:inset(0 100% 0 0);}
+.solis-trend [data-solis-trend-reveal=active]{animation:solis-trend-reveal .54s linear(0,.683594 25%,.9375 50%,.996094 75%,1) backwards;}
+@keyframes solis-trend-reveal{from{clip-path:inset(0 100% 0 0);}to{clip-path:inset(0 0 0 0);}}
+@media(prefers-reduced-motion:reduce){.solis-trend [data-solis-trend-reveal]{animation:none!important;clip-path:none!important;}}
+html[data-warm-reduced-motion=true] .solis-trend [data-solis-trend-reveal]{animation:none!important;clip-path:none!important;}
+[data-solis-overview] .solis-period{justify-content:flex-start;gap:10px;}
+[data-solis-overview] .solis-period .solis-trend{justify-content:flex-start;gap:10px;}
+[data-solis-overview][data-overview-composition] .solis-action{min-height:120px;padding:14px!important;gap:6px;}
+@media(min-width:1024px){
+ [data-solis-overview][data-terra-editorial][data-overview-composition][data-heritage] [data-overview-financial-summary] .solis-hero{padding:20px!important;}
+ [data-solis-overview][data-terra-editorial][data-overview-composition] .solis-hero .terra-overview-funds-identity{min-height:0!important;grid-template-columns:minmax(0,1fr) minmax(168px,32%)!important;gap:4px 12px!important;}
+ [data-solis-overview] .solis-hero .terra-overview-funds-core{gap:7px!important;}
+ [data-solis-overview] .solis-hero .terra-overview-funds-accounts{gap:4px!important;}
+ [data-solis-overview] .solis-hero .solis-allocation{margin-top:4px;}
+ [data-solis-overview] .solis-hero .solis-allocation-rail{margin-block:7px;}
+ [data-solis-overview] .solis-period svg{height:128px;max-height:128px;}
+}
+@media(max-width:767px){
+ [data-solis-overview] .solis-hero .terra-overview-funds-accounts{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:5px!important;}
+ [data-solis-overview] .solis-hero .terra-overview-funds-accounts[data-wide-money=true]{grid-template-columns:minmax(0,1fr)!important;}
+ [data-solis-overview] .solis-hero .terra-overview-funds-accounts :is([data-testid=overview-savings-account],[data-testid=overview-savings-setup]){grid-column:1/-1;grid-row:auto;}
+ [data-solis-overview] .solis-hero .terra-overview-funds-accounts .heritage-ledger{border-radius:12px;min-height:44px;}
+ [data-solis-overview] .solis-hero .terra-overview-reserve-link{border-radius:12px!important;}
+ [data-solis-overview] .solis-hero .terra-overview-reserve-period{display:inline!important;font-size:11px;}
+}
+.solis-overview-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end;min-width:0;}
+.solis-overview-actions button{border-radius:999px;min-height:44px;padding-inline:12px;}
+.solis-estimate-detail{font-size:11px!important;}
+@media(min-width:768px){[data-solis-overview] [data-overview-toolbar]{display:flex!important;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap;}}
+@media(max-width:767px){.solis-mobile-intro .solis-overview-actions{justify-content:flex-start;margin-top:8px;}}
+.solis-trend-metrics dd[data-negative=true]{color:var(--solis-danger);}
+/* F1 R2: the old intrinsic grid caused 391/534px stretched overview cards.
+ * These common axes are explicit and use natural content sizing. */
+[data-solis-overview][data-overview-composition][data-heritage] :is(.solis-period,.solis-mobile-trend){padding:16px!important;}
+[data-solis-overview][data-overview-composition][data-heritage] .solis-trend{gap:5px!important;}
+[data-solis-overview] .solis-trend h3{line-height:1.25;}
+[data-solis-overview] .solis-trend p,.solis-trend-dates{line-height:1.3;}
+[data-solis-overview] .solis-trend-metrics>div{padding:7px 10px;}
+[data-solis-overview] .solis-trend-metrics dt,.solis-trend-metrics dd{line-height:1.25;}
+[data-solis-overview] .solis-trend-dates{font-size:11px;}
+[data-solis-overview] .solis-trend-legend{line-height:1.25;}
+[data-solis-overview] .solis-period svg,.solis-mobile-trend svg{height:114px;max-height:114px;}
+[data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-funds-core{gap:6px!important;}
+[data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-funds-identity{gap:4px 12px!important;}
+[data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-funds-accounts{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:5px!important;padding:0!important;align-items:center!important;}
+[data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-funds-accounts[data-wide-money=true]{grid-template-columns:minmax(0,1fr)!important;}
+[data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-funds-accounts>*{grid-column:auto;grid-row:auto;margin:0!important;min-width:0;}
+[data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-funds-accounts :is([data-testid=overview-savings-account],[data-testid=overview-savings-setup]){grid-column:1/-1;grid-row:auto!important;}
+[data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-funds-accounts:not(:has(.heritage-ledger))>.terra-overview-reserve-link{grid-column:1/-1;}
+[data-solis-overview][data-overview-composition][data-heritage] .solis-hero [data-testid=overview-savings-account]{min-height:26px!important;padding:3px 4px!important;line-height:1.3;}
+[data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-reserve-link{min-height:44px!important;padding:5px 10px!important;line-height:1.25;}
+[data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-summary-today{padding:8px 10px!important;}
+[data-solis-overview] .solis-hero .terra-overview-daily-summary{gap:4px!important;line-height:1.25;}
+[data-solis-overview] .solis-hero .terra-overview-daily-status{gap:4px!important;}
+[data-solis-overview] .solis-hero .terra-daily-pair:not([data-wide-money=true])>div:not(.sr-only){display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;}
+[data-solis-overview] .solis-hero .terra-daily-pair dd{font-size:14px;line-height:1.25;}
+[data-solis-overview] .solis-allocation{margin-top:5px!important;line-height:1.25;}
+[data-solis-overview] .solis-allocation-rail{height:8px;margin-block:6px!important;}
+[data-solis-overview] .solis-allocation dl{gap:5px!important;line-height:1.2;}
+[data-solis-overview][data-overview-composition][data-heritage] .solis-actions .solis-action{padding:12px 14px!important;gap:5px!important;min-height:124px;}
+[data-solis-overview] .solis-action-icon{width:28px;height:28px;}
+[data-solis-overview] .solis-action strong{font-size:20px;line-height:1.2;}
+[data-solis-overview] [data-testid=solis-action-calendar] strong{font-size:15px;line-height:1.3;}
+[data-solis-overview] .solis-action-top,.solis-action-detail{line-height:1.3;}
+[data-solis-overview][data-overview-composition][data-heritage] :is([data-testid=overview-history-desktop],[data-testid=overview-categories-desktop]){padding:14px 16px!important;gap:5px!important;}
+[data-solis-overview] .solis-category-limits{border-top:0;padding-block:0 10px;gap:7px;}
+[data-solis-overview] .solis-limits-heading button{padding-inline:6px;}
+[data-solis-overview] .solis-limit-row{gap:4px;line-height:1.25;}
+.solis-attention-short{display:none;}
+@media(min-width:1024px){
+ [data-solis-overview][data-overview-composition][data-heritage] [data-overview-financial-summary] .solis-hero{padding:18px!important;}
+ [data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-funds-identity{grid-template-columns:minmax(0,1fr) minmax(185px,34%)!important;}
+ [data-solis-overview] .solis-hero .terra-overview-reserve-period{font-size:10px;line-height:1.15;}
+}
+@media(max-width:767px){
+ [data-solis-overview] .solis-mobile-intro .solis-overview-actions{gap:6px;margin-top:6px;align-items:start;}
+ [data-solis-overview] .solis-mobile-intro .solis-overview-actions>button{padding-inline:9px;font-size:12px;}
+ [data-solis-overview] .solis-mobile-intro .solis-overview-actions>.terra-overview-attention{flex:0 0 auto;min-width:0;border-radius:999px;}
+ [data-solis-overview] .solis-mobile-intro .solis-overview-actions>.terra-overview-attention[open]{flex-basis:100%;border-radius:14px;}
+ [data-solis-overview] .solis-mobile-intro .terra-overview-attention-toggle{gap:4px!important;padding-inline:8px!important;}
+ [data-solis-overview] .solis-mobile-intro .terra-overview-attention-toggle>span{font-size:12px;white-space:nowrap;}
+ .solis-attention-long{display:none;}.solis-attention-short{display:inline;}
+ [data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-funds-identity{grid-template-columns:minmax(0,1fr)!important;gap:3px!important;}
+ [data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-funds-accounts>.heritage-ledger,
+ [data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-funds-accounts>.terra-overview-reserve-link{display:flex!important;flex-direction:column;justify-content:center;align-items:flex-start!important;gap:2px!important;padding:5px 8px!important;min-height:44px;line-height:1.2;border-radius:12px!important;}
+ [data-solis-overview] .solis-hero .terra-overview-funds-accounts>.heritage-ledger>span,
+ [data-solis-overview] .solis-hero .terra-overview-reserve-link>span:first-child{font-size:11px;line-height:1.2;}
+ [data-solis-overview] .solis-hero .terra-overview-funds-accounts>.heritage-ledger>strong,
+ [data-solis-overview] .solis-hero .terra-overview-reserve-link>span:nth-child(2){font-size:14px;line-height:1.25;}
+ [data-solis-overview] .solis-hero .terra-overview-reserve-period{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;}
+ [data-solis-overview] .solis-hero .solis-allocation-heading{font-size:11px;gap:4px;line-height:1.2;}
+ [data-solis-overview] .solis-hero .solis-allocation dl{grid-template-columns:repeat(2,minmax(0,1fr));font-size:11px;}
+ [data-solis-overview] .solis-hero .solis-allocation dt{font-size:11px;}
+ [data-solis-overview] .solis-hero .solis-allocation dd{font-size:12px;}
+ [data-solis-overview] .solis-mobile-trend{margin-top:0!important;}
+}
+@media(max-width:767px){
+ [data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-summary-today .terra-daily-pair:not([data-wide-money=true])>div:not(.sr-only){display:flex!important;flex-direction:row!important;align-items:baseline!important;justify-content:space-between!important;gap:6px!important;}
+ [data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-summary-today .terra-daily-pair:has(>div.sr-only)>div:not(.sr-only){grid-column:1/-1!important;}
+ [data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-summary-today .terra-daily-pair:not([data-wide-money=true])>div:not(.sr-only)>:is(dt,dd){display:inline-block!important;width:auto!important;line-height:1.25!important;margin:0!important;}
+ [data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-summary-today{padding-block:7px!important;}
+ [data-solis-overview][data-overview-composition][data-heritage] .solis-mobile-trend{padding:14px!important;}
+}
+
+/* Compact independent read-only period report, the actual reference modal. */
+.solis-month-report-panel{padding:18px;display:grid;gap:12px;min-width:0;}
+.solis-report-heading{display:flex;align-items:center;gap:10px;}
+.solis-report-icon{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:12px;background:var(--solis-subtle);color:var(--solis-primary);}
+.solis-report-heading>div{flex:1;min-width:0;}
+.solis-report-heading h2{font-size:16px;font-weight:650;line-height:1.3;}
+.solis-report-heading p,.solis-report-note{font-size:12px;color:var(--solis-muted);line-height:1.4;}
+.solis-report-heading>button{width:44px;height:44px;min-width:44px;padding:0;flex:none;}
+.solis-report-values{padding:10px 12px;border:1px solid var(--solis-card-border);background:var(--solis-subtle);border-radius:14px;min-width:0;}
+.solis-report-values>div{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:baseline;gap:10px;padding-block:6px;font-size:13px;}
+.solis-report-values dt{overflow-wrap:anywhere;color:var(--solis-muted);}
+.solis-report-values dd{font-weight:600;text-align:right;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}
+.solis-report-values>div[data-report-row=available]{border-top:1px solid var(--solis-card-border);margin-top:5px;padding-top:10px;}
+.solis-report-budget{justify-self:end;}
+@media(max-width:359px){.solis-month-report-panel{padding:12px;}.solis-report-icon{display:none;}.solis-report-values{padding-inline:9px;}}

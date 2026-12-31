@@ -1,4 +1,4 @@
-import {clickIslandRoute,openIslandManual} from './islandNavigation.mjs';
+import {clickIslandRoute,openIslandManual,waitForSolisEntry} from './islandNavigation.mjs';
 import {meetsTouchTarget,TOUCH_TARGET_MEASURED_MIN_PX} from './touchTargetGeometry.mjs';
 import {NAVIGATION_SECTIONS,navigationAuditSection} from '../scripts/navigationImpact.mjs';
 /** Shared UI scenarios. Caller owns browser, data and network isolation. */
@@ -26,7 +26,7 @@ async function clearSharedSearch(input,label){
 let label='desktop-1440';
 let action='';
 const mobile=()=>label.startsWith('mobile');
-const settingsButton=()=>button(panel('overview'),mobile()?'Настройки и профиль':'Настройки');
+const settingsButton=()=>button(page.locator('[data-solis-header]'),'Настройки');
 const readyControl={overview:()=>first(panel('overview').getByRole('group',{name:/Период динамики расходов/})),budget:()=>page.getByTestId('warm-island-add'),plans:()=>first(panel('plans').getByTestId('plans-scroll-container')),shopping:()=>button(panel('shopping'),/Быстрые списки/,false),chat:()=>mobile()?button(panel('chat'),'К спискам чатов'):panel('chat').getByRole('heading',{name:'Семейные беседы',exact:true}),services:()=>panel('services').locator('[data-testid="services-scroll-container"]')};
 async function openSettings(){action='open settings';await (mobile()?settingsButton():button(page,'Настройки')).click();const d=page.getByRole('dialog',{name:'Настройки',exact:true});await d.waitFor({state:'visible'});return d;}
 const nav=async(id,name)=>{
@@ -45,13 +45,14 @@ const run=async(id,fn)=>{
 };
 async function ready(){
  await page.waitForFunction(()=>window.__budgetAlfaSyncProtocol===2,null,{timeout:45000});
- await first(page.locator('nav').getByRole('button',{name:'Бюджет',exact:true})).waitFor({state:'visible'});
+ await page.locator('[data-terra-tabbar] [data-solis-hub-button=overview]').waitFor({state:'visible'});
 }
 async function reload(){
  await page.reload({waitUntil:'domcontentloaded'});
  await ready();
 }
 async function inventory(id){
+ await waitForSolisEntry(page);
  const result=await panel(id).evaluate(el=>{
   const visible=e=>!!(e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden');
   const all=[...el.querySelectorAll('button,a[href],input,select,textarea,[role=button],[role=switch]')].filter(visible);
@@ -59,15 +60,15 @@ async function inventory(id){
  });
  if(!result.controls)throw new Error('Mounted panel contains no visible controls');
  counts.push({viewport:label,section:id,...result});
- const geometry=await page.evaluate(section=>{const shell=document.querySelector('[data-terra-shell]'),tab=document.querySelector('[data-terra-tabbar]'),p=document.querySelector('[data-tab-panel="'+section+'"]');if(!shell||!p)return null;const shown=el=>!!el?.getClientRects().length&&getComputedStyle(el).visibility!=='hidden';return {overflow:shell.scrollWidth>shell.clientWidth+1,headerCount:[...p.querySelectorAll('[data-terra-mobile-header]')].filter(shown).length,mobile:innerWidth<768,overlap:shown(tab)&&p.getBoundingClientRect().bottom>tab.getBoundingClientRect().top+2};},id);
- if(geometry){if(geometry.overflow)throw new Error('Shell horizontal overflow');if(geometry.overlap)throw new Error('Tabbar overlaps content');if(geometry.mobile&&geometry.headerCount!==1)throw new Error('Expected one mobile section header, got '+geometry.headerCount);}
+ const geometry=await page.evaluate(section=>{const shell=document.querySelector('[data-terra-shell]'),tab=document.querySelector('[data-terra-tabbar]'),p=document.querySelector('[data-tab-panel="'+section+'"]');if(!shell||!p)return null;const shown=el=>!!el?.getClientRects().length&&getComputedStyle(el).visibility!=='hidden';return {overflow:shell.scrollWidth>shell.clientWidth+1,globalHeaderCount:[...document.querySelectorAll('[data-solis-header]')].filter(shown).length,headerCount:[...p.querySelectorAll('[data-terra-mobile-header]')].filter(shown).length,mobile:innerWidth<768,overlap:shown(tab)&&p.getBoundingClientRect().bottom>tab.getBoundingClientRect().top+2};},id);
+ if(geometry){if(geometry.overflow)throw new Error('Shell horizontal overflow');if(geometry.overlap)throw new Error('Tabbar overlaps content');if(geometry.globalHeaderCount!==1)throw new Error('Expected one global SOLIS header');if(geometry.mobile&&geometry.headerCount!==({overview:0,budget:1,plans:1,shopping:1,chat:1,services:0}[id]))throw new Error('Unexpected local mobile header count '+geometry.headerCount);}
  if(['shopping','budget','plans','chat','services'].includes(id)){
   const ux=await panel(id).evaluate((el,{section,min})=>{
    const mobile=innerWidth<768,rect=x=>x?.getBoundingClientRect();
    const find=key=>[...el.querySelectorAll('[data-testid="'+key+'"]')].find(x=>x.getClientRects().length);
    if(section==='budget'){const suffix=mobile?'mobile':'desktop';const h=find('budget-history-'+suffix),c=find('budget-calendar-'+suffix);return {ok:!!h&&!!c&&Boolean(h.compareDocumentPosition(c)&Node.DOCUMENT_POSITION_FOLLOWING),detail:'history before calendar'};}
    if(section==='shopping'){const library=find('shopping-library'),tools=library?.querySelector('.terra-shopping-tools');const buttons=[...(tools?.children??[])];const input=[...el.querySelectorAll('[aria-label="Быстрое добавление товаров"]')].find(x=>x.getClientRects().length);const search=[...el.querySelectorAll('[aria-label="Поиск по товарам в семейном списке"]')].find(x=>x.getClientRects().length);const sameRow=buttons.length===3&&buttons.every(x=>Math.abs(rect(x).top-rect(buttons[0]).top)<2&&rect(x).height>=min&&rect(x).width>=min);return {ok:sameRow&&(!mobile||!!input&&!!search&&rect(input).top<rect(search).top),detail:'compact tools and quick input before search'};}
-   if(section==='services'){const rows=[...el.querySelectorAll('.terra-service-row')];return {ok:rows.length===3&&rows.every(x=>rect(x).height>=min&&Math.abs(rect(x).left-rect(rows[0]).left)<2),detail:'aligned service list'};}
+   if(section==='services'){const grid=el.querySelector('[data-purpose=service-cards-grid]'),rows=[...el.querySelectorAll('button[data-service-id]')],boxes=rows.map(rect),outer=rect(grid),stacked=innerWidth<760,gap=stacked?10:16;return {ok:!!grid&&rows.length===3&&['debts','wallet','receipts'].every(id=>rows.filter(r=>r.dataset.serviceId===id).length===1)&&boxes.every((r,i)=>r.width>=min&&r.height>=min&&r.left>=outer.left-1&&r.right<=outer.right+1&&Math.abs(r.width-boxes[0].width)<=2&&(stacked?Math.abs(r.left-boxes[0].left)<=2:Math.abs(r.top-boxes[0].top)<=2))&&boxes.slice(1).every((r,i)=>Math.abs((stacked?r.top-boxes[i].bottom:r.left-boxes[i].right)-gap)<=2),detail:'three actual service cards in aligned responsive reference rails'};}
    if(section==='chat'){const input=el.querySelector('[aria-label="Сообщение семье"]'),send=el.querySelector('[aria-label="Отправить сообщение"]');return {ok:!!input&&!!send&&rect(send).width>=min&&rect(send).height>=min&&rect(input).width>0,detail:'chat composer geometry'};}
    const toolbar=find('plans-period-toolbar');
    const mode=toolbar?.querySelector('select[aria-label="Вид календаря"]');
@@ -88,10 +89,12 @@ async function inventory(id){
    const metrics=el.querySelector('[data-testid="overview-metrics-desktop"]');
    const balance=mobile?el.querySelector('[data-testid="overview-balance-mobile"]'):metrics;
    if(!chart||!balance)return null;
-   const style=e=>{const s=getComputedStyle(e);return [s.backgroundColor,s.borderRadius,s.borderTopColor];};
-   // Warm editorial anchor is intentionally on open canvas, while amount, context and chart remain real controls.
+   const hero=balance.querySelector('.solis-hero'),period=el.querySelector(mobile?'.solis-mobile-trend':'.solis-period');
+   const glass=(e,shadow=true)=>{if(!e||!e.getClientRects().length)return false;const s=getComputedStyle(e);return (s.backgroundImage!=='none'||s.backgroundColor!=='rgba(0, 0, 0, 0)')&&parseFloat(s.borderRadius)>=14&&parseFloat(s.borderTopWidth)>=1&&s.borderTopColor!=='rgba(0, 0, 0, 0)'&&(shadow?s.boxShadow!=='none':s.boxShadow==='none')&&s.backdropFilter.includes('blur(')&&e.scrollWidth<=e.clientWidth+2;};
+   // The formerly flat Warm anchor is now actual reference glass. Keep the
+   // money/real chart contract and explicitly verify all three actual surfaces.
    const amount=balance.querySelector('[data-warm-money-value]');
-   const financialSurface=balance.hasAttribute('data-overview-financial-summary')&&Boolean(amount?.getClientRects().length&&amount.textContent?.trim())&&style(balance)[0]==='rgba(0, 0, 0, 0)'&&style(chart)[0]==='rgba(0, 0, 0, 0)'&&getComputedStyle(balance).boxShadow==='none';
+   const financialSurface=balance.hasAttribute('data-overview-financial-summary')&&Boolean(amount?.getClientRects().length&&amount.textContent?.trim())&&glass(hero)&&glass(period)&&glass(chart,false);
    return {financialSurface,chartFits:chart.scrollWidth<=chart.clientWidth+1,chartWidth:chart.clientWidth,metricsFit:mobile||Array.from(metrics.children).every(e=>e.scrollWidth<=e.clientWidth+1)};
   });
   if(!result||!result.financialSurface||!result.chartFits||result.chartWidth<220||!result.metricsFit)throw new Error('Overview visual contract: '+JSON.stringify(result));
@@ -163,12 +166,12 @@ async function checkSections(){
  for(const [id,name] of sections)await run('NAV-'+id,async()=>{await nav(id,name);await inventory(id);});
  await run('OVR-UI14-month-step',async()=>{
   await nav('overview','Фокус');
-  const p=panel('overview'),picker=button(p,/^Выбрать месяц/,false);
+  const header=page.locator('[data-solis-header]'),picker=button(header,/^Выбрать месяц/,false);
   if(mobile())await picker.click();
   const before=await picker.getAttribute('aria-label');
-  await button(p,'Предыдущий месяц').click();
+  await button(header,'Предыдущий месяц').click();
   check(await picker.getAttribute('aria-label')!==before,'Overview month did not change');
-  await button(p,'Следующий месяц').click();
+  await button(header,'Следующий месяц').click();
   check(await picker.getAttribute('aria-label')===before,'Overview month did not return');
   if(mobile()){
    await page.keyboard.press('Escape');
@@ -186,19 +189,19 @@ async function checkSections(){
  });
  await run('BUD-months-and-editor-cancel',async()=>{
   await nav('budget','Бюджет');
-  const p=panel('budget');
+  const p=panel('budget'),header=page.locator('[data-solis-header]');
   if(mobile()){
    action='open mobile month picker';
-   const picker=button(p,/^Выбрать месяц:/,false);
+   const picker=button(header,/^Выбрать месяц:/,false);
    await picker.click();
    if(await picker.getAttribute('aria-expanded')!=='true')throw new Error('Month picker did not open');
    const before=await picker.getAttribute('aria-label');
-   action='previous month in picker';await button(p,'Предыдущий месяц').click();
+   action='previous month in picker';await button(header,'Предыдущий месяц').click();
    if(await picker.getAttribute('aria-label')===before)throw new Error('Month did not change');
    if(await p.getByTestId('family-daily-limit-mobile').filter({visible:true}).count())throw new Error('Archive shows daily guidance');
-   action='next month in picker';await button(p,'Следующий месяц').click();
+   action='next month in picker';await button(header,'Следующий месяц').click();
    if(await picker.getAttribute('aria-label')!==before)throw new Error('Month did not return');
-   await button(p,'Текущий месяц').click();
+   await button(header,'Текущий месяц').click();
    check(await picker.getAttribute('aria-expanded')==='false','Budget month picker did not close');
    check(await picker.evaluate(el=>document.activeElement===el),'Budget month picker focus not restored');
    await picker.click();
@@ -208,7 +211,7 @@ async function checkSections(){
    for(const name of ['Предыдущий месяц в календаре','Следующий месяц в календаре'])await button(p,name).click();
   }else{
    action='desktop month arrows';
-   for(const name of ['Предыдущий месяц','Следующий месяц'])await button(p,name).click();
+   for(const name of ['Предыдущий месяц','Следующий месяц'])await button(header,name).click();
   }
   action='open transaction editor';
   await openIslandManual(page);
@@ -278,6 +281,10 @@ async function checkSections(){
   action='cancel editor';await button(editor,'Закрыть модальное окно').click();
   const discard=page.getByRole('button',{name:'Отменить ввод',exact:true});await discard.waitFor({state:'visible'});await discard.click();
   await heading.waitFor({state:'hidden'});
+  // Logical close scrubs the dialog immediately; the actual FAB owner restores
+  // focus after the retained exit shell physically detaches.
+  await page.locator('[data-solis-drawer-present]').waitFor({state:'detached',timeout:2500});
+  await page.waitForFunction(()=>document.activeElement===document.querySelector('[data-testid=warm-island-add]'),{},{timeout:2000});
   if(!await page.getByTestId('warm-island-add').evaluate(el=>document.activeElement===el))throw new Error('Focus not restored to editor trigger');
  });
  await reload();
@@ -336,7 +343,10 @@ async function checkSections(){
   await grid.waitFor({state:'hidden'});
   if(target==='debt')await expectVisible(p.getByRole('region',{name:'Сводка по долгам'}));
   else{
-   await expectVisible(p.getByRole('heading',{name,exact:true}));
+   if(target==='receipts'){
+    await expectVisible(page.locator('[data-solis-shell][data-solis-hub=operations][data-solis-section=receipts][data-solis-active-tab=services]'));
+    await expectVisible(p.locator('[data-solis-receipt-shell=true]').getByRole('heading',{name:'Чек / QR',exact:true}));
+   }else await expectVisible(p.getByRole('heading',{name,exact:true}));
    await button(p,'Все сервисы').click();
    await expectVisible(grid);
   }
@@ -433,9 +443,9 @@ const closeEvent=async()=>{
 async function checkButtons(){
  if(!mobile())await buttonScenario('NAV-01-sidebar-toggle',async()=>{
   await nav('overview','Фокус');
-  action='expand island';const more=button(page,'Ещё');await more.click();const panel=page.getByRole('dialog',{name:'Дополнительные разделы'});await expectVisible(panel);
+  action='expand island';const more=page.getByTestId('warm-island-add');await more.click();const panel=page.getByRole('dialog',{name:'Добавить',exact:true});await expectVisible(panel);
   check(await page.locator('[data-warm-island]').getAttribute('data-expanded')==='true','Island not expanded');
-  action='collapse island';await button(panel,'Закрыть разделы').click();await panel.waitFor({state:'hidden'});await page.waitForFunction(()=>{const e=document.querySelector('[data-warm-island]');return e?.dataset.expanded==='false'&&e.getBoundingClientRect().height<=58;});check(await page.locator('[data-warm-island]').getAttribute('data-expanded')==='false','Island not collapsed');
+  action='collapse island';await button(panel,'Закрыть добавление').click();await panel.waitFor({state:'hidden'});await page.waitForFunction(()=>{const e=document.querySelector('[data-warm-island]');return e?.dataset.expanded==='false'&&e.getBoundingClientRect().height<=58;});check(await page.locator('[data-warm-island]').getAttribute('data-expanded')==='false','Island not collapsed');
   check(await page.locator('[data-terra-sidebar]').count()===0,'Duplicate old sidebar');
  });
  await buttonScenario('OVR-06-category-analytics',async()=>{
@@ -457,7 +467,7 @@ async function checkButtons(){
  await buttonScenario('OVR-report-to-budget',async()=>{
   await nav('overview','Фокус');action='open report via overview';
   await button(panel('overview'),/^К бюджету/,false).click();
-  await expectVisible(panel('budget'));check(await button(page.locator('nav'),'Бюджет').getAttribute('aria-current')==='page','Budget nav not selected');
+  await expectVisible(panel('budget'));check(await page.locator('[data-terra-tabbar] [data-solis-hub-button=finance]').getAttribute('aria-current')==='page','Finance hub not selected');await expectVisible(page.locator('[data-solis-shell][data-solis-hub=finance][data-solis-section=dashboard][data-solis-active-tab=budget]'));
  });
  if(!mobile())await buttonScenario('OVR-05-reserve-details',async()=>{
   await nav('overview','Фокус');action='open reserve';await button(panel('overview'),/^Открыть подробности (семейного|личного) резерва$/,false).click();
@@ -469,7 +479,7 @@ async function checkButtons(){
   action='locate shopping widget';const h=first(p.getByRole('heading',{name:'Список покупок',exact:true}));
   // The mobile widget can be conditionally absent. Never invent its presence.
   if(!await h.count()){unavailable.push({viewport:label,id:'OVR-11-shopping-shortcut',reason:'widget not present'});throw new Error('Shopping widget fixture absent');}
-  action='open shopping via widget';await button(p,'Открыть все покупки').click();await expectVisible(panel('shopping'));check(await button(page.locator('nav'),'Покупки').getAttribute('aria-current')==='page','Shopping nav not selected');
+  action='open shopping via widget';await button(p,'Открыть все покупки').click();await expectVisible(panel('shopping'));check(await page.locator('[data-terra-tabbar] [data-solis-hub-button=home]').getAttribute('aria-current')==='page','Home hub not selected');await expectVisible(page.locator('[data-solis-shell][data-solis-hub=home][data-solis-section=shopping][data-solis-active-tab=shopping]'));
  });
  await buttonScenario('BUD-02-member-filter',async()=>{
   await nav('budget','Бюджет');

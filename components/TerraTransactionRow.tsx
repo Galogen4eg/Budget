@@ -7,18 +7,28 @@ import {formatBudgetMoney,isSavingsAccountTransfer} from '../utils/budgetFinanci
 
 type Props={
  tx:Transaction;category?:Category;title:string;detail:string;rawNote?:string;annotation?:React.ReactNode;
- comfortable?:boolean;hideAccountScope?:boolean;privacy:boolean;onEdit:(tx:Transaction)=>void;variant?:'overview'|'budget'|'drilldown'|'plain';
+ comfortable?:boolean;solisPulse?:boolean;onSolisPulseEnd?:(id:string)=>void;hideAccountScope?:boolean;privacy:boolean;onEdit:(tx:Transaction)=>void;variant?:'overview'|'budget'|'drilldown'|'plain';
 };
 
 /** One edit action, one amount formatter and one visual anatomy across financial lists.
  * The caller owns transaction scope and descriptive metadata; no financial state is written here.
  */
-export function TerraTransactionRow({tx,category,title,detail,rawNote,annotation,comfortable=false,hideAccountScope=false,privacy,onEdit,variant='plain'}:Props){
+export function TerraTransactionRow({tx,category,title,detail,rawNote,annotation,comfortable=false,solisPulse=false,onSolisPulseEnd,hideAccountScope=false,privacy,onEdit,variant='plain'}:Props){
  const overview=variant==='overview',budget=variant==='budget',drilldown=variant==='drilldown';
  const income=tx.type==='income',transfer=isSavingsAccountTransfer(tx);
  const transferDetail=(income?'С накопительного счёта':'На накопительный счёт')+(hideAccountScope?'':tx.savingsAccountScope==='personal'?' · Личный':' · Общий');
- return <button type="button" onClick={()=>onEdit(tx)} aria-label={`Редактировать операцию: ${title}`}
-  data-terra-transaction-row={tx.id} data-overview-history-row={overview?'':undefined}
+ const rowRef=React.useRef<HTMLButtonElement>(null);
+ React.useLayoutEffect(()=>{
+  const row=rowRef.current;if(!row||!solisPulse||privacy||!onSolisPulseEnd)return;
+  const finish=(event:AnimationEvent)=>{if(event.target===row&&event.animationName==='solis-row-ack')onSolisPulseEnd(tx.id);};
+  row.addEventListener('animationend',finish);row.addEventListener('animationcancel',finish);
+  // The event is authoritative; this per-row safety bound begins only after
+  // its confirmed marker is committed, not while the ledger still loads.
+  const safety=window.setTimeout(()=>onSolisPulseEnd(tx.id),5000);
+  return()=>{window.clearTimeout(safety);row.removeEventListener('animationend',finish);row.removeEventListener('animationcancel',finish);};
+ },[solisPulse,privacy,tx.id,onSolisPulseEnd]);
+ return <button type="button" onClick={()=>onEdit(tx)} ref={rowRef} aria-label={`Редактировать операцию: ${title}`}
+  data-terra-transaction-row={tx.id} data-solis-row-pulse={!privacy&&solisPulse?"true":undefined} data-overview-history-row={overview?'':undefined}
   data-history-row={budget?tx.id:undefined} data-history-category={budget?tx.category:undefined} data-history-type={budget?(transfer?'transfer':tx.type):undefined}
   data-drilldown-row={drilldown?tx.id:undefined}
   className={"terra-transaction-row w-full min-w-0 py-2 rounded-lg text-left focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)] transition-colors motion-reduce:transition-none "+(comfortable?"min-h-[56px]":"min-h-[48px]")}>

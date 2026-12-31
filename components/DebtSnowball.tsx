@@ -29,6 +29,7 @@ import {
 import { formatCurrencyWithKopecks } from '../utils/typography';
 
 interface Props {
+  solisFinance?:boolean;
   debts: Debt[];
   setDebts: React.Dispatch<React.SetStateAction<Debt[]>>;
   settings: AppSettings;
@@ -84,7 +85,7 @@ function DebtClose({onClick,disabled,label='Закрыть окно'}:{onClick:(
 }
 
 const DebtSnowball: React.FC<Props> = ({ 
-  debts, 
+  solisFinance=false,debts,
   setDebts, 
   settings, 
   transactions = [], 
@@ -527,11 +528,11 @@ const DebtSnowball: React.FC<Props> = ({
   };
 
   return (
-    <div data-debt-screen data-warm-debts="true" className="space-y-4 w-full min-w-0 text-[var(--terra-ink)] font-sans pb-4">
+    <div data-debt-screen data-warm-debts="true" data-solis-finance-view={solisFinance?"debts":undefined} className="space-y-4 w-full min-w-0 text-[var(--terra-ink)] font-sans pb-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           {onClose&&<button type="button" onClick={onClose} aria-label="Все сервисы" title="Все сервисы" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}><ChevronLeft size={18} aria-hidden="true"/><span className="hidden md:inline"><span>Все сервисы</span></span></button>}
-          <h1 className={PAGE_HEADING}>Мои долги</h1>
+          {solisFinance?<div className="min-w-0" data-solis-finance-title="Долги и кредиты"><h1 className={PAGE_HEADING}>Финансовое планирование</h1><p className="solis-ops-muted" data-testid="solis-debts-current-period">Долги и кредиты · Платежи текущего месяца · {new Date().toLocaleString('ru-RU',{month:'long',year:'numeric'})}</p></div>:<h1 className={PAGE_HEADING}>Мои долги</h1>}
         </div>
         <button type="button" onClick={handleOpenAddModal} data-debt-add aria-label="Добавить долг" title="Добавить долг" className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY}>
           <Plus size={16} aria-hidden="true"/><span className="hidden min-[360px]:inline">Добавить долг</span>
@@ -595,7 +596,7 @@ const DebtSnowball: React.FC<Props> = ({
                 const extendedDebt = debt as unknown as ExtendedDebt; 
 
                 return (
-                  <article key={debt.id} className={SURFACE_CARD+' min-w-0 flex flex-col gap-3'}>
+                  <article key={debt.id} data-solis-debt={solisFinance?debt.id:undefined} className={SURFACE_CARD+' min-w-0 flex flex-col gap-3'}>
                     <header className="flex items-start gap-2 min-w-0">
                       <div aria-hidden="true" className="w-9 h-9 rounded-xl bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)] flex items-center justify-center shrink-0">
                         {getDebtIcon(debt.name)}
@@ -638,10 +639,10 @@ const DebtSnowball: React.FC<Props> = ({
                         <span>Выплачено {money(paidAmt)} из {money(debt.totalAmount)}</span>
                         <span className="font-semibold">{settings.privacyMode?'•••':progress+'%'}</span>
                       </div>
-                      <div className="h-1.5 rounded-full bg-[var(--terra-soft)] overflow-hidden" aria-hidden="true">
+                      {(!solisFinance||!settings.privacyMode)&&<div className="h-1.5 rounded-full bg-[var(--terra-soft)] overflow-hidden" aria-hidden="true">
                         <div className="h-full rounded-full bg-[var(--terra-primary-solid)] terra-progress motion-reduce:transition-none"
-                          style={{width:`${ratio(progress)}%`,transition:settings.privacyMode?'none':undefined}}/>
-                      </div>
+                          data-solis-finance-progress={solisFinance?"true":undefined} style={{width:`${ratio(progress)}%`,transition:settings.privacyMode?'none':undefined}}/>
+                      </div>}
                     </div>
 
                     <div className="flex flex-wrap justify-end gap-1 border-t border-[var(--terra-border)] pt-1">

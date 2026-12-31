@@ -17,6 +17,9 @@ export interface CategoriesSettingsProps {
  localRuleIds?:readonly string[];
  onDeleteRule?:(id:string)=>Promise<void>;
  canDeleteCategory?:boolean;
+ solis?:boolean;
+ onOpenLimits?:()=>void;
+ categoryReadOnly?:boolean;
  settings:AppSettings;
  transactions?:Transaction[];
  onUpdateTransactions?:(transactions:Transaction[])=>void;
@@ -70,7 +73,7 @@ const phoneRule=(rule:LearnedRule)=>(rule.keywords?.length?rule.keywords:[rule.k
 const makeId=(prefix:string)=>prefix+'_'+(globalThis.crypto?.randomUUID?.()??Date.now().toString()+Math.random().toString(36).slice(2));
 const CategoryGlyph=({cat}:{cat:Category})=><span data-category-glyph={cat.id} data-icon-id={resolveCategoryIconId(cat.icon)} aria-hidden="true" className="terra-settings-glyph w-8 h-8 flex items-center justify-center shrink-0" style={{'--settings-glyph-color':cat.color||'#4A7C59'} as React.CSSProperties}>{getIconById(cat.icon,20)}</span>;
 
-export const CategoriesSettings:React.FC<CategoriesSettingsProps>=({categories,onUpdateCategories,onDeleteCategory,learnedRules,onUpdateRules,localRuleIds=[],onDeleteRule,canDeleteCategory=false,transactions=[]})=>{
+export const CategoriesSettings:React.FC<CategoriesSettingsProps>=({categories,onUpdateCategories,onDeleteCategory,learnedRules,onUpdateRules,localRuleIds=[],onDeleteRule,canDeleteCategory=false,transactions=[],settings,solis=false,onOpenLimits,categoryReadOnly=false})=>{
  const [tab,setTab]=useState<'categories'|'rules'>('categories'),[catFilter,setCatFilter]=useState<'all'|'expense'|'income'>('all'),[ruleFilter,setRuleFilter]=useState<'all'|'phones'|'unassigned'>('all');
  const [search,setSearch]=useState(''),[ruleSearch,setRuleSearch]=useState(''),[expanded,setExpanded]=useState<Record<string,boolean>>({});
  const [catDraft,setCatDraft]=useState<CatDraft|null>(null),[ruleDraft,setRuleDraft]=useState<RuleDraft|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[status,setStatus]=useState('');
@@ -100,6 +103,7 @@ export const CategoriesSettings:React.FC<CategoriesSettingsProps>=({categories,o
  };
  const saveCat=async()=>{
   if(!catDraft||savePending.current)return;
+  if(categoryReadOnly){setError('Сохранение категории доступно после входа и подключения.');return;}
   const draft=catDraft,label=draft.label.trim(),old=categories.find(cat=>cat.id===draft.id);
   if(!label||label.length>100){setError('Укажите название до 100 символов.');return;}
   if(!draft.creating&&!old){setError('Категория удалена. Закройте форму.');return;}
@@ -154,34 +158,52 @@ export const CategoriesSettings:React.FC<CategoriesSettingsProps>=({categories,o
   savePending.current=true;setBusy(true);
   try{await onDeleteRule(ruleDraft.id);setRuleDraft(null);setStatus('Сохранённое правило удалено');}catch{setError('Не удалось удалить правило.');}finally{savePending.current=false;setBusy(false);}
  };
- const catRow=(cat:Category,child=false)=><div key={cat.id} className={'terra-v62-row terra-v62-catalog-row'+(child?' is-child':'')}><CategoryGlyph cat={cat}/><div className="min-w-0 flex-1"><h4>{cat.label}</h4>{!child&&<p>{children(cat.id).length} подкатегорий</p>}</div>{!child&&children(cat.id).length>0&&!norm(search)&&<button type="button" aria-label={'Категория: '+cat.label} aria-expanded={Boolean(expanded[cat.id])} className="terra-v62-icon-button" onClick={()=>setExpanded(prev=>({...prev,[cat.id]:!prev[cat.id]}))}><ChevronDown size={18} className={expanded[cat.id]?'rotate-180':''}/></button>}<SettingsEditButton label={'Редактировать категорию: '+cat.label} onClick={()=>editCat(cat)}/></div>;
- return <div className="terra-categories-workspace terra-v62-catalog">
-  <p className="terra-v62-lead">Справочник операций и правила их автоматического распознавания.</p>
-  <div data-testid="settings-categories-count"><SettingsTabs<'categories'|'rules'> label="Категории и правила" value={tab} items={[{id:'categories',label:'Категории ('+categories.length+')'},{id:'rules',label:'Правила ('+rulePool.length+')'}]} onChange={setTab}/></div>
-  <div className="terra-v62-catalog-toolbar"><label className="terra-v62-field flex-1"><input type="text" aria-label={tab==='categories'?'Поиск категории или подкатегории':'Поиск правил'} placeholder={tab==='categories'?'Название категории':'Магазин, слово, номер'} value={tab==='categories'?search:ruleSearch} onChange={event=>tab==='categories'?setSearch(event.target.value):setRuleSearch(event.target.value)}/></label><button type="button" className="terra-v62-primary" onClick={()=>tab==='categories'?editCat():editRule(undefined,ruleFilter==='phones')}><Plus size={16}/> {tab==='categories'?'Категория':'Правило'}</button></div>
-  {tab==='categories'?<>
+ const catRow=(cat:Category,child=false)=><div key={cat.id} className={'terra-v62-row terra-v62-catalog-row'+(child?' is-child':'')}><CategoryGlyph cat={cat}/><div className="min-w-0 flex-1"><h4>{cat.label}</h4>{!child&&<p>{children(cat.id).length} подкатегорий</p>}{solis&&Number.isFinite(settings.categoryBudgets?.[cat.id])&&(settings.categoryBudgets?.[cat.id]??0)>0&&<p className="solis-category-limit">Лимит: {settings.privacyMode?"•••":settings.categoryBudgets![cat.id].toLocaleString("ru-RU")+" ₽"}</p>}</div>{!child&&children(cat.id).length>0&&!norm(search)&&<button type="button" aria-label={'Категория: '+cat.label} aria-expanded={Boolean(expanded[cat.id])} className="terra-v62-icon-button" onClick={()=>setExpanded(prev=>({...prev,[cat.id]:!prev[cat.id]}))}><ChevronDown size={18} className={expanded[cat.id]?'rotate-180':''}/></button>}<SettingsEditButton label={'Редактировать категорию: '+cat.label} onClick={()=>editCat(cat)}/></div>;
+ const categoryContent=<>
    <SettingsTabs<'all'|'expense'|'income'> label="Тип категории" value={catFilter} items={[{id:'all',label:'Все'},{id:'expense',label:'Расходы'},{id:'income',label:'Доходы'}]} onChange={setCatFilter}/>
    {!visibleRoots.length&&<p role="status">Категории не найдены</p>}
    {(['expense','income'] as const).map(type=>{
     const group=visibleRoots.filter(cat=>categoryType(cat)==='both'?type===(catFilter==='income'?'income':'expense'):categoryType(cat)===type);
     return group.length>0&&<section key={type} className="terra-settings-group"><h3>{type==='expense'?'Расходы':'Доходы'}</h3>{group.map(cat=><div key={cat.id}>{catRow(cat)}{(expanded[cat.id]||norm(search))&&children(cat.id).filter(child=>!norm(search)||norm(cat.label).includes(norm(search))||norm(child.label).includes(norm(search))).map(child=>catRow(child,true))}{expanded[cat.id]&&!norm(search)&&<button type="button" className="terra-v62-text-action" onClick={()=>editCat(undefined,cat)}>+ Подкатегория</button>}</div>)}</section>;
    })}
-  </>:<>
+</>;
+ const rulesContent=<>
    <SettingsTabs<'all'|'phones'|'unassigned'> label="Фильтр правил" value={ruleFilter} items={[{id:'all',label:'Все'},{id:'phones',label:'По номеру'},{id:'unassigned',label:'Без категории'}]} onChange={setRuleFilter}/>
    {!visibleRules.length&&<p role="status">Правила не найдены</p>}
    <div>{visibleRules.map(rule=><div key={rule.id+':'+rule.keyword} className="terra-v62-row"><span className="terra-settings-glyph shrink-0">{phoneRule(rule)?<Phone size={18}/>:<Tag size={18}/>}</span><div className="min-w-0 flex-1"><h4>{rule.cleanName||rule.payee||rule.keyword}</h4><p>{targetLabel(rule)} · {(rule.keywords?.length?rule.keywords:[rule.keyword]).join(', ')}</p></div><SettingsEditButton label={'Редактировать правило: '+rule.keyword} onClick={()=>editRule(rule)}/></div>)}</div>
+</>;
+ const toolbar=(view:'categories'|'rules')=><div className="terra-v62-catalog-toolbar">
+  <label className="terra-v62-field flex-1"><input type="text" aria-label={view==='categories'?'Поиск категории или подкатегории':'Поиск правил'} placeholder={view==='categories'?'Название категории':'Магазин, слово, номер'} value={view==='categories'?search:ruleSearch} onChange={event=>view==='categories'?setSearch(event.target.value):setRuleSearch(event.target.value)}/></label>
+  <button type="button" className="terra-v62-primary" onClick={()=>view==='categories'?editCat():editRule(undefined,ruleFilter==='phones')}><Plus size={16}/> {view==='categories'?'Категория':'Правило'}</button>
+ </div>;
+ return <div data-terra-settings={solis?"operations":undefined} data-settings-design={solis?"v6.2":undefined} className={"terra-categories-workspace terra-v62-catalog "+(solis?"solis-catalog":"")}>
+  {solis?<>
+  <div className="solis-catalog-mobile-tabs" role="group" aria-label="Раздел каталога">{([["categories","Категории"],["rules","Правила"]] as const).map(([id,label])=><button type="button" key={id} data-solis-catalog-tab={id} aria-pressed={tab===id} onClick={()=>setTab(id)}>{label} ({id==="categories"?categories.length:rulePool.length})</button>)}</div>
+  <div className="solis-category-grid">
+    <section data-solis-catalog-active={tab==="categories"} data-testid="solis-categories" aria-label="Категории и месячные лимиты" className="solis-surface solis-category-pane">
+      <header className="solis-pane-heading"><div><h2>Категории и месячные лимиты</h2><p>{categories.length} категорий</p></div>{onOpenLimits&&<button type="button" onClick={onOpenLimits} className="solis-action-quiet">Настроить лимиты</button>}</header>
+      {solis&&categoryReadOnly&&<p className="solis-ops-muted" role="status">Категории доступны для просмотра. Для сохранения войдите и подключитесь к сети.</p>}{toolbar('categories')}{categoryContent}
+    </section>
+    <section data-solis-catalog-active={tab==="rules"} data-testid="solis-rules" aria-label="Правила автокатегоризации" className="solis-surface solis-category-pane">
+      <header className="solis-pane-heading"><div><h2>Правила автокатегоризации</h2><p>{rulePool.length} правил · сохранённые и встроенные</p></div></header>
+      {toolbar('rules')}{rulesContent}
+    </section>
+  </div></>:<>
+   <p className="terra-v62-lead">Справочник операций и правила их автоматического распознавания.</p>
+   <div data-testid="settings-categories-count"><SettingsTabs<'categories'|'rules'> label="Категории и правила" value={tab} items={[{id:'categories',label:'Категории ('+categories.length+')'},{id:'rules',label:'Правила ('+rulePool.length+')'}]} onChange={setTab}/></div>
+   {toolbar(tab)}{tab==='categories'?categoryContent:rulesContent}
   </>}
   <p role="status" className="text-sm text-[var(--terra-primary-text)]">{status}</p>
-  {catDraft&&<SettingsEditorDialog title={catDraft.creating?'Новая категория':'Редактирование категории'} onClose={close} busy={busy}><form data-testid="mobile-category-editor" className="terra-v62-form" onSubmit={event=>{event.preventDefault();void saveCat();}}>
+  {catDraft&&<SettingsEditorDialog solis={solis} title={catDraft.creating?'Новая категория':'Редактирование категории'} onClose={close} busy={busy}><form data-testid="mobile-category-editor" className="terra-v62-form" onSubmit={event=>{event.preventDefault();void saveCat();}}>
    <label className="terra-v62-field">Название категории<input aria-label="Название категории" value={catDraft.label} onChange={event=>setCatDraft({...catDraft,label:event.target.value})} disabled={busy}/></label>
    <label className="terra-v62-field">Тип операции<select aria-label="Тип операции категории" disabled={!catDraft.creating||Boolean(catDraft.parentId)||busy} value={catDraft.transactionType} onChange={event=>setCatDraft({...catDraft,transactionType:event.target.value as 'income'|'expense',parentId:''})}><option value="expense">Расход</option><option value="income">Доход</option></select></label>
    <label className="terra-v62-field">Родительская категория<select aria-label="Родительская категория" value={catDraft.parentId} disabled={busy||children(catDraft.id).length>0} onChange={event=>setCatDraft({...catDraft,parentId:event.target.value})}><option value="">Основная категория</option>{roots.filter(cat=>cat.id!==catDraft.id&&(categoryType(cat)==='both'||categoryType(cat)===catDraft.transactionType)).map(cat=><option key={cat.id} value={cat.id}>{cat.label}</option>)}</select></label>
    <details><summary className="terra-settings-summary">Цвет и значок</summary><div className="flex flex-wrap gap-2 pt-2" role="group" aria-label="Цвет категории">{PRESET_COLORS.map((color,i)=><button type="button" key={color} aria-label={'Цвет '+(i+1)} aria-pressed={catDraft.color===color} disabled={busy} onClick={()=>setCatDraft({...catDraft,color})} style={{backgroundColor:color}} className="w-11 h-11 rounded-lg flex items-center justify-center text-white">{catDraft.color===color&&<Check size={18}/>}</button>)}</div><div className="terra-category-icon-grid grid gap-2 pt-3" role="group" aria-label="Значок категории">{categoryIconOptions(catDraft.icon).map(item=><button type="button" key={item.id} data-icon-id={item.id} aria-label={item.label} aria-pressed={resolveCategoryIconId(catDraft.icon)===item.id} disabled={busy} onClick={()=>setCatDraft({...catDraft,icon:resolveCategoryIconId(catDraft.icon)===item.id?catDraft.icon:item.id})} className="terra-v62-icon-button">{getIconById(item.id,20)}</button>)}</div></details>
    {error&&<p role="alert" className="text-[var(--terra-danger-text)] text-sm">{error}</p>}
    {!catDraft.creating&&<><button type="button" className="terra-v62-text-action" disabled={busy||Boolean(catDraft.parentId)} onClick={()=>editCat(undefined,categories.find(cat=>cat.id===catDraft.id))}>Добавить подкатегорию</button><button type="button" className="terra-v62-danger-button" disabled={busy||!onDeleteCategory||blockedCategory(catDraft.id)} onClick={()=>void removeCat()}>Удалить категорию</button>{blockedCategory(catDraft.id)&&<p className="text-xs text-[var(--terra-muted)]">Встроенные, связанные или ещё не проверенные категории удалять нельзя.</p>}</>}
-   <div className="terra-v62-actions" data-testid="settings-category-actions"><button type="button" className="terra-v62-secondary" disabled={busy} onClick={close}>Отмена</button><button type="submit" className="terra-v62-primary" disabled={busy||!catDraft.label.trim()}>{busy?'Сохранение…':'Сохранить изменения'}</button></div>
+   <div className="terra-v62-actions" data-testid="settings-category-actions"><button type="button" className="terra-v62-secondary" disabled={busy} onClick={close}>Отмена</button><button type="submit" className="terra-v62-primary" disabled={busy||categoryReadOnly||!catDraft.label.trim()}>{busy?'Сохранение…':'Сохранить изменения'}</button></div>
   </form></SettingsEditorDialog>}
-  {ruleDraft&&<SettingsEditorDialog title={ruleDraft.original?'Редактирование правила':'Новое правило'} onClose={close} busy={busy}><form className="terra-v62-form" onSubmit={event=>{event.preventDefault();void saveRule();}}>
+  {ruleDraft&&<SettingsEditorDialog solis={solis} title={ruleDraft.original?'Редактирование правила':'Новое правило'} onClose={close} busy={busy}><form className="terra-v62-form" onSubmit={event=>{event.preventDefault();void saveRule();}}>
    <label className="terra-v62-field">Ключевые фразы<textarea aria-label="Ключевые фразы" rows={4} disabled={busy} value={ruleDraft.keywords} onChange={event=>setRuleDraft({...ruleDraft,keywords:event.target.value})} placeholder="Каждая фраза с новой строки"/></label>
    <label className="terra-v62-field">Категория правила<select aria-label="Категория правила" disabled={busy} value={ruleDraft.target} onChange={event=>setRuleDraft({...ruleDraft,target:event.target.value})}><option value="">Выберите категорию</option>{categories.map(cat=><option key={cat.id} value={cat.id}>{cat.parentId?(categories.find(parent=>parent.id===cat.parentId)?.label??'')+' / ':''}{cat.label}</option>)}</select></label>
    <label className="flex items-center gap-2 min-h-[44px]"><input type="checkbox" checked={ruleDraft.phone} disabled={busy} onChange={event=>setRuleDraft({...ruleDraft,phone:event.target.checked})}/> Правило по номеру телефона</label>

@@ -1,3 +1,4 @@
+import {QUICK_SHOPPING_CLARIFY} from '../utils/quickShoppingParser';
 import {WarmShoppingMark} from './TerraShoppingRowParts';
 import type {WarmShoppingCompletion} from '../hooks/useWarmShoppingCompletion';
 import { TerraEmptyState } from './TerraEmptyState';
@@ -79,7 +80,7 @@ export const QuickShoppingWidget: React.FC<QuickShoppingWidgetProps> = ({
                 aria-label={`Отметить покупку «${item.title}» как ${completion.checked(item) ? 'невыполненную' : 'выполненную'}`}
                 className="relative w-11 h-11 shrink-0 flex items-center justify-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)] hover:bg-[var(--terra-soft)] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait"
               >
-                <WarmShoppingMark checked={completion.checked(item)} moving={completion.moving(item.id)}/>
+                <WarmShoppingMark checked={completion.checked(item)} moving={completion.moving(item.id)} lifecycle={completion.motionLifecycle(item.id)}/>
               </button>
               <span data-shopping-title className={`text-sm min-w-0 break-words font-medium ${completion.checked(item) ? 'line-through text-[var(--terra-muted)]' : 'text-[var(--terra-ink)]'}`}>
                 {item.title}
@@ -109,7 +110,7 @@ export const QuickShoppingWidget: React.FC<QuickShoppingWidgetProps> = ({
         />
         <button
           type="submit"
-          disabled={!newShoppingTitle.trim() || isAddingShopping}
+          disabled={!newShoppingTitle.trim() || isAddingShopping || !liveParsedShopping.length}
           aria-busy={isAddingShopping}
           aria-label={desktop?"Добавить в список покупок":"Добавить покупку"}
           className={ICON_ACTION+" "+TOOLBAR_ACTION_PRIMARY+" terra-press"}
@@ -119,6 +120,7 @@ export const QuickShoppingWidget: React.FC<QuickShoppingWidgetProps> = ({
         {!isAddingShopping&&<button type="button" onClick={()=>{restoreComposerFocus.current=true;setComposerOpen(false);}} className="terra-editorial-text-action col-span-2">Свернуть</button>}
       </form>}
       {isAddingShopping&&<p role="status" className="text-xs text-[var(--terra-muted)]">Добавление покупок…</p>}
+      {newShoppingTitle.trim()&&!liveParsedShopping.length&&<p role="status" data-solis-shopping-clarify className="text-xs text-[var(--terra-offline-text)]">{QUICK_SHOPPING_CLARIFY}</p>}
       {liveParsedShopping.length>0&&<div data-testid="overview-shopping-preview" className="divide-y divide-[var(--terra-border)] text-xs text-[var(--terra-muted)]" aria-label="Предпросмотр покупок">{liveParsedShopping.map((item,index)=><div key={index} className="flex items-baseline justify-between gap-2 py-1.5"><span className="min-w-0 [overflow-wrap:anywhere]">{item.title}</span><span className="shrink-0 tabular-nums">{String(item.amount).replace('.', ',')} {item.unit}</span></div>)}</div>}
     </section>
   );

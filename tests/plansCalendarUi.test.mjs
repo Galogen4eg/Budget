@@ -11,8 +11,11 @@ test('calendar day cells are keyboard-accessible buttons with selected-state fee
  assert.match(mobile, /aria-label=\{\x60Выбрать \$\{day\}/);
 });
 test('month navigation uses safe date utility on both screen sizes',()=>{
- assert.match(mobile, /shiftCalendarMonth\(currentDate, increment\)/);
- assert.match(desktop, /shiftCalendarMonth\(currentDate, dir\)/);
+ const controller=readFileSync(new URL('../components/FamilyPlans.tsx',import.meta.url),'utf8');
+ assert.match(mobile,/const changeMonth=stepMonth/);assert.match(desktop,/const changeDate=stepMonth/);
+ assert.match(controller,/shiftCalendarMonth\(previous.currentDate,direction\)/);
+ assert.match(controller,/selectedDayInMonth\(previous.selectedDate,next\)/);
+ assert.match(controller,/monthIntent.current=\{currentDate:next,selectedDate:day\}/);
 });
 test('mobile calendar has reachable navigation and view controls',()=>{
  assert.match(mobile, /min-h-\[44px\]/);

@@ -15,7 +15,7 @@ const button='min-h-[44px] rounded-xl px-3 py-2 text-sm font-semibold border bor
 type View='home'|'connect'|'preview'|'journal';
 const navClass='w-full min-h-[48px] flex items-center gap-3 text-left px-2 py-2 rounded-lg hover:bg-[var(--terra-surface-alt)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]';
 const primary=button+' bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)]';
-export function AlfaSyncDialog({uid,familyId,onClose,onPreviewFile}:{uid:string;familyId:string;onClose:()=>void;onPreviewFile:(file:File)=>Promise<AlfaPreviewRow[]>}){
+export function AlfaSyncDialog({uid,familyId,onClose,onPreviewFile,privacyMode=false}:{uid:string;familyId:string;privacyMode?:boolean;onClose:()=>void;onPreviewFile:(file:File)=>Promise<AlfaPreviewRow[]>}){
  const [status,setStatus]=useState<AlfaSyncStatus|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[key,setKey]=useState(''),[confirmPair,setConfirmPair]=useState(false);
  const [view,setView]=useState<View>('home'),[confirmRun,setConfirmRun]=useState(false);
  const [preview,setPreview]=useState<AlfaPreviewRow[]|null>(null),[previewBusy,setPreviewBusy]=useState(false),[previewError,setPreviewError]=useState(''),[limit,setLimit]=useState(50);
@@ -48,7 +48,7 @@ export function AlfaSyncDialog({uid,familyId,onClose,onPreviewFile}:{uid:string;
  const lastVerified=status?.journal.filter(row=>row.outcome==='verified').sort((a,b)=>b.finishedAt-a.finishedAt)[0];
  const heading={home:'Синхронизация Альфа-Банка',connect:'Подключение компьютера',preview:'Предварительный просмотр',journal:'История синхронизаций'}[view];
  const counts=preview?.reduce((result,item)=>{result[item.kind]++;return result;},{new:0,transfer:0,duplicate:0,queued:0,review:0});
- return createPortal(<div className="fixed inset-0 z-[3000] flex items-end md:items-center justify-center p-0 md:p-4">
+ return createPortal(<div data-solis-portal="true" className="fixed inset-0 z-[3000] flex items-end md:items-center justify-center p-0 md:p-4">
   <div className="absolute inset-0 bg-black/40" onClick={onClose} aria-hidden="true"/>
   <section {...surface} role="dialog" aria-modal="true" aria-label="Синхронизация Альфа-Банка" data-testid="alfa-sync-dialog" className="relative w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-t-2xl md:rounded-2xl border border-[var(--terra-border)]">
    <header className="shrink-0 flex items-center justify-between gap-2 p-4 border-b border-[var(--terra-border)]">
@@ -91,7 +91,7 @@ export function AlfaSyncDialog({uid,familyId,onClose,onPreviewFile}:{uid:string;
     {preview&&counts&&<div data-testid="alfa-preview-result" className="space-y-3">
      <p role="status" className="font-semibold text-sm">Операций в выписке: {preview.length}. Запись не выполнялась.</p>
      <dl className="grid grid-cols-2 gap-2 text-sm">{([['Новые',counts.new],['Внутренние переводы',counts.transfer],['Уже сохранены',counts.duplicate],['Уже на разборе',counts.queued],['Нужна сверка',counts.review]] as const).map(([label,count])=><div key={label} className="border border-[var(--terra-border)] rounded-lg p-2"><dt className="text-[var(--terra-muted)]">{label}</dt><dd className="text-lg font-semibold tabular-nums">{count}</dd></div>)}</dl>
-     {preview.slice(0,limit).map(({row,label})=><article key={row.id} className="border-b border-[var(--terra-border)] py-2 text-sm"><div className="flex items-start justify-between gap-2"><p className="min-w-0 break-words font-medium">{row.note}</p><p className="shrink-0 tabular-nums">{row.type==='expense'?'−':'+'}{row.amount.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})} ₽</p></div><p className="text-xs text-[var(--terra-muted)]">{stamp(Date.parse(row.date))} · {label}</p></article>)}
+     {preview.slice(0,limit).map(({row,label})=><article key={row.id} className="border-b border-[var(--terra-border)] py-2 text-sm"><div className="flex items-start justify-between gap-2"><p className="min-w-0 break-words font-medium">{privacyMode?"Операция":row.note}</p><p className="shrink-0 tabular-nums">{privacyMode?"•••":(row.type==='expense'?'−':'+')+row.amount.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+" ₽"}</p></div><p className="text-xs text-[var(--terra-muted)]">{stamp(Date.parse(row.date))} · {label}</p></article>)}
      {limit<preview.length&&<button className={button+' w-full'} type="button" onClick={()=>setLimit(n=>n+50)}>Показать ещё</button>}
     </div>}
    </div>}

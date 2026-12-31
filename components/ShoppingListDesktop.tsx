@@ -1,5 +1,7 @@
 import {currentWarmFeedbackScope,triggerWarmFeedback} from '../utils/warmFeedback';
 import {TerraShoppingCopy,TerraShoppingQuantity,WarmShoppingMark} from './TerraShoppingRowParts';
+import {SolisShoppingEstimate,SolisShoppingCompletedCopy} from './SolisShoppingPresentation';
+import SolisShoppingEditorFrame from './SolisShoppingEditorFrame';
 import { TerraEmptyState } from './TerraEmptyState';
 import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
 import {TerraSearchField} from './TerraFields';
@@ -48,7 +50,7 @@ import { adjustShoppingAmount, saveShoppingMerge, saveShoppingEdit, deleteItem, 
 import { detectProductCategory } from '../utils/categorizer';
 import { searchOnlineDatabase, searchProductsByName } from '../utils/barcodeLookup';
 import { parseVoiceShoppingText, ParsedVoiceItem } from '../utils/voiceShoppingParser';
-import { parseQuickShoppingInput, createShoppingItemsFromQuickText, parseSingleQuickShoppingText } from '../utils/quickShoppingParser';
+import { parseQuickShoppingInput, createShoppingItemsFromQuickText, parseSingleQuickShoppingText, QUICK_SHOPPING_CLARIFY } from '../utils/quickShoppingParser';
 import { recordCommittedShoppingEvents, applyCommittedShoppingChanges, sameShoppingProduct } from '../utils/shoppingManager';
 import type {WarmShoppingCompletion} from '../hooks/useWarmShoppingCompletion';
 import {filterShoppingItems} from '../utils/shoppingLists';
@@ -65,6 +67,7 @@ interface ShoppingListProps {
   onSendToTelegram: (items: ShoppingItem[]) => Promise<boolean>;
   completion:WarmShoppingCompletion;
   beforeContent?:React.ReactNode;
+  visible?:boolean;
 }
 
 export interface DepartmentConfig {
@@ -73,7 +76,6 @@ export interface DepartmentConfig {
   icon: React.ReactNode;
   bgLight: string;
   textLight: string;
-  defaultPrice: number;
 }
 
 const DEPARTMENTS: DepartmentConfig[] = [
@@ -82,104 +84,91 @@ const DEPARTMENTS: DepartmentConfig[] = [
     name: 'Молочные продукты и сыры', 
     icon: <Milk size={17} />, 
     bgLight: 'bg-[#C8E8D0] dark:bg-emerald-950/40', 
-    textLight: 'text-[#2A6038] dark:text-emerald-400',
-    defaultPrice: 120
+    textLight: 'text-[#2A6038] dark:text-emerald-400'
   },
   { 
     id: 'produce', 
     name: 'Овощи, фрукты и зелень', 
     icon: <Apple size={17} />, 
     bgLight: 'bg-[#F8E0A8] dark:bg-amber-950/40', 
-    textLight: 'text-[#554020] dark:text-amber-400',
-    defaultPrice: 150
+    textLight: 'text-[#554020] dark:text-amber-400'
   },
   { 
     id: 'household', 
     name: 'Бытовая химия и аптека', 
     icon: <SparkleIcon size={17} />, 
     bgLight: 'bg-[var(--terra-soft)] dark:bg-stone-800', 
-    textLight: 'text-[#5E5548] dark:text-stone-300',
-    defaultPrice: 350
+    textLight: 'text-[#5E5548] dark:text-stone-300'
   },
   { 
     id: 'pharmacy', 
     name: 'Аптека и здоровье', 
     icon: <SparkleIcon size={17} />, 
     bgLight: 'bg-[var(--terra-soft)] dark:bg-stone-800', 
-    textLight: 'text-[#5E5548] dark:text-stone-300',
-    defaultPrice: 400
+    textLight: 'text-[#5E5548] dark:text-stone-300'
   },
   { 
     id: 'meat', 
     name: 'Мясо, птица и рыба', 
     icon: <Beef size={17} />, 
     bgLight: 'bg-[#FFDAD8] dark:bg-rose-950/40', 
-    textLight: 'text-[#690005] dark:text-rose-400',
-    defaultPrice: 420
+    textLight: 'text-[#690005] dark:text-rose-400'
   },
   { 
     id: 'bakery', 
     name: 'Хлеб и свежая выпечка', 
     icon: <Croissant size={17} />, 
     bgLight: 'bg-[#F8E0A8] dark:bg-amber-950/40', 
-    textLight: 'text-[#554020] dark:text-amber-400',
-    defaultPrice: 75
+    textLight: 'text-[#554020] dark:text-amber-400'
   },
   { 
     id: 'grocery', 
     name: 'Бакалея, крупы и паста', 
     icon: <Utensils size={17} />, 
     bgLight: 'bg-[var(--terra-soft)] dark:bg-stone-800', 
-    textLight: 'text-[#5E5548] dark:text-stone-300',
-    defaultPrice: 110
+    textLight: 'text-[#5E5548] dark:text-stone-300'
   },
   { 
     id: 'drinks', 
     name: 'Напитки, чай и кофе', 
     icon: <Coffee size={17} />, 
     bgLight: 'bg-[#D4CCBF] dark:bg-stone-700', 
-    textLight: 'text-[var(--terra-ink)] dark:text-stone-200',
-    defaultPrice: 220
+    textLight: 'text-[var(--terra-ink)] dark:text-stone-200'
   },
   { 
     id: 'sweets', 
     name: 'Сладости и снеки', 
     icon: <Cookie size={17} />, 
     bgLight: 'bg-[#F8E0A8] dark:bg-amber-950/40', 
-    textLight: 'text-[#554020] dark:text-amber-400',
-    defaultPrice: 160
+    textLight: 'text-[#554020] dark:text-amber-400'
   },
   { 
     id: 'frozen', 
     name: 'Замороженные продукты', 
     icon: <Snowflake size={17} />, 
     bgLight: 'bg-[#D8F0DE] dark:bg-teal-950/40', 
-    textLight: 'text-[#2A6038] dark:text-teal-400',
-    defaultPrice: 280
+    textLight: 'text-[#2A6038] dark:text-teal-400'
   },
   { 
     id: 'clothes', 
     name: 'Одежда и текстиль', 
     icon: <Shirt size={17} />, 
     bgLight: 'bg-[var(--terra-soft)] dark:bg-stone-800', 
-    textLight: 'text-[#5E5548] dark:text-stone-300',
-    defaultPrice: 600
+    textLight: 'text-[#5E5548] dark:text-stone-300'
   },
   { 
     id: 'electronics', 
     name: 'Электроника и товары для дома', 
     icon: <Tv size={17} />, 
     bgLight: 'bg-[#D4CCBF] dark:bg-stone-700', 
-    textLight: 'text-[var(--terra-ink)] dark:text-stone-200',
-    defaultPrice: 900
+    textLight: 'text-[var(--terra-ink)] dark:text-stone-200'
   },
   { 
     id: 'other', 
     name: 'Разное и прочие товары', 
     icon: <HelpCircle size={17} />, 
     bgLight: 'bg-[var(--terra-soft)] dark:bg-stone-800', 
-    textLight: 'text-[var(--terra-muted)] dark:text-stone-300',
-    defaultPrice: 150
+    textLight: 'text-[var(--terra-muted)] dark:text-stone-300'
   }
 ];
 
@@ -201,7 +190,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
   members,
   onMoveToPantry,
   onSendToTelegram,
-  beforeContent,completion
+  beforeContent,completion,visible=true
 }) => {
   const { familyId, user } = useAuth();
   const [isSendingTelegram, setIsSendingTelegram] = useState(false);
@@ -229,6 +218,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
 
   // Add / Edit Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
+  useEffect(()=>{if(!visible)setIsModalOpen(false);},[visible]);
   useEffect(()=>{if(isModalOpen)setSaveError('');},[isModalOpen]);
   const [editingItem, setEditingItem] = useState<ShoppingItem | null>(null);
   const [saveError,setSaveError]=useState('');const editSavePending=useRef(false);const [isEditSaving,setIsEditSaving]=useState(false);const saveEditButtonRef=useRef<HTMLButtonElement>(null);
@@ -239,7 +229,6 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
   const [itemCategory, setItemCategory] = useState('dairy');
   const [itemMemberId, setItemMemberId] = useState<string>('all');
   const [isUrgent, setIsUrgent] = useState(false);
-  const [itemEstimatedPrice, setItemEstimatedPrice] = useState<number>(100);
   
   const validModalAmount = parseShoppingQuantity(itemAmount, itemUnit);
   const modalStep = shoppingQuantityStep(itemUnit);
@@ -288,11 +277,14 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
   // Quick Add Bar State
   const [quickInputText, setQuickInputText] = useState('');
   const [isSubmittingQuick, setIsSubmittingQuick] = useState(false);
+  const quickPending=useRef(false),quickMounted=useRef(true);
+  useEffect(()=>{quickMounted.current=true;return()=>{quickMounted.current=false;};},[]);
   const quickInputRef = useRef<HTMLInputElement>(null);
   const liveParsedQuickItems = useMemo(() => {
     if (!quickInputText.trim()) return [];
     return parseQuickShoppingInput(quickInputText);
   }, [quickInputText]);
+  const quickInvalid=Boolean(quickInputText.trim()&&!liveParsedQuickItems.length);
 
   // Duplicate Check for Auto-Summing
   const duplicateItem = useMemo(() => {
@@ -322,11 +314,6 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
         }
       }
 
-      const currentCat = parsed?.category || itemCategory;
-      const dept = DEPARTMENTS.find(d => d.id === currentCat);
-      if (dept) {
-        setItemEstimatedPrice(dept.defaultPrice);
-      }
     }
   }, [itemName, editingItem]);
 
@@ -338,7 +325,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
 
   // Group active items by department
   const groupedDepartments = useMemo(() => {
-    const groups: { dept: DepartmentConfig; items: ShoppingItem[]; totalCost: number }[] = [];
+    const groups: { dept: DepartmentConfig; items: ShoppingItem[] }[] = [];
 
     DEPARTMENTS.forEach(dept => {
       const deptItems = filteredActiveItems.filter(i => {
@@ -349,17 +336,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
         return cat === dept.id;
       });
       if (deptItems.length > 0) {
-        const totalCost = deptItems.reduce((sum, item) => {
-          const qty = parseFloat(item.amount || '1') || 1;
-          const price = item.estimatedPrice || dept.defaultPrice;
-          return sum + (qty * price);
-        }, 0);
-
-        groups.push({
-          dept,
-          items: deptItems,
-          totalCost
-        });
+        groups.push({dept,items:deptItems});
       }
     });
 
@@ -388,7 +365,6 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
     if (!memberId) return;
     setItemMemberId(memberId);
     setIsUrgent(false);
-    setItemEstimatedPrice(120);
     setIsModalOpen(true);
   };
 
@@ -401,7 +377,6 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
     setItemCategory(item.category || 'dairy');
     setItemMemberId(item.memberId || 'all');
     setIsUrgent(item.priority === 'high');
-    setItemEstimatedPrice(item.estimatedPrice || 100);
     setIsModalOpen(true);
   };
 
@@ -451,14 +426,17 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
   const handleQuickAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const raw = quickInputText.trim();
-    if (!raw || isSubmittingQuick) return;
+    if (!raw || quickPending.current) return;
+    quickPending.current=true;
+    const quickScope=currentWarmFeedbackScope();
+    const currentQuick=()=>quickMounted.current&&quickScope===currentWarmFeedbackScope();
 
     try {
       setIsSubmittingQuick(true);
       const targetMemberId = getShoppingMember();
       if (!targetMemberId) return;
       const parsedItems = createShoppingItemsFromQuickText(raw, targetMemberId);
-      if (parsedItems.length === 0) return;
+      if (parsedItems.length === 0) {toast.error(QUICK_SHOPPING_CLARIFY);return;}
 
             if (!familyId) throw new Error('Семейный аккаунт пока недоступен');
     const {
@@ -467,21 +445,23 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
         itemsToAddInDb,
         summaryMessage
       } = await saveShoppingMerge(familyId, items, parsedItems, targetMemberId);
+    if(!currentQuick())return;
     recordCommittedShoppingEvents(purchaseEvents);
       setItems(prev => applyCommittedShoppingChanges(prev, itemsToUpdateInDb, itemsToAddInDb));
       toast.success(summaryMessage);
       setQuickInputText('');
       // Keep autofocus for rapid consecutive item additions
       setTimeout(() => {
-        quickInputRef.current?.focus();
+        if(currentQuick())quickInputRef.current?.focus();
       }, 10);
     } catch (err) {
       console.error('Quick add error:', err);
-      toast.error('Не удалось добавить товар');
+      if(currentQuick())toast.error('Не удалось добавить товар');
     } finally {
-      setIsSubmittingQuick(false);
+      quickPending.current=false;
+      if(currentQuick())setIsSubmittingQuick(false);
       setTimeout(() => {
-        quickInputRef.current?.focus();
+        if(currentQuick())quickInputRef.current?.focus();
       }, 50);
     }
   };
@@ -521,8 +501,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
         unit: itemUnit,
         category: itemCategory,
         memberId: targetMemberId,
-        priority: isUrgent ? 'high' : 'medium',
-        estimatedPrice: itemEstimatedPrice
+        priority: isUrgent ? 'high' : 'medium'
       }], targetMemberId).catch(() => { toast.error('Не удалось сохранить товар'); return null; });
       if (!committed) return;
       const {
@@ -681,7 +660,6 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
         amount: p.amount,
         unit: p.unit as any,
         category: p.category,
-        estimatedPrice: p.estimatedPrice,
         memberId: targetMemberId,
         priority: 'medium' as const
       }));
@@ -770,14 +748,14 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
       <div className="terra-shopping-layout w-full max-w-[1600px] mx-auto flex flex-col gap-4 pb-8">
         
         {/* Top Header & Summary */}
-        <header className="flex flex-col gap-3">
+        <header data-solis-shopping-heading className="flex flex-col gap-3">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div className="flex flex-col gap-1.5">
               <div className="flex flex-wrap items-center gap-3">
                 <h1 className="font-headline text-2xl lg:text-3xl font-bold text-[var(--terra-ink)] dark:text-white tracking-tight">
                   Список покупок
                 </h1>
-                <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#C8E8D0] dark:bg-emerald-950/40 text-[#2A6038] dark:text-emerald-400 text-xs font-semibold">
+                <span data-solis-shopping-count className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold">
                   {totalItemsCount - completedCount} в списке · {completedCount} куплено
                 </span>
               </div>
@@ -785,7 +763,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
             </div>
 
             {/* Action Buttons */}
-            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
+            <div data-solis-shopping-toolbar className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
               <input 
                 type="file" 
                 ref={fileInputRef} 
@@ -796,7 +774,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
               <button 
                 onClick={() => fileInputRef.current?.click()}
                 disabled={isScanning}
-                className="min-h-[44px] flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--terra-soft)] dark:bg-stone-800 text-[var(--terra-ink)] dark:text-stone-200 text-sm font-semibold hover:bg-[#D5CDC2] dark:hover:bg-stone-700 transition  cursor-pointer"
+                className="solis-action-quiet"
                 title="Распознать штрихкод товара по фото"
               >
                 {isScanning ? <Loader2 size={18} className="animate-spin text-[#705C30]" /> : <ScanLine size={18} className="text-[#705C30]" />}
@@ -806,9 +784,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
               <button 
                 onClick={startVoiceRecording}
                 className={`min-h-[44px] flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition  cursor-pointer border ${
-                  isVoiceListening
-                    ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-300 dark:border-rose-800 shadow-rose-200/50 dark:shadow-none'
-                    : 'bg-[#EBF4EE] hover:bg-[#DDF0E3] dark:bg-emerald-950/30 dark:hover:bg-emerald-900/40 text-[#2A6038] dark:text-emerald-400 border-[#C8E8D0] dark:border-emerald-800/40'
+                  isVoiceListening ? 'solis-shopping-recording' : 'solis-action-quiet'
                 }`}
                 title="Записать список покупок голосом"
               >
@@ -823,7 +799,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
               <button 
                 onClick={handleTelegramSend}
                 disabled={isSendingTelegram}
-                className="min-h-[44px] flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#edf4ef] hover:bg-[#d8edd9] dark:bg-[#243628] hover:dark:bg-[#2e4733] text-[var(--terra-primary)] dark:text-emerald-400 text-sm font-semibold transition  cursor-pointer border border-[#d1dbd1] dark:border-emerald-800/40 "
+                className="solis-action-quiet"
                 title="Отправить актуальный список покупок в семейный Telegram чат"
               >
                 {isSendingTelegram ? <Loader2 size={18} className="animate-spin text-[var(--terra-primary)] dark:text-emerald-400" /> : <Send size={18} className="text-[var(--terra-primary)] dark:text-emerald-400" />}
@@ -832,7 +808,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
 
               <button 
                 onClick={() => openAddModal()}
-                className="min-h-[44px] flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[var(--terra-primary-solid)] hover:bg-[var(--terra-primary-hover)] text-[var(--terra-on-primary)] text-sm font-semibold transition  cursor-pointer group"
+                className="solis-action-primary"
               >
                 <Plus size={19} strokeWidth={2.5} className="" />
                 <span>Добавить товар</span>
@@ -840,10 +816,6 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
             </div>
           </div>
 
-          {/* Filters & Segmented Bar */}
-          <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-            <TerraSearchField label="Поиск по товарам в семейном списке" value={searchQuery} onValueChange={setSearchQuery} placeholder="Поиск товаров" clearLabel="Очистить поиск товаров" onVoice={()=>startVoiceRecording()} className="flex-1 max-w-xl"/>
-          </div>
         </header>
 
         {/* Main Grid Layout */}
@@ -853,7 +825,9 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
           <div className="flex flex-col gap-5 w-full min-w-0">
             
             {/* Smart Quick Add Bar (Terra styled) */}
-            <div className={`${SURFACE_CARD} w-full min-w-0`}>
+            <div data-solis-home-composer className="solis-surface solis-home-composer w-full min-w-0">
+              {beforeContent}
+              <TerraSearchField label="Поиск по товарам в семейном списке" value={searchQuery} onValueChange={setSearchQuery} placeholder="Поиск товаров" clearLabel="Очистить поиск товаров" onVoice={()=>startVoiceRecording()} className="flex-1 max-w-xl"/>
               <form onSubmit={handleQuickAddSubmit} className="flex flex-col gap-2.5 w-full min-w-0">
                 <div className="flex items-center justify-between gap-3 min-w-0">
                   <label className="text-sm font-semibold text-[var(--terra-ink)] dark:text-white">
@@ -862,7 +836,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
 
                 </div>
 
-                <div className="relative flex items-center w-full min-w-0">
+                <div data-solis-quick-input className="flex items-center gap-2 w-full min-w-0">
                   <input 
                     ref={quickInputRef}
                     type="text"
@@ -873,20 +847,21 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                         setQuickInputText('');
                       }
                     }}
-                    placeholder="Например, молоко 1 л"
-                    aria-label="Быстрое добавление товаров"
-                    className="w-full min-w-0 bg-[var(--terra-surface)] dark:bg-[var(--terra-soft)] border border-[var(--terra-border)] dark:border-white/10 rounded-xl text-xs sm:text-sm font-medium text-[var(--terra-ink)] dark:text-white placeholder-[#74796E] min-h-[48px] py-2.5 sm:py-3 pl-3.5 sm:pl-4 pr-14 focus:outline-none focus:ring-2 focus:ring-[#4A7C59]/40 focus:bg-white dark:focus:bg-[var(--terra-soft)] transition"
+                    placeholder="Например, два литра молока, десять яиц и хлеб"
+                    aria-label="Быстрое добавление товаров" aria-invalid={quickInvalid||undefined} aria-describedby={quickInvalid?'solis-shopping-quick-clarify-desktop':undefined}
+                    className="w-full min-w-0 solis-home-input"
                   />
                   <button 
                     type="submit"
-                    disabled={!quickInputText.trim() || isSubmittingQuick}
-                    className="absolute right-1 min-h-[44px] min-w-[44px] bg-[var(--terra-primary-solid)] hover:bg-[var(--terra-primary-hover)] text-[var(--terra-on-primary)] rounded-lg transition disabled:opacity-40 cursor-pointer   flex items-center justify-center shrink-0"
+                    disabled={!quickInputText.trim() || isSubmittingQuick || quickInvalid}
+                    className="solis-action-primary shrink-0"
                     title="Добавить в список" aria-label="Добавить товары в общий список"
                   >
-                    <Plus size={16} strokeWidth={2.5} />
+                    <Plus size={16} strokeWidth={2.5} /> Распознать и добавить
                   </button>
                 </div>
 
+                {quickInvalid&&<p id="solis-shopping-quick-clarify-desktop" data-solis-shopping-clarify role="status" className="solis-shopping-clarify">{QUICK_SHOPPING_CLARIFY}</p>}
                 {/* Live Parsed Preview Chips */}
                 {liveParsedQuickItems.length > 0 && (
                   <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap pt-0.5  min-w-0 overflow-hidden">
@@ -911,14 +886,15 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                   </div>
                 )}
               </form>
+              <div data-solis-shopping-meta className="solis-shopping-composer-meta"><span>Введите продукты обычной фразой с количеством и единицами.</span><SolisShoppingEstimate items={items} privacy={settings.privacyMode}/></div>
             </div>
-            
+            <div data-solis-home-list className="solis-surface solis-home-list">
             {groupedDepartments.length > 0 ? (
               groupedDepartments.map(({ dept, items: deptItems }, deptIdx) => (
-                <section key={`dept-sec-${dept.id || deptIdx}`} className="flex flex-col gap-3">
-                  <div className="flex items-center justify-between px-2">
+                <section key={`dept-sec-${dept.id || deptIdx}`} data-solis-shopping-category className="flex flex-col gap-2">
+                  <div data-solis-shopping-category-header className="flex items-center justify-between px-2">
                     <div className="flex items-center gap-2.5">
-                      <div className={`w-7 h-7 rounded-lg ${dept.bgLight} ${dept.textLight} flex items-center justify-center shrink-0`}>
+                      <div className="solis-shopping-category-icon w-7 h-7 rounded-lg flex items-center justify-center shrink-0">
                         {dept.icon}
                       </div>
                       <h2 className="font-serif font-bold text-base text-[var(--terra-ink)] dark:text-white">
@@ -943,10 +919,10 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                             {/* Custom checkmark */}
                             <label onClick={e=>e.stopPropagation()} className="warm-shopping-toggle min-w-[44px] min-h-[44px] relative">
                               <input type="checkbox" aria-label={`Отметить купленным: ${item.title}`} checked={completion.checked(item)} disabled={completion.disabled(item.id)} data-warm-shopping-toggle onChange={()=>handleToggleComplete(item)} className="warm-shopping-native"/>
-                              <WarmShoppingMark checked={completion.checked(item)} moving={completion.moving(item.id)}/>
+                              <WarmShoppingMark checked={completion.checked(item)} moving={completion.moving(item.id)} lifecycle={completion.motionLifecycle(item.id)}/>
                             </label>
 
-                            <TerraShoppingCopy item={item} memberName={members.find(member=>member.id===item.memberId)?.name} onEdit={()=>{if(!completion.disabled(item.id))openEditModal(item);}}/>
+                            <TerraShoppingCopy item={item} privacy={settings.privacyMode} memberName={members.find(member=>member.id===item.memberId)?.name} onEdit={()=>{if(!completion.disabled(item.id))openEditModal(item);}}/>
                           </div>
 
                           {/* Stepper & Actions */}
@@ -992,7 +968,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
 
                   <button type="button"
                     disabled={isClearingCompleted||completion.busy}
-                    aria-label={confirmClearCompleted ? `Подтвердить удаление ${clearSelection?.length ?? 0} купленных товаров` : 'Очистить купленные товары'}
+                    aria-label={confirmClearCompleted ? `Подтвердить удаление ${clearSelection?.length ?? 0} купленных товаров` : 'Очистить купленные товары'} data-solis-clear-purchased={confirmClearCompleted?'confirm':'idle'}
                     onClick={(e) => {
                       e.stopPropagation();
                       if (!confirmClearCompleted) setClearSelection(captureCompletedSelection(completedItems));
@@ -1006,7 +982,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                 </div>
 
                 {confirmClearCompleted && (
-                  <div role="status" className="flex items-center gap-3 rounded-xl bg-rose-50 dark:bg-rose-950/20 p-3 text-xs text-red-700 dark:text-red-300">
+                  <div role="status" data-solis-clear-confirm className="flex items-center gap-3 rounded-xl bg-rose-50 dark:bg-rose-950/20 p-3 text-xs text-red-700 dark:text-red-300">
                     Удалить показанные купленные товары из общего списка?
                     <button type="button" disabled={isClearingCompleted||completion.busy} onClick={() => setClearSelection(null)}
                       className="min-h-[44px] px-3 underline font-semibold">Отмена</button>
@@ -1027,16 +1003,13 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                             className="warm-shopping-toggle min-w-[44px] min-h-[44px]"
                             title="Вернуть в список"
                           >
-                            <WarmShoppingMark checked={completion.checked(item)} moving={completion.moving(item.id)}/>
+                            <WarmShoppingMark checked={completion.checked(item)} moving={completion.moving(item.id)} lifecycle={completion.motionLifecycle(item.id)}/>
                           </button>
-                          <span data-shopping-title className="text-sm font-medium break-words [overflow-wrap:anywhere]">
-                            {item.title}
-                          </span>
+                          <SolisShoppingCompletedCopy item={item} memberName={members.find(member=>member.id===item.memberId)?.name} privacy={settings.privacyMode}/>
                         </div>
 
                         <div className="flex items-center gap-3 text-xs text-[var(--terra-muted)]">
-                          <span>{item.amount || '1'} {item.unit || 'шт'}</span>
-                          <ShoppingPantryTransferButton item={item} onMoveToPantry={async i=>{if(!completion.disabled(item.id))await onMoveToPantry(i);}}/>
+                          <ShoppingPantryTransferButton item={item} showLabel disabled={completion.disabled(item.id)} onMoveToPantry={onMoveToPantry}/>
                           <button 
                             disabled={completion.disabled(item.id)} onClick={(e) => handleDeleteItem(e, item.id)}
                             className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-stone-400 hover:text-red-500 cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
@@ -1051,15 +1024,12 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                 )}
               </section>
             )}
-
+            </div>
           </div>
 
-          {/* Right Column: Shopping tools and favorites */}
-          <div className="flex flex-col gap-3 min-w-0">
-            {beforeContent}
-            
-            {/* Category Stats Box */}
-            <div className={`${SURFACE_CARD} space-y-3`}>
+          {/* Supplementary department counts, not a second primary navigation lane. */}
+          <div data-solis-home-departments className="min-w-0">
+            <div className="solis-surface solis-home-departments space-y-3">
               <span className="text-sm font-semibold text-[var(--terra-ink)] block">
                 Товары по отделам
               </span>
@@ -1083,9 +1053,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
       </div>
 
       {/* Interactive Add/Edit Item Modal */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 ">
-          <div data-testid="terra-shopping-editor" className="relative w-full max-w-xl bg-[var(--terra-surface)] rounded-2xl shadow-2xl border border-[var(--terra-border)] overflow-hidden flex flex-col min-h-0 max-h-[calc(100dvh-2rem)]">
+      {visible&&<SolisShoppingEditorFrame key="shopping-editor" open={isModalOpen} mobile={false} label={editingItem?'Редактировать товар':'Добавить в список покупок'} onClose={()=>{if(!editSavePending.current)setIsModalOpen(false);}}>
             
             {/* Modal Header */}
             <TerraDialogHeader>
@@ -1145,7 +1113,7 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                     }}
                     placeholder="Например: Сыр маасдам, Хлеб, Яблоки..."
                     className="flex-1 px-4 py-3 rounded-xl bg-white dark:bg-[var(--terra-soft)] text-sm font-semibold text-[var(--terra-ink)] dark:text-white placeholder-[#74796E] border border-[var(--terra-border)] dark:border-white/5 focus:outline-none focus:ring-2 focus:ring-[#4A7C59]"
-                    autoFocus
+                    data-solis-shopping-name
                   />
                   <button
                     type="button"
@@ -1262,8 +1230,6 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                     value={itemCategory}
                     onChange={(e) => {
                       setItemCategory(e.target.value);
-                      const dept = DEPARTMENTS.find(d => d.id === e.target.value);
-                      if (dept) setItemEstimatedPrice(dept.defaultPrice);
                     }}
                     className="w-full appearance-none px-4 py-3 rounded-xl bg-white dark:bg-[var(--terra-soft)] text-xs font-semibold text-[var(--terra-ink)] dark:text-white outline-none border border-[var(--terra-border)] dark:border-white/5 focus:ring-1 focus:ring-[#4A7C59] cursor-pointer"
                   >
@@ -1304,16 +1270,14 @@ export const ShoppingListDesktop: React.FC<ShoppingListProps> = ({
                 Отмена
               </button>
               <button 
-                ref={saveEditButtonRef} disabled={isEditSaving} onClick={() => handleSaveModal()}
+                ref={saveEditButtonRef} data-solis-shopping-save disabled={isEditSaving} onClick={() => handleSaveModal()}
                 className="px-5 py-2.5 rounded-xl bg-[#4A7C59] text-white text-sm font-semibold hover:bg-[#3D694B] transition  cursor-pointer"
               >
                 {isEditSaving?'Сохраняем…':editingItem ? 'Сохранить изменения' : 'Добавить в список'}
               </button>
             </TerraDialogFooter>
 
-          </div>
-        </div>
-      )}
+        </SolisShoppingEditorFrame>}
 
       {/* Voice Recording HUD / Modal */}
       {isVoiceModalOpen && (

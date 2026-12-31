@@ -1,11 +1,10 @@
-import { detectProductCategory } from './categorizer';
+import { detectProductCategory } from './categorizer.ts';
 
 export interface ParsedVoiceItem {
   title: string;
   amount: string;
   unit: 'шт' | 'кг' | 'л' | 'уп' | 'г';
   category: string;
-  estimatedPrice: number;
 }
 
 const RUSSIAN_NUMBER_MAP: Record<string, number> = {
@@ -44,21 +43,7 @@ const RUSSIAN_NUMBER_MAP: Record<string, number> = {
   'дюжину': 12,
 };
 
-const DEFAULT_CATEGORY_PRICES: Record<string, number> = {
-  dairy: 120,
-  produce: 150,
-  household: 350,
-  pharmacy: 400,
-  meat: 420,
-  bakery: 75,
-  grocery: 110,
-  drinks: 220,
-  sweets: 160,
-  frozen: 280,
-  clothes: 600,
-  electronics: 900,
-  other: 150,
-};
+
 
 /**
  * Intelligent Russian Voice Parser for Shopping Items
@@ -180,14 +165,12 @@ export const parseVoiceShoppingText = (rawInput: string): ParsedVoiceItem[] => {
       }
     }
 
-    const estimatedPrice = DEFAULT_CATEGORY_PRICES[category] || 150;
 
     parsedItems.push({
       title,
       amount,
       unit,
-      category,
-      estimatedPrice
+      category
     });
   }
 

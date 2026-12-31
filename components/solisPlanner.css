@@ -1,0 +1,150 @@
+/* Stage 5B — actual calendar and Home service views only. Existing financial
+   routes and the date/recurrence/loyalty storage engines remain unchanged. */
+[data-solis-shell] :is([data-solis-home-view=calendar],[data-solis-home-view=services],[data-solis-home-view=wallet]){
+ --terra-primary-solid:#14776b;--terra-primary-hover:#0e6258;--terra-primary-text:var(--solis-primary);--terra-primary-soft:var(--solis-lens);--terra-focus:var(--solis-primary);
+ --terra-surface:var(--solis-popover);--bg-surface:var(--solis-popover);--accent-sage:var(--solis-primary);--accent-sage-soft:var(--solis-lens);
+ color:var(--solis-ink);background:transparent!important;min-width:0;
+}
+[data-solis-home-view=calendar] :is(.terra-plans-desktop,.terra-plans-mobile){background:transparent!important;width:100%;margin-inline:auto;}
+[data-solis-home-view=calendar] .terra-plans-desktop[data-plans-revision=p2]{max-width:1200px;padding:14px 24px 24px!important;gap:14px 20px;}
+[data-solis-home-view=calendar] .terra-plans-header{display:flex;flex-direction:column;gap:8px;grid-column:1/-1;}
+[data-solis-home-view=calendar] .terra-plans-heading h1{font-size:clamp(20px,2.2vw,25px)!important;font-weight:650;letter-spacing:-.02em;}
+[data-solis-home-view=calendar] .terra-plans-period-toolbar{gap:10px!important;padding:0!important;}
+[data-solis-home-view=calendar] .terra-plans-period-navigation h2{font-size:18px!important;line-height:1.3;text-align:center;}
+[data-solis-home-view=calendar] .terra-plans-select{background:var(--solis-subtle)!important;border-color:var(--solis-card-border)!important;border-radius:12px!important;font-size:13px!important;}
+[data-solis-home-view=calendar] :is(.terra-plans-calendar-surface,.terra-plans-inspector,.terra-plans-mobile-month,.terra-plans-mobile-inspector,[data-plans-agenda]){
+ background:var(--solis-surface)!important;border:1px solid var(--solis-card-border)!important;border-radius:20px!important;
+ box-shadow:inset 0 1px 0 var(--solis-rim-top),var(--solis-shadow)!important;backdrop-filter:blur(24px) saturate(175%);min-width:0;
+}
+[data-solis-home-view=calendar] :is(.terra-plans-calendar-surface,.terra-plans-inspector){padding:16px!important;}
+[data-solis-home-view=calendar] .terra-plans-inspector-heading{padding-bottom:10px;}
+[data-solis-home-view=calendar] .terra-calendar-desktop-grid{gap:5px!important;border:0!important;grid-auto-rows:minmax(62px,max-content)!important;}
+[data-solis-home-view=calendar] .terra-calendar-desktop-grid>.terra-calendar-day{background:var(--solis-subtle)!important;border:1px solid var(--solis-card-border)!important;border-radius:12px!important;min-height:62px;padding:3px!important;gap:0;}
+[data-solis-home-view=calendar] .terra-calendar-desktop-grid>.terra-calendar-day:has(.terra-plans-event-preview){min-height:94px!important;}
+[data-solis-home-view=calendar] .terra-calendar-desktop-grid>.terra-calendar-day[data-current-month=false]{background:transparent!important;opacity:.72;}
+[data-solis-home-view=calendar] .terra-calendar-desktop-grid>.terra-calendar-day[data-selected=true]{background:var(--solis-lens)!important;border-color:var(--solis-primary)!important;outline:0!important;}
+[data-solis-home-view=calendar] .terra-calendar-day-select{justify-content:space-between;text-align:center;gap:2px;min-height:44px!important;}
+[data-solis-home-view=calendar] .terra-calendar-day-select>span:first-child{display:grid;place-items:center;min-width:24px;height:24px;border-radius:50%;text-decoration:none!important;}
+[data-solis-home-view=calendar] .terra-calendar-day[data-today=true] .terra-calendar-day-select>span:first-child,
+[data-solis-home-view=calendar] [data-today=true].terra-calendar-mobile-day>span:first-child{background:#14776b;color:white!important;border-radius:50%;}
+[data-solis-home-view=calendar] .terra-plans-cell-preview:empty{min-height:0!important;}
+[data-solis-home-view=calendar] .terra-plans-event-preview{background:var(--solis-subtle)!important;color:var(--solis-ink)!important;border-radius:8px!important;}
+[data-solis-home-view=calendar] :is(.terra-plans-event-row,.terra-plans-mobile-event){border-color:var(--solis-card-border);}
+[data-solis-home-view=calendar] .terra-plans-mobile-content{max-width:760px;padding:8px 14px 20px!important;}
+[data-solis-home-view=calendar] [data-terra-mobile-header]{position:static;background:transparent!important;border:0!important;max-width:760px;margin:auto;padding:10px 14px 0;}
+[data-solis-home-view=calendar] .terra-plans-mobile-month{padding:10px!important;}
+[data-solis-home-view=calendar] .terra-plans-mobile-inspector{padding:12px!important;}
+[data-solis-home-view=calendar] .terra-plans-mobile :is(.terra-calendar-mobile-day,.terra-plans-adjacent-day){background:var(--solis-subtle)!important;border:1px solid var(--solis-card-border)!important;border-radius:10px!important;min-height:48px!important;min-width:44px!important;color:var(--solis-ink);}
+[data-solis-home-view=calendar] .terra-plans-mobile .terra-calendar-mobile-day[aria-pressed=true]{background:var(--solis-lens)!important;border:1px solid var(--solis-primary)!important;color:var(--solis-ink)!important;}
+[data-solis-home-view=calendar] .terra-calendar-mobile-day>span:first-child{display:grid;place-items:center;width:22px;height:22px;line-height:1;}
+[data-solis-home-view=calendar] .terra-plans-adjacent-day{opacity:.62;}
+[data-solis-home-view=calendar] .terra-plans-mobile-content [data-testid=plans-period-toolbar]{padding:6px 0!important;gap:6px!important;}
+[data-solis-home-view=calendar] .solis-calendar-dots{display:flex;align-items:center;justify-content:center;gap:3px;min-height:7px;}
+.solis-calendar-dots i{width:6px;height:6px;border-radius:50%;background:var(--solis-primary);flex:none;}
+.solis-calendar-dots i[data-kind=recurring]{background:var(--solis-gold);}
+.solis-calendar-dots i[data-kind=conflict]{background:var(--solis-danger);}
+[data-solis-home-view=calendar] :is(.warm-task-toggle,.terra-plans-day-select) {min-height:44px;}
+[data-solis-home-view=calendar] .warm-task-check[data-task-completed=true],[data-solis-home-view=calendar] [data-task-completed=true] .warm-task-check{background:#14776b;border-color:#14776b;color:white;}
+@media(min-width:1200px){
+ [data-solis-home-view=calendar] .terra-plans-desktop[data-plans-revision=p2]{grid-template-columns:minmax(0,2fr) minmax(0,1fr);}
+ [data-solis-home-view=calendar] .terra-plans-desktop>.terra-plans-header{grid-column:1/-1;grid-row:1;}
+ [data-solis-home-view=calendar] .terra-plans-desktop>.terra-plans-calendar-main{grid-column:1;grid-row:2;}
+ [data-solis-home-view=calendar] .terra-plans-desktop>.terra-plans-inspector-lane{grid-column:2;grid-row:2;align-self:stretch;}
+ [data-solis-home-view=calendar] .terra-plans-desktop>.warm-plans-agenda-slot{grid-column:1/-1;grid-row:3;}
+}
+@media(prefers-reduced-motion:no-preference){html:not([data-warm-reduced-motion=true]) [data-solis-home-view=calendar] :is(.terra-calendar-desktop-grid>.terra-calendar-day,.terra-calendar-mobile-day){transition:scale .22s cubic-bezier(.22,1.32,.36,1),background-color .18s ease,border-color .18s ease;}
+ html:not([data-warm-reduced-motion=true]) [data-solis-home-view=calendar] .terra-calendar-desktop-grid>.terra-calendar-day[data-selected=true]{scale:1.03;z-index:1;position:relative;}
+ /* Mobile 44px cells are never enlarged beyond their real row's touch boundary. */
+ html:not([data-warm-reduced-motion=true]) [data-solis-home-view=calendar] .terra-calendar-mobile-day>span:first-child{transition:scale .22s cubic-bezier(.22,1.32,.36,1);}
+ html:not([data-warm-reduced-motion=true]) [data-solis-home-view=calendar] .terra-calendar-mobile-day[data-selected=true]>span:first-child{scale:1.03;}
+}
+/* Services and wallet remain actual canonical child routes. */
+:is([data-solis-home-view=services],[data-solis-home-view=wallet]) [data-testid=services-scroll-container]{max-width:1200px!important;padding:14px 24px 22px!important;}
+[data-solis-home-view=services] .solis-service-heading h1,[data-solis-home-view=wallet] [data-wallet-root] header h1{font-size:clamp(20px,2.2vw,25px);font-weight:650;letter-spacing:-.02em;}
+.solis-service-heading p,.solis-services-gap{color:var(--solis-muted);font-size:13px;line-height:1.5;margin:4px 0 0;}
+[data-warm-services=true][data-solis-home-view=services] .terra-service-grid{max-width:none!important;width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;background:transparent!important;overflow:visible;}
+[data-solis-home-view=services] .terra-service-row{min-height:110px!important;border:1px solid var(--solis-card-border)!important;border-radius:20px!important;background:var(--solis-surface)!important;box-shadow:inset 0 1px 0 var(--solis-rim-top),var(--solis-shadow)!important;}
+[data-solis-home-view=wallet] [data-wallet-root]{padding:0 0 12px;}
+[data-solis-home-view=wallet] [data-wallet-root]>header div:first-child{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+[data-solis-home-view=wallet] [data-wallet-view=grid]{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:14px!important;}
+[data-solis-home-view=wallet] [data-wallet-view=grid]>[data-wallet-card]{width:100%;max-width:none!important;min-width:0;}
+[data-solis-home-view=wallet] .solis-wallet-face-wrap{width:100%;min-width:0;}
+[data-solis-home-view=wallet] [data-solis-wallet-tilt]{perspective:900px;}
+[data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face{width:100%;min-width:0;min-height:132px;aspect-ratio:1.58;display:grid;grid-template-columns:42px minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr) auto;gap:7px;padding:12px!important;border:1px solid rgba(255,255,255,.24)!important;border-radius:17px!important;color:#fff4ea!important;background:linear-gradient(135deg,var(--solis-wallet-tone),color-mix(in srgb,var(--solis-wallet-tone) 55%,#090f15))!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.24),0 8px 24px rgba(0,0,0,.2)!important;overflow:hidden;}
+[data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face::before{height:3px;background:var(--warm-card-color);}
+[data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face>span:nth-child(1){grid-column:1;grid-row:1;width:36px;height:36px;background:rgba(255,255,255,.13)!important;}
+[data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face>span:nth-child(2){grid-column:2/-1;grid-row:1/3;min-height:0;max-height:100%;align-self:start;display:flex;gap:4px;overflow:auto;}
+[data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face>span:nth-child(2)>span:first-child{font-size:15px;line-height:1.25;color:#fff4ea;}
+[data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face>span:nth-child(2)>span{color:#fff4ea!important;}
+[data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face .warm-wallet-format{grid-column:1/3;grid-row:3;color:#fff4ea;font-size:11px;white-space:nowrap;}
+[data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face .warm-wallet-show-code{grid-column:3;grid-row:3;color:#fff4ea;justify-self:end;}
+[data-solis-home-view=wallet] [data-wallet-view=list] .warm-wallet-face{width:100%;}
+[data-solis-home-view=wallet] [data-wallet-view=list] .warm-wallet-format{font-size:11px;color:var(--solis-muted);}
+[data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-card-actions{padding:0;}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+ html:not([data-warm-reduced-motion=true]) [data-solis-home-view=wallet] [data-solis-wallet-tilt] .warm-wallet-face{transform:rotateX(var(--solis-tilt-x,0deg)) rotateY(var(--solis-tilt-y,0deg))!important;transform-style:preserve-3d;transition:transform .42s cubic-bezier(.16,1,.3,1),scale .24s cubic-bezier(.22,1.32,.36,1),box-shadow .3s ease!important;}
+ html:not([data-warm-reduced-motion=true]) [data-solis-home-view=wallet] [data-solis-wallet-tilt] .warm-wallet-face:active{scale:.958;}
+}
+@media(prefers-reduced-motion:reduce){[data-solis-wallet-tilt] .warm-wallet-face{transform:none!important;transition:none!important;scale:1!important;}}
+html[data-warm-reduced-motion=true] [data-solis-wallet-tilt] .warm-wallet-face{transform:none!important;transition:none!important;scale:1!important;}
+/* White, non-tilted real scanner surface and scrubbed decorative exit. */
+:is([data-solis-plan-overlay],[data-solis-wallet-code-overlay])[data-solis-overlay-present=false]{pointer-events:none;}
+[data-solis-plan-overlay] .solis-plan-editor{background:var(--solis-popover)!important;color:var(--solis-ink);border:1px solid var(--solis-card-border)!important;box-shadow:var(--solis-shadow)!important;}
+[data-solis-wallet-code-overlay] .solis-wallet-code-dialog{--terra-surface:#fff;--terra-soft:#f0f3f2;--terra-canvas:#fff;--terra-ink:#182327;--terra-muted:#45565c;--terra-primary-text:#12675b;--terra-border:#d5dfdd;--terra-focus:#14776b;background:white!important;color:#182327!important;box-shadow:var(--solis-shadow);}
+[data-solis-wallet-code-overlay] :is(header,[data-wallet-code-actions]){background:white!important;color:#182327;}
+[data-solis-wallet-code-overlay] .terra-wallet-code-image{background:white!important;filter:none!important;}
+[data-solis-wallet-code-overlay] .terra-wallet-code-heading{background:#fff!important;}
+@media(max-width:1023px){[data-solis-home-view=wallet] [data-wallet-view=grid]{grid-template-columns:repeat(3,minmax(0,1fr))!important;}}
+@media(max-width:759px){[data-warm-services=true][data-solis-home-view=services] .terra-service-grid{grid-template-columns:minmax(0,1fr);gap:10px;}[data-solis-home-view=services] .terra-service-row{min-height:84px!important;}[data-solis-home-view=wallet] [data-wallet-view=grid]{grid-template-columns:repeat(2,minmax(0,1fr))!important;}}
+@media(max-width:639px){:is([data-solis-home-view=services],[data-solis-home-view=wallet]) [data-testid=services-scroll-container]{padding:10px 14px 20px!important;}[data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face{grid-template-columns:minmax(0,1fr) auto;min-height:132px;aspect-ratio:auto;gap:5px;padding:10px!important;}[data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face>span:nth-child(1){display:none;}[data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face>span:nth-child(2){grid-column:1/-1;grid-row:1/3;}[data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face .warm-wallet-format{grid-column:1;grid-row:3;}[data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face .warm-wallet-show-code{grid-column:2;grid-row:3;}[data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-show-code>span{display:none;}[data-solis-plan-overlay] .solis-plan-editor{border-radius:24px 24px 0 0!important;}}
+@media(max-width:359px){[data-solis-home-view=wallet] [data-wallet-view=grid]{grid-template-columns:minmax(0,1fr)!important;}}
+
+[data-solis-portal] :is([data-warm-plan-editor],[data-warm-wallet]){--terra-primary-solid:#14776b;--terra-primary-text:var(--solis-primary);--terra-primary-soft:var(--solis-lens);--terra-focus:var(--solis-primary);}
+[data-solis-wallet-code-overlay] .solis-wallet-code-dialog{--terra-primary-text:#12675b;--terra-primary-soft:#e1eeec;--terra-focus:#14776b;}
+/* Matched R1 actual first-screen correction. No removal of real actions. */
+[data-solis-home-view=calendar] [data-terra-mobile-header]{width:100%;margin-block:0;justify-content:space-between!important;flex-wrap:nowrap!important;}
+[data-solis-home-view=calendar] [data-terra-mobile-header] .terra-mobile-title{margin:0!important;text-align:left!important;flex:1;}
+[data-solis-home-view=calendar] button[aria-label="Добавить событие"]{background:#14776b!important;color:white!important;border-color:transparent!important;}
+[data-solis-home-view=calendar] .solis-calendar-conflict-compact,[data-solis-home-view=calendar] .solis-calendar-jump{display:flex;align-items:center;justify-content:center;gap:3px;min-width:44px;width:44px;height:44px;border-radius:12px;border:1px solid var(--solis-card-border);background:var(--solis-subtle);color:var(--solis-ink);}
+[data-solis-home-view=calendar] .solis-calendar-conflict-compact{color:var(--solis-gold);border-color:color-mix(in srgb,var(--solis-gold) 55%,transparent);font-size:12px;font-weight:650;}
+[data-solis-home-view=calendar] :is(.solis-calendar-conflict-compact,.solis-calendar-jump):focus-visible{outline:2px solid var(--solis-primary);outline-offset:-2px;}
+[data-solis-home-view=calendar] .terra-plans-mobile-content .terra-plans-period-filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-auto-flow:column;grid-auto-columns:44px;gap:5px;}
+[data-solis-home-view=calendar] .terra-plans-mobile-content .terra-plans-period-filters>.terra-plans-select{min-width:0;padding-inline:7px;}
+[data-solis-home-view=calendar] .terra-plans-mobile :is(.terra-calendar-mobile-day,.terra-plans-adjacent-day){min-height:44px!important;padding-block:2px;gap:2px;}
+[data-solis-home-view=calendar] .solis-calendar-day-meta{display:flex;align-items:center;justify-content:center;gap:2px;min-height:12px;}
+[data-solis-home-view=calendar] .solis-calendar-day-meta .solis-calendar-dots{gap:2px;}
+[data-solis-home-view=calendar] .solis-calendar-day-meta .solis-calendar-dots i{width:5px;height:5px;}
+[data-solis-home-view=calendar] .terra-plans-mobile-event{padding-block:5px!important;}
+.solis-selected-event-open{display:flex;flex-direction:column;justify-content:center;gap:4px;padding-block:1px;}
+.solis-selected-event-title{line-height:1.35;overflow-wrap:anywhere;}
+.solis-selected-event-meta{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:0 6px;align-items:center;}
+.solis-selected-event-members{grid-column:1;grid-row:1;min-width:0;gap:3px!important;}
+.solis-selected-event-members>span{padding:1px 5px!important;font-size:11px;}
+.solis-selected-event-reminder{grid-column:1;grid-row:2;overflow-wrap:anywhere;color:var(--solis-muted)!important;}
+.solis-selected-event-send{grid-column:2;grid-row:1/3;align-self:center;}
+@media(max-width:639px){
+ [data-solis-home-view=wallet] [data-wallet-view=grid]{grid-template-columns:minmax(0,1fr)!important;gap:12px!important;}
+ [data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face{min-height:112px;aspect-ratio:auto;grid-template-columns:42px minmax(0,1fr) auto;grid-template-rows:auto minmax(0,1fr) auto;gap:6px;}
+ [data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face>span:nth-child(1){display:grid;grid-column:1;grid-row:1;}
+ [data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face>span:nth-child(2){grid-column:2/-1;grid-row:1/3;}
+ [data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face .warm-wallet-format{grid-column:1/3;grid-row:3;}
+ [data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face .warm-wallet-show-code{grid-column:3;grid-row:3;}
+ [data-solis-home-view=wallet] [data-wallet-root]>header{flex-wrap:nowrap;gap:4px;}
+ [data-solis-home-view=wallet] [data-wallet-root]>header div:first-child{flex:1;min-width:0;gap:4px;flex-wrap:nowrap;}
+ [data-solis-home-view=wallet] .solis-wallet-back-label,[data-solis-home-view=wallet] .solis-wallet-add>span{display:none;}
+ [data-solis-home-view=wallet] :is(.solis-wallet-add,[aria-label="Все сервисы"]){width:44px;min-width:44px;padding:0;}
+}
+/* The legacy warm wallet grid owns an opposing aspect-ratio declaration in a
+   later lazy chunk. Explicitly set the actual phone landscape geometry, while
+   retaining natural growth for long saved names/metadata. Desktop unchanged. */
+[data-solis-home-view=wallet] [aria-label="Категории карт"] button[aria-pressed=true]{background:var(--solis-lens)!important;color:var(--solis-ink)!important;border-color:var(--solis-card-border)!important;}
+@media(max-width:639px){
+ [data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face{
+  height:auto!important;min-height:112px!important;aspect-ratio:auto!important;
+  display:grid!important;grid-template-columns:36px minmax(0,1fr) auto!important;grid-template-rows:auto auto!important;align-content:center!important;gap:8px 10px!important;
+ }
+ [data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face>span:nth-child(1){grid-column:1!important;grid-row:1/3!important;align-self:start!important;}
+ [data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face>span:nth-child(2){grid-column:2!important;grid-row:1/3!important;align-self:start!important;max-height:none!important;overflow:visible!important;}
+ [data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face .warm-wallet-format{grid-column:3!important;grid-row:1!important;justify-self:end!important;align-self:start!important;}
+ [data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face .warm-wallet-show-code{grid-column:3!important;grid-row:2!important;align-self:end!important;}
+}

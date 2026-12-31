@@ -23,8 +23,17 @@ export const CATEGORIES = [
 ];
 
 export function resolveWalletColor(color?: string): string {
- const key=color?.trim().toLowerCase();
- return COLOR_PALETTES.find(p=>p.id===key||p.hex===key)?.hex ?? COLOR_PALETTES[0].hex;
+ const key=typeof color==='string'?color.trim().toLowerCase():undefined;
+ return key&&/^#[0-9a-f]{6}$/.test(key)?key:COLOR_PALETTES.find(p=>p.id===key)?.hex ?? COLOR_PALETTES[0].hex;
+}
+/** Preserve the actual saved hue while bounding the brightest face endpoint
+ * for white text. No unvalidated CSS or inferred loyalty balance. */
+export function walletFaceTone(color?:string):string {
+ const hex=resolveWalletColor(color),rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+ const linear=(v:number)=>{const s=v/255;return s<=.04045?s/12.92:Math.pow((s+.055)/1.055,2.4);};
+ const luminance=(v:number[])=>.2126*linear(v[0])+.7152*linear(v[1])+.0722*linear(v[2]);
+ let mixed=rgb;for(let weight=1;luminance(mixed)>.14&&weight>0;){weight-=.04;mixed=rgb.map((v,i)=>Math.round(v*weight+[9,22,29][i]*(1-weight)));}
+ return '#'+mixed.map(v=>v.toString(16).padStart(2,'0')).join('');
 }
 export function resolveWalletCategory(category?: string): string {
  return CATEGORIES.some(c=>c.id!=='all'&&c.id===category)?category!:'other';

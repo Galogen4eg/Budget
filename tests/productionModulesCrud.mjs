@@ -179,7 +179,7 @@ async function restoreBills(){
 }
 async function openAppearance(){
  await nav('overview','Фокус');
- await btn(page,page.viewportSize().width<768?'Настройки и профиль':'Настройки').click();
+ await btn(page,'Настройки').click();
  const dialog=page.getByRole('dialog',{name:'Настройки',exact:true});
  await dialog.waitFor({state:'visible'});
  await btn(dialog,/Оформление и приватность/,false).click();

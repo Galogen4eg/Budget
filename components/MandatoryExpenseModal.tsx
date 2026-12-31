@@ -171,7 +171,7 @@ export const MandatoryExpenseModal: React.FC<MandatoryExpenseModalProps> = ({
   const selectedDebt = debts.find(d => d.id === linkedDebtId);
 
   return createPortal(
-    <div 
+    <div data-solis-portal="true"
       className="fixed inset-0 z-[2000] bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4"
       style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}
       onClick={() => { if (!isSaving) onClose(); }}

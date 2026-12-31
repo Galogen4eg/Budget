@@ -57,3 +57,22 @@ test('shopping duplicate preview and merge agree on normalized name and unit',()
  assert.equal(added.itemsToUpdateInDb.length,0);
  assert.equal(added.itemsToAddInDb.length,1);
 });
+
+test('new unpriced rows never acquire fake estimated prices and explicit zero survives',()=>{
+ const result=mergeOrRestoreShoppingItems([],[
+  incoming('Без цены'),{...incoming('Ноль'),estimatedPrice:0},{...incoming('Известная'),estimatedPrice:12.34},
+  {...incoming('Невалидная'),estimatedPrice:-2}
+ ],'a');
+ const byTitle=Object.fromEntries(result.itemsToAddInDb.map(item=>[item.title,item]));
+ assert.equal(Object.hasOwn(byTitle['Без цены'],'estimatedPrice'),false);
+ assert.equal(byTitle['Ноль'].estimatedPrice,0);
+ assert.equal(byTitle['Известная'].estimatedPrice,12.34);
+ assert.equal(Object.hasOwn(byTitle['Невалидная'],'estimatedPrice'),false);
+});
+test('existing historical estimates including explicit zero and unknown are preserved by quantity merge or restore',()=>{
+ const current=[{...incoming('Молоко'),id:'m',estimatedPrice:0},{...incoming('Хлеб'),id:'b',estimatedPrice:119,completed:true},{...incoming('Яйца'),id:'e'}];
+ const result=mergeOrRestoreShoppingItems(current,[incoming('Молоко'),incoming('Хлеб'),incoming('Яйца')],'a');
+ const byId=Object.fromEntries(result.itemsToUpdateInDb.map(item=>[item.id,item]));
+ assert.equal(byId.m.estimatedPrice,0);assert.equal(byId.b.estimatedPrice,119);assert.equal(Object.hasOwn(byId.e,'estimatedPrice'),false);
+ assert.equal(byId.m.amount,'2');assert.equal(byId.b.completed,false);assert.equal(byId.e.amount,'2');
+});

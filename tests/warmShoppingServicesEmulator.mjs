@@ -1,3 +1,4 @@
+import {clickIslandRoute} from './islandNavigation.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
@@ -118,7 +119,7 @@ async function holdWrite(page,marker){
 
 
 const shop=p=>p.locator('[data-warm-shopping="true"]');const row=p=>shop(p).locator('[data-shopping-id="purchase"]');const mark=p=>row(p).locator('[data-warm-shopping-toggle]');const btn=(p,name)=>p.getByRole('button',{name,exact:true});
-async function nav(p,id){const el=p.locator('[data-warm-route="'+id+'"]');if(await el.isVisible())await el.click();else{await p.getByRole('button',{name:/Ещё/}).click();await p.getByRole('button',{name:id==='services'?'Сервисы':'Покупки',exact:true}).click();}await p.waitForTimeout(260);}
+async function nav(p,id){await clickIslandRoute(p,id==='services'?'Сервисы':'Покупки');}
 async function currentDoc(ref,predicate,label){for(let i=0;i<80;i++){const snap=await ref.get();if(predicate(snap))return snap;await pause(150);}throw Error('Timed out: '+label);}
 const ledgerBefore=await docs();
 try{

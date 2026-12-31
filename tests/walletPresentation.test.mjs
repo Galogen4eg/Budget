@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { resolveWalletColor, resolveWalletCategory, walletMatchesSearch, walletEditorCategory, walletCategoryPatch, KEEP_WALLET_CATEGORY } from '../utils/walletPresentation.ts';
+import { resolveWalletColor, walletFaceTone, resolveWalletCategory, walletMatchesSearch, walletEditorCategory, walletCategoryPatch, KEEP_WALLET_CATEGORY } from '../utils/walletPresentation.ts';
 
 const palette = [
  ['terra','#4a7c59'], ['emerald','#277848'], ['sapphire','#1d62cd'],
@@ -49,4 +49,14 @@ test('legacy category editor preserves absent and unknown categories until expli
  }
  assert.equal(walletEditorCategory('other'),'other');
  assert.deepEqual(walletCategoryPatch('groceries'),{category:'groceries'});
+});
+
+
+test('safe custom stored RGB hues remain distinct, malformed CSS never enters the face, white ink contrast is bounded',()=>{
+ const colors=['#1d8a7c','#2d8f75','#c97a3e','#234a5c','#ffffff','#fffd00','#010203'];
+ assert.equal(new Set(colors.map(resolveWalletColor)).size,colors.length);
+ for(const c of colors){assert.equal(resolveWalletColor(c.toUpperCase()),c);const tone=walletFaceTone(c);assert.match(tone,/^#[0-9a-f]{6}$/);const channel=i=>{const s=parseInt(tone.slice(i,i+2),16)/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4;};assert.ok(.2126*channel(1)+.7152*channel(3)+.0722*channel(5)<=.14);}
+ assert.equal(new Set(colors.slice(0,4).map(walletFaceTone)).size,4);
+ for(const c of ['#ffff','url(https://example.invalid)','red','var(--color)','#gggggg'])assert.equal(resolveWalletColor(c),'#4a7c59');
+ const wallet=readFileSync(new URL('../components/Wallet.tsx',import.meta.url),'utf8');assert.match(wallet,/color: editingCard\?\.id&&!colorTouched.current&&editingCard.color\?editingCard.color:formColor/);assert.match(wallet,/colorTouched.current=true;setFormColor\(palette.hex\)/);
 });

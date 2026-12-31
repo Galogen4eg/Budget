@@ -628,6 +628,23 @@ try{
         await dayDialog.getByTestId(metric).waitFor({state:'visible'});
       }
       const closeDay=dayDialog.getByRole('button',{name:'Закрыть детали дня',exact:true});
+      // R9 enters from scale(.94)/opacity(0). DOM visibility is not the
+      // completed pose. Keep the 44px contract and sample the actual resting
+      // geometry, rather than taking a transient animation frame or sleeping.
+      await dayDialog.evaluate(el=>new Promise((resolve,reject)=>{
+        let frame=0,last=null,stable=0;
+        const timer=setTimeout(()=>{cancelAnimationFrame(frame);reject(Error('Day detail motion did not settle: '+JSON.stringify({rect:last,transform:getComputedStyle(el).transform,opacity:getComputedStyle(el).opacity})));},3000);
+        const sample=()=>{
+          const r=el.getBoundingClientRect(),css=getComputedStyle(el),t=css.transform;
+          const m=t==='none'?new DOMMatrixReadOnly():new DOMMatrixReadOnly(t);
+          const v=[r.left,r.top,r.right,r.bottom];
+          const identity=m.is2D&&[m.a-1,m.b,m.c,m.d-1,m.e,m.f].every(n=>Math.abs(n)<.00001);
+          stable=identity&&Number(css.opacity)===1?(last&&v.every((n,i)=>Math.abs(n-last[i])<.001)?stable+1:1):0;
+          last=v;
+          if(stable<3){frame=requestAnimationFrame(sample);return;}
+          clearTimeout(timer);resolve();
+        };frame=requestAnimationFrame(sample);
+      }));
       const closeBounds=await closeDay.boundingBox();
       assert.ok(meetsTouchTarget(closeBounds),
         '1920: undersized day details close action '+JSON.stringify(closeBounds));

@@ -2512,9 +2512,9 @@ await scenario('SET-goals create, edit without overwriting concurrent balance, d
  assert.equal(await closeGoal.evaluate(el=>document.activeElement===el),true,'goal editor initial focus');
  await b.keyboard.press('Escape');await create.waitFor({state:'hidden'});
  assert.equal(await add.evaluate(el=>document.activeElement===el),true,'goal opener focus not restored');await add.click();
- for(const control of await create.locator('button,input').all())assert.ok(meetsTouchTarget(await control.boundingBox()),'goal control below 44px');
- await mkdir('artifacts/terra-v2-pilot',{recursive:true});
- const assertGoalFooter=async(dialog,label,expected)=>{
+ // The goal editor uses a finite enter animation. Preserve the 44px
+ // assertion and wait for the real final pose on both initial and re-open.
+ const waitForGoalRest=async(dialog)=>{
   await dialog.waitFor({state:'visible'});
   await b.waitForFunction(()=>{
    const el=document.querySelector('[data-testid="terra-goal-dialog"]');
@@ -2522,6 +2522,12 @@ await scenario('SET-goals create, edit without overwriting concurrent balance, d
    const style=getComputedStyle(el);
    return Number(style.opacity)===1&&(style.transform==='none'||new DOMMatrix(style.transform).isIdentity);
   });
+ };
+ await waitForGoalRest(create);
+ for(const control of await create.locator('button,input').all())assert.ok(meetsTouchTarget(await control.boundingBox()),'goal control below 44px');
+ await mkdir('artifacts/terra-v2-pilot',{recursive:true});
+ const assertGoalFooter=async(dialog,label,expected)=>{
+  await waitForGoalRest(dialog);
   const geometry=await dialog.evaluate(el=>{
    const d=el.getBoundingClientRect(),footer=el.querySelector('footer'),f=footer.getBoundingClientRect(),body=el.querySelector('form > div');
    const inside=r=>r.left>=Math.max(0,d.left)-1&&r.top>=Math.max(0,d.top)-1&&r.right<=Math.min(innerWidth,d.right)+1&&r.bottom<=Math.min(innerHeight,d.bottom)+1;

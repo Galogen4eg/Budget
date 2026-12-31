@@ -122,7 +122,8 @@ test('iteration 66: required amount must be a safe positive ruble-and-kopeck sum
   assert.match(modal,/type="text" inputMode="decimal"/);
   assert.match(modal,/normalizedAmount/);
   assert.match(modal,/Math\.abs\(parsedAmount \* 100 - Math\.round\(parsedAmount \* 100\)\)/);
-  assert.match(modal,/onClick=\{\(\) => \{ if \(!isSaving\) onClose\(\); \}\}/);
+  assert.match(modal,/const requestClose=\(\)=>\{if\(!isSaving\)onClose\(\);\}/);
+  assert.match(modal,/onClick=\{present\?requestClose:undefined\}/);
 });
 
 test('iteration 66: mobile and desktop distinguish manual acknowledgment and allow undo',()=>{

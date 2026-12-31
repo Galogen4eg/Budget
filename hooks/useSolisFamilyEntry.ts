@@ -92,7 +92,7 @@ export function useSolisRouteEntry(key:string,active:boolean,parent:boolean,sect
    if(event.animationName===routeAnimation.parent&&target===node)return 'parent';
    if(!(target instanceof Element)||!node.contains(target))return null;
    if(event.animationName===routeAnimation.section&&target.matches('[data-solis-operations-view],[data-solis-finance-view],[data-solis-home-view]'))return 'section';
-   if(event.animationName===routeAnimation.stagger&&target.matches('.solis-hero,.solis-period,.solis-actions,.solis-lower-pair'))return 'stagger';
+   if(event.animationName===routeAnimation.stagger&&target.matches('.solis-hero,.solis-period,.solis-actions,.solis-lower-pair,.solis-operations-heading,.solis-mobile-intro,[data-overview-toolbar],.solis-finance-scroll .solis-finance-heading,[data-solis-finance-view=debts]>header'))return 'stagger';
    return null;
   };
   const enabled=(phase:RouteMotionKind)=>node.getAttribute('data-solis-'+phase+'-enter')==='true';

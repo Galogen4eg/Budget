@@ -72,11 +72,7 @@ html.dark :is([data-warm-plans="true"],[data-warm-plan-editor="true"],[data-warm
 @media(min-width:640px){.warm-conflict-overlay{align-items:center;padding:16px;}.warm-conflict-dialog{border-radius:var(--r-card);}}
 @media(max-width:639px){[data-warm-plan-editor="true"].terra-editor-shell{border-radius:0!important;}.warm-conflict-footer .warm-conflict-apply{flex:1;}}
 @media(prefers-reduced-motion:reduce){.warm-agenda-title,.warm-task-check{transition:none!important;}}
-.warm-task-check[data-solis-task-animate=true]{animation:warm-task-pulse 260ms ease-in-out both;}
-@keyframes warm-task-pulse{0%,100%{transform:scale(1);}33.333%{transform:scale(.86);}66.667%{transform:scale(1.08);}}
-.warm-task-check[data-solis-task-animate=true] .warm-task-path{animation:warm-task-draw 260ms ease-out both;}
 html[data-warm-reduced-motion=true] :is(.warm-task-check,.warm-task-path){animation:none!important;}
-@keyframes warm-task-draw{from{stroke-dashoffset:1;}to{stroke-dashoffset:0;}}
 @media(prefers-reduced-motion:reduce){:is(.warm-task-check,.warm-task-path){animation:none!important;stroke-dashoffset:0!important;}}
 /* All agenda filters remain reachable at small widths without a cut-off chip. */
 [data-warm-plans="true"] [data-plans-agenda] [aria-label="Период календаря"]{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;overflow:visible!important;}
@@ -93,3 +89,7 @@ html[data-warm-reduced-motion=true] :is(.warm-task-check,.warm-task-path){animat
 [data-warm-plans="true"] .terra-calendar-desktop-grid>.terra-calendar-day{border-radius:0!important;background:var(--bg-surface)!important;border-bottom:1px solid var(--hairline)!important;border-right:1px solid var(--hairline)!important;}
 [data-warm-plans="true"] .terra-calendar-desktop-grid>.terra-calendar-day[data-current-month=false]{background:var(--bg-surface-muted)!important;}
 [data-warm-plans="true"] .terra-calendar-desktop-grid>.terra-calendar-day[data-selected=true]{background:var(--accent-sage-soft)!important;}
+
+/* Keep the original shade and blur; only their independent opacity animates. */
+.warm-conflict-overlay[data-solis-overlay-present]{background:transparent;backdrop-filter:none;}
+.warm-conflict-overlay .solis-conflict-scrim{position:absolute;inset:0;background:rgba(26,25,23,.32);backdrop-filter:blur(8px);}

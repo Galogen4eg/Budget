@@ -106,14 +106,29 @@ const WalletApp: React.FC<WalletProps> = ({ active=true,cards, setCards, onClose
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const searchInput=useRef<HTMLInputElement>(null);
 
-  // Modals state
-  const [activeBarcodeCard, setActiveBarcodeCard] = useState<LoyaltyCard | null>(null);
-  const [leavingBarcodeCard,setLeavingBarcodeCard]=useState<LoyaltyCard|null>(null);
-  const actualBarcodeCard=activeBarcodeCard?cards.find(card=>card.id===activeBarcodeCard.id):undefined;
-  const visibleBarcodeCard=actualBarcodeCard??leavingBarcodeCard;
-  const activeCodeRef=useRef<LoyaltyCard|null>(actualBarcodeCard??null);activeCodeRef.current=actualBarcodeCard??null;
-  useEffect(()=>{if(activeBarcodeCard&&!actualBarcodeCard){setLeavingBarcodeCard(null);setActiveBarcodeCard(null);}},[activeBarcodeCard,actualBarcodeCard]);
-  const closeCode=(retain:boolean)=>{setLeavingBarcodeCard(retain?activeCodeRef.current:null);setActiveBarcodeCard(null);};
+  const { user, familyId, isOfflineMode } = useAuth();
+  const walletFocusScope=JSON.stringify([user?.uid??null,familyId??null,isOfflineMode]);
+  // Capture the scope of the user's explicit open. A new owner/family/privacy
+  // state must never briefly reuse a card ID from the previous visit.
+  const codeScope=JSON.stringify([walletFocusScope,privacyMode]);
+  const codeAccess=active&&(isOfflineMode||Boolean(user&&familyId));
+  type BarcodeVisit={id:string;scope:string};
+  type BarcodeExit={card:LoyaltyCard;scope:string};
+  const [activeBarcodeCard,setActiveBarcodeCard]=useState<BarcodeVisit|null>(null);
+  const [leavingBarcodeCard,setLeavingBarcodeCard]=useState<BarcodeExit|null>(null);
+  const actualBarcodeCard=codeAccess&&activeBarcodeCard?.scope===codeScope?cards.find(card=>card.id===activeBarcodeCard.id):undefined;
+  // Only an ordinary dismiss with the exact still-authorized card may retain
+  // the public, data-free exit paint. A replacement/removal cancels it at render.
+  const validBarcodeExit=codeAccess&&leavingBarcodeCard?.scope===codeScope&&cards.includes(leavingBarcodeCard.card)?leavingBarcodeCard:null;
+  const visibleBarcodeCardId=actualBarcodeCard?.id??validBarcodeExit?.card.id;
+  useLayoutEffect(()=>{
+    if(activeBarcodeCard&&!actualBarcodeCard)setActiveBarcodeCard(null);
+    if(leavingBarcodeCard&&!validBarcodeExit)setLeavingBarcodeCard(null);
+  },[activeBarcodeCard,actualBarcodeCard,leavingBarcodeCard,validBarcodeExit]);
+  const closeCode=(retain:boolean)=>{
+    setLeavingBarcodeCard(retain&&actualBarcodeCard?{card:actualBarcodeCard,scope:codeScope}:null);
+    setActiveBarcodeCard(null);
+  };
   const [editingCard, setEditingCard] = useState<Partial<LoyaltyCard> | null>(null);
   const [cardToDelete, setCardToDelete] = useState<LoyaltyCard | null>(null);
   const [isScannerOpen, setIsScannerOpen] = useState(false);
@@ -132,7 +147,6 @@ const WalletApp: React.FC<WalletProps> = ({ active=true,cards, setCards, onClose
   const [formDiscount, setFormDiscount] = useState('');
   const [formBalance, setFormBalance] = useState('');
 
-  const { user, familyId, isOfflineMode } = useAuth();
   const pinKey=walletPinKey(user?.uid,familyId,isOfflineMode);
   const deviceStorage=()=>{try{return window.localStorage;}catch{return null;}};
   const [pinPreference,setPinPreference]=useState(()=>({key:pinKey,ids:readWalletPins(deviceStorage(),pinKey)}));
@@ -147,7 +161,6 @@ const WalletApp: React.FC<WalletProps> = ({ active=true,cards, setCards, onClose
   const mutationRef=useRef(false);
   const [busy,setBusy]=useState(false);
   const [saveStatus,setSaveStatus]=useState('');
-  const walletFocusScope=JSON.stringify([user?.uid??null,familyId??null,isOfflineMode]);
   const walletRoot=useRef<HTMLDivElement>(null);
   const deleteFocusContext=useRef({scope:walletFocusScope,available:false});
   deleteFocusContext.current={scope:walletFocusScope,available:active&&!cardToDelete&&!editingCard&&!activeBarcodeCard};
@@ -409,7 +422,7 @@ const WalletApp: React.FC<WalletProps> = ({ active=true,cards, setCards, onClose
           {orderWalletPins(filteredCards,pinIds).map(card=>(
             <div key={card.id} data-wallet-card={card.id} className={(viewMode==='grid'?SURFACE_SHELL:'')+' flex min-w-0 items-center gap-1 p-2'}>
               <div className="solis-wallet-face-wrap min-w-0 flex-1" data-solis-wallet-tilt={viewMode==='grid'?true:undefined}>
-              <button type="button" data-wallet-code-trigger onClick={()=>{setLeavingBarcodeCard(null);setActiveBarcodeCard(card);}} aria-label={'Показать код: '+card.name}
+              <button type="button" data-wallet-code-trigger onClick={()=>{setLeavingBarcodeCard(null);setActiveBarcodeCard({id:card.id,scope:codeScope});}} aria-label={'Показать код: '+card.name}
                 style={{'--warm-card-color':resolveWalletColor(card.color),'--solis-wallet-tone':walletFaceTone(card.color)} as React.CSSProperties} className="warm-wallet-face flex flex-1 items-center gap-2 min-w-0 min-h-[44px] rounded-xl px-1 text-left hover:bg-[var(--terra-soft)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)] terra-press">
                 <span aria-hidden="true" className="w-9 h-9 shrink-0 rounded-xl flex items-center justify-center text-white [&>svg]:w-5 [&>svg]:h-5" style={{backgroundColor:resolveWalletColor(card.color)}}>{getCardIcon(card.icon)}</span>
                 <span className="min-w-0 flex-1">
@@ -435,12 +448,12 @@ const WalletApp: React.FC<WalletProps> = ({ active=true,cards, setCards, onClose
       )}
 
       {/* 5. Barcode View Modal (Terra Mobile Loyalty Card Spec matching Mockup 2) */}
-      {active&&visibleBarcodeCard && (
-        <LoyaltyCardMobileModal key={visibleBarcodeCard.id} open={Boolean(actualBarcodeCard)} onExited={()=>{if(!activeCodeRef.current)setLeavingBarcodeCard(null);}}
-          card={visibleBarcodeCard}
+      {active&&visibleBarcodeCardId && (
+        <LoyaltyCardMobileModal key={codeScope+':'+visibleBarcodeCardId} open={Boolean(actualBarcodeCard)} onExited={()=>setLeavingBarcodeCard(current=>current===validBarcodeExit?null:current)}
+          card={actualBarcodeCard??null}
           privacyMode={privacyMode}
-          pinned={pinSet.has(visibleBarcodeCard.id)}
-          onTogglePinned={pinKey?()=>togglePinned(visibleBarcodeCard.id):undefined}
+          pinned={Boolean(actualBarcodeCard&&pinSet.has(actualBarcodeCard.id))}
+          onTogglePinned={pinKey&&actualBarcodeCard?()=>togglePinned(actualBarcodeCard.id):undefined}
           onClose={()=>closeCode(true)}
           onEdit={(card) => {
             closeCode(false);

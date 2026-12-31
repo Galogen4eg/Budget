@@ -9,6 +9,7 @@ import {SolisPantryWorkspace} from './SolisShoppingPresentation';
 import {useWarmShoppingCompletion} from '../hooks/useWarmShoppingCompletion';
 import './warmShoppingServices.css';
 import './solisHome.css';
+import './solisHomeControlPress.css';
 
 export interface ShoppingListProps {
   active?:boolean;solisPantry?:boolean;onSolisPantryChange?:(open:boolean)=>void;

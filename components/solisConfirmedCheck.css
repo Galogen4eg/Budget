@@ -1,0 +1,20 @@
+/* Reference .fb-check (642–655). The native 44px control stays still; only
+   its check mark moves. No decorative path draw or bounce on data refresh. */
+[data-solis-check=on]{transform:scale(1.06);}
+[data-solis-check=off]{transform:scale(1);}
+@media (prefers-reduced-motion:no-preference){
+ html:not([data-warm-reduced-motion=true]) [data-solis-check][data-solis-check-moving=true]{
+  transition:background-color .2s ease,border-color .2s ease;
+  animation-duration:260ms;animation-timing-function:cubic-bezier(.22,1.32,.36,1);animation-fill-mode:both;
+ }
+ html:not([data-warm-reduced-motion=true]) [data-solis-check=on][data-solis-check-moving=true]{animation-name:solis-check-on;}
+ html:not([data-warm-reduced-motion=true]) [data-solis-check=off][data-solis-check-moving=true]{animation-name:solis-check-off;}
+}
+@keyframes solis-check-on{from{transform:scale(1);}to{transform:scale(1.06);}}
+@keyframes solis-check-off{from{transform:scale(1.06);}to{transform:scale(1);}}
+/* The original checks show the line immediately. The old Terra title sweep
+   must not run independently beside the new mark (also applies to Overview). */
+[data-solis-shell] [data-warm-shopping-moving=true] [data-shopping-title],
+[data-solis-shell] [data-task-moving=true] .warm-agenda-title{transition:none;}
+[data-solis-shell] [data-warm-shopping-moving=true][data-warm-shopping-checked=true] [data-shopping-title],
+[data-solis-shell] [data-task-moving=true][data-task-completed=true] .warm-agenda-title{animation:none;background-image:none;text-decoration:line-through;}

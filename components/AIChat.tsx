@@ -1,3 +1,4 @@
+import {AnimatePresence} from 'framer-motion';
 /**
  * @file components/AIChat.tsx
  * AI-ассистент Terra — Полная адаптивная реализация (мобильная оптимизация + ПК модальный вид).
@@ -715,8 +716,8 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
         </div>
       </footer>
 
-      {clearHistoryOpen&&<ConfirmationModal isOpen title="Очистить историю ИИ-чата?" message="Переписка текущего режима бюджета будет удалена только на этом устройстве. Другие режимы и финансовые данные не изменятся." confirmText="Очистить историю" onClose={()=>setClearHistoryOpen(false)} onConfirm={clearHistory}/>}
-      {editProposal&&<ConfirmationModal isOpen title="Подтвердите исправление операции"
+      <AnimatePresence>{clearHistoryOpen&&<ConfirmationModal owner="parent" key="clear-history" isOpen title="Очистить историю ИИ-чата?" message="Переписка текущего режима бюджета будет удалена только на этом устройстве. Другие режимы и финансовые данные не изменятся." confirmText="Очистить историю" onClose={()=>setClearHistoryOpen(false)} onConfirm={clearHistory}/>}
+      {editProposal&&<ConfirmationModal owner="parent" key="edit-proposal" isOpen title="Подтвердите исправление операции"
         message={`${editProposal.before.date.slice(0,10)} · ${editProposal.before.amount.toLocaleString('ru-RU')} ₽ · ${editProposal.before.note}. ${editProposal.patch.category!==undefined?'Категория: '+(categories.find(c=>c.id===editProposal.before.category)?.label??editProposal.before.category)+' → '+(categories.find(c=>c.id===editProposal.patch.category)?.label??editProposal.patch.category)+'. ':''}${editProposal.patch.note!==undefined?'Описание: '+editProposal.before.note+' → '+editProposal.patch.note+'.':''} Сумма и дата не изменятся.`}
         isDestructive={false} confirmText="Сохранить исправление" onClose={()=>setEditProposal(null)}
         onConfirm={async()=>{
@@ -726,7 +727,7 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
           await commitAssistantEdit(familyId,uid,owner,editProposal,assertScope);
           assertScope();setMessages(prev=>[...prev,{id:'edited_'+Date.now(),role:'model',text:'Исправление операции подтверждено сервером. Сумма и дата остались прежними.',createdAt:Date.now(),timeStr:getCurrentFormattedTime()}]);setEditProposal(null);
         }}/>}
-      {grokProposal&&<ConfirmationModal isOpen title={grokProposal.output.actionType==='add_shopping'?'Добавить покупки?':grokProposal.output.actionType==='create_event'?'Создать событие?':'Добавить операцию?'} message="Проверьте данные. Изменения вступят в силу только после сохранения."
+      {grokProposal&&<ConfirmationModal owner="parent" key="grok-proposal" isOpen title={grokProposal.output.actionType==='add_shopping'?'Добавить покупки?':grokProposal.output.actionType==='create_event'?'Создать событие?':'Добавить операцию?'} message="Проверьте данные. Изменения вступят в силу только после сохранения."
         details={<div data-testid="terra-ai-proposal-details" className="rounded-xl border border-[var(--terra-border)] p-3 text-sm text-[var(--terra-ink)]">
           {grokProposal.output.shoppingPayload?.items?.length?<ul className="divide-y divide-[var(--terra-border)]">{grokProposal.output.shoppingPayload.items.map((item,i)=><li key={i} className="flex items-start gap-3 justify-between py-2"><span className="min-w-0 break-words">{item.title}</span><span className="shrink-0 text-[var(--terra-muted)] tabular-nums">{item.amount} {item.unit}</span></li>)}</ul>:
            <p className="whitespace-pre-wrap break-words leading-relaxed">{grokProposal.description}</p>}
@@ -740,7 +741,7 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
           const output=grokProposal.output;
           setMessages(prev=>[...prev,{id:'confirmed_'+grokProposal.id,role:'model',text:'Сохранено: '+grokProposal.description,actionType:output.actionType,shoppingPayload:output.shoppingPayload,eventPayload:output.eventPayload,transactionPayload:output.transactionPayload,createdAt:Date.now(),timeStr:getCurrentFormattedTime()}]);
           setGrokProposal(null);
-        }}/>}
+        }}/>}</AnimatePresence>
 
     </div>
   );

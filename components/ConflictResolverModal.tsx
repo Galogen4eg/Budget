@@ -1,3 +1,6 @@
+import {motion,AnimatePresence} from 'framer-motion';
+import {SolisModalVisit,type ModalVisitPhase} from './SolisModalVisit';
+import {useSolisModalMotion} from '../hooks/useSolisModalMotion';
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {AlertTriangle,ArrowRight,CalendarDays,Clock,X} from 'lucide-react';
@@ -13,11 +16,18 @@ interface Props{
 const time=(d:Date)=>d.toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'});
 const day=(d:Date)=>d.toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
 const interval=(a:Date,b:Date)=>formatLocalCalendarDate(a)===formatLocalCalendarDate(b)?day(a)+' · '+time(a)+'–'+time(b):day(a)+' '+time(a)+' — '+day(b)+' '+time(b);
-export function ConflictResolverModal({isOpen,onClose,conflictPair,members,onUpdateEvent,onOpenEvent}:Props){
+export function ConflictResolverModal(props:Props){
+ return <AnimatePresence>{props.isOpen&&props.conflictPair&&<ConflictVisit key={props.conflictPair.eventA.id+':'+props.conflictPair.eventB.id} {...props}/>}</AnimatePresence>;
+}
+function ConflictVisit(props:Props){
+ return <SolisModalVisit>{phase=><ConflictContent {...props} {...phase}/>}</SolisModalVisit>;
+}
+function ConflictContent({present,onMotionExit,isOpen,onClose,conflictPair,members,onUpdateEvent,onOpenEvent}:Props & ModalVisitPhase){
  const [option,setOption]=useState<'shift'|'shorten'|'keep'>('shift'),[busy,setBusy]=useState(false),[error,setError]=useState(''),pending=useRef(false);
  const close=()=>{if(!pending.current)onClose();};
- const surface=useModalSurface(close,{enabled:isOpen&&Boolean(conflictPair),initialSelector:'[aria-label="Закрыть конфликт"]'});
- useModalBackHandler(isOpen&&Boolean(conflictPair),close);
+ const surface=useModalSurface(close,{enabled:present&&isOpen&&Boolean(conflictPair),initialSelector:'[aria-label="Закрыть конфликт"]'});
+ useModalBackHandler(present&&isOpen&&Boolean(conflictPair),close);
+ const pose=useSolisModalMotion(present,onMotionExit,surface.ref);
  useEffect(()=>{if(isOpen){setOption('shift');setError('');}},[isOpen,conflictPair?.eventA.id,conflictPair?.eventB.id]);
  if(!isOpen||!conflictPair)return null;
  const {eventA,eventB}=conflictPair,proposal=warmConflictProposals(eventA,eventB);
@@ -32,9 +42,10 @@ export function ConflictResolverModal({isOpen,onClose,conflictPair,members,onUpd
   try{await onUpdateEvent(next);onClose();}catch(e){setError(e instanceof Error&&/изменено на другом устройстве|недоступна|изменилось/.test(e.message)?e.message:'Не удалось сохранить изменение. Проверьте подключение и повторите попытку.');}
   finally{pending.current=false;setBusy(false);}
  };
- return createPortal(<div data-solis-portal="true" className="warm-conflict-overlay" onClick={close}>
-  <section {...surface} role="dialog" aria-modal="true" aria-label="Конфликт расписания" aria-busy={busy} data-warm-plan-editor="true" data-testid="warm-conflict-dialog" className="warm-conflict-dialog" onClick={e=>e.stopPropagation()}>
-   <header className="warm-conflict-header">
+ return createPortal(<div data-solis-portal="true" data-solis-overlay-present={present} aria-hidden={!present||undefined} {...(!present?{inert:''}:{})} className={'warm-conflict-overlay'+(!present?' pointer-events-none':'')}>
+  <motion.div aria-hidden="true" className="solis-conflict-scrim" initial={pose.reduced?false:{opacity:0}} animate={pose.scrim} onClick={present?close:undefined}/>
+  <motion.section {...surface} role={present?'dialog':undefined} aria-modal={present?'true':undefined} aria-label={present?'Конфликт расписания':undefined} aria-busy={present?busy:undefined} data-warm-plan-editor="true" data-testid={present?"warm-conflict-dialog":undefined} data-solis-modal-surface="conflict" className="warm-conflict-dialog relative" initial={pose.reduced?false:pose.closedPose} animate={pose.panel} style={pose.closedHeight?{height:pose.closedHeight}:undefined} onClick={e=>e.stopPropagation()}>
+   {present&&<>   <header className="warm-conflict-header">
     <span className="warm-conflict-alert"><AlertTriangle size={20}/></span><div><h2>События пересекаются</h2><p>{proposal?interval(proposal.overlapStart,proposal.overlapEnd)+' · '+proposal.overlapMinutes+' мин':'Интервал изменился; обновите календарь'}</p></div>
     <button type="button" aria-label="Закрыть конфликт" disabled={busy} onClick={close}><X size={20}/></button>
    </header>
@@ -52,6 +63,6 @@ export function ConflictResolverModal({isOpen,onClose,conflictPair,members,onUpd
     <p className="warm-conflict-note">Предложения рассчитаны для этой пары. Другие события могут остаться пересекающимися.</p>
    </div>
    <footer className="warm-conflict-footer">{error&&<p role="alert" className="warm-conflict-error">{error}</p>}<button type="button" disabled={busy} onClick={close}>Отмена</button>{onOpenEvent&&<button type="button" disabled={busy} onClick={()=>{onClose();onOpenEvent(eventA);}}>Вручную настроить</button>}<button type="button" className="warm-conflict-apply" disabled={busy||option!=='keep'&&(!onUpdateEvent||!proposal||option==='shorten'&&!proposal.shorten)} onClick={()=>void apply()}>{busy?'Сохраняем…':option==='keep'?'Оставить как есть':'Применить'}</button></footer>
-  </section>
+   </>}</motion.section>
  </div>,document.body);
 }

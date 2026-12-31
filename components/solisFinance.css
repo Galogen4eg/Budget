@@ -52,10 +52,10 @@
 .solis-goal-values strong{font-size:17px;font-weight:650;color:var(--solis-ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
 .solis-goal-values span{overflow-wrap:anywhere;}
 .solis-goal-well{height:112px;margin-top:auto;flex:none;position:relative;display:grid;place-items:center;border:1px solid var(--solis-card-border);border-radius:18px;background:var(--solis-subtle);overflow:hidden;isolation:isolate;}
-.solis-goal-fill{position:absolute;inset:auto 0 0;height:0;background:linear-gradient(180deg,color-mix(in srgb,var(--solis-goal-color) 85%,transparent),color-mix(in srgb,var(--solis-goal-color) 50%,transparent));}
+.solis-goal-fill{--solis-goal-crest:color-mix(in srgb,var(--solis-goal-color) 80%,white 10%);position:absolute;inset:auto 0 0;height:0;background:linear-gradient(180deg,var(--solis-goal-crest),var(--solis-goal-color));}
 .solis-goal-wave{position:absolute;left:0;width:200%;height:15px;fill:var(--solis-goal-color);pointer-events:none;}
 .solis-goal-wave-back{top:-13px;opacity:.44;}
-.solis-goal-wave-front{top:-11px;opacity:.8;}
+.solis-goal-wave-front{top:-11px;fill:var(--solis-goal-crest);}
 .solis-goal-percent{position:relative;padding:3px 9px;border-radius:999px;background:var(--solis-popover);font-size:23px;font-weight:650;font-variant-numeric:tabular-nums;color:var(--solis-ink);text-shadow:0 1px 6px var(--solis-popover);}
 .solis-finance-empty{min-height:150px;display:grid;place-items:center;align-content:center;gap:6px;text-align:center;padding:24px;}
 .solis-finance-empty h3{font-size:15px;font-weight:650;}
@@ -109,6 +109,7 @@
 [data-solis-finance-view=debts] .terra-debt-grid{gap:16px;}
 @media(min-width:768px){[data-solis-finance-view=debts] .terra-debt-grid{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(prefers-reduced-motion:no-preference){
+ html:not([data-warm-reduced-motion=true]) [data-solis-shell][data-solis-hub=finance] [data-tab-panel][data-solis-stagger-enter=true].flex :is(.solis-finance-scroll .solis-finance-heading,[data-solis-finance-view=debts]>header){animation:solis-card-in .52s cubic-bezier(.16,1,.3,1) 18ms backwards;}
  html:not([data-warm-reduced-motion=true]) [data-tab-panel][data-solis-section-enter=true].flex [data-solis-finance-view]{animation:solis-sub-in .38s cubic-bezier(.19,1,.22,1) backwards;}
  html:not([data-warm-reduced-motion=true]) [data-solis-finance-progress]{transition:width .76s cubic-bezier(.16,1,.3,1),height .88s cubic-bezier(.16,1,.3,1);}
  html:not([data-warm-reduced-motion=true]) .solis-goal-wave-front{animation:solis-finance-wave 5.4s linear infinite;}

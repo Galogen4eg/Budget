@@ -12,9 +12,10 @@ import type {AnalyticsPoint,AnalyticsSeriesFilter} from '../utils/analyticsPrese
 import { chartBarPercent, formatAnalyticsShare } from '../utils/analyticsPresentation';
 import { formatBudgetMoney, sumMoney, formatSignedBudgetMoney } from '../utils/budgetFinancialMath';
 import { useModalSurface } from '../hooks/useDialogFocus';
-import React, { useState } from 'react';
+import React, { useState, useLayoutEffect,useRef } from 'react';
 import {motion} from 'framer-motion';
-import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
+import type {ModalVisitPhase} from './SolisModalVisit';
+import {useSolisModalMotion} from '../hooks/useSolisModalMotion';
 import { 
   ArrowLeft, Search, SlidersHorizontal, ArrowUpRight, ArrowDownLeft,
   Users, ArrowDown, ArrowUp, BarChart3, Calendar, ArrowRight,
@@ -65,7 +66,7 @@ interface DrillDownMobileProps {
   sortOrder: 'newest' | 'oldest';
   setSortOrder: (s: 'newest' | 'oldest') => void;
   onClose: () => void;
-  directAnalytics?:boolean;closing?:boolean;
+  directAnalytics?:boolean;phase:ModalVisitPhase;
   feedActions?:WarmFeedActions;
   onEditTransaction: (tx: Transaction) => void;
   viewMode: 'inspector' | 'analytics';
@@ -113,7 +114,7 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
   sortOrder,
   setSortOrder,
   onClose,
-  directAnalytics=false,closing=false,feedActions,
+  directAnalytics=false,phase,feedActions,
   onEditTransaction,
   viewMode,
   setViewMode,
@@ -128,11 +129,20 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
   categories = [],
   members
 }) => {
+  const closing=!phase.present,pose=useSolisModalMotion(phase.present,phase.onMotionExit);
   const formatAmount=(value:number)=>privacyMode?'•••':formatBudgetMoney(value);
   const [showFilterOptions, setShowFilterOptions] = useState(false);
-  const reduced=Boolean(useReducedMotion());
-  const surface=useModalSurface(()=>{if(viewMode==='analytics'&&!directAnalytics)setViewMode('inspector');else onClose();},{initialSelector:'[aria-label="Закрыть или вернуться назад"]'});
+  const surface=useModalSurface(()=>{if(viewMode==='analytics'&&!directAnalytics)setViewMode('inspector');else onClose();},{enabled:!closing,initialSelector:'[aria-label="Закрыть или вернуться назад"]'});
 
+  // Switching the inspector/analytics header removes its focused action. Keep
+  // Escape on the live screen, without stealing focus from nested dialogs.
+  const previousView=useRef(viewMode);
+  useLayoutEffect(()=>{
+    const changed=previousView.current!==viewMode;previousView.current=viewMode;
+    if(!changed||closing||document.activeElement!==document.body)return;
+    const target=surface.ref.current?.querySelector<HTMLButtonElement>('header button');
+    target?.focus({preventScroll:true});
+  },[viewMode,closing,surface.ref]);
 
   const memberInitial = (currentMember?.name || 'П').charAt(0).toUpperCase();
   const payeePicker=(payeeOptions.length>0||payeeFilter!==null)&&(
@@ -147,14 +157,12 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
   );
 
   return (
-    <motion.div data-solis-portal="true" {...surface} role="dialog" aria-modal="true" aria-label="Аналитика операций" data-testid="transaction-drilldown" data-view={viewMode} data-warm-feed={feedActions&&viewMode==='inspector'?'true':undefined} data-warm-flow={viewMode==='analytics'?'true':undefined} data-flow-closing={closing?'true':undefined}
-      initial={reduced?false:{opacity:0}}
-      animate={{ opacity: closing?0:1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: reduced?0:.15, ease: 'easeOut' }}
-      className="fixed inset-0 z-[2000] bg-[var(--terra-canvas)] text-[var(--terra-ink)] flex flex-col font-body overflow-hidden"
-    >
-      
+    <div data-solis-portal="true" data-solis-drill-present={String(!closing)} aria-hidden={closing||undefined} style={{pointerEvents:closing?'none':undefined}} className="fixed inset-0 z-[2000]">
+      <motion.div initial={pose.reduced?false:{opacity:0}} animate={pose.scrim} aria-hidden="true" className="absolute inset-0 bg-black/40" />
+      <motion.div {...(closing?{}:surface)} role={closing?undefined:'dialog'} aria-modal={closing?undefined:true} aria-label={closing?undefined:'Аналитика операций'} data-testid={closing?undefined:'transaction-drilldown'} data-view={closing?undefined:viewMode} data-warm-feed={!closing&&feedActions&&viewMode==='inspector'?'true':undefined} data-warm-flow={!closing&&viewMode==='analytics'?'true':undefined}
+        initial={pose.reduced?false:pose.closedPose} animate={pose.panel}
+        className="absolute inset-0 bg-[var(--terra-canvas)] text-[var(--terra-ink)] flex flex-col font-body overflow-hidden">
+        {!closing&&<>
       {/* ========================================================================= */}
       {/* 1. HEADER (Fixed top with blur and safe area)                            */}
       {/* ========================================================================= */}
@@ -355,7 +363,9 @@ export const DrillDownMobile: React.FC<DrillDownMobileProps> = ({
         )}
 
       </main>
-    </motion.div>
+       </>}
+      </motion.div>
+    </div>
   );
 };
 

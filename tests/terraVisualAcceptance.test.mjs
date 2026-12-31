@@ -28,13 +28,19 @@ test('overview theme canvas switches atomically and mobile navigation uses share
  assert.match(css,/background:var\(--bg-island\);color:var\(--text-on-dark\)/);
  assert.doesNotMatch(nav,/dark:text-green-400/);
 });
-test('category picker entrances do not scale or translate an entire viewport',()=>{
+test('category picker animates only its dialog surface, never the full viewport scrim or editor',()=>{
+ const hook=read('hooks/useSolisModalMotion.ts');
+ assert.match(hook,/closedPose=\{opacity:0,scale:\.94,y:14\}/);
+ assert.match(hook,/scrim.start\(fade,solisDialogScrimTransition\)/);
  for(const name of ['Desktop','Mobile']){
   const s=read('components/'+name+'CategoryPickerModal.tsx');
+  const scrim=s.split('data-solis-picker-present=')[1].split('className=')[0];
   const panel=s.split('data-terra-picker-panel=')[1].split('className=')[0];
-  assert.match(panel,/initial=\{reduced\?false:/);
-  assert.match(panel,/terraTransition\(reduced/);
-  assert.doesNotMatch(panel,/scale:|100%|spring/);
+  assert.match(scrim,/initial=\{reduced\?false:\{opacity:0\}\} animate=\{pose.scrim\}/);
+  assert.doesNotMatch(scrim,/scale:|pose.panel|100%|spring/);
+  assert.match(panel,/initial=\{reduced\?false:pose.closedPose\} animate=\{pose.panel\}/);
+  assert.match(s,/useModalSurface\(requestClose,\{enabled:isOpen,/);
+  assert.match(s,/\{isOpen&&<>/);
  }
 });
 
@@ -70,7 +76,11 @@ test('shared motion rules cover CSS loading and interaction feedback',()=>{
  for(const name of ['LoginScreen','PinScreen','SettingsModal']){
   const s=read('components/'+name+'.tsx');
   assert.match(s,/Boolean\(useReducedMotion\(\)\)/);
-  assert.match(s,/terraTransition\(reduced/);
+  if(name==='SettingsModal'){
+   assert.match(s,/panelMotion.start\(panel,solisDialogPanelTransition\)/);
+   assert.match(s,/backdropMotion.start\(backdrop,solisDialogScrimTransition\)/);
+   assert.match(s,/enabled:present/);
+  }else assert.match(s,/terraTransition\(reduced/);
   assert.doesNotMatch(s,/initial=\{\{[^}]*scale:/);
  }
  for(const name of ['PinScreen','SettingsModal','AIChat'])assert.doesNotMatch(read('components/'+name+'.tsx'),/\btransition-all\b/);

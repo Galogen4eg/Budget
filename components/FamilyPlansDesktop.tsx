@@ -1,3 +1,4 @@
+import './solisHomeControlPress.css';
 import { TerraEmptyState } from './TerraEmptyState';
 import {TerraPeriodStepButton} from './TerraPeriodControls';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
@@ -271,7 +272,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
                 </button>
               </div>
             </details>
-            <button type="button" onClick={()=>onOpenEvent(null,{date:getLocalDateString(selectedDate)})} aria-label="Добавить событие" className="min-h-[44px] px-3 flex items-center gap-1.5 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><Plus size={18}/>Событие</button>
+            <button type="button" data-solis-add-event-press onClick={()=>onOpenEvent(null,{date:getLocalDateString(selectedDate)})} aria-label="Добавить событие" className="min-h-[44px] px-3 flex items-center gap-1.5 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><Plus size={18}/>Событие</button>
           </div>
         </div>
         <div data-testid="plans-period-toolbar" className="terra-plans-period-toolbar">
@@ -411,7 +412,7 @@ export const FamilyPlansDesktop: React.FC<FamilyPlansDesktopProps> = ({
               ))}
               {filteredDayEvents.length===0&&
                 <TerraEmptyState compact message="На этот день нет событий."/>}
-              <button type="button" onClick={()=>onOpenEvent(null,{date:getLocalDateString(selectedDate)})}
+              <button type="button" data-solis-add-event-press onClick={()=>onOpenEvent(null,{date:getLocalDateString(selectedDate)})}
                 className="min-h-[44px] rounded-xl px-4 bg-[#2D5A46] text-white text-sm font-semibold">Добавить событие</button>
             </div>
           )}

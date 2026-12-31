@@ -1,3 +1,4 @@
+import {SolisModalVisit,type ModalVisitPhase} from './SolisModalVisit';
 import {TerraInput} from './TerraFields';
 import {TerraCloseButton} from './TerraIconButton';
 import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
@@ -6,10 +7,9 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { generateUniqueId } from '../utils/db';
 import {motion} from 'framer-motion';
-import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
+import {useSolisModalMotion} from '../hooks/useSolisModalMotion';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import useBodyScrollLock from '../hooks/useBodyScrollLock';
-import { terraTransition } from '../utils/uiMotion';
 import { X, Check } from 'lucide-react';
 import {useMobileViewport} from '../hooks/useMobileViewport';
 import {ICON_ACTION,TOOLBAR_ACTION,TOOLBAR_ACTION_PRIMARY,TOOLBAR_ACTION_IDLE} from './filterUiTokens';
@@ -40,7 +40,7 @@ const PRESET_COLORS = [
   '#FF3B30', '#5856D6', '#00C7BE', '#FFCC00', '#5AC8FA'
 ];
 
-const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, settings }) => {
+const GoalModalContents: React.FC<GoalModalProps & ModalVisitPhase> = ({present,onMotionExit, goal, onClose, onSave, onDelete, settings }) => {
   const [title, setTitle] = useState(goal?.title || '');
   const [targetAmount, setTargetAmount] = useState(goal?.targetAmount.toString() || '');
   const [currentAmount, setCurrentAmount] = useState(goal?.currentAmount.toString() || '');
@@ -52,9 +52,9 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
   const [formError,setFormError]=useState('');
   const viewport=useMobileViewport();
   const requestClose=()=>{if(!busy)onClose();};
-  const surface=useModalSurface(requestClose,{initialSelector:'[aria-label="Закрыть редактор цели"]'});
-  useBodyScrollLock(true);
-  const reduced=Boolean(useReducedMotion());
+  const surface=useModalSurface(requestClose,{enabled:present,initialSelector:'[aria-label="Закрыть редактор цели"]'});
+  useBodyScrollLock(present);
+  const pose=useSolisModalMotion(present,onMotionExit,surface.ref);
   const handleSave = async () => {
     if(busy)return;
     setFormError('');
@@ -82,26 +82,20 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
   };
 
   return createPortal(
-    <div data-solis-portal="true" className="fixed inset-0 z-[2000] flex items-end md:items-center justify-center p-0 md:p-4" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
+    <div data-solis-portal="true" data-solis-overlay-present={present} aria-hidden={!present||undefined} {...(!present?{inert:''}:{})} className={"fixed inset-0 z-[2000]"+(!present?" pointer-events-none":"")+" flex items-end md:items-center justify-center p-0 md:p-4"} style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
       <motion.div 
-        initial={reduced?false:{opacity:0}}
-        animate={{opacity:1}}
-        exit={{opacity:0}}
-        transition={terraTransition(reduced)}
-        onClick={requestClose}
+        initial={pose.reduced?false:{opacity:0}} animate={pose.scrim}
+        onClick={present?requestClose:undefined}
         aria-hidden="true" className="absolute inset-0 bg-black/40" 
       />
       
       <motion.div
-        {...surface} role="dialog" aria-modal="true" aria-label={goal ? "Редактировать цель" : "Новая цель"} aria-busy={busy}
-        initial={reduced?false:{opacity:0,y:4}}
-        animate={{opacity:1,y:0}}
-        exit={{opacity:0}}
-        transition={terraTransition(reduced)}
-        data-testid="terra-goal-dialog" data-terra-settle-panel
+        {...surface} role={present?'dialog':undefined} aria-modal={present?'true':undefined} aria-label={present?(goal ? "Редактировать цель" : "Новая цель"):undefined} aria-busy={present?busy:undefined}
+        initial={pose.reduced?false:pose.closedPose} animate={pose.panel} style={pose.closedHeight?{height:pose.closedHeight}:undefined}
+        data-testid={present?"terra-goal-dialog":undefined} data-solis-modal-surface="goal" data-terra-settle-panel
         className="relative bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-lg h-full md:h-auto max-h-full md:max-h-[90dvh] md:rounded-2xl md:border border-[var(--terra-border)] shadow-lg overflow-hidden flex flex-col min-h-0 pt-[env(safe-area-inset-top,0px)]"
       >
-        <TerraDialogHeader>
+        {present&&<><TerraDialogHeader>
           <h2 className="text-lg font-semibold">{goal?'Редактировать цель':'Новая цель'}</h2>
           <TerraCloseButton label="Закрыть редактор цели" disabled={busy} onClick={requestClose}/>
         </TerraDialogHeader>
@@ -144,10 +138,11 @@ const GoalModal: React.FC<GoalModalProps> = ({ goal, onClose, onSave, onDelete, 
               <button type="submit" disabled={busy} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY}>{busy?'Сохранение…':goal?'Обновить цель':'Создать цель'}</button>
             </div>
           </TerraDialogFooter>
-        </form>
+        </form></>}
       </motion.div>
     </div>,document.body
   );
 };
 
+const GoalModal:React.FC<GoalModalProps> = props=><SolisModalVisit>{phase=><GoalModalContents {...props} {...phase}/>}</SolisModalVisit>;
 export default GoalModal;

@@ -1,3 +1,4 @@
+import {SolisModalVisit,type ModalVisitPhase} from './SolisModalVisit';
 import {TerraDialogHeader,TerraDialogBody,TerraDialogFooter} from './TerraDialogParts';
 import {TerraCloseButton} from './TerraIconButton';
 import { useModalSurface } from '../hooks/useDialogFocus';
@@ -5,8 +6,7 @@ import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {motion} from 'framer-motion';
-import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
-import {terraTransition} from '../utils/uiMotion';
+import {useSolisModalMotion} from '../hooks/useSolisModalMotion';
 import useModalBackHandler from '../hooks/useModalBackHandler';
 import {useMobileViewport} from '../hooks/useMobileViewport';
 import {ICON_ACTION,TOOLBAR_ACTION,TOOLBAR_ACTION_IDLE,TOOLBAR_ACTION_PRIMARY} from './filterUiTokens';
@@ -59,7 +59,7 @@ export interface ReserveDetailsModalProps {
   [key: string]: any;
 }
 
-export const ReserveDetailsModal: React.FC<ReserveDetailsModalProps> = ({
+const ReserveDetailsModalContents: React.FC<ReserveDetailsModalProps & ModalVisitPhase> = ({present,onMotionExit,
   isOpen,
   onClose,
   totalBalance,
@@ -77,13 +77,14 @@ export const ReserveDetailsModal: React.FC<ReserveDetailsModalProps> = ({
   privacyMode = false,
   currency = '₽',period
 }) => {
-  useBodyScrollLock(isOpen ?? true);
-  const reduced=Boolean(useReducedMotion());
+  const active=present&&(isOpen??true);
+  useBodyScrollLock(active);
   const viewport=useMobileViewport();
   const pending=useRef(false);
   const requestClose=()=>{if(!pending.current)onClose();};
-  useModalBackHandler(isOpen??true,requestClose);
-  const surface=useModalSurface(requestClose,{enabled:isOpen??true,initialSelector:'[aria-label="Закрыть"]'});
+  useModalBackHandler(active,requestClose);
+  const surface=useModalSurface(requestClose,{enabled:active,initialSelector:'[aria-label="Закрыть"]'});
+  const pose=useSolisModalMotion(active,onMotionExit,surface.ref);
 
   const currentMonthName = useMemo(() => {
     const raw = new Date().toLocaleString('ru-RU', { month: 'long', year: 'numeric' });
@@ -160,11 +161,12 @@ export const ReserveDetailsModal: React.FC<ReserveDetailsModalProps> = ({
   };
 
   return createPortal(
-    <div data-solis-portal="true" className="fixed inset-0 z-50 bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4" style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}} onClick={requestClose}>
-      <motion.div {...surface} role="dialog" aria-modal="true" aria-labelledby="terra-reserve-heading" data-testid="terra-reserve-dialog" data-warm-context={privacyMode?"neutral":"reserve"}
-        initial={reduced?false:{opacity:0,y:6}} animate={{opacity:1,y:0}} transition={terraTransition(reduced,.20)}
-        className="terra-overview-dialog terra-editor-shell w-full max-w-4xl bg-[var(--terra-surface)] text-[var(--terra-ink)] border border-[var(--terra-border)] sm:rounded-2xl shadow-lg flex flex-col min-h-0 h-full sm:h-auto max-h-full sm:max-h-[90dvh] overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]" onClick={e=>e.stopPropagation()}>
-        <TerraDialogHeader>
+    <div data-solis-portal="true" data-solis-overlay-present={active} aria-hidden={!active||undefined} {...(!active?{inert:''}:{})} className={'fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4'+(!active?' pointer-events-none':'')} style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
+      <motion.div aria-hidden="true" className="absolute inset-0 bg-black/40" initial={pose.reduced?false:{opacity:0}} animate={pose.scrim} onClick={active?requestClose:undefined}/>
+      <motion.div {...surface} role={active?'dialog':undefined} aria-modal={active?'true':undefined} aria-labelledby={active?'terra-reserve-heading':undefined} data-testid={active?"terra-reserve-dialog":undefined} data-solis-modal-surface="reserve" data-warm-context={active&&!privacyMode?"reserve":"neutral"}
+        initial={pose.reduced?false:pose.closedPose} animate={pose.panel} style={pose.closedHeight?{height:pose.closedHeight}:undefined}
+        className="relative terra-overview-dialog terra-editor-shell w-full max-w-4xl bg-[var(--terra-surface)] text-[var(--terra-ink)] border border-[var(--terra-border)] sm:rounded-2xl shadow-lg flex flex-col min-h-0 h-full sm:h-auto max-h-full sm:max-h-[90dvh] overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]" onClick={e=>e.stopPropagation()}>
+        {active&&<><TerraDialogHeader>
           <h2 id="terra-reserve-heading" className="text-lg font-headline font-semibold min-w-0">Структура резерва</h2>
           <TerraCloseButton label="Закрыть" onClick={requestClose} disabled={busy}/>
         </TerraDialogHeader>
@@ -225,10 +227,11 @@ export const ReserveDetailsModal: React.FC<ReserveDetailsModalProps> = ({
             <button type="button" onClick={handlePay} disabled={busy||selectedCount===0||!onPayExpenses} aria-busy={busy}
               className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY+' min-h-[44px] h-auto max-w-full whitespace-normal py-2 terra-press'}>{busy?'Сохранение…':'Отметить выбранные как оплаченные'}</button>
           </div>
-        </TerraDialogFooter>
+        </TerraDialogFooter></>}
       </motion.div>
     </div>,document.body
   );
 };
 
+export const ReserveDetailsModal:React.FC<ReserveDetailsModalProps> = props=><SolisModalVisit>{phase=><ReserveDetailsModalContents {...props} {...phase}/>}</SolisModalVisit>;
 export default ReserveDetailsModal;

@@ -87,10 +87,8 @@ test('shopping confirmed movement is owned by the real rendered mark, not a pre-
  assert.match(hook,/transitions.current.get\(id\)===entry&&entry.visualOwner===owner/);
  assert.match(hook,/!entry.sourceRow.contains\(owner\)/);
  assert.match(hook,/entry.visualOwner=owner;window.clearTimeout\(timers.current.get\(id\)\)/);
- assert.match(mark,/let owned=lifecycle.start\(element\)/);
- assert.match(mark,/finished.size===required.size\)lifecycle.finish\(element\)/);
- assert.match(mark,/addEventListener\('animationcancel',onCancel\)/);
- assert.match(mark,/checked\?\['warm-shopping-check-pulse','warm-shopping-check-draw'\]:\['warm-shopping-check-pulse'\]/);
- assert.match(css,/animation:warm-shopping-check-pulse 260ms/);assert.match(css,/animation:warm-shopping-check-draw 260ms/);
+ assert.match(mark,/bindSolisConfirmedCheck\(element,checked,\(\)=>lifecycle.start\(element\),\(\)=>lifecycle.finish\(element\)/);
+ assert.match(mark,/data-solis-check-moving=\{moving&&!reduced/);
+ assert.doesNotMatch(css,/warm-shopping-check-(?:pulse|draw)/);
  for(const [name,count] of [['ShoppingListDesktop',2],['ShoppingListMobile',2],['QuickShoppingWidget',1]]) assert.equal((source('components/'+name+'.tsx').match(/lifecycle=\{completion.motionLifecycle\(item.id\)\}/g)||[]).length,count);
 });

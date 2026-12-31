@@ -1,3 +1,4 @@
+import {AnimatePresence} from 'framer-motion';
 import React,{useState} from 'react';
 import {FileUp,Monitor,FileSearch,ShieldCheck} from 'lucide-react';
 import {AlfaSyncDialog} from './AlfaSyncDialog';
@@ -43,6 +44,6 @@ export default function SolisImportWorkspace({uid,familyId,offline,privacyMode,c
     </aside>
    </div>
   </div>
-  {syncOpen&&usable&&uid&&familyId&&<AlfaSyncDialog key={uid+':'+familyId} uid={uid} familyId={familyId} privacyMode={privacyMode} onClose={()=>setSyncOpen(false)} onPreviewFile={onPreviewFile}/>}
+  {usable&&uid&&familyId&&<AnimatePresence key={uid+':'+familyId}>{syncOpen&&<AlfaSyncDialog uid={uid} familyId={familyId} privacyMode={privacyMode} onClose={()=>setSyncOpen(false)} onPreviewFile={onPreviewFile}/>}</AnimatePresence>}
  </div>;
 }

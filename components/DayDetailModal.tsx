@@ -4,11 +4,11 @@ import {TerraEmptyState} from './TerraEmptyState';
 import {TerraCloseButton} from './TerraIconButton';
 import React from 'react';
 import {motion, AnimatePresence} from 'framer-motion';
-import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
+import {useSolisModalMotion} from '../hooks/useSolisModalMotion';
+import {SolisModalVisit,type ModalVisitPhase} from './SolisModalVisit';
 import { createPortal } from 'react-dom';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import useModalBackHandler from '../hooks/useModalBackHandler';
-import { terraTransition } from '../utils/uiMotion';
 import { X, Calendar, ArrowUpRight, ArrowDownRight, Tag, Clock } from 'lucide-react';
 import { Transaction, Category, FamilyMember } from '../types';
 import BrandIcon from './BrandIcon';
@@ -18,6 +18,7 @@ import { monthlyMoneyTotals, formatBudgetMoney, formatSignedBudgetMoney, parseBu
 import {ICON_ACTION,TOOLBAR_ACTION,TOOLBAR_ACTION_IDLE,TOOLBAR_ACTION_PRIMARY} from './filterUiTokens';
 
 interface DayDetailModalProps {
+  owner?:'self'|'parent';
   isOpen: boolean;
   onClose: () => void;
   date: Date;
@@ -34,8 +35,8 @@ interface DayDetailModalProps {
  * DayDetailModal: Detailed view of a single day's financial report matching the user mockup.
  * Displays income, expenses, daily balance, list of operations with member badges and quick receipt entry.
  */
-const DayDetailModal: React.FC<DayDetailModalProps> = ({
-  isOpen,
+const DayDetailContents: React.FC<DayDetailModalProps & ModalVisitPhase> = ({
+  present,onMotionExit,
   onClose,
   date,
   transactions,
@@ -46,12 +47,10 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
   dailySafeLimit,
   privacyMode
 }) => {
-  useBodyScrollLock(isOpen);
-  useModalBackHandler(isOpen,onClose);
-  const surface=useModalSurface(onClose,{enabled:isOpen,initialSelector:'[aria-label="Закрыть детали дня"]'});
-  const reduced=Boolean(useReducedMotion());
-
-  if (!isOpen) return null;
+  useBodyScrollLock(present);
+  useModalBackHandler(present,onClose);
+  const surface=useModalSurface(onClose,{enabled:present,initialSelector:'[aria-label="Закрыть детали дня"]'});
+  const pose=useSolisModalMotion(present,onMotionExit,surface.ref);
 
   const dayTransactions = transactions.filter(t => {
     const d = parseBudgetTransactionDate(t.date);
@@ -67,25 +66,17 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
   const isToday = new Date().toDateString() === date.toDateString();
 
   return createPortal(
-    <AnimatePresence>
-      <motion.div data-solis-portal="true"
-        initial={reduced?false:{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }} transition={terraTransition(reduced,.18)}
-        className="fixed inset-0 z-[70] bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4"
-        onClick={onClose}
-      >
-        <motion.div 
-          {...surface} role="dialog" aria-modal="true" aria-labelledby="terra-day-detail-heading" data-testid="terra-day-detail"
-          initial={reduced?false:{ y: 6, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: 6, opacity: 0 }}
-          transition={terraTransition(reduced,.2)}
-          className="terra-overview-dialog terra-editor-shell bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-xl rounded-none sm:rounded-2xl border border-[var(--terra-border)] shadow-lg flex flex-col min-h-0 h-full sm:h-auto max-h-full sm:max-h-[90dvh] overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
+    <div data-solis-portal="true" data-solis-overlay-present={present} aria-hidden={!present||undefined} {...(!present?{inert:''}:{})} className={"fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4"+(!present?" pointer-events-none":"")}>
+      <motion.div initial={pose.reduced?false:{opacity:0}} animate={pose.scrim} onClick={present?onClose:undefined} aria-hidden="true" className="absolute inset-0 bg-black/40"/>
+      <motion.div
+          {...surface} role={present?"dialog":undefined} aria-modal={present?"true":undefined} aria-labelledby={present?"terra-day-detail-heading":undefined} data-testid={present?"terra-day-detail":undefined}
+          initial={pose.reduced?false:pose.closedPose} animate={pose.panel} data-solis-modal-surface="day"
+          style={!present?{height:pose.closedHeight}:undefined}
+          className="relative terra-overview-dialog terra-editor-shell bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-xl rounded-none sm:rounded-2xl border border-[var(--terra-border)] shadow-lg flex flex-col min-h-0 h-full sm:h-auto max-h-full sm:max-h-[90dvh] overflow-hidden pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
           onClick={(e) => e.stopPropagation()}
         >
 
-          <TerraDialogHeader>
+          {present&&<><TerraDialogHeader>
             <div className="min-w-0">
               <h3 id="terra-day-detail-heading" className="text-lg font-semibold font-headline text-[var(--terra-ink)] [overflow-wrap:anywhere]">{dayName.charAt(0).toUpperCase()+dayName.slice(1)}</h3>
               {isToday&&<p className="text-xs text-[var(--terra-muted)]">Сегодня</p>}
@@ -144,11 +135,14 @@ const DayDetailModal: React.FC<DayDetailModalProps> = ({
           >
             Закрыть
           </button>
-        </TerraDialogFooter>
+        </TerraDialogFooter></>}
       </motion.div>
-    </motion.div>
-  </AnimatePresence>, document.body
+    </div>, document.body
   );
 };
 
+const DayDetailModal:React.FC<DayDetailModalProps>=(props)=>{
+ const visit=<SolisModalVisit>{phase=><DayDetailContents {...props} {...phase}/>}</SolisModalVisit>;
+ return props.owner==='parent'?visit:<AnimatePresence>{props.isOpen&&visit}</AnimatePresence>;
+};
 export default DayDetailModal;

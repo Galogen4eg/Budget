@@ -1,3 +1,4 @@
+import {solisDialogPanelTransition,solisDialogScrimTransition} from '../hooks/useSolisModalMotion';
 import useModalBackHandler from '../hooks/useModalBackHandler';
 import {WarmFeedbackSettings} from './WarmFeedbackSettings';
 import './warmSettings.css';
@@ -12,7 +13,7 @@ import {TOOLBAR_ACTION,TOOLBAR_ACTION_PRIMARY,TOOLBAR_ACTION_IDLE} from './filte
 import { createPortal } from 'react-dom';
 import {motion,AnimatePresence,PresenceContext,useAnimationControls,usePresence} from 'framer-motion';
 import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
-import { terraTransition } from '../utils/uiMotion';
+import {SolisAuxiliaryDialog} from './SolisAuxiliaryDialog';
 import { 
   X, User, Trash2, Plus, Check, Wallet, Tag, Sparkles, Globe, 
   Smartphone, LayoutGrid, Lock, Key, Copy, Users, Share, LogOut, 
@@ -570,8 +571,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
     // Retarget from the current visible pose on rapid reopening; callbacks from
     // either interrupted animation cannot remove a newer open Settings panel.
     void Promise.all([
-      backdropMotion.start(backdrop,{duration:.26}),
-      panelMotion.start(panel,{duration:.36,ease:[.22,1.32,.36,1]})
+      backdropMotion.start(backdrop,solisDialogScrimTransition),
+      panelMotion.start(panel,solisDialogPanelTransition)
     ]).then(complete,()=>{});
     return()=>{live=false;if(safety!==undefined)window.clearTimeout(safety);};
   },[present,reduced,backdropMotion,panelMotion]);
@@ -1573,9 +1574,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       {/* Guide Modal */}
       {present&&<><AnimatePresence>
         {showInstallGuide && (
-          <div className="fixed inset-0 z-[1100] flex items-center justify-center p-6">
-            <motion.div initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={terraTransition(reduced)} onClick={() => setShowInstallGuide(false)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
-            <motion.div initial={reduced ? false : { opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={terraTransition(reduced)} {...guideSurface} role="dialog" aria-modal="true" aria-label="Установка приложения" className="relative bg-[var(--terra-surface)] rounded-2xl max-w-sm w-full max-h-[85dvh] min-h-0 flex flex-col overflow-hidden">
+          <SolisAuxiliaryDialog kind="showInstallGuide" label="Установка приложения" role="dialog" surface={guideSurface} onBackdrop={() => setShowInstallGuide(false)}
+            outerClass="fixed inset-0 z-[1100] flex items-center justify-center p-6" backdropClass="absolute inset-0 bg-black/60 backdrop-blur-sm" panelClass="relative bg-[var(--terra-surface)] rounded-2xl max-w-sm w-full max-h-[85dvh] min-h-0 flex flex-col overflow-hidden">
               <TerraDialogHeader><h3 className="text-base font-bold text-gray-900 dark:text-white">Установка приложения</h3></TerraDialogHeader>
               <TerraDialogBody className="space-y-4">
               <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900/30 text-blue-600 rounded-xl flex items-center justify-center mx-auto">
@@ -1601,31 +1601,15 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 Понятно
               </button>
               </TerraDialogFooter>
-            </motion.div>
-          </div>
+          </SolisAuxiliaryDialog>
         )}
       </AnimatePresence>
 
       {/* Logout Confirmation Modal */}
       <AnimatePresence>
         {showLogoutConfirm && (
-          <div className="fixed inset-0 z-[1200] flex items-center justify-center p-4 sm:p-6">
-            <motion.div
-              initial={reduced ? false : { opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={terraTransition(reduced)}
-              onClick={() => !isLoggingOut && setShowLogoutConfirm(false)}
-              className="absolute inset-0 bg-black/50 backdrop-blur-[6px]"
-            />
-
-            <motion.div
-              initial={reduced ? false : { opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              transition={terraTransition(reduced)}
-              {...logoutSurface} role="alertdialog" aria-modal="true" aria-label="Выйти из профиля?" className="relative w-full max-w-lg bg-[var(--terra-surface)] rounded-2xl shadow-xl flex flex-col min-h-0 max-h-[90dvh] overflow-hidden border border-[var(--terra-border)] z-10"
-            >
+          <SolisAuxiliaryDialog kind="showLogoutConfirm" label="Выйти из профиля?" role="alertdialog" surface={logoutSurface} onBackdrop={() => !isLoggingOut && setShowLogoutConfirm(false)}
+            outerClass="fixed inset-0 z-[1200] flex items-center justify-center p-4 sm:p-6" backdropClass="absolute inset-0 bg-black/50 backdrop-blur-[6px]" panelClass="relative w-full max-w-lg bg-[var(--terra-surface)] rounded-2xl shadow-xl flex flex-col min-h-0 max-h-[90dvh] overflow-hidden border border-[var(--terra-border)] z-10">
 
 
               {/* Modal Header */}
@@ -1689,8 +1673,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               </div>
               </TerraDialogFooter>
-            </motion.div>
-          </div>
+          </SolisAuxiliaryDialog>
         )}
       </AnimatePresence></>}
     </div></PresenceContext.Provider>,

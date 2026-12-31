@@ -1,11 +1,12 @@
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState } from 'react';
 import {motion, AnimatePresence} from 'framer-motion';
-import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
-import {terraTransition} from '../utils/uiMotion';
+import {useSolisModalMotion} from '../hooks/useSolisModalMotion';
+import {SolisModalVisit,type ModalVisitPhase} from './SolisModalVisit';
 import { X, AlertTriangle } from 'lucide-react';
 
 interface ConfirmationModalProps {
+  owner?:'self'|'parent';
   isOpen: boolean;
   onClose: () => void;
   onConfirm: () => void | Promise<void>;
@@ -17,8 +18,8 @@ interface ConfirmationModalProps {
   isDestructive?: boolean;
 }
 
-export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
-  isOpen,
+const ConfirmationContents: React.FC<ConfirmationModalProps & ModalVisitPhase> = ({
+  present,onMotionExit,
   onClose,
   onConfirm,
   title,
@@ -29,12 +30,12 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   isDestructive = true
 }) => {
   const [loading, setLoading] = useState(false);
-  const reduced=Boolean(useReducedMotion());
   const [error,setError]=useState('');
-  const surface=useModalSurface(()=>{if(!loading)onClose();},{enabled:isOpen,initialSelector:'[data-confirm-cancel]'});
+  const surface=useModalSurface(()=>{if(!loading)onClose();},{enabled:present,initialSelector:'[data-confirm-cancel]'});
 
+  const pose=useSolisModalMotion(present,onMotionExit,surface.ref);
   const handleConfirm = async () => {
-    if(loading)return;
+    if(!present||loading)return;
     setError('');setLoading(true);
     try {
       await onConfirm();
@@ -47,27 +48,15 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <div className="fixed inset-0 z-[4000] flex items-center justify-center p-4">
-          {/* Backdrop Overlay */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={()=>{if(!loading)onClose();}}
-            className="absolute inset-0 bg-black/40"
-          />
-
-          {/* Modal Card */}
-          <motion.div {...surface} role="alertdialog" aria-modal="true" aria-label={title} aria-busy={loading}
-            initial={reduced?false:{opacity:0,y:6}}
-            animate={{opacity:1,y:0}}
-            exit={{opacity:0,y:6}}
-            transition={terraTransition(reduced,.18)}
+        <div data-solis-portal="true" data-solis-overlay-present={present} aria-hidden={!present||undefined} {...(!present?{inert:''}:{})} className={"fixed inset-0 z-[4000] flex items-center justify-center p-4"+(!present?" pointer-events-none":"")}>
+          <motion.div initial={pose.reduced?false:{opacity:0}} animate={pose.scrim}
+            onClick={present&&!loading?onClose:undefined} aria-hidden="true" className="absolute inset-0 bg-black/40"/>
+          <motion.div {...surface} role={present?"alertdialog":undefined} aria-modal={present?"true":undefined} aria-label={present?title:undefined} aria-busy={present?loading:undefined}
+            initial={pose.reduced?false:pose.closedPose} animate={pose.panel} data-solis-modal-surface="confirmation"
+            style={!present?{height:pose.closedHeight}:undefined}
             className="terra-confirm-shell bg-[var(--terra-surface)] text-[var(--terra-ink)] border border-[var(--terra-border)] rounded-2xl shadow-lg max-w-sm w-full max-h-[90dvh] overflow-y-auto relative z-10 flex flex-col p-4 space-y-3"
           >
-            {/* Header Icon & Title */}
+            {present&&<>{/* Header Icon & Title */}
             <div className="flex items-start gap-3.5">
               <div className={`p-2.5 rounded-2xl shrink-0 ${
                 isDestructive 
@@ -119,9 +108,14 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
                 <span>{confirmText}</span>
               </button>
             </div>
+            </>}
           </motion.div>
         </div>
-      )}
-    </AnimatePresence>
+
   );
+};
+
+export const ConfirmationModal:React.FC<ConfirmationModalProps>=(props)=>{
+ const visit=<SolisModalVisit>{phase=><ConfirmationContents {...props} {...phase}/>}</SolisModalVisit>;
+ return props.owner==='parent'?visit:<AnimatePresence>{props.isOpen&&visit}</AnimatePresence>;
 };

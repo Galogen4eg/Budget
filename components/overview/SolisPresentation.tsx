@@ -43,7 +43,7 @@ interface Part{label:string;format:string;weight:number;kind:'free'|'mandatory'|
 export function SolisAllocation({parts}:{parts:readonly Part[]}){
  return <section className="solis-allocation" aria-label="Распределение средств" data-testid="solis-allocation">
   <div className="solis-allocation-heading"><h3>Распределение средств</h3><span>Резерв не является расходом</span></div>
-  <div className="solis-allocation-rail" aria-hidden="true">{parts.filter(p=>p.weight>0).map(p=><span key={p.kind} data-kind={p.kind} style={{'--solis-part':p.weight+'%'} as React.CSSProperties}/>)}</div>
+  <div className="solis-allocation-rail" aria-hidden="true">{parts.map(p=><span key={p.kind} data-kind={p.kind} style={{'--solis-part':p.weight+'%'} as React.CSSProperties}/>)}</div>
   <dl>{parts.map(p=><div key={p.kind}><dt><i data-kind={p.kind}/>{p.label}</dt><dd>{p.format}</dd></div>)}</dl>
  </section>;
 }

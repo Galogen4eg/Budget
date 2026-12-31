@@ -1038,7 +1038,7 @@ export default function AddTransactionModal({
 
       {(!solisDrawer||present)&&<AnimatePresence>
         {isDesktopCategoryPickerOpen && (
-          <DesktopCategoryPickerModal
+          <DesktopCategoryPickerModal key="desktop-category-picker"
             isOpen={isDesktopCategoryPickerOpen}
             onClose={() => setIsDesktopCategoryPickerOpen(false)}
             categories={categories}
@@ -1060,7 +1060,7 @@ export default function AddTransactionModal({
         )}
 
         {isMobileCategoryPickerOpen && (
-          <MobileCategoryPickerModal
+          <MobileCategoryPickerModal key="mobile-category-picker"
             isOpen={isMobileCategoryPickerOpen}
             onClose={() => setIsMobileCategoryPickerOpen(false)}
             categories={categories}

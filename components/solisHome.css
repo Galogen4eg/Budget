@@ -46,7 +46,7 @@
 [data-solis-home-view=shopping] .terra-active-shopping-row[data-warm-shopping-moving=true]{pointer-events:none;}
 [data-solis-home-view=shopping] .terra-shopping-copy{padding-inline:3px;}
 [data-solis-home-view=shopping] .terra-shopping-stepper{background:var(--solis-subtle)!important;border:1px solid var(--solis-card-border)!important;border-radius:12px;}
-[data-solis-home-view=shopping] [data-warm-shopping-checked=true] [data-shopping-title]{color:var(--solis-muted)!important;opacity:.72;}
+[data-solis-home-view=shopping] [data-warm-shopping-checked=true] [data-shopping-title]{color:var(--solis-ink)!important;opacity:.55;}
 [data-solis-home-view=shopping] .warm-shopping-completed{margin:0!important;padding:8px 0 0!important;border-top:1px solid var(--terra-border)!important;}
 [data-solis-home-view=shopping] .warm-shopping-completed [data-shopping-id]{background:transparent!important;}
 [data-solis-home-view=shopping] .warm-shopping-check{border-color:var(--solis-primary);border-radius:8px;width:24px;height:24px;}

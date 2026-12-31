@@ -14,8 +14,8 @@ import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import {motion} from 'framer-motion';
-import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
-import { terraTransition } from '../utils/uiMotion';
+import {useSolisModalMotion} from '../hooks/useSolisModalMotion';
+import {SolisModalVisit,type ModalVisitPhase} from './SolisModalVisit';
 import { 
   X, Search, Calendar as CalendarIcon, BarChart3, List, ArrowUpRight, ArrowDownRight, 
   Users, TrendingDown, Zap, Scale, CheckCircle2, ChevronLeft, ChevronRight,
@@ -54,20 +54,20 @@ interface DrillDownModalProps {
   categoryBudgetScopeMatches:boolean;
 }
 
-const DrillDownModal: React.FC<DrillDownModalProps> = ({ 
+// A breakpoint crossing remounts the visual surface, not the live filters.
+function DesktopDrillMotion({phase,children}:{phase:ModalVisitPhase;children:(pose:ReturnType<typeof useSolisModalMotion>)=>React.ReactNode}){
+ const pose=useSolisModalMotion(phase.present,phase.onMotionExit);return <>{children(pose)}</>;
+}
+const DrillDownVisit: React.FC<DrillDownModalProps & {phase:ModalVisitPhase}> = ({phase,
   categoryId, merchantName, onClose, initialView, feedActions,
   transactions, setTransactions, settings, members, categories, 
   onLearnRule, onApplyRuleToExisting, onEditTransaction,
   currentMonth, selectedDate, categoryBudgetScopeMatches,onPeriodChange
 }) => {
-  const reduced=Boolean(useReducedMotion());
+  const open=phase.present;
   const formatAmount=(value:number)=>settings.privacyMode?'•••':formatBudgetMoney(value);
-  // A nested chart/accordion must never hold the portal mounted after close.
-  // Fade locally, then unmount deterministically and release dialog focus.
-  const [closing,setClosing]=useState(false),closingRef=useRef(false),closeTimer=useRef<number>(),onCloseRef=useRef(onClose);onCloseRef.current=onClose;
-  const requestClose=()=>{if(closingRef.current)return;closingRef.current=true;if(reduced||window.matchMedia('(prefers-reduced-motion: reduce)').matches){onCloseRef.current();return;}setClosing(true);closeTimer.current=window.setTimeout(()=>onCloseRef.current(),180);};
-  useEffect(()=>()=>window.clearTimeout(closeTimer.current),[]);
-  useModalBackHandler(true,requestClose);
+  const requestClose=()=>{if(open)onClose();};
+  useModalBackHandler(open,requestClose);
   const isUncategorized=categoryId==='uncategorized';
   const categoryById=useMemo(()=>new Map(categories.map(category=>[category.id,category])),[categories]);
   const isOtherOrTraining = categoryId === 'other' || isUncategorized;
@@ -350,14 +350,14 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
     : (merchantName || (isUncategorized?'Без категории':currentActiveCategory?.label) || 'Реестр операций');
 
   // Lock body scroll with scrollbar compensation to eliminate layout shift/flicker
-  useBodyScrollLock();
+  useBodyScrollLock(open);
 
   const monthLabel = selectedDate?selectedDate.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}):currentMonth 
     ? currentMonth.toLocaleDateString('ru-RU', { month: 'long', year: 'numeric' })
     : 'Текущий месяц';
 
   const [isMobile, setIsMobile] = useState<boolean>(() => typeof window !== 'undefined' ? window.innerWidth < 768 : false);
-  const surface=useModalSurface(requestClose,{enabled:!isMobile,initialSelector:'[aria-label="Закрыть"]'});
+  const surface=useModalSurface(requestClose,{enabled:open&&!isMobile,initialSelector:'[aria-label="Закрыть"]'});
 
   useEffect(() => {
     const handleResize = () => setIsMobile(window.innerWidth < 768);
@@ -426,7 +426,7 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
         setSearchQuery={setSearchQuery}
         sortOrder={sortOrder}
         setSortOrder={setSortOrder}
-        onClose={requestClose} closing={closing}
+        onClose={requestClose} phase={phase}
         directAnalytics={initialView==='analytics'} feedActions={feedActions} categoryScopeOptions={isAllTransactions?topParentCategoriesStats.map(({cat})=>({id:cat.id,label:cat.label})):undefined} activeCategoryId={activeAllCatId} onCategoryScopeChange={isAllTransactions?(id=>{setPayeeFilter(null);setActiveAllCatId(id);}):undefined} flowRows={flowRows} transferRows={transferRows} categoryComparisons={categoryComparisons} flowPeriod={currentMonth} onPeriodChange={selectedDate?undefined:onPeriodChange}
         onEditTransaction={onEditTransaction}
         viewMode={viewMode}
@@ -447,25 +447,20 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
   }
 
   return createPortal(
-    <div data-solis-portal="true" className="fixed inset-0 z-[2000] flex items-center justify-center p-2 sm:p-4 md:p-6 select-none">
+    <DesktopDrillMotion phase={phase}>{pose=><div data-solis-portal="true" data-solis-drill-present={String(open)} aria-hidden={open?undefined:true} style={{pointerEvents:open?undefined:'none'}} className="fixed inset-0 z-[2000] flex items-center justify-center p-2 sm:p-4 md:p-6 select-none">
       {/* Glass Backdrop */}
       <motion.div 
-        initial={{ opacity: 0 }}
-        animate={{ opacity: closing?0:1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.15 }}
+        initial={pose.reduced?false:{opacity:0}} animate={pose.scrim}
         onClick={requestClose}
         className="absolute inset-0 bg-[#2E3230]/50 backdrop-blur-md" 
       />
       
       {/* Main Modal Inspector Card with LOCKED CONSTANT HEIGHT to prevent size jumping */}
-      <motion.div {...surface} role="dialog" aria-modal="true" aria-label="Аналитика операций" data-testid="transaction-drilldown" data-view={viewMode} data-warm-feed={feedActions&&viewMode==='inspector'?'true':undefined} data-warm-flow={viewMode==='analytics'?'true':undefined} data-flow-closing={closing?'true':undefined}
-        initial={reduced?false:{ opacity: 0, y: 6 }}
-        animate={{ opacity: closing?0:1, y: closing&&!reduced?6:0 }}
-        exit={{ opacity: 0, y: 6 }}
-        transition={terraTransition(reduced,.18)}
+      <motion.div {...(open?surface:{})} role={open?'dialog':undefined} aria-modal={open||undefined} aria-label={open?'Аналитика операций':undefined} data-testid={open?'transaction-drilldown':undefined} data-view={open?viewMode:undefined} data-warm-feed={open&&feedActions&&viewMode==='inspector'?'true':undefined} data-warm-flow={open&&viewMode==='analytics'?'true':undefined}
+        initial={pose.reduced?false:pose.closedPose} animate={pose.panel}
         className="terra-editor-shell relative bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-[1200px] rounded-2xl shadow-lg overflow-hidden flex flex-col h-[90dvh] max-h-[880px] min-h-0 border border-[var(--terra-border)]"
       >
+        {open&&<>
         {/* 1. Unified Top Modal Header */}
         <div className="terra-editor-header bg-[var(--terra-surface)] border-b border-[var(--terra-border)] flex flex-wrap items-center justify-between px-3 sm:px-4 py-2 gap-3 shrink-0">
           
@@ -882,10 +877,11 @@ const DrillDownModal: React.FC<DrillDownModalProps> = ({
           )}
         </div>
 
+        </>}
       </motion.div>
-    </div>,
+    </div>}</DesktopDrillMotion>,
     document.body
   );
 };
 
-export default DrillDownModal;
+export default function DrillDownModal(props:DrillDownModalProps){return <SolisModalVisit>{phase=><DrillDownVisit {...props} phase={phase}/>}</SolisModalVisit>;}

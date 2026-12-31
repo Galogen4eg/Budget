@@ -71,3 +71,17 @@ html[data-warm-reduced-motion=true] .solis-lens{transition:none!important;}
 @media(prefers-reduced-motion:no-preference){html:not([data-warm-reduced-motion=true]) [data-solis-shell] [data-tab-panel]:not([data-tab-panel=chat]).flex:not([data-solis-parent-enter=true]){animation:none;}}
 .solis-hidden-payments{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;flex:none;padding:8px 14px;color:var(--terra-ink);background:var(--terra-surface);font-size:13px;}
 .solis-hidden-payments button{min-height:44px;padding:0 12px;text-decoration:underline;}
+
+/* Only the documented header controls: use a single reference press, never the
+   older .terra-press transform multiplied by a second, independent scale.
+   The scope lens is a sibling, so its travel and width never inherit this pose. */
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-warm-reduced-motion=true]) [data-solis-shell] .solis-header :is(.solis-scope-control>button,.solis-ai-prompt,button.terra-press):not(:disabled):not([aria-disabled=true]){
+  scale:none;transition:transform .24s cubic-bezier(.22,1.32,.36,1),background-color .2s ease,border-color .2s ease,color .2s ease,opacity .2s ease,box-shadow .22s ease;
+ }
+ html:not([data-warm-reduced-motion=true]) [data-solis-shell] .solis-header :is(.solis-scope-control>button,.solis-ai-prompt,button.terra-press):not(:disabled):not([aria-disabled=true]):active{transform:scale(.958);}
+}
+@media(prefers-reduced-motion:reduce){
+ [data-solis-shell] .solis-header :is(.solis-scope-control>button,.solis-ai-prompt,button.terra-press):active{transform:none;scale:none;transition:none;}
+}
+html[data-warm-reduced-motion=true] [data-solis-shell] .solis-header :is(.solis-scope-control>button,.solis-ai-prompt,button.terra-press):active{transform:none;scale:none;transition:none;}

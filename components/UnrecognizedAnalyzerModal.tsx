@@ -1,6 +1,9 @@
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import {AnimatePresence,motion} from 'framer-motion';
+import {SolisModalVisit,type ModalVisitPhase} from './SolisModalVisit';
+import {useSolisModalMotion} from '../hooks/useSolisModalMotion';
 import {
   CalendarDays, Check, CheckCheck, ChevronDown,
   ChevronLeft, ChevronRight, Edit3, FolderPlus, Grid2X2, List, Search, ShieldCheck,
@@ -49,6 +52,22 @@ const formatAmount = (item: UnrecognizedAnalyzerItem): string =>
 const isUsableCategory = (id: string | undefined, categories: Category[], type: 'income' | 'expense'): id is string =>
   Boolean(id && id !== 'other' && isCategoryForType(id, categories, type));
 
+type SurfaceProps={finished:boolean;onDismiss:()=>void;onEscape:()=>void;children:React.ReactNode};
+function AnalyzerPanel({finished,onDismiss,onEscape,children,phase}:SurfaceProps & {phase:ModalVisitPhase}){
+  const open=phase.present;
+  const surface=useModalSurface(onEscape,{enabled:open,variant:finished?'done':'items'});
+  const pose=useSolisModalMotion(open,phase.onMotionExit);
+  return createPortal(<div data-solis-portal="true" data-solis-analyzer-present={String(open)} aria-hidden={open?undefined:true} style={{pointerEvents:open?undefined:'none'}} className={finished?'fixed inset-0 z-[3000] flex items-center justify-center p-4':'fixed inset-0 z-[3000] flex items-end sm:items-center justify-center sm:p-5'}>
+    <motion.div aria-hidden="true" className={'absolute inset-0 '+(finished?'bg-stone-950/60':'bg-stone-950/55 backdrop-blur-sm')} initial={pose.reduced?false:{opacity:0}} animate={pose.scrim}
+      onClick={!finished&&open?onDismiss:undefined}/>
+    <motion.div {...(open?surface:{})} role={open?'dialog':undefined} aria-modal={open||undefined} aria-label={open?(finished?'Разбор завершён':'Разбор операций'):undefined} initial={pose.reduced?false:pose.closedPose} animate={pose.panel}
+      className={'relative '+(finished?'bg-[#FAF8F5] dark:bg-[#1C1C1E] rounded-3xl p-7 max-w-6xl w-full h-[88dvh] max-h-[820px] flex flex-col items-center justify-center text-center gap-4 shadow-2xl':'bg-[#FAF8F5] dark:bg-[#1C1C1E] text-stone-900 dark:text-white w-full max-w-6xl h-[100dvh] sm:h-[88dvh] sm:max-h-[820px] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col')}>
+      {open&&children}
+    </motion.div>
+  </div>,document.body);
+}
+function AnalyzerSurface(props:SurfaceProps){return <SolisModalVisit>{phase=><AnalyzerPanel {...props} phase={phase}/>}</SolisModalVisit>;}
+
 export const UnrecognizedAnalyzerModal: React.FC<UnrecognizedAnalyzerModalProps> = ({
   isOpen, onClose, items, categories, categoryUsage, learnedRules,
   onApplyCategoryWithRule, onApplyAllSuggestions, onAddCategory, onEditItem
@@ -70,7 +89,7 @@ export const UnrecognizedAnalyzerModal: React.FC<UnrecognizedAnalyzerModalProps>
       !categories.some(category => category.id === item.category)),
     [items, categories]
   );
-  const surface=useModalSurface(()=>{if(openPickerId)setOpenPickerId(null);else onClose();},{enabled:isOpen,variant:remaining.length?'items':'done'});
+  const escape=()=>{if(openPickerId)setOpenPickerId(null);else onClose();};
   const analyses = useMemo(() => new Map<string, AnalysisResult>(
     remaining.map(item => [
       item.id,
@@ -192,14 +211,8 @@ export const UnrecognizedAnalyzerModal: React.FC<UnrecognizedAnalyzerModalProps>
     </div>
   );
 
-  // No hooks below these returns: opening and closing never changes hook order.
-  if (!isOpen) return null;
-
-  if (!remaining.length) {
-    return createPortal(
-      <div data-solis-portal="true" className="fixed inset-0 z-[3000] bg-stone-950/60 flex items-center justify-center p-4">
-        <div {...surface} role="dialog" aria-modal="true" aria-label="Разбор завершён"
-          className="bg-[#FAF8F5] dark:bg-[#1C1C1E] rounded-3xl p-7 max-w-6xl w-full h-[88dvh] max-h-[820px] flex flex-col items-center justify-center text-center gap-4 shadow-2xl">
+  return <AnimatePresence>{isOpen&&<AnalyzerSurface key="analysis" finished={!remaining.length} onDismiss={onClose} onEscape={escape}>
+    {!remaining.length ? <>
           <CheckCheck className="mx-auto text-[#4A7C59]" size={38} />
           <h2 className="text-xl font-bold text-stone-900 dark:text-white">Все категории назначены</h2>
           <p className="text-sm text-stone-500 dark:text-stone-300">
@@ -207,16 +220,7 @@ export const UnrecognizedAnalyzerModal: React.FC<UnrecognizedAnalyzerModalProps>
           </p>
           <button type="button" onClick={onClose}
             className="w-full bg-[#4A7C59] text-white font-semibold rounded-xl py-3">Вернуться к выписке</button>
-        </div>
-      </div>, document.body
-    );
-  }
-
-  return createPortal(
-    <div data-solis-portal="true" className="fixed inset-0 z-[3000] bg-stone-950/55 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-5"
-      onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
-      <div {...surface} role="dialog" aria-modal="true" aria-label="Разбор операций"
-        className="bg-[#FAF8F5] dark:bg-[#1C1C1E] text-stone-900 dark:text-white w-full max-w-6xl h-[100dvh] sm:h-[88dvh] sm:max-h-[820px] rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col">
+    </> : <>
         <header className="bg-white dark:bg-[#252528] border-b border-stone-200 dark:border-white/10 px-4 sm:px-6 py-4 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h2 className="font-headline text-lg sm:text-xl font-bold flex items-center gap-2">
@@ -420,7 +424,6 @@ export const UnrecognizedAnalyzerModal: React.FC<UnrecognizedAnalyzerModalProps>
           <span>Правила сохраняются только при включённом «Запоминать правило». Импорт подтверждается отдельно.</span>
           <button type="button" onClick={onClose} className="rounded-xl bg-stone-100 dark:bg-white/10 px-4 py-2 text-stone-800 dark:text-white font-semibold">Закрыть</button>
         </footer>
-      </div>
-    </div>, document.body
-  );
+    </>}
+  </AnalyzerSurface>}</AnimatePresence>;
 };

@@ -1,3 +1,4 @@
+import {SolisImportReviewMotion} from './SolisImportReviewMotion';
 import {TerraSearchField,TerraSelect} from './TerraFields';
 import {TerraDialogBody} from './TerraDialogParts';
 import {TerraCloseButton} from './TerraIconButton';
@@ -85,7 +86,9 @@ function extractAccountMask(text?: string): string | undefined {
   return undefined;
 }
 
-export const ImportModal: React.FC<ImportModalProps> = ({ 
+export const ImportModal:React.FC<ImportModalProps>=props=><SolisImportReviewMotion>{motionRoot=><ImportReviewLive {...props} motionRoot={motionRoot}/>}</SolisImportReviewMotion>;
+const ImportReviewLive:React.FC<ImportModalProps & {motionRoot:React.RefObject<HTMLDivElement>}>=({
+  motionRoot,
   preview, report, reviewMode=false, internalSavings,
   onConfirm, 
   onCancel, 
@@ -107,6 +110,16 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   useBodyScrollLock();
   const viewport=useMobileViewport();
   const surface=useModalSurface(requestClose,{initialSelector:'[aria-label="Закрыть модальное окно"]'});
+  // The disabled submit can lose focus to BODY while a write is pending.
+  // On a denied acknowledgement keep keyboard control in this same review.
+  const submitOpener=useRef<HTMLButtonElement|null>(null),wasSaving=useRef(false);
+  useLayoutEffect(()=>{
+    const settled=wasSaving.current&&!isConfirmingImport;wasSaving.current=isConfirmingImport;
+    if(!settled||!importError||document.activeElement!==document.body)return;
+    const dialog=surface.ref.current;if(!dialog?.isConnected||dialog.closest('[inert]'))return;
+    const button=submitOpener.current;
+    (button?.isConnected&&!button.disabled&&dialog.contains(button)?button:dialog).focus({preventScroll:true});
+  },[isConfirmingImport,importError,surface.ref]);
   const pendingRulesRef = useRef<LearnedRule[]>([]);
   // The picker awaits persistence, but its selection callback may still close
   // over the catalog from before the parent React update.
@@ -656,7 +669,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
   );
 
   return createPortal(
-    <div data-solis-portal="true"
+    <div ref={motionRoot} data-solis-portal="true"
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           requestClose();
@@ -1001,7 +1014,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             {unassignedCount > 0 && items.length > unassignedCount && (
               <button
                 type="button"
-                onClick={() => void handleConfirm(true)}
+                onClick={e=>{submitOpener.current=e.currentTarget;void handleConfirm(true);}}
                 disabled={isConfirmingImport||readyCategorySavingsCount>0}
                 className="terra-import-partial py-2.5 px-4 rounded-xl border border-amber-600/40 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 font-bold text-xs min-h-[44px]"
                 title="Нераспознанные операции не импортируются. Их можно разобрать при повторной загрузке той же выписки."
@@ -1012,7 +1025,7 @@ export const ImportModal: React.FC<ImportModalProps> = ({
             {/* Кнопка "Подтвердить импорт" */}
             <button 
               type="button"
-              onClick={() => void handleConfirm()}
+              onClick={e=>{submitOpener.current=e.currentTarget;void handleConfirm();}}
               disabled={isConfirmingImport || items.length === 0 || unassignedCount > 0 || savingsChoiceCount>0}
               className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_PRIMARY+" terra-press terra-import-submit"}
             >

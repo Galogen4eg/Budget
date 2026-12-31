@@ -1,3 +1,4 @@
+import {SolisModalVisit} from './SolisModalVisit';
 import {TerraInput} from './TerraFields';
 import {TerraCloseButton} from './TerraIconButton';
 import { TerraDialogHeader, TerraDialogBody, TerraDialogFooter } from './TerraDialogParts';
@@ -68,7 +69,13 @@ export const calculateEndTime = (startTime: string, durationHours: number): stri
   return calendarEndTime(startTime, durationHours);
 };
 
-export const EventModal: React.FC<EventModalProps> = ({ 
+// Calendar owns its existing explicit open/onExited generation. The app-wide
+// overview launcher is conditional, so bridge its parent presence instead of
+// letting the editor default to logically open throughout a visually closing exit.
+export const EventModal:React.FC<EventModalProps> = props => props.open!==undefined
+ ? <EventEditor {...props}/>
+ : <SolisModalVisit>{phase=><EventEditor {...props} open={phase.present} onExited={phase.onMotionExit}/>}</SolisModalVisit>;
+const EventEditor: React.FC<EventModalProps> = ({
   open=true,onExited,event,
   prefill, 
   members, 

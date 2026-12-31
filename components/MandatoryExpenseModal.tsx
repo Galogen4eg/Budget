@@ -1,4 +1,7 @@
 import {TerraCloseButton} from './TerraIconButton';
+import {motion} from 'framer-motion';
+import {useSolisModalMotion} from '../hooks/useSolisModalMotion';
+import {SolisModalVisit,type ModalVisitPhase} from './SolisModalVisit';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import {useModalSurface} from '../hooks/useDialogFocus';
@@ -22,7 +25,8 @@ interface MandatoryExpenseModalProps {
   members: FamilyMember[];
 }
 
-export const MandatoryExpenseModal: React.FC<MandatoryExpenseModalProps> = ({ 
+const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> = ({
+  present,onMotionExit,
   expense, 
   onClose, 
   onSave, 
@@ -49,9 +53,10 @@ export const MandatoryExpenseModal: React.FC<MandatoryExpenseModalProps> = ({
   const requestClose=()=>{if(!isSaving)onClose();};
   // The modal surface must capture the opener before focusing this dialog.
   // Native/React autoFocus on an input would replace that opener during mount.
-  const surface=useModalSurface(requestClose,{initialSelector:'[aria-label="Закрыть"]'});
-  useBodyScrollLock();
-  useModalBackHandler(true,requestClose);
+  const surface=useModalSurface(requestClose,{enabled:present,initialSelector:'[aria-label="Закрыть"]'});
+  useBodyScrollLock(present);
+  useModalBackHandler(present,requestClose);
+  const pose=useSolisModalMotion(present,onMotionExit,surface.ref);
   const viewport=useMobileViewport();
 
   const { displayDebts: debts } = useData();
@@ -171,17 +176,16 @@ export const MandatoryExpenseModal: React.FC<MandatoryExpenseModalProps> = ({
   const selectedDebt = debts.find(d => d.id === linkedDebtId);
 
   return createPortal(
-    <div data-solis-portal="true"
-      className="fixed inset-0 z-[2000] bg-black/40 flex items-end sm:items-center justify-center p-0 sm:p-4"
-      style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}
-      onClick={() => { if (!isSaving) onClose(); }}
-      role="presentation"
-    >
-      <div {...surface} role="dialog" aria-modal="true" aria-busy={isSaving} aria-label={expense?'Редактирование платежа':'Новый обязательный платёж'} data-testid="terra-mandatory-dialog"
-        className="relative w-full max-w-[490px] h-full sm:h-auto max-h-full sm:max-h-[92dvh] bg-[var(--terra-surface)] rounded-none sm:rounded-2xl shadow-lg p-3 sm:p-4 flex flex-col gap-3 text-stone-900 dark:text-white border-0 sm:border border-[var(--terra-border)] animate-in fade-in duration-200 motion-reduce:animate-none overflow-y-auto overscroll-y-contain pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]"
+    <div data-solis-portal="true" data-solis-overlay-present={present} aria-hidden={!present||undefined} {...(!present?{inert:''}:{})}
+      className={"fixed inset-0 z-[2000] flex items-end sm:items-center justify-center p-0 sm:p-4"+(!present?" pointer-events-none":"")}
+      style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}} role="presentation">
+      <motion.div initial={pose.reduced?false:{opacity:0}} animate={pose.scrim} onClick={present?requestClose:undefined} aria-hidden="true" className="absolute inset-0 bg-black/40"/>
+      <motion.div {...surface} role={present?"dialog":undefined} aria-modal={present?"true":undefined} aria-busy={present?isSaving:undefined} aria-label={present?(expense?'Редактирование платежа':'Новый обязательный платёж'):undefined} data-testid={present?"terra-mandatory-dialog":undefined}
+        initial={pose.reduced?false:pose.closedPose} animate={pose.panel} data-solis-modal-surface="mandatory" style={!present?{height:pose.closedHeight}:undefined}
+        className="relative w-full max-w-[490px] h-full sm:h-auto max-h-full sm:max-h-[92dvh] bg-[var(--terra-surface)] rounded-none sm:rounded-2xl shadow-lg p-3 sm:p-4 flex flex-col gap-3 text-stone-900 dark:text-white border-0 sm:border border-[var(--terra-border)] overflow-y-auto overscroll-y-contain pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]"
         onClick={e => e.stopPropagation()}
       >
-        {/* Заголовок модального окна */}
+        {present&&<>{/* Заголовок модального окна */}
         <div className="flex items-start justify-between gap-2 pb-1 shrink-0">
           <h2 className="min-w-0 text-xl font-headline font-bold tracking-tight text-[var(--terra-ink)] [overflow-wrap:anywhere]">
             {expense ? 'Редактирование платежа' : 'Новый обязательный платёж'}
@@ -450,11 +454,12 @@ export const MandatoryExpenseModal: React.FC<MandatoryExpenseModalProps> = ({
             )}
           </div>
 
-        </form>
-      </div>
+        </form></>}
+      </motion.div>
     </div>,
     document.body
   );
 };
 
+export const MandatoryExpenseModal:React.FC<MandatoryExpenseModalProps>=(props)=><SolisModalVisit>{phase=><MandatoryContents {...props} {...phase}/>}</SolisModalVisit>;
 export default MandatoryExpenseModal;

@@ -33,11 +33,11 @@ export const NotificationsModal: React.FC<NotificationsModalProps> = ({ onClose,
  const onDialogKeyDown=useDialogFocus(dialogRef,closeRef,onClose,{enabled:present});
  return createPortal(
   <div data-solis-portal="true" data-solis-overlay-present={present} className="solis-notification-overlay fixed inset-0 z-[2000]">
-   <motion.div initial={reduced?false:{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={{duration:reduced?0:.26,ease:'easeOut'}} onClick={present?onClose:undefined} aria-hidden="true" className="absolute inset-0 solis-overlay-scrim"/>
+   <motion.div initial={reduced?false:{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} transition={{duration:reduced?0:.26,ease:[.25,.1,.25,1]}} onClick={present?onClose:undefined} aria-hidden="true" className="absolute inset-0 solis-overlay-scrim"/>
    <motion.div ref={dialogRef} tabIndex={-1} data-terra-dialog role={present?"dialog":undefined} aria-modal={present?"true":undefined} aria-hidden={!present||undefined} aria-labelledby={present?headingId:undefined}
     onKeyDown={onDialogKeyDown}
     data-terra-settle-panel data-testid={present?"terra-notifications-dialog":undefined} data-solis-overlay-exit={!present?"notifications":undefined}
-    initial={reduced?false:{opacity:0,y:-8,scale:.96}} animate={{opacity:1,y:0,scale:1}} exit={reduced?{opacity:0}:{opacity:0,y:-8,scale:.96}} transition={{duration:reduced?0:.30,ease:[.22,1.32,.36,1]}}
+    initial={reduced?false:{opacity:0,y:-8,scale:.96}} animate={{opacity:1,y:0,scale:1}} exit={reduced?{opacity:0}:{opacity:0,y:-8,scale:.96}} transition={reduced?{duration:0}:{duration:.30,ease:[.22,1.32,.36,1],opacity:{duration:.20,ease:[.25,.1,.25,1]}}}
     style={!present?{height:measuredHeight.current}:undefined} className="solis-notification-panel bg-[var(--terra-surface)] text-[var(--terra-ink)] flex flex-col overflow-hidden">
     {present&&<><TerraDialogHeader className="flex-wrap">
      <div className="flex items-center gap-2 min-w-0">

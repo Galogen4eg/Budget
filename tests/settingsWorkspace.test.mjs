@@ -87,8 +87,8 @@ test('V6.2 editors only open on request and use acknowledged persistence',()=>{
  assert.match(s,/data-settings-design="v6.2"/);
  assert.match(s,/await onUpdate\(patch\);[\s\S]*?return true;/);
  assert.match(e,/if\(await onSave\(amount,onSaveDate\?day:undefined\)\)/);
- assert.match(e,/useModalSurface\(close\)/);
- assert.match(e,/useModalBackHandler\(true,close\)/);
+ assert.match(e,/useModalSurface\(close,\{enabled:present\}\)/);
+ assert.match(e,/useModalBackHandler\(present,close\)/);
  assert.match(c,/await onUpdateRules\(previous=>/);
  assert.match(d,/if\(householdPersonal\)await deletePersonalItem\(familyId,user.uid,'rules',id\)/);
  assert.match(d,/else await deleteItem\(familyId,'rules',id\)/);

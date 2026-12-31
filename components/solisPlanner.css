@@ -148,3 +148,5 @@ html[data-warm-reduced-motion=true] [data-solis-wallet-tilt] .warm-wallet-face{t
  [data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face .warm-wallet-format{grid-column:3!important;grid-row:1!important;justify-self:end!important;align-self:start!important;}
  [data-solis-home-view=wallet] [data-wallet-view=grid] .warm-wallet-face .warm-wallet-show-code{grid-column:3!important;grid-row:2!important;align-self:end!important;}
 }
+
+[data-solis-home-view=calendar] [data-task-completed=true] .warm-agenda-title{color:var(--solis-ink);opacity:.55;}

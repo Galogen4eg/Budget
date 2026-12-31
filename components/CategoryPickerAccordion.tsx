@@ -1,3 +1,4 @@
+import {AnimatePresence} from 'framer-motion';
 import React, { useState, useMemo } from 'react';
 import { Search, X, ChevronDown, ChevronRight, Check, Plus, Tag, FolderPlus, Maximize2 } from 'lucide-react';
 import { Category, TransactionType } from '../types';
@@ -523,7 +524,7 @@ export const CategoryPickerAccordion: React.FC<CategoryPickerAccordionProps> = (
         })}
       </div>
 
-      {isDesktopModalOpen && (
+      <AnimatePresence>{isDesktopModalOpen && (
         <DesktopCategoryPickerModal
           isOpen={isDesktopModalOpen}
           onClose={() => setIsDesktopModalOpen(false)}
@@ -537,7 +538,7 @@ export const CategoryPickerAccordion: React.FC<CategoryPickerAccordionProps> = (
           }}
           onAddCategory={onAddCategory}
         />
-      )}
+      )}</AnimatePresence>
     </div>
   );
 };

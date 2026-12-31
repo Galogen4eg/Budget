@@ -2446,6 +2446,8 @@ await scenario('SAVINGS automatic Alfa mapping, both directions, mixed-account g
   const savedBefore=await snapshot(rows),queuedBefore=await snapshot(inbox);
   await btn(panel(a,'budget'),'Синхронизация Альфа-Банка').click();
   const sync=a.getByTestId('alfa-sync-dialog');
+  // The actual unpaired status request resolves after the modal mounts.
+  await btn(sync,'Подключить компьютер').waitFor({state:'visible'});
   const viewport=a.viewportSize();
   await mkdir('artifacts/terra-v2-pilot',{recursive:true});
   for(const [width,height] of [[320,568],[1280,800]]){

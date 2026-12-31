@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('drilldown layouts expose actual view state and no fabricated claims',()=>{
  for(const path of ['components/DrillDownModal.tsx','components/DrillDownMobile.tsx']){
-  const s=read(path);assert.match(s,/data-testid="transaction-drilldown" data-view=\{viewMode\}/);
+  const s=read(path);assert.match(s,/data-testid=\{(?:open\?'transaction-drilldown':undefined|closing\?undefined:'transaction-drilldown')\}/);assert.match(s,/data-view=\{(?:open\?viewMode:undefined|closing\?undefined:viewMode)\}/);assert.match(s,/animate=\{pose.panel\}/);assert.match(s,/animate=\{pose.scrim\}/);
   assert.doesNotMatch(s,/Синхронизировано минуту назад|Пиковые дни: Пятница и суббота|67%|92% операций|-18% к августу|Траты на 18%|17 сен|В норме графика/);
  }
  const audit=read('tests/navigationAudit.mjs');

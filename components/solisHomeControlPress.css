@@ -1,0 +1,8 @@
+/* Reference #shop-clear-done-btn and #cal-add-event-btn. Don't compact the
+   44px target or touch unrelated destructive actions, day selection or cards. */
+@media (prefers-reduced-motion:no-preference){
+ html:not([data-warm-reduced-motion=true]) :is([data-solis-home-view=shopping] button[data-solis-clear-purchased=idle],[data-solis-home-view=calendar] button[data-solis-add-event-press]):not(:disabled):not([aria-disabled=true]){
+  transition:scale .24s cubic-bezier(.22,1.32,.36,1),background-color .2s ease,border-color .2s ease,color .2s ease,opacity .2s ease,box-shadow .22s ease;
+ }
+ html:not([data-warm-reduced-motion=true]) :is([data-solis-home-view=shopping] button[data-solis-clear-purchased=idle],[data-solis-home-view=calendar] button[data-solis-add-event-press]):not(:disabled):not([aria-disabled=true]):active{scale:.958;}
+}

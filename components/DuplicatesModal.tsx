@@ -3,11 +3,11 @@ import {TerraCloseButton} from './TerraIconButton';
 
 import React, { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import {motion, AnimatePresence} from 'framer-motion';
-import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
+import {motion} from 'framer-motion';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import useBodyScrollLock from '../hooks/useBodyScrollLock';
-import { terraTransition } from '../utils/uiMotion';
+import {useSolisModalMotion} from '../hooks/useSolisModalMotion';
+import {SolisModalVisit,type ModalVisitPhase} from './SolisModalVisit';
 import { X, Copy, Trash2, CheckCircle2, ShieldCheck, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { Transaction,Category } from '../types';
@@ -25,7 +25,7 @@ interface DuplicatesModalProps {
   reconciliation?: {categories:Category[];onRead:(file:File)=>Promise<AlfaReconcileReport>;onApply:(choices:AlfaReconcileChoice[])=>Promise<number>};
 }
 
-const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose, onDelete, onIgnore, ignoredPairs = [],reconciliation,reconciliationOnly=false }) => {
+const DuplicateContents: React.FC<DuplicatesModalProps & ModalVisitPhase> = ({ present,onMotionExit, transactions, onClose, onDelete, onIgnore, ignoredPairs = [],reconciliation,reconciliationOnly=false }) => {
   const [reconcileOpen,setReconcileOpen]=useState(reconciliationOnly);
   const [reconcileBusy,setReconcileBusy]=useState(false);
   const [selectedToDelete, setSelectedToDelete] = useState<Set<string>>(new Set());
@@ -95,12 +95,12 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
 
   const [deleting,setDeleting] = useState(false);
   const requestClose=()=>{if(!deleting&&!isIgnoring&&!reconcileBusy)onClose();};
-  const surface=useModalSurface(requestClose,{initialSelector:'[aria-label="Закрыть проверку дублей"]'});
+  const surface=useModalSurface(requestClose,{enabled:present,initialSelector:'[aria-label="Закрыть проверку дублей"]'});
   const closeButtonRef=React.useRef<HTMLButtonElement>(null);
   // Move focus before a conditional action removes its own focused DOM node.
   const focusReviewClose=()=>closeButtonRef.current?.focus({preventScroll:true});
-  useBodyScrollLock(true);
-  const reduced=Boolean(useReducedMotion());
+  useBodyScrollLock(present);
+  const pose=useSolisModalMotion(present,onMotionExit,surface.ref);
   const handleExecute = async () => {
       if (!selectedToDelete.size || deleting || isIgnoring) return;
       if(!isDuplicateSelectionSafe(duplicateGroups,selectedToDelete)){
@@ -146,28 +146,13 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
   };
 
   return createPortal(
-    <div data-solis-portal="true" className="fixed inset-0 z-[2000] flex items-end md:items-center justify-center p-0 md:p-4">
-      <motion.div 
-        initial={reduced?false:{opacity:0}}
-        animate={{opacity:1}}
-        exit={{opacity:0}}
-        transition={terraTransition(reduced)}
-        onClick={requestClose}
-        className="absolute inset-0 bg-black/40" 
-      />
-      
-      <motion.div
-        {...surface} aria-busy={deleting||isIgnoring||reconcileBusy}
-        initial={reduced?false:{opacity:0,y:4}}
-        animate={{opacity:1,y:0}}
-        exit={{opacity:0}}
-        transition={terraTransition(reduced)} 
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="duplicate-review-heading"
+    <div data-solis-portal="true" data-solis-overlay-present={present} aria-hidden={!present||undefined} {...(!present?{inert:''}:{})} className={"fixed inset-0 z-[2000] flex items-end md:items-center justify-center p-0 md:p-4"+(!present?" pointer-events-none":"")}>
+      <motion.div initial={pose.reduced?false:{opacity:0}} animate={pose.scrim} onClick={present?requestClose:undefined} aria-hidden="true" className="absolute inset-0 bg-black/40"/>
+      <motion.div {...surface} aria-busy={present?(deleting||isIgnoring||reconcileBusy):undefined} role={present?"dialog":undefined} aria-modal={present?"true":undefined}
+        aria-labelledby={present?"duplicate-review-heading":undefined} initial={pose.reduced?false:pose.closedPose} animate={pose.panel} data-solis-modal-surface="duplicates" style={!present?{height:pose.closedHeight}:undefined}
         className="relative bg-[var(--terra-surface)] text-[var(--terra-ink)] w-full max-w-xl md:rounded-[24px] rounded-t-[24px] shadow-2xl overflow-hidden flex flex-col h-[100dvh] md:h-auto max-h-[100dvh] md:max-h-[90dvh] pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)]"
       >
-        <TerraDialogHeader>
+        {present&&<><TerraDialogHeader>
           <div className="flex items-center gap-3 min-w-0">
               <div className="p-2 shrink-0 bg-orange-50 dark:bg-orange-900/30 rounded-full text-[var(--terra-offline-text)]">
                   <Copy size={20} />
@@ -279,10 +264,12 @@ const DuplicatesModal: React.FC<DuplicatesModalProps> = ({ transactions, onClose
                 </button>
             </TerraDialogFooter>
         )}
+      </>}
       </motion.div>
     </div>,
     document.body
   );
 };
 
+const DuplicatesModal:React.FC<DuplicatesModalProps>=(props)=><SolisModalVisit>{phase=><DuplicateContents {...props} {...phase}/>}</SolisModalVisit>;
 export default DuplicatesModal;

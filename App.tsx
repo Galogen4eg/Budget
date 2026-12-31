@@ -194,12 +194,12 @@ export default function App() {
   const familyMotionKey=JSON.stringify([tabScope,solisRoute.hub,solisRoute.section,activeTab]);
   const committedFamilyEntry=useRef({key:familyMotionKey,scope:tabScope,tab:activeTab,hub:solisRoute.hub,sequence:0,sectionMotion:false,parentMotion:true});
   const formerFamilyEntry=committedFamilyEntry.current;
-  const familyMotionEntry=formerFamilyEntry.key===familyMotionKey?formerFamilyEntry:{key:familyMotionKey,scope:tabScope,tab:activeTab,hub:solisRoute.hub,sequence:formerFamilyEntry.sequence+1,sectionMotion:formerFamilyEntry.scope===tabScope&&formerFamilyEntry.tab==='chat'&&activeTab==='chat',parentMotion:formerFamilyEntry.scope!==tabScope||formerFamilyEntry.hub!==solisRoute.hub||formerFamilyEntry.tab!==activeTab};
+  const familyMotionEntry=formerFamilyEntry.key===familyMotionKey?formerFamilyEntry:{key:familyMotionKey,scope:tabScope,tab:activeTab,hub:solisRoute.hub,sequence:formerFamilyEntry.sequence+1,sectionMotion:formerFamilyEntry.scope===tabScope&&formerFamilyEntry.tab==='chat'&&activeTab==='chat',parentMotion:formerFamilyEntry.scope!==tabScope||formerFamilyEntry.hub!==solisRoute.hub};
   useLayoutEffect(()=>{committedFamilyEntry.current=familyMotionEntry;},[familyMotionKey]);
   const familyEntryKey=JSON.stringify([tabScope,familyMotionEntry.sequence]);
   const familySectionMotion=familyMotionEntry.sectionMotion;
   const familyParentEntry=useSolisFamilyParentEntry(familyEntryKey,activeTab==='chat'&&!pendingHub&&!isAuthLoading&&Boolean(user||isOfflineMode),!familySectionMotion);
-  const routeEntry=useSolisRouteEntry(familyEntryKey,activeTab!=='chat'&&!pendingHub&&!isAuthLoading&&Boolean(user||isOfflineMode),familyMotionEntry.parentMotion,activeTab!=='overview',activeTab==='overview');
+  const routeEntry=useSolisRouteEntry(familyEntryKey,activeTab!=='chat'&&!pendingHub&&!isAuthLoading&&Boolean(user||isOfflineMode),familyMotionEntry.parentMotion,activeTab!=='overview',activeTab==='overview'||((solisRoute.hub==='operations'||(solisRoute.hub==='finance'&&solisRoute.section!=='dashboard'))&&familyMotionEntry.parentMotion));
   const routeMotionAttrs=(tab:string)=>activeTab===tab?{ref:routeEntry.ref,'data-solis-parent-enter':routeEntry.parentEnter?'true':'false','data-solis-section-enter':routeEntry.sectionEnter?'true':'false','data-solis-stagger-enter':routeEntry.staggerEnter?'true':'false'}:{};
 
   const tabScopeRef=useRef(tabScope);tabScopeRef.current=tabScope;
@@ -337,7 +337,9 @@ export default function App() {
     }
     intendedHub.current=hub;
     const node=document.querySelector<HTMLElement>('[data-tab-panel].flex');
-    if(route.tab===activeTab||!node||!node.animate||document.documentElement.dataset.warmReducedMotion==='true'||window.matchMedia('(prefers-reduced-motion: reduce)').matches||document.hidden){goSolis(route);return;}
+    // Route motion follows the public hub, not its backing data panel. Two
+    // different hubs can share one panel; keep the same inert/finish guards.
+    if(!node||!node.animate||document.documentElement.dataset.warmReducedMotion==='true'||window.matchMedia('(prefers-reduced-motion: reduce)').matches||document.hidden){goSolis(route);return;}
     // Latest intent is immediately reflected by the persistent lens. Only the
     // old canonical view exits; it stays inert until the new one is committed.
     const style=getComputedStyle(node),start={opacity:style.opacity,transform:style.transform==='none'?'translateY(0) scale(1)':style.transform,filter:style.filter==='none'?'blur(0)':style.filter};
@@ -1792,7 +1794,8 @@ export default function App() {
                 onOpenDuplicates={() => {setAssistantReconciliation(false);setIsDuplicatesOpen(true);}}
                 onEditGoal={goal=>{setEditingGoal(goal);setIsGoalModalOpen(true);}} 
             />}</AnimatePresence>
-        {/* Drilldown manages its own bounded close fade; nested chart layout must not hold portal focus. */}
+        {/* Scope changes discard retained geometry; closed visits never retain financial content. */}
+        <AnimatePresence key={warmScope+':drill:'+Boolean(settings.privacyMode)}>
             {drillDownState && <DrillDownModal
                 key="drilldown-modal"
                 categoryId={drillDownState.categoryId} initialView={drillDownState.initialView}
@@ -1809,7 +1812,7 @@ export default function App() {
                 onEditTransaction={handleEditTransaction}
                 currentMonth={currentMonth} onPeriodChange={setCurrentMonth}
                 selectedDate={drillDownState.budgetMonthScope?null:selectedDate}
-            />}
+            />}</AnimatePresence>
 
         {/* Hidden input for importing statements */}
         <input 

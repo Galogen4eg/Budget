@@ -507,6 +507,21 @@ async function checkButtons(){
   const body=page.getByTestId('terra-day-detail');await expectVisible(body);
   check(await body.getAttribute('aria-modal')==='true','Day details modal semantics');
   for(const metric of ['day-detail-net','day-detail-income','day-detail-expense'])await expectVisible(body.getByTestId(metric));
+  // Measure the real final panel pose, not its finite R9 entrance frame.
+  await body.evaluate(el=>new Promise((resolve,reject)=>{
+    let frame=0,last=null,stable=0;
+    const timer=setTimeout(()=>{cancelAnimationFrame(frame);reject(Error('Day detail motion did not settle: '+JSON.stringify({rect:last,transform:getComputedStyle(el).transform,opacity:getComputedStyle(el).opacity})));},3000);
+    const sample=()=>{
+      const r=el.getBoundingClientRect(),css=getComputedStyle(el),t=css.transform;
+      const m=t==='none'?new DOMMatrixReadOnly():new DOMMatrixReadOnly(t);
+      const v=[r.left,r.top,r.right,r.bottom];
+      const identity=m.is2D&&[m.a-1,m.b,m.c,m.d-1,m.e,m.f].every(n=>Math.abs(n)<.00001);
+      stable=identity&&Number(css.opacity)===1?(last&&v.every((n,i)=>Math.abs(n-last[i])<.001)?stable+1:1):0;
+      last=v;
+      if(stable<3){frame=requestAnimationFrame(sample);return;}
+      clearTimeout(timer);resolve();
+    };frame=requestAnimationFrame(sample);
+  }));
   const close=button(body,'Закрыть детали дня');check(meetsTouchTarget(await close.boundingBox()),'Day details close target too small');
   action='close day details';await close.click();await body.waitFor({state:'hidden'});
  });

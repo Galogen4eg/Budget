@@ -1,3 +1,5 @@
+import {SolisModalVisit,type ModalVisitPhase} from './SolisModalVisit';
+import {useSolisModalMotion} from '../hooks/useSolisModalMotion';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import {motion, AnimatePresence} from 'framer-motion';
@@ -29,8 +31,9 @@ export interface MobileCategoryPickerModalProps {
  * Mobile Category Picker Modal matching the user's mobile stack HTML/CSS prototype
  * Features drawer-transition for creation, popIn subcategory card animation, and clean subcategory move
  */
-export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps> = ({
-  isOpen,
+export const MobileCategoryPickerModal:React.FC<MobileCategoryPickerModalProps>=props=><SolisModalVisit>{phase=><MobileCategoryPickerModalVisit {...props} phase={phase}/>}</SolisModalVisit>;
+const MobileCategoryPickerModalVisit:React.FC<MobileCategoryPickerModalProps & {phase:ModalVisitPhase}> = ({
+  isOpen:requested,phase,
   onClose,
   categories,
   selectedCategoryId,
@@ -39,6 +42,9 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
   transactionType,
   transactions = []
 }) => {
+  const isOpen=requested&&phase.present;
+  const panelRef=useRef<HTMLDivElement>(null);
+  const pose=useSolisModalMotion(isOpen,phase.onMotionExit,panelRef);
   const movePending = useRef(false);
   const [moveError,setMoveError] = useState('');
   const [isMoving,setIsMoving] = useState(false);
@@ -314,26 +320,22 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div 
-          initial={reduced?false:{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={terraTransition(reduced,.18)}
+    <motion.div
+          data-solis-picker-present={isOpen?'true':'false'} aria-hidden={!isOpen||undefined}
+          style={!isOpen?{pointerEvents:'none'}:undefined}
+          initial={reduced?false:{opacity:0}} animate={pose.scrim}
           className="fixed inset-0 z-50 flex items-center justify-center p-0 bg-black/40 overflow-y-auto"
-          {...surface} role="dialog"
-          aria-modal="true" aria-label="Выбор категории"
+          {...(isOpen?surface:{})} role={isOpen?'dialog':undefined}
+          aria-modal={isOpen?'true':undefined} aria-label={isOpen?'Выбор категории':undefined}
         >
       <motion.div 
-        data-terra-picker-panel="mobile"
-        initial={reduced?false:{ y: 8, opacity: 0 }}
-        animate={{ y: 0, opacity: 1 }}
-        exit={{ y: 8, opacity: 0 }}
-        transition={terraTransition(reduced,.20)}
+        ref={panelRef} data-terra-picker-panel={isOpen?'mobile':undefined}
+        initial={reduced?false:pose.closedPose} animate={pose.panel}
+        style={pose.closedHeight?{height:pose.closedHeight}:undefined}
         className="terra-editor-shell relative w-full h-full sm:h-auto max-h-full min-h-0 sm:max-w-2xl bg-[var(--terra-canvas)] sm:rounded-2xl border border-[var(--terra-border)] shadow-2xl overflow-hidden font-body text-[#2E3230] dark:text-stone-100 flex flex-col my-auto"
         onClick={(e) => e.stopPropagation()}
       >
+        {isOpen&&<>
         
         {/* Top Header */}
         <header className="terra-editor-header px-3 py-2 bg-[var(--terra-surface)] border-b border-[var(--terra-border)] flex items-center justify-between gap-2 shrink-0 select-none relative z-30">
@@ -568,10 +570,10 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
                   <AnimatePresence initial={false}>
                     {isExpanded && (
                       <motion.div 
-                        initial={{ height: 0, opacity: 0 }}
+                        initial={reduced?false:{height:0,opacity:0}}
                         animate={{ height: 'auto', opacity: 1 }}
                         exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.25, ease: 'easeInOut' }}
+                        transition={reduced?{duration:0}:{duration:.25,ease:'easeInOut'}}
                         className="overflow-hidden"
                       >
                         <div className="warm-mobile-category-grid grid grid-cols-2 gap-2 text-xs font-body pt-3 mt-1">
@@ -727,10 +729,9 @@ export const MobileCategoryPickerModal: React.FC<MobileCategoryPickerModalProps>
           </div>
         )}
 
+        </>}
       </motion.div>
     </motion.div>
-  )}
-</AnimatePresence>
   );
 };
 

@@ -1,3 +1,5 @@
+import './solisConfirmedCheck.css';
+import {bindSolisConfirmedCheck} from '../utils/solisConfirmedCheck';
 import {currentWarmFeedbackScope,triggerWarmFeedback} from '../utils/warmFeedback';
 import { TerraEmptyState } from './TerraEmptyState';
 import { FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE } from './filterUiTokens';
@@ -32,15 +34,9 @@ function AgendaTaskMark({checked,move,onStart,onFinish}:{checked:boolean;move?:T
  const ref=React.useRef<HTMLSpanElement>(null),reduced=useReducedMotion();
  React.useLayoutEffect(()=>{
   const node=ref.current;if(!node||!move||reduced)return;
-  const required=new Set(checked?['warm-task-pulse','warm-task-draw']:['warm-task-pulse']),started=new Set<string>(),finished=new Set<string>();let owned=onStart(move,node);
-  const relevant=(e:AnimationEvent)=>required.has(e.animationName)&&(e.animationName==='warm-task-pulse'?e.target===node:e.target===node.querySelector('.warm-task-path'));
-  const start=(e:AnimationEvent)=>{if(relevant(e)&&onStart(move,node)){owned=true;started.add(e.animationName);}};
-  const end=(e:AnimationEvent)=>{if(owned&&relevant(e)&&started.has(e.animationName)){finished.add(e.animationName);if(finished.size===required.size)onFinish(move,node);}};
-  const cancel=(e:AnimationEvent)=>{if(owned&&relevant(e))onFinish(move,node);};
-  node.addEventListener('animationstart',start);node.addEventListener('animationend',end);node.addEventListener('animationcancel',cancel);
-  return()=>{node.removeEventListener('animationstart',start);node.removeEventListener('animationend',end);node.removeEventListener('animationcancel',cancel);if(owned)queueMicrotask(()=>{if(!taskRowVisible(node))onFinish(move,node);});};
+  return bindSolisConfirmedCheck(node,checked,()=>onStart(move,node),()=>onFinish(move,node),()=>taskRowVisible(node));
  },[move,checked,reduced]);
- return <span ref={ref} className="warm-task-check" data-solis-task-animate={Boolean(move)&&!reduced||undefined}>{checked&&<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path className="warm-task-path" d="M3 8l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" pathLength="1" strokeDasharray="1"/></svg>}</span>;
+ return <span ref={ref} className="warm-task-check" data-solis-check={checked?'on':'off'} data-solis-check-moving={Boolean(move)&&!reduced||undefined}>{checked&&<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path className="warm-task-path" d="M3 8l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" pathLength="1" strokeDasharray="1"/></svg>}</span>;
 }
 export const FamilyAgendaPanel:React.FC<Props>=({
  active=true,events,members,onOpenEvent,onToggleTask,onEnableReminders,remindersEnabled,pushEnabled=false,telegramRemindersEnabled=false,telegramConfigured=false,onToggleTelegramReminders

@@ -193,7 +193,7 @@ html.dark [data-warm-kinetic="foundation"][data-heritage="overview"] {
 [data-warm-kinetic="foundation"] .terra-overview-scope button[aria-pressed=true] {box-shadow:none;background:var(--accent-sage-soft);color:var(--accent-sage);font-weight:600;}
 [data-warm-kinetic="foundation"] button:focus-visible {outline:2px solid var(--terra-focus);outline-offset:2px;}
 [data-warm-kinetic="foundation"] .terra-press {transition:background-color 140ms var(--warm-ease),color 140ms var(--warm-ease),transform 120ms ease-out;}
-[data-warm-kinetic="foundation"] .terra-press:active {transform:scale(.96);}
+[data-warm-kinetic="foundation"] .terra-press:active:where(:not([data-solis-shell] *,[data-solis-portal] *)) {transform:scale(.96);}
 @media(max-width:767px) {
   [data-warm-kinetic="foundation"][data-heritage="overview"][data-overview-composition="b-plus-r2"] [data-overview-financial-summary] [data-overview-summary-zone="balance"] .terra-overview-main-amount:not([data-wide-money="true"]) {
     font-size:clamp(32px,10.8vw,42px);

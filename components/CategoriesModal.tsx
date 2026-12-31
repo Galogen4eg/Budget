@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Category, AppSettings, Transaction } from '../types';
+import {AnimatePresence} from 'framer-motion';
 import DesktopCategoryPickerModal from './DesktopCategoryPickerModal';
 import MobileCategoryPickerModal from './MobileCategoryPickerModal';
 import useBodyScrollLock from '../hooks/useBodyScrollLock';
@@ -43,43 +44,22 @@ export const CategoriesModal: React.FC<CategoriesModalProps> = ({
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  if (!isOpen) return null;
-
-  if (isDesktop) {
-    return (
-      <DesktopCategoryPickerModal
-        isOpen={isOpen}
-        onClose={onClose}
-        categories={categories}
-        selectedCategoryId={initialCategoryId}
-        onSelectCategory={(categoryId) => {
-          if (onSelectCategory) {
-            onSelectCategory(categoryId);
-          }
-          onClose();
-        }}
-        onAddCategory={onAddCategory}
-        transactions={transactions}
-      />
-    );
-  }
-
-  return (
-    <MobileCategoryPickerModal
-      isOpen={isOpen}
-      onClose={onClose}
-      categories={categories}
-      selectedCategoryId={initialCategoryId}
-      onSelectCategory={(categoryId) => {
-        if (onSelectCategory) {
-          onSelectCategory(categoryId);
-        }
-        onClose();
-      }}
-      onAddCategory={onAddCategory}
-      transactions={transactions}
-    />
-  );
+  const Picker=isDesktop?DesktopCategoryPickerModal:MobileCategoryPickerModal;
+  // The router must remain mounted while the selected child is exiting.
+  // Distinct viewport keys release the old focus owner on responsive changes.
+  return <AnimatePresence>{isOpen&&<Picker
+    key={isDesktop?'desktop-category-picker':'mobile-category-picker'}
+    isOpen={isOpen}
+    onClose={onClose}
+    categories={categories}
+    selectedCategoryId={initialCategoryId}
+    onSelectCategory={(categoryId) => {
+      if(onSelectCategory)onSelectCategory(categoryId);
+      onClose();
+    }}
+    onAddCategory={onAddCategory}
+    transactions={transactions}
+  />}</AnimatePresence>;
 };
 
 export default CategoriesModal;

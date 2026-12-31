@@ -267,6 +267,7 @@ html[data-warm-reduced-motion=true] .solis-trend-line{animation:none!important;}
 /* Reference motion timings for the Overview vertical slice only. The real
  * odometer value still originates in WarmRollingMoney. No delayed privacy. */
 @media(prefers-reduced-motion:no-preference){
+ html:not([data-warm-reduced-motion=true]) [data-solis-shell][data-solis-active-tab=overview] [data-tab-panel=overview][data-solis-stagger-enter=true].flex :is(.solis-mobile-intro,[data-overview-toolbar]){animation:solis-card-in .52s var(--solis-ease) 18ms backwards;}
  html:not([data-warm-reduced-motion=true]) [data-solis-shell][data-solis-active-tab=overview] [data-tab-panel=overview][data-solis-stagger-enter=true].flex :is(.solis-hero,.solis-period,.solis-actions,.solis-lower-pair){animation:solis-card-in .52s var(--solis-ease) backwards;animation-delay:70ms;}
  html:not([data-warm-reduced-motion=true]) [data-solis-shell][data-solis-active-tab=overview] [data-tab-panel=overview][data-solis-stagger-enter=true].flex .solis-period{animation-delay:122ms;}
  html:not([data-warm-reduced-motion=true]) [data-solis-shell][data-solis-active-tab=overview] [data-tab-panel=overview][data-solis-stagger-enter=true].flex .solis-actions{animation-delay:174ms;}

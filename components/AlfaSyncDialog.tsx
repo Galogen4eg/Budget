@@ -1,3 +1,6 @@
+import {motion} from 'framer-motion';
+import {SolisModalVisit,type ModalVisitPhase} from './SolisModalVisit';
+import {useSolisModalMotion} from '../hooks/useSolisModalMotion';
 import React,{useEffect,useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {RefreshCw,Monitor,Landmark,ChevronRight,ChevronLeft,FileSearch,History} from 'lucide-react';
@@ -15,20 +18,26 @@ const button='min-h-[44px] rounded-xl px-3 py-2 text-sm font-semibold border bor
 type View='home'|'connect'|'preview'|'journal';
 const navClass='w-full min-h-[48px] flex items-center gap-3 text-left px-2 py-2 rounded-lg hover:bg-[var(--terra-surface-alt)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]';
 const primary=button+' bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)]';
-export function AlfaSyncDialog({uid,familyId,onClose,onPreviewFile,privacyMode=false}:{uid:string;familyId:string;privacyMode?:boolean;onClose:()=>void;onPreviewFile:(file:File)=>Promise<AlfaPreviewRow[]>}){
+type AlfaDialogProps={uid:string;familyId:string;privacyMode?:boolean;onClose:()=>void;onPreviewFile:(file:File)=>Promise<AlfaPreviewRow[]>};
+export function AlfaSyncDialog(props:AlfaDialogProps){
+ return <SolisModalVisit>{phase=><AlfaContents {...props} {...phase}/>}</SolisModalVisit>;
+}
+function AlfaContents({uid,familyId,onClose,onPreviewFile,privacyMode=false,present,onMotionExit}:AlfaDialogProps & ModalVisitPhase){
  const [status,setStatus]=useState<AlfaSyncStatus|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[key,setKey]=useState(''),[confirmPair,setConfirmPair]=useState(false);
  const [view,setView]=useState<View>('home'),[confirmRun,setConfirmRun]=useState(false);
  const [preview,setPreview]=useState<AlfaPreviewRow[]|null>(null),[previewBusy,setPreviewBusy]=useState(false),[previewError,setPreviewError]=useState(''),[limit,setLimit]=useState(50);
  const [previewName,setPreviewName]=useState('');
  const lock=useRef(false),active=useRef(true),previewLock=useRef(false),previewGeneration=useRef(0);
- useBodyScrollLock(true);useModalBackHandler(true,onClose);
- const surface=useModalSurface(onClose,{initialSelector:'[aria-label="Закрыть синхронизацию"]'});
+ useBodyScrollLock(present);useModalBackHandler(present,onClose);
+ const surface=useModalSurface(onClose,{enabled:present,initialSelector:'[aria-label="Закрыть синхронизацию"]'});
+ const pose=useSolisModalMotion(present,onMotionExit,surface.ref);
  useEffect(()=>{
+  if(!present)return; // A retained visual exit must never poll or receive status.
   active.current=true;const controller=new AbortController();
   const refresh=async()=>{if(lock.current)return;try{const next=await alfaSyncRequest(uid,'status',controller.signal);if(!controller.signal.aborted&&!lock.current){setStatus(next);setError('');}}catch(e){if(!controller.signal.aborted&&!lock.current)setError(e instanceof Error?e.message:'Статус недоступен');}};
   void refresh();const timer=setInterval(()=>void refresh(),10000);
   return()=>{active.current=false;controller.abort();clearInterval(timer);previewGeneration.current++;};
- },[uid]);
+ },[uid,present]);
  const action=async(name:'pair'|'request'|'revoke'|'cancel')=>{
   if(lock.current)return;lock.current=true;setBusy(true);setError('');
   try{const result=await alfaSyncRequest(uid,name);if(active.current){setStatus(result);setKey(result.pairingToken??'');setConfirmPair(false);setConfirmRun(false);}}
@@ -48,10 +57,10 @@ export function AlfaSyncDialog({uid,familyId,onClose,onPreviewFile,privacyMode=f
  const lastVerified=status?.journal.filter(row=>row.outcome==='verified').sort((a,b)=>b.finishedAt-a.finishedAt)[0];
  const heading={home:'Синхронизация Альфа-Банка',connect:'Подключение компьютера',preview:'Предварительный просмотр',journal:'История синхронизаций'}[view];
  const counts=preview?.reduce((result,item)=>{result[item.kind]++;return result;},{new:0,transfer:0,duplicate:0,queued:0,review:0});
- return createPortal(<div data-solis-portal="true" className="fixed inset-0 z-[3000] flex items-end md:items-center justify-center p-0 md:p-4">
-  <div className="absolute inset-0 bg-black/40" onClick={onClose} aria-hidden="true"/>
-  <section {...surface} role="dialog" aria-modal="true" aria-label="Синхронизация Альфа-Банка" data-testid="alfa-sync-dialog" className="relative w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-t-2xl md:rounded-2xl border border-[var(--terra-border)]">
-   <header className="shrink-0 flex items-center justify-between gap-2 p-4 border-b border-[var(--terra-border)]">
+ return createPortal(<div data-solis-portal="true" data-solis-overlay-present={present} aria-hidden={!present||undefined} {...(!present?{inert:''}:{})} className={'fixed inset-0 z-[3000] flex items-end md:items-center justify-center p-0 md:p-4'+(!present?' pointer-events-none':'')}>
+  <motion.div className="absolute inset-0 bg-black/40" onClick={present?onClose:undefined} aria-hidden="true" initial={pose.reduced?false:{opacity:0}} animate={pose.scrim}/>
+  <motion.section {...surface} role={present?'dialog':undefined} aria-modal={present?'true':undefined} aria-label={present?'Синхронизация Альфа-Банка':undefined} data-testid={present?"alfa-sync-dialog":undefined} data-solis-modal-surface="alfa-sync" initial={pose.reduced?false:pose.closedPose} animate={pose.panel} style={pose.closedHeight?{height:pose.closedHeight}:undefined} className="relative w-full max-w-md max-h-[90dvh] flex flex-col overflow-hidden bg-[var(--terra-surface)] text-[var(--terra-ink)] rounded-t-2xl md:rounded-2xl border border-[var(--terra-border)]">
+   {present&&<><header className="shrink-0 flex items-center justify-between gap-2 p-4 border-b border-[var(--terra-border)]">
     <div className="flex items-center gap-2 min-w-0">{view!=='home'&&<button type="button" aria-label="Назад" className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" onClick={()=>go('home')}><ChevronLeft size={20}/></button>}<h2 className="font-headline text-lg font-semibold leading-tight">{heading}</h2></div><TerraCloseButton label="Закрыть синхронизацию" onClick={onClose}/>
    </header>
    <div className="min-h-0 overflow-y-auto overscroll-contain p-4 space-y-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
@@ -99,6 +108,6 @@ export function AlfaSyncDialog({uid,familyId,onClose,onPreviewFile,privacyMode=f
     {!status?<p role="status">Получение статуса…</p>:!status.journal.length?<p className="text-sm text-[var(--terra-muted)]">Подтверждённых синхронизаций пока нет.</p>:status.journal.map(row=><article key={row.id} className="rounded-lg border border-[var(--terra-border)] p-3 text-sm space-y-1"><p className="font-semibold">{row.source==='manual'?'Ручной запуск':'По расписанию'} · {stamp(row.requestedAt)}</p><p className={row.outcome==='verified'?'text-[var(--terra-primary-text)]':'text-[var(--terra-danger-text)]'}>{codes[row.code]??'Результат не подтверждён'}</p></article>)}
    </div>}
    </div>
-  </section>
+  </>}</motion.section>
  </div>,document.body);
 }

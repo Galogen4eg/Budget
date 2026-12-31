@@ -9,6 +9,6 @@ export default function SolisPopoverFrame({id,label,className,children}:{id:stri
  const pose={opacity:1,y:0,scale:1},off={opacity:0,y:-8,scale:.96};
  return <motion.div ref={ref} id={present?id:undefined} role={present?'group':undefined} aria-label={present?label:undefined} aria-hidden={!present||undefined} data-solis-popover={present?'open':'exit'} className={className}
   initial={reduced?false:off} animate={pose} exit={reduced?{opacity:0}:off}
-  transition={reduced?{duration:0}:{duration:.30,ease:[.22,1.32,.36,1],opacity:{duration:.20,ease:'easeOut'}}}
+  transition={reduced?{duration:0}:{duration:.30,ease:[.22,1.32,.36,1],opacity:{duration:.20,ease:[.25,.1,.25,1]}}}
   style={!present?{height:height.current,pointerEvents:'none',transformOrigin:'top right'}:{transformOrigin:'top right'}}>{present?children:null}</motion.div>;
 }

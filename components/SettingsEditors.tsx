@@ -1,9 +1,11 @@
+import {SolisModalVisit,type ModalVisitPhase} from './SolisModalVisit';
+import {useSolisModalMotion} from '../hooks/useSolisModalMotion';
 import {NoOrphanMoney} from './NoOrphanMoney';
 import React,{useEffect,useId,useRef,useState} from 'react';
 import {ChevronRight,Pencil,X} from 'lucide-react';
 import {createPortal} from 'react-dom';
-import {motion} from 'framer-motion';
-import {useWarmReducedMotion as useReducedMotion} from '../hooks/useWarmFeedback';
+import {motion,AnimatePresence} from 'framer-motion';
+
 import {useModalSurface} from '../hooks/useDialogFocus';
 import useModalBackHandler from '../hooks/useModalBackHandler';
 import {TerraDialogHeader,TerraDialogBody} from './TerraDialogParts';
@@ -53,16 +55,20 @@ export function SettingsValue({label,description,value,suffix='₽',min=-Infinit
 }
 
 /** Existing focus stack and mobile Back handling, independent of the settings scroll area. */
-export function SettingsEditorDialog({title,children,onClose,busy=false,solis=false}:{title:string;children:React.ReactNode;onClose:()=>void;busy?:boolean;solis?:boolean}){
+type SettingsEditorProps={title:string;children:React.ReactNode;onClose:()=>void;busy?:boolean;solis?:boolean};
+export function SettingsEditorDialog(props:SettingsEditorProps){
+ return <SolisModalVisit>{phase=><SettingsEditorContents {...props} {...phase}/>}</SolisModalVisit>;
+}
+function SettingsEditorContents({title,children,onClose,busy=false,present,onMotionExit}:SettingsEditorProps & ModalVisitPhase){
  const close=()=>{if(!busy)onClose();};
- const surface=useModalSurface(close);
- useModalBackHandler(true,close);
- const reduced=Boolean(useReducedMotion());
- return createPortal(<div data-solis-portal="true" data-terra-settings="editor" data-warm-settings="true" data-settings-design="v6.2" className="terra-v62-editor-overlay">
- <div aria-hidden="true" className="terra-v62-editor-backdrop" onClick={close}/>
- <motion.div {...surface} role="dialog" aria-modal="true" aria-label={title} aria-busy={busy} className="terra-v62-editor-dialog" initial={reduced?false:{opacity:0,scale:.96,y:14}} animate={{opacity:1,scale:1,y:0}} transition={reduced?{duration:0}:{type:'spring',stiffness:380,damping:32}}>
-  <TerraDialogHeader><h3 className="font-headline text-lg font-semibold min-w-0 break-words">{title}</h3><button type="button" className="terra-v62-icon-button" aria-label="Закрыть форму" onClick={close} disabled={busy}><X size={20}/></button></TerraDialogHeader>
-  <TerraDialogBody className="terra-settings-editorial terra-v62-dialog-body">{children}</TerraDialogBody>
+ const surface=useModalSurface(close,{enabled:present});
+ useModalBackHandler(present,close);
+ const pose=useSolisModalMotion(present,onMotionExit,surface.ref);
+ return createPortal(<div data-solis-portal="true" data-solis-overlay-present={present} aria-hidden={!present||undefined} {...(!present?{inert:''}:{})} data-terra-settings="editor" data-warm-settings="true" data-settings-design="v6.2" className={'terra-v62-editor-overlay'+(!present?' pointer-events-none':'')}>
+ <motion.div aria-hidden="true" className="terra-v62-editor-backdrop" initial={pose.reduced?false:{opacity:0}} animate={pose.scrim} onClick={present?close:undefined}/>
+ <motion.div {...surface} role={present?'dialog':undefined} aria-modal={present?'true':undefined} aria-label={present?title:undefined} aria-busy={present?busy:undefined} data-solis-modal-surface="settings-editor" className="terra-v62-editor-dialog" initial={pose.reduced?false:pose.closedPose} animate={pose.panel} style={pose.closedHeight?{height:pose.closedHeight}:undefined}>
+  {present&&<><TerraDialogHeader><h3 className="font-headline text-lg font-semibold min-w-0 break-words">{title}</h3><button type="button" className="terra-v62-icon-button" aria-label="Закрыть форму" onClick={close} disabled={busy}><X size={20}/></button></TerraDialogHeader>
+  <TerraDialogBody className="terra-settings-editorial terra-v62-dialog-body">{children}</TerraDialogBody></>}
  </motion.div></div>,document.body);
 }
 export function SettingsDisclosure({title,description,children,icon,danger=false,disabled=false,busy=false,testId,onClose}:{title:string;description?:React.ReactNode;children:React.ReactNode;icon?:React.ReactNode;danger?:boolean;disabled?:boolean;busy?:boolean;testId?:string;onClose?:()=>void}){
@@ -72,6 +78,6 @@ export function SettingsDisclosure({title,description,children,icon,danger=false
  <button type="button" className={'terra-v62-row terra-v62-action-row'+(danger?' terra-v62-danger':'')} aria-haspopup="dialog" aria-expanded={open} onClick={()=>setOpen(true)} disabled={disabled}>
   {icon&&<span className="terra-settings-glyph shrink-0" aria-hidden="true">{icon}</span>}<span className="min-w-0 flex-1 text-left"><strong>{title}</strong>{description&&<span className="terra-v62-description">{description}</span>}</span><ChevronRight size={17} className="terra-v62-chevron" aria-hidden="true"/>
  </button>
- {open&&<SettingsEditorDialog title={title} busy={busy} onClose={close}>{children}</SettingsEditorDialog>}
+ <AnimatePresence>{open&&<SettingsEditorDialog title={title} busy={busy} onClose={close}>{children}</SettingsEditorDialog>}</AnimatePresence>
  </div>;
 }

@@ -32,7 +32,7 @@ const AIChatModal: React.FC<AIChatModalProps> = ({onClose,onOpenSettings,onOpenR
     <div data-solis-portal="true" data-solis-overlay-present={present} className="solis-ai-overlay fixed inset-0 z-[2000] flex items-end justify-end"
       style={viewport.height===null?undefined:{height:viewport.height,bottom:'auto'}}>
       <motion.div initial={reduced?false:{opacity:0}} animate={{opacity:1}} exit={{opacity:0}}
-        transition={{duration:reduced?0:.26,ease:'easeOut'}} onClick={present?onClose:undefined} aria-hidden="true"
+        transition={{duration:reduced?0:.26,ease:[.25,.1,.25,1]}} onClick={present?onClose:undefined} aria-hidden="true"
         className="absolute inset-0 solis-overlay-scrim"/>
       <motion.div {...surface} role={present?"dialog":undefined} aria-modal={present?"true":undefined} aria-hidden={!present||undefined} aria-label={present?"ИИ-помощник":undefined}
         data-testid={present?"terra-ai-dialog":undefined} data-solis-overlay-exit={!present?"ai":undefined} data-terra-settle-panel data-warm-smart={entryMode?'true':undefined}

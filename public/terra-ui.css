@@ -1,6 +1,6 @@
 /* Shared, restrained Terra motion. Never animate numeric values or chart geometry. */
 .terra-press { transition: background-color 140ms ease-out, color 140ms ease-out, transform 120ms ease-out; }
-.terra-press:active { transform: scale(.98); }
+.terra-press:active:where(:not([data-solis-shell] *,[data-solis-portal] *)) { transform: scale(.98); }
 .terra-progress { transition: width 200ms ease-out; }
 .terra-menu { animation: terra-menu-in 150ms ease-out both; }
 @keyframes terra-menu-in { from { opacity: 0; } to { opacity: 1; } }
@@ -176,9 +176,9 @@ details.terra-settings-group>summary{min-height:44px;}
 .terra-settings-field-grid,.terra-settings-password-grid,.terra-settings-two-up{grid-template-columns:minmax(0,1fr);gap:12px;}
 .terra-settings-two-up>section:nth-child(n){grid-column:auto;}
 .terra-settings-salary-grid{grid-template-columns:repeat(auto-fill,minmax(44px,1fr));}
-.terra-settings-switch-track{display:block;width:44px;height:24px;padding:4px;border-radius:20px;background:var(--terra-control-border);transition:background-color .15s;}
+.terra-settings-switch-track{display:block;width:44px;height:24px;padding:4px;border-radius:20px;background:var(--terra-control-border);transition:background-color .22s ease;}
 .terra-settings-switch-track.is-on,.terra-switch-input:checked+.terra-settings-switch-track{background:var(--terra-primary-solid);}
-.terra-settings-switch-track>span{display:block;width:16px;height:16px;border-radius:50%;background:white;transition:transform .15s;}
+.terra-settings-switch-track>span{display:block;width:16px;height:16px;border-radius:50%;background:white;transition:transform .34s cubic-bezier(.22,1.32,.36,1);}
 .terra-settings-switch-track.is-on>span,.terra-switch-input:checked+.terra-settings-switch-track>span{transform:translateX(20px);}
 .terra-switch-input:focus-visible+.terra-settings-switch-track{outline:2px solid var(--terra-focus);outline-offset:3px;}
 .terra-switch-input:disabled+.terra-settings-switch-track{opacity:.55;}
@@ -200,6 +200,7 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 @media(prefers-reduced-motion:reduce){
  .terra-settings-switch-track,.terra-settings-switch-track>span{transition:none!important;}
 }
+html[data-warm-reduced-motion=true] :is(.terra-settings-switch-track,.terra-settings-switch-track>span){transition:none!important;}
 
 /* Settings nested editor boundaries: a footer belongs to its own dialog. */
 .terra-invite-dialog input:not([type=checkbox]){min-height:44px;font-size:16px;min-width:0;}
@@ -1572,4 +1573,27 @@ input.terra-checkbox:disabled{cursor:default;opacity:.65;}
 }
 @media(prefers-reduced-motion:reduce) {
  [data-budget-revision="b1"] .terra-budget-calendar-cell[data-budget-date-button] {transition:none;}
+}
+
+/* SOLIS reference focus motion, scoped to existing shared field controls.
+ * Native focus/validation and geometry remain owned by the existing UI. */
+:is([data-solis-shell],[data-solis-portal]) .solis-field-motion:not(:disabled){transition:border-color .2s ease,background-color .2s ease,box-shadow .2s ease;}
+:is([data-solis-shell],[data-solis-portal]) .solis-field-motion:not(:disabled):focus-visible{border-color:var(--terra-focus);}
+@media(prefers-reduced-motion:reduce){:is([data-solis-shell],[data-solis-portal]) .solis-field-motion{transition:none!important;}}
+html[data-warm-reduced-motion=true] :is([data-solis-shell],[data-solis-portal]) .solis-field-motion{transition:none!important;}
+
+/* The unstacked SOLIS toast matches the reference lift/scale rather than
+   replacing Sonner's stack, swipe, visibility or lifecycle. Sonner physically
+   removes a dismissed toast at 200ms; allow it to finish within that budget. */
+@media(prefers-reduced-motion:no-preference){
+ html:not([data-warm-reduced-motion=true]) [data-solis-shell] [data-sonner-toast]:only-child[data-front=true][data-swiping=false][data-swipe-out=false][data-mounted=false][data-removed=false]{
+  --y:translateY(14px) scale(.95);
+ }
+ html:not([data-warm-reduced-motion=true]) [data-solis-shell] [data-sonner-toast]:only-child[data-front=true][data-swiping=false][data-swipe-out=false]:is([data-mounted=false],[data-mounted=true])[data-removed=false]{
+  transition:transform .38s cubic-bezier(.22,1.32,.36,1),opacity .38s cubic-bezier(.22,1.32,.36,1),height .4s,box-shadow .2s;
+ }
+ html:not([data-warm-reduced-motion=true]) [data-solis-shell] [data-sonner-toast]:only-child[data-front=true][data-swiping=false][data-swipe-out=false][data-removed=true]{
+  --y:translateY(10px) scale(.95);
+  transition:transform .2s ease,opacity .2s ease,height .4s,box-shadow .2s;
+ }
 }

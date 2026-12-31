@@ -70,7 +70,7 @@ test('Direct SVG donut and accessible legend share a real selection without crea
 
 test('Shared non-Family committed entry consumes parent, subsection and stagger independently',()=>{
  const app=read('App.tsx'),hook=read('hooks/useSolisFamilyEntry.ts'),shell=read('components/solisShell.css'),overview=read('components/overview/solis.css');
- assert.match(app,/parentMotion:formerFamilyEntry.scope!==tabScope\|\|formerFamilyEntry.hub!==solisRoute.hub\|\|formerFamilyEntry.tab!==activeTab/);
+ assert.match(app,/parentMotion:formerFamilyEntry.scope!==tabScope\|\|formerFamilyEntry.hub!==solisRoute.hub\}/);
  assert.match(app,/useSolisRouteEntry\(familyEntryKey,activeTab!=='chat'&&!pendingHub/);
  assert.match(hook,/routeAnimation:Record<RouteMotionKind,string>=\{parent:'solis-view-in',section:'solis-sub-in',stagger:'solis-card-in'\}/);
  assert.match(hook,/else if\(!active\|\|reduced\|\|motionBlocked\(\)\)stop\(\)/);

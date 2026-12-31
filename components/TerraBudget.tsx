@@ -1,3 +1,4 @@
+import {AnimatePresence} from 'framer-motion';
 import {NoOrphanMoney} from './NoOrphanMoney';
 import { TerraEmptyState } from './TerraEmptyState';
 import {TerraTransactionRow} from './TerraTransactionRow';
@@ -1305,8 +1306,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       </div>
 
       {/* Modals */}
-      {alfaSyncOpen&&user&&familyId&&!isOfflineMode&&<AlfaSyncDialog key={user.uid+':'+familyId} uid={user.uid} familyId={familyId} privacyMode={Boolean(settings.privacyMode)} onPreviewFile={onPreviewAlfaFile} onClose={()=>setAlfaSyncOpen(false)}/>}
-      {allCategoriesOpen&&<OverviewCategoriesModal items={fullCategoryItems} total={sumMoney(categoryBreakdown.map(cat=>cat.sum))} period={mobileMonthName} privacyMode={settings.privacyMode===true} testId="budget-all-categories" onClose={()=>setAllCategoriesOpen(false)} onSelect={id=>{setAllCategoriesOpen(false);openCategory(id);}}/>}
+      {user&&familyId&&!isOfflineMode&&<AnimatePresence key={user.uid+':'+familyId}>{alfaSyncOpen&&<AlfaSyncDialog uid={user.uid} familyId={familyId} privacyMode={Boolean(settings.privacyMode)} onPreviewFile={onPreviewAlfaFile} onClose={()=>setAlfaSyncOpen(false)}/>}</AnimatePresence>}
+      <AnimatePresence>{allCategoriesOpen&&<OverviewCategoriesModal items={fullCategoryItems} total={sumMoney(categoryBreakdown.map(cat=>cat.sum))} period={mobileMonthName} privacyMode={settings.privacyMode===true} testId="budget-all-categories" onClose={()=>setAllCategoriesOpen(false)} onSelect={id=>{setAllCategoriesOpen(false);openCategory(id);}}/>}</AnimatePresence>
       <CategoriesModal 
         isOpen={isCatModalOpen}
         onClose={() => setIsCatModalOpen(false)}

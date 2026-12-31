@@ -1,3 +1,5 @@
+import {SolisModalVisit,type ModalVisitPhase} from './SolisModalVisit';
+import {useSolisModalMotion} from '../hooks/useSolisModalMotion';
 import { useModalSurface } from '../hooks/useDialogFocus';
 import React, { useState, useMemo, useEffect, useLayoutEffect, useRef } from 'react';
 import {motion, AnimatePresence} from 'framer-motion';
@@ -28,8 +30,9 @@ export interface DesktopCategoryPickerModalProps {
 /**
  * Universal Category Picker Modal matching the custom Terra design prototype with smooth CSS Grid animations
  */
-export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProps> = ({
-  isOpen,
+export const DesktopCategoryPickerModal:React.FC<DesktopCategoryPickerModalProps>=props=><SolisModalVisit>{phase=><DesktopCategoryPickerModalVisit {...props} phase={phase}/>}</SolisModalVisit>;
+const DesktopCategoryPickerModalVisit:React.FC<DesktopCategoryPickerModalProps & {phase:ModalVisitPhase}> = ({
+  isOpen:requested,phase,
   onClose,
   categories,
   selectedCategoryId,
@@ -39,6 +42,9 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
   transactionType,
   transactions = []
 }) => {
+  const isOpen=requested&&phase.present;
+  const panelRef=useRef<HTMLDivElement>(null);
+  const pose=useSolisModalMotion(isOpen,phase.onMotionExit,panelRef);
   const movePending = useRef(false);
   const [moveError,setMoveError] = useState('');
   const [isMoving,setIsMoving] = useState(false);
@@ -315,27 +321,23 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
   };
 
   return (
-    <AnimatePresence>
-      {isOpen && (
-        <motion.div 
+    <motion.div
           id="categoryModalWrapper"
-          initial={reduced?false:{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={terraTransition(reduced,.18)}
+          data-solis-picker-present={isOpen?'true':'false'} aria-hidden={!isOpen||undefined}
+          style={!isOpen?{pointerEvents:'none'}:undefined}
+          initial={reduced?false:{opacity:0}} animate={pose.scrim}
           className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/40 overflow-y-auto"
-          {...surface} role="dialog"
-          aria-modal="true" aria-label="Выбор категории"
+          {...(isOpen?surface:{})} role={isOpen?'dialog':undefined}
+          aria-modal={isOpen?'true':undefined} aria-label={isOpen?'Выбор категории':undefined}
         >
       <motion.div 
-        data-terra-picker-panel="desktop"
-        initial={reduced?false:{ opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: 6 }}
-        transition={terraTransition(reduced,.20)}
+        ref={panelRef} data-terra-picker-panel={isOpen?'desktop':undefined}
+        initial={reduced?false:pose.closedPose} animate={pose.panel}
+        style={pose.closedHeight?{height:pose.closedHeight}:undefined}
         className="terra-editor-shell relative max-w-4xl lg:max-w-5xl w-full bg-[var(--terra-surface)] rounded-2xl border border-[var(--terra-border)] shadow-lg overflow-hidden font-sans text-[#2D332D] dark:text-stone-100 flex flex-col max-h-[min(100%,92dvh)] my-auto"
         onClick={(e) => e.stopPropagation()}
       >
+        {isOpen&&<>
         
         {/* Top Header */}
         <div className="terra-editor-header px-4 py-2 bg-[var(--terra-surface)] border-b border-[var(--terra-border)] flex items-center justify-between gap-4 select-none shrink-0 relative z-30">
@@ -561,10 +563,10 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
                 <AnimatePresence initial={false}>
                   {isExpanded && (
                     <motion.div 
-                      initial={{ height: 0, opacity: 0 }}
+                      initial={reduced?false:{height:0,opacity:0}}
                       animate={{ height: 'auto', opacity: 1 }}
                       exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.25, ease: 'easeInOut' }}
+                      transition={reduced?{duration:0}:{duration:.25,ease:'easeInOut'}}
                       className="overflow-hidden border-t border-[#F0ECE1] dark:border-white/10"
                     >
                       <div className="px-4 pb-4 pt-1">
@@ -741,10 +743,9 @@ export const DesktopCategoryPickerModal: React.FC<DesktopCategoryPickerModalProp
           </div>
         )}
 
+        </>}
       </motion.div>
     </motion.div>
-  )}
-</AnimatePresence>
   );
 };
 

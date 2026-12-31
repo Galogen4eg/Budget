@@ -1,3 +1,5 @@
+import './solisConfirmedCheck.css';
+import {bindSolisConfirmedCheck} from '../utils/solisConfirmedCheck';
 import React from 'react';
 import {Zap} from 'lucide-react';
 import type {ShoppingItem} from '../types';
@@ -38,14 +40,8 @@ export function WarmShoppingMark({checked,moving,lifecycle}:{checked:boolean;mov
  const token=lifecycle?.token;
  React.useLayoutEffect(()=>{
   const element=mark.current;if(!element||!moving||reduced||!lifecycle)return;
-  const required=new Set(checked?['warm-shopping-check-pulse','warm-shopping-check-draw']:['warm-shopping-check-pulse']);
-  const started=new Set<string>(),finished=new Set<string>();let owned=lifecycle.start(element);
-  const relevant=(event:AnimationEvent)=>required.has(event.animationName)&&(event.animationName==='warm-shopping-check-pulse'?event.target===element:event.target===element.querySelector('.warm-shopping-check-path'));
-  const onStart=(event:AnimationEvent)=>{if(!relevant(event)||!lifecycle.start(element))return;owned=true;started.add(event.animationName);};
-  const onEnd=(event:AnimationEvent)=>{if(!owned||!relevant(event)||!started.has(event.animationName))return;finished.add(event.animationName);if(finished.size===required.size)lifecycle.finish(element);};
-  const onCancel=(event:AnimationEvent)=>{if(owned&&relevant(event))lifecycle.finish(element);};
-  element.addEventListener('animationstart',onStart);element.addEventListener('animationend',onEnd);element.addEventListener('animationcancel',onCancel);
-  return()=>{element.removeEventListener('animationstart',onStart);element.removeEventListener('animationend',onEnd);element.removeEventListener('animationcancel',onCancel);if(owned)queueMicrotask(()=>{if(!element.isConnected||!element.getClientRects().length||element.closest('[inert]'))lifecycle.finish(element);});};
+  return bindSolisConfirmedCheck(element,checked,()=>lifecycle.start(element),()=>lifecycle.finish(element),
+   ()=>element.isConnected&&Boolean(element.getClientRects().length)&&!element.closest('[inert]'));
  },[checked,moving,reduced,token]);
- return <span ref={mark} className="warm-shopping-check" data-checked={checked} data-warm-shopping-animate={moving&&!reduced||undefined}>{checked&&<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path className="warm-shopping-check-path" d="M3 8l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" pathLength="1" strokeDasharray="1"/></svg>}</span>;
+ return <span ref={mark} className="warm-shopping-check" data-checked={checked} data-solis-check={checked?'on':'off'} data-solis-check-moving={moving&&!reduced||undefined}>{checked&&<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path className="warm-shopping-check-path" d="M3 8l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" pathLength="1" strokeDasharray="1"/></svg>}</span>;
 }

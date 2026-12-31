@@ -122,7 +122,7 @@ test('financial and notification dialogs share structural parts without moving t
   const source=read(path);
   assert.match(source,/<TerraDialogHeader\b/,path);
   assert.match(source,/<TerraDialogBody\b/,path);
-  assert.match(source,path.endsWith('AddTransactionModal.tsx')?/role=\{solisDrawer&&!present\?undefined:"dialog"\} aria-modal=\{solisDrawer&&!present\?undefined:"true"\}/ :path.endsWith('NotificationsModal.tsx')?/role=\{present\?"dialog":undefined\} aria-modal=\{present\?"true":undefined\}/:/role="dialog" aria-modal="true"/,path);
+  assert.match(source,path.endsWith('AddTransactionModal.tsx')?/role=\{solisDrawer&&!present\?undefined:"dialog"\} aria-modal=\{solisDrawer&&!present\?undefined:"true"\}/ :path.endsWith('ReserveDetailsModal.tsx')?/role=\{active\?'dialog':undefined\} aria-modal=\{active\?'true':undefined\}/:path.endsWith('OverviewCategoriesModal.tsx')?/role=\{present\?'dialog':undefined\} aria-modal=\{present\?'true':undefined\}/:(path.endsWith('NotificationsModal.tsx')||path.endsWith('DayDetailModal.tsx'))?/role=\{present\?"dialog":undefined\} aria-modal=\{present\?"true":undefined\}/:/role="dialog" aria-modal="true"/,path);
   assert.match(source,/useModalSurface\(|useDialogFocus\(/,path);
  }
  for(const path of ['components/DayDetailModal.tsx','components/ReserveDetailsModal.tsx','components/AddTransactionModal.tsx']){

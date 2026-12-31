@@ -36,3 +36,21 @@ test('row ACK visuals depend on confirmed readiness and do not write data or inv
  assert.match(photo,/\{busy&&<div className="solis-ocr-progress"/);
  assert.match(scanner,/phase==='camera'&&<span className="warm-scanner-line"/);
 });
+
+test('Operations heading belongs to a hub entry; limit motion uses the same real width at both motion preferences',()=>{
+ const app=read('App.tsx'),hook=read('hooks/useSolisFamilyEntry.ts'),css=read('components/solisOperations.css'),panel=read('components/BudgetPlanningPanel.tsx'),rail=read('components/CategoryShareRail.tsx');
+ assert.match(app,/solisRoute\.hub==='operations'\|\|\(solisRoute\.hub==='finance'&&solisRoute\.section!=='dashboard'\)\)\&&familyMotionEntry\.parentMotion/);
+ assert.match(hook,/routeAnimation\.stagger&&target\.matches\('[^']*\.solis-operations-heading/);
+ assert.match(css,/\[data-solis-hub=operations\].*\[data-solis-stagger-enter=true\].*\.solis-operations-heading\{animation:solis-card-in \.52s cubic-bezier\(\.16,1,\.3,1\) 18ms backwards;/);
+ assert.match(css,/\[data-solis-operations-view=limits\].*\[data-category-share-fill\]\{transition:width \.76s cubic-bezier\(\.16,1,\.3,1\)/);
+ assert.match(css,/html\[data-warm-reduced-motion=true\] \[data-solis-operations-view=limits\].*transition:none!important/);
+ assert.match(panel,/!settings\.privacyMode&&<CategoryShareRail percent=\{state\.barWidth\}/);assert.match(rail,/width:percent\+'%'/);
+});
+
+test('Import review immediately drops its live contents at logical close; the decorative exit carries no statement',()=>{
+ const gate=read('components/SolisImportReviewMotion.tsx'),component=read('components/ImportModal.tsx');
+ assert.match(component,/<SolisImportReviewMotion>\{motionRoot=><ImportReviewLive/);
+ assert.match(gate,/return present\?children\(root\):reduced\?null:createPortal\(<div ref=\{empty\}/);
+ assert.doesNotMatch(gate,/\.textContent|\.innerHTML|cloneNode|preview\[|item\.amount|\.note\b/);
+ assert.match(gate,/if\(!snap\|\|!surface\|\|!layer\|\|reduced\|\|document.hidden\)/);
+});

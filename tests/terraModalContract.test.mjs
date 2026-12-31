@@ -6,8 +6,14 @@ test('registered main and nested dialogs share focus management and names',()=>{
  for(const name of ['AddTransactionModal','EventModal','SettingsModal','ConfirmationModal','ImportModal','ReserveDetailsModal','DrillDownModal','DrillDownMobile','DesktopCategoryPickerModal','MobileCategoryPickerModal','UnrecognizedAnalyzerModal','MandatoryExpenseModal','AIChatModal']){
   const code=read('components/'+name+'.tsx');
   assert.match(code,/useModalSurface\(/,name);
-  assert.match(code,name==='AddTransactionModal'?/role=\{solisDrawer&&!present\?undefined:"dialog"\}/:['AIChatModal','SettingsModal'].includes(name)?/role=\{present\?"dialog":undefined\}/:/role="(?:alert)?dialog"/,name);
-  assert.match(code,name==='AddTransactionModal'?/aria-modal=\{solisDrawer&&!present\?undefined:"true"\}/:['AIChatModal','SettingsModal'].includes(name)?/aria-modal=\{present\?"true":undefined\}/:/aria-modal="true"/,name);
+  if(['DrillDownModal','DrillDownMobile','UnrecognizedAnalyzerModal'].includes(name)){
+   const desktop=name!=='DrillDownMobile';
+   assert.match(code,desktop?/role=\{open\?'dialog':undefined\}/:/role=\{closing\?undefined:'dialog'\}/);
+   assert.match(code,desktop?/aria-modal=\{open\|\|undefined\}/:/aria-modal=\{closing\?undefined:true\}/);
+   continue;
+  }
+  assert.match(code,name==='MandatoryExpenseModal'?/role=\{present\?"dialog":undefined\}/:name==='ConfirmationModal'?/role=\{present\?"alertdialog":undefined\}/:name==='ReserveDetailsModal'?/role=\{active\?'dialog':undefined\}/:['DesktopCategoryPickerModal','MobileCategoryPickerModal'].includes(name)?/role=\{isOpen\?'dialog':undefined\}/:name==='AddTransactionModal'?/role=\{solisDrawer&&!present\?undefined:"dialog"\}/:['AIChatModal','SettingsModal'].includes(name)?/role=\{present\?"dialog":undefined\}/:/role="(?:alert)?dialog"/,name);
+  assert.match(code,name==='MandatoryExpenseModal'?/aria-modal=\{present\?"true":undefined\}/:name==='ConfirmationModal'?/aria-modal=\{present\?"true":undefined\}/:name==='ReserveDetailsModal'?/aria-modal=\{active\?'true':undefined\}/:['DesktopCategoryPickerModal','MobileCategoryPickerModal'].includes(name)?/aria-modal=\{isOpen\?'true':undefined\}/:name==='AddTransactionModal'?/aria-modal=\{solisDrawer&&!present\?undefined:"true"\}/:['AIChatModal','SettingsModal'].includes(name)?/aria-modal=\{present\?"true":undefined\}/:/aria-modal="true"/,name);
  }
  const ai=read('components/AIChatModal.tsx');assert.match(ai,/enabled:present/);assert.match(ai,/\{present&&<AIChat/);assert.match(ai,/aria-hidden=\{!present\|\|undefined\}/);const settings=read('components/SettingsModal.tsx');assert.match(settings,/enabled:present/);assert.match(settings,/\{present&&<><Terra|\{present&&<>\{showMobileMenu/);assert.match(read('App.tsx'),/AnimatePresence key=\{tabScope\+':settings'\}/);
  assert.match(read('components/ImportModal.tsx'),/return createPortal\(/);
@@ -22,7 +28,7 @@ test('nested category control is a real button and browser test verifies retaine
 
 test('editors and confirmation avoid viewport-scale animation and use shared keyboard viewport',()=>{
  for(const name of ['AddTransactionModal','EventModal','MandatoryExpenseModal','AIChatModal'])assert.match(read('components/'+name+'.tsx'),/useMobileViewport\(/,name);
- const confirm=read('components/ConfirmationModal.tsx');assert.doesNotMatch(confirm,/scale:\s*0\.95/);assert.match(confirm,/terraTransition\(reduced/);
+ const confirm=read('components/ConfirmationModal.tsx');assert.doesNotMatch(confirm,/scale:\s*0\.95/);assert.match(confirm,/useSolisModalMotion\(present,onMotionExit,surface.ref\)/);assert.match(confirm,/role=\{present\?"alertdialog":undefined\}/);
  const tx=read('components/AddTransactionModal.tsx');assert.match(tx,/<button type="button" aria-label="Исполнитель"/);assert.match(tx,/<button type="button" aria-label="Привязать к платежу"/);
 });
 
@@ -36,7 +42,7 @@ test('manual reserve has explicit save and no implicit blur commit',()=>{
 
 test('mandatory payment dialog has one focus owner so the opener is captured before input focus',()=>{
  const s=read('components/MandatoryExpenseModal.tsx');
- assert.match(s,/useModalSurface\(requestClose,\{initialSelector:/);
+ assert.match(s,/useModalSurface\(requestClose,\{enabled:present,initialSelector:/);
  assert.doesNotMatch(s,/<input\b[^>]*\bautoFocus\b/s);
 });
 
@@ -56,7 +62,11 @@ test('legacy goal, duplicate and loyalty windows share focus and accessible dial
   const s=read('components/'+name+'.tsx');
   assert.match(s,/useModalSurface\(/,name);
   if(name==='LoyaltyCardMobileModal'){
-   assert.match(s,/role=\{open\?'dialog':undefined\}/);assert.match(s,/aria-modal=\{open\?'true':undefined\}/);assert.match(s,/useBodyScrollLock\(open\)/);assert.match(s,/\{open&&<>/);assert.match(s,/enabled:open/);
+   assert.match(s,/role=\{open\?'dialog':undefined\}/);assert.match(s,/aria-modal=\{open\?'true':undefined\}/);assert.match(s,/useBodyScrollLock\(open\)/);assert.match(s,/\{open&&card&&<>/);assert.match(s,/enabled:open/);
+  }else if(name==='DuplicatesModal'){
+   assert.match(s,/role=\{present\?"dialog":undefined\}/);assert.match(s,/aria-modal=\{present\?"true":undefined\}/);assert.match(s,/useBodyScrollLock\(present\)/);assert.match(s,/enabled:present/);
+  }else if(name==='GoalModal'){
+   assert.match(s,/role=\{present\?'dialog':undefined\}/);assert.match(s,/aria-modal=\{present\?'true':undefined\}/);assert.match(s,/useBodyScrollLock\(present\)/);assert.match(s,/enabled:present/);
   }else{assert.match(s,/role="dialog"/,name);assert.match(s,/aria-modal="true"/,name);assert.match(s,/useBodyScrollLock\(true\)/,name);}
  }
  assert.match(read('components/GoalModal.tsx'),/if\(!busy\)onClose\(\)/);

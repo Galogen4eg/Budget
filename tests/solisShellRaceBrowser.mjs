@@ -25,7 +25,34 @@ try{for(const width of [390,1920])for(const reduced of [false,true]){
  await page.goto(url,{waitUntil:'domcontentloaded'});
  await page.getByRole('button',{name:/Локальный демо-режим/}).click();
  await hub('operations').waitFor({state:'visible'});
+ // A new local demo seeds synthetic example rows; compare the actual fixture,
+ // rather than assuming it remains the pre-authentication empty list.
+ const initialLedger=await page.evaluate(()=>JSON.parse(localStorage.getItem('local_transactions')||'[]'));
  await hub('operations').click();await settle('operations','budget'); // actual pointer after first visible nav
+ // Public Hub identity owns the exit even when both share one legacy panel.
+ // .click() invokes the real handler; inspect its actual running WAAPI effect.
+ for(const next of ['finance','operations']){
+  const shared=await page.evaluate(hubId=>{
+   const panel=document.querySelector('[data-tab-panel=budget].flex');
+   document.querySelector('[data-solis-hub-button='+hubId+']').click();
+   return {exit:panel.getAnimations().some(a=>!(a instanceof CSSAnimation)&&a.effect?.getTiming().duration===140),inert:panel.inert};
+  },next);
+  assert.deepEqual(shared,{exit:!reduced,inert:!reduced},'public hub switch '+next);
+  await settle(next,'budget');
+ }
+ // A→B→A on that *same DOM node* cancels the ghost exit; no stale commit.
+ await page.evaluate(()=>{document.querySelector('[data-solis-hub-button=finance]').click();document.querySelector('[data-solis-hub-button=operations]').click();});
+ await settle('operations','budget');await page.waitForTimeout(170);await settle('operations','budget');
+ await hub('home').click();await settle('home','shopping');
+ await page.waitForTimeout(520);
+ // Switching shopping→plans changes the legacy data owner, not the public hub.
+ // A single sub-panel reveal is appropriate; no parent re-blur / warm fallback.
+ await page.evaluate(()=>{globalThis.__routeEvents=[];globalThis.__routeObserver=e=>{if(e.target instanceof HTMLElement&&e.target.closest('[data-tab-panel=plans]'))globalThis.__routeEvents.push(e.animationName);};document.addEventListener('animationstart',globalThis.__routeObserver,true);});
+ await page.locator('[data-solis-section-button=calendar]').click();await settle('home','plans');
+ await page.waitForTimeout(520);
+ const names=await page.evaluate(()=>{document.removeEventListener('animationstart',globalThis.__routeObserver,true);return globalThis.__routeEvents;});
+ assert.equal(names.includes('solis-view-in')||names.includes('warm-route-enter'),false,'same public hub should only reveal its subsection');
+ assert.equal(names.includes('solis-sub-in'),!reduced,'real sub-panel has the reference reveal');
  await hub('overview').click();await settle('overview','overview');
  // Real DOM button handlers batched in one event task. Never fake app state.
  await page.evaluate(()=>{document.querySelector('[data-solis-hub-button=operations]').click();document.querySelector('[data-solis-hub-button=overview]').click();});
@@ -43,7 +70,7 @@ try{for(const width of [390,1920])for(const reduced of [false,true]){
  assert.equal(cancelled,true);await settle('operations','budget');await hub('overview').click();await settle('overview','overview');
  }
  const final=await page.evaluate(()=>{let chosen=document.querySelector('[data-solis-hub-button][aria-current=page]'),lens=document.querySelector('[data-solis-nav-lens]'),a=chosen.getBoundingClientRect(),b=lens.getBoundingClientRect();return{chosen:chosen.dataset.solisHubButton,ready:lens.dataset.ready,ledger:localStorage.getItem('local_transactions'),target:a.width,lens:b.width};});
- assert.equal(final.chosen,'overview');assert.equal(final.ready,'true');assert.deepEqual(JSON.parse(final.ledger),[]);assert.deepEqual(errors,[]);
+ assert.equal(final.chosen,'overview');assert.equal(final.ready,'true');assert.deepEqual(JSON.parse(final.ledger),initialLedger);assert.deepEqual(errors,[]);
  results.push({width,reduced,status:'PASS',final});await page.close();
 }}finally{await browser.close();if(process.env.BUDGET_SOLIS_OUTPUT)await fs.writeFile(process.env.BUDGET_SOLIS_OUTPUT,JSON.stringify(results,null,2));}
 assert.equal(results.length,4);console.log(JSON.stringify(results));

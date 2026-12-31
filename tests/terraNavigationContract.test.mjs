@@ -14,7 +14,7 @@ test('mobile month picker is anchored in the summary after the shared header',()
  assert.doesNotMatch(picker,/fixed inset-0|absolute top-full/);
 });
 test('reserve and service exit controls are named and real',()=>{
- assert.match(read('components/ReserveDetailsModal.tsx'),/role="dialog" aria-modal="true" aria-labelledby="terra-reserve-heading"/);
+ assert.match(read('components/ReserveDetailsModal.tsx'),/role=\{active\?'dialog':undefined\} aria-modal=\{active\?'true':undefined\} aria-labelledby=\{active\?'terra-reserve-heading':undefined\}/);
  assert.match(read('components/DebtSnowball.tsx'),/<span>Все сервисы<\/span>/);
  assert.doesNotMatch(read('components/DebtSnowball.tsx'),/Обновлено в \{currentTimeSync\}/);
 });

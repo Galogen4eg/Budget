@@ -526,7 +526,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
         </section>
 
         {/* Card: Панель параметров участника (Mobile version of the drawer) */}
-        {selectedMember && (
+        <AnimatePresence>{selectedMember && (
           <SettingsEditorDialog title="Редактирование участника" busy={isSavingMember||isDeletingMember} onClose={closeMemberEdit}><div className="terra-settings-group">
             <div className="flex flex-col">
               <h3 className="text-base font-semibold text-[var(--terra-ink)]">Редактирование участника</h3>
@@ -640,7 +640,7 @@ export const MembersSettingsSection: React.FC<MembersSettingsSectionProps> = ({
               </div>
             </div>
           </div></SettingsEditorDialog>
-        )}
+        )}</AnimatePresence>
       </div>
 
       {/* ──────────────────────────────────────────────────────────── */}

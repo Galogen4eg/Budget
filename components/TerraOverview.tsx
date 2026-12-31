@@ -1,3 +1,4 @@
+import {AnimatePresence} from 'framer-motion';
 import {triggerWarmFeedback} from '../utils/warmFeedback';
 import {currentWarmFeedbackScope} from '../utils/warmFeedback';
 import './overview/heritage.css';
@@ -1450,7 +1451,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     </div>
 
       {/* Reserve Details Modal */}
-      {isReserveModalOpen && (
+      <AnimatePresence>{isReserveModalOpen && (
         <ReserveDetailsModal 
           isOpen={isReserveModalOpen}
           onClose={() => setIsReserveModalOpen(false)}
@@ -1473,13 +1474,12 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           privacyMode={settings.privacyMode}
           currency="₽" period={currentMonthName}
         />
-      )}
+      )}</AnimatePresence>
 
       {reportVisible&&monthReport&&<SolisMonthlyReport open={monthReport.open} period={currentMonthName} scope={reportPersonal?'Личные операции':'Семейный бюджет'} rows={reportRows} privacy={Boolean(settings.privacyMode)} note={reportNote} onClose={closeMonthReport} onExited={()=>setMonthReport(previous=>previous&&!previous.open?null:previous)} onOpenBudget={()=>{setMonthReport(null);onNavigateTab('budget-dashboard');}}/>}
-      {allCategoriesOpen&&<OverviewCategoriesModal items={categoryBreakdown.items} total={categoryBreakdown.total} period={currentMonthName} privacyMode={settings.privacyMode===true}
-        onClose={()=>setAllCategoriesOpen(false)} onSelect={id=>{setAllCategoriesOpen(false);onDrillDown(id);}}/>}
+      <AnimatePresence>{allCategoriesOpen&&<OverviewCategoriesModal items={categoryBreakdown.items} total={categoryBreakdown.total} period={currentMonthName} privacyMode={settings.privacyMode===true}
+        onClose={()=>setAllCategoriesOpen(false)} onSelect={id=>{setAllCategoriesOpen(false);onDrillDown(id);}}/>}</AnimatePresence>
       {/* Expense Categories Breakdown Modal */}
-      {isCatModalOpen && (
         <CategoriesModal
           isOpen={isCatModalOpen}
           onClose={() => {
@@ -1497,11 +1497,10 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             onDrillDown(catId);
           }}
         />
-      )}
 
       {/* Day Detail Interactive Modal from Chart Click */}
-      {selectedDayDetailDate && (
-        <DayDetailModal 
+      <AnimatePresence>{selectedDayDetailDate && (
+        <DayDetailModal key="overview-day" owner="parent"
           isOpen={!!selectedDayDetailDate}
           onClose={() => setSelectedDayDetailDate(null)}
           date={selectedDayDetailDate}
@@ -1516,7 +1515,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           dailySafeLimit={chartDailyLimit}
           privacyMode={settings.privacyMode}
         />
-      )}
+      )}</AnimatePresence>
     </div>
   );
 };

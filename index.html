@@ -55,7 +55,7 @@
       function showError() {
         const root = document.getElementById('root');
         if (root && (!root.hasChildNodes() || root.querySelector('[data-terra-boot]'))) {
-          root.innerHTML = '<main class="terra-boot-error" role="alert"><h2>Не удалось загрузить приложение</h2><p>Обновите страницу. Если ошибка повторяется, проверьте соединение.</p><button type="button" id="terra-reload">Попробовать снова</button></main>';
+          root.innerHTML = '<main class="terra-splash" data-startup-state="failed" role="alert"><div class="terra-splash-compact"><div class="terra-splash-lockup"><span class="terra-splash-emblem" aria-hidden="true"></span><span class="terra-splash-brand">SOLIS</span></div><h1 class="terra-splash-caption">Не удалось загрузить приложение</h1><div class="terra-splash-help"><p>Обновите страницу. Если ошибка повторяется, проверьте соединение.</p><div class="terra-splash-actions"><button type="button" id="terra-reload">Попробовать снова</button></div></div></div></main>';
           root.querySelector('#terra-reload').addEventListener('click',()=>window.location.reload());
         }
       }
@@ -109,10 +109,13 @@
     </style>
   </head>
   <body class="text-[#1C1C1E] dark:text-white">
-    <div id="root"><div class="terra-splash" data-terra-boot>
-      <div class="terra-splash-compact" aria-hidden="true"><img class="terra-splash-logo" src="/icons/terra-icon.svg" alt="" width="56" height="56"/><span class="terra-splash-brand">Terra</span><span class="terra-splash-caption">Загружаем данные…</span><div class="terra-splash-dots"><i></i><i></i><i></i></div></div>
-      <span class="terra-splash-status" role="status">Terra. Загружаем данные…</span>
-    </div></div>
+    <div id="root"><main class="terra-splash" data-terra-boot data-startup-state="loading">
+      <div class="terra-splash-compact">
+        <div class="terra-splash-lockup"><span class="terra-splash-emblem" aria-hidden="true"></span><span class="terra-splash-brand">SOLIS</span></div>
+        <h1 class="terra-splash-caption" role="status">Запускаем приложение…</h1>
+        <div class="terra-splash-motion" aria-hidden="true"><i></i></div>
+      </div>
+    </main></div>
   <script type="module" src="/index.tsx"></script>
 </body>
 </html>

@@ -506,8 +506,10 @@ async function reset(p){
  await p.locator('[data-terra-tabbar] [data-solis-hub-button=overview]').waitFor({state:'visible',timeout:45000});
 }
 const savingsSettingsOnly=process.argv.includes('--savings-settings-only');
+const startupOnly=process.argv.includes('--startup-only');
 async function scenario(name,fn){
  if(savingsSettingsOnly&&!name.startsWith('SET-savings account opening UI'))return;
+ if(startupOnly&&!name.startsWith('STARTUP '))return;
  scenarioCount++;
  try{phase='reset';await a.setViewportSize({width:390,height:844});await b.setViewportSize({width:1440,height:900});await reset(a);await reset(b);await fn();console.log('PASS FULL '+name);}
  catch(error){failures.push({name,phase,error:String(error?.message??error),stack:String(error?.stack??error)});console.error('FAIL FULL '+name+' at '+phase+': '+String(error?.message??error).slice(0,800));}
@@ -531,8 +533,10 @@ await scenario('STARTUP mobile slow Firestore opens verified budget without demo
   const startup=a.getByTestId('terra-startup');
   await startup.locator('button',{hasText:'Повторить подключение'}).waitFor({state:'visible',timeout:15000});
   assert.equal(await startup.getAttribute('data-startup-state'),'connecting');
-  assert.equal(await startup.locator('.terra-splash-dots i:visible').count(),3);
-  assert.equal(await startup.locator('.terra-splash-logo:visible,.terra-splash-brand:visible,.terra-splash-caption:visible,.terra-splash-art').count(),0);
+  assert.equal(await startup.locator('.terra-splash-motion i:visible').count(),1);
+  assert.equal(await startup.getByRole('status').innerText(),'Проверяем доступ…');
+  assert.equal(await startup.locator('.terra-splash-emblem:visible,.terra-splash-brand:visible,.terra-splash-caption:visible').count(),3);
+  assert.equal(await startup.locator('.terra-splash-brand').innerText(),'SOLIS');
   assert.equal(await a.evaluate(()=>performance.getEntriesByType('resource').filter(entry=>entry.name.includes('terra-mobile.webp')).length),0,'Startup must not request the removed mobile illustration');
   assert.equal(await a.locator('[data-terra-shell]').count(),0);
   assert.equal(await startup.getByText(/автономном режиме/).count(),0);
@@ -548,6 +552,40 @@ await scenario('STARTUP mobile slow Firestore opens verified budget without demo
   assert.equal(await startup.count(),0);
   assert.equal(await a.evaluate(()=>localStorage.getItem('cached_familyId')),fid);
  }finally{release();await a.unroute(routePattern,handler);}
+});
+await scenario('STARTUP failed server membership retries in place without exposing data or changing owner',async()=>{
+ phase='persistent isolated Firestore outage';
+ const routePattern='http://127.0.0.1:8080/**';let blocked=0;
+ const handler=async route=>{blocked++;await route.abort('failed');};
+ const ledgerBefore=JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()]));
+ await a.route(routePattern,handler);
+ try{
+  await a.reload({waitUntil:'domcontentloaded'});
+  const startup=a.getByTestId('terra-startup');
+  await a.locator('[data-testid="terra-startup"][data-startup-state="failed"]').waitFor({state:'visible',timeout:45000});
+  assert.ok(blocked>0,'Expected actual Firestore requests to fail');
+  assert.equal(await a.locator('[data-terra-shell]').count(),0);
+  assert.equal(await startup.locator('.terra-splash-motion i:visible').count(),0);
+  assert.equal(await startup.getByRole('status').innerText(),'Доступ не подтверждён');
+  const retry=await startup.getByRole('button',{name:'Повторить подключение',exact:true}).boundingBox();
+  const logout=await startup.getByRole('button',{name:'Выйти из аккаунта',exact:true}).boundingBox();
+  assert.ok(retry&&logout&&retry.height>=44&&logout.height>=44&&retry.width>=44&&logout.width>=44&&logout.y>=retry.y+retry.height+8,'Startup retry/logout need independent 44px targets and spacing');
+  assert.equal(await a.evaluate(()=>window.__budgetAlfaSyncProtocol??null),null);
+  assert.equal(await a.evaluate(()=>window.__budgetAlfaReviewProtocol??null),null);
+  assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),ledgerBefore);
+  await startup.screenshot({path:'artifacts/terra-v2-pilot/startup-failed-mobile.png'});
+  const marker=await a.evaluate(()=>{window.__qaMembershipRetryMarker='same-document';return performance.timeOrigin;});
+  await a.unroute(routePattern,handler);
+  phase='restore Firestore and retry in place';
+  await startup.getByRole('button',{name:'Повторить подключение',exact:true}).click();
+  await a.locator('[data-terra-shell]').waitFor({state:'visible',timeout:60000});
+  await a.waitForFunction(()=>window.__budgetAlfaSyncProtocol===2&&window.__budgetAlfaReviewProtocol===1,null,{timeout:60000});
+  assert.equal(await a.evaluate(()=>window.__qaMembershipRetryMarker),'same-document');
+  assert.equal(await a.evaluate(()=>performance.timeOrigin),marker);
+  assert.equal(await a.evaluate(()=>localStorage.getItem('cached_familyId')),fid);
+  assert.equal((await db.collection('users').doc(users[0].uid).get()).data().familyId,fid);
+  assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),ledgerBefore);
+ }finally{await a.unroute(routePattern,handler).catch(()=>{});}
 });
 await scenario('AI assistant history survives close, reopen and page reload on mobile and desktop',async()=>{
  for(const [page,user] of [[a,users[0]],[b,users[1]]]){
@@ -2634,6 +2672,7 @@ await scenario('ACCOUNT actual login and password changes preserve family identi
  await btn(settings,'Закрыть настройки').click();
 });
 if(savingsSettingsOnly&&scenarioCount!==1)throw new Error('Expected exactly one focused savings settings scenario');
+if(startupOnly&&scenarioCount!==2)throw new Error('Expected exactly two startup scenarios');
 const moduleReport={failures,scenarios:scenarioCount,passed:scenarioCount-failures.length};
 console.log('FULL APPLICATION SUMMARY '+JSON.stringify(moduleReport));
 await mkdir('artifacts/terra-v2-pilot',{recursive:true});

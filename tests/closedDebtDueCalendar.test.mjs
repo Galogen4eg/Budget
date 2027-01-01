@@ -19,7 +19,7 @@ const project=(month,rows=[],manuallyPaidIds=[])=>calculateFamilyBudgetProjectio
 test('closed paired debt releases current/future reserve, does not claim paid, preserves recorded actual payment and history',()=>{
  const p=project(monthKey,[tx]);
  assert.equal(p.mandatoryReserve,0);assert.equal(p.ledger,960);assert.equal(p.availableBalance,960);
- assert.deepEqual(p.monthlyPaymentStates[0],{id:'b',paidAmount:40,isPaid:false,isManuallyPaid:false,amountNeeded:0,noScheduledPayment:true});
+ assert.deepEqual(p.monthlyPaymentStates[0],{id:'b',paidAmount:40,requiredAmount:0,isPaid:false,isManuallyPaid:false,amountNeeded:0,noScheduledPayment:true});
  assert.equal(project('2027-02').mandatoryReserve,0);
  assert.equal(project('2026-12',[{...tx,date:'2026-12-05'}]).mandatoryReserve,60);
  assert.equal(project('2026-12',[],['b']).monthlyPaymentStates[0].isManuallyPaid,true);

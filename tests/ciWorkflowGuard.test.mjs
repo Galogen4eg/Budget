@@ -215,3 +215,20 @@ test('scoped UI uses real risk selection and retains the common unit/build gate'
 test('UX audit summary uses a YAML block scalar for text containing a colon',()=>{
  assert.match(ux,/name: Record deferred system-wide browser audit\n[^\n]*\n\s+run: \|\n\s+echo "Development only:/);
 });
+
+test('all dedicated budget regressions run in the existing browser smoke job with bounded independent logs',()=>{
+ const runner=read('scripts/runBudgetNativeBrowserSmoke.sh');
+ assert.match(browser,/run: bash scripts\/runBudgetNativeBrowserSmoke\.sh/);
+ assert.match(browser,/if: always\(\) && !cancelled\(\) && steps\.preview\.outcome == 'success' && steps\.chromium\.outcome == 'success'/);
+ for(const script of ['budgetPrivacyLimitBrowser','transactionPeriodSelectionBrowser','bulkTransactionDeleteBrowser','bulkDuplicatePendingBrowser','mandatoryPaymentTotalsBrowser','futureManualPaymentBrowser','budgetHistoryDateBrowser','futureBookedPresentationBrowser']){
+  assert.match(runner,new RegExp('^  '+script+'$','m'));assert.ok(read('tests/'+script+'.mjs').includes('playwright'));
+ }
+ assert.match(runner,/export CI=true/);
+ assert.match(runner,/timeout --signal=TERM --kill-after=15s 180s/);
+ assert.match(runner,/set -o pipefail/);assert.match(runner,/tee "\$evidence\/run.log"/);
+ assert.match(runner,/failed=1/);assert.match(runner,/exit "\$failed"/);
+ assert.match(browser,/path: artifacts\/budget-browser\//);
+ assert.match(read('tests/budgetBrowserSmoke.mjs'),/button\[data-budget-date-button\]\[aria-current="date"\]/);
+ assert.match(read('tests/navigationAudit.mjs'),/button\[data-budget-date-button\]\[aria-current="date"\]/);
+ assert.match(read('tests/futureBookedPresentationBrowser.mjs'),/day-detail-future'\)\.innerText\(\),\/записей нет\//);
+});

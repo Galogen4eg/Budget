@@ -8,8 +8,9 @@ test('candidate review does not invent an original record',()=>{
  assert.match(source,/Запись для сравнения/);
 });
 test('deletion requires an independent confirmation after manual selection',()=>{
- assert.match(source,/const \[isConfirmingDelete, setIsConfirmingDelete\]/);
- assert.match(source,/if \(!isConfirmingDelete\)/);
+ assert.match(source,/const \[deleteReview,setDeleteReview\]=useState<BulkDeleteReview\|null>\(null\)/);
+ assert.match(source,/if\(!deleteReview\)\{try\{setDeleteReview\(onPrepareDelete/);
+ assert.match(source,/await deleteReview.commit\(\)/);
  assert.match(source,/Подтвердить удаление/);
  assert.match(source,/selectedToDelete\.size/);
 });
@@ -38,7 +39,8 @@ test('iteration 67: ignoring a group hides it after persistence confirms',()=>{
 test('iteration 67: mistaken duplicate selection can be cleared without deleting anything',()=>{
  assert.match(source,/Снять выбор/);
  assert.match(source,/setSelectedToDelete\(new Set\(\)\)/);
- assert.match(source,/if \(!isConfirmingDelete\)/);
+ assert.match(source,/if\(!deleteReview\)\{try\{setDeleteReview\(onPrepareDelete/);
+ assert.match(source,/await deleteReview.commit\(\)/);
 });
 
 test('conditional cancel and clear actions transfer focus before unmounting',()=>{
@@ -48,8 +50,9 @@ test('conditional cancel and clear actions transfer focus before unmounting',()=
  const shared=readFileSync(new URL('../components/TerraIconButton.tsx',import.meta.url),'utf8');
  assert.match(shared,/<TerraIconButton\s+\{\.\.\.props\}\s+ref=\{ref\}\s+label=\{label\}/);
  assert.match(shared,/<button\s+\{\.\.\.props\}\s+ref=\{ref\}\s+type=\{type\}\s+title=\{title\}\s+aria-label=\{label\}/);
- assert.match(source,/onClick=\{\(\) => \{ focusReviewClose\(\); setSelectedToDelete\(new Set\(\)\); setIsConfirmingDelete\(false\); \}\}/);
- assert.match(source,/onClick=\{\(\) => \{ focusReviewClose\(\); setIsConfirmingDelete\(false\); \}\}/);
+ assert.match(source,/onClick=\{\(\)=>cancelDeleteReview\(true\)\}/);
+ assert.match(source,/disabled=\{deleting\|\|isIgnoring\} onClick=\{\(\)=>cancelDeleteReview\(false\)\}/);
+ assert.match(source,/focusReviewClose\(\);if\(clear\)setSelectedToDelete\(new Set\(\)\);setIsConfirmingDelete\(false\)/);
 });
 
 test('either bank ID can be retained; raw bank description and ID are visible',()=>{

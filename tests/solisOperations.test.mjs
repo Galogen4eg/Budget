@@ -8,7 +8,7 @@ test('four SOLIS Operations surfaces retain canonical data owners and actual act
  for(const id of ['txs','categories','import','receipts'])assert.match(app,new RegExp('data-solis-section-button="'+id+'"'));
  assert.match(app,/hub:'operations',section:'categories',tab:'budget'/);
  assert.match(app,/hub:'operations',section:'import',tab:'budget'/);
- assert.match(budget,/if\(solisLedger\)return[\s\S]*?data-solis-operations-view="txs"[\s\S]*?<BudgetHistoryControls solis onAdd=\{onOpenAddModal\}[\s\S]*?\{renderBudgetHistoryRows\(\)\}/);
+ assert.match(budget,/if\(solisLedger\)return[\s\S]*?data-solis-operations-view="txs"[\s\S]*?<BudgetHistoryControls solis onAdd=\{historyScope==='day'\?\(onOpenAddModalForDate\?\(\)=>onOpenAddModalForDate\(activeSelectedDate\):undefined\):onOpenAddModal\}[\s\S]*?\{renderBudgetHistoryRows\(\)\}/);
  assert.match(app,/hub:'finance',section:'dashboard',tab:'budget'/);
  assert.match(app,/onUpdateCategories=\{updateCategoriesFromSettings\} onDeleteCategory=\{deleteCategoryFromSettings\}/);
  assert.match(catalog,/if\(categoryReadOnly\)\{setError/);

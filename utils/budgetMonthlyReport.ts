@@ -1,5 +1,6 @@
-import { cents, money, monthlyMoneyTotals, sumMoney, budgetTransactionMonth } from './budgetFinancialMath.ts';
+import { cents, money, monthlyMoneyTotals, sumMoney, budgetTransactionMonth, budgetTransactionDay, actualTransactionsThrough } from './budgetFinancialMath.ts';
 import { buildCategoryBudgetRows } from './budgetPlanning.ts';
+import {overviewPeriodComparisonAmounts} from './overviewPresentation.ts';
 
 type BudgetCategory = {id:string;label:string;parentId?:string};
 type BudgetTransaction = {
@@ -64,4 +65,33 @@ export function buildMonthlyBudgetReport(
     overBudget,unplannedSpent,previousMonthExpense,expenseChange,expenseChangePercent,
     overlappingLimitIds
   };
+}
+
+
+export type BudgetExpenseComparison=
+ | {kind:'future'}
+ | {kind:'unknown'}
+ | {kind:'elapsed';days:number;current:number;previous:number;percent:number|null}
+ | {kind:'complete';current:number;previous:number;percent:number|null};
+
+/** Read-only comparative context, independent from the Plan/Fact totals.
+ * Current month compares equal elapsed local calendar days. Archived
+ * selection compares complete calendar months, even if lengths differ.
+ * Future selections have no actual comparison. */
+export function budgetExpenseComparison(transactions:readonly BudgetTransaction[],selectedMonth:Date,asOfDay:string):BudgetExpenseComparison{
+ if(budgetTransactionDay(asOfDay)!==asOfDay||!Number.isFinite(selectedMonth.getTime()))return {kind:'unknown'};
+ const month=selectedMonth.getFullYear()+'-'+String(selectedMonth.getMonth()+1).padStart(2,'0');
+ const currentMonth=asOfDay.slice(0,7);
+ if(month>currentMonth)return {kind:'future'};
+ const actual=actualTransactionsThrough(transactions,asOfDay);
+ const percent=(current:number,previous:number)=>cents(previous)>0?(cents(current)-cents(previous))/cents(previous)*100:null;
+ if(month===currentMonth){
+  const amounts=overviewPeriodComparisonAmounts(actual,selectedMonth,new Date(asOfDay+'T12:00:00'));
+  return amounts?{kind:'elapsed',...amounts,percent:percent(amounts.current,amounts.previous)}:{kind:'unknown'};
+ }
+ const priorMonth=new Date(selectedMonth.getFullYear(),selectedMonth.getMonth()-1,1);
+ const priorKey=priorMonth.getFullYear()+'-'+String(priorMonth.getMonth()+1).padStart(2,'0');
+ const current=monthlyMoneyTotals(actual.filter(tx=>budgetTransactionMonth(tx.date)===month)).expense;
+ const previous=monthlyMoneyTotals(actual.filter(tx=>budgetTransactionMonth(tx.date)===priorKey)).expense;
+ return {kind:'complete',current,previous,percent:percent(current,previous)};
 }

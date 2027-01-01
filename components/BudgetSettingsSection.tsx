@@ -7,6 +7,9 @@ import {
 import { AppSettings, Transaction } from '../types';
 import { toast } from 'sonner';
 import {SettingsValue,SettingsEditorDialog} from './SettingsEditors';
+import type {BulkDeleteReview} from '../utils/bulkTransactionDelete';
+import type {MaintenanceTransaction} from '../utils/transactionMaintenanceSource';
+import {selectTransactionPeriod} from '../utils/transactionPeriodSelection';
 
 /** Константы по умолчанию для параметров финансового контура */
 export const DEFAULT_INITIAL_BALANCE = 125000;
@@ -33,15 +36,7 @@ export function countTransactionsInRange(
   startDate: string,
   endDate: string
 ): number {
-  if (!startDate || !endDate) return 0;
-  const start = new Date(startDate+'T00:00:00').getTime();
-  const end = new Date(endDate+'T23:59:59.999').getTime();
-  if (isNaN(start) || isNaN(end) || start > end) return 0;
-
-  return transactions.filter(tx => {
-    const txTime = new Date(tx.date).getTime();
-    return !isNaN(txTime) && txTime >= start && txTime <= end;
-  }).length;
+  return selectTransactionPeriod(transactions,startDate,endDate).selected.length;
 }
 
 /**
@@ -63,10 +58,12 @@ export interface BudgetSettingsSectionProps {
   disabled?:boolean;
   onlySalary?:boolean;
   omitRate?:boolean;
-  transactions?: Transaction[];
+  transactions?: MaintenanceTransaction[];
+  historyReady?:boolean;
   onOpenDuplicates?: () => void;
   hideUnscopedHistoryActions?: boolean;
-  onDeleteTransactionsByPeriod?: (start: string, end: string) => void | Promise<void>;
+  onPreparePeriodDeletion?: (start: string,end: string)=>BulkDeleteReview;
+  periodDeleteUnavailable?:string;
 }
 
 /**
@@ -82,10 +79,10 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
   savingsRate,
   setSavingsRate,
   mode = 'all', onSavePatch, disabled=false, onlySalary=false, omitRate=false,
-  transactions = [],
+  transactions = [],historyReady=true,
   onOpenDuplicates,
   hideUnscopedHistoryActions=false,
-  onDeleteTransactionsByPeriod,
+  onPreparePeriodDeletion,periodDeleteUnavailable,
 }) => {
   const initialBalance = settings.initialBalance ?? DEFAULT_INITIAL_BALANCE;
   const initialDate = settings.initialBalanceDate || DEFAULT_INITIAL_BALANCE_DATE;
@@ -97,11 +94,16 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
   const localDate=(date:Date)=>`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;
   const [archiveStart, setArchiveStart] = useState(()=>{const today=new Date();return localDate(new Date(today.getFullYear(),today.getMonth(),1));});
   const [archiveEnd, setArchiveEnd] = useState(()=>localDate(new Date()));
-  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
+  const [deleteReview,setDeleteReview]=useState<BulkDeleteReview|null>(null);
+  const isConfirmingDelete=Boolean(deleteReview);
+  const setIsConfirmingDelete=(value:false)=>setDeleteReview(null);
   const [isDeleting,setIsDeleting]=useState(false);
   const deletePending=React.useRef(false);
+  const historyMounted=React.useRef(false);React.useLayoutEffect(()=>{historyMounted.current=true;return()=>{historyMounted.current=false;};},[]);
+  React.useEffect(()=>{if(deleteReview&&!deleteReview.isCurrent()){setDeleteReview(null);deletePending.current=false;setIsDeleting(false);}},[deleteReview,onPreparePeriodDeletion]);
   const duplicatesDescriptionId=React.useId();
-  const validRange=Boolean(archiveStart&&archiveEnd&&archiveStart<=archiveEnd);
+  const periodSelection=useMemo(()=>selectTransactionPeriod(transactions,archiveStart,archiveEnd),[transactions,archiveStart,archiveEnd]);
+  const validRange=historyReady&&periodSelection.valid;
 
   const [salaryEditing,setSalaryEditing]=useState(false);
   const [salaryDraft,setSalaryDraft]=useState<number[]>([]);
@@ -118,16 +120,14 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
     try{if(await onSavePatch({salaryDates:salaryDraft})){setSalaryEditing(false);}else setSalaryError('Не удалось сохранить дни выплаты.');}
     finally{setSalaryBusy(false);}
   };
-  const matchedCount = useMemo(() => {
-    return countTransactionsInRange(transactions, archiveStart, archiveEnd);
-  }, [transactions, archiveStart, archiveEnd]);
+  const matchedCount=periodSelection.selected.length;
 
   const handleArchiveExport = useCallback(() => {
-    if (!archiveStart || !archiveEnd || archiveStart > archiveEnd) {
+    if (!validRange) {
       toast.error('Укажите корректный период для архивации');
       return;
     }
-    const filtered = transactions.filter(t => countTransactionsInRange([t],archiveStart,archiveEnd)===1);
+    const filtered = periodSelection.selected;
     const blob = new Blob([JSON.stringify(filtered, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -136,21 +136,22 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
     link.click();
     URL.revokeObjectURL(url);
     toast.success(`Архивировано операций: ${filtered.length}`);
-  }, [archiveStart, archiveEnd, transactions]);
+  }, [archiveStart, archiveEnd, periodSelection, validRange]);
 
-  const handleDeletePeriod = useCallback(async () => {
-    if (!archiveStart || !archiveEnd || archiveStart > archiveEnd) {
-      toast.error('Укажите корректный диапазон дат');
-      return;
-    }
-    if (!onDeleteTransactionsByPeriod||deletePending.current) return;
+  const beginDeletePeriod=()=>{
+    if(!validRange||!matchedCount||!onPreparePeriodDeletion)return;
+    try{setDeleteReview(onPreparePeriodDeletion(archiveStart,archiveEnd));}
+    catch(error){toast.error(error instanceof Error?error.message:'Не удалось подготовить удаление.');}
+  };
+  const handleDeletePeriod = async () => {
+    if(!deleteReview||!deleteReview.canCommit||deletePending.current)return;
     deletePending.current=true;setIsDeleting(true);
     try {
-      await onDeleteTransactionsByPeriod(archiveStart, archiveEnd);
-      setIsConfirmingDelete(false);setDataAction(null);
-    } catch(error) { toast.error(error instanceof Error?error.message:'Удаление не выполнено'); }
-    finally {deletePending.current=false;setIsDeleting(false);}
-  }, [archiveStart, archiveEnd, onDeleteTransactionsByPeriod]);
+      const result=await deleteReview.commit();
+      if(result==='committed'&&historyMounted.current&&deleteReview.isScopeCurrent()){setDeleteReview(null);setDataAction(null);}
+    } catch(error) { if(!historyMounted.current||!deleteReview.isScopeCurrent())return;setDeleteReview(null);toast.error(error instanceof Error?error.message:'Удаление не выполнено'); }
+    finally {if(historyMounted.current&&deleteReview.isScopeCurrent()){deletePending.current=false;setIsDeleting(false);}}
+  };
 
   const rangeFields=<div className="terra-settings-field-grid grid gap-2">
     <label className="terra-v62-field">С<input type="date" aria-label="Начало периода" disabled={isDeleting} value={archiveStart} onChange={e => {setArchiveStart(e.target.value);setIsConfirmingDelete(false);}}/></label>
@@ -179,14 +180,17 @@ export const BudgetSettingsSection: React.FC<BudgetSettingsSectionProps> = ({
     </section>
    </>}
    {(mode === 'history' || mode === 'all') && <>
-    <p className="terra-v62-lead">Проверка истории и управление сохранёнными операциями.</p>
+    <p className="terra-v62-lead">Проверка истории и управление сохранёнными операциями.</p>{!historyReady&&<p role="status">Дождитесь подтверждения истории операций.</p>}
     {!hideUnscopedHistoryActions&&<section className="terra-settings-group"><h3>Проверка истории</h3><button type="button" className="terra-v62-row terra-v62-action-row" onClick={onOpenDuplicates} disabled={!onOpenDuplicates} aria-label="Найти дубли" aria-describedby={duplicatesDescriptionId}><span className="min-w-0 flex-1 text-left"><strong>Найти дубли</strong><span id={duplicatesDescriptionId} className="terra-v62-description">Просмотр возможных повторов без автоматического удаления</span></span><SearchCheck size={18}/></button></section>}
-    <section className="terra-settings-group"><h3>Экспорт</h3><button type="button" className="terra-v62-row terra-v62-action-row" aria-expanded={dataAction==='export'} onClick={()=>{if(!isDeleting){setDataAction(dataAction==='export'?null:'export');setIsConfirmingDelete(false);}}}><span className="min-w-0 flex-1 text-left"><strong>Экспорт операций</strong><span className="terra-v62-description">JSON-файл за выбранный период</span></span><FolderZip size={18}/></button></section>
-    {!hideUnscopedHistoryActions&&<section className="terra-settings-group"><h3>Удаление данных</h3><button type="button" className="terra-v62-row terra-v62-action-row terra-v62-danger" aria-expanded={dataAction==='delete'} disabled={isDeleting||!onDeleteTransactionsByPeriod} onClick={()=>{setDataAction(dataAction==='delete'?null:'delete');setIsConfirmingDelete(false);}}><span className="min-w-0 flex-1 text-left"><strong>Удалить операции за период</strong><span className="terra-v62-description">Выбор дат и отдельное подтверждение</span></span><DeleteSweep size={18}/></button></section>}
+    <section className="terra-settings-group"><h3>Экспорт</h3><button type="button" className="terra-v62-row terra-v62-action-row" aria-expanded={dataAction==='export'} disabled={!historyReady||isDeleting} onClick={()=>{if(!isDeleting){setDataAction(dataAction==='export'?null:'export');setIsConfirmingDelete(false);}}}><span className="min-w-0 flex-1 text-left"><strong>Экспорт операций</strong><span className="terra-v62-description">JSON-файл за выбранный период</span></span><FolderZip size={18}/></button></section>
+    {!hideUnscopedHistoryActions&&<section className="terra-settings-group"><h3>Удаление данных</h3><button type="button" className="terra-v62-row terra-v62-action-row terra-v62-danger" aria-expanded={dataAction==='delete'} disabled={isDeleting||!historyReady||!onPreparePeriodDeletion} onClick={()=>{setDataAction(dataAction==='delete'?null:'delete');setIsConfirmingDelete(false);}}><span className="min-w-0 flex-1 text-left"><strong>Удалить операции за период</strong><span className="terra-v62-description">{periodDeleteUnavailable||"Выбор дат и отдельное подтверждение"}</span></span><DeleteSweep size={18}/></button></section>}
     <AnimatePresence>{dataAction&&(dataAction==='export'||!hideUnscopedHistoryActions)&&<SettingsEditorDialog key={dataAction} title={dataAction==='export'?'Период экспорта':'Период удаления'} busy={isDeleting} onClose={()=>{setDataAction(null);setIsConfirmingDelete(false);}}><section className="terra-settings-group terra-v62-inline-editor">
       <h3>{dataAction==='export'?'Период экспорта':'Период удаления'}</h3>{rangeFields}
-      <p role="status" className="text-sm">{validRange?`Операций за период: ${matchedCount}`:'Проверьте диапазон дат.'}</p>
-      {dataAction==='export'?<button type="button" className="terra-v62-primary" onClick={handleArchiveExport} disabled={!validRange||isDeleting}>Экспортировать JSON</button>:isConfirmingDelete?<div className="space-y-2"><p role="alert" className="text-sm text-[var(--terra-danger-text)]">Будут удалены операции за выбранный период: {matchedCount}. Экспортируйте их перед удалением.</p><div className="terra-v62-actions"><button type="button" className="terra-v62-secondary" disabled={isDeleting} onClick={()=>setIsConfirmingDelete(false)}>Отмена</button><button type="button" className="terra-v62-danger-button" disabled={isDeleting||!validRange||matchedCount===0} onClick={()=>void handleDeletePeriod()}>{isDeleting?'Удаление…':`Удалить (${matchedCount})?`}</button></div></div>:<button type="button" className="terra-v62-danger-button" onClick={()=>setIsConfirmingDelete(true)} disabled={!validRange||matchedCount===0||!onDeleteTransactionsByPeriod}>Очистить историю за период</button>}
+      <p role="status" className="text-sm">{!historyReady?'Дождитесь подтверждения истории операций.':validRange?`Операций за период: ${matchedCount}`:'Проверьте диапазон дат.'}</p>
+      {deleteReview&&deleteReview.count!==matchedCount&&<p role="status">История обновилась. В подтверждение входят только ранее выбранные {deleteReview.count} операций.</p>}
+      {validRange&&periodSelection.excludedDateCount>0&&<p className="text-sm text-[var(--terra-muted)]">Без однозначной даты: {periodSelection.excludedDateCount} из доступной истории. Эти операции не войдут в выбранный период.</p>}
+      {dataAction==='delete'&&matchedCount>450&&<p role="alert">Выберите меньший период (до 450 операций).</p>}
+      {dataAction==='export'?<button type="button" className="terra-v62-primary" onClick={handleArchiveExport} disabled={!validRange||isDeleting}>Экспортировать JSON</button>:isConfirmingDelete?<div className="space-y-2"><p role="alert" className="text-sm text-[var(--terra-danger-text)]">Будут удалены операции за выбранный период: {deleteReview?.count}. Экспортируйте их перед удалением.</p>{!deleteReview?.canCommit&&<p>В демонстрационном режиме удаление недоступно.</p>}<div className="terra-v62-actions"><button type="button" className="terra-v62-secondary" disabled={isDeleting} onClick={()=>setIsConfirmingDelete(false)}>Отмена</button><button type="button" className="terra-v62-danger-button" disabled={isDeleting||!deleteReview?.canCommit||!historyReady} onClick={()=>void handleDeletePeriod()}>{isDeleting?'Удаление…':`Удалить (${deleteReview?.count})?`}</button></div></div>:<button type="button" className="terra-v62-danger-button" onClick={beginDeletePeriod} disabled={!validRange||matchedCount===0||matchedCount>450||!onPreparePeriodDeletion}>Очистить историю за период</button>}
     </section></SettingsEditorDialog>}</AnimatePresence>
     <p className="text-sm text-[var(--terra-muted)]">{hideUnscopedHistoryActions?'Экспортируются только отображаемые операции.':'Перед удалением сохраните копию операций.'} Банковский импорт и его правила не изменяются.</p>
    </>}

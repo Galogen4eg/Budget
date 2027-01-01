@@ -29,6 +29,8 @@ import {transactionDeleteError} from '../utils/transactionMutation';
 import { parseBudgetTransactionDate } from '../utils/budgetFinancialMath';
 import { transactionEditorDay, transactionEditorTimestamp } from '../utils/transactionEditorDate';
 
+import {editedTransactionText,type EditCategoryChoice} from '../utils/transactionEditMutation';
+
 interface AddTransactionModalProps {
   onClose: () => void;
   previewMode?: boolean;
@@ -37,7 +39,7 @@ interface AddTransactionModalProps {
   onDiscard?:()=>void;
   savingsScope?: 'shared'|'personal';
   initialSavingsDirection?:'expense'|'income';
-  onSubmit: (tx: Omit<Transaction, 'id'>, manualOptions?:{allowUndo:boolean}) => Promise<void>;
+  onSubmit: (tx: Omit<Transaction, 'id'>, manualOptions?:{allowUndo:boolean;subcategoryTouched?:boolean;categoryChoice?:EditCategoryChoice}) => Promise<void>;
   explicitLinkUnavailableReason?:string;
   onPrepareExplicitLink?:(targetBillId:string|null)=>ExplicitPaymentLinkReview;
   onCommitExplicitLink?:(review:ExplicitPaymentLinkReview)=>Promise<void>;
@@ -142,6 +144,13 @@ export default function AddTransactionModal({
   
   // Selection State
   const [categoryId, setCategoryId] = useState(() => seed ? seed.category : (categories.find(c => c.id === 'food')?.id || categories[0]?.id || 'other'));
+  const [categoryTouched,setCategoryTouched]=useState(false);
+  const categoryChoice=useRef<EditCategoryChoice|undefined>(undefined);
+  const chooseCategory=(id:string)=>{
+    const choice=categories.find(c=>c.id===id);
+    categoryChoice.current=choice?{id:choice.id,label:choice.label,parentId:choice.parentId||undefined}:undefined;
+    setCategoryTouched(true);setCategoryId(id);
+  };
   const changeTransactionType = (next: 'income' | 'expense') => {
     if(fixedTransfer)return;
     if(initialTransaction&&(initialTransaction.linkedExpenseId||initialTransaction.linkedDebtId)&&next!==initialTransaction.type){setValidationError('Сначала снимите явную связь с обязательством. Изменение типа связано с учётом платежа.');return;}
@@ -149,7 +158,7 @@ export default function AddTransactionModal({
     setTransferScope(undefined);
     setType(next);
     if (!isCategoryForType(categoryId, categories, next)) {
-      setCategoryId(next === 'income' ? (categories.find(c => c.id === 'income')?.id || 'other') :
+      chooseCategory(next === 'income' ? (categories.find(c => c.id === 'income')?.id || 'other') :
         (categories.find(c => c.id === 'food')?.id || 'other'));
     }
   };
@@ -173,7 +182,7 @@ export default function AddTransactionModal({
   const [discardPrompt,setDiscardPrompt]=useState(false);
   const [backEpoch,setBackEpoch]=useState(0);
   const initialDraft=useRef({amount,type,transferScope,note,renamedTitle,isLearningEnabled,cleanKeyword,categoryId,memberId,boundExpenseId,date,notifyTelegram});
-  const dirty=JSON.stringify(initialDraft.current)!==JSON.stringify({amount,type,transferScope,note,renamedTitle,isLearningEnabled,cleanKeyword,categoryId,memberId,boundExpenseId,date,notifyTelegram});
+  const dirty=Boolean(initialTransaction&&categoryTouched)||JSON.stringify(initialDraft.current)!==JSON.stringify({amount,type,transferScope,note,renamedTitle,isLearningEnabled,cleanKeyword,categoryId,memberId,boundExpenseId,date,notifyTelegram});
   const present=useIsPresent();
   const [drawerWide,setDrawerWide]=useState(()=>window.matchMedia('(min-width:640px)').matches);
   useEffect(()=>{const q=window.matchMedia('(min-width:640px)'),sync=()=>setDrawerWide(q.matches);q.addEventListener('change',sync);return()=>q.removeEventListener('change',sync);},[]);
@@ -314,13 +323,14 @@ export default function AddTransactionModal({
         amount: finalAmount,
         type: type,
         category: transferScope?'transfer':categoryId,
-        subcategory: !transferScope&&repeatSource&&categoryId===repeatSource.category?repeatSource.subcategory:!transferScope&&parentOfSelected ? selectedCategory.label : undefined,
+        subcategory: initialTransaction&&!categoryTouched?initialTransaction.subcategory:!transferScope&&repeatSource&&categoryId===repeatSource.category?repeatSource.subcategory:!transferScope&&parentOfSelected ? selectedCategory.label : undefined,
         ...(transferScope?{savingsAccountScope:transferScope}:{}),
         payee: repeatSource&&renamedTitle===repeatSource.note?(repeatSource.payee||finalDisplayName):finalDisplayName,
         memberId: memberId,
         note: finalDisplayName,
         date: savedDate,
         rawNote: repeatSource&&note===(repeatSource.rawNote||'')?repeatSource.rawNote:transferScope&&initialTransaction?.rawNote?initialTransaction.rawNote:note.trim() || finalDisplayName,
+        ...(initialTransaction?editedTransactionText(initialTransaction,renamedTitle,note,finalDisplayName):{}),
         userId: auth.currentUser?.uid,
         linkedExpenseId: finalLinkedExpenseId || undefined,
         ...(!transferScope&&initialTransaction?.linkedDebtId?{linkedDebtId:initialTransaction.linkedDebtId}:{})
@@ -337,7 +347,7 @@ export default function AddTransactionModal({
       } : null;
 
       phase='submit';
-      await onSubmit(txData,{allowUndo:!initialTransaction&&!previewMode&&!learnedRule&&!notifyTelegram});
+      await onSubmit(txData,{allowUndo:!initialTransaction&&!previewMode&&!learnedRule&&!notifyTelegram,subcategoryTouched:categoryTouched,categoryChoice:categoryChoice.current});
       phase='after-submit';
       savedMutation.current=true;
       setSaveConfirmed(true);
@@ -1077,7 +1087,7 @@ export default function AddTransactionModal({
             transactionType={type}
             selectedCategoryId={categoryId}
             onSelectCategory={(id) => {
-              setCategoryId(id);
+              chooseCategory(id);
               const found = categories.find(c => c.id === id);
               if (found && !renamedTitle) {
                 setRenamedTitle(found.label);
@@ -1099,7 +1109,7 @@ export default function AddTransactionModal({
             transactionType={type}
             selectedCategoryId={categoryId}
             onSelectCategory={(id) => {
-              setCategoryId(id);
+              chooseCategory(id);
               const found = categories.find(c => c.id === id);
               if (found && !renamedTitle) {
                 setRenamedTitle(found.label);

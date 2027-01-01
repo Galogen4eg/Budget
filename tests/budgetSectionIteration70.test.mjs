@@ -72,7 +72,7 @@ test('iteration 70: desktop day operations and month history have keyboard acces
   assert.match(src,/<TerraTransactionRow[^>]*title=\{displayTitle\}/);
   const controls=read('../components/BudgetHistoryControls.tsx');
   assert.equal((src.match(/<BudgetHistoryControls\b/g)||[]).length,3);
- assert.match(src,/<BudgetHistoryControls solis onAdd=\{onOpenAddModal\}/);
+ assert.match(src,/<BudgetHistoryControls solis onAdd=\{historyScope==='day'\?\(onOpenAddModalForDate\?\(\)=>onOpenAddModalForDate\(activeSelectedDate\):undefined\):onOpenAddModal\}/);
  assert.match(src,/data-solis-operations-view="txs"[\s\S]*?\{renderBudgetHistoryRows\(\)\}/);
   assert.match(controls,/<TerraSearchField[^\n]*label="Поиск по истории операций"/);
   assert.match(read('../components/filterUiTokens.ts'),/FIELD_CONTROL = '[^']*min-h-\[44px\]/);
@@ -85,7 +85,7 @@ test('iteration 70: privacy mode hides monthly calendar money badges on both lay
   assert.match(src,/settings\.privacyMode\?'•••':formatBudgetCalendarNetBadge\(dayNet,dayCount\)/);
   assert.match(src,/!settings\.privacyMode&&dayIncome > 0/);
   assert.match(src,/!settings\.privacyMode&&dayExpense > 0/);
-  assert.ok(src.includes('settings.privacyMode ? undefined :'));
+  assert.match(src,/settings\.privacyMode \? \(futureBooked\?'Будущие записи не входят в факт':undefined\) :/);
 });
 
 test('iteration 70: guarded full import and duplicates are retained',()=>{

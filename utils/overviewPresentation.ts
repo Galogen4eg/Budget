@@ -45,7 +45,8 @@ export function overviewDailyStatusText(privacy:boolean,known:boolean,limit:numb
  if(privacy||!known||!(limit>0)&&!over)return '';
  return (over?'Превышение: '+formatBudgetMoney(delta):'Осталось '+formatBudgetMoney(remaining??0))+' ₽';
 }
-export function overviewPeriodComparison(rows:readonly ExpenseRow[],month:Date,now:Date){
+/** Equal elapsed calendar windows, including exact zero or an unavailable comparison base. */
+export function overviewPeriodComparisonAmounts(rows:readonly ExpenseRow[],month:Date,now:Date){
  const first=new Date(month.getFullYear(),month.getMonth(),1),currentMonth=new Date(now.getFullYear(),now.getMonth(),1);
  if(first>currentMonth)return null;
  const prev=new Date(first.getFullYear(),first.getMonth()-1,1);
@@ -53,8 +54,12 @@ export function overviewPeriodComparison(rows:readonly ExpenseRow[],month:Date,n
  const days=Math.min(first.getTime()===currentMonth.getTime()?now.getDate():length(first),length(first),length(prev));
  const sum=(start:Date)=>{const a=calendarKey(start),b=calendarKey(new Date(start.getFullYear(),start.getMonth(),days));return rows.reduce((total,row)=>{const d=parseBudgetTransactionDate(row.date);if(row.type!=='expense'||isSavingsAccountTransfer(row)||!Number.isFinite(d.getTime()))return total;const key=calendarKey(d);return key>=a&&key<=b?total+cents(row.amount):total;},0);};
  const current=sum(first),previous=sum(prev);
- if(previous<=0)return null;
- return {current:money(current),previous:money(previous),percent:(current-previous)/previous*100,days};
+ return {current:money(current),previous:money(previous),days};
+}
+export function overviewPeriodComparison(rows:readonly ExpenseRow[],month:Date,now:Date){
+ const amounts=overviewPeriodComparisonAmounts(rows,month,now);
+ if(!amounts||amounts.previous<=0)return null;
+ return {current:amounts.current,previous:amounts.previous,percent:(cents(amounts.current)-cents(amounts.previous))/cents(amounts.previous)*100,days:amounts.days};
 }
 export function formatPeriodComparisonPercent(percent:number):string {
  return percent!==0&&Math.abs(percent)<0.05? `${percent>0?'рост':'снижение'} <0,1%` : `${percent>0?'+':''}${percent.toLocaleString('ru-RU',{maximumFractionDigits:1})}%`;

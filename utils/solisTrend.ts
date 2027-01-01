@@ -1,5 +1,5 @@
 import {cents,money,parseBudgetTransactionDate} from './budgetFinancialMath.ts';
-import {isSavingsTransfer} from './savingsSync.ts';
+import {ordinaryForecastExpenses} from './budgetPlanning.ts';
 import type {Transaction} from '../types.ts';
 
 export type SolisTrendPoint={label:string;amount:number};
@@ -7,8 +7,7 @@ export type SolisTrendPoint={label:string;amount:number};
  * existing salary forecast in current month. An archived month ends at its
  * real last day; a future month has no history. No extrapolated records. */
 export function solisEligibleExpenses(transactions:readonly Transaction[],end:Date,paymentIds:ReadonlySet<string>=new Set()):Transaction[]{
- const day=new Date(end.getFullYear(),end.getMonth(),end.getDate()),start=new Date(day);start.setDate(start.getDate()-13);
- return transactions.filter(tx=>{if(tx.type!=='expense'||paymentIds.has(tx.id)||isSavingsTransfer(tx)||tx.linkedExpenseId||tx.linkedDebtId||tx.projectId||!Number.isFinite(tx.amount)||tx.amount<=0)return false;const d=parseBudgetTransactionDate(tx.date);if(!Number.isFinite(d.getTime()))return false;const local=new Date(d.getFullYear(),d.getMonth(),d.getDate());return local>=start&&local<=day;});
+ return ordinaryForecastExpenses(transactions,end,paymentIds);
 }
 export function solisObservedTrend(transactions:readonly Transaction[],month:Date,now:Date,paymentIds:ReadonlySet<string>=new Set()):SolisTrendPoint[]{
  const current=new Date(now.getFullYear(),now.getMonth(),now.getDate());

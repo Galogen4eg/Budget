@@ -24,7 +24,8 @@ test('history deletion range is explicit and changing it clears confirmation',()
  assert.match(s,/setArchiveStart\(e.target.value\);setIsConfirmingDelete\(false\)/);
  assert.match(s,/setArchiveEnd\(e.target.value\);setIsConfirmingDelete\(false\)/);
  assert.match(s,/deletePending.current=true/);
- assert.match(s,/await onDeleteTransactionsByPeriod\(archiveStart, archiveEnd\)/);
+ assert.match(s,/setDeleteReview\(onPreparePeriodDeletion\(archiveStart,archiveEnd\)\)/);
+ assert.match(s,/await deleteReview.commit\(\)/);
 });
 
 test('settings separate actual scope and do not show member expense totals in profile management',()=>{

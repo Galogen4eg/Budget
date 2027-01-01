@@ -22,7 +22,7 @@ jobs:
     needs: scope
     if: needs.scope.outputs.profile != 'unit-development'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -37,8 +37,10 @@ jobs:
       # Full tests and TypeScript run once in Budget CI/check.
       # Browser job builds the preview without the npm prebuild hook.
       - name: Build browser preview (without duplicate unit suite)
+        id: preview
         run: npx vite build
       - name: Install Chromium headless shell
+        id: chromium
         run: npx playwright install --with-deps --only-shell chromium
       - name: Browser smoke at mobile, tablet and desktop widths
         run: node tests/budgetBrowserSmoke.mjs
@@ -52,6 +54,11 @@ jobs:
           CI: 'true'
           PILOT_EVIDENCE: artifacts/budget-browser/overview-controls
         run: node tests/solisOverviewLayoutControlsBrowser.mjs
+      - name: Verify native budget business-flow regressions in the existing browser job
+        if: always() && !cancelled() && steps.preview.outcome == 'success' && steps.chromium.outcome == 'success'
+        env:
+          CI: 'true'
+        run: bash scripts/runBudgetNativeBrowserSmoke.sh
       - name: Upload screenshots when available
         if: always()
         uses: actions/upload-artifact@v6

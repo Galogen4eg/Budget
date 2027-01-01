@@ -14,7 +14,7 @@ test('Overview uses a real independent month report with known scope, actual flo
  assert.match(source,/reportBalanceKnown=isCurrentCalendarMonth/);
  assert.match(source,/familyId\?familyPersonalOpeningKnown:personalOpeningKnown/);
  assert.match(source,/budgetMode==='family'&&personalOpeningKnown/);
- assert.match(source,/value:reportBalanceKnown\?sharedLedger:null/);assert.match(source,/value:reportBalanceKnown&&!reserveRestricted&&catalogReady\?reservedAmount:null/);assert.match(source,/value:reportBalanceKnown&&!reserveRestricted&&catalogReady\?availableBalance:null/);
+ assert.match(source,/value:reportBalanceKnown\?sharedLedger:null/);assert.match(source,/value:reportBalanceKnown&&!reserveRestricted&&catalogReady&&!reserveUnreliable\?reservedAmount:null/);assert.match(source,/value:reportBalanceKnown&&!reserveRestricted&&catalogReady&&!reserveUnreliable\?availableBalance:null/);
  assert.match(source,/reportVisible=solisActive&&financialDataStatus==='ready'&&settingsReady&&monthReport\?\.scope===reportScopeKey/);
  assert.match(source,/onOpenBudget=\{\(\)=>\{setMonthReport\(null\);onNavigateTab\('budget-dashboard'\);\}\}/);
  assert.match(header,/Отчёт месяца/);assert.match(dialog,/Месячный финансовый отчёт/);
@@ -55,8 +55,11 @@ test('Explicit limits workspace reuses the actual existing editor, independent s
  assert.match(budget,/<BudgetPlanningPanel limitsOnly settings=\{settings\} categories=\{categories\} transactions=\{transactions\} monthTransactions=\{actualFamilyMonthTransactions\}/);
  assert.match(budget,/budgetWidgetOrder\(settings.widgets,'mobile'\).filter\(budgetBlocksVisible\)/);
  assert.match(panel,/await updateCategoryLimit\(categoryId,draft.expected,limit\)/);
- assert.match(panel,/privateLimits=limitsOnly&&Boolean\(settings.privacyMode\|\|!settingsReady\)/);
+ assert.match(panel,/privateLimits=Boolean\(settings.privacyMode\|\|!settingsReady\)/);
  assert.match(panel,/\{editing&&!privateLimits&&/);
+ assert.match(panel,/if\(mutationPending.current\|\|privateLimits\|\|!catalogReady\)return/);
+ assert.match(panel,/if\(mutationPending.current\|\|!categoryId\|\|privateLimits\|\|!catalogReady\)return/);
+ assert.match(panel,/if\(privateLimits\)\{draftLimit.current=null;focusRequest.current=null;setEditing\(false\);setCategoryId\(''\);setAmount\(''\)/);
  assert.match(panel,/\{!limitsOnly&&<div[^>]*aria-label="Месячный отчёт бюджета"/);
 });
 

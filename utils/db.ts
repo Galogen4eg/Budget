@@ -1,3 +1,4 @@
+import {assertNoNewFutureManualMarks,currentManualPaymentDay} from './manualPaymentPeriod';
 
 import { 
   collection, doc, setDoc, addDoc, updateDoc, deleteDoc, deleteField, FieldPath, getDoc, getDocFromServer,
@@ -5,19 +6,21 @@ import {
 } from 'firebase/firestore';
 import type { DocumentReference, DocumentData } from 'firebase/firestore';
 import { db, auth } from '../firebase';
+import {assertBulkDeletePlan,assertBulkDeleteRows,assertBulkDeleteScope,bulkDeleteOwnerIds,BULK_DELETE_STALE,BULK_DELETE_SCOPE,type BulkDeletePlan} from './bulkTransactionDelete';
+import type {MaintenanceTransaction} from './transactionMaintenanceSource';
 import {observeConfirmedPolicy} from './confirmedPolicyRead';
 import { assertAlfaSavedOwner, verifyAlfaSavedRows } from './alfaSavedOwner';
 import { nextShoppingAmount } from './shoppingAmount';
 import { planShoppingCompletion,planShoppingEdit } from './warmShoppingCompletion';
 import { mergeOrRestoreShoppingItems, sameShoppingProduct } from './shoppingManager';
-import { planDebtExpenseLink, assertDebtLinkHistorySafe, assertDebtEditUnchanged, assertMandatoryPaymentUnchanged, projectDebtHistoryLinks,assertLinkedAmountRepairConfirmed,assertLinkedAmountBundleSafe, type MandatoryPaymentSnapshot } from './debtEdit';
+import { planDebtExpenseLink, assertDebtLinkHistorySafe, assertDebtEditUnchanged, assertMandatoryPaymentUnchanged, projectDebtHistoryLinks,assertLinkedAmountRepairConfirmed,assertLinkedAmountBundleSafe,assertFutureManualRemovalSafe, type MandatoryPaymentSnapshot } from './debtEdit';
 import { savingsGoalDetailsPatch } from './savingsGoalDetails';
 import {assertSavingsAccountOpening,sameSavingsAccountOpening,savingsAccountOpeningKey,assertSavingsTransferWrite,assertSavingsTransferOpening} from './savingsAccount';
 import {budgetTransactionDay} from './budgetFinancialMath';
 import {manualReserveKey,validManualReserveWrite,assertManualReserveUnchanged,type ManualReserveScope} from './manualReserveMutation';
 import {categoryLimitKey,assertCategoryLimitUnchanged,validCategoryLimitWrite,assertCategoryDeletionWithoutLimit,type CategoryLimitEntry,type CategoryLimitScope} from './categoryLimitMutation';
 import {assertExplicitLinkSourceUnchanged,assertExplicitLinkCatalogUnchanged,planExplicitPaymentLinkEdit,assertOrdinaryEditKeepsExplicitLinks,type ExplicitPaymentLinkPlan} from './explicitPaymentLinkEdit';
-import {assertPaymentLinksUnchanged,type PaymentLinkSnapshot} from './transactionMutation';
+import {assertTransactionEditUnchanged,assertValidEditedTransaction,assertTransactionEditScope,planEditedSubcategory,LEGACY_TRANSACTION_EDIT,TRANSACTION_EDIT_SCOPE_CHANGED,TRANSACTION_EDIT_CONFIRMED_OLD_SCOPE,TRANSACTION_EDIT_OWNER_UNAVAILABLE,type TransactionEditIntent,type TransactionEditScope} from './transactionEditMutation';
 import type {SavingsAccountOpening,SavingsAccountScope} from '../types';
 import { savingsContributionKopecks, nextSavingsGoalAmount, assertGoalDeletionSafe } from './transactionSavingsConsistency';
 import { isSavingsTransfer as isSavingsTransferForRepair } from './savingsSync';
@@ -25,7 +28,7 @@ import { assertCalendarVersion, markOccurrenceSkipped } from './familyPlanEngine
 import { preparePantryMove } from './pantryMove';
 import { assertBudgetPolicyOwner } from './familyBudgetPolicy';
 import { prepareFamilyMemberInvitation, resolveFamilyJoinProfile, assertUnusedFamilyProfile } from './familyInvitation';
-import { Transaction, AppSettings, FamilyMember, SavingsGoal, ShoppingItem, FamilyEvent, Subscription, Debt, PantryItem, MeterReading, LoyaltyCard, LearnedRule, Category } from '../types';
+import { Transaction, AppSettings, FamilyMember, SavingsGoal, ShoppingItem, FamilyEvent, Subscription, Debt, PantryItem, MeterReading, LoyaltyCard, LearnedRule, Category, MandatoryExpense } from '../types';
 import type { User as FirebaseUser } from 'firebase/auth';
 import { v4 as uuidv4 } from 'uuid';
 
@@ -148,6 +151,34 @@ export const subscribeToAppSettings = (familyId: string, userId: string, callbac
   };
 };
 
+
+// Only explicit payment-history settings require an authoritative read. Retain
+// generic historical merge semantics and all ordinary setting writes.
+const historyFields=['manualPaidExpenses','personalManualPaidExpenses'] as const;
+function hasHistorySettings(part:Record<string,unknown>):boolean{
+ return historyFields.some(key=>part[key]!==undefined);
+}
+function assertSettingsHistoryPatch(previous:Record<string,unknown>|undefined,part:Record<string,unknown>,asOfDay:string):void{
+ for(const key of historyFields){
+  const patch=part[key] as AppSettings['manualPaidExpenses'];
+  if(patch===undefined)continue;
+  const old=previous?.[key] as AppSettings['manualPaidExpenses'];
+  assertNoNewFutureManualMarks(old,patch,asOfDay);
+  const billKey=key==='personalManualPaidExpenses'?'personalMandatoryExpenses':'mandatoryExpenses';
+  const bills=(previous?.[billKey]??[]) as MandatoryExpense[];
+  const next=(part[billKey]??bills) as MandatoryExpense[];
+  assertFutureManualRemovalSafe(bills,next,old,patch,[],asOfDay,true);
+ }
+}
+async function commitSettingsHistoryParts(parts:ReadonlyArray<{ref:DocumentReference;part:Record<string,unknown>}>):Promise<void>{
+ await runTransaction(db,async t=>{
+  const historyParts=parts.filter(({part})=>hasHistorySettings(part));
+  const snapshots=await Promise.all(historyParts.map(({ref})=>t.get(ref)));
+  const day=currentManualPaymentDay();
+  for(let i=0;i<historyParts.length;i++)assertSettingsHistoryPatch(snapshots[i].data(),historyParts[i].part,day);
+  for(const {ref,part} of parts)t.set(ref,part,{merge:true});
+ });
+}
 // Save settings splitting them into Shared and User buckets
 export const saveAppSettings = async (familyId: string, userId: string, settings: AppSettings) => {
   if (!familyId || !userId) return;
@@ -164,6 +195,13 @@ export const saveAppSettings = async (familyId: string, userId: string, settings
       }
   });
 
+  if(hasHistorySettings(sharedPart)||hasHistorySettings(userPart)){
+    await commitSettingsHistoryParts([
+      {ref:doc(db,'families',familyId,'config','settings'),part:sharedPart},
+      {ref:doc(db,'families',familyId,'members',userId,'config','settings'),part:userPart}
+    ]);
+    return;
+  }
   const batch = writeBatch(db);
   
   // Update Shared
@@ -190,6 +228,13 @@ export const saveAppSettingsPatch = async (
   for (const [key, value] of Object.entries(changes)) {
     if (value === undefined) continue;
     (USER_SPECIFIC_KEYS.includes(key as keyof AppSettings) ? userPart : sharedPart)[key] = value;
+  }
+  if(hasHistorySettings(sharedPart)||hasHistorySettings(userPart)){
+    const parts=[];
+    if(Object.keys(sharedPart).length)parts.push({ref:doc(db,'families',familyId,'config','settings'),part:cleanForFirestore(sharedPart)});
+    if(Object.keys(userPart).length)parts.push({ref:doc(db,'families',familyId,'members',userId,'config','settings'),part:cleanForFirestore(userPart)});
+    await commitSettingsHistoryParts(parts);
+    return;
   }
   const batch = writeBatch(db);
   if (Object.keys(sharedPart).length) {
@@ -315,11 +360,14 @@ export const commitMandatoryPaymentBundle = async (
     const storedExpenses=config.data()?.mandatoryExpenses??[];
     if(!Array.isArray(storedExpenses))throw new Error('Список обязательных платежей повреждён');
     if(expected)assertMandatoryPaymentUnchanged(expected,storedExpenses,config.data()?.manualPaidExpenses);
+    const asOfDay=currentManualPaymentDay();
+    assertNoNewFutureManualMarks(config.data()?.manualPaidExpenses,changes.manualPaidExpenses,asOfDay);
+    assertFutureManualRemovalSafe(storedExpenses,changes.mandatoryExpenses,config.data()?.manualPaidExpenses,changes.manualPaidExpenses,existingDebts.filter(d=>d.exists()).map(d=>({stored:{...d.data(),id:d.id} as Debt,changes:debtChanges.find(c=>c.id===d.id)!.changes})),asOfDay);
     assertDebtLinkHistorySafe(storedExpenses,changes.mandatoryExpenses,config.data()?.manualPaidExpenses,[],changes.manualPaidExpenses);
     for (let i=0; i<existingDebts.length; i++) {
       if (!existingDebts[i].exists()) throw new Error('Связанный долг удалён. Обновите данные и повторите.');
       if(expected||debtChanges[i].expected)assertDebtEditUnchanged(debtChanges[i].expected??null,{...existingDebts[i].data(),id:debtChanges[i].id} as Debt,'Данные долга изменились. Повторите действие.');
-      if(expected)assertLinkedAmountBundleSafe(storedExpenses,changes.mandatoryExpenses,config.data()?.manualPaidExpenses,changes.manualPaidExpenses,{...existingDebts[i].data(),id:debtChanges[i].id} as Debt,debtChanges[i].changes);
+      if(expected)assertLinkedAmountBundleSafe(storedExpenses,changes.mandatoryExpenses,config.data()?.manualPaidExpenses,changes.manualPaidExpenses,{...existingDebts[i].data(),id:debtChanges[i].id} as Debt,debtChanges[i].changes,asOfDay);
     }
     const paid=changes.manualPaidExpenses??{};
     if(!expected||Object.keys(paid).length||JSON.stringify(changes.mandatoryExpenses)!==JSON.stringify(expected.mandatoryExpenses))transaction.set(configRef, cleanForFirestore({mandatoryExpenses:changes.mandatoryExpenses,...(Object.keys(paid).length?{manualPaidExpenses:paid}:{})}), {merge: true});
@@ -372,6 +420,10 @@ export const saveSettings = async (familyId: string, settings: AppSettings) => {
     // However, for backward compatibility or when userId is unknown (rare), we might dump to shared. 
     // Ideally, avoid using this export and use saveAppSettings with userId.
     const sharedRef = doc(db, 'families', familyId, 'config', 'settings');
+    if(hasHistorySettings(settings as unknown as Record<string,unknown>)){
+      await commitSettingsHistoryParts([{ref:sharedRef,part:settings as unknown as Record<string,unknown>}]);
+      return;
+    }
     await setDoc(sharedRef, settings, { merge: true });
 };
 
@@ -725,12 +777,15 @@ export async function commitExplicitPaymentLinkEdit(input:{
 }
 
 export const saveTransactionWithGoal = async (
-  familyId: string, transaction: Transaction, isEdit: boolean, goal?: SavingsGoal, idempotentInternalImport=false,expectedPaymentLinks?:PaymentLinkSnapshot
+  familyId: string, transaction: Transaction, isEdit: boolean, goal?: SavingsGoal, idempotentInternalImport=false,editIntent?:TransactionEditIntent,editAuth?:{scope:TransactionEditScope;assertCurrent:()=>void}
 ) => {
   if (!familyId) throw new Error('No family ID');
   const txRef=doc(db,'families',familyId,'transactions',transaction.id);
   if(idempotentInternalImport&&(isEdit||!transaction.savingsAccountScope||!/^alfa_[a-f0-9]{40}$/.test(transaction.id)))throw new Error('Некорректный внутренний импорт');
+  const guardEdit=()=>{if(editAuth){editAuth.assertCurrent();if(auth.currentUser?.uid!==editAuth.scope.uid)throw new Error(TRANSACTION_EDIT_SCOPE_CHANGED);}};
+  guardEdit();
   return runTransaction(db,async tx=>{
+    guardEdit();
     const saved=await tx.get(txRef);
     if(idempotentInternalImport&&saved.exists()){
       assertAlfaSavedOwner(saved.data(),transaction.memberId);
@@ -739,8 +794,36 @@ export const saveTransactionWithGoal = async (
     }
     if(isEdit && !saved.exists())throw new Error('Операция была удалена другим пользователем');
     if(!isEdit && saved.exists())throw new Error('Операция уже существует');
-    const previous=saved.exists()?saved.data() as Transaction:null;
-    if(isEdit&&previous){if(expectedPaymentLinks)assertPaymentLinksUnchanged(expectedPaymentLinks,previous);assertOrdinaryEditKeepsExplicitLinks(previous,transaction);}
+    const previous=saved.exists()?{...saved.data(),id:saved.id} as Transaction:null;
+    let subcategoryEdit:ReturnType<typeof planEditedSubcategory>={kind:'preserve'};
+    if(isEdit&&previous){
+      if(!editIntent)throw new Error(LEGACY_TRANSACTION_EDIT);
+      assertTransactionEditUnchanged(editIntent.expected,previous);
+      assertValidEditedTransaction(transaction);
+      assertOrdinaryEditKeepsExplicitLinks(previous,transaction);
+      if(previous.userId!==transaction.userId)throw new Error(LEGACY_TRANSACTION_EDIT);
+      if(previous.memberId!==transaction.memberId&&(previous.linkedExpenseId||previous.linkedDebtId||previous.linkedGoalId))throw new Error('Владелец связанной операции не может быть изменён без сверки.');
+      if(editAuth){
+        const scope=editAuth.scope;
+        const ids=[...new Set([scope.actorMemberId,previous.memberId,transaction.memberId])];
+        if(ids.some(id=>typeof id!=='string'||!id||id.length>1500||id.includes('/')||id==='.'||id==='..'))throw new Error(TRANSACTION_EDIT_OWNER_UNAVAILABLE);
+        const [familySnap,...profileSnaps]=await Promise.all([tx.get(doc(db,'families',familyId)),...ids.map(id=>tx.get(doc(db,'families',familyId,'members',id)))]);
+        const profiles=new Map(profileSnaps.map((snap,i)=>[ids[i],snap.exists()?snap.data():undefined]));
+        guardEdit();assertTransactionEditScope(scope,auth.currentUser?.uid,familySnap.data(),profiles.get(scope.actorMemberId),previous,transaction,profiles);
+      }
+      const catalog:Category[]=[];
+      if(editIntent.subcategoryTouched){
+        let id:string|undefined=transaction.category;const seen=new Set<string>();
+        while(id){
+          if(typeof id!=='string'||id.length>1500||id.includes('/')||id==='.'||id==='..'||seen.has(id)||seen.size>=16)throw new Error('Категория операции изменилась. Выберите её заново.');
+          seen.add(id);const category=await tx.get(doc(db,'families',familyId,'categories',id));
+          if(!category.exists()||typeof category.data().label!=='string'||!category.data().label.trim())throw new Error('Категория операции изменилась. Выберите её заново.');
+          const value={...category.data(),id:category.id} as Category;catalog.push(value);id=value.parentId;
+        }
+      }
+      subcategoryEdit=planEditedSubcategory(previous,transaction,editIntent.subcategoryTouched,catalog,editIntent.categoryChoice);
+      guardEdit();
+    }
     assertSavingsTransferWrite(previous,transaction);
     if(transaction.savingsAccountScope!==undefined){
       const uid=auth.currentUser?.uid;
@@ -772,6 +855,10 @@ export const saveTransactionWithGoal = async (
       const ref=doc(db,'families',familyId,'goals',goalId);
       return {goalId,ref,snapshot:await tx.get(ref)};
     }));
+    guardEdit();
+    // A prior goal missing from the authoritative snapshot is a conflict, not
+    // permission to recreate it from stale editor state (including zero delta).
+    if(isEdit&&previous?.linkedGoalId&&goalSnapshots.some(item=>item.goalId===previous.linkedGoalId&&!item.snapshot.exists()))throw new Error('Накопительная цель удалена другим пользователем');
     for(const {goalId,ref,snapshot} of goalSnapshots){
       const delta=adjustments.get(goalId)!;
       if(delta===0)continue;
@@ -784,12 +871,27 @@ export const saveTransactionWithGoal = async (
       }
     }
     if(isEdit){
-      const {id:_id,...updates}=transaction;
-      tx.update(txRef,{...cleanForFirestore(updates),...(!transaction.linkedGoalId&&previous?.linkedGoalId?{linkedGoalId:deleteField()}:{}),...(transaction.externalSavingsConfirmed!==true&&previous?.externalSavingsConfirmed===true?{externalSavingsConfirmed:deleteField()}:{})});
+      const {id:_id,subcategory:_subcategory,...updates}=transaction;
+      // Omitted fields and untouched legacy subcategory stay unchanged. Only a
+      // confirmed explicit catalog choice may set/remove subcategory metadata.
+      tx.update(txRef,{...cleanForFirestore(updates),...(subcategoryEdit.kind==='set'?{subcategory:subcategoryEdit.value}:subcategoryEdit.kind==='delete'?{subcategory:deleteField()}:{}),...(!transaction.linkedGoalId&&previous?.linkedGoalId?{linkedGoalId:deleteField()}:{}),...(transaction.externalSavingsConfirmed!==true&&previous?.externalSavingsConfirmed===true?{externalSavingsConfirmed:deleteField()}:{})});
     }else tx.set(txRef,cleanForFirestore(transaction));
+    guardEdit();
     return true;
   });
 };
+
+/** User-facing editor: exact snapshot compare with actual profile/scope and
+ * the existing atomic goal transaction. The low-level persistence fixture
+ * exercises the same compare-and-set without an authenticated UI. */
+export async function saveOrdinaryTransactionEdit(familyId:string,transaction:Transaction,intent:TransactionEditIntent,scope:TransactionEditScope,assertCurrent:()=>void,goal?:SavingsGoal){
+  assertCurrent();
+  if(intent.subcategoryTouched&&!intent.categoryChoice)throw new Error('Категория операции изменилась. Выберите её заново.');
+  await saveTransactionWithGoal(familyId,transaction,true,goal,false,intent,{scope,assertCurrent});
+  try{assertCurrent();if(auth.currentUser?.uid!==scope.uid)throw new Error(TRANSACTION_EDIT_SCOPE_CHANGED);}
+  catch{throw new Error(TRANSACTION_EDIT_CONFIRMED_OLD_SCOPE);}
+}
+
 
 /**
  * Remove a transaction and reverse its saved contribution atomically,
@@ -1103,6 +1205,25 @@ export const deleteItemsBatch = async (familyId: string, collectionName: string,
   }
 };
 
+/** Exact confirmed maintenance selection, never an unscoped batch. */
+export async function commitBulkTransactionDeletion(familyId:string,plan:BulkDeletePlan,assertCurrent:()=>void):Promise<number>{
+  assertBulkDeletePlan(plan);
+  if(!familyId||familyId!==plan.scope.familyId||auth.currentUser?.uid!==plan.scope.uid)throw Error(BULK_DELETE_SCOPE);
+  assertCurrent();
+  return runTransaction(db,async tx=>{
+    assertCurrent();if(auth.currentUser?.uid!==plan.scope.uid)throw Error(BULK_DELETE_SCOPE);
+    const ownerIds=bulkDeleteOwnerIds(plan);
+    const [familySnap,...profiles]=await Promise.all([tx.get(doc(db,'families',familyId)),...ownerIds.map(id=>tx.get(doc(db,'families',familyId,'members',id)))]);
+    assertBulkDeleteScope(plan,auth.currentUser?.uid,familySnap.data(),new Map(profiles.map((profile,i)=>[ownerIds[i],profile.exists()?profile.data():undefined])));
+    const snapshots=await Promise.all(plan.records.map(item=>tx.get(doc(db,'families',familyId,'transactions',item.id))));
+    if(snapshots.some(item=>!item.exists()))throw Error(BULK_DELETE_STALE);
+    assertBulkDeleteRows(plan,snapshots.map(item=>({...item.data(),id:item.id}) as MaintenanceTransaction));
+    assertCurrent();if(auth.currentUser?.uid!==plan.scope.uid)throw Error(BULK_DELETE_SCOPE);
+    for(const id of plan.selected)tx.delete(doc(db,'families',familyId,'transactions',id));
+    return plan.selected.length;
+  });
+}
+
 /**
  * Атомарный перевод средств между счетами и сохранение транзакции
  */
@@ -1366,12 +1487,15 @@ export async function commitPersonalMandatoryPaymentBundle(
     if(family.data()?.budgetPolicy!=='personal'||!family.data()?.members?.includes(userId)||profile.data()?.userId!==userId)throw new Error('Личный режим или профиль не подтверждён');
     if(!Array.isArray(config.data()?.personalMandatoryExpenses))throw new Error('Личные платежи ещё не перенесены');
     if(expected)assertMandatoryPaymentUnchanged(expected,config.data()!.personalMandatoryExpenses,config.data()?.personalManualPaidExpenses);
+    const asOfDay=currentManualPaymentDay();
+    assertNoNewFutureManualMarks(config.data()?.personalManualPaidExpenses,paid,asOfDay);
+    assertFutureManualRemovalSafe(config.data()!.personalMandatoryExpenses,changes.mandatoryExpenses,config.data()?.personalManualPaidExpenses,paid,debts.filter(d=>d.exists()).map(d=>({stored:{...d.data(),id:d.id} as Debt,changes:debtChanges.find(c=>c.id===d.id)!.changes})),asOfDay);
     assertDebtLinkHistorySafe(config.data()!.personalMandatoryExpenses,changes.mandatoryExpenses,config.data()?.personalManualPaidExpenses,[],paid);
     for(let i=0;i<debts.length;i++){
       const debt=debts[i];
       if(!debt.exists()||debt.data()?.memberId!==memberId)throw new Error('Связанный долг недоступен');
       if(expected||debtChanges[i].expected)assertDebtEditUnchanged(debtChanges[i].expected??null,{...debt.data(),id:debtChanges[i].id} as Debt,'Данные долга изменились. Повторите действие.');
-      if(expected)assertLinkedAmountBundleSafe(config.data()!.personalMandatoryExpenses,changes.mandatoryExpenses,config.data()?.personalManualPaidExpenses,paid,{...debt.data(),id:debtChanges[i].id} as Debt,debtChanges[i].changes);
+      if(expected)assertLinkedAmountBundleSafe(config.data()!.personalMandatoryExpenses,changes.mandatoryExpenses,config.data()?.personalManualPaidExpenses,paid,{...debt.data(),id:debtChanges[i].id} as Debt,debtChanges[i].changes,asOfDay);
     }
     const mergedPaid={...(config.data()?.personalManualPaidExpenses??{}),...paid} as Record<string,string[]>;
     for(const entries of Object.values(mergedPaid)){

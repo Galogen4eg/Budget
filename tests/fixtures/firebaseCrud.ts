@@ -44,6 +44,32 @@ Object.assign(window, {__budgetCrudTest: {
   try{const {saveManualReserve}=await import('../../utils/db');await saveManualReserve(...args);return {ok:true};}
   catch(error){return {ok:false,code:(error as {code?:string}).code??'unknown',message:String(error)};}
  },
+ // Read only explicitly supplied synthetic fixture IDs; actual production
+ // transactions run through the authenticated emulator SDK, never Admin SDK.
+ genericSettingsPatch:async(args:Parameters<typeof import('../../utils/db').saveAppSettingsPatch>)=>{
+  try{const {saveAppSettingsPatch}=await import('../../utils/db');await saveAppSettingsPatch(...args);return {ok:true};}
+  catch(error){return {ok:false,code:(error as {code?:string}).code??'unknown',message:String(error)};}
+ },
+ personalMandatoryPayment:async(args:Parameters<typeof import('../../utils/db').commitPersonalMandatoryPaymentBundle>)=>{
+  try{const {commitPersonalMandatoryPaymentBundle}=await import('../../utils/db');await commitPersonalMandatoryPaymentBundle(...args);return {ok:true};}
+  catch(error){return {ok:false,code:(error as {code?:string}).code??'unknown',message:String(error)};}
+ },
+ ordinaryTransactionEdit:async(input:{familyId:string;next:import('../../types').Transaction;expected:import('../../types').Transaction;subcategoryTouched:boolean;scope:import('../../utils/transactionEditMutation').TransactionEditScope})=>{
+  try{const {saveOrdinaryTransactionEdit}=await import('../../utils/db');const {captureTransactionEditSnapshot}=await import('../../utils/transactionEditMutation');await saveOrdinaryTransactionEdit(input.familyId,input.next,{expected:captureTransactionEditSnapshot(input.expected),subcategoryTouched:input.subcategoryTouched},input.scope,()=>{});return {ok:true};}
+  catch(error){return {ok:false,code:(error as {code?:string}).code??'unknown',message:String(error)};}
+ },
+ bulkDeleteFixture:async(input:{familyId:string;rows:import('../../utils/transactionMaintenanceSource').MaintenanceTransaction[];groups:{key:string;items:{id:string}[]}[];selected:string[];scope:import('../../utils/bulkTransactionDelete').BulkDeleteScope})=>{
+  try{const {planDuplicateDeletion}=await import('../../utils/bulkTransactionDelete');const {commitBulkTransactionDeletion}=await import('../../utils/db');const plan=planDuplicateDeletion(input.rows,input.groups,input.selected,input.scope);return {ok:true,count:await commitBulkTransactionDeletion(input.familyId,plan,()=>{})};}
+  catch(error){return {ok:false,code:(error as {code?:string}).code??'unknown',message:String(error)};}
+ },
+ learnedRuleAppend:async(args:Parameters<typeof import('../../utils/learnedRuleStore').appendLearnedRule> extends [infer Scope,infer Rule,...unknown[]]?[Scope,Rule]:never)=>{
+  try{const {appendLearnedRule}=await import('../../utils/learnedRuleStore');await appendLearnedRule(...args,()=>{});return {ok:true};}
+  catch(error){return {ok:false,code:(error as {code?:string}).code??'unknown',message:String(error)};}
+ },
+ learnedRuleApply:async(input:Parameters<typeof import('../../utils/learnedRuleStore').applyLearnedRuleToExistingTransactions>[0])=>{
+  try{const {applyLearnedRuleToExistingTransactions}=await import('../../utils/learnedRuleStore');return {ok:true,result:await applyLearnedRuleToExistingTransactions(input,()=>{})};}
+  catch(error){return {ok:false,code:(error as {code?:string}).code??'unknown',message:String(error)};}
+ },
  categoryLimitRead:async(familyId:string,uid:string)=>{
   try{const snapshot=await getDocFromServer(doc(db,'families',familyId,'members',uid,'config','settings'));return {ok:true,exists:snapshot.exists(),limits:snapshot.data()?.personalCategoryBudgets??null};}
   catch(error){return {ok:false,code:(error as {code?:string}).code??'unknown'};}

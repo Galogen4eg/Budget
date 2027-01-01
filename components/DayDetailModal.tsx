@@ -14,7 +14,7 @@ import { Transaction, Category, FamilyMember } from '../types';
 import BrandIcon from './BrandIcon';
 import { getMerchantBrandKey } from '../utils/categorizer';
 import useBodyScrollLock from '../hooks/useBodyScrollLock';
-import { monthlyMoneyTotals, formatBudgetMoney, formatSignedBudgetMoney, parseBudgetTransactionDate } from '../utils/budgetFinancialMath';
+import { monthlyMoneyTotals, formatBudgetMoney, formatSignedBudgetMoney, parseBudgetTransactionDate, budgetTransactionDay, isFutureBudgetTransaction, isSavingsAccountTransfer, sumMoney } from '../utils/budgetFinancialMath';
 import {ICON_ACTION,TOOLBAR_ACTION,TOOLBAR_ACTION_IDLE,TOOLBAR_ACTION_PRIMARY} from './filterUiTokens';
 
 interface DayDetailModalProps {
@@ -22,6 +22,7 @@ interface DayDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
   date: Date;
+  asOfDay:string;
   transactions: Transaction[];
   categories: Category[];
   members: FamilyMember[];
@@ -39,6 +40,7 @@ const DayDetailContents: React.FC<DayDetailModalProps & ModalVisitPhase> = ({
   present,onMotionExit,
   onClose,
   date,
+  asOfDay,
   transactions,
   categories,
   members,
@@ -61,9 +63,11 @@ const DayDetailContents: React.FC<DayDetailModalProps & ModalVisitPhase> = ({
 
   const { income, expense, net } = monthlyMoneyTotals(dayTransactions);
 
-  const dayNumber = date.getDate();
+  const future=isFutureBudgetTransaction(date.toISOString(),asOfDay);
+  const futureDeposits=future?sumMoney(dayTransactions.filter(tx=>tx.type==='expense'&&isSavingsAccountTransfer(tx)).map(tx=>tx.amount)):0;
+  const futureWithdrawals=future?sumMoney(dayTransactions.filter(tx=>tx.type==='income'&&isSavingsAccountTransfer(tx)).map(tx=>tx.amount)):0;
   const dayName = date.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const isToday = new Date().toDateString() === date.toDateString();
+  const isToday = budgetTransactionDay(date.toISOString())===asOfDay;
 
   return createPortal(
     <div data-solis-portal="true" data-solis-overlay-present={present} aria-hidden={!present||undefined} {...(!present?{inert:''}:{})} className={"fixed inset-0 z-[70] flex items-end sm:items-center justify-center p-0 sm:p-4"+(!present?" pointer-events-none":"")}>
@@ -80,16 +84,18 @@ const DayDetailContents: React.FC<DayDetailModalProps & ModalVisitPhase> = ({
             <div className="min-w-0">
               <h3 id="terra-day-detail-heading" className="text-lg font-semibold font-headline text-[var(--terra-ink)] [overflow-wrap:anywhere]">{dayName.charAt(0).toUpperCase()+dayName.slice(1)}</h3>
               {isToday&&<p className="text-xs text-[var(--terra-muted)]">Сегодня</p>}
+              {future&&<p data-testid="day-detail-future" className="text-xs text-[var(--terra-muted)]">{dayTransactions.length?'Будущие записи не входят в факт.':'Будущий день · записей нет.'}</p>}
             </div>
             <TerraCloseButton label="Закрыть детали дня" onClick={onClose}/>
           </TerraDialogHeader>
           <TerraDialogBody className="space-y-2 touch-pan-y" data-testid="terra-day-detail-scroll">
-            <dl className="terra-day-metrics grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1 px-3 py-2 rounded-xl bg-[var(--terra-soft)] tabular-nums">
-              <div className="col-span-2 sm:col-span-1 min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Результат дня</dt><dd data-testid="day-detail-net" className={`mt-1 text-base font-semibold leading-snug [overflow-wrap:anywhere] ${!privacyMode&&net<0?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]'}`}>{formatSignedBudgetMoney(net,privacyMode,true)}</dd></div>
-              <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Доходы</dt><dd data-testid="day-detail-income" className="mt-1 text-base font-semibold leading-snug [overflow-wrap:anywhere] text-[var(--terra-primary-text)]">{formatSignedBudgetMoney(income,privacyMode,true)}</dd></div>
-              <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Расходы</dt><dd data-testid="day-detail-expense" className="mt-1 text-base font-semibold leading-snug [overflow-wrap:anywhere]">{formatSignedBudgetMoney(-expense,privacyMode)}</dd></div>
-              {dailySafeLimit!==undefined&&<div className="col-span-full flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs" data-testid="day-detail-guide"><dt className="text-[var(--terra-muted)]">Утренний ориентир</dt><dd className="font-medium tabular-nums">{privacyMode?'•••':formatBudgetMoney(dailySafeLimit)+' ₽/день'}</dd>{!privacyMode&&<dd className="w-full text-[var(--terra-muted)]" title="Ориентир не хранится как отдельный утренний снимок.">Расчёт на начало дня по текущим настройкам.</dd>}</div>}
-            </dl>
+            {(!future||dayTransactions.length>0)&&<dl className="terra-day-metrics grid grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-1 px-3 py-2 rounded-xl bg-[var(--terra-soft)] tabular-nums">
+              <div className="col-span-2 sm:col-span-1 min-w-0"><dt className="text-xs text-[var(--terra-muted)]">{future?'Внесённый итог дня':'Результат дня'}</dt><dd data-testid="day-detail-net" className={`mt-1 text-base font-semibold leading-snug [overflow-wrap:anywhere] ${!privacyMode&&net<0?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]'}`}>{formatSignedBudgetMoney(net,privacyMode,true)}</dd></div>
+              <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">{future?'Внесённые доходы':'Доходы'}</dt><dd data-testid="day-detail-income" className="mt-1 text-base font-semibold leading-snug [overflow-wrap:anywhere] text-[var(--terra-primary-text)]">{formatSignedBudgetMoney(income,privacyMode,true)}</dd></div>
+              <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">{future?'Внесённые расходы':'Расходы'}</dt><dd data-testid="day-detail-expense" className="mt-1 text-base font-semibold leading-snug [overflow-wrap:anywhere]">{formatSignedBudgetMoney(-expense,privacyMode)}</dd></div>
+              {future&&(futureDeposits!==0||futureWithdrawals!==0)&&<div className="col-span-full grid grid-cols-2 gap-2 text-xs" data-testid="day-detail-future-transfers"><div className="min-w-0"><dt className="text-[var(--terra-muted)]">В накопления</dt><dd className="font-medium [overflow-wrap:anywhere]">{privacyMode?'•••':formatBudgetMoney(futureDeposits)+' ₽'}</dd></div><div className="min-w-0"><dt className="text-[var(--terra-muted)]">Из накоплений</dt><dd className="font-medium [overflow-wrap:anywhere]">{privacyMode?'•••':formatBudgetMoney(futureWithdrawals)+' ₽'}</dd></div></div>}
+              {dailySafeLimit!==undefined&&!future&&<div className="col-span-full flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs" data-testid="day-detail-guide"><dt className="text-[var(--terra-muted)]">Утренний ориентир</dt><dd className="font-medium tabular-nums">{privacyMode?'•••':formatBudgetMoney(dailySafeLimit)+' ₽/день'}</dd>{!privacyMode&&<dd className="w-full text-[var(--terra-muted)]" title="Ориентир не хранится как отдельный утренний снимок.">Расчёт на начало дня по текущим настройкам.</dd>}</div>}
+            </dl>}
         {/* Transactions list */}
         <section aria-labelledby="terra-day-operations-heading" className="min-w-0 space-y-1">
             <div className="flex items-baseline justify-between gap-2 px-3">
@@ -102,7 +108,7 @@ const DayDetailContents: React.FC<DayDetailModalProps & ModalVisitPhase> = ({
             </div>
 
             {dayTransactions.length === 0 ? (
-              <TerraEmptyState className="px-3" compact message="Трат и доходов в этот день не зафиксировано"/>
+              <TerraEmptyState className="px-3" compact message={future?"Будущих записей на этот день нет":"Трат и доходов в этот день не зафиксировано"}/>
             ) : (
               <div data-testid="terra-day-operations" className="terra-day-operations space-y-0.5">
                 {dayTransactions.map(tx => {
@@ -113,7 +119,7 @@ const DayDetailContents: React.FC<DayDetailModalProps & ModalVisitPhase> = ({
                   const displayTitle = tx.payee || tx.note || tx.rawNote || category?.label || 'Операция';
                   return <TerraTransactionRow key={tx.id} tx={tx} category={category} title={displayTitle}
                     detail={[tx.type==='income'?'Доход':'Расход',members.length>1?member?.name:undefined,category?.label].filter(Boolean).join(' · ')}
-                    privacy={Boolean(privacyMode)} hideAccountScope={members.length<=1} onEdit={onEditTransaction}/>;
+                    future={isFutureBudgetTransaction(tx.date,asOfDay)} privacy={Boolean(privacyMode)} hideAccountScope={members.length<=1} onEdit={onEditTransaction}/>;
                 })}
               </div>
             )}

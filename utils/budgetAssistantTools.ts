@@ -3,7 +3,7 @@ import {resolveDebtDueDate} from './debtForecastDates.ts';
 import {resolveDebtExpenseLink,hasHiddenLinkedBill,hasHiddenLinkedDebt} from './debtPaymentSync.ts';
 import {paymentDueDate} from './paymentDueCalendar.ts';
 import type {Transaction,Category,FamilyMember,SavingsGoal,Debt,FamilyEvent,ShoppingItem,AppSettings,AIKnowledgeItem} from '../types';
-import {budgetTransactionDay,budgetTransactionMonth,hasNoScheduledDebtPayment,linkedPaymentAmountState,cents,money,cashFlowTotals,monthlyMoneyTotals,ledgerBalance,mandatoryPaymentStates,daysUntilNextSalary,actualTransactionsThrough,isSavingsAccountTransfer,type MandatoryPaymentState} from './budgetFinancialMath.ts';
+import {budgetTransactionDay,budgetTransactionMonth,hasNoScheduledDebtPayment,linkedPaymentAmountState,cents,money,cashFlowTotals,monthlyMoneyTotals,ledgerBalance,mandatoryPaymentStates,daysUntilNextSalary,actualTransactionsThrough,isSavingsAccountTransfer,validMandatoryPaymentAmount,isMandatoryScheduleUnknown,sumMoney,type MandatoryPaymentState} from './budgetFinancialMath.ts';
 import {upcomingAgenda} from './familyPlanEngine.ts';
 import {decodeGrokAction,AssistantActionError} from './grokActions.ts';
 import {planAssistantEdit,type EditProposal} from './assistantTransactionEdit.ts';
@@ -109,7 +109,27 @@ export function executeAssistantTools(requests:Tool[],source:AssistantData){
  const paymentStates=d.paymentStates??mandatoryPaymentStates(bills,monthRows,d.settings.manualPaidExpenses?.[currentMonth]??[],d.debts,{monthKey:currentMonth,asOfDay:d.today});
  const restricted=new Set(d.restrictedPaymentIds??[]);
  const restrictedDebts=new Set(d.restrictedDebtIds??[]);
- const paymentRows=bills.map(b=>restricted.has(b.id)?{name:safeText(b.name),due:dueDate(currentMonth,b.day),amount:b.amount,restrictedLink:true,amountNeeded:null,paidAmount:null}:({name:safeText(b.name),due:paymentStates.find(s=>s.id===b.id)?.noScheduledPayment?null:dueDate(currentMonth,b.day),amount:b.amount,...paymentStates.find(s=>s.id===b.id),restrictedLink:false})).map(row=>{const {id,...r}=row as typeof row&{id?:string};return r;});
+ const paymentStateById=new Map(paymentStates.map(state=>[state.id,state]));
+ // The same wholly-unknown predicate as the Budget/Overview presentation.
+ // Missing externally supplied evidence cannot validate a malformed nominal.
+ const unknownVisibleIds=new Set(bills.filter(bill=>{
+  if(restricted.has(bill.id))return false;
+  const state=paymentStateById.get(bill.id);
+  return state?isMandatoryScheduleUnknown(state):!validMandatoryPaymentAmount(bill.amount);
+ }).map(bill=>bill.id));
+ const paymentRows=bills.map(bill=>{
+  const nominal=validMandatoryPaymentAmount(bill.amount)?bill.amount:null;
+  const common={name:safeText(bill.name),due:dueDate(currentMonth,bill.day),amount:nominal};
+  // Keep the existing restricted branch before any derived state or diagnostic.
+  // A valid own nominal can be shown; never disclose the hidden counterpart.
+  if(restricted.has(bill.id))return {...common,restrictedLink:true,amountNeeded:null,paidAmount:null};
+  const state=paymentStateById.get(bill.id);
+  const {id,requiredAmount,scheduleAmountUnknown,...facts}=state??{} as Partial<MandatoryPaymentState>;
+  const unknown=unknownVisibleIds.has(bill.id);
+  return {...common,due:state?.noScheduledPayment?null:common.due,...facts,restrictedLink:false,
+   ...(unknown?{amount:null,amountNeeded:null,isPaid:null,paidAmount:state?.paidAmount??null,scheduleAmountUnknown:true}
+       :state?.amountMismatch&&!state.noScheduledPayment&&requiredAmount!==undefined&&requiredAmount>0?{estimatedRequiredAmount:requiredAmount}:{})};
+ });
  return requests.map(r=>{
   if(['overview','transactions','budget','debts','goals','payments','duplicates'].includes(r.tool)&&!d.financialReady)return {tool:r.tool,error:'Финансовые данные ещё не подтверждены сервером.'};
   if(r.tool==='duplicates'){
@@ -142,7 +162,7 @@ export function executeAssistantTools(requests:Tool[],source:AssistantData){
    return {tool:r.tool,filters:r,scope:d.scope,count:rows.length,...cashFlowTotals(rows),byMonth:limitRows(byMonth,36),byCategory:limitRows(byCategory,20),recent:limitRows(rows.map(t=>({day:budgetTransactionDay(t.date),type:t.type,amount:t.amount,category:category(t.category),merchant:safeText(t.payee||t.note,120),member:owner(t.memberId)})),12),note:'Итоги вычислены по всем совпадениям; список операций ограничен. Внутренние переводы исключены, если не запрошены явно. Позиции кассовых чеков недоступны; merchant — продавец или описание платежа, не товар.'};
   }
   if(r.tool==='overview')return {tool:r.tool,scope:d.scope,month:currentMonth,balance:d.balance,...monthlyMoneyTotals(monthRows),allHistoryCount:d.transactions.length,firstDay:d.transactions.map(t=>budgetTransactionDay(t.date)).filter(Boolean).sort()[0]??null};
-  if(r.tool==='payments')return {tool:r.tool,month:currentMonth,items:limitRows(paymentRows,30),note:'Только обязательные платежи текущего месяца; оплаченные и остаток по правилам Budget. restrictedLink означает, что связанное обязательство недоступно и суммы оплаты/резерва не раскрываются. noScheduledPayment означает закрытый долг без текущего/будущего взноса, а не факт оплаты. amountMismatch означает, что сумма не согласована: отметки не меняют статус, остаток является резервом до сверки. Подписки из кошелька здесь не учтены.'};
+  if(r.tool==='payments')return {tool:r.tool,month:currentMonth,items:limitRows(paymentRows,30),note:'Только обязательные платежи текущего месяца; оплаченные и остаток по правилам Budget. restrictedLink означает, что связанное обязательство недоступно и суммы оплаты/резерва не раскрываются. noScheduledPayment означает закрытый долг без текущего/будущего взноса, а не факт оплаты. amount — корректная сумма по записи, не обязательно согласованный план. amountMismatch означает, что сумма не согласована: estimatedRequiredAmount и остаток являются оценкой до сверки. scheduleAmountUnknown означает неизвестный график: null — не определено, а не ноль; не восстанавливайте сумму из других полей. paidAmount — только подтверждённые операции; isManuallyPaid — ручная отметка, не денежная операция. Подписки из кошелька здесь не учтены.'};
   if(r.tool==='budget'){
    const salaryDates=d.settings.salaryDates?.length?d.settings.salaryDates:[d.settings.startOfMonthDay||1];
    const days=daysUntilNextSalary(new Date(d.today+'T12:00:00'),salaryDates);
@@ -151,26 +171,43 @@ export function executeAssistantTools(requests:Tool[],source:AssistantData){
    // the opening from confirmed balance and same scoped ledger, never from fake zero.
    // Authoritative full-catalog evidence must come with its aggregate to derive a guide.
    const rows=actualTransactionsThrough(d.transactions,d.today);
-   const fallback=calculateFamilyBudgetProjection({transactions:rows,monthTransactions:monthRows,bills,debts:d.debts,categories:d.categories,manuallyPaidIds:d.settings.manualPaidExpenses?.[currentMonth]??[],asOfDay:d.today,monthKey:currentMonth,dailyGuideDays:d.paymentStates?undefined:days,
+   // With smart reserve enabled, a wholly unknown obligation invalidates the
+   // derived reserve and guidance before using either the trusted aggregate or
+   // reconstruction. No calculation from malformed legacy nominal amounts.
+   const unknownReserve=d.settings.enableSmartReserve!==false&&unknownVisibleIds.size>0;
+   const restrictedReserve=restricted.size>0||d.financialCatalogReady===false;
+   const reserveBlocked=restrictedReserve||unknownReserve;
+   const fallback=reserveBlocked?null:calculateFamilyBudgetProjection({transactions:rows,monthTransactions:monthRows,bills,debts:d.debts,categories:d.categories,manuallyPaidIds:d.settings.manualPaidExpenses?.[currentMonth]??[],asOfDay:d.today,monthKey:currentMonth,dailyGuideDays:d.paymentStates?undefined:days,
     openingKnown:d.balance!==null,initialBalance:d.balance===null?0:money(cents(d.balance)-cents(cashFlowTotals(rows).net)),enableSmartReserve:d.settings.enableSmartReserve,savingsRate:d.settings.savingsRate??0,manualReservedAmount:d.settings.manualReservedAmount,goalSavedAmounts:d.goals.map(goal=>goal.currentAmount||0)});
-   const reserve=restricted.size>0||d.financialCatalogReady===false?null:scopedProjection?.reserve??(d.paymentStates?money((d.settings.enableSmartReserve===false?0:paymentRows.reduce((n,b)=>n+cents(b.amountNeeded??0),0))+cents(fallback.savingsReserve)+cents(fallback.manualReserve)):fallback.reservedAmount);
+   const reserve=reserveBlocked||!fallback?null:scopedProjection?.reserve??(d.paymentStates?money((d.settings.enableSmartReserve===false?0:paymentRows.reduce((n,b)=>n+cents(b.amountNeeded??0),0))+cents(fallback.savingsReserve)+cents(fallback.manualReserve)):fallback.reservedAmount);
    const available=d.balance===null||reserve===null?null:money(Math.max(0,cents(d.balance)-cents(reserve)));
-   const guide=d.balance===null||reserve===null?null:scopedProjection?.daily??fallback.dailyGuide;
-   return {tool:r.tool,balance:d.balance,reserve,available,daysUntilSalary:days,dailyUntilSalary:guide?.allowance??null,dailyRemaining:guide?.remaining??null,todaySpent:guide?.actualSpent??null,todayOutsideReserve:guide?.outsideReserveSpent??null,todayReserveBacked:guide?.reserveBackedSpent??null,dailyOverage:guide?.overage??null,monthlyTarget:d.settings.targetMonthlyBudget??null,month:currentMonth,...monthlyMoneyTotals(monthRows),note:restricted.size>0?'Резерв и свободные средства недоступны: связанные обязательства скрыты в личном режиме.':d.financialCatalogReady===false?'Резерв и ориентир ожидают подтверждения каталога категорий. Текущий учётный баланс доступен отдельно.':'Утренний ориентир рассчитан на начало дня по текущим настройкам, без сегодняшних поступлений и расходов. Текущий доступный остаток показан отдельно; только расходы вне утреннего резерва уменьшают ориентир.'};
+   const guide=d.balance===null||reserve===null?null:scopedProjection?.daily??fallback?.dailyGuide;
+   // Actual posted spending is independent of reserve coverage (same filter
+   // as the daily guide). Preserve it only in the visible malformed-only case.
+   const todaySpent=unknownReserve&&!restrictedReserve
+    ?sumMoney(rows.filter(tx=>budgetTransactionDay(tx.date)===d.today&&tx.type==='expense'&&!isSavingsAccountTransfer(tx)&&Number.isFinite(tx.amount)&&tx.amount>0).map(tx=>tx.amount))
+    :guide?.actualSpent??null;
+   return {tool:r.tool,balance:d.balance,reserve,available,daysUntilSalary:days,dailyUntilSalary:guide?.allowance??null,dailyRemaining:guide?.remaining??null,todaySpent,todayOutsideReserve:guide?.outsideReserveSpent??null,todayReserveBacked:guide?.reserveBackedSpent??null,dailyOverage:guide?.overage??null,monthlyTarget:d.settings.targetMonthlyBudget??null,month:currentMonth,...monthlyMoneyTotals(monthRows),...(unknownReserve&&!restrictedReserve?{reserveUnconfirmed:true}:{}),note:restricted.size>0?'Резерв и свободные средства недоступны: связанные обязательства скрыты в личном режиме.':d.financialCatalogReady===false?'Резерв и ориентир ожидают подтверждения каталога категорий. Текущий учётный баланс доступен отдельно.':unknownReserve?'Резерв, доступные средства и ориентир не определены: есть обязательные платежи без корректной суммы. Учётный баланс, фактические расходы и доходы доступны отдельно. null не означает ноль; не восстанавливайте неизвестные суммы.':'Утренний ориентир рассчитан на начало дня по текущим настройкам, без сегодняшних поступлений и расходов. Текущий доступный остаток показан отдельно; только расходы вне утреннего резерва уменьшают ориентир.'};
   }
   if(r.tool==='debts')return {tool:r.tool,totalBalance:money(d.debts.reduce((n,x)=>n+cents(x.currentBalance),0)),items:limitRows(d.debts.map(x=>{
     const visibleBills=d.personal?bills.filter(b=>b.memberId===d.ownerId):bills;
     const restrictedLink=restrictedDebts.has(x.id)||(d.personal&&(hasHiddenLinkedBill(x,bills,visibleBills)||visibleBills.some(bill=>(bill.id===x.linkedExpenseId||bill.linkedDebtId===x.id)&&hasHiddenLinkedDebt(bill,source.debts,d.debts))));
     const link=resolveDebtExpenseLink(x,visibleBills,d.debts);
     const noScheduledPayment=hasNoScheduledDebtPayment(x.currentBalance,{monthKey:currentMonth,asOfDay:d.today});
-    const scheduleUnconfirmed=!restrictedLink&&(link.conflict||Boolean(link.expense&&linkedPaymentAmountState(link.expense.amount,x.monthlyPayment).amountMismatch));
+    // A configured debt schedule needs a valid positive monthly amount. The
+    // optional minimum may be absent, but a malformed supplied value is not a
+    // confirmed schedule. Exact recorded zero is valid only for true closure.
+    const recordedAmount=(value:unknown)=>validMandatoryPaymentAmount(value)?value:noScheduledPayment&&value===0?0:null;
+    const recordedMinPayment=recordedAmount(x.minPayment),recordedMonthlyPayment=recordedAmount(x.monthlyPayment);
+    const invalidSchedule=!validMandatoryPaymentAmount(x.monthlyPayment)||(x.minPayment!=null&&!validMandatoryPaymentAmount(x.minPayment));
+    const scheduleUnconfirmed=!restrictedLink&&!noScheduledPayment&&(invalidSchedule||link.conflict||Boolean(link.expense&&linkedPaymentAmountState(link.expense.amount,x.monthlyPayment).amountMismatch));
     const actionable=!noScheduledPayment&&!restrictedLink&&!scheduleUnconfirmed;
     const due=actionable?resolveDebtDueDate(x,currentMonth,link.expense?.day)??null:null;
     return {name:safeText(x.name),balance:x.currentBalance,total:x.totalAmount,interest:x.interestRate,
-     minPayment:actionable?x.minPayment??null:null,monthlyPayment:actionable?x.monthlyPayment??null:null,dueDate:due,paymentDay:due?Number(due.slice(-2)):null,
-     recordedMinPayment:x.minPayment??null,recordedMonthlyPayment:x.monthlyPayment??null,recordedDueDate:x.dueDate??null,recordedPaymentDay:x.paymentDay??null,
+     minPayment:actionable?recordedMinPayment:null,monthlyPayment:actionable?recordedMonthlyPayment:null,dueDate:due,paymentDay:due?Number(due.slice(-2)):null,
+     recordedMinPayment,recordedMonthlyPayment,recordedDueDate:typeof x.dueDate==='string'&&budgetTransactionDay(x.dueDate)?x.dueDate:null,recordedPaymentDay:typeof x.paymentDay==='number'&&Number.isInteger(x.paymentDay)&&x.paymentDay>=1&&x.paymentDay<=31?x.paymentDay:null,
      noScheduledPayment,restrictedLink,scheduleUnconfirmed};
-   }),25),note:'dueDate/paymentDay — расчётная календарная дата/день взноса, не доказательство неоплаты. Поля recorded* отражают прежние значения записи, а не текущую сумму к оплате. При закрытом долге, недоступной связи или несогласованном графике актуальные поля взноса не определяются.'};
+   }),25),note:'dueDate/paymentDay — расчётная календарная дата/день взноса, не доказательство неоплаты. Поля recorded* отражают корректные прежние значения записи, а не текущую сумму к оплате; некорректные суммы и даты не определяются (null, не ноль). При закрытом долге, недоступной связи или несогласованном графике актуальные поля взноса не определяются. Оценку связанного платежа, если хотя бы одна сумма корректна, смотри в payments, не выдавай её за согласованный график долга.'};
   if(r.tool==='goals')return {tool:r.tool,items:limitRows(d.goals.map(x=>({name:safeText(x.title),saved:x.currentAmount,target:x.targetAmount,remaining:money(Math.max(0,cents(x.targetAmount)-cents(x.currentAmount)))})),25)};
   if(r.tool==='agenda'){
    if(!d.plansReady)return {tool:r.tool,error:'Календарь ещё не синхронизирован.'};
@@ -245,11 +282,18 @@ export function verifiedAssistantFallback(results:ReturnType<typeof executeAssis
     return 'Операции ('+period+'), найдено: '+r.count+'.\nДоходы: '+fmt(r.income)+'. Расходы: '+fmt(r.expense)+'.'+list(r.recent,x=>'- '+x.day+' · '+x.merchant+' · '+(x.type==='expense'?'−':'+')+fmt(x.amount))+'\n'+r.note;
    }
    case 'overview':return 'Основной баланс: '+fmt(r.balance)+'. За '+r.month+': доходы '+fmt(r.income)+', расходы '+fmt(r.expense)+'.';
-   case 'budget':return 'Баланс: '+fmt(r.balance)+'. Резерв: '+fmt(r.reserve)+'. Доступно: '+fmt(r.available)+'. Утренний ориентир: '+fmt(r.dailyUntilSalary)+'. Осталось по ориентиру: '+fmt(r.dailyRemaining)+'.\n'+r.note;
+   case 'budget':return 'Баланс: '+fmt(r.balance)+'. Резерв: '+fmt(r.reserve)+'. Доступно: '+fmt(r.available)+'. Утренний ориентир: '+fmt(r.dailyUntilSalary)+'. Осталось по ориентиру: '+fmt(r.dailyRemaining)+'.'+(r.reserveUnconfirmed?'\nФактически сегодня потрачено: '+fmt(r.todaySpent)+'. За месяц: доходы '+fmt(r.income)+', расходы '+fmt(r.expense)+'.':'')+'\n'+r.note;
    case 'agenda':return 'Планы '+r.from+' — '+r.to+':'+list(r.items,x=>'- '+x.day+' '+(x.time??'')+' · '+x.title);
    case 'shopping':return 'Список покупок:'+list(r.items,x=>'- '+x.title+(x.amount?' · '+x.amount+' '+(x.unit??''):''));
-   case 'payments':return 'Обязательные платежи за '+r.month+':'+list(r.items,x=>'- '+x.name+' · '+(x.noScheduledPayment?'долг закрыт, взнос не предусмотрен':x.due??'дата не указана')+(x.restrictedLink?' · связанное обязательство недоступно':x.noScheduledPayment?'':x.amountMismatch?' · требуется сверка · резерв ':' · остаток ')+(x.restrictedLink?'':x.noScheduledPayment?'':fmt(x.amountNeeded)))+'\n'+r.note;
-   case 'debts':return 'Общий остаток долгов: '+fmt(r.totalBalance)+'.'+list(r.items,x=>'- '+x.name+' · '+fmt(x.balance));
+   case 'payments':return 'Обязательные платежи за '+r.month+':'+list(r.items,x=>{
+    if(x.restrictedLink)return '- '+x.name+' · '+(x.due??'дата не указана')+' · связанное обязательство недоступно';
+    const status=x.noScheduledPayment?'долг закрыт, взнос не предусмотрен'
+      :(x.due??'дата не указана')+(x.scheduleAmountUnknown?' · сумма и остаток не определены'
+      :x.amountMismatch?' · требуется сверка · оценка плана '+fmt(x.estimatedRequiredAmount)+' · остаток '+fmt(x.amountNeeded)
+      :' · остаток '+fmt(x.amountNeeded));
+    return '- '+x.name+' · '+status+(typeof x.paidAmount==='number'?' · операциями: '+fmt(x.paidAmount):'')+(x.isManuallyPaid?' · ручная отметка (не расходная операция)':'');
+   })+'\n'+r.note;
+   case 'debts':return 'Общий остаток долгов: '+fmt(r.totalBalance)+'.'+list(r.items,x=>'- '+x.name+' · '+fmt(x.balance)+(x.restrictedLink?' · связанное обязательство недоступно':x.noScheduledPayment?' · долг закрыт, взнос не предусмотрен':x.scheduleUnconfirmed?' · график взносов требует проверки':''));
    case 'goals':return 'Накопительные цели:'+list(r.items,x=>'- '+x.name+' · '+fmt(x.saved)+' из '+fmt(x.target));
    case 'duplicates':return 'Подозрительные пары: '+r.count+'.'+list(r.items,x=>'- '+x.day+' · '+fmt(x.amount)+' · '+x.first+' / '+x.second)+'\n'+r.note;
    case 'preferences':return 'Сохранённые сведения:'+list(r.items,x=>'- '+String(x));

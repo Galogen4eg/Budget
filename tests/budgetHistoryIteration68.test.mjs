@@ -32,7 +32,7 @@ test('iteration 68: desktop history never silently shows monthly rows for an emp
  assert.match(src,/historyScope === 'day' \? selectedDayTransactions : monthTransactions/);
  const controls=readFileSync(new URL('../components/BudgetHistoryControls.tsx',import.meta.url),'utf8');
  assert.equal((src.match(/<BudgetHistoryControls\b/g)||[]).length,3);
- assert.match(src,/<BudgetHistoryControls solis onAdd=\{onOpenAddModal\}/);
+ assert.match(src,/<BudgetHistoryControls solis onAdd=\{historyScope==='day'\?\(onOpenAddModalForDate\?\(\)=>onOpenAddModalForDate\(activeSelectedDate\):undefined\):onOpenAddModal\}/);
  assert.match(src,/data-solis-operations-view="txs"[\s\S]*?\{renderBudgetHistoryRows\(\)\}/);
  assert.match(controls,/<TerraSearchField[^\n]*label="Поиск по истории операций"/);
  assert.match(controls,/aria-label="Период истории операций"/);

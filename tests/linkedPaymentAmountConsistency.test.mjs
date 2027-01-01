@@ -58,7 +58,7 @@ test('direct debt-ID transaction history prevents link reassignment; same linked
 });
 
 test('atomic bundle guard rejects changing schedule or marks for mismatch but permits unrelated metadata',()=>{
- assert.throws(()=>assertLinkedAmountBundleSafe([bill],[bill],settings.manualPaidExpenses,{[month]:[]},debt,{}),/Суммы/);
+ assert.throws(()=>assertLinkedAmountBundleSafe([bill],[bill],settings.manualPaidExpenses,{[month]:[]},debt,{},asOfDay),/Суммы/);
  assert.throws(()=>assertLinkedAmountBundleSafe([bill],[{...bill,amount:110}],{}, {},debt,{}),/Суммы/);
  assert.throws(()=>assertLinkedAmountBundleSafe([bill],[bill],{}, {},debt,{currentBalance:380}),/Суммы/);
  assert.doesNotThrow(()=>assertLinkedAmountBundleSafe([bill],[bill],{}, {},debt,{notifyBefore:3}));

@@ -503,9 +503,13 @@ async function checkButtons(){
   check(await button(calendar,selected).getAttribute('aria-pressed')==='true','Selected date lost');
  });
  await buttonScenario('BUD-05-day-details',async()=>{
-  await nav('budget','Бюджет');action='open day details';await button(panel('budget'),mobile()?'Операции за выбранный день':'Операции за день').click();
+  await nav('budget','Бюджет');action='select actual day for detailed geometry';const budget=panel('budget');
+  const calendar=first(budget.getByTestId(mobile()?'budget-calendar-mobile':'budget-calendar-desktop'));
+  const actual=first(calendar.locator('button[data-budget-date-button][aria-current="date"]'));await expectVisible(actual);await clickPressed(actual);
+  action='open day details';await button(budget,mobile()?'Операции за выбранный день':'Операции за день').click();
   const body=page.getByTestId('terra-day-detail');await expectVisible(body);
   check(await body.getAttribute('aria-modal')==='true','Day details modal semantics');
+  check(await body.getByTestId('day-detail-future').count()===0,'Actual-day geometry fixture selected a future date');
   for(const metric of ['day-detail-net','day-detail-income','day-detail-expense'])await expectVisible(body.getByTestId(metric));
   // Measure the real final panel pose, not its finite R9 entrance frame.
   await body.evaluate(el=>new Promise((resolve,reject)=>{

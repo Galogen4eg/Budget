@@ -69,6 +69,14 @@ export interface BudgetPayment {
 
 export interface PaymentDebtRef {id:string;name:string;linkedExpenseId?:string|null;monthlyPayment?:number;currentBalance?:number}
 
+export const INVALID_MANDATORY_PAYMENT_AMOUNT='Укажите корректную сумму обязательного платежа больше нуля с точностью до копейки.';
+/** The mandatory editor accepts strictly positive whole, safe kopecks.
+ * An invalid stored standalone amount is not a legitimate zero schedule. */
+export function validMandatoryPaymentAmount(value:unknown):value is number{
+ if(typeof value!=='number'||!Number.isFinite(value)||value<=0)return false;
+ const n=Math.round(value*100);
+ return n>0&&Number.isSafeInteger(n)&&Math.abs(value*100-n)<=0.000001;
+}
 /** An unresolved schedule has no authoritative due amount. Preserve both stored
  * amounts; reserve the larger valid figure until the user reconciles the pair. */
 export function linkedPaymentAmountState(billAmount:number,debtAmount:number|undefined){
@@ -79,11 +87,14 @@ export function linkedPaymentAmountState(billAmount:number,debtAmount:number|und
 export interface MandatoryPaymentState {
   id: string;
   paidAmount: number;
+  /** Canonical scheduled amount for this period; estimate if amounts disagree. */
+  requiredAmount: number;
   isPaid: boolean;
   isManuallyPaid: boolean;
   amountNeeded: number;
   matchingIssue?:boolean;
   amountMismatch?:boolean;
+  scheduleAmountUnknown?:boolean;
   noScheduledPayment?:boolean;
 }
 
@@ -187,18 +198,48 @@ export function mandatoryPaymentStates(
   return bills.map(bill=>{
     const evidence=paid.get(bill.id),credited=evidence?.paidKopecks??0;
     const amountMismatch=Boolean(evidence?.amountState?.amountMismatch);
+    const scheduleAmountUnknown=!evidence?.amountState&&!validMandatoryPaymentAmount(bill.amount);
     const noScheduledPayment=hasNoScheduledDebtPayment(evidence?.linkedDebtBalance,period);
     const amount=evidence?.amountState?.requiredKopecks??Math.max(0,cents(bill.amount));
     const isManuallyPaid=manuallyPaid.has(bill.id);
     const isPaid=!amountMismatch&&(isManuallyPaid || (amount>0 && credited>=amount));
     return {
-      id:bill.id, paidAmount:money(credited), isPaid, isManuallyPaid,
+      id:bill.id, paidAmount:money(credited), requiredAmount:noScheduledPayment?0:money(amount), isPaid, isManuallyPaid,
       amountNeeded:isPaid||noScheduledPayment?0:money(Math.max(0,amount-credited)),
       ...(evidence?.issue?{matchingIssue:true}:{}),
       ...(amountMismatch?{amountMismatch:true}:{}),
+      ...(scheduleAmountUnknown?{scheduleAmountUnknown:true}:{}),
       ...(noScheduledPayment?{noScheduledPayment:true}:{})
     };
   });
+}
+
+/** A wholly unknown schedule cannot support derived reserve guidance.
+ * Real closure (no scheduled payment) is known zero; one valid side of a
+ * linked mismatch remains a conservative, meaningful estimate. */
+export function isMandatoryScheduleUnknown(state:MandatoryPaymentState):boolean{
+ return !state.noScheduledPayment&&Boolean(state.scheduleAmountUnknown||state.amountMismatch&&state.requiredAmount===0);
+}
+export interface MandatoryPaymentTotals {
+ planned:number;actualPaid:number;coveredByOperations:number;coveredByManual:number;
+ outstanding:number;outsidePlan:number;mismatchCount:number;unknownEstimateCount:number;
+}
+/** Display-only reconciliation. The recorded sum is never capped; coverage is
+ * capped independently per obligation. Manual acknowledgements cover only the
+ * otherwise unpaid amount, never become bank/ledger money. */
+export function mandatoryPaymentTotals(states:readonly MandatoryPaymentState[]):MandatoryPaymentTotals{
+ let planned=0,actualPaid=0,coveredByOperations=0,coveredByManual=0,outstanding=0,mismatchCount=0,unknownEstimateCount=0;
+ for(const state of states){
+  const required=Math.max(0,cents(state.requiredAmount)),actual=Math.max(0,cents(state.paidAmount));
+  // Keep the projection/ledger unchanged. An invalid schedule contributes no
+  // *known* planned amount, but its allocated operation is still a full fact.
+  if(state.scheduleAmountUnknown&&isMandatoryScheduleUnknown(state)){actualPaid+=actual;unknownEstimateCount++;continue;}
+  const covered=Math.min(required,actual),remaining=Math.max(0,cents(state.amountNeeded));
+  planned+=required;actualPaid+=actual;coveredByOperations+=covered;outstanding+=remaining;
+  if(state.isManuallyPaid&&state.isPaid&&!state.amountMismatch&&!state.noScheduledPayment)coveredByManual+=Math.max(0,required-covered);
+  if(state.amountMismatch&&!state.noScheduledPayment){mismatchCount++;if(isMandatoryScheduleUnknown(state))unknownEstimateCount++;}
+ }
+ return {planned:money(planned),actualPaid:money(actualPaid),coveredByOperations:money(coveredByOperations),coveredByManual:money(coveredByManual),outstanding:money(outstanding),outsidePlan:money(actualPaid-coveredByOperations),mismatchCount,unknownEstimateCount};
 }
 
 /** Transactions use the same local calendar as the history view. Date-only
@@ -216,6 +257,12 @@ export function budgetTransactionDay(value: string): string|null {
   const date=parseBudgetTransactionDate(value);
   if(!Number.isFinite(date.getTime()))return null;
   return [String(date.getFullYear()).padStart(4,'0'),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
+}
+
+/** Presentation only: a booked operation is future if its local ledger day is after the actual cutoff. */
+export function isFutureBudgetTransaction(value:string,asOfDay:string):boolean{
+  const day=budgetTransactionDay(value);
+  return day!==null&&budgetTransactionDay(asOfDay)===asOfDay&&day>asOfDay;
 }
 
 export function budgetTransactionMonth(value: string): string|null {

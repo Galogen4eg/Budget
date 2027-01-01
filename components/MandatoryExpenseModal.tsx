@@ -1,3 +1,4 @@
+import {isFuturePaymentMonth,FUTURE_MANUAL_PAYMENT} from '../utils/manualPaymentPeriod';
 import {TerraCloseButton} from './TerraIconButton';
 import {motion} from 'framer-motion';
 import {useSolisModalMotion} from '../hooks/useSolisModalMotion';
@@ -12,7 +13,7 @@ import { X, Trash2, Edit3, Send, CheckCircle2, CheckSquare, CreditCard, Home, Li
 import { MandatoryExpense, MandatoryExpenseType, AppSettings, FamilyMember } from '../types';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { formatBudgetMoney,linkedPaymentAmountState,hasNoScheduledDebtPayment,parseBudgetTransactionDate } from '../utils/budgetFinancialMath';
+import { formatBudgetMoney,linkedPaymentAmountState,hasNoScheduledDebtPayment,parseBudgetTransactionDate,validMandatoryPaymentAmount,INVALID_MANDATORY_PAYMENT_AMOUNT } from '../utils/budgetFinancialMath';
 import {hasHiddenLinkedDebt} from '../utils/debtPaymentSync';
 import { ICON_ACTION, TOOLBAR_ACTION_IDLE } from './filterUiTokens';
 
@@ -123,11 +124,10 @@ const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> 
     const normalizedAmount = String(amount).trim().replace(',', '.');
     const parsedAmount = Number(normalizedAmount);
     const parsedDay = Number(day);
+    if(futureManualBlocked&&isPaidCurrentMonth&&!hasExistingManualMark){setFormError(FUTURE_MANUAL_PAYMENT);return;}
     if(noScheduledPayment&&isPaidCurrentMonth&&!(settings.manualPaidExpenses?.[currentMonthKey]??[]).includes(expense?.id??'')){setFormError('Долг закрыт. Новый взнос не предусмотрен.');return;}
     if(expenseType==='debt'&&linkedDebtId&&(!selectedDebt||linkedPaymentAmountState(parsedAmount,selectedDebt.monthlyPayment).amountMismatch)){setFormError('Суммы платежа и взноса не совпадают. Согласуйте их в разделе «Долги».');return;}
-    if (!name.trim() || !/^\d+(?:\.\d{1,2})?$/.test(normalizedAmount) || !Number.isFinite(parsedAmount) || parsedAmount <= 0 ||
-        !Number.isSafeInteger(Math.round(parsedAmount * 100)) ||
-        Math.abs(parsedAmount * 100 - Math.round(parsedAmount * 100)) > 0.000001 ||
+    if (!name.trim() || !/^\d+(?:\.\d{1,2})?$/.test(normalizedAmount) || !validMandatoryPaymentAmount(parsedAmount) ||
         !Number.isInteger(parsedDay) || parsedDay < 1 || parsedDay > 31) {
       setFormError('Укажите название, сумму больше нуля с точностью до копейки и день от 1 до 31.');
       return;
@@ -178,7 +178,9 @@ const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> 
   const selectedDebt = debts.find(d => d.id === linkedDebtId);
   const linkedAmountLocked=expenseType==='debt'&&Boolean(linkedDebtId);
   const noScheduledPayment=!restrictedLink&&linkedAmountLocked&&hasNoScheduledDebtPayment(selectedDebt?.currentBalance,{monthKey:currentMonthKey,asOfDay:budgetToday});
+  const futureManualBlocked=isFuturePaymentMonth(currentMonthKey,budgetToday);
   const hasExistingManualMark=Boolean(expense&&(settings.manualPaidExpenses?.[currentMonthKey]??[]).includes(expense.id));
+  const validDraftAmount=/^\d+(?:[.,]\d{1,2})?$/.test(amount.trim())&&validMandatoryPaymentAmount(Number(amount.replace(',','.')));
   const linkedAmountMismatch=linkedAmountLocked&&(!selectedDebt||linkedPaymentAmountState(Number(amount.replace(',','.')),selectedDebt.monthlyPayment).amountMismatch);
 
   return createPortal(
@@ -396,7 +398,7 @@ const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> 
             type="button"
             aria-pressed={isPaidCurrentMonth}
             onClick={() => setIsPaidCurrentMonth(!isPaidCurrentMonth)}
-            disabled={isSaving||linkedAmountMismatch||restrictedLink||(noScheduledPayment&&!hasExistingManualMark)}
+            disabled={isSaving||linkedAmountMismatch||restrictedLink||(noScheduledPayment&&!hasExistingManualMark)||(futureManualBlocked&&!isPaidCurrentMonth)||(!validDraftAmount&&!isPaidCurrentMonth)}
             className="w-full min-h-[44px] text-left bg-[var(--terra-surface)] rounded-xl p-3 border border-[var(--terra-border)] flex items-center justify-between gap-2 cursor-pointer group hover:border-[var(--terra-control-border)] transition-colors focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
           >
             <div className="flex items-center gap-2 min-w-0">
@@ -406,6 +408,8 @@ const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> 
               <div>
                 <div className="text-sm font-semibold text-stone-900 dark:text-white">Отметить оплаченным вручную</div>
                 <div className="text-xs text-[var(--terra-muted)]">{monthName}. Не создаёт расходную операцию</div>
+                 {!validDraftAmount&&!isPaidCurrentMonth&&!futureManualBlocked&&!linkedAmountMismatch&&<p className="text-xs text-[var(--terra-muted)]">{INVALID_MANDATORY_PAYMENT_AMOUNT}</p>}
+                {futureManualBlocked&&<p className="text-xs text-[var(--terra-muted)]">{FUTURE_MANUAL_PAYMENT}{hasExistingManualMark&&linkedAmountMismatch?' Существующую отметку можно снять в списке платежей.':''}</p>}
               </div>
             </div>
 

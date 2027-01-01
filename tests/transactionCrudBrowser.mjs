@@ -3,6 +3,7 @@ import {clickIslandRoute,openIslandManual} from './islandNavigation.mjs';
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import {initializeApp,deleteApp} from 'firebase-admin/app';
 import {getAuth} from 'firebase-admin/auth';
@@ -249,6 +250,231 @@ try{
  await edit(b,'QA восстановление сети').click();await nameField(b).fill('QA переименовано');await save(b,true);
  await edit(a,'QA переименовано').waitFor({state:'visible',timeout:30000});
  console.log('PASS RC-02/03 reconnect resubscribes to another account changes without reload');
+ // TX-RULE-01: an acknowledged edit followed by the same stale modal callback
+ // must not revert the new amount when memorizing a merchant rule. Verify both
+ // the original source row and a distinct matching row, so silently skipping
+ // historical application cannot satisfy the regression.
+ const ruleKey='QARULE'+id.replaceAll('-','').slice(0,12),ruleTitle='QA правило '+ruleKey;
+ const sourceRule={...original,id:'rule-source',amount:100,note:'QA исходник '+ruleKey,payee:'QA merchant',rawNote:ruleKey};
+ const matchingRule={...original,id:'rule-match',amount:35.27,memberId:'b',userId:users[1].uid,note:'QA другой '+ruleKey,payee:'QA other merchant',rawNote:ruleKey};
+ const unmatchedRule={...original,id:'rule-nomatch',amount:99.99,note:'QA не совпадает '+ruleKey,payee:'QA unrelated',rawNote:'QA unrelated'};
+ const guardedRule={...original,id:'rule-goal',amount:60,category:'savings',linkedGoalId:'rule-guard-goal',note:'QA перевод '+ruleKey,payee:'QA savings',rawNote:ruleKey};
+ await family.collection('goals').doc('rule-guard-goal').set({id:'rule-guard-goal',title:'QA savings goal',currentAmount:60,targetAmount:1000,icon:'wallet',color:'#4A7C59',memberId:'a'});
+ for(const row of [sourceRule,matchingRule,unmatchedRule,guardedRule])await rows.doc(row.id).set(row);
+ await edit(a,sourceRule.note).waitFor({state:'visible',timeout:20000});
+ await edit(a,sourceRule.note).click();
+ const ruleEditor=a.getByRole('dialog',{name:'Редактирование операции',exact:true});
+ await ruleEditor.getByRole('textbox',{name:'Сумма операции'}).fill('200');
+ await nameField(a).fill(ruleTitle);
+ const ruleSwitch=ruleEditor.getByRole('checkbox',{name:'Запомнить правило',exact:true});
+ await ruleSwitch.locator('..').click();
+ assert.equal(await ruleSwitch.isChecked(),true);
+ await ruleEditor.getByPlaceholder('Напр: Uber; Магнит; ВкусВилл...').fill(ruleKey);
+ const ruleDone=a.locator('[data-sonner-toast]').filter({hasText:'Правило сохранено'}).last().waitFor({state:'visible',timeout:30000});
+ await save(a,true);
+ await ruleDone; // application must have finished, not just stored the rule
+
+ // Do not sample before the asynchronous rule application completes. A distinct
+ // other-account matching fixture must actually be changed on Firestore.
+ const deadline=Date.now()+20000;
+ let storedRule=null,otherRuleRow=null;
+ do{
+  const ruleDocs=(await family.collection('rules').get()).docs.filter(doc=>String(doc.data().keyword).toLowerCase()===ruleKey.toLowerCase());
+  storedRule=ruleDocs.length===1?ruleDocs[0]:null;
+  otherRuleRow=(await rows.doc(matchingRule.id).get()).data();
+  if(storedRule&&otherRuleRow?.note===ruleTitle)break;
+  await new Promise(resolve=>setTimeout(resolve,150));
+ }while(Date.now()<deadline);
+ assert.ok(storedRule,'Remembered rule must persist once');
+ assert.equal(otherRuleRow?.note,ruleTitle,'Ordinary matching history must really be reclassified');
+ assert.equal(storedRule.data().categoryId,'food');
+ const sourceAfter=(await rows.doc(sourceRule.id).get()).data();
+ assert.equal(sourceAfter.amount,200,'Rule callback must never revert the just-confirmed amount');
+ assert.equal(sourceAfter.note,ruleTitle);
+ assert.deepEqual(otherRuleRow,{...matchingRule,note:ruleTitle},'Reclassification must not rewrite financial fields or identity');
+ assert.deepEqual((await rows.doc(unmatchedRule.id).get()).data(),unmatchedRule,'Nonmatching operation must stay byte-equivalent');
+ assert.deepEqual((await rows.doc(guardedRule.id).get()).data(),guardedRule,'A goal transfer stays unchanged');
+ assert.equal((await family.collection('goals').doc('rule-guard-goal').get()).data().currentAmount,60);
+ await a.reload({waitUntil:'domcontentloaded'});
+ await clickIslandRoute(a,'Бюджет');
+ await a.waitForFunction(title=>Array.from(document.querySelectorAll('button')).some(el=>el.getClientRects().length&&el.getAttribute('aria-label')==='Редактировать операцию: '+title&&/200(?:[,.]00)?/.test(el.textContent)),ruleTitle,{timeout:30000});
+ console.log('PASS TX-RULE-01 remembered rule preserves acknowledged amount, other history, goal and reload');
+ // Dispose emulator-only fixture rows/rule and goal to keep the pre-existing
+ // remaining CRUD scenario counts deterministic.
+ await Promise.all([sourceRule,matchingRule,unmatchedRule,guardedRule].map(row=>rows.doc(row.id).delete()));
+ await storedRule.ref.delete();
+ await family.collection('goals').doc('rule-guard-goal').delete();
+ // TX-RULE-02: deterministic stale-candidate race against the actual signed-in
+ // write helper. Admin emulator only sets/changes test rows, never performs the
+ // operation under test; the bridge uses the production helper and SDK rules.
+ const raceKey=ruleKey+'RACE',raceTitle='QA правило гонки '+raceKey;
+ const raceRule={id:'rule-race',keyword:raceKey,categoryId:'food',cleanName:raceTitle};
+ const raceScope={familyId:fid,uid:users[0].uid,memberId:'a',policy:'family',displayScope:'all'};
+ const raceRows=['changed','deleted','mismatch','ordinary','peer','linked'].map(tag=>({...original,id:'rule-race-'+tag,amount:20.55,note:'QA race '+tag,rawNote:raceKey,...(tag==='peer'?{memberId:'b',userId:users[1].uid}:{}),...(tag==='linked'?{linkedExpenseId:'qa-bill-id'}:{})}));
+ for(const row of raceRows)await rows.doc(row.id).set(row);
+ const ruleAppend=await a.evaluate(args=>window.__budgetCrudTest.learnedRuleAppend(args),[raceScope,raceRule]);assert.deepEqual(ruleAppend,{ok:true});
+ const [raceChanged,raceDeleted,raceMismatch,raceOrdinary,racePeer,raceLinked]=raceRows;
+ await rows.doc(raceChanged.id).update({amount:200.11});
+ await rows.doc(raceDeleted.id).delete();
+ await rows.doc(raceMismatch.id).update({rawNote:'merchant no longer matches'});
+ const candidateIds=raceRows.map(row=>row.id);
+ const raceResult=await a.evaluate(input=>window.__budgetCrudTest.learnedRuleApply(input),{...raceScope,displayScope:'own',rule:raceRule,candidateIds});
+ assert.deepEqual(raceResult,{ok:true,result:{changed:2,unchanged:1,missing:1,skipped:2,denied:0,unprocessed:0}});
+ assert.deepEqual((await rows.doc(raceChanged.id).get()).data(),{...raceChanged,amount:200.11,note:raceTitle});
+ assert.equal((await rows.doc(raceDeleted.id).get()).exists,false);
+ assert.deepEqual((await rows.doc(raceMismatch.id).get()).data(),{...raceMismatch,rawNote:'merchant no longer matches'});
+ assert.deepEqual((await rows.doc(raceOrdinary.id).get()).data(),{...raceOrdinary,note:raceTitle});
+ assert.deepEqual((await rows.doc(racePeer.id).get()).data(),racePeer,'A personal display candidate cannot expand onto a peer row');
+ assert.deepEqual((await rows.doc(raceLinked.id).get()).data(),raceLinked,'Explicitly linked obligation metadata must remain untouched');
+ // Binding checks must be exercised while the exact remembered rule still
+ // exists and the candidate would change under a legitimate shared intent.
+ assert.deepEqual((await family.collection('rules').doc(raceRule.id).get()).data(),raceRule);
+ const badScope=await a.evaluate(input=>window.__budgetCrudTest.learnedRuleApply(input),{...raceScope,memberId:'b',rule:raceRule,candidateIds:[racePeer.id]});
+ assert.deepEqual(badScope,{ok:true,result:{changed:0,unchanged:0,missing:0,skipped:0,denied:1,unprocessed:0}});
+ assert.deepEqual((await rows.doc(racePeer.id).get()).data(),racePeer,'A valid rule must not authorize someone else’s member binding');
+ const badActor=await a.evaluate(input=>window.__budgetCrudTest.learnedRuleApply(input),{...raceScope,uid:users[1].uid,memberId:'b',rule:raceRule,candidateIds:[racePeer.id]});
+ assert.equal(badActor.ok,false);assert.match(badActor.message,/Область бюджета изменилась/);
+ assert.deepEqual((await rows.doc(racePeer.id).get()).data(),racePeer,'A valid rule must not authorize a mismatched authenticated UID');
+ // The same peer is genuinely eligible in the verified shared policy. An
+ // explicit positive control prevents blanket denial from passing either check.
+ const legitimate=await a.evaluate(input=>window.__budgetCrudTest.learnedRuleApply(input),{...raceScope,rule:raceRule,candidateIds:[racePeer.id]});
+ assert.deepEqual(legitimate,{ok:true,result:{changed:1,unchanged:0,missing:0,skipped:0,denied:0,unprocessed:0}});
+ assert.deepEqual((await rows.doc(racePeer.id).get()).data(),{...racePeer,note:raceTitle});
+ await rows.doc(racePeer.id).set(racePeer); // reset isolated fixture to independently test removal
+ await family.collection('rules').doc(raceRule.id).delete();
+ const outdated=await a.evaluate(input=>window.__budgetCrudTest.learnedRuleApply(input),{...raceScope,rule:raceRule,candidateIds:[racePeer.id]});
+ assert.deepEqual(outdated,{ok:true,result:{changed:0,unchanged:0,missing:0,skipped:0,denied:1,unprocessed:0}});
+ assert.deepEqual((await rows.doc(racePeer.id).get()).data(),racePeer,'A removed rule cannot silently update history');
+ await Promise.all(raceRows.map(row=>rows.doc(row.id).delete()));
+ console.log('PASS TX-RULE-02 authoritative race, missing target, own scope, valid rule binding, removed rule and linked row');
+ // TX-RULE-03 uses a separate personal-policy fixture, not a policy mutation
+ // of the UI family. Only disposable emulator data is provisioned by Admin.
+ const personalFamily=db.collection('families').doc('rule-private-'+id);
+ const privateRows=personalFamily.collection('transactions');
+ const privateScope={...raceScope,familyId:personalFamily.id,policy:'personal',displayScope:'own'};
+ const privateRule={...raceRule,id:'private-rule'};
+ const privateOwn={...raceChanged,id:'private-own',note:'QA private own',amount:83.21};
+ const privatePeer={...racePeer,id:'private-peer',note:'QA private peer'};
+ await personalFamily.set({ownerId:users[0].uid,members:users.map(u=>u.uid),name:'QA private rules',budgetPolicy:'personal'});
+ for(const [i,u] of users.entries())await personalFamily.collection('members').doc(i?'b':'a').set({id:i?'b':'a',userId:u.uid,name:i?'QA B':'QA A',color:'#4A7C59',isAdmin:!i});
+ await personalFamily.collection('categories').doc('food').set({id:'food',label:'Продукты',color:'#4A7C59',icon:'tag',transactionType:'expense'});
+ await privateRows.doc(privateOwn.id).set(privateOwn);await privateRows.doc(privatePeer.id).set(privatePeer);
+ const privateAppend=await a.evaluate(args=>window.__budgetCrudTest.learnedRuleAppend(args),[privateScope,privateRule]);assert.deepEqual(privateAppend,{ok:true});
+ const rulePrivateRef=personalFamily.collection('members').doc(users[0].uid).collection('rules').doc(privateRule.id);
+ assert.deepEqual((await rulePrivateRef.get()).data(),privateRule);assert.equal((await personalFamily.collection('rules').doc(privateRule.id).get()).exists,false);
+ const privateWrongPolicy=await a.evaluate(input=>window.__budgetCrudTest.learnedRuleApply(input),{...privateScope,policy:'family',displayScope:'all',rule:privateRule,candidateIds:[privateOwn.id]});
+ assert.deepEqual(privateWrongPolicy,{ok:true,result:{changed:0,unchanged:0,missing:0,skipped:0,denied:1,unprocessed:0}});
+ assert.deepEqual((await privateRows.doc(privateOwn.id).get()).data(),privateOwn);
+ const privateDenied=await a.evaluate(input=>window.__budgetCrudTest.learnedRuleApply(input),{...privateScope,rule:privateRule,candidateIds:[privateOwn.id,privatePeer.id]});
+ assert.deepEqual(privateDenied,{ok:true,result:{changed:0,unchanged:0,missing:0,skipped:0,denied:2,unprocessed:0}});
+ assert.deepEqual((await privateRows.doc(privateOwn.id).get()).data(),privateOwn,'Denied private batch cannot partially write its allowed row');assert.deepEqual((await privateRows.doc(privatePeer.id).get()).data(),privatePeer);
+ const privateSuccess=await a.evaluate(input=>window.__budgetCrudTest.learnedRuleApply(input),{...privateScope,rule:privateRule,candidateIds:[privateOwn.id]});
+ assert.deepEqual(privateSuccess,{ok:true,result:{changed:1,unchanged:0,missing:0,skipped:0,denied:0,unprocessed:0}});
+ assert.deepEqual((await privateRows.doc(privateOwn.id).get()).data(),{...privateOwn,note:raceTitle});assert.deepEqual((await privateRows.doc(privatePeer.id).get()).data(),privatePeer);
+ // In the same independent private-policy fixture, the authenticated ordinary
+ // editor must allow its actual owner but never the private peer's record.
+ const privateEditScope={uid:users[0].uid,actorMemberId:'a',policy:'personal',displayScope:'own'};
+ const privateOwnNow={...privateOwn,note:raceTitle};
+ const privatePeerEdit=await a.evaluate(input=>window.__budgetCrudTest.ordinaryTransactionEdit(input),{familyId:personalFamily.id,next:{...privatePeer,amount:999},expected:privatePeer,subcategoryTouched:false,scope:privateEditScope});
+ assert.equal(privatePeerEdit.ok,false);assert.deepEqual((await privateRows.doc(privatePeer.id).get()).data(),privatePeer);
+ const privateOwnEdit=await a.evaluate(input=>window.__budgetCrudTest.ordinaryTransactionEdit(input),{familyId:personalFamily.id,next:{...privateOwnNow,amount:84.22},expected:privateOwnNow,subcategoryTouched:false,scope:privateEditScope});
+ assert.deepEqual(privateOwnEdit,{ok:true});assert.deepEqual((await privateRows.doc(privateOwn.id).get()).data(),{...privateOwnNow,amount:84.22});
+ console.log('PASS TX-EDIT-03 actual private own ordinary edit and denied peer, exact readback');
+ // Future manual marks: check the authenticated personal writer against actual
+ // authoritative emulator storage, including historical mismatch removal.
+ const futureMonth=await a.evaluate(()=>{const d=new Date();const n=new Date(d.getFullYear(),d.getMonth()+1,1);return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');});
+ const futureBill={id:'future-bill',name:'QA future linked',amount:100,day:15,remind:false,memberId:'a',linkedDebtId:'future-debt'};
+ const futureRegular={id:'future-regular',name:'QA future regular',amount:30,day:5,remind:false,memberId:'a'};
+ const futureLoan={id:'future-debt',name:'QA mismatch loan',totalAmount:1000,currentBalance:500,monthlyPayment:200,color:'#4A7C59',memberId:'a',linkedExpenseId:futureBill.id};
+ const personalCfg=personalFamily.collection('members').doc(users[0].uid).collection('config').doc('settings');
+ const futureLoanRef=personalFamily.collection('debts').doc(futureLoan.id);
+ const futureInitial={personalMandatoryExpenses:[futureBill,futureRegular],personalManualPaidExpenses:{[futureMonth]:[futureBill.id]}};
+ await personalCfg.set(futureInitial);await futureLoanRef.set(futureLoan);
+ const futureExpected={mandatoryExpenses:futureInitial.personalMandatoryExpenses,manualPaidExpenses:futureInitial.personalManualPaidExpenses};
+ const futurePatch=ids=>({mandatoryExpenses:futureInitial.personalMandatoryExpenses,manualPaidExpenses:{[futureMonth]:ids}});
+ const futureInvoke=(ids,changes=[])=>a.evaluate(args=>window.__budgetCrudTest.personalMandatoryPayment(args),[personalFamily.id,users[0].uid,'a',futurePatch(ids),changes,futureExpected]);
+ const futureDenied=await futureInvoke([futureBill.id,futureRegular.id],[{id:futureLoan.id,changes:{currentBalance:400},expected:futureLoan}]);
+ assert.equal(futureDenied.ok,false);assert.match(futureDenied.message,/Будущий период/);
+ assert.deepEqual((await personalCfg.get()).data(),futureInitial);assert.deepEqual((await futureLoanRef.get()).data(),futureLoan);
+ const genericDenied=await a.evaluate(args=>window.__budgetCrudTest.genericSettingsPatch(args),[personalFamily.id,users[0].uid,{personalManualPaidExpenses:{[futureMonth]:[futureBill.id,futureRegular.id]}}]);
+ assert.equal(genericDenied.ok,false);assert.match(genericDenied.message,/Будущий период/);
+ const directRemovalDenied=await a.evaluate(args=>window.__budgetCrudTest.personalMandatoryPayment(args),[personalFamily.id,users[0].uid,'a',futurePatch([]),[{id:futureLoan.id,changes:{currentBalance:400}}]]);
+ assert.equal(directRemovalDenied.ok,false);assert.match(directRemovalDenied.message,/отдельно от изменения долга/);
+ assert.deepEqual((await personalCfg.get()).data(),futureInitial);assert.deepEqual((await futureLoanRef.get()).data(),futureLoan);
+ assert.deepEqual(await futureInvoke([futureBill.id]),{ok:true});
+ assert.deepEqual(await a.evaluate(args=>window.__budgetCrudTest.personalMandatoryPayment(args),[personalFamily.id,users[0].uid,'a',futurePatch([]),[{id:futureLoan.id,changes:{}}]]),{ok:true});
+ assert.deepEqual((await personalCfg.get()).data(),{...futureInitial,personalManualPaidExpenses:{[futureMonth]:[]}});
+ assert.deepEqual((await futureLoanRef.get()).data(),futureLoan);
+ await personalCfg.delete();await futureLoanRef.delete();
+ console.log('PASS FUTURE-PAYMENT-01 authenticated personal future addition rejected, unchanged/removal exact server readback');
+ // Cleanup only this synthetic fixture. No main fixture identity is changed.
+ await Promise.all([privateRows.doc(privateOwn.id).delete(),privateRows.doc(privatePeer.id).delete(),rulePrivateRef.delete(),personalFamily.collection('categories').doc('food').delete(),personalFamily.collection('members').doc('a').delete(),personalFamily.collection('members').doc('b').delete()]);
+ await personalFamily.delete();
+ console.log('PASS TX-RULE-03 actual private policy/own rule, denied mixed peer batch, positive own write and exact server readback');
+ // TX-EDIT-01: actual two-user drawers open the same immutable snapshot.
+ // Use a local calendar-only legacy day; changing the amount/name must never
+ // translate it to a UTC timestamp or implicitly clear historical metadata.
+ const dateOnly=await a.evaluate(()=>{const d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');});
+ const staleRow={...original,id:'stale-edit',amount:100,note:'QA stale drawer',payee:'BANK Merchant untouched',rawNote:'  BANK Original untouched  ',date:dateOnly,category:'qa-edit-leaf',subcategory:'Legacy leaf',bankMeta:{untouched:true}};
+ await family.collection('categories').doc('qa-edit-leaf').set({id:'qa-edit-leaf',label:'QA leaf',parentId:'food',icon:'tag',color:'#4A7C59',transactionType:'expense'});
+ await rows.doc(staleRow.id).set(staleRow);
+ for(const page of [a,b])await edit(page,staleRow.note).waitFor({state:'visible',timeout:30000});
+ await edit(a,staleRow.note).click();await nameField(a).fill('QA unsaved stale draft');
+ await edit(b,staleRow.note).click();await b.getByRole('textbox',{name:'Сумма операции'}).fill('200');await save(b,true);
+ let newer=(await rows.doc(staleRow.id).get()).data();
+ assert.equal(newer.amount,200);assert.equal(newer.payee,staleRow.payee);assert.equal(newer.rawNote,staleRow.rawNote);assert.equal(newer.date,dateOnly);assert.equal(newer.subcategory,'Legacy leaf');assert.deepEqual(newer.bankMeta,staleRow.bankMeta);
+ const staleDialog=a.getByRole('dialog',{name:'Редактирование операции',exact:true});
+ await staleDialog.getByRole('button',{name:'Сохранить изменения',exact:true}).click();
+ await staleDialog.getByRole('alert').filter({hasText:'Операция изменилась. Откройте её заново.'}).waitFor({state:'visible',timeout:20000});
+ assert.equal(await nameField(a).inputValue(),'QA unsaved stale draft');assert.equal(await staleDialog.getByRole('textbox',{name:'Сумма операции'}).inputValue(),'100');
+ assert.deepEqual((await rows.doc(staleRow.id).get()).data(),newer,'Stale drawer may not overwrite newer server row');
+ await staleDialog.getByRole('button',{name:'Закрыть модальное окно'}).click();
+ await staleDialog.getByRole('button',{name:'Отменить ввод',exact:true}).click();await staleDialog.waitFor({state:'hidden',timeout:20000});
+ // The fresh desktop drawer explicitly selects the root category. Ordinary
+ // amount-only edit above preserved the legacy subcategory, explicit select
+ // removes that field from Firestore rather than leaving stale text behind.
+ await edit(b,staleRow.note).click();
+ const fresh=b.getByRole('dialog',{name:'Редактирование операции',exact:true});
+ assert.equal(await fresh.getByRole('textbox',{name:'Сумма операции'}).inputValue(),'200');
+ await fresh.getByRole('button',{name:'Выбрать категорию'}).click();
+ const choose=b.getByRole('dialog',{name:'Выбор категории',exact:true});
+ const foodParent=choose.getByRole('button',{name:'Продукты',exact:true});
+ await foodParent.waitFor({state:'visible'});if((await foodParent.getAttribute('aria-expanded'))!=='true')await foodParent.click();
+ await choose.getByRole('button',{name:/Все расходы \(Продукты\)/}).click();await choose.getByRole('button',{name:'Подтвердить выбор',exact:true}).click();
+ await choose.waitFor({state:'hidden',timeout:20000});await save(b,true);
+ newer=(await rows.doc(staleRow.id).get()).data();
+ assert.equal(newer.category,'food');assert.equal(Object.hasOwn(newer,'subcategory'),false);assert.equal(newer.amount,200);assert.equal(newer.payee,staleRow.payee);assert.equal(newer.rawNote,staleRow.rawNote);assert.equal(newer.date,dateOnly);assert.deepEqual(newer.bankMeta,staleRow.bankMeta);
+ await a.reload({waitUntil:'domcontentloaded'});await clickIslandRoute(a,'Бюджет');await edit(a,staleRow.note).waitFor({state:'visible',timeout:30000});await edit(a,staleRow.note).click();
+ assert.equal(await a.getByRole('textbox',{name:'Сумма операции'}).inputValue(),'200');assert.equal(await a.getByLabel('Дата операции',{exact:true}).inputValue(),dateOnly);await a.getByRole('button',{name:'Закрыть модальное окно'}).click();
+ console.log('PASS TX-EDIT-01 stale concurrent drawer retains draft; fresh explicit parent removal preserves date and metadata after reload');
+ // TX-EDIT-02: actual authenticated write helper with wrong UID/member or
+ // narrow personal display must reject a valid ordinary peer-row edit while
+ // the row remains eligible for a legitimate shared edit.
+ const editInput={familyId:fid,next:{...newer,amount:201},expected:newer,subcategoryTouched:false,scope:{uid:users[0].uid,actorMemberId:'a',policy:'family',displayScope:'all'}};
+ const wrongMember=await a.evaluate(input=>window.__budgetCrudTest.ordinaryTransactionEdit(input),{...editInput,scope:{...editInput.scope,actorMemberId:'b'}});assert.equal(wrongMember.ok,false);assert.match(wrongMember.message,/Профиль или режим изменился/);
+ const wrongUid=await a.evaluate(input=>window.__budgetCrudTest.ordinaryTransactionEdit(input),{...editInput,scope:{...editInput.scope,uid:users[1].uid,actorMemberId:'b'}});assert.equal(wrongUid.ok,false);
+ const hiddenPeerAsB=await b.evaluate(input=>window.__budgetCrudTest.ordinaryTransactionEdit(input),{...editInput,scope:{uid:users[1].uid,actorMemberId:'b',policy:'family',displayScope:'own'}});assert.equal(hiddenPeerAsB.ok,false);assert.match(hiddenPeerAsB.message,/только собственные/);
+ assert.deepEqual((await rows.doc(staleRow.id).get()).data(),newer);
+ const validPeer=await b.evaluate(input=>window.__budgetCrudTest.ordinaryTransactionEdit(input),{...editInput,scope:{uid:users[1].uid,actorMemberId:'b',policy:'family',displayScope:'all'}});assert.deepEqual(validPeer,{ok:true});
+ assert.deepEqual((await rows.doc(staleRow.id).get()).data(),{...newer,amount:201});
+ await rows.doc(staleRow.id).delete();await family.collection('categories').doc('qa-edit-leaf').delete();
+ // Actual legacy null and absent bank fields survive an unrelated drawer edit.
+ for(const variant of ['absent','null']){
+  const legacy={...original,id:'legacy-bank-'+variant,note:'QA legacy bank '+variant,amount:87.45};
+  if(variant==='absent'){delete legacy.payee;delete legacy.rawNote;}else{legacy.payee=null;legacy.rawNote=null;}
+  await rows.doc(legacy.id).set(legacy);
+  await edit(a,legacy.note).waitFor({state:'visible',timeout:30000});await edit(a,legacy.note).click();
+  await a.getByRole('textbox',{name:'Сумма операции'}).fill('88.45');await save(a,true);
+  assert.deepEqual((await rows.doc(legacy.id).get()).data(),{...legacy,amount:88.45});
+  await rows.doc(legacy.id).delete();
+ }
+
+ const malformed={...original,id:'legacy-negative',amount:-100,note:'QA legacy negative'};await rows.doc(malformed.id).set(malformed);
+ await edit(a,malformed.note).waitFor({state:'visible',timeout:30000});await edit(a,malformed.note).click();await nameField(a).fill('QA do not silently repair sign');
+ const malformedDialog=a.getByRole('dialog',{name:'Редактирование операции',exact:true});await malformedDialog.getByRole('button',{name:'Сохранить изменения',exact:true}).click();
+ await malformedDialog.getByRole('alert').filter({hasText:'Исходные данные операции требуют сверки.'}).waitFor({state:'visible',timeout:20000});assert.deepEqual((await rows.doc(malformed.id).get()).data(),malformed);
+ await malformedDialog.getByRole('button',{name:'Закрыть модальное окно'}).click();await malformedDialog.getByRole('button',{name:'Отменить ввод',exact:true}).click();await malformedDialog.waitFor({state:'hidden'});await rows.doc(malformed.id).delete();
+ console.log('PASS TX-EDIT-02 actual wrong member/UID/own scope denial, joint positive control and legacy sign fail closed');
  // C + R: create a new expense on mobile and confirm it in the other session.
  await openIslandManual(a);
  await heading(a,'Новая операция').waitFor({state:'visible'});
@@ -363,6 +589,73 @@ try{
  await clickIslandRoute(b,'Бюджет');
  await edit(b,'QA переименовано').waitFor({state:'visible'});
  assert.equal((await rows.get()).size,1);
+ // Actual isolated authenticated snapshot: maintenance export must use raw
+ // fields before ledger sanitation, with no deletion or mutation.
+ const archival={...original,id:'archive-raw-fixture',note:'QA archived raw',date:'1999-12-31',amount:-42.25,type:'legacy',bankMeta:{proof:'raw'}};
+ const undated=[{...original,id:'archive-missing',note:'QA missing date'},{...original,id:'archive-null',date:null,note:'QA null date'},{...original,id:'archive-empty',date:'',note:'QA empty date'}];delete undated[0].date;
+ await Promise.all([archival,...undated].map(row=>rows.doc(row.id).set(row)));
+ await edit(b,'QA missing date').waitFor({state:'visible',timeout:30000});
+ await visible(b.getByRole('button',{name:/^(Настройки|Настройки и профиль)$/})).click();
+ await visible(b.getByRole('button',{name:/^Управление данными/})).click();
+ await visible(b.getByRole('button',{name:/^Экспорт операций/})).click();
+ const archiveDialog=b.getByRole('dialog',{name:'Период экспорта',exact:true});await archiveDialog.waitFor();
+ await archiveDialog.getByLabel('Начало периода').fill('1999-12-31');await archiveDialog.getByLabel('Конец периода').fill('1999-12-31');
+ await archiveDialog.getByRole('status').filter({hasText:'Операций за период: 1'}).waitFor();
+ await archiveDialog.getByText('Без однозначной даты: 3',{exact:false}).waitFor();
+ const [archiveDownload]=await Promise.all([b.waitForEvent('download'),archiveDialog.getByRole('button',{name:'Экспортировать JSON',exact:true}).click()]);
+ assert.deepEqual(JSON.parse(await readFile(await archiveDownload.path(),'utf8')),[archival]);await archiveDownload.delete();
+ await archiveDialog.getByRole('button',{name:'Закрыть форму'}).click();await archiveDialog.waitFor({state:'hidden'});
+ for(const row of [archival,...undated])assert.deepEqual((await rows.doc(row.id).get()).data(),row);
+ await Promise.all([archival,...undated].map(row=>rows.doc(row.id).delete()));
+ console.log('PASS authenticated raw maintenance export; malformed dates excluded without mutation');
+ // Actual synthetic authenticated UI: freeze two selected period rows,
+ // reject a concurrent field edit, then preserve a newly matching insertion.
+ const bulkA={...original,id:'bulk-period-a',date:'2000-01-02',note:'QA bulk A'};
+ const bulkB={...original,id:'bulk-period-b',date:'2000-01-02',note:'QA bulk B',memberId:'b',userId:users[1].uid};
+ const bulkNew={...original,id:'bulk-period-new',date:'2000-01-02',note:'QA bulk new'};
+ await Promise.all([bulkA,bulkB].map(row=>rows.doc(row.id).set(row)));
+ await visible(b.getByRole('button',{name:/^Удалить операции за период/})).click();
+ const periodDialog=b.getByRole('dialog',{name:'Период удаления',exact:true});await periodDialog.waitFor();
+ await periodDialog.getByLabel('Начало периода').fill('2000-01-02');await periodDialog.getByLabel('Конец периода').fill('2000-01-02');
+ await periodDialog.getByRole('status').filter({hasText:'Операций за период: 2'}).waitFor();
+ await periodDialog.getByRole('button',{name:'Очистить историю за период'}).click();
+ const finalPeriod=periodDialog.getByRole('button',{name:'Удалить (2)?',exact:true});await finalPeriod.waitFor();
+ await rows.doc(bulkB.id).update({amount:234.56});
+ await finalPeriod.click();
+ await b.locator('[data-sonner-toast]').filter({hasText:'История изменилась. Откройте проверку заново'}).last().waitFor({state:'visible',timeout:20000});
+ assert.deepEqual((await rows.doc(bulkA.id).get()).data(),bulkA);assert.equal((await rows.doc(bulkB.id).get()).data().amount,234.56);
+ // Ensure the fresh confirmed listener has delivered the changed row by
+ // reopening the settings view after reload before making a new plan.
+ await b.reload({waitUntil:'domcontentloaded'});await clickIslandRoute(b,'Бюджет');
+ await edit(b,'QA переименовано').waitFor({state:'visible'});
+ await visible(b.getByRole('button',{name:/^(Настройки|Настройки и профиль)$/})).click();
+ await visible(b.getByRole('button',{name:/^Управление данными/})).click();
+ await visible(b.getByRole('button',{name:/^Удалить операции за период/})).click();
+ await periodDialog.waitFor();await periodDialog.getByLabel('Начало периода').fill('2000-01-02');await periodDialog.getByLabel('Конец периода').fill('2000-01-02');
+ await periodDialog.getByRole('status').filter({hasText:'Операций за период: 2'}).waitFor();
+ await periodDialog.getByRole('button',{name:'Очистить историю за период'}).click();await finalPeriod.waitFor();
+ await rows.doc(bulkNew.id).set(bulkNew);
+ await periodDialog.getByRole('status').filter({hasText:'Операций за период: 3'}).waitFor();
+ await finalPeriod.click();await periodDialog.waitFor({state:'hidden',timeout:30000});
+ assert.equal((await rows.doc(bulkA.id).get()).exists,false);assert.equal((await rows.doc(bulkB.id).get()).exists,false);
+ assert.deepEqual((await rows.doc(bulkNew.id).get()).data(),bulkNew);await rows.doc(bulkNew.id).delete();
+ // Real authenticated transaction helper: a selected duplicate may not
+ // outlive its reviewed witness, or apply through the wrong actor/scope.
+ const dupA={...original,id:'bulk-dup-a',note:'QA duplicate A',rawNote:'QA duplicate merchant'};
+ const dupB={...original,id:'bulk-dup-b',note:'QA duplicate B',rawNote:'QA duplicate merchant'};
+ await Promise.all([dupA,dupB].map(row=>rows.doc(row.id).set(row)));
+ const dupRequest={familyId:fid,rows:[dupA,dupB],groups:[{key:dupA.id,items:[dupA,dupB]}],selected:[dupA.id],scope:{familyId:fid,uid:users[1].uid,actorMemberId:'b',policy:'family',displayScope:'all'}};
+ const bulkCall=input=>b.evaluate(input=>window.__budgetCrudTest.bulkDeleteFixture(input),input);
+ const wrong=await bulkCall({...dupRequest,scope:{...dupRequest.scope,actorMemberId:'a'}});assert.equal(wrong.ok,false);assert.match(wrong.message,/Профиль или режим/);
+ await rows.doc(dupB.id).update({bankMeta:{changed:true}});
+ const staleWitness=await bulkCall(dupRequest);assert.equal(staleWitness.ok,false);assert.match(staleWitness.message,/История изменилась/);
+ assert.deepEqual((await rows.doc(dupA.id).get()).data(),dupA);assert.deepEqual((await rows.doc(dupB.id).get()).data(),{...dupB,bankMeta:{changed:true}});
+ const freshWitness={...dupB,bankMeta:{changed:true}};
+ const freshBulk=await bulkCall({...dupRequest,rows:[dupA,freshWitness]});assert.deepEqual(freshBulk,{ok:true,count:1});
+ assert.equal((await rows.doc(dupA.id).get()).exists,false);assert.deepEqual((await rows.doc(dupB.id).get()).data(),freshWitness);
+ await rows.doc(dupB.id).delete();
+ console.log('PASS actual authenticated bulk period stale/frozen IDs and direct duplicate witness CAS');
+
  console.log('PASS authenticated transaction CRUD, imported rename, real rules, two independent sessions, server reread and reload');
  if(notificationFailure)process.exitCode=1;
 }catch(error){

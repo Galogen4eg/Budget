@@ -1,11 +1,12 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { connectFirestoreEmulator, terminate, doc, getDoc, getDocs, collection, setDoc } from 'firebase/firestore';
+import { connectFirestoreEmulator, terminate, doc, getDoc, getDocs, collection, setDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
-import { saveTransactionWithGoal, deleteTransactionWithGoal, saveAppSettingsPatch, updateItem, commitMandatoryPaymentBundle, saveShoppingMerge } from '../utils/db';
+import { saveTransactionWithGoal, deleteTransactionWithGoal, saveAppSettingsPatch, saveAppSettings, saveSettings, updateItem, commitMandatoryPaymentBundle, saveShoppingMerge } from '../utils/db';
 import { monthlyMoneyTotals } from '../utils/budgetFinancialMath';
-import type { Transaction, SavingsGoal, ShoppingItem, Debt } from '../types';
+import {captureTransactionEditSnapshot} from '../utils/transactionEditMutation';
+import type { Transaction, SavingsGoal, ShoppingItem, Debt, AppSettings } from '../types';
 
 // These tests MUST NEVER contact a real Firebase project.
 if (process.env.FIRESTORE_EMULATOR_HOST !== '127.0.0.1:8080') {
@@ -35,7 +36,7 @@ test('Firestore emulator: create, edit, delete and recompute family totals in ko
   assert.equal((await getDoc(transactionRef(family,'b'))).data()?.memberId,'mama');
   let rows=(await getDocs(collection(db,'families',family,'transactions'))).docs.map(d=>d.data() as Transaction);
   assert.deepEqual(monthlyMoneyTotals(rows),{income:0.2,expense:0.1,net:0.1});
-  await saveTransactionWithGoal(family,{...a,amount:10.55,note:'Edited'},true);
+  await saveTransactionWithGoal(family,{...a,amount:10.55,note:'Edited'},true,undefined,false,{expected:captureTransactionEditSnapshot(a),subcategoryTouched:false});
   assert.equal((await getDoc(transactionRef(family,'a'))).data()?.note,'Edited');
   rows=(await getDocs(collection(db,'families',family,'transactions'))).docs.map(d=>d.data() as Transaction);
   assert.deepEqual(monthlyMoneyTotals(rows),{income:0.2,expense:10.55,net:-10.35});
@@ -50,7 +51,7 @@ test('Firestore emulator: duplicate create and stale edit rejected; repeated del
   await saveTransactionWithGoal(family,a,false);
   await assert.rejects(saveTransactionWithGoal(family,{...a,amount:999},false),/существует/);
   assert.equal((await getDoc(transactionRef(family,'unique'))).data()?.amount,125.25);
-  await assert.rejects(saveTransactionWithGoal(family,transaction('missing',10),true),/удалена/);
+  await assert.rejects(saveTransactionWithGoal(family,transaction('missing',10),true,undefined,false,{expected:captureTransactionEditSnapshot(transaction('missing',10)),subcategoryTouched:false}),/удалена/);
   assert.equal(await deleteTransactionWithGoal(family,'unique'),true);
   assert.equal(await deleteTransactionWithGoal(family,'unique'),false);
   assert.equal((await getDoc(transactionRef(family,'unique'))).exists(),false);
@@ -63,7 +64,7 @@ test('Firestore emulator: goal transfers move between goals with identical amoun
   const transfer={...transaction('transfer',20.15),category:'savings',linkedGoalId:'g1'};
   await saveTransactionWithGoal(family,transfer,false);
   assert.equal((await getDoc(goalRef(family,'g1'))).data()?.currentAmount,120.15);
-  await saveTransactionWithGoal(family,{...transfer,linkedGoalId:'g2'},true);
+  await saveTransactionWithGoal(family,{...transfer,linkedGoalId:'g2'},true,undefined,false,{expected:captureTransactionEditSnapshot(transfer),subcategoryTouched:false});
   assert.equal((await getDoc(goalRef(family,'g1'))).data()?.currentAmount,100);
   assert.equal((await getDoc(goalRef(family,'g2'))).data()?.currentAmount,220.15);
   assert.equal(await deleteTransactionWithGoal(family,'transfer'),true);
@@ -71,6 +72,46 @@ test('Firestore emulator: goal transfers move between goals with identical amoun
   assert.equal(await deleteTransactionWithGoal(family,'transfer'),false);
   assert.equal((await getDoc(goalRef(family,'g2'))).data()?.currentAmount,200);
   assert.equal((await getDoc(transactionRef(family,'transfer'))).exists(),false);
+});
+
+test('Firestore emulator: stale transfer edit cannot apply a goal delta twice; a fresh edit uses the latest goal total',async()=>{
+ const family=createFamily(),cashGoal=goal('combined',100);
+ await setDoc(goalRef(family,cashGoal.id),cashGoal);
+ const original={...transaction('stale-transfer',20),category:'savings',linkedGoalId:cashGoal.id};
+ await saveTransactionWithGoal(family,original,false);
+ const peer={...original,amount:30};
+ const staleIntent={expected:captureTransactionEditSnapshot(original),subcategoryTouched:false};
+ await saveTransactionWithGoal(family,peer,true,undefined,false,staleIntent);
+ await assert.rejects(saveTransactionWithGoal(family,{...original,amount:40},true,undefined,false,staleIntent),/Операция изменилась/);
+ assert.deepEqual((await getDoc(transactionRef(family,original.id))).data(),peer);
+ assert.equal((await getDoc(goalRef(family,cashGoal.id))).data()?.currentAmount,130);
+ await saveTransactionWithGoal(family,{...transaction('new-contribution',7),category:'savings',linkedGoalId:cashGoal.id},false);
+ assert.equal((await getDoc(goalRef(family,cashGoal.id))).data()?.currentAmount,137);
+ await saveTransactionWithGoal(family,{...peer,amount:45},true,undefined,false,{expected:captureTransactionEditSnapshot(peer),subcategoryTouched:false});
+ assert.equal((await getDoc(goalRef(family,cashGoal.id))).data()?.currentAmount,152);
+});
+test('Firestore emulator: prior linked goal deleted after editor opening cannot be recreated from stale metadata',async()=>{
+ const family=createFamily(),priorGoal=goal('deleted-goal',100);
+ const before={...transaction('old-transfer',20),category:'savings',linkedGoalId:priorGoal.id};
+ await setDoc(goalRef(family,priorGoal.id),priorGoal);
+ await saveTransactionWithGoal(family,before,false);
+ await deleteDoc(goalRef(family,priorGoal.id));
+ for(const amount of [25,20])await assert.rejects(saveTransactionWithGoal(family,{...before,amount},true,priorGoal,false,{expected:captureTransactionEditSnapshot(before),subcategoryTouched:false}),/Накопительная цель удалена/);
+ assert.equal((await getDoc(goalRef(family,priorGoal.id))).exists(),false);
+ assert.deepEqual((await getDoc(transactionRef(family,before.id))).data(),before);
+});
+test('Firestore emulator: exact leaf to parent removes just subcategory, untouched metadata and date-only survive',async()=>{
+ const family=createFamily();
+ await setDoc(doc(db,'families',family,'categories','food'),{id:'food',label:'Food',transactionType:'expense'});
+ await setDoc(doc(db,'families',family,'categories','leaf'),{id:'leaf',label:'Leaf',parentId:'food',transactionType:'expense'});
+ const before={...transaction('legacy',100),date:'2027-01-01',category:'leaf',subcategory:'Legacy Leaf',projectId:'p',bankMeta:{unchanged:true}};
+ await setDoc(transactionRef(family,'legacy'),before);
+ const unchanged={...before,note:'renamed'};
+ await saveTransactionWithGoal(family,unchanged,true,undefined,false,{expected:captureTransactionEditSnapshot(before),subcategoryTouched:false});
+ assert.deepEqual((await getDoc(transactionRef(family,'legacy'))).data(),unchanged);
+ const {projectId,bankMeta,subcategory,...parent}=unchanged;
+ await saveTransactionWithGoal(family,{...parent,category:'food'},true,undefined,false,{expected:captureTransactionEditSnapshot(unchanged),subcategoryTouched:true});
+ assert.deepEqual((await getDoc(transactionRef(family,'legacy'))).data(),{...parent,category:'food',projectId,bankMeta});
 });
 
 test('Firestore emulator: missing savings target refuses new write and preserves data', async () => {
@@ -192,6 +233,45 @@ test('Firestore emulator: missing linked debt rejects the entire obligation chan
   assert.equal(saved.mandatoryExpenses[0].amount,999.05);
   assert.deepEqual(saved.manualPaidExpenses['2026-11'],[]);
   assert.equal((await getDoc(doc(db,'families',family,'debts','missing-linked-debt'))).exists(),false);
+});
+
+test('Firestore emulator: new future marks reject atomically, legacy future removal preserves debt and bill', async () => {
+  const family=createFamily(), config=doc(db,'families',family,'config','settings');
+  const next=new Date(), futureDate=new Date(next.getFullYear(),next.getMonth()+1,1);
+  const future=`${futureDate.getFullYear()}-${String(futureDate.getMonth()+1).padStart(2,'0')}`;
+  const bill={id:'legacy-future',name:'Test bill',amount:100,day:15,remind:false,linkedDebtId:'loan'};
+  const other={id:'unpaid',name:'Test regular',amount:20,day:5,remind:false};
+  const loan={id:'loan',name:'Test debt',totalAmount:1000,currentBalance:500,monthlyPayment:200,linkedExpenseId:bill.id,color:'#4A7C59'};
+  const debtRef=doc(db,'families',family,'debts',loan.id);
+  const initial={mandatoryExpenses:[bill,other],manualPaidExpenses:{[future]:[bill.id]}};
+  await setDoc(config,initial);await setDoc(debtRef,loan);
+  const patch=(ids:string[])=>({mandatoryExpenses:[bill,other],manualPaidExpenses:{[future]:ids}});
+  await assert.rejects(commitMandatoryPaymentBundle(family,'member-a',patch([bill.id,other.id]),[{id:loan.id,changes:{currentBalance:400}}]),/Будущий период/);
+  assert.deepEqual((await getDoc(config)).data(),initial);assert.deepEqual((await getDoc(debtRef)).data(),loan);
+  await assert.rejects(commitMandatoryPaymentBundle(family,'member-a',patch([]),[{id:loan.id,changes:{currentBalance:400}}]),/отдельно от изменения долга/);
+  assert.deepEqual((await getDoc(config)).data(),initial);assert.deepEqual((await getDoc(debtRef)).data(),loan);
+  await commitMandatoryPaymentBundle(family,'member-a',patch([bill.id]),[],initial);
+  await commitMandatoryPaymentBundle(family,'member-a',patch([]),[{id:loan.id,changes:{}}]);
+  assert.deepEqual((await getDoc(config)).data(),patch([]));assert.deepEqual((await getDoc(debtRef)).data(),loan);
+});
+
+test('Firestore emulator: generic settings forbid new future IDs but preserve historical edits and explicit legacy cleanup',async()=>{
+ const family=createFamily(),user='fixture-user',shared=doc(db,'families',family,'config','settings'),personal=doc(db,'families',family,'members',user,'config','settings');
+ const d=new Date(),n=new Date(d.getFullYear(),d.getMonth()+1,1);
+ const future=n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0');
+ const history={[future]:['legacy'],'2026-11':['historical']},initial={manualPaidExpenses:history};
+ const own={personalManualPaidExpenses:history};await setDoc(shared,initial);await setDoc(personal,own);
+ const bad={manualPaidExpenses:{[future]:['legacy','new']},personalManualPaidExpenses:{[future]:['new']},theme:'dark' as const};
+ await assert.rejects(saveAppSettingsPatch(family,user,bad),/Будущий период/);
+ await assert.rejects(saveAppSettings(family,user,bad as AppSettings),/Будущий период/);
+ await assert.rejects(saveSettings(family,bad as AppSettings),/Будущий период/);
+ await assert.rejects(saveAppSettingsPatch(family,user,{personalManualPaidExpenses:{[future]:['legacy','new']}}),/Будущий период/);
+ assert.deepEqual((await getDoc(shared)).data(),initial);assert.deepEqual((await getDoc(personal)).data(),own);
+ await saveAppSettingsPatch(family,user,{manualPaidExpenses:{[future]:['legacy'],'2026-12':['current-historical']},personalManualPaidExpenses:{[future]:[]}});
+ assert.deepEqual((await getDoc(shared)).data()?.manualPaidExpenses,{...history,'2026-12':['current-historical']});
+ assert.deepEqual((await getDoc(personal)).data()?.personalManualPaidExpenses,{...history,[future]:[]});
+ await saveAppSettingsPatch(family,user,{manualPaidExpenses:{}});
+ assert.deepEqual((await getDoc(shared)).data()?.manualPaidExpenses,{});
 });
 
 // Two stale observations; real transactional writes must accumulate both additions.

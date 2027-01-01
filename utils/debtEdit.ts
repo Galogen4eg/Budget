@@ -1,3 +1,4 @@
+import {currentManualPaymentDay,isFuturePaymentMonth,removedFutureManualIds} from './manualPaymentPeriod.ts';
 import type { AppSettings, Debt, MandatoryExpense } from '../types';
 import {linkedPaymentAmountState} from './budgetFinancialMath.ts';
 
@@ -106,14 +107,43 @@ export function assertLinkedAmountRepairConfirmed(expenses:readonly MandatoryExp
 
 /** Validate the affected pair before committing a new schedule or mark. An
  * unrelated pre-existing disagreement must not block changes elsewhere. */
-export function assertLinkedAmountBundleSafe(previous:readonly MandatoryExpense[],next:readonly MandatoryExpense[],history:Record<string,string[]>|undefined,nextHistory:Record<string,string[]>|undefined,stored:Debt,changes:Partial<Debt>){
+export function assertLinkedAmountBundleSafe(previous:readonly MandatoryExpense[],next:readonly MandatoryExpense[],history:Record<string,string[]>|undefined,nextHistory:Record<string,string[]>|undefined,stored:Debt,changes:Partial<Debt>,asOfDay=currentManualPaymentDay()){
  const debt={...stored,...changes};
  const bill=next.find(b=>b.linkedDebtId===debt.id||b.id===debt.linkedExpenseId);
  if(!bill)return;
  const old=previous.find(b=>b.id===bill.id);
- const markChanged=Object.entries(nextHistory??{}).some(([month,ids])=>ids.includes(bill.id)!==(history?.[month]??[]).includes(bill.id));
+ const changedMarks=Object.entries(nextHistory??{}).filter(([month,ids])=>ids.includes(bill.id)!==(history?.[month]??[]).includes(bill.id));
+ const markChanged=changedMarks.length>0;
  const principalChanged=debt.currentBalance!==stored.currentBalance||debt.paidThisMonth!==stored.paidThisMonth;
  const scheduleChanged=!old||old.amount!==bill.amount||old.linkedDebtId!==bill.linkedDebtId||debt.monthlyPayment!==stored.monthlyPayment||debt.linkedExpenseId!==stored.linkedExpenseId;
- if((markChanged||principalChanged||scheduleChanged)&&linkedPaymentAmountState(bill.amount,debt.monthlyPayment).amountMismatch)
+ if((markChanged||principalChanged||scheduleChanged)&&linkedPaymentAmountState(bill.amount,debt.monthlyPayment).amountMismatch){
+   // A narrow repair: remove existing future marks only; no schedule, metadata,
+   // debt adjustment or other write for this pair may be hidden in that undo.
+   if(old&&markChanged&&!principalChanged&&!scheduleChanged&&Object.keys(changes).length===0&&changedMarks.every(([month,ids])=>isFuturePaymentMonth(month,asOfDay)&&!ids.includes(bill.id))){
+    assertMandatoryPaymentUnchanged({mandatoryExpenses:[old]},[bill],undefined);
+    return;
+   }
    throw new Error('Суммы платежа и взноса не совпадают. Согласуйте их в разделе «Долги».');
+ }
+}
+
+/** Removing a premature manual marker cannot change its bill or associated
+ * debt. This invariant applies even to direct writes without a UI snapshot. */
+export function assertFutureManualRemovalSafe(
+ previous:readonly MandatoryExpense[],next:readonly MandatoryExpense[],
+ history:Record<string,string[]>|undefined,patch:Record<string,string[]>|undefined,
+ debts:ReadonlyArray<{stored:Debt;changes:Partial<Debt>}>,asOfDay:string,emptyMapReplaces=false
+):void{
+ const removed=removedFutureManualIds(history,patch,asOfDay,emptyMapReplaces);
+ if(!removed.size)return;
+ for(const id of removed){
+  const before=previous.filter(b=>b.id===id),after=next.filter(b=>b.id===id);
+  // A dangling marker with no corresponding bill may be cleaned, not used
+  // to create or alter a new bill. Duplicate legacy identities fail closed.
+  if(before.length>1||after.length>1||before.length!==after.length)throw new Error('Снимите будущую отметку отдельно от изменения платежа.');
+  assertMandatoryPaymentUnchanged({mandatoryExpenses:before},after,undefined);
+  for(const {stored,changes} of debts){
+   if(Object.keys(changes).length&&(before.some(b=>b.linkedDebtId===stored.id)||stored.linkedExpenseId===id||changes.linkedExpenseId===id))throw new Error('Снимите будущую отметку отдельно от изменения долга.');
+  }
+ }
 }

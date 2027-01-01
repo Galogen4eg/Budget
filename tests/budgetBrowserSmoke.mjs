@@ -705,7 +705,11 @@ try{
         assert.ok(meetsTouchTarget(bounds),
           '1920: undersized Budget month control '+name);
       }
-      const calendarDay=page.getByRole('button',{name:/^Выбрать 15 /}).filter({visible:true}).first();
+      // This fixture intentionally contains only current-day actual records.
+      // On days 1–14 the formerly hardcoded 15th is an empty future day,
+      // whose correct contract omits the day metrics. Keep this existing
+      // actual-day/geometry check on today's explicitly marked calendar cell.
+      const calendarDay=budgetPanel.getByTestId('budget-calendar-desktop').locator('button[data-budget-date-button][aria-current="date"]').filter({visible:true}).first();
       await calendarDay.click();
       assert.equal(await calendarDay.getAttribute('aria-pressed'),'true','1920: selected calendar day not reflected');
       const expandDay=page.getByRole('button',{name:'Операции за день',exact:true}).filter({visible:true}).first();
@@ -715,6 +719,7 @@ try{
       const dayDialog=page.getByTestId('terra-day-detail');
       await dayDialog.waitFor({state:'visible'});
       assert.equal(await dayDialog.getAttribute('aria-modal'),'true');
+      assert.equal(await dayDialog.getByTestId('day-detail-future').count(),0,'1920: actual-day geometry fixture must not be a future day');
       for(const metric of ['day-detail-net','day-detail-income','day-detail-expense']){
         await dayDialog.getByTestId(metric).waitFor({state:'visible'});
       }

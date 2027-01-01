@@ -5,7 +5,7 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('archive or unknown opening balance does not present a zero daily target as a real calculation',()=>{
  const s=read('components/TerraBudget.tsx');
  assert.equal((s.match(/!guideKnown\?'—'/g)||[]).length,2);
- assert.match(s,/isCurrentMonthView&&personalOpeningKnown&&<p/);
+ assert.match(s,/isCurrentMonthView&&personalOpeningKnown&&!reserveUnreliable&&<p/);
 });
 test('limits have unique form identities and use the canonical category classifier',()=>{
  const s=read('components/BudgetPlanningPanel.tsx');

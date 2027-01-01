@@ -1,4 +1,5 @@
-import { cents, money, parseBudgetTransactionDate, formatBudgetMoney, isSavingsAccountTransfer } from './budgetFinancialMath.ts';
+import {clampPaymentDay} from './paymentDueCalendar.ts';
+import { cents, money, parseBudgetTransactionDate, budgetTransactionDay, formatBudgetMoney, isSavingsAccountTransfer } from './budgetFinancialMath.ts';
 
 /** Presentation only: keep the original proportion in the bar; never imply a nonzero expense is zero. */
 export function overviewCategoryShare(amount:number,total:number):{percent:number;label:string}{
@@ -41,7 +42,7 @@ export function overviewUpcomingWeek(now:Date){
 }
 /** Presentation only: use the already calculated amounts, and never announce private values. */
 export function overviewDailyStatusText(privacy:boolean,known:boolean,limit:number,over:boolean,delta:number,remaining:number|null):string{
- if(privacy||!known||!(limit>0))return '';
+ if(privacy||!known||!(limit>0)&&!over)return '';
  return (over?'Превышение: '+formatBudgetMoney(delta):'Осталось '+formatBudgetMoney(remaining??0))+' ₽';
 }
 export function overviewPeriodComparison(rows:readonly ExpenseRow[],month:Date,now:Date){
@@ -55,25 +56,24 @@ export function overviewPeriodComparison(rows:readonly ExpenseRow[],month:Date,n
  if(previous<=0)return null;
  return {current:money(current),previous:money(previous),percent:(current-previous)/previous*100,days};
 }
+export function formatPeriodComparisonPercent(percent:number):string {
+ return percent!==0&&Math.abs(percent)<0.05? `${percent>0?'рост':'снижение'} <0,1%` : `${percent>0?'+':''}${percent.toLocaleString('ru-RU',{maximumFractionDigits:1})}%`;
+}
 export function formatPeriodComparisonLabel(comparison:NonNullable<ReturnType<typeof overviewPeriodComparison>>):string {
- const percent=comparison.percent;
- const change=percent!==0&&Math.abs(percent)<0.05
-  ? `${percent>0?'рост':'снижение'} <0,1%`
-  : `${percent>0?'+':''}${percent.toLocaleString('ru-RU',{maximumFractionDigits:1})}%`;
- return `Расходы: ${change} · первые ${comparison.days} дн. каждого месяца`;
+ return `Расходы: ${formatPeriodComparisonPercent(comparison.percent)} · первые ${comparison.days} дн. каждого месяца`;
 }
 type AttentionBill={id:string;name:string;day:number;amountNeeded:number;isPaid:boolean};
 type AttentionRow=ExpenseRow&{id:string;category:string};
 export function overviewAttention(bills:readonly AttentionBill[],rows:readonly AttentionRow[],categoryIds:readonly string[],now:Date,overage:number){
  const last=new Date(now.getFullYear(),now.getMonth()+1,0).getDate();
  const payments=bills.filter(b=>!b.isPaid&&cents(b.amountNeeded)>0&&Number.isInteger(b.day)&&b.day>=1&&b.day<=31)
-  .map(b=>({...b,days:Math.min(b.day,last)-now.getDate()})).filter(b=>b.days<=3).sort((a,b)=>a.days-b.days||a.id.localeCompare(b.id));
+  .map(b=>({...b,days:clampPaymentDay(b.day,last)!-now.getDate()})).filter(b=>b.days<=3).sort((a,b)=>a.days-b.days||a.id.localeCompare(b.id));
  const known=new Set(categoryIds),today=calendarKey(now),first=today.slice(0,7)+'-01';
- const missingIds=rows.filter(t=>{if(isSavingsAccountTransfer(t))return false;const d=new Date(t.date);if(!Number.isFinite(d.getTime()))return false;const key=calendarKey(d);return key>=first&&key<=today&&(!t.category||!known.has(t.category)||t.category==='uncategorized');}).map(t=>t.id);
+ const missingIds=rows.filter(t=>{if(isSavingsAccountTransfer(t))return false;const key=budgetTransactionDay(t.date);return key!==null&&key>=first&&key<=today&&(!t.category||!known.has(t.category)||t.category==='uncategorized');}).map(t=>t.id);
  return {payments,missingIds,overage:money(Math.max(0,cents(overage)))};
 }
 
-export const OVERVIEW_WIDGET_IDS=['month_chart','category_analysis','recent_transactions','shopping','week_events'] as const;
+export const OVERVIEW_WIDGET_IDS=['recent_transactions','category_analysis','month_chart','shopping','week_events'] as const;
 export type OverviewWidgetId=typeof OVERVIEW_WIDGET_IDS[number];
 type WidgetRank={id:string;overviewOrder?:number};
 export function overviewWidgetOrder(widgets:readonly WidgetRank[]|undefined):OverviewWidgetId[]{
@@ -99,7 +99,7 @@ export function overviewEventMembers(memberIds:readonly string[]|undefined,membe
 }
 export function overviewHistoryGroups<T extends DateRow>(rows:readonly T[]){
  const groups:{key:string;rows:T[]}[]=[];
- for(const row of rows){const date=new Date(row.date);const key=Number.isFinite(date.getTime())?calendarKey(date):'unknown';const last=groups[groups.length-1];if(last?.key===key)last.rows.push(row);else groups.push({key,rows:[row]});}
+ for(const row of rows){const key=budgetTransactionDay(row.date)??'unknown';const last=groups[groups.length-1];if(last?.key===key)last.rows.push(row);else groups.push({key,rows:[row]});}
  return groups;
 }
 

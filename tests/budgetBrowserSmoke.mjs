@@ -243,6 +243,31 @@ async function assertR3Activity(page,label,width,expectedRows,expectedShopping){
 }
 
 const overviewOnly=process.env.BUDGET_SMOKE_SCOPE==='overview';
+const overviewOperationScope=page=>page.locator('[data-solis-header]').getByRole('group',{name:'Операции',exact:true}).filter({visible:true});
+const scopeButton=(page,key)=>overviewOperationScope(page).getByRole('button',{name:key==='family'?'Семьи':'Мои',exact:true}).and(page.locator('[data-solis-lens-target="'+key+'"]'));
+async function assertOperationScope(page,key,label){
+  const group=overviewOperationScope(page);
+  await group.waitFor({state:'visible'});
+  assert.equal(await group.getByRole('button').count(),2,label+': actual operation filters');
+  assert.equal(await scopeButton(page,key).getAttribute('aria-pressed'),'true',label+': selected operation filter');
+  assert.equal(await scopeButton(page,key==='family'?'personal':'family').getAttribute('aria-pressed'),'false',label+': other filter must be unselected');
+}
+async function assertPersonalCashUnknown(page,label){
+  const root=page.getByTestId('overview-scroll-container');
+  await root.waitFor({state:'visible'});
+  assert.equal(await root.getAttribute('data-finance-view'),'personal-only',label+': actual personal finance view');
+  const header=page.locator('[data-solis-header]');
+  assert.equal(await header.locator('[data-solis-lens-target]').filter({visible:true}).count(),0,label+': no shared toggle');
+  assert.equal(await overviewOperationScope(page).count(),0,label+': no redundant operation group');
+  const balance=root.locator('.solis-hero').filter({visible:true});
+  await balance.getByRole('heading',{name:'Личный баланс',exact:true}).waitFor({state:'visible'});
+  assert.equal((await balance.locator('[data-warm-money-value]').textContent()).trim(),'Не рассчитано',label+': no fabricated opening balance');
+  assert.match(await balance.innerText(),/Начальный остаток личного бюджета не задан или не подтверждён/u,label+': reason for unknown balance');
+  assert.match(await balance.getByRole('button',{name:'Настроить начальный остаток'}).innerText(),/Не рассчитано/u,label+': unknown reserve');
+  assert.equal(await root.locator('.solis-reserve-breakdown').count(),0,label+': no fictitious allocation');
+  assert.equal(await root.locator('.solis-estimate-detail').count(),0,label+': no fictitious forecast');
+  return root;
+}
 // Explicit CI scope: local browser state only; no Firebase, accounts or real financial data.
 async function runFocusedOverview(page,label,width,theme){
   const root=page.getByTestId('overview-scroll-container');
@@ -273,10 +298,14 @@ async function runFocusedOverview(page,label,width,theme){
   await page.getByRole('button',{name:/Локальный демо-режим/}).click({timeout:30000});
   await root.waitFor({state:'visible',timeout:15000});
   await page.waitForFunction(dark=>document.documentElement.classList.contains('dark')===dark,theme==='dark',{timeout:15000});
-  const family=page.locator('[data-solis-header]').getByRole('button',{name:'Семейный',exact:true}).filter({visible:true});
+  const family=scopeButton(page,'family');
   await family.waitFor({state:'visible'});
   if(await family.getAttribute('aria-pressed')!=='true')await family.click();
-  assert.equal(await family.getAttribute('aria-pressed'),'true',label+': family mode');
+  await assertOperationScope(page,'family',label);
+  const monthly=root.locator('[data-overview-month-money]').filter({visible:true}).locator('dd');
+  const rubles=text=>Number(text.replace(/[^0-9,.-]/g,'').replace(',','.'));
+  assert.equal(rubles(await monthly.nth(0).innerText()),142800,label+': actual family income fixture');
+  assert.equal(rubles(await monthly.nth(1).innerText()),11991.5,label+': actual family expense fixture');
   const geometry=await captureOverviewR2(page,label,width);
   await assertR3Activity(page,label+'-populated',width,4,4);
   const chart=root.getByTestId(width<768?'overview-chart-mobile':'overview-chart-desktop');
@@ -534,6 +563,25 @@ try{
     if(label==='desktop-1920'){
       // The local demo is isolated from family Firestore; exercise the real
       // Overview UI on Full HD, not just the unauthenticated login page.
+      // Only this disposable desktop test gets an explicit owner and four
+      // current-month ledger rows. Preserve the member names used by Budget.
+      // Local noon makes both members' operations current even on the first day.
+      await page.evaluate(()=>{
+        const now=new Date();
+        const date=new Date(now.getFullYear(),now.getMonth(),now.getDate(),12).toISOString();
+        const members=[
+          {id:'m1',name:'Папа',color:'#007AFF',isAdmin:true,userId:'demo-local-user'},
+          {id:'m2',name:'Мама',color:'#FF2D55',isAdmin:true,userId:'demo-user-2'},
+        ];
+        const rows=[
+          {id:'qa-desktop-own-income',amount:50000,type:'income',category:'salary',memberId:'m1',note:'QA свой доход',date},
+          {id:'qa-desktop-own-expense',amount:1500,type:'expense',category:'food',memberId:'m1',note:'QA свой расход',date},
+          {id:'qa-desktop-other-income',amount:12000.50,type:'income',category:'salary',memberId:'m2',note:'QA доход другого',date},
+          {id:'qa-desktop-other-expense',amount:300,type:'expense',category:'transport',memberId:'m2',note:'QA расход другого',date},
+        ];
+        localStorage.setItem('local_members',JSON.stringify(members));
+        localStorage.setItem('local_transactions',JSON.stringify(rows));
+      });
       const demo=page.getByRole('button',{name:/Локальный демо-режим/});
       await demo.click({timeout:10000});
       await page.getByRole('group',{name:'Период динамики расходов'}).waitFor({state:'visible',timeout:15000});
@@ -559,12 +607,53 @@ try{
       const currentOption=page.getByRole('group',{name:'Доступные месяцы',exact:true}).getByRole('button',{name:new RegExp('^'+currentLabel+'$','i')});
       await currentOption.click();
       assert.equal(await picker.getAttribute('aria-expanded'),'false','1920: latest month picker did not close');
-      const personal=page.getByRole('button',{name:/^Личный/}).first();
-      const family=page.getByRole('button',{name:/^Семейный$/}).first();
+      const personal=scopeButton(page,'personal');
+      const family=scopeButton(page,'family');
+      const overview=page.getByTestId('overview-scroll-container'),hero=overview.locator('.solis-hero').filter({visible:true});
+      // The month picker closes before its selected month/data necessarily settle.
+      // Compare against the actual disposable DEMO ledger, not the previous month's
+      // transient text. Date-only records retain their literal local day.
+      const currentFlow=await page.evaluate(()=>{
+        const day=value=>{if(/^\d{4}-\d{2}-\d{2}$/.test(value))return value;const d=new Date(value);return Number.isFinite(d.getTime())?[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-'):'';};
+        const today=day(new Date().toISOString());
+        const members=JSON.parse(localStorage.getItem('local_members')||'[]');
+        const own=members.find(member=>member.userId==='demo-local-user')?.id;
+        const rows=JSON.parse(localStorage.getItem('local_transactions')||'[]').filter(row=>{const key=day(row.date);return key&&key<=today&&key.slice(0,7)===today.slice(0,7)&&!['shared','personal'].includes(row.savingsAccountScope);});
+        const sums=records=>['income','expense'].map(type=>records.filter(row=>row.type===type).reduce((total,row)=>total+Math.round(row.amount*100),0)/100);
+        return {own,other:members.find(member=>member.id==='m2')?.userId,ids:rows.map(row=>row.id).sort(),family:sums(rows),personal:sums(own?rows.filter(row=>row.memberId===own):[])};
+      });
+      assert.equal(currentFlow.own,'m1','1920: synthetic current user must own m1');
+      assert.equal(currentFlow.other,'demo-user-2','1920: independent member m2 must exist');
+      assert.deepEqual(currentFlow.ids,['qa-desktop-other-expense','qa-desktop-other-income','qa-desktop-own-expense','qa-desktop-own-income'],'1920: both current-day member fixtures must survive demo initialization');
+      assert.deepEqual(currentFlow.family,[62000.50,1800],'1920: independently expected combined flow');
+      assert.deepEqual(currentFlow.personal,[50000,1500],'1920: independently expected nonzero own flow');
+      assert.ok(currentFlow.personal.every((value,i)=>value>0&&value<currentFlow.family[i]),'1920: both own sums must differ from family');
+      const waitFlow=async(expected,label)=>{
+        await page.waitForFunction(expected=>{
+          const block=[...document.querySelectorAll('[data-overview-month-money]')].find(el=>el.getClientRects().length&&el.getBoundingClientRect().width>0);
+          const amounts=block&&[...block.querySelectorAll('dd')].map(el=>Number(el.textContent.replace(/[^0-9,.-]/g,'').replace(',','.')));
+          return amounts?.length===2&&amounts.every((amount,i)=>amount===expected[i]);
+        },expected,{timeout:15000});
+        const raw=await overview.locator('[data-overview-month-money]').filter({visible:true}).locator('dd').allTextContents();
+        assert.deepEqual(raw.map(text=>Number(text.replace(/[^0-9,.-]/g,'').replace(',','.'))),expected,label);
+      };
+      await overview.locator('[data-overview-financial-summary][data-current-period=true]').filter({visible:true}).waitFor({state:'visible'});
+      // The persisted/default lens may be personal; explicitly select family before capturing its baseline.
+      await family.waitFor({state:'visible'});
+      if(await family.getAttribute('aria-pressed')!=='true')await family.click();
+      await assertOperationScope(page,'family','1920 initial current month');
+      await waitFlow(currentFlow.family,'1920: family actual current-month flow');
+      const familyCash=(await hero.locator('[data-warm-money-value]').textContent()).trim();
       await personal.click();
-      assert.equal(await personal.getAttribute('aria-pressed'),'true','1920: personal mode not selected');
+      await assertOperationScope(page,'personal','1920');
+      assert.equal((await hero.locator('[data-warm-money-value]').textContent()).trim(),familyCash,'1920: own history cannot reallocate family cash');
+      await hero.getByText('Баланс и дневной ориентир остаются семейными.',{exact:true}).waitFor({state:'visible'});
+      assert.equal(await overview.getAttribute('data-finance-view'),'shared-available');
+      await waitFlow(currentFlow.personal,'1920: actual own operations, no other member data');
       await family.click();
-      assert.equal(await family.getAttribute('aria-pressed'),'true','1920: family mode not restored');
+      await assertOperationScope(page,'family','1920');
+      assert.equal((await hero.locator('[data-warm-money-value]').textContent()).trim(),familyCash);
+      await waitFlow(currentFlow.family,'1920: family flows restored');
       assert.deepEqual(errors,[],'1920: Overview generated runtime errors');
       await page.screenshot({path:'artifacts/budget-browser/desktop-1920-overview.png',fullPage:true,animations:'disabled'});
       console.log('PASS desktop-1920 Overview demo interactions');
@@ -930,12 +1019,13 @@ try{
       await settingsDialog.getByRole('button',{name:'Закрыть настройки'}).filter({visible:true}).click();
       await settingsDialog.waitFor({state:'hidden'});
       await clickIslandRoute(page,'Фокус');
-      assert.equal(await page.getByRole('button',{name:'Семейный',exact:true}).filter({visible:true}).count(),0);
-      assert.equal(await page.locator('[data-solis-header]').getByRole('group',{name:'Область бюджета'}).filter({visible:true}).count(),0,label+' redundant personal-only toggle');
-      await page.getByText(/итог личных операций/i).filter({visible:true}).first().waitFor({state:'visible'});
+      await assertPersonalCashUnknown(page,label);
       await clickIslandRoute(page,'Бюджет');
-      await page.getByText('Ориентир на день',{exact:true}).filter({visible:true}).first().waitFor({state:'visible'});
-      assert.equal(await page.getByText('Семейный ориентир в день',{exact:true}).filter({visible:true}).count(),0);
+      await page.getByText('Утренний ориентир',{exact:true}).filter({visible:true}).first().waitFor({state:'visible'});
+      assert.equal(await page.getByText('Семейный утренний ориентир',{exact:true}).filter({visible:true}).count(),0);
+      const ownGuide=page.getByTestId(width<768?'family-daily-limit-mobile':'family-daily-limit-desktop').filter({visible:true});
+      await ownGuide.waitFor({state:'visible'});
+      assert.equal((await ownGuide.innerText()).trim(),'—',label+': no personal guide without opening balance');
       await clickIslandRoute(page,'Планы');
       await openSettings.click();
       await settingsDialog.waitFor({state:'visible'});
@@ -1135,18 +1225,19 @@ try{
             const overview=page.getByTestId('overview-scroll-container');
             await overview.waitFor({state:'visible'});
             assert.equal(await overview.getAttribute('data-finance-view'),'personal-only');
-            assert.equal(await page.locator('[data-solis-header] [data-testid^="overview-scope-"]').count(),0);
+            assert.equal(await page.locator('[data-solis-header] [data-solis-lens-target]').count(),0);
             // The desktop summary shell also contains shared organizer widgets.
             // Check the actual financial zones, not their layout ancestor.
             const balance=overview.locator('[data-overview-summary-zone="balance"]').filter({visible:true});
-            const period=overview.locator('.solis-period,.solis-mobile-trend').filter({visible:true});
+            const period=overview.locator('.solis-period,.solis-mobile-period-pilot').filter({visible:true});
             await balance.waitFor({state:'visible'});
             await period.waitFor({state:'visible'});
             assert.equal(await balance.count(),1);
             assert.equal(await period.count(),1);
-            const finance=overview.locator('.solis-hero,.solis-period,.solis-mobile-trend,[data-warm-month-totals],[data-testid^="overview-chart-"]').filter({visible:true});
+            const finance=overview.locator('.solis-hero,.solis-period,.solis-mobile-period-pilot,.solis-mobile-trend,[data-testid^="overview-chart-"]').filter({visible:true});
             const content=(await finance.allInnerTexts()).join(' ');
-            assert.equal(await balance.getByRole('heading',{name:/^(Баланс|Итог личных операций)$/iu}).count(),1,'actual personal finance heading');
+            await assertPersonalCashUnknown(page,label);
+            assert.equal(await balance.getByRole('heading',{name:'Личный баланс',exact:true}).count(),1,'actual personal finance heading');
             assert.doesNotMatch(content,/семейн|сегодня\s*·\s*семья|семейного лимита/iu);
           };
           await close();
@@ -1177,7 +1268,7 @@ try{
             await overview.evaluate(el=>{el.scrollTop=0;});
             const g=await overview.evaluate(el=>{
               const visible=e=>e&&e.getClientRects().length&&e.getBoundingClientRect().width>0;
-              const period=[...el.querySelectorAll('.solis-period,.solis-mobile-trend')].find(visible);
+              const period=[...el.querySelectorAll('.solis-period,.solis-mobile-period-pilot')].find(visible);
               const header=document.querySelector('[data-solis-header]'),head=header.querySelector('.solis-header-context');
               const title=period?.querySelector('h2,h3');
               const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height,overflow:e.scrollWidth-e.clientWidth};};
@@ -1254,7 +1345,9 @@ try{
           await nav('family').waitFor({state:'visible'});
           await close();
           assert.equal(await page.getByTestId('overview-scroll-container').getAttribute('data-finance-view'),'shared-available');
-          await page.getByTestId(width<768?'overview-scope-mobile':'overview-scope-desktop').waitFor({state:'visible'});
+          await overviewOperationScope(page).waitFor({state:'visible'});
+          await scopeButton(page,'family').click();
+          await assertOperationScope(page,'family',label+' restored shared view');
         },failureShot('personal-display-only'));
       }
             // After a failure discard the entire demo context instead of using a half-open editor.

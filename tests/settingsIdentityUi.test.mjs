@@ -26,6 +26,6 @@ test('family selector does not steal a profile or infer it from email',()=>{
 
 test('member profile success follows persisted Firestore write',()=>{
  assert.match(members,/await onUpdateMembers\(updated\)/);
- assert.match(app,/await updateItemsBatch\(familyId, 'members', m\)/);
+ assert.match(app,/await updateItemsBatch\(familyId,'members',changed\)/);
  assert.doesNotMatch(app,/Failed to sync members to cloud:[^\n]*\n\s*\}/);
 });

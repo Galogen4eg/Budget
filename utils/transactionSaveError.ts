@@ -20,6 +20,7 @@ export function transactionSaveError(error:unknown,phase:TransactionSavePhase='s
   case 'not-found':return 'Операция не сохранена: связанная запись не найдена (not-found).';
  }
  const known=[
+  'Дождитесь подтверждения финансовых данных.',
   'В личном режиме доступны только собственные операции',
   'Старый перевод не привязан к личной цели',
   'Накопительная цель недоступна',

@@ -22,6 +22,7 @@ import { SURFACE_CARD, SECTION_HEADING, SURFACE_SHELL } from './filterUiTokens';
 import {filterShoppingItems} from '../utils/shoppingLists';
 import { ShoppingItem, AppSettings, FamilyMember } from '../types';
 import { useAuth } from '../contexts/AuthContext';
+import {useData} from '../contexts/DataContext';
 import { shoppingQuantityStep, parseShoppingQuantity } from '../utils/shoppingAmount';
 import { adjustShoppingAmount, saveShoppingMerge, saveShoppingEdit, deleteItem, deleteItemsBatch } from '../utils/db';
 import { detectProductCategory } from '../utils/categorizer';
@@ -82,6 +83,9 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
   beforeContent,completion,visible=true
 }) => {
   const { familyId, user } = useAuth();
+  const {beginWorkspaceMutation}=useData();
+  const startShoppingWrite=()=>beginWorkspaceMutation('shopping');
+  const guardedShoppingMerge:typeof saveShoppingMerge=async(...args)=>{const stillCurrent=startShoppingWrite();const result=await saveShoppingMerge(...args);if(!stillCurrent())throw new Error('Семейное пространство изменилось');return result;};
 
   // Search State (Member filter removed per user request)
   const [searchQuery, setSearchQuery] = useState('');
@@ -239,7 +243,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
       };
       if (!familyId) throw new Error('Family is not ready');
       editSavePending.current=true;setIsEditSaving(true);
-      try{await saveShoppingEdit(familyId,user?.uid||'',editingItem,updated);setIsAddModalOpen(false);}
+      try{const currentWorkspace=startShoppingWrite();await saveShoppingEdit(familyId,user?.uid||'',editingItem,updated);if(!currentWorkspace())return;setIsAddModalOpen(false);}
       catch(error){setSaveError(error instanceof Error&&/изменился|недоступен/.test(error.message)?error.message:'Не удалось сохранить товар. Повторите попытку.');}
       finally{editSavePending.current=false;setIsEditSaving(false);}
     } else {
@@ -249,7 +253,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
         purchaseEvents,
         itemsToUpdateInDb,
         itemsToAddInDb
-      } = await saveShoppingMerge(familyId, items, [{
+      } = await guardedShoppingMerge(familyId, items, [{
         title,
         amount: parsedQuantity,
         unit: newItemUnit,
@@ -286,7 +290,9 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
     if (!familyId) { toast.error('Семейный аккаунт пока недоступен'); return; }
     try {
       const step = shoppingQuantityStep(item.unit);
+      const currentWorkspace=startShoppingWrite();
       const amount = await adjustShoppingAmount(familyId, item.id, delta * step, step);
+      if(!currentWorkspace())return;
       if(feedbackScope===currentWarmFeedbackScope()&&amount!==item.amount)triggerWarmFeedback("tick");
       setItems(prev => prev.map(i => i.id === item.id ? { ...i, amount } : i));
     } catch (error) { toast.error('Не удалось обновить количество'); }
@@ -295,7 +301,9 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
   const handleDelete = async (id: string) => {
     try {
       if (!familyId) throw new Error('Family is not ready');
+      const currentWorkspace=startShoppingWrite();
       await deleteItem(familyId, 'shopping', id);
+      if(!currentWorkspace())return;
       setItems(prev => prev.filter(i => i.id !== id));
       if (editingItem?.id === id) setIsAddModalOpen(false);
     } catch (error) {
@@ -311,7 +319,9 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
     setIsClearingCompleted(true);
     try {
       if (!familyId) throw new Error('Family is not ready');
+      const currentWorkspace=startShoppingWrite();
       await deleteItemsBatch(familyId, 'shopping', idsToDelete);
+      if(!currentWorkspace())return;
       setItems(prev => prev.filter(i => !idsToDelete.includes(i.id)));
       setClearSelection(null);
     } catch (error) {
@@ -357,7 +367,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
         purchaseEvents,
         itemsToUpdateInDb,
         itemsToAddInDb
-      } = await saveShoppingMerge(familyId, items, parsedItems, targetMemberId);
+      } = await guardedShoppingMerge(familyId, items, parsedItems, targetMemberId);
     if(!currentQuick())return;
     recordCommittedShoppingEvents(purchaseEvents);
       setItems(prev => applyCommittedShoppingChanges(prev, itemsToUpdateInDb, itemsToAddInDb));
@@ -441,7 +451,7 @@ export const ShoppingListMobile: React.FC<ShoppingListMobileProps> = ({
         purchaseEvents,
               itemsToUpdateInDb,
               itemsToAddInDb
-            } = await saveShoppingMerge(familyId, items, incoming, targetMemberId);
+            } = await guardedShoppingMerge(familyId, items, incoming, targetMemberId);
             recordCommittedShoppingEvents(purchaseEvents);
             setItems(prev => applyCommittedShoppingChanges(prev, itemsToUpdateInDb, itemsToAddInDb));
           }

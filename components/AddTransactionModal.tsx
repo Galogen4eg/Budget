@@ -24,6 +24,7 @@ import {useMobileViewport} from '../hooks/useMobileViewport';
 import {terraTransition} from '../utils/uiMotion';
 import { isCategoryForType } from '../utils/categoryCatalog';
 import { transactionSaveError, type TransactionSavePhase } from '../utils/transactionSaveError';
+import type {ExplicitPaymentLinkReview,PaymentLinkTarget} from '../utils/explicitPaymentLinkEdit';
 import {transactionDeleteError} from '../utils/transactionMutation';
 import { parseBudgetTransactionDate } from '../utils/budgetFinancialMath';
 import { transactionEditorDay, transactionEditorTimestamp } from '../utils/transactionEditorDate';
@@ -37,6 +38,9 @@ interface AddTransactionModalProps {
   savingsScope?: 'shared'|'personal';
   initialSavingsDirection?:'expense'|'income';
   onSubmit: (tx: Omit<Transaction, 'id'>, manualOptions?:{allowUndo:boolean}) => Promise<void>;
+  explicitLinkUnavailableReason?:string;
+  onPrepareExplicitLink?:(targetBillId:string|null)=>ExplicitPaymentLinkReview;
+  onCommitExplicitLink?:(review:ExplicitPaymentLinkReview)=>Promise<void>;
   settings: AppSettings;
   members: FamilyMember[];
   categories: Category[];
@@ -50,6 +54,7 @@ interface AddTransactionModalProps {
   transactions: Transaction[];
   onDelete?: (id: string) => Promise<void>;
   onAddCategory?: (category: Category) => void | Promise<void>;
+  onAddCategoryBundle?:(categories:readonly Category[])=>Promise<void>;
 }
 
 /**
@@ -95,7 +100,7 @@ const SubHeader = ({ title, onBack }: { title: string; onBack: () => void }) => 
 );
 
 export default function AddTransactionModal({
-  onClose, onSubmit, previewMode=false, islandOrigin, solisDrawer=false, onDiscard, savingsScope, initialSavingsDirection, settings, members, categories, learnedRules = [], initialTransaction, repeatSource, initialDeleteRequested=false, initialDate, onDelete, onLearnRule, transactions = [], onAddCategory
+  onClose, onSubmit,onPrepareExplicitLink,onCommitExplicitLink,explicitLinkUnavailableReason, previewMode=false, islandOrigin, solisDrawer=false, onDiscard, savingsScope, initialSavingsDirection, settings, members, categories, learnedRules = [], initialTransaction, repeatSource, initialDeleteRequested=false, initialDate, onDelete, onLearnRule, transactions = [], onAddCategory,onAddCategoryBundle
 }: AddTransactionModalProps) {
   // Lock body scroll with scrollbar compensation when modal is open
   useBodyScrollLock();
@@ -139,6 +144,8 @@ export default function AddTransactionModal({
   const [categoryId, setCategoryId] = useState(() => seed ? seed.category : (categories.find(c => c.id === 'food')?.id || categories[0]?.id || 'other'));
   const changeTransactionType = (next: 'income' | 'expense') => {
     if(fixedTransfer)return;
+    if(initialTransaction&&(initialTransaction.linkedExpenseId||initialTransaction.linkedDebtId)&&next!==initialTransaction.type){setValidationError('Сначала снимите явную связь с обязательством. Изменение типа связано с учётом платежа.');return;}
+    setValidationError(null);
     setTransferScope(undefined);
     setType(next);
     if (!isCategoryForType(categoryId, categories, next)) {
@@ -161,6 +168,8 @@ export default function AddTransactionModal({
   const mutationPending=useRef(false);
   const savedMutation=useRef(false);
   const [saveConfirmed,setSaveConfirmed]=useState(false);
+  const [linkReview,setLinkReview]=useState<ExplicitPaymentLinkReview|null>(null);
+  const [linkReviewError,setLinkReviewError]=useState('');
   const [discardPrompt,setDiscardPrompt]=useState(false);
   const [backEpoch,setBackEpoch]=useState(0);
   const initialDraft=useRef({amount,type,transferScope,note,renamedTitle,isLearningEnabled,cleanKeyword,categoryId,memberId,boundExpenseId,date,notifyTelegram});
@@ -173,7 +182,7 @@ export default function AddTransactionModal({
   const requestClose=()=>{if(mutationPending.current)return;if(currentView!=='main'){setCurrentView('main');return;}if((solisDrawer||islandOrigin||repeatSource)&&dirty&&!saveConfirmed){setDiscardPrompt(true);return;}onClose();};
   // A subview has its own history entry: Back returns to the editor without consuming its registration.
   useModalBackHandler(!solisDrawer||present,()=>{if(solisDrawer||islandOrigin||repeatSource){if(!mutationPending.current){requestClose();if(dirty&&!saveConfirmed)setBackEpoch(v=>v+1);}}else if(!mutationPending.current)onClose();},backEpoch);
-  useModalBackHandler((!solisDrawer||present)&&currentView!=='main',()=>setCurrentView('main'));
+  useModalBackHandler((!solisDrawer||present)&&currentView!=='main',()=>{if(!mutationPending.current)setCurrentView('main');});
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(Boolean(initialTransaction&&initialDeleteRequested));
   const [isDesktopCategoryPickerOpen, setIsDesktopCategoryPickerOpen] = useState(false);
   const [isMobileCategoryPickerOpen, setIsMobileCategoryPickerOpen] = useState(false);
@@ -195,6 +204,26 @@ export default function AddTransactionModal({
   const selectedMember = members.find(m => m.id === memberId) || { id: '', name: 'Выберите участника', color: '#4A7C59' };
   const boundExpense = settings.mandatoryExpenses?.find(e => e.id === boundExpenseId);
   const mandatoryExpenses = settings.mandatoryExpenses || [];
+  const choosePaymentLink=(id:string|null)=>{
+    if(initialTransaction){
+      if(!onPrepareExplicitLink||dirty){setLinkReviewError('Сначала завершите обычное редактирование операции.');return;}
+      try{setLinkReview(onPrepareExplicitLink(id));setLinkReviewError('');}catch(error){setLinkReview(null);setLinkReviewError(error instanceof Error?error.message:'Связь недоступна.');}
+    }else{
+      setBoundExpenseId(id??'');
+      const exp=id?mandatoryExpenses.find(e=>e.id===id):undefined;
+      if(exp&&!note.includes(exp.name)&&!renamedTitle.includes(exp.name))setRenamedTitle(exp.name);
+      setCurrentView('main');
+    }
+  };
+  const describeLink=(target:PaymentLinkTarget|null)=>target?target.label+' · '+target.amount.toLocaleString('ru-RU')+' '+(settings.currency||'₽')+' · '+target.dueDay+'-е число'+(target.debtLabel?' · долг: '+target.debtLabel:''):'Без явной связи';
+  const confirmExplicitLink=async()=>{
+    if(!linkReview||!onCommitExplicitLink||mutationPending.current||dirty)return;
+    setLinkReviewError('');mutationPending.current=true;setIsSubmitting(true);
+    try{await onCommitExplicitLink(linkReview);savedMutation.current=true;setSaveConfirmed(true);onClose();}
+    catch(error){setLinkReviewError(error instanceof Error?error.message:'Сохранение не подтверждено. Проверьте историю операций.');setLinkReview(null);}
+    finally{mutationPending.current=false;setIsSubmitting(false);}
+  };
+
 
   // History of keywords for quick suggestions
   const popularKeywords = useMemo(() => {
@@ -229,6 +258,12 @@ export default function AddTransactionModal({
   const handleSave = async () => {
     if (mutationPending.current || savedMutation.current || isConfirmingDelete) return;
     setValidationError(null);
+    // An unconfirmed member catalog while offline is not proof of a missing owner.
+    if(!previewMode&&typeof navigator!=='undefined'&&!navigator.onLine){
+      setValidationError('Нет соединения. Операция не отправлена. Восстановите сеть, не закрывая форму.');
+      return;
+    }
+    if(initialTransaction&&(boundExpenseId!==(initialTransaction.linkedExpenseId||'')||((initialTransaction.linkedExpenseId||initialTransaction.linkedDebtId)&&type!==initialTransaction.type))){setValidationError('Сначала снимите явную связь с обязательством. Изменяйте связь отдельно от других полей операции.');return;}
     if (!members.some(m => m.id === memberId)) {
       setValidationError(members.length>1?'Выберите участника, для которого сохраняется операция.':'Не удалось определить владельца операции. Проверьте профиль.');
       setIsSubmitting(false);
@@ -248,10 +283,6 @@ export default function AddTransactionModal({
       return;
     }
     finalAmount=Math.round(finalAmount*100)/100;
-    if(!previewMode&&typeof navigator!=='undefined'&&!navigator.onLine){
-      setValidationError('Нет соединения. Операция не отправлена. Восстановите сеть, не закрывая форму.');
-      return;
-    }
     const savedDate=transactionEditorTimestamp(date,initialTransaction?.date,new Date());
     if(savedDate===null){
       setValidationError('Выберите корректную дату операции.');
@@ -271,18 +302,12 @@ export default function AddTransactionModal({
         }
       }
 
-      let finalLinkedExpenseId = transferScope?'':boundExpenseId;
-      if (!repeatSource&&!transferScope&&!finalLinkedExpenseId && type === 'expense') {
-        const searchTarget = `${finalDisplayName} ${note}`.toLowerCase();
-        const matchedExpense = mandatoryExpenses.find(e => {
-          const expName = (e.name || '').toLowerCase().trim();
-          if (expName.length >= 3 && searchTarget.includes(expName)) return true;
-          const keywords = e.keywords || [];
-          return keywords.some(k => k.trim().length >= 3 && searchTarget.includes(k.toLowerCase().trim()));
-        });
-        if (matchedExpense) {
-          finalLinkedExpenseId = matchedExpense.id;
-        }
+      // Text similarity is payment evidence evaluated against the complete
+      // catalog when reading. It is not consent to persist an explicit link.
+      // Preserve the actual stored debt reference on unrelated edits.
+      const finalLinkedExpenseId = transferScope?'':boundExpenseId;
+      if(initialTransaction&&(boundExpenseId!==(initialTransaction.linkedExpenseId||'')||((initialTransaction.linkedDebtId||initialTransaction.linkedExpenseId)&&type!==initialTransaction.type))){
+        throw new Error('Операция уже связана с обязательством. Изменение этой связи требует сверки, иначе платёж может учесться дважды.');
       }
 
       const txData: Omit<Transaction, 'id'> = {
@@ -297,7 +322,8 @@ export default function AddTransactionModal({
         date: savedDate,
         rawNote: repeatSource&&note===(repeatSource.rawNote||'')?repeatSource.rawNote:transferScope&&initialTransaction?.rawNote?initialTransaction.rawNote:note.trim() || finalDisplayName,
         userId: auth.currentUser?.uid,
-        linkedExpenseId: finalLinkedExpenseId || undefined
+        linkedExpenseId: finalLinkedExpenseId || undefined,
+        ...(!transferScope&&initialTransaction?.linkedDebtId?{linkedDebtId:initialTransaction.linkedDebtId}:{})
       };
 
       const learnedRule: LearnedRule | null = !transferScope&&isLearningEnabled && cleanKeyword.trim() ? {
@@ -759,23 +785,25 @@ export default function AddTransactionModal({
                   <div className="space-y-3">
                     <div className="bg-[var(--terra-surface)] rounded-2xl border border-surface-border dark:border-white/10 shadow-sm divide-y divide-surface-border/60 dark:divide-white/5 overflow-hidden">
                       {/* Detail 1: Привязать к платежу */}
-                      {!transferScope&&<button type="button" aria-label="Привязать к платежу" ref={node=>restoreSubviewFocus('monthly_binding',node)}
-                        onClick={() => openSubview('monthly_binding')}
+                      {!transferScope&&<button type="button" aria-label={initialTransaction?'Изменить явную связь':'Привязать к платежу'} ref={node=>restoreSubviewFocus('monthly_binding',node)}
+                        disabled={Boolean(initialTransaction&&!onPrepareExplicitLink)}
+                        onClick={() => {if(initialTransaction&&dirty){setValidationError('Сначала сохраните или отмените другие изменения. Явная связь редактируется отдельно.');return;}setLinkReview(null);setLinkReviewError('');openSubview('monthly_binding');}}
                         className="w-full min-h-[44px] text-left p-2.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors group"
                       >
                         <div className="flex items-center gap-2.5">
                           <div className="w-7 h-7 rounded-lg bg-[#FAF6F0] dark:bg-[#2C2C2E] text-graphite-muted group-hover:text-primary flex items-center justify-center shrink-0 transition">
                             <LinkIcon size={14} />
                           </div>
-                          <span className="text-xs font-semibold text-gray-800 dark:text-gray-200">Привязать к платежу</span>
+                          <span className="text-xs font-semibold text-gray-800 dark:text-gray-200">{initialTransaction?'Изменить явную связь':'Привязать к платежу'}</span>
                         </div>
                         <div className="flex items-center gap-1 text-xs text-graphite-muted font-medium group-hover:text-primary transition">
                           <span className={boundExpense ? 'text-[var(--terra-primary-text)] font-semibold' : ''}>
-                            {boundExpense ? boundExpense.name : 'Не выбрано'}
+                            {boundExpense ? boundExpense.name : initialTransaction?.linkedExpenseId||initialTransaction?.linkedDebtId?'Связь требует сверки':'Не выбрано'}
                           </span>
                           <ChevronRight size={14} />
                         </div>
                       </button>}
+                      {!transferScope&&initialTransaction&&!onPrepareExplicitLink&&<p className="px-3 py-2 text-xs text-[var(--terra-muted)]">{explicitLinkUnavailableReason??'Изменение явной связи недоступно в текущем режиме.'}</p>}
 
                       {/* Detail 2: Исполнитель */}
                       {members.length>1&&<button type="button" aria-label="Исполнитель" disabled={fixedTransfer||transferScope==='personal'} ref={node=>restoreSubviewFocus('assignee',node)}
@@ -982,34 +1010,38 @@ export default function AddTransactionModal({
               transition={terraTransition(reducedMotion,.16)}
               className="flex flex-col h-full sm:h-auto min-h-0 min-w-0 w-full bg-[var(--terra-canvas)]"
             >
-              <SubHeader title="Привязать к расходу" onBack={() => setCurrentView('main')} />
+              <SubHeader title={initialTransaction?"Явная связь операции":"Привязать к расходу"} onBack={() => {if(!mutationPending.current){setLinkReview(null);setLinkReviewError('');setCurrentView('main');}}} />
               <div className="flex-1 min-h-0 sm:max-h-[calc(88dvh-76px)] overflow-y-auto overscroll-y-contain p-3 sm:p-4 space-y-2">
-                <div className="bg-[var(--terra-surface)] rounded-2xl overflow-hidden shadow-sm border border-surface-border dark:border-white/5 divide-y divide-surface-border dark:divide-white/5">
+                {initialTransaction&&<p className="text-xs text-[var(--terra-muted)]">Изменяется только явная связь уже сохранённой операции. Сумма, дата, описание, остаток долга и ручные отметки не меняются. Статус оплаты может измениться.</p>}
+                {linkReviewError&&<p role="alert" className="text-sm text-[var(--terra-danger-text)]">{linkReviewError}</p>}
+                {linkReview?<section className="grid gap-3 p-3 rounded-xl border border-[var(--terra-border)]" aria-label="Подтверждение изменения связи">
+                  <p className="text-sm font-semibold">Подтвердите изменение явной связи</p>
+                  <p className="text-sm">Было: {describeLink(linkReview.plan.previous)}</p>
+                  {linkReview.plan.previousImplicit&&<p className="text-xs text-[var(--terra-muted)]">По назначению сейчас определяется: {linkReview.plan.previousImplicit.label}</p>}
+                  <p className="text-sm">Будет: {describeLink(linkReview.plan.next)}</p>
+                  {!linkReview.plan.next&&<p className="text-xs text-[var(--terra-offline-text)]">{linkReview.plan.nextImplicit?'После снятия связи по назначению всё ещё определяется: '+linkReview.plan.nextImplicit.label+'.':'Сейчас совпадений по назначению нет. Неявное совпадение может появиться при изменении каталога.'}</p>}
+                  <button type="button" disabled={isSubmitting} onClick={confirmExplicitLink} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_PRIMARY}>{isSubmitting?'Сохранение…':'Подтвердить изменение связи'}</button>
+                  <button type="button" disabled={isSubmitting} onClick={()=>setLinkReview(null)} className={TOOLBAR_ACTION}>Отмена</button>
+                </section>:<div className="bg-[var(--terra-surface)] rounded-2xl overflow-hidden shadow-sm border border-surface-border dark:border-white/5 divide-y divide-surface-border dark:divide-white/5">
                   <button
                     type="button"
-                    onClick={() => { setBoundExpenseId(''); setCurrentView('main'); }}
+                    onClick={() => choosePaymentLink(null)}
                     className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors"
                   >
                     <div className="flex items-center gap-3">
                       <X size={18} className="text-graphite-muted" />
-                      <span className="text-sm font-medium text-graphite dark:text-white">Не привязывать</span>
+                      <span className="text-sm font-medium text-graphite dark:text-white">{initialTransaction?'Без явной связи':'Не привязывать'}</span>
                     </div>
                     {boundExpenseId === '' && <Check size={18} className="text-[var(--terra-primary-text)] shrink-0" />}
                   </button>
                   
-                  {mandatoryExpenses.map((exp) => {
+                  {mandatoryExpenses.filter(exp=>!initialTransaction||exp.memberId===initialTransaction.memberId).map((exp) => {
                     const isSelected = boundExpenseId === exp.id;
                     return (
                       <button
                         key={exp.id}
                         type="button"
-                        onClick={() => { 
-                          setBoundExpenseId(exp.id); 
-                          if (!note.includes(exp.name) && !renamedTitle.includes(exp.name)) {
-                            setRenamedTitle(exp.name);
-                          }
-                          setCurrentView('main'); 
-                        }}
+                        onClick={() => choosePaymentLink(exp.id)}
                         className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 hover:bg-[var(--terra-soft)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] transition-colors"
                       >
                         <div className="flex items-center gap-3 overflow-hidden">
@@ -1029,7 +1061,7 @@ export default function AddTransactionModal({
                       </button>
                     );
                   })}
-                </div>
+                </div>}
               </div>
             </motion.div>
           )}
@@ -1054,7 +1086,7 @@ export default function AddTransactionModal({
               setCurrentView('main');
               triggerHaptic('light');
             }}
-            onAddCategory={onAddCategory}
+            onAddCategory={onAddCategory} onAddCategoryBundle={onAddCategoryBundle}
             transactions={transactions}
           />
         )}
@@ -1076,7 +1108,7 @@ export default function AddTransactionModal({
               setCurrentView('main');
               triggerHaptic('light');
             }}
-            onAddCategory={onAddCategory}
+            onAddCategory={onAddCategory} onAddCategoryBundle={onAddCategoryBundle}
             transactions={transactions}
           />
         )}

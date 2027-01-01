@@ -14,7 +14,7 @@ test('Finance uses the five reference workspaces and retains canonical Budget da
  assert.match(b,/onSaveManual=\{async amount=>\{await updateSettings\(personalOnly\?\{personalManualReservedAmount:amount\}:\{manualReservedAmount:amount\}\)/);
  assert.match(finance,/projectSavingsAccount\(/);assert.match(finance,/<SettingsValue label="Ручной резерв"/);
  assert.match(app,/setIsAddModalOpen\(true,direction\)/);assert.match(app,/initialSavingsDirection=\{initialSavingsDirection\}/);
- assert.match(app,/onSave=\{handleGoalSave\}/);assert.match(app,/budgetMonthScope:true,budgetMemberId:!householdPersonal&&!personalDisplayOnly&&budgetMode==='personal'\?feedOwner:undefined/);
+ assert.match(app,/onSave=\{handleGoalSave\}/);assert.match(app,/budgetMonthScope:true,actualOnly:true,budgetMemberId:!householdPersonal&&!personalDisplayOnly&&budgetMode==='personal'\?feedOwner:undefined/);
  assert.match(debt,/data-solis-finance-view=\{solisFinance\?"debts":undefined\}/);assert.match(debt,/openPaymentAction\(debt.id,isPaidThisMonth\)/);
  const gap=finance.split('export function SolisSubscriptionsGap')[1].split('type Bucket=')[0];
  assert.match(gap,/Управление подписками пока недоступно/);assert.doesNotMatch(gap,/0 ₽|checkbox|toggle|onSave|paused/);

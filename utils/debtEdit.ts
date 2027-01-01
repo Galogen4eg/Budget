@@ -1,4 +1,5 @@
 import type { AppSettings, Debt, MandatoryExpense } from '../types';
+import {linkedPaymentAmountState} from './budgetFinancialMath.ts';
 
 /** Parse the whole value, never accept a valid numeric prefix or silently round fractions. */
 export function parseDebtAmount(raw: string): number {
@@ -24,7 +25,7 @@ export function planDebtExpenseLink(expenses:readonly MandatoryExpense[],debt:Pi
     const target=expenses.find(e=>e.id===selected);
     if(!target)throw new Error('Связанный обязательный платёж не найден.');
     if(target.linkedDebtId&&target.linkedDebtId!==debt.id)throw new Error('Платёж уже связан с другим долгом.');
-    if(!Number.isFinite(debt.monthlyPayment)||!(Number(debt.monthlyPayment)>0))throw new Error('Для связанного платежа укажите положительный месячный взнос.');
+    if(linkedPaymentAmountState(debt.monthlyPayment??0,debt.monthlyPayment).amountMismatch)throw new Error('Для связанного платежа укажите положительный месячный взнос с точностью до копейки.');
   }
   return expenses.map(expense=>{
     if(expense.id===selected){
@@ -41,7 +42,7 @@ export function planDebtExpenseLink(expenses:readonly MandatoryExpense[],debt:Pi
 export function assertDebtLinkHistorySafe(
  previous:readonly MandatoryExpense[],next:readonly MandatoryExpense[],
  history:Record<string,string[]>|undefined,
- transactions:readonly {linkedExpenseId?:string|null}[]=[],
+ transactions:readonly {linkedExpenseId?:string|null;linkedDebtId?:string|null}[]=[],
  nextHistory?:Record<string,string[]>
 ):void{
  const ids=new Set([...previous.map(e=>e.id),...next.map(e=>e.id)]);
@@ -52,7 +53,7 @@ export function assertDebtLinkHistorySafe(
    const recorded=Object.values(history??{}).some(entries=>entries.includes(id));
    const reassigningMarkedExisting=previous.some(e=>e.id===id)&&Object.values(nextHistory??{}).some(entries=>entries.includes(id));
    if(recorded||reassigningMarkedExisting)throw new Error('Платёж содержит историю оплаты. Сначала проверьте историю, прежде чем менять связь с долгом.');
-   if(transactions.some(t=>t.linkedExpenseId===id))throw new Error('Платёж связан с операциями. Сначала проверьте связи операций.');
+   if(transactions.some(t=>t.linkedExpenseId===id||Boolean(t.linkedDebtId&&(t.linkedDebtId===old||t.linkedDebtId===target))))throw new Error('Платёж связан с операциями. Сначала проверьте связи операций.');
  }
 }
 
@@ -90,4 +91,29 @@ export function assertMandatoryPaymentUnchanged(expected:MandatoryPaymentSnapsho
 }
 export function projectDebtHistoryLinks(expenses:readonly MandatoryExpense[],debt:Pick<Debt,'id'|'linkedExpenseId'>|null|undefined):MandatoryExpense[]{
  return expenses.map(e=>debt?.linkedExpenseId===e.id&&!e.linkedDebtId?{...e,linkedDebtId:debt.id}:e);
+}
+
+/** Legacy disagreement requires an affirmative repair, not incidental metadata save. */
+export function assertLinkedAmountRepairConfirmed(expenses:readonly MandatoryExpense[],previous:Debt|null,next:Debt,confirmed:boolean){
+ if(!previous)return;
+ const candidates=expenses.filter(e=>e.id===previous.linkedExpenseId||e.linkedDebtId===previous.id);
+ if(candidates.length!==1)return;
+ const bill=candidates[0];
+ if(next.linkedExpenseId!==bill.id)return;
+ if(linkedPaymentAmountState(bill.amount,previous.monthlyPayment).amountMismatch&&!confirmed)
+   throw new Error('Суммы платежа и взноса не совпадают. Подтвердите согласование суммы.');
+}
+
+/** Validate the affected pair before committing a new schedule or mark. An
+ * unrelated pre-existing disagreement must not block changes elsewhere. */
+export function assertLinkedAmountBundleSafe(previous:readonly MandatoryExpense[],next:readonly MandatoryExpense[],history:Record<string,string[]>|undefined,nextHistory:Record<string,string[]>|undefined,stored:Debt,changes:Partial<Debt>){
+ const debt={...stored,...changes};
+ const bill=next.find(b=>b.linkedDebtId===debt.id||b.id===debt.linkedExpenseId);
+ if(!bill)return;
+ const old=previous.find(b=>b.id===bill.id);
+ const markChanged=Object.entries(nextHistory??{}).some(([month,ids])=>ids.includes(bill.id)!==(history?.[month]??[]).includes(bill.id));
+ const principalChanged=debt.currentBalance!==stored.currentBalance||debt.paidThisMonth!==stored.paidThisMonth;
+ const scheduleChanged=!old||old.amount!==bill.amount||old.linkedDebtId!==bill.linkedDebtId||debt.monthlyPayment!==stored.monthlyPayment||debt.linkedExpenseId!==stored.linkedExpenseId;
+ if((markChanged||principalChanged||scheduleChanged)&&linkedPaymentAmountState(bill.amount,debt.monthlyPayment).amountMismatch)
+   throw new Error('Суммы платежа и взноса не совпадают. Согласуйте их в разделе «Долги».');
 }

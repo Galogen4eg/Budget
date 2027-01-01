@@ -1,3 +1,4 @@
+import {paymentDueDay} from '../utils/paymentDueCalendar';
 import {AnimatePresence} from 'framer-motion';
 import {triggerWarmFeedback} from '../utils/warmFeedback';
 import {currentWarmFeedbackScope} from '../utils/warmFeedback';
@@ -33,6 +34,7 @@ import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
 import useQuickShopping from '../hooks/useQuickShopping';
 import QuickShoppingWidget from './QuickShoppingWidget';
+import {upcomingAgenda} from '../utils/familyPlanEngine';
 import ReserveDetailsModal from './ReserveDetailsModal';
 import CategoriesModal from './CategoriesModal';
 import DayDetailModal from './DayDetailModal';
@@ -50,14 +52,14 @@ import { getMerchantBrandKey } from '../utils/categorizer';
 import { shiftCalendarMonth } from '../utils/calendarMonthNavigation';
 import { getIconById } from '../constants';
 import { fixPrepositions } from '../utils/typography';
-import { budgetDailyLimit, sumMoney, daysUntilNextSalary, formatBudgetMoney, cents, money, parseBudgetTransactionDate, budgetTransactionMonth, budgetTransactionDay,isSavingsAccountTransfer } from '../utils/budgetFinancialMath';
+import { sumMoney, daysUntilNextSalary, formatBudgetMoney, cents, money, parseBudgetTransactionDate, budgetTransactionMonth, budgetTransactionDay,actualTransactionsThrough,allocatedPaymentIds,monthlyMoneyTotals,isSavingsAccountTransfer } from '../utils/budgetFinancialMath';
 import {projectSavingsAccount} from '../utils/savingsAccount';
 import { buildBudgetCategoryBreakdown } from '../utils/budgetCategoryBreakdown';
 import {analyticsDateElapsed} from '../utils/analyticsPresentation';
-import {buildCategoryBudgetRows,forecastUntilSalary} from '../utils/budgetPlanning';
+import {buildCategoryBudgetRows,categoryBudgetIssues,forecastUntilSalary} from '../utils/budgetPlanning';
 import {overviewLimitState} from '../utils/overviewLimitState';
 import { calculateFamilyBudgetProjection } from '../utils/familyBudgetProjection';
-import { planMandatoryDebtChanges, projectResolvedDebtLinks } from '../utils/debtPaymentSync';
+import { planMandatoryDebtChanges, projectResolvedDebtLinks,hasHiddenLinkedDebt } from '../utils/debtPaymentSync';
 import { toast } from 'sonner';
 
 const RESERVE_PAYMENT_ERROR_TOAST = 'overview-reserve-payment-error';
@@ -66,6 +68,7 @@ interface TerraOverviewProps {
   onOpenAddModal: () => void;
   onOpenAddModalForDate?:(date:Date)=>void;
   onAddCategory?:(category:Category)=>void|Promise<void>;
+  onAddCategoryBundle?:(categories:readonly Category[])=>Promise<void>;
   onOpenAIChat: () => void;
   onOpenSettings: () => void;
   onOpenNotifications?: () => void;
@@ -86,7 +89,7 @@ const OVERVIEW_CATEGORY_PREVIEW_LIMIT = 6;
 
 const TerraOverview: React.FC<TerraOverviewProps> = ({
   onOpenAddModal,
-  onOpenAddModalForDate,onAddCategory,
+  onOpenAddModalForDate,onAddCategory,onAddCategoryBundle,
   onOpenAIChat,
   onOpenSettings,
   onOpenNotifications,
@@ -104,14 +107,14 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     transactions:allTransactions,
     displayTransactions:transactions,
     setTransactions,
-    filteredTransactions, 
+    filteredTransactions,personalHistoryKnown,catalogReady,catalogStatus,legacyAmountIssueCount,
     currentMonthSpent, 
-    displayGoals:goals, debts,
-    financialSettings, displaySettings:settings, householdPersonal, personalDisplayOnly, personalOpeningKnown,familyWorkspace,familyPersonalOpeningKnown,
-    updateSettings, updateMandatoryPaymentBundle, settingsReady, financialDataStatus,
+    displayGoals:goals, debts,displayDebts,
+    financialSettings, displaySettings:settings, householdPersonal, personalDisplayOnly, personalOpeningKnown:profileOpeningKnown,budgetToday,familyWorkspace,familyPersonalOpeningKnown,
+    updateSettings, manualReserveSnapshot,updateManualReserve, updateMandatoryPaymentBundle, settingsReady, financialDataStatus,
     members, displayMembers,
     categories, 
-    shoppingItems, shoppingReady,
+    shoppingItems, shoppingReady,familyCalendarReady,workspaceConfirmed,beginWorkspaceMutation,
     setShoppingItems, 
     events,
     budgetMode, 
@@ -148,12 +151,14 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   const [chartScale, setChartScale] = useState<'day' | 'week' | 'month'>('day');
   const [chartWeek,setChartWeek]=useState<{month:string;start:Date}|null>(null);
   const [isReserveModalOpen, setIsReserveModalOpen] = useState(false);
+  useEffect(()=>{if(!catalogReady)setIsReserveModalOpen(false);},[catalogReady]);
   const [monthReport,setMonthReport]=useState<{scope:string;open:boolean}|null>(null);
   const [isCatModalOpen, setIsCatModalOpen] = useState(false);
   const [allCategoriesOpen,setAllCategoriesOpen]=useState(false);
   const [selectedCatModalId, setSelectedCatModalId] = useState<string | null>(null);
   const [isMonthPickerOpen, setIsMonthPickerOpen] = useState(false);
   const [selectedDayDetailDate, setSelectedDayDetailDate] = useState<Date | null>(null);
+  useEffect(()=>{if(!personalHistoryKnown){setIsCatModalOpen(false);setAllCategoriesOpen(false);setSelectedCatModalId(null);setSelectedDayDetailDate(null);}},[personalHistoryKnown]);
 
   // Synchronized or internal month state
   const [internalMonth, setInternalMonth] = useState<Date>(() => new Date());
@@ -170,7 +175,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     handleMonthChange(shiftCalendarMonth(activeMonth, step));
   }, [activeMonth, handleMonthChange]);
 
-  const realToday = new Date();
+  const realToday = new Date(budgetToday+'T12:00:00');
   const now = realToday;
   const openEmptyMonthOperation = () => {
     const date=overviewNewOperationDate(activeMonth,realToday);
@@ -234,9 +239,9 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   } = useQuickShopping({
     shoppingItems,
     setShoppingItems,
-    familyId,uid:firebaseUser?.uid,
+    familyId,uid:firebaseUser?.uid,ready:shoppingReady,beginMutation:()=>beginWorkspaceMutation('shopping'),
     // Empty means no linked profile; never attribute a purchase to another member.
-    currentMemberId: members.find(m => m.userId && m.userId === firebaseUser?.uid)?.id || '',
+    currentMemberId: familyId?familyWorkspace.ownMemberId??'':members.find(m => m.userId && m.userId === firebaseUser?.uid)?.id || '',
   });
 
   const memberInitial = (currentMember.name || 'П').charAt(0).toUpperCase();
@@ -264,50 +269,65 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     return d.getMonth() === activeMonth.getMonth() && d.getFullYear() === activeMonth.getFullYear();
   }), [transactions, activeMonth]);
 
+  const actualFilteredTransactions=useMemo(()=>actualTransactionsThrough(filteredTransactions,budgetToday),[filteredTransactions,budgetToday]);
+  const actualMonthTransactions=useMemo(()=>actualTransactionsThrough(currentMonthTransactions,budgetToday),[currentMonthTransactions,budgetToday]);
+  const futureMonthTransactions=useMemo(()=>currentMonthTransactions.filter(t=>{const day=budgetTransactionDay(t.date);return day!==null&&day>budgetToday;}),[currentMonthTransactions,budgetToday]);
+  const futureMonthTotals=monthlyMoneyTotals(futureMonthTransactions);
+  const futureDeposits=sumMoney(futureMonthTransactions.filter(t=>t.type==='expense'&&isSavingsAccountTransfer(t)).map(t=>t.amount));
+  const futureWithdrawals=sumMoney(futureMonthTransactions.filter(t=>t.type==='income'&&isSavingsAccountTransfer(t)).map(t=>t.amount));
   const displayMonthSpent = useMemo(() => {
-    return sumMoney(currentMonthTransactions.filter(t=>t.type==='expense'&&!isSavingsAccountTransfer(t)).map(t=>t.amount));
-  }, [currentMonthTransactions]);
+    return sumMoney(actualMonthTransactions.filter(t=>t.type==='expense'&&!isSavingsAccountTransfer(t)).map(t=>t.amount));
+  }, [actualMonthTransactions]);
 
-  const displayMonthIncome = useMemo(() => sumMoney(currentMonthTransactions.filter(t=>t.type==='income'&&!isSavingsAccountTransfer(t)).map(t=>t.amount)),[currentMonthTransactions]);
+  const displayMonthIncome = useMemo(() => sumMoney(actualMonthTransactions.filter(t=>t.type==='income'&&!isSavingsAccountTransfer(t)).map(t=>t.amount)),[actualMonthTransactions]);
 
   // Always use the same shared projection as the Budget section.
   const relevantMandatoryExpenses = useMemo(() => settings.mandatoryExpenses || [], [settings.mandatoryExpenses]);
   const familyProjection = useMemo(() => calculateFamilyBudgetProjection({
     transactions,
+    asOfDay:budgetToday,monthKey:currentMonthKey,dailyGuideDays:daysRemaining,
+    debts,
     monthTransactions: familyMonthTransactions,
     bills: projectResolvedDebtLinks(relevantMandatoryExpenses,debts,financialSettings.mandatoryExpenses),
     categories,
     manuallyPaidIds: settings.manualPaidExpenses?.[currentMonthKey] || [],
-    initialBalance: settings.initialBalance,
+    initialBalance: settings.initialBalance,openingKnown:profileOpeningKnown,
     initialBalanceDate: settings.initialBalanceDate,
     enableSmartReserve: settings.enableSmartReserve,
     savingsRate: settings.savingsRate ?? savingsRate,
     manualReservedAmount: settings.manualReservedAmount,
     goalSavedAmounts: goals.map(goal => goal.currentAmount || 0),
     paymentContext:personalDisplayOnly?{bills:projectResolvedDebtLinks(financialSettings.mandatoryExpenses,debts),transactions:allTransactions.filter(tx=>budgetTransactionMonth(tx.date)===currentMonthKey),manuallyPaidIds:financialSettings.manualPaidExpenses?.[currentMonthKey]||[]}:undefined
-  }), [personalDisplayOnly,financialSettings,allTransactions,transactions, debts, familyMonthTransactions, relevantMandatoryExpenses, categories,
-      settings.manualPaidExpenses, currentMonthKey, settings.initialBalance,
+  }), [budgetToday,daysRemaining,personalDisplayOnly,financialSettings,allTransactions,transactions, debts, familyMonthTransactions, relevantMandatoryExpenses, categories,
+      settings.manualPaidExpenses, currentMonthKey, settings.initialBalance,profileOpeningKnown,
       settings.initialBalanceDate, settings.enableSmartReserve,
       settings.savingsRate, savingsRate, settings.manualReservedAmount, goals]);
 
   const paymentStates = familyProjection.monthlyPaymentStates;
   const unpaidMandatoryTotal = familyProjection.mandatoryReserve;
+  const restrictedPaymentIds=useMemo(()=>new Set(personalDisplayOnly?relevantMandatoryExpenses.filter(bill=>hasHiddenLinkedDebt(bill,debts,displayDebts)).map(bill=>bill.id):[]),[personalDisplayOnly,relevantMandatoryExpenses,debts,displayDebts]);
+  const reserveRestricted=restrictedPaymentIds.size>0;
   const detailedMandatoryExpenses = useMemo(() => {
     const states = new Map(paymentStates.map(state => [state.id, state]));
     const day = isCurrentCalendarMonth ? now.getDate() : 0;
     return relevantMandatoryExpenses.map(expense => {
       const status = states.get(expense.id)!;
+      const restrictedLink=restrictedPaymentIds.has(expense.id);
+      const dueDay=paymentDueDay(currentMonthKey,expense.day);
+      const noScheduledPayment=!restrictedLink&&Boolean(status.noScheduledPayment);
       return {
         expense,
         amountNeeded: status.amountNeeded,
         paidAmount: status.paidAmount,
         isPaid: status.isPaid,
         isManuallyPaid: status.isManuallyPaid,
-        isOverdue: !status.isPaid && day > 0 && expense.day < day,
-        subtitle: `Обязательный регулярный платёж (${expense.day} число)`
+        isOverdue: !restrictedLink && !noScheduledPayment && !status.amountMismatch && !status.isPaid && day > 0 && dueDay!==null&&dueDay < day,
+        dueDay,noScheduledPayment,
+        restrictedLink,amountMismatch:!restrictedLink&&status.amountMismatch,
+        subtitle: restrictedLink?'Связанный долг недоступен в личном режиме':noScheduledPayment?'Долг закрыт. Взнос не предусмотрен.':status.amountMismatch?'Суммы платежа и взноса не совпадают':status.matchingIssue?'Проверьте назначение или связь операции':`Обязательный регулярный платёж (${dueDay??'дата не указана'}${dueDay===null?'':' число'})`
       };
     });
-  }, [relevantMandatoryExpenses, paymentStates, isCurrentCalendarMonth, now]);
+  }, [relevantMandatoryExpenses, paymentStates, isCurrentCalendarMonth, now,restrictedPaymentIds,currentMonthKey]);
 
   const handleToggleMandatoryPaid = useCallback(async (expenseId: string, isPaid: boolean) => {
     const existing = financialSettings.manualPaidExpenses?.[currentMonthKey] || [];
@@ -320,6 +340,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     if(!bill)return false;
     try {
       const {debtChanges,balanceRestored}=planMandatoryDebtChanges([expenseId],debts,allTransactions,financialSettings,activeMonth,isPaid);
+      if(personalDisplayOnly&&debtChanges.some(change=>!displayDebts.some(debt=>debt.id===change.id)))throw new Error('Связанный долг недоступен в личном режиме.');
       await updateMandatoryPaymentBundle({
         mandatoryExpenses:financialSettings.mandatoryExpenses,
         manualPaidExpenses:{ [currentMonthKey]:updated }
@@ -331,13 +352,15 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       return false;
     }
     return true;
-  }, [financialSettings, currentMonthKey, relevantMandatoryExpenses, debts, allTransactions, activeMonth, updateMandatoryPaymentBundle]);
+  }, [financialSettings, currentMonthKey, relevantMandatoryExpenses, debts, allTransactions, activeMonth, updateMandatoryPaymentBundle,personalDisplayOnly,displayDebts]);
 
   const handlePayMandatoryExpenses = useCallback(async (expenseIds: string[]) => {
     const existing = financialSettings.manualPaidExpenses?.[currentMonthKey] || [];
     const updated = Array.from(new Set([...existing,...expenseIds]));
     try {
+      if(!expenseIds.every(id=>relevantMandatoryExpenses.some(bill=>bill.id===id)))throw new Error('Платёж недоступен.');
       const {debtChanges}=planMandatoryDebtChanges(expenseIds,debts,allTransactions,financialSettings,activeMonth,true);
+      if(personalDisplayOnly&&debtChanges.some(change=>!displayDebts.some(debt=>debt.id===change.id)))throw new Error('Связанный долг недоступен в личном режиме.');
       await updateMandatoryPaymentBundle({
         mandatoryExpenses:financialSettings.mandatoryExpenses,
         manualPaidExpenses:{ [currentMonthKey]:updated }
@@ -348,42 +371,36 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       return false;
     }
     return true;
-  }, [financialSettings,currentMonthKey,debts,allTransactions,activeMonth,updateMandatoryPaymentBundle]);
+  }, [financialSettings,currentMonthKey,debts,allTransactions,activeMonth,updateMandatoryPaymentBundle,personalDisplayOnly,displayDebts,relevantMandatoryExpenses]);
 
   const sharedLedger = familyProjection.ledger;
+  const personalOpeningKnown=profileOpeningKnown&&familyProjection.ledgerKnown;
+  const reserveKnown=personalOpeningKnown&&!reserveRestricted&&catalogReady;
   const savingsAmount = familyProjection.savingsReserve;
   const manualReserved = familyProjection.manualReserve;
   const reservedAmount = familyProjection.reservedAmount;
   const availableBalance = familyProjection.availableBalance;
-  const dailyLimit = personalOpeningKnown ? budgetDailyLimit(sharedLedger, reservedAmount, daysRemaining) : 0;
-
-  // Today's spending
-  const todayTransactions = useMemo(() => {
-    const todayStr = realToday.toDateString();
-    return transactions.filter(t => {
-      const d = parseBudgetTransactionDate(t.date);
-      return d.toDateString() === todayStr && t.type === 'expense' && !isSavingsAccountTransfer(t);
-    });
-  }, [transactions, realToday]);
-
-  const spentToday = useMemo(() => {
-    return sumMoney(todayTransactions.map(t => t.amount));
-  }, [todayTransactions]);
-
-  const isOverDailyLimit = dailyLimit > 0 && spentToday > dailyLimit;
-  const overLimitDelta = money(Math.max(0,cents(spentToday)-cents(dailyLimit)));
-  const dailyLimitDisplay=overviewLimitState(spentToday,dailyLimit);
+  const dailyGuide=familyProjection.dailyGuide;
+  const guideKnown=reserveKnown&&dailyGuide?.allowance!=null;
+  const dailyLimit=guideKnown?dailyGuide!.allowance!:0;
+  // Actual daily expenses are shown separately from the cap on non-reserved spending.
+  const spentToday=dailyGuide?.actualSpent??0;
+  const guideSpent=guideKnown?dailyGuide!.outsideReserveSpent:0;
+  const backedToday=guideKnown?dailyGuide!.reserveBackedSpent:0;
+  const isOverDailyLimit=guideKnown&&guideSpent>dailyLimit;
+  const overLimitDelta=guideKnown?dailyGuide!.overage??0:0;
+  const dailyLimitDisplay=overviewLimitState(guideSpent,dailyLimit);
   const dailyUsagePercent=dailyLimitDisplay?.barWidth??0;
   const dailyUsageLabel=(dailyLimitDisplay?.percentage??0).toLocaleString("ru-RU",{maximumFractionDigits:1})+"%";
 
   const periodComparison=useMemo(()=>overviewPeriodComparison(filteredTransactions,activeMonth,realToday),[filteredTransactions,activeMonth,currentDay]);
   const monthResult=overviewMonthResult(displayMonthIncome,displayMonthSpent);
-  const remainingToday=overviewRemainingToday(dailyLimit,spentToday,personalOpeningKnown);
+  const remainingToday=overviewRemainingToday(dailyLimit,guideSpent,guideKnown);
 
   // A family budget target must not be reported as a personal spending target.
   const guideApplicable = budgetMode === 'family' || personalOnly;
-  const futureDues=warmFutureDues(detailedMandatoryExpenses,new Date(activeMonth.getFullYear(),activeMonth.getMonth()+1,0).getDate(),currentDay,guideApplicable);
-  const chartDailyLimit = overviewChartGuide('day', settings.targetMonthlyBudget, dailyLimit, guideApplicable).value;
+  const futureDues=warmFutureDues(detailedMandatoryExpenses.filter(item=>!item.amountMismatch&&!item.restrictedLink&&!item.noScheduledPayment),new Date(activeMonth.getFullYear(),activeMonth.getMonth()+1,0).getDate(),currentDay,guideApplicable);
+  const chartDailyLimit = 0; // Actual historical expense bars include mandatory payments; no retrospective daily-guide comparison.
   const actualMonthlyLimit=overviewChartGuide('month',settings.targetMonthlyBudget,dailyLimit,guideApplicable).value;
   // The financial draft is month-specific; the visual odometer retains its
   // significance tracks across month changes only within the SAME actor/scope.
@@ -391,20 +408,21 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   const reportScopeKey=rollingMoneyScopeKey+':'+currentMonthKey;
   const reportPersonal=personalOnly||budgetMode==='personal';
   const reportOwnKnown=familyId?familyWorkspace.policyStatus==='ready'&&familyWorkspace.membersStatus==='ready'&&Boolean(familyWorkspace.ownMemberId):currentMember.id!=='unlinked';
-  const reportFlowKnown=!reportPersonal||reportOwnKnown;
-  const reportBalanceKnown=isCurrentCalendarMonth&&(personalOnly?reportOwnKnown&&(familyId?familyPersonalOpeningKnown:personalOpeningKnown):budgetMode==='family'&&personalOpeningKnown);
+  const reportFlowKnown=personalHistoryKnown&&(!reportPersonal||reportOwnKnown);
+  const reportBalanceKnown=isCurrentCalendarMonth&&familyProjection.ledgerKnown&&(personalOnly?reportOwnKnown&&(familyId?familyPersonalOpeningKnown:personalOpeningKnown):budgetMode==='family'&&personalOpeningKnown);
   const reportVisible=solisActive&&financialDataStatus==='ready'&&settingsReady&&monthReport?.scope===reportScopeKey;
-  const reportValues=useMemo(()=>reportVisible&&reportFlowKnown?buildMonthlyBudgetReport(filteredTransactions,categories,settings.categoryBudgets??{},activeMonth):null,[reportVisible,reportFlowKnown,filteredTransactions,categories,settings.categoryBudgets,activeMonth]);
-  const reportDeposits=reportFlowKnown?sumMoney(currentMonthTransactions.filter(t=>t.type==='expense'&&isSavingsAccountTransfer(t)).map(t=>t.amount)):null;
+  const reportValues=useMemo(()=>reportVisible&&reportFlowKnown?buildMonthlyBudgetReport(actualFilteredTransactions,categories,settings.categoryBudgets??{},activeMonth):null,[reportVisible,reportFlowKnown,actualFilteredTransactions,categories,settings.categoryBudgets,activeMonth]);
+  const reportDeposits=reportFlowKnown?sumMoney(actualMonthTransactions.filter(t=>t.type==='expense'&&isSavingsAccountTransfer(t)).map(t=>t.amount)):null;
   const reportRows:readonly SolisReportItem[]=[
     {id:'income',label:'Реальные доходы',value:reportValues?.income??null},
     {id:'expense',label:'Потребительские расходы',value:reportValues?.expense??null},
     {id:'deposits',label:'Переводы в накопления (отдельно)',value:reportDeposits},
+    ...(reportFlowKnown&&futureMonthTransactions.length?[{id:'future-income',label:'Будущие внесённые доходы',value:futureMonthTotals.income},{id:'future-expense',label:'Будущие внесённые расходы',value:futureMonthTotals.expense},{id:'future-deposits',label:'Будущие переводы в накопления',value:futureDeposits},{id:'future-withdrawals',label:'Будущие переводы из накоплений',value:futureWithdrawals}]:[]),
     {id:'balance',label:'Текущий учётный остаток',value:reportBalanceKnown?sharedLedger:null},
-    {id:'reserve',label:'Общий резерв',value:reportBalanceKnown?reservedAmount:null},
-    {id:'available',label:'Доступно к тратам',value:reportBalanceKnown?availableBalance:null}
+    {id:'reserve',label:'Общий резерв',value:reportBalanceKnown&&!reserveRestricted&&catalogReady?reservedAmount:null},
+    {id:'available',label:'Доступно к тратам',value:reportBalanceKnown&&!reserveRestricted&&catalogReady?availableBalance:null}
   ];
-  const reportNote=!reportFlowKnown?'Свяжите свой аккаунт с участником семьи, чтобы видеть личные операции.':!reportBalanceKnown?(reportPersonal&&!personalOnly?'Семейный остаток не относится к фильтру личных операций.':!isCurrentCalendarMonth?'Учётный остаток и резерв показаны только для текущего месяца; исторический остаток не рассчитывается.':'Начальный остаток личного бюджета не подтверждён.'):'Резерв не является расходом. Остаток рассчитан по сохранённым операциям, это не банковская выписка.';
+  const reportNote=reserveRestricted?'Резерв и доступная сумма скрыты: связанные обязательства недоступны в личном режиме.':!reportFlowKnown?'Личный профиль не подтверждён. Дождитесь синхронизации или проверьте привязку участника.':!reportBalanceKnown?(reportPersonal&&!personalOnly?'Семейный остаток не относится к фильтру личных операций.':!isCurrentCalendarMonth?'Учётный остаток и резерв показаны только для текущего месяца; исторический остаток не рассчитывается.':personalOnly&&!profileOpeningKnown?'Начальный остаток личного бюджета не задан или не подтверждён.':!familyProjection.ledgerKnown?'Начальный остаток ещё не действует или его дата некорректна.':'Начальный остаток личного бюджета не подтверждён.'):'Резерв не является расходом. Остаток рассчитан по операциям по сегодня, это не банковская выписка.';
   useEffect(()=>{if(!solisActive||financialDataStatus!=='ready'||!settingsReady||monthReport&&monthReport.scope!==reportScopeKey)setMonthReport(null);},[solisActive,financialDataStatus,settingsReady,reportScopeKey,monthReport]);
   const openMonthReport=()=>{if(solisActive&&financialDataStatus==='ready'&&settingsReady)setMonthReport({scope:reportScopeKey,open:true});};
   const closeMonthReport=()=>setMonthReport(previous=>previous?{...previous,open:false}:null);
@@ -475,14 +493,12 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       const points: { label: string; fullLabel: string; dateObj: Date; amount: number; futureAmount:number; limit: number; isHigh: boolean; isCurrent: boolean; isFuture: boolean }[] = [];
       let sum = 0;
       let max = 0;
-      let compliantDays = 0;
 
       for (let d = 1; d <= daysInMonth; d++) {
         const amt = dailyExpensesMap[d] || 0;
         if (d <= currentDay) {
           sum = sumMoney([sum,amt]);
           if (amt > max) max = amt;
-          if (chartDailyLimit <= 0 || amt <= chartDailyLimit) compliantDays++;
         }
         const fullDateStr = new Date(year, month, d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
         points.push({
@@ -492,14 +508,13 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           amount: amt,
           futureAmount: d <= currentDay ? 0 : amt,
           limit: chartDailyLimit,
-          isHigh: chartDailyLimit > 0 && d <= currentDay ? amt > chartDailyLimit : false,
+          isHigh: false,
           isCurrent: isCurrentCalendarMonth && d === currentDay,
           isFuture: d > currentDay
         });
       }
 
       const avg = currentDay > 0 ? money(Math.round(cents(sum) / currentDay)) : 0;
-      const complianceRate = currentDay > 0 ? Math.round((compliantDays / currentDay) * 100) : 100;
 
       return {
         points,
@@ -507,10 +522,9 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         max,
         elapsedCount:currentDay,
         limit: chartDailyLimit,
-        limitLabel: chartDailyLimit > 0 ? `Лимит ${chartDailyLimit.toLocaleString('ru-RU')} ₽` : '',
-        subtitle: budgetMode === 'family' ? 'Семейные расходы и дневной ориентир' : personalOnly?'Личные расходы и дневной ориентир':'Личные расходы без семейного лимита',
-        complianceRate,
-        complianceText: chartDailyLimit > 0 ? `По текущему ориентиру: ${compliantDays} из ${currentDay} дней` : budgetMode === 'personal' && !personalOnly ? 'Семейный лимит не применяется к личному графику' : 'Лимит на день не задан'
+        limitLabel: '',
+        subtitle: budgetMode === 'family' ? 'Фактические семейные расходы' : 'Фактические личные расходы',
+        complianceText: budgetMode === 'personal' && !personalOnly ? 'Семейный лимит не применяется к личному графику' : 'Утренний ориентир относится только к сегодняшним расходам вне резерва'
       };
     }
 
@@ -544,7 +558,6 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       let sum = 0;
       let max = 0;
       let passedDaysCount = 0;
-      let compliantDays = 0;
 
       const points = weekDays.map((w) => {
         const amt = dailyExpensesMap[w.dateString] || 0;
@@ -552,7 +565,6 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           sum = sumMoney([sum,amt]);
           if (amt > max) max = amt;
           passedDaysCount++;
-          if (chartDailyLimit <= 0 || amt <= chartDailyLimit) compliantDays++;
         }
 
         const fullDateStr = w.date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
@@ -563,14 +575,13 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           amount: amt,
           futureAmount: w.isPassedOrToday ? 0 : amt,
           limit: chartDailyLimit,
-          isHigh: chartDailyLimit > 0 && w.isPassedOrToday ? amt > chartDailyLimit : false,
+          isHigh: false,
           isCurrent: w.isCurrent,
           isFuture: !w.isPassedOrToday
         };
       });
 
       const avg = passedDaysCount > 0 ? money(Math.round(cents(sum) / passedDaysCount)) : 0;
-      const complianceRate = passedDaysCount > 0 ? Math.round((compliantDays / passedDaysCount) * 100) : 100;
       const weekStartLabel = `${weekDays[0].dayNumber} ${weekDays[0].monthShort}`;
       const weekEndLabel = `${weekDays[6].dayNumber} ${weekDays[6].monthShort}`;
 
@@ -580,10 +591,9 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         max,
         elapsedCount:passedDaysCount,
         limit: chartDailyLimit,
-        limitLabel: chartDailyLimit > 0 ? `Лимит ${chartDailyLimit.toLocaleString('ru-RU')} ₽` : '',
+        limitLabel: '',
         subtitle: `Расходы по дням недели (${weekStartLabel} – ${weekEndLabel})`,
-        complianceRate,
-        complianceText: chartDailyLimit > 0 ? `По текущему ориентиру: ${compliantDays} из ${passedDaysCount} дней недели` : budgetMode === 'personal' && !personalOnly ? 'Семейный лимит не применяется к личному графику' : 'Лимит на день не задан'
+        complianceText: budgetMode === 'personal' && !personalOnly ? 'Семейный лимит не применяется к личному графику' : 'Утренний ориентир относится только к сегодняшним расходам вне резерва'
       };
     }
 
@@ -650,7 +660,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
   // One common kopeck-accurate root-category allocation for Budget and Overview.
   const categoryBreakdown = useMemo(() => {
-    const grouped = buildBudgetCategoryBreakdown(currentMonthTransactions, categories);
+    const grouped = buildBudgetCategoryBreakdown(actualMonthTransactions, categories);
     const total = sumMoney(grouped.map(category => category.sum));
     const items = grouped.map(category => {
       const original = categories.find(item=>item.id===category.id);
@@ -666,7 +676,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       };
     });
     return { total, items };
-  }, [currentMonthTransactions, categories]);
+  }, [actualMonthTransactions, categories]);
 
   // Shopping Items (Active top 4)
   const activeShoppingItems = presentedShoppingItems.filter(i=>!i.completed);
@@ -674,7 +684,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   // Recent Transactions (top 4)
   const recentTransactions = useMemo(() => {
     return [...currentMonthTransactions]
-      .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+      .sort((a,b)=>{const aTime=parseBudgetTransactionDate(a.date).getTime(),bTime=parseBudgetTransactionDate(b.date).getTime();return (Number.isFinite(bTime)?bTime:-Infinity)-(Number.isFinite(aTime)?aTime:-Infinity)||a.id.localeCompare(b.id);})
       .slice(0, 4);
   }, [currentMonthTransactions]);
 
@@ -728,34 +738,19 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
   // Future / upcoming events for the rest of current week
   const {start:weekStart,end:weekEnd,label:weekLabel}=overviewUpcomingWeek(realToday);
-  const upcomingWeekEvents = useMemo(() => {
-    return (events || [])
-      .filter(e => {
-        if (!e.date) return false;
-        return e.date >= weekStart && e.date <= weekEnd;
-      })
-      .sort((a, b) => {
-        if (a.date !== b.date) return a.date.localeCompare(b.date);
-        return (a.time || '').localeCompare(b.time || '');
-      });
-  }, [events,weekStart,weekEnd]);
+  const upcomingWeekEvents=useMemo(()=>upcomingAgenda(events,weekStart,Math.round((Date.parse(weekEnd)-Date.parse(weekStart))/86400000)+1),[events,weekStart,weekEnd]);
+  const calendarStatus=!familyCalendarReady?<p role="status" data-testid="overview-calendar-pending" className="text-sm text-[var(--terra-muted)]">{workspaceConfirmed.plans?'Последний подтверждённый календарь. Идёт синхронизация.':'Календарь пока не подтверждён.'}</p>:null;
+
 
   const savingsProjection=projectSavingsAccount({
     opening:settings.savingsAccountOpening,transactions,
     scope:personalOnly?{kind:'personal',memberId:members.find(m=>m.userId===firebaseUser?.uid)?.id||''}:{kind:'shared'},
-    asOf:budgetTransactionDay(realToday.toISOString())??''
+    asOf:budgetToday
   });
-  const savingsSummary=settings.savingsAccountOpening!=null?<div data-testid="overview-savings-account" className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 py-1 text-sm">
-    <span className="text-[var(--terra-muted)]">Накопительный счёт</span>
-    <strong className="tabular-nums text-[var(--terra-ink)] [overflow-wrap:anywhere]">{solisSavingsLabel(savingsProjection,Boolean(settings.privacyMode),formatBudgetMoney)}</strong>
-    {!settings.privacyMode&&savingsProjection.status==='overdrawn'&&<p className="basis-full text-xs text-[var(--terra-danger-text)]">Проверьте начальный остаток и переводы</p>}
-  </div>:<button type="button" data-testid="overview-savings-setup" onClick={onOpenSettings} aria-label="Настроить накопительный счёт" className="terra-overview-savings-setup min-h-[44px] w-full flex flex-wrap items-center justify-between gap-1 text-left rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
-    <span className="text-sm text-[var(--terra-muted)]">Накопительный счёт</span><span className="text-sm font-semibold text-[var(--terra-primary-text)] inline-flex items-center gap-1">Настроить<ChevronRight size={14} aria-hidden="true"/></span>
-  </button>;
-  const wideAccountMoney=!settings.privacyMode&&(formatAmount(reservedAmount).length>12||(savingsProjection.balance!==null&&formatBudgetMoney(savingsProjection.balance).length>12));
-  const balanceExplanation = personalOnly
-    ? (personalOpeningKnown ? null : 'Начальный остаток не задан. Это итог операций, а не остаток на счетах.')
-    : budgetMode==='personal' ? 'Баланс и дневной ориентир остаются семейными.' : null;
+  const wideAccountMoney=!settings.privacyMode&&(!reserveRestricted&&formatAmount(reservedAmount).length>12||(savingsProjection.balance!==null&&formatBudgetMoney(savingsProjection.balance).length>12));
+  const balanceExplanation = reserveRestricted?'Резерв и расчёт доступных средств недоступны из-за связи с другими обязательствами. Откройте общий бюджет.':!profileOpeningKnown&&personalOnly?'Начальный остаток личного бюджета не задан или не подтверждён. Доходы и расходы показаны по операциям.':!familyProjection.ledgerKnown?'Начальный остаток ещё не действует или его дата некорректна.':personalOnly
+    ? (personalOpeningKnown ? (!isCurrentCalendarMonth?'Учётный баланс на сегодня.':null) : 'Начальный остаток не задан. Это итог операций, а не остаток на счетах.')
+    : budgetMode==='personal' ? 'Баланс и дневной ориентир остаются семейными.' : !isCurrentCalendarMonth?'Учётный баланс на сегодня.':null;
   const monthLimit=overviewLimitState(displayMonthSpent,totalMonthlyLimit);
   const limitDetails=!settings.privacyMode&&monthLimit?<div data-testid="overview-month-limit" data-limit-status={monthLimit.status} className="space-y-1.5 min-w-0">
     <div className="flex flex-wrap justify-between items-baseline gap-x-2 gap-y-1 text-xs">
@@ -772,24 +767,34 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   </div>:null;
   // A selected past month's reserve must not change today's headline.
   const showAvailable = isCurrentCalendarMonth && !settings.privacyMode &&
-    personalOpeningKnown && reservedAmount > 0 && sharedLedger >= 0;
+    reserveKnown && reservedAmount > 0 && sharedLedger >= 0;
   const headlineBalance = showAvailable ? availableBalance : sharedLedger;
+  const headlineHeading=showAvailable?(personalOnly?'Доступно сейчас после резерва':'Семье доступно сейчас после резерва'):(personalOnly?'Личный баланс':'Семейный баланс')+(!isCurrentCalendarMonth?' на сегодня':'');
   const ledgerDetail = (formatted:string) => showAvailable && <div className="heritage-ledger">
     <span>{personalOnly?'Основной баланс':'Семейный баланс'}</span>
     <strong>{formatted} ₽</strong>
   </div>;
+  const reserveLinkAvailable=catalogReady&&personalOpeningKnown;
+  const reserveLinkLabel=reserveLinkAvailable?(personalOnly?'Открыть подробности резерва':'Открыть подробности семейного резерва'):!familyId&&!personalOpeningKnown&&catalogReady?'Настроить начальный остаток':'Открыть настройки';
+  const reserveLinkTitle=reserveLinkAvailable?(personalOnly?'Резерв':'Семейный резерв'):reserveLinkLabel;
+  const reserveLinkValue=reserveRestricted?'Недоступно':!catalogReady?'—':!reserveKnown&&!settings.privacyMode?'Не рассчитано':formatAmount(reservedAmount);
+  const reserveEquationPrefix=showAvailable?<span className="solis-equation-minus" aria-hidden="true">−</span>:null;
   const wideBalance = !settings.privacyMode && formatAmount(headlineBalance).length > 12;
   const wideMonthlyMoney = !settings.privacyMode && Math.max(formatAmount(displayMonthIncome).length,formatAmount(displayMonthSpent).length)>12;
   const monthMoneyPair = <dl data-overview-month-money data-wide-money={wideMonthlyMoney} className="terra-overview-money-pair grid grid-cols-2 gap-3 tabular-nums">
-    <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">{!personalOnly&&budgetMode==='personal'?'Личные доходы':'Доходы за месяц'}</dt><dd className="terra-overview-summary-value text-base leading-snug font-semibold text-[var(--terra-primary-text)] [overflow-wrap:anywhere]">{settings.privacyMode?'••••••':formatAmount(displayMonthIncome)+' ₽'}</dd></div>
-    <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">{!personalOnly&&budgetMode==='personal'?'Личные расходы':'Расходы за месяц'}</dt><dd className="terra-overview-summary-value text-base leading-snug font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere]">{settings.privacyMode?'••••••':formatAmount(displayMonthSpent)+' ₽'}</dd></div>
+    <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">{!personalOnly&&budgetMode==='personal'?'Личные доходы':'Доходы за месяц'}</dt><dd className="terra-overview-summary-value text-base leading-snug font-semibold text-[var(--terra-primary-text)] [overflow-wrap:anywhere]">{settings.privacyMode?'••••••':!personalHistoryKnown?'—':formatAmount(displayMonthIncome)+' ₽'}</dd></div>
+    <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">{!personalOnly&&budgetMode==='personal'?'Личные расходы':'Расходы за месяц'}</dt><dd className="terra-overview-summary-value text-base leading-snug font-semibold text-[var(--terra-ink)] [overflow-wrap:anywhere]">{settings.privacyMode?'••••••':!personalHistoryKnown?'—':formatAmount(displayMonthSpent)+' ₽'}</dd></div>
   </dl>;
-  const monthResultRow=<p data-testid="overview-month-result" className="terra-overview-month-result flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs"><span className="text-[var(--terra-muted)]">Результат месяца</span><strong className={'tabular-nums text-sm '+(!settings.privacyMode&&monthResult<0?'text-[var(--terra-danger-text)]':!settings.privacyMode&&monthResult>0?'text-[var(--terra-primary-text)]':'text-[var(--terra-ink)]')}>{settings.privacyMode?'••••••':(monthResult>0?'+':'')+formatAmount(monthResult)+' ₽'}</strong></p>;
-  const monthMoneyGroup=<div className="terra-overview-month-group min-w-0" data-wide-money={wideMonthlyMoney||(!settings.privacyMode&&formatAmount(monthResult).length>12)}>{monthMoneyPair}{monthResultRow}</div>;
-  const attention=overviewAttention(detailedMandatoryExpenses.map(x=>({id:x.expense.id,name:x.expense.name,day:x.expense.day,amountNeeded:x.amountNeeded,isPaid:x.isPaid})),currentMonthTransactions,categories.map(c=>c.id),realToday,0);
-  const categoryBudgetRows=guideApplicable?buildCategoryBudgetRows(currentMonthTransactions,categories,settings.categoryBudgets??{}):[];
+  const monthResultRow=<p data-testid="overview-month-result" className="terra-overview-month-result flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs"><span className="text-[var(--terra-muted)]">Результат месяца</span><strong className={'tabular-nums text-sm '+(!settings.privacyMode&&monthResult<0?'text-[var(--terra-danger-text)]':!settings.privacyMode&&monthResult>0?'text-[var(--terra-primary-text)]':'text-[var(--terra-ink)]')}>{settings.privacyMode?'••••••':!personalHistoryKnown?'—':(monthResult>0?'+':'')+formatAmount(monthResult)+' ₽'}</strong></p>;
+  const historyStatus=<p role="status" data-testid="overview-personal-history-pending" className="text-sm text-[var(--terra-muted)]">Личный профиль не подтверждён. Дождитесь синхронизации или проверьте привязку участника.</p>;
+  const legacyAmountNotice=legacyAmountIssueCount>0&&!personalDisplayOnly?<p role="status" data-testid="overview-legacy-amount" className="text-xs text-[var(--terra-muted)]">Есть записи со старым или некорректным форматом суммы. Для расчёта используется существующая нормализация. Автоматическое исправление исходных записей не выполняется.</p>:null;
+  const monthMoneyGroup=<div className="terra-overview-month-group min-w-0" data-wide-money={wideMonthlyMoney||(!settings.privacyMode&&formatAmount(monthResult).length>12)}>{monthMoneyPair}{monthResultRow}{legacyAmountNotice}{!personalHistoryKnown&&historyStatus}{personalHistoryKnown&&!settings.privacyMode&&futureMonthTransactions.length>0&&<p data-testid="overview-future-booked" className="text-xs text-[var(--terra-muted)]">Будущие записи не входят в факт: доходы {formatAmount(futureMonthTotals.income)} ₽, расходы {formatAmount(futureMonthTotals.expense)} ₽{futureDeposits||futureWithdrawals?<> · в накопления {formatAmount(futureDeposits)} ₽, из накоплений {formatAmount(futureWithdrawals)} ₽</>:null}</p>}</div>;
+  const amountMismatches=detailedMandatoryExpenses.filter(item=>!item.noScheduledPayment&&(item.amountMismatch||item.restrictedLink));
+  const attention=overviewAttention(detailedMandatoryExpenses.filter(item=>!item.amountMismatch&&!item.restrictedLink&&!item.noScheduledPayment).map(x=>({id:x.expense.id,name:x.expense.name,day:x.expense.day,amountNeeded:x.amountNeeded,isPaid:x.isPaid})),catalogReady?actualMonthTransactions:[],categories.map(c=>c.id),realToday,0);
+  const categoryBudgetRows=guideApplicable&&catalogReady?buildCategoryBudgetRows(actualMonthTransactions,categories,settings.categoryBudgets??{}):[];
   const categoryOverages=categoryBudgetRows.filter(x=>x.overLimit);
-  const attentionCount=attention.payments.length+attention.missingIds.length+categoryOverages.length;
+  const limitIssues=catalogReady?categoryBudgetIssues(categories,settings.categoryBudgets??{}):[];
+  const attentionCount=amountMismatches.length+attention.payments.length+attention.missingIds.length+categoryOverages.length;
   const attentionCard=isCurrentCalendarMonth&&!settings.privacyMode&&attentionCount>0?<details data-testid="overview-attention" className="terra-overview-attention">
     <summary data-overview-attention-toggle aria-label={"Требует внимания "+attentionCount} className="terra-overview-attention-toggle min-h-[44px] rounded-lg cursor-pointer">
       <AlertTriangle size={17} className="shrink-0 text-[var(--terra-offline-text)]" aria-hidden="true"/>
@@ -797,21 +802,23 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       <ChevronDown size={16} className="terra-attention-chevron shrink-0" aria-hidden="true"/>
     </summary>
     <div className="terra-overview-attention-items divide-y divide-[var(--terra-border)]">
+      {amountMismatches.length>0&&<button type="button" onClick={()=>setIsReserveModalOpen(true)} className="min-h-[44px] w-full flex items-center gap-2 text-left py-1 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><AlertTriangle size={16} className="shrink-0 text-[var(--terra-offline-text)]" aria-hidden="true"/><span className="min-w-0 flex-1 text-sm">{reserveRestricted?'Связанные обязательства недоступны':'Суммы платежей требуют сверки'} · {amountMismatches.length}</span><ChevronRight size={16} aria-hidden="true"/></button>}
       {attention.payments.length>0&&<button type="button" onClick={()=>setIsReserveModalOpen(true)} className="min-h-[44px] w-full flex items-center gap-2 text-left py-1 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><AlertTriangle size={16} className="shrink-0 text-[var(--terra-offline-text)]" aria-hidden="true"/><span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">{attention.payments[0].name} · {attention.payments[0].days<0?'Просрочен':attention.payments[0].days===0?'Сегодня':attention.payments[0].days===1?'Завтра':'Через '+attention.payments[0].days+' дн.'}<span className="block text-xs text-[var(--terra-muted)]">К оплате {formatAmount(attention.payments[0].amountNeeded)} ₽{attention.payments.length>1?' · ещё '+(attention.payments.length-1):''}</span></span><ChevronRight size={14} className="shrink-0" aria-hidden="true"/></button>}
       {categoryOverages.length>0&&<button type="button" onClick={()=>onNavigateTab('budget-dashboard')} className="min-h-[44px] w-full flex items-center gap-2 text-left py-1 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><AlertTriangle size={16} className="shrink-0 text-[var(--terra-danger-text)]" aria-hidden="true"/><span className="min-w-0 flex-1 text-sm [overflow-wrap:anywhere]">Превышены лимиты категорий: {categoryOverages.length}</span><ChevronRight size={14} className="shrink-0" aria-hidden="true"/></button>}
       {attention.missingIds.length>0&&<button type="button" aria-label="Проверить первую операцию без категории" onClick={()=>{const tx=currentMonthTransactions.find(t=>t.id===attention.missingIds[0]);if(tx)onEditTransaction(tx);}} className="min-h-[44px] w-full flex items-center gap-2 text-left py-1 rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><Tag size={16} className="shrink-0 text-[var(--terra-muted)]" aria-hidden="true"/><span className="min-w-0 flex-1 text-sm">Без категории: {attention.missingIds.length}<span className="block text-xs text-[var(--terra-muted)]">Проверить операцию</span></span><ChevronRight size={14} className="shrink-0" aria-hidden="true"/></button>}
     </div>
   </details>:null;
-  const solisLimits=guideApplicable&&!settings.privacyMode?<section className="solis-category-limits" data-testid="solis-category-limits">
+  const solisLimits=guideApplicable&&catalogReady&&!settings.privacyMode?<section className="solis-category-limits" data-testid="solis-category-limits">
     <div className="solis-limits-heading"><h3>Лимиты по категориям</h3><button type="button" className="terra-overview-link min-h-[44px]" onClick={openSolisLimits}>Настроить <ChevronRight size={14} aria-hidden="true"/></button></div>
-    {categoryBudgetRows.length===0?<p className="text-sm text-[var(--terra-muted)]">Лимиты по категориям не заданы</p>:categoryBudgetRows.slice(0,6).map(row=><div key={row.categoryId} className="solis-limit-row">
+    {limitIssues.length>0&&<p role="status" className="text-xs text-[var(--terra-muted)]">Лимиты требуют проверки: {limitIssues.length}. Они не входят в расчёт.</p>}
+    {categoryBudgetRows.length===0&&limitIssues.length===0?<p className="text-sm text-[var(--terra-muted)]">Лимиты по категориям не заданы</p>:categoryBudgetRows.slice(0,6).map(row=><div key={row.categoryId} className="solis-limit-row">
       <div><span>{row.label}</span><strong>{formatAmount(row.spent)} / {formatAmount(row.limit)} ₽</strong></div>
       <div className="solis-limit-rail" role="progressbar" aria-label={'Лимит: '+row.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={row.percentage} aria-valuetext={formatAmount(row.spent)+' из '+formatAmount(row.limit)+' ₽'}><span data-over-limit={row.overLimit} style={{width:row.percentage+'%'}}/></div>
     </div>)}
     {categoryBudgetRows.length>6&&<button type="button" className="terra-overview-link min-h-[44px]" onClick={openSolisLimits}>Все лимиты</button>}
   </section>:null;
-  const dailyStatusText=overviewDailyStatusText(Boolean(settings.privacyMode),personalOpeningKnown,dailyLimit,isOverDailyLimit,overLimitDelta,remainingToday);
-  const wideDailyMoney = !settings.privacyMode && Math.max(formatAmount(dailyLimit).length,formatAmount(spentToday).length)>12;
+  const dailyStatusText=reserveRestricted?'Ориентир недоступен в личном режиме.':overviewDailyStatusText(Boolean(settings.privacyMode),guideKnown,dailyLimit,isOverDailyLimit,overLimitDelta,remainingToday);
+  const wideDailyMoney = !settings.privacyMode && Math.max(formatAmount(dailyLimit).length,formatAmount(guideSpent).length,formatAmount(spentToday).length)>12;
   const monthlyLimitEditor=!settings.privacyMode&&guideApplicable&&isCurrentCalendarMonth&&<WarmMonthlyLimitEditor
         confirmed={totalMonthlyLimit} spent={displayMonthSpent} scopeLabel={personalOnly?'Личный бюджет':'Семейный бюджет'}
         draft={shownLimitDraft} stale={staleLimitDraft} pending={Boolean(pendingLimit)} error={limitError} available={canEditMonthlyLimit}
@@ -835,17 +842,19 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         <span role="status" aria-atomic="true" data-testid="overview-daily-live-status" className={dailyStatusText?"text-sm tabular-nums font-semibold "+(isOverDailyLimit?"text-[var(--terra-danger-text)]":"text-[var(--terra-primary-text)]"):"sr-only"}>{dailyStatusText&&<><span className="sr-only">Дневной ориентир: </span>{dailyStatusText}</>}</span>
       </div>
       <dl className="terra-daily-pair" data-wide-money={wideDailyMoney}>
-        <div className={!settings.privacyMode&&personalOpeningKnown&&dailyLimit>0&&spentToday===0?"sr-only":"min-w-0"}><dt className="text-xs text-[var(--terra-muted)]">Ориентир на день</dt><dd className="terra-overview-summary-value text-base leading-snug font-semibold tabular-nums [overflow-wrap:anywhere]">{settings.privacyMode?'••••••':personalOpeningKnown?formatAmount(dailyLimit)+' ₽':'—'}</dd></div>
-        <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Потрачено</dt><dd className={`terra-overview-summary-value text-base leading-snug font-semibold tabular-nums [overflow-wrap:anywhere] ${!settings.privacyMode&&isOverDailyLimit?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]'}`}>{formatAmount(spentToday)}{!settings.privacyMode&&' ₽'}</dd></div>
+        <div className={!settings.privacyMode&&guideKnown&&dailyLimit>0&&guideSpent===0?"sr-only":"min-w-0"}><dt className="text-xs text-[var(--terra-muted)]">Утренний ориентир</dt><dd className="terra-overview-summary-value text-base leading-snug font-semibold tabular-nums [overflow-wrap:anywhere]">{settings.privacyMode?'••••••':guideKnown?formatAmount(dailyLimit)+' ₽':'—'}</dd></div>
+        <div className="min-w-0"><dt className="text-xs text-[var(--terra-muted)]">Потрачено вне резерва</dt><dd className={`terra-overview-summary-value text-base leading-snug font-semibold tabular-nums [overflow-wrap:anywhere] ${!settings.privacyMode&&isOverDailyLimit?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]'}`}>{settings.privacyMode?'••••••':guideKnown?formatAmount(guideSpent)+' ₽':'—'}</dd></div>
       </dl>
-      {!settings.privacyMode&&personalOpeningKnown&&dailyLimit>0&&<div className="space-y-1.5">
+      {!settings.privacyMode&&<p data-testid="overview-today-factual" className="text-xs text-[var(--terra-muted)]">Всего потрачено: {formatAmount(spentToday)} ₽{guideKnown&&backedToday>0?<> · из резерва {formatAmount(backedToday)} ₽</>:null}</p>}
+      {!settings.privacyMode&&guideKnown&&<p data-testid="overview-guide-basis" className="text-xs text-[var(--terra-muted)]" title="Ориентир не хранится как отдельный утренний снимок; изменение настроек резерва пересчитывает его.">Расчёт на начало дня по текущим настройкам.</p>}
+      {!settings.privacyMode&&guideKnown&&dailyLimit>0&&<div className="space-y-1.5">
         <div role="progressbar" aria-label="Использование дневного ориентира" aria-valuemin={0} aria-valuemax={100} aria-valuenow={dailyUsagePercent} aria-valuetext={dailyUsageLabel+" использовано"} className="h-2 bg-[var(--terra-soft)] rounded-full overflow-hidden">
           <div className={`h-full rounded-full terra-progress ${isOverDailyLimit?'bg-[var(--terra-danger-text)]':'bg-[var(--terra-primary-solid)]'}`} style={{width:dailyUsagePercent+'%'}}/>
         </div>
       </div>}
-      {!personalOpeningKnown&&<p className="text-xs text-[var(--terra-muted)]">Укажите начальный остаток для расчёта ориентира.</p>}
-      {!settings.privacyMode&&personalOpeningKnown&&dailyLimit<=0&&<p className="text-xs text-[var(--terra-muted)]">{availableBalance<=0?'Нет свободных средств после резерва.':'Дневной ориентир сейчас равен нулю.'}</p>}
-      {!settings.privacyMode&&personalOpeningKnown&&isOverDailyLimit&&dailyLimit>0&&<button type="button" onClick={onOpenSettings} className="terra-overview-daily-settings min-h-[44px] justify-self-start text-sm font-semibold text-[var(--terra-primary-text)] rounded-lg hover:underline">Настройки бюджета</button>}
+      {!reserveKnown&&<p className="text-xs text-[var(--terra-muted)]">{reserveRestricted?'Ориентир недоступен в личном режиме.':!catalogReady?'Ориентир ожидает подтверждения категорий.':'Укажите начальный остаток для расчёта ориентира.'}</p>}
+      {!settings.privacyMode&&guideKnown&&dailyLimit<=0&&<p className="text-xs text-[var(--terra-muted)]">Утренний ориентир равен нулю. Текущий доступный остаток показан отдельно.</p>}
+      {!settings.privacyMode&&guideKnown&&isOverDailyLimit&&<button type="button" onClick={onOpenSettings} className="terra-overview-daily-settings min-h-[44px] justify-self-start text-sm font-semibold text-[var(--terra-primary-text)] rounded-lg hover:underline">Настройки бюджета</button>}
     </div>
   );
 
@@ -855,7 +864,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     const title=tx.note||tx.rawNote||catLabel;
     const member=members.find(m=>m.id===tx.memberId)?.name||'Участник';
     return <TerraTransactionRow key={tx.id||idx} tx={tx} category={cat} title={title}
-      detail={overviewHistoryDetail(title,catLabel,!personalOnly&&budgetMode==='family'?member:undefined)} privacy={Boolean(settings.privacyMode)} hideAccountScope={personalOnly}
+      detail={[overviewHistoryDetail(title,catLabel,!personalOnly&&budgetMode==='family'?member:undefined),(budgetTransactionDay(tx.date)??'')>budgetToday?'Будущая запись':''].filter(Boolean).join(' · ')} privacy={Boolean(settings.privacyMode)} hideAccountScope={personalOnly}
       onEdit={onEditTransaction} variant="overview"/>;
   })}</div>);
   const renderCategoryRows=()=>mobileCategories.slice(0,OVERVIEW_CATEGORY_PREVIEW_LIMIT).map((cat,idx)=><button type="button" key={cat.id||idx} onClick={()=>onDrillDown(cat.id||'all')}
@@ -963,6 +972,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               </div>}
           </section>),
     shopping: (showShopping && <QuickShoppingWidget
+            ready={shoppingReady&&(!familyId||Boolean(familyWorkspace.ownMemberId))} confirmed={workspaceConfirmed.shopping}
             activeShoppingItems={activeShoppingItems}
             displayShoppingItems={displayShoppingItems}
             newShoppingTitle={newShoppingTitle}
@@ -974,7 +984,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             onNavigateTab={onNavigateTab}
             liveParsedShopping={liveParsedShopping}
           />),
-    week_events: (showWeekEvents && upcomingWeekEvents.length > 0 && (
+    week_events: (showWeekEvents && (!familyCalendarReady||upcomingWeekEvents.length > 0) && (
             <section data-testid="overview-events-mobile" className={`${SURFACE_CARD} terra-layout-surface space-y-2`}>
               <div data-overview-section-head className="terra-overview-section-head terra-overview-event-head flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
@@ -985,7 +995,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                   {onOpenAddEventModal && (
                     <button
                       type="button"
-                      onClick={onOpenAddEventModal}
+                      disabled={!familyCalendarReady||Boolean(familyId&&!familyWorkspace.ownMemberId)} onClick={onOpenAddEventModal}
                       title="Запланировать событие"
                       aria-label="Создать событие"
                       className={`${TOOLBAR_ACTION} ${TOOLBAR_ACTION_IDLE} cursor-pointer`}
@@ -1005,7 +1015,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               </div>
 
               <div className="divide-y divide-[var(--terra-border)]">
-                {upcomingWeekEvents.slice(0,3).map((ev, idx) => {
+                {calendarStatus}{(workspaceConfirmed.plans?upcomingWeekEvents:[]).slice(0,3).map((ev, idx) => {
                   const evDate = new Date(/^\d{4}-\d{2}-\d{2}$/.test(ev.date)?ev.date+'T12:00:00':ev.date);
                   const dayOfWeekNames = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
                   const dayLabel = dayOfWeekNames[evDate.getDay()];
@@ -1017,7 +1027,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                   return (
                     <button type="button"
                       key={ev.id ? `mob-ev-${ev.id}` : `mob-ev-idx-${idx}`}
-                      onClick={() => onEditEvent ? onEditEvent(ev) : onNavigateTab('plans')}
+                      onClick={() => familyCalendarReady&&onEditEvent ? onEditEvent(ev) : onNavigateTab('plans')}
                       aria-label={`Открыть событие: ${ev.title}`}
                       className="min-h-[48px] w-full text-left px-1 py-2 rounded-lg terra-overview-event-row flex items-center justify-between gap-3 hover:bg-[var(--terra-soft)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)]"
                     >
@@ -1115,7 +1125,8 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               </div>
             </div>),
     shopping: (showShopping && <QuickShoppingWidget
-              activeShoppingItems={activeShoppingItems}
+              ready={shoppingReady&&(!familyId||Boolean(familyWorkspace.ownMemberId))} confirmed={workspaceConfirmed.shopping}
+            activeShoppingItems={activeShoppingItems}
               displayShoppingItems={displayShoppingItems}
               newShoppingTitle={newShoppingTitle}
               setNewShoppingTitle={setNewShoppingTitle}
@@ -1127,7 +1138,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               liveParsedShopping={liveParsedShopping}
               desktop
             />),
-    week_events: (showWeekEvents && upcomingWeekEvents.length > 0 && (
+    week_events: (showWeekEvents && (!familyCalendarReady||upcomingWeekEvents.length > 0) && (
               <div data-testid="overview-events-desktop" className={DASHBOARD_CARD+" terra-layout-surface space-y-2"}>
                 <div data-overview-section-head className="terra-overview-section-head terra-overview-event-head flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
@@ -1138,7 +1149,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                     {onOpenAddEventModal && (
                       <button
                         type="button"
-                        onClick={onOpenAddEventModal}
+                        disabled={!familyCalendarReady||Boolean(familyId&&!familyWorkspace.ownMemberId)} onClick={onOpenAddEventModal}
                         title="Запланировать событие"
                         aria-label="Создать событие"
                         className={ICON_ACTION+" "+TOOLBAR_ACTION_IDLE+" min-h-[44px] min-w-[44px]"}
@@ -1158,7 +1169,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                 </div>
 
                 <div className="divide-y divide-[var(--terra-border)] mt-1">
-                  {upcomingWeekEvents.slice(0, 3).map((ev, idx) => {
+                  {calendarStatus}{(workspaceConfirmed.plans?upcomingWeekEvents:[]).slice(0, 3).map((ev, idx) => {
                     const evDate = new Date(/^\d{4}-\d{2}-\d{2}$/.test(ev.date)?ev.date+'T12:00:00':ev.date);
                     const dayOfWeekNames = ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'];
                     const dayLabel = dayOfWeekNames[evDate.getDay()];
@@ -1170,7 +1181,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
                     return (
                       <button type="button"
                         key={ev.id ? `desk-ev-${ev.id}` : `desk-ev-idx-${idx}`}
-                        onClick={() => onEditEvent ? onEditEvent(ev) : onNavigateTab('plans')}
+                        onClick={() => familyCalendarReady&&onEditEvent ? onEditEvent(ev) : onNavigateTab('plans')}
                         aria-label={`Открыть событие: ${ev.title}`}
                         className="min-h-[48px] w-full text-left px-1 py-2 rounded-lg terra-overview-event-row flex items-center justify-between gap-3 hover:bg-[var(--terra-soft)] transition-colors cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--terra-focus)]"
                       >
@@ -1205,51 +1216,54 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
               </div>
             ))
   };
-  const firstAsideWidget=widgetOrder.find(id=>widgetVisible(id));
-  const chartInSummary=firstAsideWidget==='month_chart';
-  const solisPreviewPoints=solisObservedTrend(filteredTransactions,activeMonth,realToday);
+  const chartInSummary=widgetVisible('month_chart');
+  const observedPaymentIds=useMemo(()=>allocatedPaymentIds({bills:financialSettings.mandatoryExpenses??[],debts,transactions:actualTransactionsThrough(allTransactions,budgetToday)}),[financialSettings.mandatoryExpenses,debts,allTransactions,budgetToday]);
+  const solisPreviewPoints=solisObservedTrend(filteredTransactions,activeMonth,realToday,observedPaymentIds);
   // The canonical pace estimator is read-only. Month-end horizon is explicit,
   // and a private history cannot be projected against the shared cash balance.
-  const periodEstimate=!settings.privacyMode&&isCurrentCalendarMonth&&personalOpeningKnown&&(personalOnly||budgetMode==='family')&&solisEligibleExpenses(filteredTransactions,realToday).length>=2
-    ?forecastUntilSalary({transactions:solisEligibleExpenses(filteredTransactions,realToday),now:realToday,daysRemaining:new Date(activeMonth.getFullYear(),activeMonth.getMonth()+1,0).getDate()-currentDay+1,totalBalance:sharedLedger,reservedAmount}):null;
+  const periodEstimate=!settings.privacyMode&&isCurrentCalendarMonth&&reserveKnown&&(personalOnly||budgetMode==='family')&&currentDay<new Date(activeMonth.getFullYear(),activeMonth.getMonth()+1,0).getDate()&&solisEligibleExpenses(filteredTransactions,realToday,observedPaymentIds).length>=2
+    ?forecastUntilSalary({transactions:solisEligibleExpenses(filteredTransactions,realToday,observedPaymentIds),now:realToday,daysRemaining:new Date(activeMonth.getFullYear(),activeMonth.getMonth()+1,0).getDate()-currentDay,totalBalance:sharedLedger,reservedAmount}):null;
   const [solisTrendReveal,setSolisTrendReveal]=useState<SolisTrendReveal>({token:'',owner:null,phase:'waiting'});
-  const solisTrend=(owner:'mobile'|'desktop')=><SolisTrend owner={owner} reveal={solisTrendReveal} setReveal={setSolisTrendReveal} points={solisPreviewPoints} average={solisPreviewPoints.length?money(Math.round(cents(sumMoney(solisPreviewPoints.map(p=>p.amount)))/solisPreviewPoints.length)):0} guide={chartDailyLimit} estimate={periodEstimate?.hasHistory&&periodEstimate.projectedFreeBalance!==null&&periodEstimate.projectedSpending!==null?{balance:money(cents(sharedLedger)-cents(reservedAmount)-cents(periodEstimate.projectedSpending)),spending:periodEstimate.projectedSpending}:undefined} privateMode={Boolean(settings.privacyMode)} format={formatAmount} periodKey={rollingMoneyScopeKey+':'+currentMonthKey}/>;
-  const mobileChartLeads=widgetOrder.find(id=>widgetVisible(id))==='month_chart';
+  const solisEstimate=periodEstimate?.hasHistory&&periodEstimate.projectedFreeBalance!==null&&periodEstimate.projectedSpending!==null?{balance:money(cents(sharedLedger)-cents(reservedAmount)-cents(periodEstimate.projectedSpending)),spending:periodEstimate.projectedSpending}:undefined;
+  const solisTrend=(owner:'mobile'|'desktop')=>!personalHistoryKnown?<section data-testid='overview-personal-trend-pending'><h3 className={SECTION_HEADING}>Динамика расходов</h3>{historyStatus}</section>:<SolisTrend owner={owner} reveal={solisTrendReveal} setReveal={setSolisTrendReveal} points={solisPreviewPoints} average={solisPreviewPoints.length?money(Math.round(cents(sumMoney(solisPreviewPoints.map(p=>p.amount)))/solisPreviewPoints.length)):0} guide={guideKnown&&guideApplicable?dailyLimit:null} estimate={solisEstimate} privateMode={Boolean(settings.privacyMode)} format={formatAmount} periodKey={rollingMoneyScopeKey+':'+currentMonthKey}/>;
+  const forecastSummary=(owner:'mobile'|'desktop')=><details className="solis-forecast-disclosure"><summary><span><strong>{solisEstimate&&!settings.privacyMode?(solisEstimate.balance<0?'Прогноз дефицита':'Прогноз остатка'):'Динамика расходов'}</strong>{solisEstimate&&!settings.privacyMode&&<small>До конца месяца · динамика расходов</small>}</span><span className="solis-forecast-summary-value" data-negative={Boolean(solisEstimate&&!settings.privacyMode&&solisEstimate.balance<0)}>{solisEstimate&&!settings.privacyMode?formatAmount(solisEstimate.balance)+' ₽':'Подробнее'}<ChevronDown size={16} aria-hidden="true"/></span></summary>{solisTrend(owner)}</details>;
+  const mobileChartLeads=widgetVisible('month_chart');
 
   const stackWidgets=widgetOrder;
   const renderWidgets=(widgets:Record<OverviewWidgetId,React.ReactNode>,column?:readonly OverviewWidgetId[],order=widgetOrder)=>order
     .filter(id=>widgetVisible(id)&&(!column||column.includes(id)))
-    .map(id=><React.Fragment key={id}>{widgets[id]}</React.Fragment>);
+    .map(id=><React.Fragment key={id}>{id==='category_analysis'&&!catalogReady?<section className={DASHBOARD_CARD}><h3 className={SECTION_HEADING}>Категории</h3><p role="status" data-testid="overview-catalog-pending" className="text-sm text-[var(--terra-muted)]">{catalogStatus==='error'?'Каталог категорий недоступен.':'Каталог категорий пока не подтверждён.'}</p></section>:!personalHistoryKnown&&['month_chart','recent_transactions','category_analysis'].includes(id)?<section className={DASHBOARD_CARD}><h3 className={SECTION_HEADING}>{id==='month_chart'?'Динамика расходов':id==='recent_transactions'?'История операций':'Категории'}</h3>{historyStatus}</section>:widgets[id]}</React.Fragment>);
   const mobileAccountDetails = (<div className="terra-overview-funds-accounts" data-wide-money={wideAccountMoney}>
             {ledgerDetail(formatAmount(sharedLedger))}
-            <button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности резерва':'Открыть подробности семейного резерва'} aria-description={currentMonthName} className="terra-overview-reserve-link min-h-[44px] w-full flex flex-wrap items-center justify-between gap-2 text-left border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
-              <span className="text-sm text-[var(--terra-muted)]">{personalOnly?'Резерв':'Семейный резерв'}<span className="terra-overview-reserve-period"> · {currentMonthName}</span></span><span className="flex items-center gap-1 text-sm font-semibold tabular-nums text-[var(--terra-ink)] min-w-0 [overflow-wrap:anywhere]">{formatAmount(reservedAmount)}{!settings.privacyMode&&" ₽"}<ChevronRight size={16} aria-hidden="true"/></span>
+            {reserveEquationPrefix}
+            <button type="button" onClick={() => reserveLinkAvailable?setIsReserveModalOpen(true):onOpenSettings()} aria-label={reserveLinkLabel} aria-description={currentMonthName} className="terra-overview-reserve-link min-h-[44px] w-full flex flex-wrap items-center justify-between gap-2 text-left border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
+              <span className="text-sm text-[var(--terra-muted)]">{reserveLinkTitle}<span className="terra-overview-reserve-period"> · {currentMonthName}</span></span><span className="flex items-center gap-1 text-sm font-semibold tabular-nums text-[var(--terra-ink)] min-w-0 [overflow-wrap:anywhere]">{reserveLinkValue}{reserveKnown&&!settings.privacyMode&&" ₽"}<ChevronRight size={16} aria-hidden="true"/></span>
             </button>
-            {savingsSummary}
             </div>);
   const solisParts=[
     {label:'Доступно',amount:availableBalance,kind:'free' as const},
     {label:'Обязательные',amount:unpaidMandatoryTotal,kind:'mandatory' as const},
-    {label:'Накопления',amount:savingsAmount,kind:'saving' as const},
+    {label:'Резерв на накопления',amount:savingsAmount,kind:'saving' as const},
     {label:'Ручной резерв',amount:manualReserved,kind:'manual' as const}
   ];
-  const canShowAllocation=!settings.privacyMode&&personalOpeningKnown&&isCurrentCalendarMonth&&sharedLedger>0
+  const canShowAllocation=!settings.privacyMode&&reserveKnown&&isCurrentCalendarMonth&&sharedLedger>0
     &&solisParts.every(part=>Number.isFinite(part.amount)&&part.amount>=0)
     &&solisParts.reduce((total,part)=>total+cents(part.amount),0)===cents(sharedLedger);
   const solisAllocation=canShowAllocation?<SolisAllocation parts={solisParts.map(part=>({
     label:part.label,kind:part.kind,format:formatAmount(part.amount)+' ₽',weight:100*cents(part.amount)/cents(sharedLedger)
   }))}/>:null;
+  const reserveBreakdown=canShowAllocation?<details className="solis-reserve-breakdown"><summary><span>Как распределены средства</span><ChevronDown size={16} aria-hidden="true"/></summary>{solisAllocation}</details>:null;
   const hiddenValue='••••••';
   const displayMoney=(amount:number)=>settings.privacyMode?hiddenValue:formatAmount(amount)+' ₽';
   const shoppingEstimate=solisShoppingEstimate(presentedShoppingItems);
   const shoppingDetail=!shoppingReady?'Список пока не подтверждён':settings.privacyMode?'Оценка скрыта':shoppingEstimate.known?(shoppingEstimate.unknown?'От ':'Оценка: ')+formatBudgetMoney(money(shoppingEstimate.totalCents))+' ₽'+(shoppingEstimate.unknown?' · без цены '+shoppingEstimate.unknown:''):shoppingEstimate.unknown?'Нет цен':'Оценка: 0 ₽';
-  const solisActions=<SolisActions
-    mandatory={{label:'Обязательные',value:displayMoney(sumMoney(detailedMandatoryExpenses.filter(item=>!item.isPaid).map(item=>item.amountNeeded))),detail:settings.privacyMode?'Открыть платежи':detailedMandatoryExpenses.filter(item=>!item.isPaid).length+' не оплачено',onClick:()=>onNavigateSolis?onNavigateSolis({hub:'finance',section:'payments',tab:'budget'}):personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()}}
-    savings={{label:'Накопления',value:solisSavingsLabel(savingsProjection,Boolean(settings.privacyMode),formatBudgetMoney),detail:'Открыть счёт',onClick:()=>onNavigateSolis?onNavigateSolis({hub:'finance',section:'savings',tab:'budget'}):onOpenSettings()}}
+  const solisActions=(group:'finance'|'planning')=><SolisActions group={group}
+    mandatory={{label:'Обязательные',value:reserveRestricted?'Недоступно':displayMoney(sumMoney(detailedMandatoryExpenses.filter(item=>!item.isPaid&&!item.noScheduledPayment).map(item=>item.amountNeeded))),detail:settings.privacyMode?'Открыть платежи':amountMismatches.length>0?amountMismatches.length+' требуют сверки':detailedMandatoryExpenses.filter(item=>!item.isPaid&&!item.noScheduledPayment).length+' не оплачено',onClick:()=>onNavigateSolis?onNavigateSolis({hub:'finance',section:'payments',tab:'budget'}):reserveLinkAvailable?setIsReserveModalOpen(true):onOpenSettings()}}
+    savings={{testState:settings.savingsAccountOpening!=null?'overview-savings-account':'overview-savings-setup',label:'Накопительный счёт',value:solisSavingsLabel(savingsProjection,Boolean(settings.privacyMode),formatBudgetMoney),detail:settings.savingsAccountOpening==null?'Настроить счёт':!settings.privacyMode&&savingsProjection.status==='overdrawn'?'Проверьте начальный остаток и переводы':'Открыть счёт',onClick:()=>settings.savingsAccountOpening==null?onOpenSettings():onNavigateSolis?onNavigateSolis({hub:'finance',section:'savings',tab:'budget'}):onOpenSettings()}}
     shopping={showShopping?{label:'Список покупок',value:shoppingReady?activeShoppingItems.length+' поз.':'—',detail:shoppingDetail,onClick:()=>onNavigateTab('shopping')}:undefined}
-    calendar={showWeekEvents?{label:'Семейный календарь',value:upcomingWeekEvents[0]?.title||'Нет событий',detail:upcomingWeekEvents[0]?.date?new Date(/^\d{4}-\d{2}-\d{2}$/.test(upcomingWeekEvents[0].date)?upcomingWeekEvents[0].date+'T12:00:00':upcomingWeekEvents[0].date).toLocaleDateString('ru-RU',{day:'numeric',month:'short'}):'Открыть планы',onClick:()=>onNavigateTab('plans')}:undefined}/>
+    calendar={showWeekEvents?{label:personalOnly?'Календарь':'Семейный календарь',value:!familyCalendarReady?'—':upcomingWeekEvents[0]?.title||'Нет событий',detail:!familyCalendarReady?'Календарь пока не подтверждён':upcomingWeekEvents[0]?.date?new Date(/^\d{4}-\d{2}-\d{2}$/.test(upcomingWeekEvents[0].date)?upcomingWeekEvents[0].date+'T12:00:00':upcomingWeekEvents[0].date).toLocaleDateString('ru-RU',{day:'numeric',month:'short'}):'Открыть планы',onClick:()=>onNavigateTab('plans')}:undefined}/>
   return (
-    <div ref={overviewRef} data-solis-overview data-warm-kinetic="foundation" data-warm-private={Boolean(settings.privacyMode)} data-warm-aura={settings.privacyMode ? "neutral" : isCurrentCalendarMonth && personalOpeningKnown && isOverDailyLimit && dailyLimit > 0 ? "overspend" : !personalOnly && budgetMode === "family" ? "family" : "neutral"} data-heritage="overview" data-testid="overview-scroll-container" data-finance-view={personalOnly?'personal-only':'shared-available'} data-terra-editorial="overview" data-overview-composition="b-plus-r2" data-overview-revision="r3" className="flex-1 min-h-0 flex flex-col min-w-0 bg-[var(--terra-canvas)] overflow-y-auto overscroll-y-contain no-scrollbar pb-4 md:pb-8 text-[var(--terra-ink)]">
+    <div ref={overviewRef} data-solis-overview data-warm-kinetic="foundation" data-warm-private={Boolean(settings.privacyMode)} data-warm-aura={settings.privacyMode ? "neutral" : isCurrentCalendarMonth && personalOpeningKnown && isOverDailyLimit ? "overspend" : !personalOnly && budgetMode === "family" ? "family" : "neutral"} data-heritage="overview" data-testid="overview-scroll-container" data-finance-view={personalOnly?'personal-only':'shared-available'} data-terra-editorial="overview" data-overview-composition="b-plus-r2" data-overview-revision="r3" data-overview-layout-pilot="true" className="flex-1 min-h-0 flex flex-col min-w-0 bg-[var(--terra-canvas)] overflow-y-auto overscroll-y-contain no-scrollbar pb-4 md:pb-8 text-[var(--terra-ink)]">
       {/* ========================================================= */}
       {/* MOBILE VIEW (strictly matches screenshot image.png on < md) */}
       {/* ========================================================= */}
@@ -1307,12 +1321,12 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             <div className="terra-overview-summary-main terra-overview-summary-zone min-w-0 solis-surface solis-hero" data-solis-spot data-overview-summary-zone="balance">
             <div className="terra-overview-funds-core"><div className="terra-overview-funds-identity terra-overview-balance-accent">
             <div className="terra-editorial-balance-heading"><h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">
-                  {showAvailable?(personalOnly?'Доступно после резерва':'Семье доступно после резерва'):personalOnly?(personalOpeningKnown?'Баланс':'Итог личных операций'):'Семейный баланс'}
+                  {headlineHeading}
                 </h2>
 
         </div>
 <div className="terra-editorial-balance-value"><div data-testid="overview-balance-value-mobile" data-wide-money={wideBalance} className="mt-0.5 terra-overview-main-amount text-[30px] leading-tight font-headline font-bold text-[var(--terra-ink)] tabular-nums [overflow-wrap:anywhere]" data-negative={!settings.privacyMode&&sharedLedger<0}>
-                  <WarmRollingMoney key={rollingMoneyScopeKey} formatted={formatAmount(headlineBalance)} privacy={Boolean(settings.privacyMode)}/>
+                  {!settings.privacyMode&&!familyProjection.ledgerKnown?<span data-warm-money-value>Не рассчитано</span>:<WarmRollingMoney key={rollingMoneyScopeKey} formatted={formatAmount(headlineBalance)} privacy={Boolean(settings.privacyMode)}/>}
                 </div>
 {!externalChrome&&<button type="button" aria-label={settings.privacyMode?'Показать суммы':'Скрыть суммы'} aria-pressed={settings.privacyMode===true}
                 onClick={()=>updateSettings({privacyMode:!settings.privacyMode})} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' terra-press'}>
@@ -1321,17 +1335,16 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             {balanceExplanation&&<p data-testid="overview-balance-explanation" className="text-xs text-[var(--terra-muted)]">{balanceExplanation}</p>}
             </div>
             {mobileAccountDetails}
-            {isCurrentCalendarMonth&&<div className="terra-overview-summary-today min-w-0" data-testid="overview-daily-mobile">{dailySummary}</div>}
-            {solisAllocation}
+            {reserveBreakdown}
             </div>
             </div>
           </section>
-          {/* The chart moves ahead of secondary totals only when it already leads
-              the configured widget order. Hidden and reordered widgets stay respected. */}
-          {mobileChartLeads&&<div className="solis-surface solis-mobile-trend">{solisTrend('mobile')}</div>}
-          {solisActions}
+          {/* Summary preview is independent of the configurable lower widget order. */}
+          <section className="solis-surface solis-mobile-period-pilot" aria-label="Сегодня и операции за месяц">{isCurrentCalendarMonth&&<div className="terra-overview-summary-today min-w-0" data-testid="overview-daily-mobile">{dailySummary}</div>}<div className="solis-actual-month"><h3>{!personalOnly&&budgetMode==='personal'?'Мои операции за месяц':'Операции за месяц'}</h3>{monthMoneyGroup}</div></section>
+          {solisActions('finance')}
+          {mobileChartLeads&&<div className="solis-surface solis-mobile-trend">{forecastSummary('mobile')}</div>}
+          {solisActions('planning')}
           {solisReferenceOrder&&renderWidgets(mobileWidgets,['recent_transactions','category_analysis'],[...solisDefaultLowerOrder])}
-          <section aria-label="Итоги месяца" data-warm-month-totals>{monthMoneyGroup}</section>
           {monthlySummary}
           {renderWidgets(mobileWidgets,solisReferenceOrder?['month_chart','shopping','week_events']:undefined,solisReferenceOrder?[...solisDefaultLowerOrder]:widgetOrder)}
           {hiddenSections}
@@ -1363,23 +1376,21 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           const funds=(<div className="terra-overview-summary-main terra-overview-summary-zone min-w-0 solis-surface solis-hero" data-solis-spot data-overview-summary-zone="balance">
             <div className="terra-overview-funds-core">
             <div className="terra-overview-funds-identity terra-overview-balance-accent">
-            <h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">{showAvailable?(personalOnly?'Доступно после резерва':'Семье доступно после резерва'):personalOnly?(personalOpeningKnown?'Баланс':'Итог личных операций'):'Семейный баланс'}</h2>
-            <div data-wide-money={wideBalance} className="terra-overview-balance terra-overview-main-amount font-headline font-bold text-[var(--terra-ink)] tracking-tight tabular-nums [overflow-wrap:anywhere] min-w-0" data-negative={!settings.privacyMode&&sharedLedger<0}><WarmRollingMoney key={rollingMoneyScopeKey} formatted={formatAmount(headlineBalance)} privacy={Boolean(settings.privacyMode)}/></div>
+            <h2 data-overview-summary-heading className="text-sm font-semibold text-[var(--terra-ink)]">{headlineHeading}</h2>
+            <div data-wide-money={wideBalance} className="terra-overview-balance terra-overview-main-amount font-headline font-bold text-[var(--terra-ink)] tracking-tight tabular-nums [overflow-wrap:anywhere] min-w-0" data-negative={!settings.privacyMode&&sharedLedger<0}>{!settings.privacyMode&&!familyProjection.ledgerKnown?<span data-warm-money-value>Не рассчитано</span>:<WarmRollingMoney key={rollingMoneyScopeKey} formatted={formatAmount(headlineBalance)} privacy={Boolean(settings.privacyMode)}/>}</div>
             {balanceExplanation&&<p className="text-xs text-[var(--terra-muted)]">{balanceExplanation}</p>}
-            {isCurrentCalendarMonth&&<div className="terra-overview-summary-today min-w-0" data-testid="overview-daily-reserve-desktop">
-              <div data-testid="overview-daily-desktop">{dailySummary}</div>
-            </div>}
             </div>
             <div className="terra-overview-funds-accounts" data-wide-money={wideAccountMoney}>
             {ledgerDetail(formatAmount(sharedLedger))}
-            <button type="button" onClick={() => personalOpeningKnown?setIsReserveModalOpen(true):onOpenSettings()} aria-label={personalOnly?'Открыть подробности резерва':'Открыть подробности семейного резерва'}
+            {reserveEquationPrefix}
+            <button type="button" onClick={() => reserveLinkAvailable?setIsReserveModalOpen(true):onOpenSettings()} aria-label={reserveLinkLabel}
               className="terra-overview-reserve-link min-h-[44px] w-full text-left flex flex-wrap items-center justify-between gap-1 border-t border-[var(--terra-border)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] hover:bg-[var(--terra-soft)]">
-              <span className="text-xs text-[var(--terra-muted)] inline-flex items-center gap-1"><Lock size={14} aria-hidden="true"/>{personalOnly?'Резерв':'Семейный резерв'}<span className="terra-overview-reserve-period"> · {currentMonthName}</span></span>
-              <span className="text-sm font-semibold text-[var(--terra-ink)] tabular-nums flex items-center gap-1 [overflow-wrap:anywhere]">{formatAmount(reservedAmount)}{!settings.privacyMode&&" ₽"}<ChevronRight size={16} aria-hidden="true"/></span>
+              <span className="text-xs text-[var(--terra-muted)] inline-flex items-center gap-1"><Lock size={14} aria-hidden="true"/>{reserveLinkTitle}<span className="terra-overview-reserve-period"> · {currentMonthName}</span></span>
+              <span className="text-sm font-semibold text-[var(--terra-ink)] tabular-nums flex items-center gap-1 [overflow-wrap:anywhere]">{reserveLinkValue}{reserveKnown&&!settings.privacyMode&&" ₽"}<ChevronRight size={16} aria-hidden="true"/></span>
             </button>
-            {savingsSummary}
             </div>
-            {solisAllocation}
+            {reserveBreakdown}
+            {solisActions('finance')}
             </div>
             
           </div>);
@@ -1425,21 +1436,21 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             />
           </div>);
           const period=(<div className="solis-surface solis-period" data-solis-spot>
-            {chartInSummary?solisTrend('desktop'):<><h3 className="font-semibold text-sm">Итоги месяца</h3>{monthMoneyGroup}</>}
+            {isCurrentCalendarMonth&&<div className="terra-overview-summary-today min-w-0" data-testid="overview-daily-reserve-desktop"><div data-testid="overview-daily-desktop">{dailySummary}</div></div>}
+            <section className="solis-actual-month" aria-label="Операции за месяц"><h3>{!personalOnly&&budgetMode==='personal'?'Мои операции за месяц':'Операции за месяц'}</h3>{monthMoneyGroup}</section>
+            {chartInSummary&&forecastSummary('desktop')}
           </div>);
           return <>
             {!externalChrome&&context}
             <div className="solis-lead-grid">{funds}{period}</div>
-            {solisActions}
+            {solisActions('planning')}
             {solisReferenceOrder?<div className="solis-dashboard-lower">
               <div className="solis-lower-pair" data-testid="solis-lower-pair" data-single-widget={!widgetVisible('recent_transactions')||!widgetVisible('category_analysis')}>
                 {renderWidgets(desktopWidgets,['recent_transactions','category_analysis'],[...solisDefaultLowerOrder])}
               </div>
-              {chartInSummary&&<section aria-label="Итоги месяца" data-warm-month-totals className="solis-desktop-totals">{monthMoneyGroup}</section>}
               {monthlySummary}
               <div className="solis-lower-other">{renderWidgets(desktopWidgets,['month_chart','shopping','week_events'],[...solisDefaultLowerOrder])}</div>
             </div>:<>
-              {chartInSummary&&<section aria-label="Итоги месяца" data-warm-month-totals className="solis-desktop-totals">{monthMoneyGroup}</section>}
               {monthlySummary}
               <div data-overview-lane="stack" className="terra-overview-lane">{renderWidgets(desktopWidgets,stackWidgets)}</div>
             </>}
@@ -1451,11 +1462,13 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     </div>
 
       {/* Reserve Details Modal */}
-      <AnimatePresence>{isReserveModalOpen && (
+      <AnimatePresence>{catalogReady&&isReserveModalOpen && (
         <ReserveDetailsModal 
           isOpen={isReserveModalOpen}
           onClose={() => setIsReserveModalOpen(false)}
           totalBalance={sharedLedger}
+          availableBalanceKnown={isCurrentCalendarMonth&&reserveKnown}
+          reserveRestricted={reserveRestricted}
           reservedAmount={reservedAmount}
           availableBalance={availableBalance}
           dailyBudget={dailyLimit}
@@ -1465,9 +1478,11 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           unpaidMandatoryTotal={unpaidMandatoryTotal}
           futureExpenses={detailedMandatoryExpenses}
           manualReserved={manualReserved}
-          onUpdateManualSavings={async (amt) => {
-            await updateSettings(personalOnly ? { personalManualReservedAmount: amt } : { manualReservedAmount: amt });
-          }}
+          manualReserveSnapshot={manualReserveSnapshot}
+          onUpdateManualSavings={isCurrentCalendarMonth&&reserveKnown?async (amt,expected) => {
+            if(!expected)throw new Error('Настройки резерва не подтверждены.');
+            await updateManualReserve(expected,amt);
+          }:undefined}
           onTogglePaid={handleToggleMandatoryPaid}
           onPayExpenses={handlePayMandatoryExpenses}
           onEditExpense={onEditMandatoryExpense}
@@ -1477,21 +1492,21 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       )}</AnimatePresence>
 
       {reportVisible&&monthReport&&<SolisMonthlyReport open={monthReport.open} period={currentMonthName} scope={reportPersonal?'Личные операции':'Семейный бюджет'} rows={reportRows} privacy={Boolean(settings.privacyMode)} note={reportNote} onClose={closeMonthReport} onExited={()=>setMonthReport(previous=>previous&&!previous.open?null:previous)} onOpenBudget={()=>{setMonthReport(null);onNavigateTab('budget-dashboard');}}/>}
-      <AnimatePresence>{allCategoriesOpen&&<OverviewCategoriesModal items={categoryBreakdown.items} total={categoryBreakdown.total} period={currentMonthName} privacyMode={settings.privacyMode===true}
+      <AnimatePresence>{personalHistoryKnown&&allCategoriesOpen&&<OverviewCategoriesModal items={categoryBreakdown.items} total={categoryBreakdown.total} period={currentMonthName} privacyMode={settings.privacyMode===true}
         onClose={()=>setAllCategoriesOpen(false)} onSelect={id=>{setAllCategoriesOpen(false);onDrillDown(id);}}/>}</AnimatePresence>
       {/* Expense Categories Breakdown Modal */}
         <CategoriesModal
-          isOpen={isCatModalOpen}
+          isOpen={personalHistoryKnown&&isCatModalOpen}
           onClose={() => {
             setIsCatModalOpen(false);
             setSelectedCatModalId(null);
           }}
           categories={categories}
-          transactions={transactions}
+          transactions={actualTransactionsThrough(transactions,budgetToday)}
           currentMonth={activeMonth}
           settings={settings}
           initialCategoryId={selectedCatModalId}
-          onAddCategory={onAddCategory}
+          onAddCategory={onAddCategory} onAddCategoryBundle={onAddCategoryBundle}
           onSelectCategory={(catId) => {
             setIsCatModalOpen(false);
             onDrillDown(catId);
@@ -1499,7 +1514,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
         />
 
       {/* Day Detail Interactive Modal from Chart Click */}
-      <AnimatePresence>{selectedDayDetailDate && (
+      <AnimatePresence>{personalHistoryKnown&&selectedDayDetailDate && (
         <DayDetailModal key="overview-day" owner="parent"
           isOpen={!!selectedDayDetailDate}
           onClose={() => setSelectedDayDetailDate(null)}
@@ -1512,7 +1527,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             if(onOpenAddModalForDate)onOpenAddModalForDate(selectedDayDetailDate);
             else {setSelectedDayDetailDate(null);onOpenAddModal();}
           }}
-          dailySafeLimit={chartDailyLimit}
+          dailySafeLimit={guideKnown&&guideApplicable&&budgetTransactionDay(selectedDayDetailDate.toISOString())===budgetToday?dailyLimit:undefined}
           privacyMode={settings.privacyMode}
         />
       )}</AnimatePresence>

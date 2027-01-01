@@ -29,7 +29,7 @@ test('nested category control is a real button and browser test verifies retaine
 test('editors and confirmation avoid viewport-scale animation and use shared keyboard viewport',()=>{
  for(const name of ['AddTransactionModal','EventModal','MandatoryExpenseModal','AIChatModal'])assert.match(read('components/'+name+'.tsx'),/useMobileViewport\(/,name);
  const confirm=read('components/ConfirmationModal.tsx');assert.doesNotMatch(confirm,/scale:\s*0\.95/);assert.match(confirm,/useSolisModalMotion\(present,onMotionExit,surface.ref\)/);assert.match(confirm,/role=\{present\?"alertdialog":undefined\}/);
- const tx=read('components/AddTransactionModal.tsx');assert.match(tx,/<button type="button" aria-label="Исполнитель"/);assert.match(tx,/<button type="button" aria-label="Привязать к платежу"/);
+ const tx=read('components/AddTransactionModal.tsx');assert.match(tx,/<button type="button" aria-label="Исполнитель"/);assert.match(tx,/<button type="button" aria-label=\{initialTransaction\?\'Изменить явную связь\':\'Привязать к платежу\'\}/);
 });
 
 test('manual reserve has explicit save and no implicit blur commit',()=>{

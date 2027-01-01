@@ -47,14 +47,16 @@ export function SolisAllocation({parts}:{parts:readonly Part[]}){
   <dl>{parts.map(p=><div key={p.kind}><dt><i data-kind={p.kind}/>{p.label}</dt><dd>{p.format}</dd></div>)}</dl>
  </section>;
 }
-type Action={label:string;value:string;detail:string;onClick:()=>void};
-export function SolisActions({mandatory,savings,shopping,calendar}:{mandatory:Action;savings:Action;shopping?:Action;calendar?:Action}){
+type Action={testState?:string;label:string;value:string;detail:string;onClick:()=>void};
+export function SolisActions({mandatory,savings,shopping,calendar,group}:{mandatory:Action;savings:Action;shopping?:Action;calendar?:Action;group?:'finance'|'planning'}){
  const actions=[{...mandatory,kind:'mandatory',Icon:CreditCard},{...savings,kind:'saving',Icon:Wallet},
   ...(shopping?[{...shopping,kind:'shopping',Icon:ShoppingBag}]:[]),...(calendar?[{...calendar,kind:'calendar',Icon:CalendarDays}]:[])];
- return <section data-testid="solis-action-cards" className="solis-actions" aria-label="Быстрые разделы">
-  {actions.map(({kind,Icon,label,value,detail,onClick})=><button type="button" className="solis-surface solis-action" data-solis-spot key={kind} onClick={onClick} data-testid={'solis-action-'+kind}>
+ const selected=actions.filter(a=>!group||(group==='finance'?['mandatory','saving'].includes(a.kind):['shopping','calendar'].includes(a.kind)));
+ if(!selected.length)return null;
+ return <section data-testid={group==='planning'?'solis-planning-cards':'solis-action-cards'} className="solis-actions" data-solis-action-group={group} aria-label={group==='finance'?'Платежи и накопительный счёт':group==='planning'?'Покупки и календарь':'Быстрые разделы'}>
+  {selected.map(({kind,Icon,label,value,detail,onClick,testState})=><button type="button" className="solis-surface solis-action" data-solis-spot key={kind} onClick={onClick} data-testid={'solis-action-'+kind}>
    <span className="solis-action-top"><span>{label}</span><span className="solis-action-icon" data-kind={kind}><Icon size={18} aria-hidden="true"/></span></span>
-   <strong>{value}</strong><span className="solis-action-detail">{detail}<ArrowUpRight size={14} aria-hidden="true"/></span>
+   {testState?<span className="solis-action-value" data-testid={testState}><strong>{value}</strong></span>:<strong>{value}</strong>}<span className="solis-action-detail">{detail}<ArrowUpRight size={14} aria-hidden="true"/></span>
   </button>)}
  </section>;
 }
@@ -62,7 +64,7 @@ export function SolisActions({mandatory,savings,shopping,calendar}:{mandatory:Ac
 export type SolisTrendReveal={token:string;owner:"mobile"|"desktop"|null;phase:"waiting"|"active"|"settled"};
 /** Render both actual observed values and explicitly named weighted smoothing.
  * The visible plot owns one reveal, never an off-screen timer. */
-export function SolisTrend({points,average,guide,privateMode,format,periodKey,estimate,owner,reveal,setReveal}:{points:readonly SolisTrendPoint[];average:number;guide:number;privateMode:boolean;format:(v:number)=>string;periodKey:string;estimate?:{balance:number;spending:number};owner:"mobile"|"desktop";reveal:SolisTrendReveal;setReveal:React.Dispatch<React.SetStateAction<SolisTrendReveal>>}){
+export function SolisTrend({points,average,guide,privateMode,format,periodKey,estimate,owner,reveal,setReveal}:{points:readonly SolisTrendPoint[];average:number;guide:number|null;privateMode:boolean;format:(v:number)=>string;periodKey:string;estimate?:{balance:number;spending:number};owner:"mobile"|"desktop";reveal:SolisTrendReveal;setReveal:React.Dispatch<React.SetStateAction<SolisTrendReveal>>}){
  const reduced=Boolean(useWarmReducedMotion()),plotRef=useRef<SVGSVGElement>(null),id=useId().replace(/:/g,'');
  const valid=points.length>0&&points.some(p=>p.amount!==0);
  const [plotWidth,setPlotWidth]=useState(300);
@@ -95,8 +97,8 @@ export function SolisTrend({points,average,guide,privateMode,format,periodKey,es
  const coords=pointsFor(points.map(p=>p.amount)),smoothed=pointsFor(smooth),line=lineFor(coords),smoothLine=lineFor(smoothed);
  const area=(cs:typeof coords,l:string)=>cs.length?'M'+cs[0].x+' '+base+' '+l.replace('M','L')+' L'+cs.at(-1)?.x+' '+base+' Z':'';
  return <section className="solis-trend" aria-label="Фактические обычные расходы за последние прошедшие дни" data-testid="solis-trend">
-  <h3>{estimate?'Прогноз до конца месяца':'Ритм расходов'}</h3><p title="Без переводов, связанных обязательных, долговых и проектных операций">Наблюдения за {points.length||0} дней · без переводов и обязательных платежей</p>
-  {points.length>0?<><dl className="solis-trend-metrics"><div><dt>Среднее в день</dt><dd>{format(average)} ₽</dd></div><div><dt>{estimate?(estimate.balance<0?'Прогноз дефицита':'Прогноз остатка'):'Дневной ориентир'}</dt><dd data-negative={Boolean(estimate&&estimate.balance<0)}>{estimate?format(estimate.balance)+' ₽':guide>0?format(guide)+' ₽':'Не задан'}</dd></div></dl>{estimate&&<p className="solis-estimate-detail">Оценка расходов: {format(estimate.spending)} ₽ · без будущих доходов</p>}
+  <h3>Динамика расходов</h3><p title="Без переводов, связанных обязательных, долговых и проектных операций">Наблюдения за {points.length||0} дней · без переводов и обязательных платежей</p>
+  {points.length>0?<><dl className="solis-trend-metrics"><div><dt>Среднее в день</dt><dd>{format(average)} ₽</dd></div><div><dt>{estimate?(estimate.balance<0?'Прогноз дефицита':'Прогноз остатка'):'Утренний ориентир'}</dt><dd data-negative={Boolean(estimate&&estimate.balance<0)}>{estimate?format(estimate.balance)+' ₽':guide!==null?format(guide)+' ₽':'Не рассчитан'}</dd></div></dl>{estimate&&<p className="solis-estimate-detail"><strong>Прогноз до конца месяца</strong> · Оценка расходов: {format(estimate.spending)} ₽ · по текущему темпу, без будущих доходов и внесённых будущих расходов</p>}
   {valid?<><div className="solis-trend-legend"><span><i/>Фактические расходы</span><span><i/>Сглаживание 3 дней</span></div><svg ref={plotRef} viewBox={`0 0 ${plotWidth} 114`} role="img" aria-label="Фактические расходы и сглаживание трёх дней" aria-describedby={id+'description'}>
    <desc id={id+'description'}>{points.map((p,i)=>p.label+': фактические расходы '+format(p.amount)+' ₽, сглаженная величина '+format(smooth[i])+' ₽').join('; ')}</desc>
    <defs><linearGradient id={id+'actual'} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--solis-wave-1)" stopOpacity=".30"/><stop offset="1" stopColor="var(--solis-wave-1)" stopOpacity="0"/></linearGradient><linearGradient id={id+'smooth'} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="var(--solis-wave-2)" stopOpacity=".22"/><stop offset="1" stopColor="var(--solis-wave-2)" stopOpacity="0"/></linearGradient></defs>

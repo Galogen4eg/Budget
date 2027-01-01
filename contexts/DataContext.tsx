@@ -1,3 +1,5 @@
+import {manualReserveKey,manualReserveExpected,validManualReserveWrite,assertManualReserveUnchanged,type ManualReserveSnapshot} from '../utils/manualReserveMutation';
+import {categoryLimitKey,assertCategoryLimitUnchanged,replaceCategoryLimit,validCategoryLimitWrite,type CategoryLimitEntry} from '../utils/categoryLimitMutation';
 
 
 import React, { createContext, useContext, useEffect, useState, useMemo, useRef } from 'react';
@@ -12,21 +14,24 @@ import {
 } from '../constants';
 import { 
   subscribeToCollection, subscribeToWorkspaceCollection, subscribeToGlobalRules,
-  addItemsBatch, deleteItemsBatch, addItem, deleteItem, createCategoriesIfMissing, saveAppSettingsPatch, commitMandatoryPaymentBundle, commitPersonalMandatoryPaymentBundle, commitDebtEdit, subscribeToAppSettings, subscribeToHouseholdBudgetPolicy, subscribeToScopedFinancialCollection, subscribeToPersonalCollection, savePersonalItems, deletePersonalItem
+  addItemsBatch, deleteItemsBatch, addItem, deleteItem, createCategoriesIfMissing, saveAppSettingsPatch, saveCategoryLimit, saveManualReserve, commitMandatoryPaymentBundle, commitPersonalMandatoryPaymentBundle, commitDebtEdit, subscribeToAppSettings, subscribeToHouseholdBudgetPolicy, subscribeToScopedFinancialCollection, subscribeToPersonalCollection, savePersonalItems, deletePersonalItem
 } from '../utils/db';
 import { useAuth } from './AuthContext';
+import {auth} from '../firebase';
+import {hasLegacyAmountIssue} from '../utils/legacyAmountDiagnostics';
 import { toast } from 'sonner';
 import { missingMerchantCategories } from '../utils/merchantCategoryCatalog';
 import { missingIncomeCategories } from '../utils/categoryCatalog';
 import { displayBudgetMode, budgetDisplayPreferenceKey, projectPersonalDisplayFinance, projectPersonalFinance, visibleBudgetRecords, toPersonalSettingsPatch } from '../utils/familyBudgetPolicy';
 import { diffSettings, personalTransactions, projectPendingSettings } from '../utils/budgetConsistency';
-import { ledgerBalance, sumMoney,isSavingsAccountTransfer } from '../utils/budgetFinancialMath';
-import { planDebtExpenseLink, assertDebtEditUnchanged, assertMandatoryPaymentUnchanged, type MandatoryPaymentSnapshot, type DebtPaymentWrite } from '../utils/debtEdit';
-import { initialWorkspaceRead, updateWorkspaceRead, workspaceStatus, type WorkspaceCollection, type WorkspaceStatus } from '../utils/workspaceReadState';
-import {selectFamilyWorkspace,hasConfirmedPersonalOpening,type FamilyPolicyRead,type FamilyMemberRead,type FamilyWorkspaceView} from '../utils/solisFamilyScope';
-import { initialFinancialRead, updateFinancialRead, financialReadStatus, financialSnapshotStatus, financialWaitStage, hasPendingFinancialReads, FINANCIAL_SLOW_READ_MS, type FinancialWaitStage, type FinancialCollection, type FinancialReadStatus } from '../utils/financialReadState';
+import { ledgerBalance, ledgerBalanceAsOf, actualTransactionsThrough, budgetTransactionMonth, sumMoney,isSavingsAccountTransfer } from '../utils/budgetFinancialMath';
+import { planDebtExpenseLink, assertDebtEditUnchanged, assertMandatoryPaymentUnchanged, type MandatoryPaymentSnapshot, type DebtPaymentWrite,assertLinkedAmountRepairConfirmed,assertLinkedAmountBundleSafe } from '../utils/debtEdit';
+import { initialWorkspaceRead, updateWorkspaceRead, workspaceStatus, workspaceSnapshotStatus,workspaceHasConfirmed,hasPendingWorkspaceRead,beginWorkspaceMutation,advanceWorkspaceVisit,type WorkspaceVisit,type WorkspaceMutationSection,type WorkspaceMutationState, type WorkspaceCollection, type WorkspaceStatus } from '../utils/workspaceReadState';
+import {selectFamilyWorkspace,hasConfirmedPersonalOpening,hasDisplayCashOpening,hasConfirmedPersonalHistory,type FamilyPolicyRead,type FamilyMemberRead,type FamilyWorkspaceView} from '../utils/solisFamilyScope';
+import { initialFinancialRead, updateFinancialRead, financialReadStatus,confirmedFinancialReadStatus,financialSettingsReadStatus,requiresConfirmedFinancialSettingsWrite, financialSnapshotStatus, financialWaitStage, hasPendingFinancialReads, FINANCIAL_SLOW_READ_MS, type FinancialWaitStage, type FinancialCollection, type FinancialReadStatus } from '../utils/financialReadState';
 import { reconnectReadPlan } from '../utils/reconnectReadPlan';
 import { useLocalNotifications } from '../hooks/useLocalNotifications';
+import {useBudgetToday} from '../hooks/useBudgetToday';
 
 // Default Settings
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -82,6 +87,11 @@ interface DataContextType {
   members: FamilyMember[];
   setMembers: React.Dispatch<React.SetStateAction<FamilyMember[]>>;
   categories: Category[];
+  catalogReady:boolean;
+  catalogStatus:WorkspaceStatus;
+  beginCatalogMutation:()=>()=>boolean;
+  beginMemberMutation:()=>()=>boolean;
+  legacyAmountIssueCount:number;
   setCategories: React.Dispatch<React.SetStateAction<Category[]>>;
   importSourcesReady: boolean;
   financialDataStatus: FinancialReadStatus;
@@ -92,6 +102,8 @@ interface DataContextType {
   retryFinancialData: () => void;
   workspaceStatuses: {plans:WorkspaceStatus;shopping:WorkspaceStatus;wallet:WorkspaceStatus};
   retryWorkspace:()=>void;
+  workspaceConfirmed:{plans:boolean;shopping:boolean};
+  beginWorkspaceMutation:(section:WorkspaceMutationSection)=>()=>boolean;
   settingsReady: boolean;
   familyCalendarReady: boolean;
   familyWorkspace: FamilyWorkspaceView;
@@ -107,13 +119,16 @@ interface DataContextType {
   deleteAIKnowledge: (id: string) => Promise<void>;
   settings: AppSettings;
   setSettings: React.Dispatch<React.SetStateAction<AppSettings>>;
+  manualReserveSnapshot:ManualReserveSnapshot;
+  updateManualReserve:(expected:ManualReserveSnapshot,next:number)=>Promise<void>;
+  updateCategoryLimit:(id:string,expected:CategoryLimitEntry,next:number|null)=>Promise<void>;
   updateSettings: (newSettings: Partial<AppSettings>) => Promise<void>; // Patch only modified fields
   updateMandatoryPaymentBundle: (
     changes: Pick<AppSettings, 'mandatoryExpenses' | 'manualPaidExpenses'>,
     debtChanges: ReadonlyArray<DebtPaymentWrite>,
     expected?:MandatoryPaymentSnapshot
   ) => Promise<void>;
-  saveDebtEdit: (debt:Debt,creating:boolean,expected:Debt|null)=>Promise<void>;
+  saveDebtEdit: (debt:Debt,creating:boolean,expected:Debt|null,expectedSettings?:MandatoryPaymentSnapshot,confirmAmountRepair?:boolean)=>Promise<void>;
   debts: Debt[];
   setDebts: React.Dispatch<React.SetStateAction<Debt[]>>;
   loyaltyCards: LoyaltyCard[];
@@ -128,7 +143,10 @@ interface DataContextType {
 
   // Derived Stats
   filteredTransactions: Transaction[];
-  totalBalance: number;
+  personalHistoryKnown: boolean;
+  totalBalance: number|null;
+  actualBalance: number|null;
+  budgetToday: string;
   currentMonthSpent: number;
   savingsRate: number;
   setSavingsRate: (rate: number) => void;
@@ -188,16 +206,21 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [goals, setGoals] = useState<SavingsGoal[]>([]);
   const [members, setMembers] = useState<FamilyMember[]>([]); 
   const [categories, setCategories] = useState<Category[]>(INITIAL_CATEGORIES);
+  // Dedicated demo catalog, never initialized from a live family snapshot.
+  const [demoCategories,setDemoCategories]=useState<Category[]>(INITIAL_CATEGORIES);
+  const [demoMembers,setDemoMembers]=useState<FamilyMember[]>(FAMILY_MEMBERS);
   const [transactionsReady, setTransactionsReady] = useState(false);
   const [financialRead,setFinancialRead]=useState(()=>initialFinancialRead(null));
   const [financialRetry,setFinancialRetry]=useState(0);
   const [workspaceRead,setWorkspaceRead]=useState(()=>initialWorkspaceRead(null));
+  const workspaceReadRef=useRef(workspaceRead);
   const [workspaceRetry,setWorkspaceRetry]=useState(0);
   const retryWorkspace=()=>{
+    if(hasPendingWorkspaceRead(workspaceRead,workspaceScope)||catalogReadRef.current.scope===workspaceScope&&catalogReadRef.current.pendingWrites){toast.info('Ожидаем подтверждение сервера. Не повторяйте изменения.');return;}
     if(!navigator.onLine){toast.info('Нет подключения к сети.');return;}
     if(Date.now()<financialRetryAfter.current){toast.info('Повторная проверка временно недоступна. Попробуйте позже.');return;}
     financialRetryAfter.current=Date.now()+10000;
-    setWorkspaceRead(initialWorkspaceRead(null));setWorkspaceRetry(n=>n+1);
+    workspaceReadRef.current=initialWorkspaceRead(null);setWorkspaceRead(workspaceReadRef.current);setWorkspaceRetry(n=>n+1);
   };
   const [policyReadError,setPolicyReadError]=useState(false);
   const [policyReadPending,setPolicyReadPending]=useState(false);
@@ -217,9 +240,11 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setFinancialRead(initialFinancialRead(null));
     setPolicyReadError(false);setSettingsReadError(false);
     setFinancialRetry(n=>n+1);
-    if(policyReady&&householdPersonal&&!linkedMemberId){setWorkspaceRead(initialWorkspaceRead(null));setWorkspaceRetry(n=>n+1);}
+    if(policyReady&&personalScope&&(familyWorkspace.membersStatus!=='ready'||!confirmedOwnMemberId)){workspaceReadRef.current=initialWorkspaceRead(null);setWorkspaceRead(workspaceReadRef.current);setWorkspaceRetry(n=>n+1);}
   };
-  const [catalogReady, setCatalogReady] = useState(false);
+  const [catalogRead,setCatalogRead]=useState<{scope:string|null;status:WorkspaceStatus;confirmed:boolean;complete:boolean;pendingWrites:boolean}>({scope:null,status:'loading',confirmed:false,complete:false,pendingWrites:false});
+  const catalogReadRef=useRef(catalogRead);
+  const [legacyAmountIssueCount,setLegacyAmountIssueCount]=useState(0);
   const [localRules, setLocalRules] = useState<LearnedRule[]>([]);
   const [globalRules, setGlobalRules] = useState<LearnedRule[]>([]);
   const { notifications,setNotifications,dismissedNotificationIds,dismissNotification,addReminder }=useLocalNotifications({familyId,uid:user?.uid,authLoading,isOfflineMode});
@@ -291,27 +316,55 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   },[displayKey]);
   const personalDisplayOnly=hideSharedBudget&&!householdPersonal;
   const budgetMode=displayBudgetMode(householdPersonal?'personal':'family',preferredBudgetMode,hideSharedBudget);
-  const linkedMemberId=(!familyId||loadedMembersScope===memberScope)?members.find(m=>m.userId&&m.userId===user?.uid)?.id:undefined;
+  const linkedMemberId=(!familyId?demoMembers:loadedMembersScope===memberScope?members:[]).find(m=>m.userId&&m.userId===user?.uid)?.id;
   const settingsScope=memberScope&&policyReady?memberScope+':'+(householdPersonal?'personal':'family'):null;
   const settingsReady=!familyId||Boolean(settingsScope&&loadedSettingsScope===settingsScope);
   const settingsViewScope=settingsScope?JSON.stringify([settingsScope,financialRetry]):null;
   const settingsScopeRef=useRef(settingsScope);settingsScopeRef.current=settingsScope;
-  const pendingSettings=useRef<{scope:string;base:AppSettings;patches:Map<number,Partial<AppSettings>>}|null>(null);
+  const pendingSettings=useRef<{scope:string;base:AppSettings;confirmed:AppSettings|null;readStatus:FinancialReadStatus;patches:Map<number,Partial<AppSettings>>}|null>(null);
   const settingsWriteSequence=useRef(0);
   const publishSettings=(entry:NonNullable<typeof pendingSettings.current>)=>{
     if(pendingSettings.current!==entry||settingsScopeRef.current!==entry.scope)return;
     const next=projectPendingSettings(entry.base,entry.patches.values());
     settingsRef.current=next;setSettings(next);
   };
-  const workspaceScope=familyId?JSON.stringify([memberScope,workspaceRetry]):null;
+  const workspaceVisitRef=useRef<WorkspaceVisit|null>(null);
+  const workspaceVisit=advanceWorkspaceVisit(workspaceVisitRef.current,JSON.stringify([familyId,user?.uid??null,isOfflineMode]));
+  workspaceVisitRef.current=workspaceVisit;
+  const workspaceScope=familyId?JSON.stringify([memberScope,workspaceVisit.generation,workspaceRetry]):null;
+  const workspaceScopeRef=useRef(workspaceScope);workspaceScopeRef.current=workspaceScope;
+  const catalogStatus:WorkspaceStatus=!familyId?'ready':catalogRead.scope===workspaceScope?catalogRead.status:'loading';
+  const catalogReady=!familyId||catalogRead.scope===workspaceScope&&catalogRead.status==='ready'&&catalogRead.complete;
+  const visibleCategories=!familyId?(isOfflineMode?demoCategories:[]):catalogRead.scope===workspaceScope&&catalogRead.confirmed?categories:[];
   const workspaceStatuses={plans:workspaceStatus(workspaceRead,workspaceScope,['events','members']),shopping:workspaceStatus(workspaceRead,workspaceScope,['shopping','pantry','members']),wallet:workspaceStatus(workspaceRead,workspaceScope,['loyalty'])};
   const familyWorkspace=selectFamilyWorkspace({familyId,actorUid:user?.uid,memberScope,workspaceScope,loadedMembersScope,readScope:workspaceRead.scope,policy:householdPolicy,policyError:policyReadError,members:familyMemberView});
   const shoppingReady=!familyId||Boolean(memberScope&&loadedShoppingScope===memberScope&&workspaceStatuses.shopping==='ready');
-  const familyCalendarReady=Boolean(memberScope&&loadedEventsScope===memberScope&&loadedMembersScope===memberScope&&settingsReady&&workspaceStatuses.plans==='ready');
+  const familyCalendarReady=!familyId||Boolean(memberScope&&loadedEventsScope===memberScope&&loadedMembersScope===memberScope&&settingsReady&&workspaceStatuses.plans==='ready');
+  const workspaceConfirmed={plans:workspaceHasConfirmed(workspaceRead,workspaceScope,['events','members']),shopping:workspaceHasConfirmed(workspaceRead,workspaceScope,['shopping','pantry','members'])};
+  const workspaceMutationState=useRef<WorkspaceMutationState>({scope:null,actorUid:null,liveUid:null,shopping:false,plans:false});
+  workspaceMutationState.current={scope:workspaceScope,actorUid:user?.uid??null,liveUid:auth.currentUser?.uid??null,shopping:Boolean(familyId&&shoppingReady&&familyWorkspace.ownMemberId),plans:Boolean(familyId&&familyCalendarReady&&familyWorkspace.ownMemberId)};
+  const startMemberMutation=()=>{
+    const visit=workspaceVisit.generation,uid=user?.uid,scope=workspaceScope;
+    const current=()=>workspaceVisitRef.current?.generation===visit&&workspaceScopeRef.current===scope&&(!familyId||Boolean(uid&&auth.currentUser?.uid===uid));
+    if(!current()||familyId&&(!navigator.onLine||workspaceReadRef.current.scope!==scope||workspaceReadRef.current.states.members!=='ready'))throw new Error('Дождитесь подтверждения состава семьи.');
+    return current;
+  };
+  const startCatalogMutation=()=>{
+    const visit=workspaceVisit.generation,uid=user?.uid,scope=workspaceScope;
+    const current=()=>workspaceVisitRef.current?.generation===visit&&workspaceScopeRef.current===scope&&(!familyId||Boolean(uid&&auth.currentUser?.uid===uid));
+    if(!current()||familyId&&(!navigator.onLine||!familyWorkspace.ownMemberId||workspaceReadRef.current.states.members!=='ready'||catalogReadRef.current.scope!==scope||catalogReadRef.current.status!=='ready'||!catalogReadRef.current.complete))throw new Error('Дождитесь подтверждения каталога категорий и личного профиля.');
+    return current;
+  };
+  const startWorkspaceMutation=(section:WorkspaceMutationSection)=>beginWorkspaceMutation(workspaceScope,section,()=>{const current=workspaceMutationState.current,read=workspaceReadRef.current;return {...current,liveUid:auth.currentUser?.uid??null,scope:read.scope===current.scope?current.scope:null,shopping:navigator.onLine&&current.shopping&&workspaceStatus(read,current.scope,['shopping','pantry','members'])==='ready',plans:navigator.onLine&&current.plans&&workspaceStatus(read,current.scope,['events','members'])==='ready'};});
   const baseSettings=settingsReady?settings:DEFAULT_SETTINGS;
-  // Summary-only readiness: explicit zero is valid, an unset personal anchor is not.
+  // Confirmed financial settings; presentation-only local changes cannot invalidate an unchanged known ledger.
   const familySettingsStatus:DataContextType['familySettingsStatus']=!familyId?'local':policyReadError||settingsReadError?'error':!policyReady||!settingsReady||!familySettingsRead||familySettingsRead.scope!==settingsViewScope?'loading':familySettingsRead.status!=='ready'?familySettingsRead.status:pendingSettings.current&&pendingSettings.current.scope===settingsScope&&pendingSettings.current.patches.size?'pending':'ready';
-  const familyPersonalOpeningKnown=hasConfirmedPersonalOpening(familySettingsStatus,familyWorkspace.ownMemberId,linkedMemberId,baseSettings.personalInitialBalance);
+  const currentSettingsEntry=pendingSettings.current?.scope===settingsScope?pendingSettings.current:null;
+  const financeSettingsStatus=financialSettingsReadStatus(familySettingsStatus,currentSettingsEntry?.confirmed??null,baseSettings,currentSettingsEntry?.patches.values()??[]);
+  const familyPersonalOpeningKnown=hasConfirmedPersonalOpening(financeSettingsStatus,familyWorkspace.ownMemberId,linkedMemberId,baseSettings.personalInitialBalance);
+  const confirmedOwnMemberId=familyId?familyWorkspace.ownMemberId??undefined:linkedMemberId;
+  const personalScope=householdPersonal||personalDisplayOnly;
+  const personalHistoryKnown=hasConfirmedPersonalHistory({familyId,mode:budgetMode,ownMemberId:confirmedOwnMemberId??null,membersStatus:familyWorkspace.membersStatus});
   useEffect(()=>{
     if(!familyId||!user?.uid)return;
     setHouseholdPolicy(null);setPolicyReadError(false);setPolicyReadPending(false);
@@ -322,30 +375,32 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       pending=>{if(active)setPolicyReadPending(pending);});
     return ()=>{active=false;stop();};
   },[familyId,user?.uid,financialRetry]);
-  const financialSettings=useMemo(()=>householdPersonal?projectPersonalFinance(baseSettings,policyReady&&settingsReady?linkedMemberId:undefined):baseSettings,[householdPersonal,baseSettings,linkedMemberId,policyReady,settingsReady]);
+  const financialSettings=useMemo(()=>householdPersonal?projectPersonalFinance(baseSettings,policyReady&&settingsReady?confirmedOwnMemberId:undefined):baseSettings,[householdPersonal,baseSettings,confirmedOwnMemberId,policyReady,settingsReady]);
   useEffect(()=>{
     if(!familyId||!user?.uid||!settingsScope||!settingsViewScope)return;
     setLoadedSettingsScope(null);setSettingsReadError(false);setFamilySettingsRead({scope:settingsViewScope,status:'loading'});
     let active=true;
-    const entry={scope:settingsScope,base:DEFAULT_SETTINGS,patches:new Map<number,Partial<AppSettings>>()};
+    const entry:NonNullable<typeof pendingSettings.current>={scope:settingsScope,base:DEFAULT_SETTINGS,confirmed:null,readStatus:'loading',patches:new Map<number,Partial<AppSettings>>()};
     pendingSettings.current=entry;
     const stop=subscribeToAppSettings(familyId,user.uid,data=>{
       if(!active||settingsScopeRef.current!==settingsScope)return;
       entry.base={...DEFAULT_SETTINGS,...data,widgets:mergeWidgets(data.widgets)};
+      if(entry.readStatus==='ready')entry.confirmed=entry.base;
       publishSettings(entry);setSettingsReadError(false);
       setLoadedSettingsScope(settingsScope);
-    },error=>{if(active){rememberReadFailure(error);setSettingsReadError(true);setLoadedSettingsScope(null);}},(status,pendingWrites)=>{if(active&&settingsScopeRef.current===settingsScope)setFamilySettingsRead({scope:settingsViewScope,status,pendingWrites});});
+    },error=>{if(active){rememberReadFailure(error);setSettingsReadError(true);setLoadedSettingsScope(null);}},(status,pendingWrites)=>{if(active&&settingsScopeRef.current===settingsScope){entry.readStatus=status;setFamilySettingsRead({scope:settingsViewScope,status,pendingWrites});}});
     return ()=>{active=false;if(pendingSettings.current===entry)pendingSettings.current=null;stop();};
   },[familyId,user?.uid,settingsScope,financialRetry]);
   // A settings snapshot for an unrelated field must not reset the current mode.
   useEffect(()=>{if(settingsReady)setBudgetMode(baseSettings.defaultBudgetMode||'personal');},[settingsScope,settingsReady,baseSettings.defaultBudgetMode]);
   // Each account, family and ledger policy owns an independent snapshot scope.
-  const financialQueryMemberId=householdPersonal?linkedMemberId:undefined;
+  const financialQueryMemberId=householdPersonal?confirmedOwnMemberId:undefined;
   const financialScope=familyId?JSON.stringify([familyId,user?.uid??null,policyReady,householdPersonal,financialQueryMemberId??null,financialRetry]):null;
   const financialScopeMatches=!familyId||financialRead.scope===financialScope;
-  const financialDataStatus:FinancialReadStatus=familyId&&(policyReadError||settingsReadError)?'error':financialReadStatus(financialRead,financialScope,settingsReady&&policyReady);
-  const financialReadStage=financialWaitStage(policyReady,settingsReady,householdPersonal&&!linkedMemberId);
-  const financialProfileMissing=Boolean(familyId&&policyReady&&householdPersonal&&familyWorkspace.membersStatus==='ready'&&!linkedMemberId);
+  const recordsStatus=financialReadStatus(financialRead,financialScope,settingsReady&&policyReady);
+  const financialDataStatus:FinancialReadStatus=confirmedFinancialReadStatus({local:!familyId,records:recordsStatus,settings:financeSettingsStatus,policyReady,policyPending:policyReadPending,personalScope,membersStatus:familyWorkspace.membersStatus,ownerConfirmed:Boolean(confirmedOwnMemberId)});
+  const financialReadStage=financialWaitStage(policyReady,settingsReady&&financeSettingsStatus==='ready',personalScope&&!confirmedOwnMemberId);
+  const financialProfileMissing=Boolean(familyId&&policyReady&&personalScope&&familyWorkspace.membersStatus==='ready'&&!confirmedOwnMemberId);
   const initialReadKey=memberScope?JSON.stringify([memberScope,financialRetry]):null;
   const financialReadLoading=financialDataStatus==='loading'&&Boolean(initialReadKey);
   const financialReadDelayed=financialReadLoading&&delayedReadKey===initialReadKey;
@@ -358,14 +413,14 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const financialReadRetryAllowed=Boolean(familyId&&!policyReadPending&&!hasPendingFinancialReads(financialRead,financialScope)&&
     !(familySettingsRead?.scope===settingsViewScope&&(familySettingsRead.status==='pending'||familySettingsRead.pendingWrites))&&
     !(pendingSettings.current?.scope===settingsScope&&pendingSettings.current.patches.size)&&
-    !(householdPersonal&&familyWorkspace.membersStatus==='pending'));
+    !(personalScope&&familyWorkspace.membersStatus==='pending'));
 
   // Cached snapshots recover through Firestore itself. Only restart terminal
   // subscriptions on a real offline -> online transition, respecting quota backoff.
   const reconnectState=useRef({familyId,uid:user?.uid,financialError:false,workspaceError:false});
   reconnectState.current={familyId,uid:user?.uid,
     financialError:financialReadRetryAllowed&&Boolean(policyReadError||settingsReadError||financialRead.scope===financialScope&&Object.values(financialRead.collections).includes('error')),
-    workspaceError:workspaceRead.scope===workspaceScope&&Object.values(workspaceRead.states).includes('error')};
+    workspaceError:workspaceRead.scope===workspaceScope&&Object.values(workspaceRead.states).includes('error')||catalogRead.scope===workspaceScope&&catalogRead.status==='error'};
   useEffect(()=>{
     let wasOffline=!navigator.onLine;
     const offline=()=>{wasOffline=true;};
@@ -373,36 +428,37 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if(!wasOffline)return;
       wasOffline=false;
       const state=reconnectState.current;
-      const plan=reconnectReadPlan({authenticated:Boolean(state.familyId&&state.uid),financialError:state.financialError&&!pendingSettings.current?.patches.size,workspaceError:state.workspaceError,now:Date.now(),retryAfter:financialRetryAfter.current});
+      const plan=reconnectReadPlan({authenticated:Boolean(state.familyId&&state.uid),financialError:state.financialError&&!pendingSettings.current?.patches.size,workspaceError:state.workspaceError&&!hasPendingWorkspaceRead(workspaceReadRef.current,workspaceReadRef.current.scope)&&!catalogReadRef.current.pendingWrites,now:Date.now(),retryAfter:financialRetryAfter.current});
       if(!plan.financial&&!plan.workspace)return;
       financialRetryAfter.current=Date.now()+10_000;
       if(plan.financial){
         setTransactionsReady(false);setFinancialRead(initialFinancialRead(null));
         setPolicyReadError(false);setSettingsReadError(false);setFinancialRetry(n=>n+1);
       }
-      if(plan.workspace){setWorkspaceRead(initialWorkspaceRead(null));setWorkspaceRetry(n=>n+1);}
+      if(plan.workspace){workspaceReadRef.current=initialWorkspaceRead(null);setWorkspaceRead(workspaceReadRef.current);setWorkspaceRetry(n=>n+1);}
     };
     window.addEventListener('offline',offline);window.addEventListener('online',online);
     return ()=>{window.removeEventListener('offline',offline);window.removeEventListener('online',online);};
   },[]);
 
-  const visibleTransactions=useMemo(()=>!financialScopeMatches?[]:householdPersonal?visibleBudgetRecords(transactions,'personal',policyReady?linkedMemberId:undefined):transactions,[financialScopeMatches,householdPersonal,transactions,linkedMemberId,policyReady]);
-  const visibleGoals=useMemo(()=>!financialScopeMatches?[]:householdPersonal?visibleBudgetRecords(goals,'personal',policyReady?linkedMemberId:undefined):goals,[financialScopeMatches,householdPersonal,goals,linkedMemberId,policyReady]);
-  const visibleDebts=useMemo(()=>!financialScopeMatches?[]:householdPersonal?visibleBudgetRecords(debts,'personal',policyReady?linkedMemberId:undefined):debts,[financialScopeMatches,householdPersonal,debts,linkedMemberId,policyReady]);
+  const visibleTransactions=useMemo(()=>!financialScopeMatches?[]:householdPersonal?visibleBudgetRecords(transactions,'personal',policyReady?confirmedOwnMemberId:undefined):transactions,[financialScopeMatches,householdPersonal,transactions,confirmedOwnMemberId,policyReady]);
+  const visibleGoals=useMemo(()=>!financialScopeMatches?[]:householdPersonal?visibleBudgetRecords(goals,'personal',policyReady?confirmedOwnMemberId:undefined):goals,[financialScopeMatches,householdPersonal,goals,confirmedOwnMemberId,policyReady]);
+  const visibleDebts=useMemo(()=>!financialScopeMatches?[]:householdPersonal?visibleBudgetRecords(debts,'personal',policyReady?confirmedOwnMemberId:undefined):debts,[financialScopeMatches,householdPersonal,debts,confirmedOwnMemberId,policyReady]);
 
 
-  const displaySettings=useMemo(()=>personalDisplayOnly?projectPersonalDisplayFinance(financialSettings,linkedMemberId):financialSettings,[personalDisplayOnly,financialSettings,linkedMemberId]);
-  const displayTransactions=useMemo(()=>personalDisplayOnly?visibleBudgetRecords(visibleTransactions,'personal',linkedMemberId):visibleTransactions,[personalDisplayOnly,visibleTransactions,linkedMemberId]);
-  const displayGoals=useMemo(()=>personalDisplayOnly?visibleBudgetRecords(visibleGoals,'personal',linkedMemberId):visibleGoals,[personalDisplayOnly,visibleGoals,linkedMemberId]);
-  const displayDebts=useMemo(()=>personalDisplayOnly?visibleBudgetRecords(visibleDebts,'personal',linkedMemberId):visibleDebts,[personalDisplayOnly,visibleDebts,linkedMemberId]);
-  const displayMembers=useMemo(()=>personalDisplayOnly||householdPersonal?members.filter(m=>m.id===linkedMemberId):members,[personalDisplayOnly,householdPersonal,members,linkedMemberId]);
-  const personalOpeningKnown=!personalDisplayOnly||(Boolean(linkedMemberId)&&typeof financialSettings.personalInitialBalance==='number'&&Number.isFinite(financialSettings.personalInitialBalance));
+  const displaySettings=useMemo(()=>personalDisplayOnly?projectPersonalDisplayFinance(financialSettings,confirmedOwnMemberId):financialSettings,[personalDisplayOnly,financialSettings,confirmedOwnMemberId]);
+  const displayTransactions=useMemo(()=>personalDisplayOnly?visibleBudgetRecords(visibleTransactions,'personal',confirmedOwnMemberId):visibleTransactions,[personalDisplayOnly,visibleTransactions,confirmedOwnMemberId]);
+  const displayGoals=useMemo(()=>personalDisplayOnly?visibleBudgetRecords(visibleGoals,'personal',confirmedOwnMemberId):visibleGoals,[personalDisplayOnly,visibleGoals,confirmedOwnMemberId]);
+  const displayDebts=useMemo(()=>personalDisplayOnly?visibleBudgetRecords(visibleDebts,'personal',confirmedOwnMemberId):visibleDebts,[personalDisplayOnly,visibleDebts,confirmedOwnMemberId]);
+  const visibleMembers=familyId?familyWorkspace.members:isOfflineMode?demoMembers:[];
+  const displayMembers=useMemo(()=>personalScope?visibleMembers.filter(m=>m.id===confirmedOwnMemberId):visibleMembers,[personalScope,visibleMembers,confirmedOwnMemberId]);
+  const personalOpeningKnown=hasDisplayCashOpening({familyId,personalScope,settingsConfirmed:financeSettingsStatus==='ready',personalOpeningConfirmed:familyPersonalOpeningKnown,ownMemberId:confirmedOwnMemberId??null,localPersonalOpening:financialSettings.personalInitialBalance});
 
   useEffect(()=>{
     if(!familyId||!financialScope)return;
     const scope=financialScope;
     setFinancialRead(initialFinancialRead(scope));
-    setTransactions([]);setGoals([]);setDebts([]);setTransactionsReady(false);
+    setTransactions([]);setLegacyAmountIssueCount(0);setGoals([]);setDebts([]);setTransactionsReady(false);
     if(!policyReady||(householdPersonal&&!financialQueryMemberId))return;
     let active=true;
     const mode=householdPersonal?'personal':'family';
@@ -420,7 +476,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       console.error('Financial subscription failed',kind,error);
     };
     const unsubs=[
-      subscribeToScopedFinancialCollection(familyId,'transactions',mode,financialQueryMemberId,receive('transactions',items=>setTransactions(items.map(sanitizeTransaction))),fail('transactions')),
+      subscribeToScopedFinancialCollection(familyId,'transactions',mode,financialQueryMemberId,receive('transactions',items=>{setLegacyAmountIssueCount(items.filter(hasLegacyAmountIssue).length);setTransactions(items.map(sanitizeTransaction));}),fail('transactions')),
       subscribeToScopedFinancialCollection(familyId,'goals',mode,financialQueryMemberId,receive('goals',items=>setGoals(items as SavingsGoal[])),fail('goals')),
       subscribeToScopedFinancialCollection(familyId,'debts',mode,financialQueryMemberId,receive('debts',items=>setDebts(items as Debt[])),fail('debts'))
     ];
@@ -441,9 +497,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const updateSettings = async (newSettings: Partial<AppSettings>) => {
       const current = settingsRef.current;
       if(familyId&&(!user?.uid||!navigator.onLine||!policyReady||!settingsReady))throw new Error('Дождитесь подключения и загрузки настроек бюджета');
-      const changes=diffSettings(householdPersonal?projectPersonalFinance(current,linkedMemberId):current,newSettings);
+      const changes=diffSettings(householdPersonal?projectPersonalFinance(current,confirmedOwnMemberId):current,newSettings);
       const patch=householdPersonal?toPersonalSettingsPatch<AppSettings>(changes):changes;
       if (!Object.keys(patch).length) return;
+      if(familyId&&requiresConfirmedFinancialSettingsWrite(patch)&&(financialDataStatus!=='ready'||!confirmedOwnMemberId))throw new Error('Дождитесь подтверждения финансовых данных и личного профиля.');
       if (familyId && user) {
           const entry=pendingSettings.current;
           if(!entry||entry.scope!==settingsScope||settingsScopeRef.current!==entry.scope)throw new Error('Настройки ещё синхронизируются');
@@ -469,6 +526,43 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setSettings(merged);
   };
 
+  const limitScopeRef=useRef('');limitScopeRef.current=JSON.stringify([workspaceVisit.generation,householdPersonal,personalDisplayOnly]);
+  const updateCategoryLimit=async(id:string,expected:CategoryLimitEntry,next:number|null)=>{
+    if(next!==null&&!validCategoryLimitWrite(next))throw new Error('Лимит должен быть положительным с точностью до копейки.');
+    const stillCurrent=startCatalogMutation(),scope=householdPersonal||personalDisplayOnly?'personal':'shared';
+    const key=categoryLimitKey(scope),scopeToken=limitScopeRef.current;
+    if(familyId){
+      if(!user?.uid||!confirmedOwnMemberId||financialDataStatus!=='ready'||familySettingsStatus!=='ready'||!policyReady)throw new Error('Дождитесь подтверждения настроек и финансовых данных.');
+      await saveCategoryLimit(familyId,user.uid,confirmedOwnMemberId,householdPersonal?'personal':'family',scope,id,expected,next);
+      if(!stillCurrent()||limitScopeRef.current!==scopeToken)throw new Error('Область бюджета изменилась. Проверьте сохранённый лимит.');
+      return;
+    }
+    const current=settingsRef.current;
+    assertCategoryLimitUnchanged(current[key],id,expected);
+    const merged={...current,[key]:replaceCategoryLimit(current[key],id,next)};
+    settingsRef.current=merged;setSettings(merged);
+  };
+
+  const manualReserveScope=householdPersonal||personalDisplayOnly?'personal':'shared';
+  const manualReserveField=manualReserveKey(manualReserveScope);
+  const manualReserveToken=JSON.stringify([workspaceVisit.generation,workspaceScope,settingsViewScope,manualReserveScope]);
+  const manualReserveScopeRef=useRef(manualReserveToken);manualReserveScopeRef.current=manualReserveToken;
+  const manualReserveSnapshot:ManualReserveSnapshot={token:manualReserveToken,scope:manualReserveScope,expected:manualReserveExpected(baseSettings[manualReserveField])};
+  const updateManualReserve=async(expected:ManualReserveSnapshot,next:number)=>{
+    const stillCurrent=startCatalogMutation();
+    if(!validManualReserveWrite(next)||expected.token!==manualReserveScopeRef.current||expected.scope!==manualReserveScope)throw new Error('Область бюджета или сумма изменилась.');
+    if(familyId){
+      if(!user?.uid||!confirmedOwnMemberId||financialDataStatus!=='ready'||familySettingsStatus!=='ready'||!policyReady||!currentSettingsEntry?.confirmed)throw new Error('Дождитесь подтверждения настроек и финансовых данных.');
+      assertManualReserveUnchanged(currentSettingsEntry.confirmed[manualReserveField],expected.expected);
+      // Firestore transaction commits without an optimistic settings intent.
+      await saveManualReserve(familyId,user.uid,confirmedOwnMemberId,householdPersonal?'personal':'family',manualReserveScope,expected.expected,next);
+      if(!stillCurrent()||manualReserveScopeRef.current!==expected.token)throw new Error('Область бюджета изменилась. Проверьте сохранённый резерв.');
+      return;
+    }
+    assertManualReserveUnchanged(settingsRef.current[manualReserveField],expected.expected);
+    await updateSettings({[manualReserveField]:next});
+  };
+
   // One atomic commit across family obligations and linked debts.
   // Optimistic state is intentionally avoided: errors leave the UI editable.
   const updateMandatoryPaymentBundle = async (
@@ -478,9 +572,9 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   ) => {
     if(familyId&&financialDataStatus!=='ready')throw new Error('Дождитесь подтверждения финансовых данных.');
     if(familyId&&householdPersonal){
-      if(!policyReady||!settingsReady||!user?.uid||!linkedMemberId)throw new Error('Личный профиль не подтверждён');
-      const personalChanges={...changes,mandatoryExpenses:changes.mandatoryExpenses.map(e=>({...e,memberId:e.memberId??linkedMemberId}))};
-      await commitPersonalMandatoryPaymentBundle(familyId,user.uid,linkedMemberId,personalChanges,debtChanges,expected);
+      if(!policyReady||!settingsReady||!user?.uid||!confirmedOwnMemberId)throw new Error('Личный профиль не подтверждён');
+      const personalChanges={...changes,mandatoryExpenses:changes.mandatoryExpenses.map(e=>({...e,memberId:e.memberId??confirmedOwnMemberId}))};
+      await commitPersonalMandatoryPaymentBundle(familyId,user.uid,confirmedOwnMemberId,personalChanges,debtChanges,expected);
       // Authoritative snapshots update private settings and debts after commit.
       return;
     }
@@ -490,7 +584,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     const current = settingsRef.current;
     assertMandatoryPaymentUnchanged(expected,current.mandatoryExpenses??[],current.manualPaidExpenses);
-    for(const item of debtChanges){const saved=debts.find(d=>d.id===item.id);if(!saved)throw new Error('Связанный долг удалён.');assertDebtEditUnchanged(item.expected,saved);}
+    for(const item of debtChanges){const saved=debts.find(d=>d.id===item.id);if(!saved)throw new Error('Связанный долг удалён.');assertDebtEditUnchanged(item.expected,saved);assertLinkedAmountBundleSafe(current.mandatoryExpenses??[],changes.mandatoryExpenses,current.manualPaidExpenses,changes.manualPaidExpenses,saved,item.changes);}
     const merged = {...current, ...changes,
       manualPaidExpenses: {...(current.manualPaidExpenses || {}), ...(changes.manualPaidExpenses || {})}
     };
@@ -503,10 +597,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const saveDebtEdit=async(debt:Debt,creating:boolean,expected:Debt|null)=>{
+  const saveDebtEdit=async(debt:Debt,creating:boolean,expected:Debt|null,expectedSettings?:MandatoryPaymentSnapshot,confirmAmountRepair=false)=>{
     if(familyId){
-      if(financialDataStatus!=='ready'||!user?.uid||(householdPersonal&&!linkedMemberId))throw new Error('Дождитесь подтверждения финансовых данных.');
-      await commitDebtEdit(familyId,user.uid,householdPersonal?linkedMemberId:undefined,debt,creating,expected);
+      if(financialDataStatus!=='ready'||!user?.uid||(householdPersonal&&!confirmedOwnMemberId))throw new Error('Дождитесь подтверждения финансовых данных.');
+      await commitDebtEdit(familyId,user.uid,householdPersonal?confirmedOwnMemberId:undefined,debt,creating,expected,expectedSettings,confirmAmountRepair);
       return; // Authoritative listeners publish both saved documents.
     }
     const current=settingsRef.current;
@@ -515,6 +609,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if(!saved)throw new Error('Долг удалён. Обновите список.');
       assertDebtEditUnchanged(expected,saved);
     }
+    if(expectedSettings)assertMandatoryPaymentUnchanged(expectedSettings,current.mandatoryExpenses??[],current.manualPaidExpenses);
+    assertLinkedAmountRepairConfirmed(current.mandatoryExpenses??[],expected,debt,confirmAmountRepair);
     const mandatoryExpenses=planDebtExpenseLink(current.mandatoryExpenses??[],debt);
     const next={...current,mandatoryExpenses};
     settingsRef.current=next;setSettings(next);
@@ -560,7 +656,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // --- Subscriptions ---
   useEffect(() => {
-    setCatalogReady(false);
     setLoadedEventsScope(null);setLoadedShoppingScope(null);
     // Always load locally cached rules as baseline to prevent rules disappearance on reload
     const cachedRules = !familyId&&isOfflineMode ? localStorage.getItem('local_rules') : null;
@@ -608,6 +703,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const demoCards = isOfflineMode ? DEMO_LOYALTY_CARDS : [];
 
         loadLocal('transactions', (items: any[]) => {
+            setLegacyAmountIssueCount(Array.isArray(items)?items.filter(hasLegacyAmountIssue).length:0);
             const list = Array.isArray(items) ? items.map(sanitizeTransaction) : [];
             setTransactions(list);
         }, demoTransactions.map(sanitizeTransaction));
@@ -633,17 +729,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setSettings(prev => ({...prev, ...mergedSettings}));
         }, DEFAULT_SETTINGS);
         
-        const storedMembers = localStorage.getItem('local_members');
-        if (storedMembers) {
-            const parsedMembers = JSON.parse(storedMembers);
-            if (isOfflineMode && parsedMembers.length === 0 && demoMembers.length > 0) {
-                setMembers(demoMembers);
-            } else {
-                setMembers(parsedMembers);
-            }
-        } else {
-            setMembers(demoMembers);
-        }
+        loadLocal('members',setDemoMembers,demoMembers);
+        loadLocal('demo_categories',setDemoCategories,INITIAL_CATEGORIES);
 
         isInitialLoad.current = false;
         return unsubGlobal;
@@ -651,18 +738,22 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
     let active=true;
     const scope=workspaceScope!;
-    setWorkspaceRead(initialWorkspaceRead(scope));
+    catalogReadRef.current={scope,status:'loading',confirmed:false,complete:false,pendingWrites:false};setCatalogRead(catalogReadRef.current);
+    workspaceReadRef.current=initialWorkspaceRead(scope);setWorkspaceRead(workspaceReadRef.current);
     const listen=(kind:WorkspaceCollection,apply:(data:any[])=>void)=>subscribeToWorkspaceCollection(familyId,kind,(data,metadata)=>{
-      if(!active)return;
-      setWorkspaceRead(previous=>updateWorkspaceRead(previous,scope,kind,metadata.fromCache?'stale':'ready'));
+      if(!active||workspaceScopeRef.current!==scope)return;
+      // Wallet has its own optimistic editor contract; this audit changes only shared plans/shopping/member readiness.
+      const snapshotStatus=kind==='loyalty'?(metadata.fromCache?'stale':'ready'):workspaceSnapshotStatus(metadata);
+      workspaceReadRef.current=updateWorkspaceRead(workspaceReadRef.current,scope,kind,snapshotStatus,metadata.hasPendingWrites);
+      setWorkspaceRead(workspaceReadRef.current);
       // New family summary consumes only authoritative member snapshots, never
       // latency-compensated/profile drafts. Existing workspace listeners retain their behavior.
       if(kind==='members'){const status=metadata.fromCache?'stale':metadata.hasPendingWrites?'pending':'ready';setFamilyMemberView({scope,status,rows:status==='ready'?data as FamilyMember[]:[]});}
       // Unconfirmed cache must not masquerade as a confirmed empty collection.
-      if(!metadata.fromCache)apply(data);
+      if(snapshotStatus==='ready')apply(data);
     },error=>{
-      if(!active)return;
-      rememberReadFailure(error);setWorkspaceRead(previous=>updateWorkspaceRead(previous,scope,kind,'error'));
+      if(!active||workspaceScopeRef.current!==scope)return;
+      rememberReadFailure(error);workspaceReadRef.current=updateWorkspaceRead(workspaceReadRef.current,scope,kind,'error');setWorkspaceRead(workspaceReadRef.current);
       if(kind==='members')setFamilyMemberView({scope,status:'error',rows:[]});
       console.error('Workspace subscription failed',kind,error);
     });
@@ -681,26 +772,28 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setMembers(data as FamilyMember[]);
           setLoadedMembersScope(memberScope);
       }),
-      subscribeToCollection(familyId, 'categories', (data) => {
-          const saved = data as Category[];
-          if (saved.length > 0) setCategories(saved);
-          // Older families were initialized before named store subcategories
-          // existed. The Firestore snapshot must not permanently erase them.
-          // Create only missing built-ins; existing customized docs stay intact.
-          // New families need the complete default catalog; existing families
-          // retain their custom deletions except essential income/merchant IDs.
-          const missing = saved.length === 0 ? INITIAL_CATEGORIES :
-              [...missingMerchantCategories(INITIAL_CATEGORIES, saved), ...missingIncomeCategories(INITIAL_CATEGORIES, saved)];
-          if (missing.length === 0) setCatalogReady(true);
-          if (missing.length > 0 && !merchantCatalogSyncAttempted.current.has(familyId)) {
-              merchantCatalogSyncAttempted.current.add(familyId);
-              void createCategoriesIfMissing(familyId, missing)
-                  .catch(error => {
-                      merchantCatalogSyncAttempted.current.delete(familyId);
-                      console.error('Could not restore bank categories:', error);
-                      toast.error('Не удалось синхронизировать категории с Firebase. Автоимпорт приостановлен.');
-                  });
+      subscribeToWorkspaceCollection(familyId,'categories',(data,metadata)=>{
+          if(!active||workspaceScopeRef.current!==scope)return;
+          const status=workspaceSnapshotStatus(metadata);
+          if(status!=='ready'){
+            catalogReadRef.current={...catalogReadRef.current,scope,status,pendingWrites:metadata.hasPendingWrites};setCatalogRead(catalogReadRef.current);return;
           }
+          const saved=data as Category[];
+          // A confirmed empty catalog is empty, never a previous family's names.
+          setCategories(saved);
+          const missing=saved.length===0?INITIAL_CATEGORIES:[...missingMerchantCategories(INITIAL_CATEGORIES,saved),...missingIncomeCategories(INITIAL_CATEGORIES,saved)];
+          catalogReadRef.current={scope,status,confirmed:true,complete:missing.length===0,pendingWrites:false};setCatalogRead(catalogReadRef.current);
+          // Preserve existing essential-category repair only after server confirmation.
+          if(missing.length>0&&!merchantCatalogSyncAttempted.current.has(familyId)){
+            merchantCatalogSyncAttempted.current.add(familyId);
+            void createCategoriesIfMissing(familyId,missing).catch(error=>{
+              merchantCatalogSyncAttempted.current.delete(familyId);
+              if(active&&workspaceScopeRef.current===scope){console.error('Could not restore bank categories:',error);toast.error('Не удалось синхронизировать категории с Firebase. Автоимпорт приостановлен.');}
+            });
+          }
+      },error=>{
+        if(!active||workspaceScopeRef.current!==scope)return;
+        rememberReadFailure(error);catalogReadRef.current={...catalogReadRef.current,scope,status:'error'};setCatalogRead(catalogReadRef.current);
       }),
       listen('loyalty', (data) => setLoyaltyCards(data as LoyaltyCard[])),
 
@@ -725,12 +818,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           localStorage.setItem('local_debts', JSON.stringify(debts));
           localStorage.setItem('local_loyalty', JSON.stringify(loyaltyCards));
           localStorage.setItem('local_settings', JSON.stringify(settings));
-          localStorage.setItem('local_members', JSON.stringify(members));
+          localStorage.setItem('local_members', JSON.stringify(demoMembers));
+          localStorage.setItem('local_demo_categories', JSON.stringify(demoCategories));
           localStorage.setItem('local_knowledge', JSON.stringify(aiKnowledge));
       }
   }, [
       authLoading, familyId, isOfflineMode, transactions, shoppingItems, events, pantry, 
-      goals, debts, loyaltyCards, settings, members,
+      goals, debts, loyaltyCards, settings, demoMembers, demoCategories,
       aiKnowledge, localRules
   ]);
 
@@ -758,69 +852,55 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   useEffect(() => {
-      if (categories.length === 0) {
-          setCategories(INITIAL_CATEGORIES);
-          if (familyId) {
-              addItemsBatch(familyId, 'categories', INITIAL_CATEGORIES)
-                .catch(err => console.error("Failed to restore categories to DB", err));
-          }
-      }
-  }, [categories, familyId]);
+      if(!familyId&&demoCategories.length===0)setDemoCategories(INITIAL_CATEGORIES);
+  }, [demoCategories, familyId]);
 
   const handlePantryUpdate = async (dataOrFn: PantryItem[] | ((prev: PantryItem[]) => PantryItem[])) => {
+      const stillCurrent=familyId?startWorkspaceMutation('shopping'):()=>workspaceVisitRef.current?.generation===workspaceVisit.generation&&workspaceMutationState.current.scope===workspaceScope;
       const newData = typeof dataOrFn === 'function' ? dataOrFn(pantry) : dataOrFn;
       
       if (familyId) {
           const addedItems = newData.filter(newItem => !pantry.some(oldItem => oldItem.id === newItem.id));
           if (addedItems.length > 0) await addItemsBatch(familyId, 'pantry', addedItems);
+          if(!stillCurrent())return;
 
           const removedIds = pantry.filter(oldItem => !newData.some(newItem => newItem.id === oldItem.id)).map(i => i.id);
           if (removedIds.length > 0) await deleteItemsBatch(familyId, 'pantry', removedIds);
       }
-      setPantryState(newData);
+      if(stillCurrent())setPantryState(newData);
   };
 
   const filteredTransactions = useMemo(() => {
-      return personalTransactions(displayTransactions, budgetMode, linkedMemberId);
-  }, [displayTransactions, budgetMode, linkedMemberId]);
+      return personalTransactions(displayTransactions, budgetMode, confirmedOwnMemberId);
+  }, [displayTransactions, budgetMode, confirmedOwnMemberId]);
 
-  const parseLocalDate = (dateStr: string) => {
-    if (!dateStr) return new Date();
-    const parts = dateStr.split('-');
-    if (parts.length === 3) {
-      const year = parseInt(parts[0], 10);
-      const month = parseInt(parts[1], 10) - 1;
-      const day = parseInt(parts[2], 10);
-      return new Date(year, month, day);
-    }
-    return new Date(dateStr);
-  };
+  const budgetToday=useBudgetToday();
+  // Preserve the full recorded ledger for historical/search consumers. Only
+  // actual cash and current spending use the local day cut-off.
+  const totalBalance=useMemo(()=>personalOpeningKnown&&financialDataStatus==='ready'?ledgerBalance(displayTransactions,displaySettings.initialBalance,displaySettings.initialBalanceDate):null,[displayTransactions,displaySettings.initialBalance,displaySettings.initialBalanceDate,personalOpeningKnown,financialDataStatus]);
+  const actualBalance=useMemo(()=>personalOpeningKnown&&financialDataStatus==='ready'?ledgerBalanceAsOf(displayTransactions,displaySettings.initialBalance,displaySettings.initialBalanceDate,budgetToday):null,[displayTransactions,displaySettings.initialBalance,displaySettings.initialBalanceDate,budgetToday,personalOpeningKnown,financialDataStatus]);
+  const currentMonthSpent=useMemo(()=>sumMoney(actualTransactionsThrough(filteredTransactions,budgetToday).filter(t=>t.type==='expense'&&!isSavingsAccountTransfer(t)&&budgetTransactionMonth(t.date)===budgetToday.slice(0,7)).map(t=>t.amount)),[filteredTransactions,budgetToday]);
 
-  const totalBalance=useMemo(()=>ledgerBalance(displayTransactions,displaySettings.initialBalance,displaySettings.initialBalanceDate),[displayTransactions,displaySettings.initialBalance,displaySettings.initialBalanceDate]);
-  const currentMonthSpent=useMemo(()=>{
-    const now=new Date();
-    return sumMoney(filteredTransactions.filter(t=>{
-      if(t.type!=='expense'||isSavingsAccountTransfer(t))return false;
-      const d=parseLocalDate(t.date);
-      return d.getMonth()===now.getMonth()&&d.getFullYear()===now.getFullYear();
-    }).map(t=>t.amount));
-  },[filteredTransactions]);
-
+  const sameWorkspaceVisit=()=>workspaceVisitRef.current?.generation===workspaceVisit.generation&&workspaceMutationState.current.scope===workspaceScope&&(!familyId||workspaceReadRef.current.scope===workspaceScope&&auth.currentUser?.uid===user?.uid);
+  const scopedShoppingSetter:DataContextType['setShoppingItems']=value=>{if(sameWorkspaceVisit())setShoppingItems(previous=>sameWorkspaceVisit()?(typeof value==='function'?value(previous):value):previous);};
+  const scopedEventsSetter:DataContextType['setEvents']=value=>{if(sameWorkspaceVisit())setEvents(previous=>sameWorkspaceVisit()?(typeof value==='function'?value(previous):value):previous);};
+  const scopedMembersSetter:DataContextType['setMembers']=value=>{if(sameWorkspaceVisit())(familyId?setMembers:setDemoMembers)(previous=>sameWorkspaceVisit()?(typeof value==='function'?value(previous):value):previous);};
+  const scopedCategoriesSetter:DataContextType['setCategories']=value=>{if(sameWorkspaceVisit())(familyId?setCategories:setDemoCategories)(previous=>sameWorkspaceVisit()?(typeof value==='function'?value(previous):value):previous);};
   const value = {
     householdPersonal, financialSettings, hideSharedBudget, setHideSharedBudget, personalDisplayOnly, personalOpeningKnown, displaySettings, displayTransactions, displayGoals, displayDebts, displayMembers,
     transactions: visibleTransactions, setTransactions,
-    shoppingItems:!familyId||workspaceRead.scope===workspaceScope&&loadedShoppingScope===memberScope?shoppingItems:[], setShoppingItems,
-    pantry:!familyId||workspaceRead.scope===workspaceScope&&workspaceRead.states.pantry==='ready'?pantry:[], setPantry: handlePantryUpdate,
-    events:!familyId||workspaceRead.scope===workspaceScope&&loadedEventsScope===memberScope?events:[], setEvents,
+    shoppingItems:!familyId||workspaceRead.scope===workspaceScope&&loadedShoppingScope===memberScope?shoppingItems:[], setShoppingItems:scopedShoppingSetter,
+    pantry:!familyId||workspaceRead.scope===workspaceScope&&workspaceRead.confirmed.pantry?pantry:[], setPantry: handlePantryUpdate,
+    events:!familyId||workspaceRead.scope===workspaceScope&&loadedEventsScope===memberScope?events:[], setEvents:scopedEventsSetter,
     goals: visibleGoals, setGoals,
-    members, setMembers,
-    categories, setCategories,
+    members:visibleMembers, setMembers:scopedMembersSetter,
+    categories:visibleCategories, setCategories:scopedCategoriesSetter,catalogReady,catalogStatus,beginCatalogMutation:startCatalogMutation,beginMemberMutation:startMemberMutation,legacyAmountIssueCount:!familyId||financialScopeMatches?legacyAmountIssueCount:0,
     importSourcesReady: transactionsReady && catalogReady && settingsReady && financialDataStatus==='ready',
-    financialDataStatus,financialReadDelayed,financialReadStage,financialReadRetryAllowed,financialProfileMissing,retryFinancialData,workspaceStatuses,retryWorkspace,
+    financialDataStatus,financialReadDelayed,financialReadStage,financialReadRetryAllowed,financialProfileMissing,retryFinancialData,workspaceStatuses,retryWorkspace,workspaceConfirmed,beginWorkspaceMutation:startWorkspaceMutation,
     settingsReady, familyCalendarReady, shoppingReady, familyWorkspace, familySettingsStatus, familyPersonalOpeningKnown,
     learnedRules, setLearnedRules: updateRules, localRuleIds:localRules.map(rule=>rule.id), deleteLearnedRule,
     aiKnowledge, addAIKnowledge, deleteAIKnowledge,
-    settings:financialSettings, setSettings, updateSettings, updateMandatoryPaymentBundle, saveDebtEdit, // Expose scoped settings
+    settings:financialSettings, setSettings, updateSettings, updateCategoryLimit, manualReserveSnapshot,updateManualReserve, updateMandatoryPaymentBundle, saveDebtEdit, // Expose scoped settings
     debts: visibleDebts, setDebts,
     loyaltyCards:!familyId||workspaceRead.scope===workspaceScope&&workspaceRead.states.loyalty==='ready'?loyaltyCards:[], setLoyaltyCards,
     notifications, setNotifications,
@@ -828,8 +908,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     dismissedNotificationIds,
     dismissNotification,
     
-    filteredTransactions,
-    totalBalance,
+    filteredTransactions,personalHistoryKnown,
+    totalBalance, actualBalance, budgetToday,
     currentMonthSpent,
     savingsRate: financialSettings.savingsRate ?? 10,
     setSavingsRate: updateSavingsRate,

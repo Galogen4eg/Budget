@@ -53,6 +53,7 @@ interface ImportModalProps {
   learnedRules?: LearnedRule[];
   categories: Category[];
   onAddCategory: (category: Category) => void | Promise<void>;
+  onAddCategoryBundle?:(categories:readonly Category[])=>Promise<void>;
   transactions: Transaction[];
   members: FamilyMember[];
   goals: SavingsGoal[];
@@ -97,7 +98,7 @@ const ImportReviewLive:React.FC<ImportModalProps & {motionRoot:React.RefObject<H
   onLearnRule, 
   learnedRules = [],
   categories, 
-  onAddCategory, 
+  onAddCategory,onAddCategoryBundle,
   transactions,
   members,
   goals
@@ -128,11 +129,11 @@ const ImportReviewLive:React.FC<ImportModalProps & {motionRoot:React.RefObject<H
     await onAddCategory(category);
     confirmedCategories.current.set(category.id, category);
   };
-  const catalogForSelection = (id: string) => {
-    const confirmed = confirmedCategories.current.get(id);
-    confirmedCategories.current.delete(id);
-    return confirmed && !categories.some(category => category.id === id)
-      ? [...categories, confirmed] : categories;
+  const addPreviewBundle=async(rows:readonly Category[])=>{if(onAddCategoryBundle)await onAddCategoryBundle(rows);else for(const row of rows)await onAddCategory(row);for(const row of rows)confirmedCategories.current.set(row.id,row);};
+  const catalogForSelection = (_id:string) => {
+    const known=new Set(categories.map(category=>category.id));
+    for(const id of known)confirmedCategories.current.delete(id);
+    return [...categories,...confirmedCategories.current.values()];
   };
   // Snapshot of saved family history, not the changing preview, keeps ranking stable.
   const categoryUsage = useMemo(() => countCategoryUsage(transactions, categories), [transactions, categories]);
@@ -457,8 +458,9 @@ const ImportReviewLive:React.FC<ImportModalProps & {motionRoot:React.RefObject<H
   };
 
   // Создание новой категории
-  const handleCreateCategory = (tempId: string) => {
-    if (!newCatName.trim()) return;
+  const inlineCategoryPending=useRef(false);
+  const handleCreateCategory = async (tempId: string) => {
+    if (!newCatName.trim()||inlineCategoryPending.current) return;
 
     let newCategory: Category;
     if (createCatType === 'subcategory') {
@@ -482,10 +484,10 @@ const ImportReviewLive:React.FC<ImportModalProps & {motionRoot:React.RefObject<H
       };
     }
 
-    onAddCategory(newCategory);
-    handleSelectCategory(tempId, newCategory.id);
-    setNewCatName('');
-    setCreatingCategoryFor(null);
+    inlineCategoryPending.current=true;
+    try{await addPreviewCategory(newCategory);handleSelectCategory(tempId,newCategory.id);setNewCatName('');setCreatingCategoryFor(null);}
+    catch{toast.error('Не удалось подтвердить создание категории.');}
+    finally{inlineCategoryPending.current=false;}
   };
 
   // Удаление отдельной операции
@@ -751,7 +753,7 @@ const ImportReviewLive:React.FC<ImportModalProps & {motionRoot:React.RefObject<H
                     </p>
                     <CategoryPickerAccordion
                       categories={categories}
-                      onAddCategory={addPreviewCategory}
+                      onAddCategory={addPreviewCategory} onAddCategoryBundle={addPreviewBundle}
                       maxHeightClass="max-h-[240px]"
                       onSelectCategory={handleBatchAssignCategory}
                     />
@@ -922,7 +924,7 @@ const ImportReviewLive:React.FC<ImportModalProps & {motionRoot:React.RefObject<H
                             categories={categories}
                             transactionType={item.type}
                             selectedCategoryId={item.category}
-                            onAddCategory={addPreviewCategory}
+                            onAddCategory={addPreviewCategory} onAddCategoryBundle={addPreviewBundle}
                             maxHeightClass="max-h-[320px]"
                             onSelectCategory={categoryId => handleSelectCategory(item.tempId, categoryId)}
                           />
@@ -1101,7 +1103,7 @@ const ImportReviewLive:React.FC<ImportModalProps & {motionRoot:React.RefObject<H
         categories={categories}
         categoryUsage={categoryUsage}
         learnedRules={learnedRules}
-        onAddCategory={addPreviewCategory}
+        onAddCategory={addPreviewCategory} onAddCategoryBundle={addPreviewBundle}
         onEditItem={(analyzerItem) => {
           const matched = items.find(i => i.tempId === analyzerItem.id);
           if (matched) {

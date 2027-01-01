@@ -6,7 +6,7 @@
  color:var(--solis-ink);background:transparent!important;min-width:0;
 }
 [data-solis-home-view=calendar] :is(.terra-plans-desktop,.terra-plans-mobile){background:transparent!important;width:100%;margin-inline:auto;}
-[data-solis-home-view=calendar] .terra-plans-desktop[data-plans-revision=p2]{max-width:1200px;padding:14px 24px 24px!important;gap:14px 20px;}
+[data-solis-home-view=calendar] .terra-plans-desktop[data-plans-revision=p2]{max-width:var(--solis-frame-width,1200px);padding:14px 24px 24px!important;gap:14px 20px;}
 [data-solis-home-view=calendar] .terra-plans-header{display:flex;flex-direction:column;gap:8px;grid-column:1/-1;}
 [data-solis-home-view=calendar] .terra-plans-heading h1{font-size:clamp(20px,2.2vw,25px)!important;font-weight:650;letter-spacing:-.02em;}
 [data-solis-home-view=calendar] .terra-plans-period-toolbar{gap:10px!important;padding:0!important;}
@@ -59,7 +59,7 @@
  html:not([data-warm-reduced-motion=true]) [data-solis-home-view=calendar] .terra-calendar-mobile-day[data-selected=true]>span:first-child{scale:1.03;}
 }
 /* Services and wallet remain actual canonical child routes. */
-:is([data-solis-home-view=services],[data-solis-home-view=wallet]) [data-testid=services-scroll-container]{max-width:1200px!important;padding:14px 24px 22px!important;}
+:is([data-solis-home-view=services],[data-solis-home-view=wallet]) [data-testid=services-scroll-container]{max-width:var(--solis-frame-width,1200px)!important;padding:14px 24px 22px!important;}
 [data-solis-home-view=services] .solis-service-heading h1,[data-solis-home-view=wallet] [data-wallet-root] header h1{font-size:clamp(20px,2.2vw,25px);font-weight:650;letter-spacing:-.02em;}
 .solis-service-heading p,.solis-services-gap{color:var(--solis-muted);font-size:13px;line-height:1.5;margin:4px 0 0;}
 [data-warm-services=true][data-solis-home-view=services] .terra-service-grid{max-width:none!important;width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;background:transparent!important;overflow:visible;}

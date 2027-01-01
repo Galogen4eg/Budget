@@ -1,3 +1,4 @@
+import {clampPaymentDay} from './paymentDueCalendar.ts';
 import {cents,money,sumMoney} from './budgetFinancialMath.ts';
 
 export interface WarmWavePoint {label:string;fullLabel?:string;dateObj:Date;amount:number;futureAmount?:number;isFuture?:boolean;isCurrent?:boolean}
@@ -59,8 +60,8 @@ export function warmFutureDues(detailed:readonly {expense:{id:string;name:string
  return detailed.flatMap(item=>{
   const day=item.expense.day,amount=finiteMoney(item.amountNeeded);
   if(item.isPaid||amount<=0||!Number.isInteger(day)||day<1||day>31)return [];
-  const actualDay=Math.min(day,calendarDays);
-  return actualDay>elapsedDay?[{id:item.expense.id,name:item.expense.name,day:actualDay,amount}]:[];
+  const actualDay=clampPaymentDay(day,calendarDays);
+  return actualDay!==null&&actualDay>elapsedDay?[{id:item.expense.id,name:item.expense.name,day:actualDay,amount}]:[];
  });
 }
 export function warmDueSummary(dues:readonly WarmWaveDue[]){return {count:dues.length,amount:sumMoney(dues.map(d=>d.amount))};}

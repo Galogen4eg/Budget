@@ -6,10 +6,10 @@ export function overviewDensityIssues(m){
  if(m.layout==='solis'){
   const {hero,period,lead,split,globalHeaderCount,monthControls,scopeButtons,scopeSelected,contextOverlap,current,todayVisible,reservePeriodMatches,moneyRows}=m;
   if(globalHeaderCount!==1||monthControls!==1||!m.toolLabelsValid)issues.push('one global SOLIS header and one actual month control required');
-  if(scopeButtons!==(m.expectScope?2:0)||(scopeButtons===2&&scopeSelected!==1)||contextOverlap)issues.push('scope controls missing, duplicated or overlapping selected period');
+  if(scopeButtons!==(m.expectScope?2:0)||(scopeButtons===2&&scopeSelected!==1)||contextOverlap||(m.independent&& !m.scopeSemanticsValid))issues.push('scope controls missing, duplicated or overlapping selected period');
   if(!hero||!period||!lead)issues.push('missing actual funds hero or period surface');
   if(!m.heroHeading||!m.periodHeading||!m.amountVisible||!m.headingGeometry||!m.fundsContentFits)issues.push('primary financial heading or amount missing');
-  if(current!==todayVisible)issues.push('daily metrics must belong to current funds scope, not archive');
+  if(current!==todayVisible||(m.independent&&(m.todayCount!==(current?1:0)||current&&!m.todayInPeriod||!m.todayScopeValid)))issues.push('daily metrics must belong to current funds scope, not archive');
   if(!reservePeriodMatches)issues.push('reserve lacks the selected month accessible label');
   if(m.overflows.some(n=>n>2))issues.push('financial surface or visible amount clipped horizontally');
   if(m.headerHitIssues.length||m.headerOverlaps.length)issues.push('global header contains obstructed or overlapping real controls');
@@ -17,7 +17,7 @@ export function overviewDensityIssues(m){
   if(hero&&period&&lead){
    if(split){
     const gap=period.left-hero.right,usable=lead.width-20;
-    if(Math.abs(gap-20)>2||Math.abs(hero.top-period.top)>2||Math.abs(hero.bottom-period.bottom)>2)issues.push('SOLIS lead cards must align at the actual 20px gap');
+    if(Math.abs(gap-20)>2||Math.abs(hero.top-period.top)>2||(!m.independent&&Math.abs(hero.bottom-period.bottom)>2)||(m.independent&&(!Number.isFinite(lead.bottom)||Math.abs(lead.bottom-Math.max(hero.bottom,period.bottom))>2)))issues.push('SOLIS lead cards must align at the actual 20px gap');
     if(Math.abs(hero.left-lead.left)>2||Math.abs(period.right-lead.right)>2||Math.abs(hero.width-usable*7/12)>2||Math.abs(period.width-usable*5/12)>2)issues.push('SOLIS lead must use its reference 7:5 rails');
    }else{
     const gap=period.top-hero.bottom;
@@ -29,7 +29,7 @@ export function overviewDensityIssues(m){
   const wideLabels=['Доходы за месяц','Расходы за месяц','Результат месяца'];
   const intentionalWide=m.expectWideMonthlyRows===true&&wideRows.length===3&&wideRows.every((r,i)=>r.label===wideLabels[i]&&r.value&&r.sameLine&&r.aligned&&r.row&&r.group&&Math.abs(r.row.left-r.group.left)<=1&&Math.abs(r.row.right-r.group.right)<=1&&(!i||r.row.top>=wideRows[i-1].row.bottom-1)&&Math.abs(r.group.left-wideRows[0].group.left)<=1&&Math.abs(r.group.right-wideRows[0].group.right)<=1);
   if(m.expectWideMonthlyRows===true&&!intentionalWide)issues.push('known wide monthly totals must retain three aligned real rows');
-  if(moneyRows.some(r=>r.sameLine&&r.gap>300&&!(intentionalWide&&r.wideMonth)))issues.push('amounts unnecessarily detached from labels');
+  if(moneyRows.some(r=>r.sameLine&&r.gap>300&&!(intentionalWide&&r.wideMonth)&&!(m.independent&&r.fullWidthResult&&r.aligned)))issues.push('amounts unnecessarily detached from labels');
   if(moneyRows.some(r=>r.sameLine&&r.gap < -1))issues.push('label overlaps value');
   return issues;
  }
@@ -87,12 +87,18 @@ export async function measureOverviewDensity(summary,{expectScope=true}={}){
    const first=(root,selector)=>[...root.querySelectorAll(selector)].find(shown);
    const headers=[...document.querySelectorAll('[data-solis-header]')].filter(shown),header=headers[0];
    const months=header?[...header.querySelectorAll('button[aria-label^="Выбрать месяц"]')].filter(shown):[];
-   const scope=header&&first(header,'[role=group][aria-label="Область бюджета"]');
+   const independent=overview.dataset.overviewLayoutPilot==='true';
+   const scopes=header?[...header.querySelectorAll('[data-testid^=overview-scope-][role=group]')].filter(shown):[];
+   const scope=independent?scopes[0]:header&&first(header,'[role=group][aria-label="Область бюджета"]');
    const scopeButtons=scope?[...scope.querySelectorAll('button')].filter(shown):[];
+   const scopeSemanticsValid=!independent||(!expectScope?scopes.length===0:scopes.length===1&&scope.getAttribute('aria-label')==='Операции'&&scopeButtons.length===2&&scopeButtons.every((b,i)=>b.dataset.solisLensTarget===['family','personal'][i]&&b.textContent.trim()===['Семьи','Мои'][i]&&!b.disabled&&['true','false'].includes(b.getAttribute('aria-pressed'))));
    const hero=first(el,'.solis-hero');
    const desktop=innerWidth>=768,grid=first(el,'.solis-lead-grid');
    const trend=first(overview,'.solis-mobile-trend');
-   const period=desktop?first(el,'.solis-period'):trend??first(overview,'[data-warm-month-totals]');
+   const period=desktop?first(el,'.solis-period'):independent?first(overview,'.solis-mobile-period-pilot'):trend??first(overview,'[data-warm-month-totals]');
+   const todayNodes=[...overview.querySelectorAll('[data-testid=overview-daily-desktop],[data-testid=overview-daily-mobile]')].filter(shown);
+   const selectedPersonal=scopeButtons.some(b=>b.dataset.solisLensTarget==='personal'&&b.getAttribute('aria-pressed')==='true');
+   const todayScopeValid=!independent||!selectedPersonal||overview.dataset.financeView!=='shared-available'||[...overview.querySelectorAll('p')].some(p=>shown(p)&&p.textContent.trim()==='Баланс и дневной ориентир остаются семейными.');
    const lead=grid??el;
    const normalize=x=>String(x??'').replace(/\s+/g,' ').replace(/^\s*·\s*/,'').replace(/\s+г\.?$/u,'').trim().toLocaleLowerCase('ru-RU');
    const monthLabel=normalize(months[0]?.getAttribute('aria-label')?.replace(/^Выбрать месяц:?\s*/u,'')||months[0]?.textContent);
@@ -114,11 +120,11 @@ export async function measureOverviewDensity(summary,{expectScope=true}={}){
    const overlap=context.length===2&&Math.min(context[0].right,context[1].right)-Math.max(context[0].left,context[1].left)>1&&Math.min(context[0].bottom,context[1].bottom)-Math.max(context[0].top,context[1].top)>1;
    const soundRows=[...overview.querySelectorAll('.terra-overview-money-pair>div,.terra-overview-month-result,.terra-daily-pair>div,.solis-trend-metrics>div')].filter(shown).flatMap(row=>{
     const label=row.querySelector('dt,span'),value=row.querySelector('dd,strong');if(!shown(label)||!shown(value))return [];
-    const a=textRect(label),b=textRect(value),r=rect(row),group=row.closest('.solis-desktop-totals .terra-overview-month-group[data-wide-money=true]');
+    const a=textRect(label),b=textRect(value),r=rect(row),group=row.closest(independent?'.solis-actual-month .terra-overview-month-group':'.solis-desktop-totals .terra-overview-month-group[data-wide-money=true]');
     const inside=x=>x.left>=r.left-1&&x.right<=r.right+1&&x.top>=r.top-1&&x.bottom<=r.bottom+1;
-    return [{gap:b.left-a.right,sameLine:Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1,wideMonth:!!group,label:label.textContent.trim(),value:value.textContent.trim(),row:r,group:group?rect(group):null,aligned:!!group&&row.scrollWidth<=row.clientWidth+1&&getComputedStyle(row).justifyContent==='space-between'&&inside(a)&&inside(b)&&a.right<=b.left+1&&Math.abs(a.left-r.left)<=1&&Math.abs(b.right-r.right)<=1}];
+    return [{gap:b.left-a.right,sameLine:Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1,wideMonth:!!group&&group.dataset.wideMoney==='true',fullWidthResult:!!group&&row.matches('.terra-overview-month-result')&&Math.abs(r.left-rect(group).left)<=1&&Math.abs(r.right-rect(group).right)<=1,label:label.textContent.trim(),value:value.textContent.trim(),row:r,group:group?rect(group):null,aligned:!!group&&row.scrollWidth<=row.clientWidth+1&&getComputedStyle(row).justifyContent==='space-between'&&inside(a)&&inside(b)&&a.right<=b.left+1&&Math.abs(a.left-r.left)<=1&&Math.abs(b.right-r.right)<=1}];
    });
-   return {layout:'solis',split:innerWidth>=1024,adjacent:desktop||Boolean(trend),hero:hero?rect(hero):null,period:period?rect(period):null,lead:rect(lead),globalHeaderCount:headers.length,toolLabelsValid,expectScope,monthControls:months.length,scopeButtons:scopeButtons.length,scopeSelected:scopeButtons.filter(b=>b.getAttribute('aria-pressed')==='true').length,contextOverlap:overlap,current:el.dataset.currentPeriod==='true',todayVisible:!!(hero&&first(hero,'[data-testid="overview-daily-desktop"],[data-testid="overview-daily-mobile"]')),reservePeriodMatches:!!reserveLabel&&!!monthLabel&&(monthLabel.includes(reserveLabel)||reserveLabel.includes(monthLabel)),heroHeading:!!heroHeading,periodHeading:!!(periodHeading||period?.getAttribute('aria-label')),headingGeometry:attached(heroHeading,hero)&&attached(periodHeading,period),fundsContentFits,amountVisible:!!amount&&!!accessibleAmount?.textContent?.trim(),overflows:[el,hero,period,header,amount].filter(shown).map(n=>n.scrollWidth-n.clientWidth),headerHitIssues,headerOverlaps,controlSizes:headerButtons.map(rect),moneyRows:soundRows};
+   return {layout:'solis',independent,scopeSemanticsValid,todayCount:todayNodes.length,todayInPeriod:todayNodes.length===1&&Boolean(period?.contains(todayNodes[0])),todayScopeValid,split:innerWidth>=1024,adjacent:independent||desktop||Boolean(trend),hero:hero?rect(hero):null,period:period?rect(period):null,lead:rect(lead),globalHeaderCount:headers.length,toolLabelsValid,expectScope,monthControls:months.length,scopeButtons:scopeButtons.length,scopeSelected:scopeButtons.filter(b=>b.getAttribute('aria-pressed')==='true').length,contextOverlap:overlap,current:el.dataset.currentPeriod==='true',todayVisible:independent?todayNodes.length>0:!!(hero&&first(hero,'[data-testid="overview-daily-desktop"],[data-testid="overview-daily-mobile"]')),reservePeriodMatches:!!reserveLabel&&!!monthLabel&&(monthLabel.includes(reserveLabel)||reserveLabel.includes(monthLabel)),heroHeading:!!heroHeading,periodHeading:!!(periodHeading||period?.getAttribute('aria-label')),headingGeometry:attached(heroHeading,hero)&&attached(periodHeading,period),fundsContentFits,amountVisible:!!amount&&!!accessibleAmount?.textContent?.trim(),overflows:[el,hero,period,header,amount].filter(shown).map(n=>n.scrollWidth-n.clientWidth),headerHitIssues,headerOverlaps,controlSizes:headerButtons.map(rect),moneyRows:soundRows};
   }
   const areas=[...el.querySelectorAll('[data-overview-summary-zone]')];
   const zones=areas.map(e=>({...rect(e),role:e.dataset.overviewSummaryZone}));
@@ -138,6 +144,44 @@ export async function measureOverviewDensity(summary,{expectScope=true}={}){
   return {heritage:!!el.closest('[data-heritage="overview"]'),layout:el.closest('[data-warm-kinetic=foundation]')&&el.closest('[data-terra-layout=mobile]')?'warm-mobile-period-first':el.dataset.overviewLayout,containerWidth,lanes,balanceContentHeight:el.querySelector('.terra-overview-funds-core')?.getBoundingClientRect().height,width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height,current:el.dataset.currentPeriod==='true',zones,headings,monthPickerZone:zoneOf('[data-testid="overview-month-selector-desktop"],[data-testid="overview-month-selector"]'),scopeZone:zoneOf('[data-testid="overview-scope-desktop"],[data-testid="overview-scope-mobile"]'),todayZone:zoneOf('[data-testid="overview-daily-desktop"],[data-testid="overview-daily-mobile"]'),reservePeriodVisible:!!el.querySelector('.terra-overview-reserve-period')?.getClientRects().length||!![...el.closest('[data-testid=overview-scroll-container]').querySelectorAll('.warm-mobile-account-details .terra-overview-reserve-period')].find(e=>e.getClientRects().length),periodTitleLines,moneyRows:pairs};
  },expectScope);
 }
+// The R2 ordinary monthly values live in two separate tiles. Measure actual
+// text fragments against their own tile, not left edges of unrelated elements.
+// Wide values retain the established strict three full-width aligned rows.
+export function monthlyTileGeometryIssues(m){
+ const issues=[];const rows=m.rows??[],group=m.group;
+ if(!group||rows.length!==3||new Set(rows.map(r=>r.role)).size!==3)return ['missing monthly facts'];
+ const [income,expense,result]=rows;
+ if(rows.map(r=>r.role).join(',')!=='income,expense,result')issues.push('incorrect monthly fact order');
+ const inside=(a,b)=>a&&b&&a.width>0&&a.height>0&&a.left>=b.left-1&&a.right<=b.right+1&&a.top>=b.top-1&&a.bottom<=b.bottom+1;
+ const overlap=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
+ for(const row of rows){
+  if(!inside(row.box,group)||row.overflow>2||!row.labels?.length||!row.values?.length||[...(row.labels??[]),...(row.values??[])].some(r=>!inside(r,row.box)))issues.push(row.role+' clipped or missing');
+  if(row.labels?.some(a=>row.values?.some(b=>overlap(a,b))))issues.push(row.role+' overlapping value and label');
+  if(!row.labelText?.trim()||!row.valueText?.trim())issues.push(row.role+' missing actual text');
+ }
+ if(m.wide){
+  for(const [i,row] of rows.entries()){
+   const a=row.labels?.[0],b=row.values?.[0];
+   if(row.labels?.length!==1||row.values?.length!==1||!a||!b||Math.abs(row.box.left-group.left)>1||Math.abs(row.box.right-group.right)>1||Math.abs(a.left-row.box.left)>1||Math.abs(b.right-row.box.right)>1||b.left<a.right-1||Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)<=1||(i>0&&row.box.top<rows[i-1].box.bottom-1))issues.push(row.role+' not an aligned wide full-width row');
+  }
+ }else if(m.desktop){
+  if(Math.abs(income.box.top-expense.box.top)>1||Math.abs(income.box.bottom-expense.box.bottom)>1||expense.box.left<income.box.right+1||Math.abs(income.box.left-group.left)>1||Math.abs(expense.box.right-group.right)>1)issues.push('income/expense tile rails');
+  if(result.box.top<Math.max(income.box.bottom,expense.box.bottom)-1||Math.abs(result.box.left-group.left)>1||Math.abs(result.box.right-group.right)>1||result.labels?.length!==1||result.values?.length!==1||result.values[0].left<result.labels[0].right-1||Math.abs(result.values[0].right-result.box.right)>1||Math.min(result.labels[0].bottom,result.values[0].bottom)-Math.max(result.labels[0].top,result.values[0].top)<=1)issues.push('result not a separate horizontally aligned row');
+ }else{
+  if(overlap(income.box,expense.box)||overlap(income.box,result.box)||overlap(expense.box,result.box)||result.box.top<Math.max(income.box.bottom,expense.box.bottom)-1)issues.push('mobile monthly facts overlap or result displaced');
+ }
+ return issues;
+}
+export async function measureMonthlyTileGeometry(group){
+ return group.evaluate(el=>{
+  const box=node=>{const r=node.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
+  const fragments=node=>{if(!node)return [];const range=document.createRange();range.selectNodeContents(node);return [...range.getClientRects()].filter(r=>r.width>0&&r.height>0).map(r=>({left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height}));};
+  const elements=[...el.querySelectorAll('[data-overview-month-money]>div,[data-testid=overview-month-result]')];
+  return {desktop:innerWidth>=768,wide:innerWidth>=768&&el.dataset.wideMoney==='true',group:box(el),rows:elements.map((row,i)=>{const label=row.querySelector('dt,span'),value=row.querySelector('dd,strong');return {role:['income','expense','result'][i],box:box(row),overflow:row.scrollWidth-row.clientWidth,labelText:label?.textContent?.trim(),valueText:value?.textContent?.trim(),labels:fragments(label),values:fragments(value)};})};
+ });
+}
+export async function assertMonthlyTileGeometry(group,label){const measured=await measureMonthlyTileGeometry(group);assert.deepEqual(monthlyTileGeometryIssues(measured),[],label+' '+JSON.stringify(measured));return measured;}
+
 export async function assertOverviewDensity(summary,label,{expectWideMonthlyRows=false}={}){
  const m=await measureOverviewDensity(summary);m.expectWideMonthlyRows=expectWideMonthlyRows;const issues=overviewDensityIssues(m);
  console.log('DENSITY OVERVIEW '+label+' '+JSON.stringify({m,issues}));
@@ -192,21 +236,22 @@ export async function measureChatDensity(feed){
 }
 
 /** Daily metrics may share a row or stack; neither mode may overlap or clip. */
-export function dailyPairGeometryIssues({width,wide,rects,minColumn=128,gap=8}){
+export function dailyPairGeometryIssues({width,wide,rects,minColumn=128,gap=8,mobilePeriodStack=false}){
  if(!Number.isFinite(width)||width<=0||!Array.isArray(rects)||rects.length!==2||rects.some(r=>!r||!['top','bottom','left','right','width','height','overflow'].every(k=>Number.isFinite(r[k]))||r.width<=0||r.height<=0))return ['missing daily geometry'];
  const [a,b]=rects,issues=[];
- if(!wide&&width>=2*minColumn+gap){
+ if(!mobilePeriodStack&&!wide&&width>=2*minColumn+gap){
   if(Math.abs(a.top-b.top)>1||a.right>b.left+1)issues.push('daily metrics must share a non-overlapping row');
   if(Math.abs(a.width-b.width)>1)issues.push('daily columns not aligned');
  }else{
   if(a.bottom>b.top+1)issues.push('daily stacked rows overlap');
   if(Math.abs(a.left-b.left)>1||Math.abs(a.right-b.right)>1)issues.push('daily stacked rows not aligned');
+  if(mobilePeriodStack&&(Math.abs(a.width-width)>1||Math.abs(b.width-width)>1||Math.abs(b.top-a.bottom-gap)>1))issues.push('mobile daily rows must fill shared rails with their actual gap');
  }
  if(a.overflow>1||b.overflow>1)issues.push('daily metric text overflow');
  return issues;
 }
 export async function assertDailyPairGeometry(pair,label){
- const m=await pair.evaluate(el=>({width:el.getBoundingClientRect().width,wide:el.dataset.wideMoney==='true',minColumn:8*parseFloat(getComputedStyle(document.documentElement).fontSize),gap:parseFloat(getComputedStyle(el).columnGap)||0,rects:[...el.children].map(c=>({...c.getBoundingClientRect().toJSON(),overflow:c.scrollWidth-c.clientWidth}))}));
+ const m=await pair.evaluate(el=>({width:el.getBoundingClientRect().width,wide:el.dataset.wideMoney==='true',mobilePeriodStack:Boolean(el.closest('.solis-mobile-period-pilot'))&&innerWidth<768,minColumn:8*parseFloat(getComputedStyle(document.documentElement).fontSize),gap:parseFloat(getComputedStyle(el).columnGap)||0,rects:[...el.children].map(c=>({...c.getBoundingClientRect().toJSON(),overflow:c.scrollWidth-c.clientWidth}))}));
  assert.deepEqual(dailyPairGeometryIssues(m),[],label+' '+JSON.stringify(m));
  return m;
 }

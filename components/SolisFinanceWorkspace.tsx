@@ -2,7 +2,7 @@ import React,{useCallback,useEffect,useId,useLayoutEffect,useMemo,useRef,useStat
 import {ArrowDownLeft,ArrowUpRight,CalendarRange,ChevronRight,Pencil,Plus,WalletCards} from 'lucide-react';
 import type {AppSettings,Category,FamilyMember,SavingsGoal,Transaction} from '../types';
 import {getIconById} from '../constants';
-import {budgetTransactionDay,budgetTransactionMonth,cents,formatBudgetMoney,monthlyMoneyTotals,sumMoney} from '../utils/budgetFinancialMath';
+import {budgetTransactionDay,budgetTransactionMonth,actualTransactionsThrough,cents,formatBudgetMoney,monthlyMoneyTotals,sumMoney} from '../utils/budgetFinancialMath';
 import {projectSavingsAccount} from '../utils/savingsAccount';
 import {solisSavingsLabel} from '../utils/solisPresentationMoney';
 import {warmFinancialRows,warmTransferRows} from '../utils/warmFlows';
@@ -111,12 +111,14 @@ function CategoryDonut({groups,total,active,onSelect}:{groups:ReturnType<typeof 
  </>;
 }
 
-type AnalyticsProps={transactions:Transaction[];categories:Category[];members:FamilyMember[];month:Date;privacy:boolean;scopeLabel:string;scopeKnown:boolean;onDetail:(categoryId:string)=>void};
-export function SolisFinanceAnalytics({transactions,categories,members,month,privacy,scopeLabel,scopeKnown,onDetail}:AnalyticsProps){
+type AnalyticsProps={transactions:Transaction[];categories:Category[];members:FamilyMember[];month:Date;budgetToday:string;privacy:boolean;scopeLabel:string;scopeKnown:boolean;onDetail:(categoryId:string)=>void};
+export function SolisFinanceAnalytics({transactions,categories,members,month,budgetToday,privacy,scopeLabel,scopeKnown,onDetail}:AnalyticsProps){
  const reduced=useWarmReducedMotion(),monthKey=`${month.getFullYear()}-${String(month.getMonth()+1).padStart(2,'0')}`;
  // Use the canonical local calendar and financial selectors; visual buckets
  // aggregate actual daily points, never a forecast or a fabricated trend.
- const periodRows=useMemo(()=>transactions.filter(tx=>budgetTransactionMonth(tx.date)===monthKey),[transactions,monthKey]);
+ const periodRows=useMemo(()=>actualTransactionsThrough(transactions,budgetToday).filter(tx=>budgetTransactionMonth(tx.date)===monthKey),[transactions,monthKey,budgetToday]);
+ const futureRows=useMemo(()=>transactions.filter(tx=>budgetTransactionMonth(tx.date)===monthKey&&(budgetTransactionDay(tx.date)??'')>budgetToday),[transactions,monthKey,budgetToday]);
+ const futureTotals=monthlyMoneyTotals(futureRows);
  const realRows=useMemo(()=>warmFinancialRows(periodRows),[periodRows]);
  const {income,expense,net}=useMemo(()=>monthlyMoneyTotals(periodRows),[periodRows]);
  const transfers=warmTransferRows(periodRows),netTransfers=sumMoney(transfers.filter(tx=>Number.isFinite(tx.amount)&&tx.amount>0).map(tx=>tx.type==='expense'?tx.amount:-tx.amount));
@@ -148,6 +150,7 @@ export function SolisFinanceAnalytics({transactions,categories,members,month,pri
  return <SolisFinancePage view="analytics"><SolisFinanceHeading title="Аналитика" description={solisMonthLabel(month)+' · '+scopeLabel}/>
   {!scopeKnown?<section className="solis-finance-surface solis-finance-empty" role="status"><h2>Личный профиль не подтверждён</h2><p>Свяжите профиль с участником семьи, чтобы видеть личные операции.</p></section>:<>
    <div className="solis-finance-kpis solis-analytics-kpis"><SolisFinanceMetric label="Доходы периода" value={money(income)} id="solis-analytics-income" tone="positive"/><SolisFinanceMetric label="Расходы периода" value={money(expense)} id="solis-analytics-expense"/><SolisFinanceMetric label="Результат периода" value={money(net)} id="solis-analytics-result" tone={privacy?undefined:net<0?'negative':'positive'}/><SolisFinanceMetric label="Доля накоплений" value={privacy?'•••':savingRatio===null?'—':savingRatio.toLocaleString('ru-RU',{maximumFractionDigits:1})+'%'} detail={privacy?'':income>0?'Переводы / доходы':'Нет доходов'} id="solis-analytics-savings-rate" tone="primary"/></div>
+   {!privacy&&futureRows.length>0&&<p className="solis-ops-muted">Будущие записи не входят в факт: доходы {money(futureTotals.income)}, расходы {money(futureTotals.expense)}.</p>}
    <div className="solis-analytics-grid"><section className="solis-finance-surface"><div className="solis-pane-heading"><h2>Динамика реальных доходов и расходов</h2><div className="solis-series-legend"><span><i/>Доходы</span><span><i/>Расходы</span></div></div>{privacy?<div className="solis-private-panel" role="status">График скрыт</div>:!chartReady?<div className="solis-private-panel" role="status">Проверьте суммы операций</div>:<AnalyticsSpline key={monthKey} buckets={buckets} animate={allowChartMotion} onRevealDone={consumeChartReveal}/>}<button type="button" className="solis-action-quiet solis-analytics-detail-action" onClick={()=>onDetail('all')} aria-label="Расширенная аналитика">Расширенная аналитика <ChevronRight size={16}/></button></section>
    <section className="solis-finance-surface"><div className="solis-pane-heading"><h2>Расходы по категориям</h2></div>{privacy?<div className="solis-private-panel" role="status">Диаграмма скрыта</div>:<><CategoryDonut groups={groups} total={totalCategory} active={active} onSelect={setSelected}/>{active&&<button type="button" className="solis-action-quiet" onClick={()=>onDetail(active)}>Подробнее о категории <ChevronRight size={16}/></button>}</>}</section></div>
    <section className="solis-finance-surface solis-analytics-breakdowns"><h2>Расходы по участникам и получателям</h2>{privacy?<div className="solis-private-panel" role="status">Разбивка скрыта</div>:<><div className="solis-members-breakdown">{memberRows.length?memberRows.map(row=><div key={row.key} className="solis-finance-subtle"><span>{row.label}</span><strong>{moneyNode(money(row.sum))}</strong></div>):<p className="solis-ops-muted">Нет расходов за период.</p>}</div><h3>Крупнейшие получатели периода</h3><div className="solis-payees-breakdown">{topPayees.length?topPayees.map(row=><div key={row.label} className="solis-finance-subtle"><span>{row.label}</span><strong>{moneyNode(money(row.sum))}</strong></div>):<p className="solis-ops-muted">Нет расходов за период.</p>}</div></>}</section>

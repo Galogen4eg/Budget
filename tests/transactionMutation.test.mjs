@@ -31,3 +31,11 @@ test('savings consistency errors are not disguised as retryable network failures
  const bulk='В выбранных операциях есть переводы в накопления. Удалите их по одной через карточку операции, чтобы баланс цели изменился вместе с записью.';
  assert.equal(transactionDeleteError(new Error(bulk)),bulk);
 });
+
+test('payment link compare-and-set rejects stale repair before any other edit',async()=>{
+ const {assertPaymentLinksUnchanged}=await import('../utils/transactionMutation.ts');
+ assert.doesNotThrow(()=>assertPaymentLinksUnchanged({linkedExpenseId:'bill',linkedDebtId:'debt'},{linkedExpenseId:'bill',linkedDebtId:'debt'}));
+ assert.throws(()=>assertPaymentLinksUnchanged({linkedExpenseId:'bill',linkedDebtId:'debt'},{linkedExpenseId:'other',linkedDebtId:'debt'}),/Связь операции изменилась/);
+ assert.throws(()=>assertPaymentLinksUnchanged({},{linkedDebtId:'new-debt'}),/Связь операции изменилась/);
+ assert.doesNotThrow(()=>assertPaymentLinksUnchanged({linkedExpenseId:undefined},{linkedExpenseId:null}));
+});

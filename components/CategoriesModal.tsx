@@ -15,6 +15,7 @@ export interface CategoriesModalProps {
   initialCategoryId?: string | null;
   onSaveCategoryLimit?: (categoryId: string, limit: number) => void;
   onAddCategory?: (category: Category) => void | Promise<void>;
+  onAddCategoryBundle?:(categories:readonly Category[])=>Promise<void>;
   onSelectCategory?: (categoryId: string) => void;
 }
 
@@ -29,7 +30,7 @@ export const CategoriesModal: React.FC<CategoriesModalProps> = ({
   categories,
   transactions = [],
   initialCategoryId,
-  onAddCategory,
+  onAddCategory,onAddCategoryBundle,
   onSelectCategory
 }) => {
   const [isDesktop, setIsDesktop] = useState(() => 
@@ -57,7 +58,7 @@ export const CategoriesModal: React.FC<CategoriesModalProps> = ({
       if(onSelectCategory)onSelectCategory(categoryId);
       onClose();
     }}
-    onAddCategory={onAddCategory}
+    onAddCategory={onAddCategory} onAddCategoryBundle={onAddCategoryBundle}
     transactions={transactions}
   />}</AnimatePresence>;
 };

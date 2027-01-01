@@ -10,7 +10,7 @@ test('empty weeks retain the plot and view controls',()=>{
 });
 test('available funds never replace an unknown opening balance or conceal a negative ledger',()=>{
   const overview=source('TerraOverview.tsx');
-  assert.ok(overview.includes('personalOpeningKnown && reservedAmount > 0 && sharedLedger >= 0'));
+  assert.ok(overview.includes('reserveKnown && reservedAmount > 0 && sharedLedger >= 0'));
   assert.ok(overview.includes('showAvailable ? availableBalance : sharedLedger'));
   assert.ok(overview.includes('data-heritage-plan'));
 });

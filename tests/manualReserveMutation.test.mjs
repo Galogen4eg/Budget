@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {manualReserveKey,manualReserveExpected,validManualReserveWrite,assertManualReserveUnchanged,sameManualReserveSnapshot} from '../utils/manualReserveMutation.ts';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+
+test('manual reserve field preserves raw prior amount, absent default zero and exact nonnegative kopecks',()=>{
+ assert.equal(manualReserveKey('shared'),'manualReservedAmount');assert.equal(manualReserveKey('personal'),'personalManualReservedAmount');
+ assert.equal(manualReserveExpected(undefined),0);assert.equal(manualReserveExpected(null),null);
+ assert.doesNotThrow(()=>assertManualReserveUnchanged(undefined,0));
+ assert.doesNotThrow(()=>assertManualReserveUnchanged(43.21,43.21));
+ assert.throws(()=>assertManualReserveUnchanged(43.21,0),/изменён/);
+ assert.throws(()=>assertManualReserveUnchanged(-10,0),/изменён/);
+ for(const value of [0,.01,43.21,111.37])assert.equal(validManualReserveWrite(value),true);
+ for(const value of [-1,.001,43.215,NaN,Infinity,'42'])assert.equal(validManualReserveWrite(value),false);
+ const a={token:'visit1',scope:'shared',expected:0};
+ assert.equal(sameManualReserveSnapshot(a,{...a}),true);
+ assert.equal(sameManualReserveSnapshot(a,{...a,token:'visit2'}),false);
+ assert.equal(sameManualReserveSnapshot(a,{...a,scope:'personal'}),false);
+ assert.equal(sameManualReserveSnapshot(a,{...a,expected:12}),false);
+});
+test('Overview confirmed reserve uses dedicated server CAS and keeps denial draft without weakening readiness',()=>{
+ const db=read('utils/db.ts'),ctx=read('contexts/DataContext.tsx'),overview=read('components/TerraOverview.tsx'),modal=read('components/ReserveDetailsModal.tsx');
+ const commit=db.slice(db.indexOf('export async function saveManualReserve'),db.indexOf('export async function saveSavingsAccountOpening'));
+ assert.match(commit,/await runTransaction/);
+ assert.match(commit,/scope==='personal'\?doc\(db,'families',familyId,'members',uid,'config','settings'\)/);
+ assert.match(commit,/profile.data\(\).userId!==uid/);
+ assert.match(commit,/assertManualReserveUnchanged\(current.data\(\)\?\.\[key\],expected\)/);
+ assert.match(commit,/t.update\(ref,\{\[key\]:next\}\)/);
+ const update=ctx.slice(ctx.indexOf('const updateManualReserve='),ctx.indexOf('// One atomic commit across family obligations'));
+ assert.match(update,/financialDataStatus!=='ready'\|\|familySettingsStatus!=='ready'/);
+ assert.match(update,/assertManualReserveUnchanged\(currentSettingsEntry.confirmed\[manualReserveField\],expected.expected\)/);
+ assert.match(update,/await saveManualReserve/);assert.doesNotMatch(update,/entry.patches.set|publishSettings/);
+ assert.match(overview,/manualReserveSnapshot=\{manualReserveSnapshot\}/);
+ assert.match(overview,/await updateManualReserve\(expected,amt\)/);
+ assert.match(modal,/if\(manualChanged\|\|pending.current\)return/);
+ assert.match(modal,/await onUpdateManualSavings\(value,manualBase.snapshot\);[\s\S]*?setManualSuccess\(true\)/);
+ assert.match(modal,/catch\(error\)\{[\s\S]*?setManualInput\(raw\)/);
+ assert.match(read('App.tsx'),/financialDataStatus!=='ready'\?<FinancialDataState/);
+});

@@ -1,3 +1,6 @@
+import {planExplicitPaymentLinkEdit,assertOrdinaryEditKeepsExplicitLinks,assertExplicitLinkSourceUnchanged,type ExplicitPaymentLinkReview} from './utils/explicitPaymentLinkEdit';
+import {commitExplicitPaymentLinkEdit,deleteCategoryWithoutLimits} from './utils/db';
+import {linkedPaymentAmountState} from './utils/budgetFinancialMath';
 import {WarmSoundToggle} from './components/WarmSoundToggle';
 import './components/warmFinal.css';
 import './components/overview/solis.css';
@@ -50,7 +53,7 @@ import AIChatModal from './components/AIChatModal';
 import GoalModal from './components/GoalModal';
 import MandatoryExpenseModal from './components/MandatoryExpenseModal';
 
-import { MemberMarker } from './constants';
+import { MemberMarker,INITIAL_CATEGORIES } from './constants';
 import { sendTelegramMessage as dispatchTelegramMessage } from './utils/telegram';
 import { alfaImportNotificationHtml } from './lib/telegramNotificationCopy.js';
 import { syncShoppingTelegram } from './utils/shoppingTelegramSync';
@@ -82,6 +85,7 @@ import { isCategoryForType } from './utils/categoryCatalog';
 import { planLinkedDebtPaymentChange, planMandatoryDebtChanges, resolveExpenseDebtLink, resolveDebtExpenseLink, projectResolvedDebtLinks } from './utils/debtPaymentSync';
 import { assertDebtLinkHistorySafe, assertMandatoryPaymentUnchanged, type MandatoryPaymentSnapshot, type DebtPaymentWrite } from './utils/debtEdit';
 import { auth } from './firebase';
+import {categoryMutationKey,beginCategoryWrite} from './utils/categoryMutationGuard';
 import { isSavingsTransfer, applySavingsTransferToGoals } from './utils/savingsSync';
 import {reconcileConfirmedTransaction,transactionDeleteError} from './utils/transactionMutation';
 import { assertBulkDeleteSafe, isGoalSavingsTransfer, savingsContributionKopecks, assertGoalDeletionSafe } from './utils/transactionSavingsConsistency';
@@ -157,19 +161,19 @@ export default function App() {
     events, setEvents,
     goals, debts,
     members, setMembers,
-    categories, setCategories,
-    importSourcesReady, settingsReady, financialDataStatus,financialReadDelayed,financialReadStage,financialReadRetryAllowed,financialProfileMissing,retryFinancialData,workspaceStatuses,retryWorkspace,familyWorkspace,
+    categories, setCategories,catalogReady,catalogStatus,beginCatalogMutation,beginMemberMutation,
+    importSourcesReady, settingsReady, financialDataStatus,financialReadDelayed,financialReadStage,financialReadRetryAllowed,financialProfileMissing,retryFinancialData,workspaceStatuses,retryWorkspace,familyWorkspace,workspaceConfirmed,beginWorkspaceMutation,shoppingReady,familyCalendarReady,
     settings, financialSettings, householdPersonal, personalDisplayOnly, displaySettings, displayTransactions, displayMembers, displayDebts, updateSettings, updateMandatoryPaymentBundle,
     setLearnedRules, learnedRules, localRuleIds, deleteLearnedRule,
-    filteredTransactions,
-    totalBalance,
+    filteredTransactions,personalHistoryKnown,
+    totalBalance, budgetToday,
     currentMonthSpent,
     savingsRate, setSavingsRate,
     budgetMode, setBudgetMode,
     notifications
   } = useData();
-  const updateCategoriesFromSettings=async(c:Category[])=>{if(!familyId)throw new Error('Войдите в семейное пространство для сохранения категорий.');await updateItemsBatch(familyId,'categories',c);};
-  const deleteCategoryFromSettings=async(id:string)=>{if(!familyId)throw new Error('Войдите в семейное пространство для удаления категории.');await deleteItem(familyId,'categories',id);};
+  const updateCategoriesFromSettings=async(c:Category[])=>{if(!familyId)throw new Error('Войдите в семейное пространство для сохранения категорий.');const stillCurrent=beginCatalogMutation();const previous=new Map(categories.map(item=>[item.id,item]));const changed=c.filter(item=>JSON.stringify(previous.get(item.id))!==JSON.stringify(item));if(changed.length)await updateItemsBatch(familyId,'categories',changed);if(!stillCurrent())throw new Error('Семейное пространство изменилось. Проверьте обновлённый каталог.');};
+  const deleteCategoryFromSettings=async(id:string)=>{if(!familyId)throw new Error('Войдите в семейное пространство для удаления категории.');const stillCurrent=beginCatalogMutation();if(financialDataStatus!=='ready'||!importSourcesReady)throw new Error('Дождитесь подтверждения операций и категорий.');if(householdPersonal||personalDisplayOnly||!familyWorkspace.isOwner||familyWorkspace.members.length!==1)throw new Error('Удаление общей категории недоступно, если нельзя проверить все личные лимиты участников.');if(Object.prototype.hasOwnProperty.call(financialSettings.categoryBudgets??{},id)||Object.prototype.hasOwnProperty.call(financialSettings.personalCategoryBudgets??{},id))throw new Error('Сначала удалите лимит этой категории.');const cat=categories.find(item=>item.id===id);if(!cat||INITIAL_CATEGORIES.some(item=>item.id===id)||transactions.some(tx=>tx.category===id||tx.subcategory===id||tx.subcategory===cat.label)||categories.some(item=>item.parentId===id)||learnedRules.some(rule=>rule.categoryId===id||rule.subCategoryId===id))throw new Error('Категория используется или недоступна для удаления.');if(!user?.uid||!familyWorkspace.ownMemberId)throw new Error('Личный профиль не подтверждён.');await deleteCategoryWithoutLimits(familyId,user.uid,familyWorkspace.ownMemberId,cat);if(!stillCurrent())throw new Error('Семейное пространство изменилось. Проверьте обновлённый каталог.');};
 
   // Local Playwright automation may run only against this explicitly compatible,
   // authenticated version of Budget. Older deployed builds lack this marker.
@@ -441,7 +445,8 @@ export default function App() {
   const [notificationFocusEvent,setNotificationFocusEvent]=useState<{id:string;date:string;request:number}|null>(null);
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-  const [drillDownState, setDrillDownState] = useState<{categoryId: string, merchantName?: string, budgetMemberId?:string, budgetMonthScope?:boolean,initialView?:'inspector'|'analytics'} | null>(null);
+  const [drillDownState, setDrillDownState] = useState<{categoryId: string, merchantName?: string, budgetMemberId?:string, budgetMonthScope?:boolean,actualOnly?:boolean,initialView?:'inspector'|'analytics'} | null>(null);
+  useEffect(()=>{if(!personalHistoryKnown)setDrillDownState(null);},[personalHistoryKnown]);
   const [memberFilter, setMemberFilter] = useState<string | 'all'>('all');
   useLayoutEffect(()=>{
     setMemberFilter('all');setIsAddEventModalOpen(false);setSelectedEvent(null);eventEditSnapshot.current=null;setRepeatSource(null);setFeedDeleteSource(null);setConfirmedFeedDeletes([]);setPendingFeedDelete(null);setSelectedTx(null);setNewTransactionDate(null);setIslandOrigin(null);setIsAddModalOpen(false);setSelectedMandatoryExpense(null);mandatoryEditSnapshot.current=null;setIsMandatoryModalOpen(false);setEditingGoal(null);setIsGoalModalOpen(false);setImportPreview(null);setAlfaReviewOpen(false);setImportIssue(null);setImportReport(null);setDrillDownState(null);setIsDuplicatesOpen(false);setAssistantReconciliation(false);
@@ -571,26 +576,37 @@ export default function App() {
     return () => unsubscribeSync();
   }, []);
 
-  const handleAddCategory = async (newCategory: Category) => {
-    // Never claim that a newly created category exists until Firestore accepted it.
-    // The picker awaits this promise before assigning the operation to the new ID.
-    if (familyId) {
-      await addItem(familyId, 'categories', newCategory);
-    }
-    setCategories(prev => {
-      const index = prev.findIndex(c => c.id === newCategory.id);
-      if (index === -1) return [...prev, newCategory];
-      // Also support moving an existing subcategory to another parent.
-      return prev.map(c => c.id === newCategory.id ? newCategory : c);
-    });
+  const categoryWrites=useRef(new Set<string>());
+  const categoryAck=useRef(new Map<string,{id:string;seen:boolean}>());
+  useEffect(()=>{if(!catalogReady)return;for(const [key,ack] of categoryAck.current){if(categories.some(item=>item.id===ack.id))ack.seen=true;else if(ack.seen)categoryAck.current.delete(key);}},[catalogReady,categories]);
+  const handleAddCategoryBundle=async(rows:readonly Category[])=>{
+    if(!rows.length)return;
+    if(rows.length>100)throw new Error('Создавайте не более 100 категорий за один раз.');
+    if(new Set(rows.map(row=>row.id)).size!==rows.length||rows.some(row=>!row.id||!row.label.trim()))throw new Error('Проверьте названия и идентификаторы категорий.');
+    const stillCurrent=beginCatalogMutation();
+    if(familyId&&financialDataStatus!=='ready')throw new Error('Дождитесь подтверждения финансовых данных.');
+    const releases:Array<()=>void>=[];
+    try{
+      for(const row of rows){
+        const key=categoryMutationKey(familyId,user?.uid,row);
+        const existing=categories.find(item=>item.id!==row.id&&categoryMutationKey(familyId,user?.uid,item)===key);
+        releases.push(beginCategoryWrite(categoryWrites.current,key,row.id,existing?.id??categoryAck.current.get(key)?.id));
+      }
+      if(familyId){if(rows.length===1)await addItem(familyId,'categories',rows[0]);else await addItemsBatch(familyId,'categories',[...rows]);}
+      if(!stillCurrent())throw new Error('Семейное пространство изменилось. Проверьте обновлённый каталог.');
+      for(const row of rows)categoryAck.current.set(categoryMutationKey(familyId,user?.uid,row),{id:row.id,seen:false});
+      setCategories(prev=>{const next=new Map(prev.map(c=>[c.id,c]));for(const row of rows)next.set(row.id,row);return [...next.values()];});
+    }finally{for(const release of releases)release();}
   };
+  const handleAddCategory=async(newCategory:Category)=>handleAddCategoryBundle([newCategory]);
 
   const handleTransactionSubmit = async (txData: Omit<Transaction, 'id'>, manualOptions?:{allowUndo:boolean}) => {
     const initiatingScope=warmScopeRef.current;
     const editing = selectedTx;
+    if(familyId&&financialDataStatus!=='ready')throw new Error('Дождитесь подтверждения финансовых данных.');
     if(repeatSource){const current=transactions.find(t=>t.id===repeatSource.id);if(!current||!sameWarmRow(repeatSource,current)||!canFeedRepeat(current))throw new Error('Исходная операция изменилась. Откройте её заново.');}
     if (householdPersonal) {
-      const owner = members.find(m => m.userId && m.userId === user?.uid)?.id;
+      const owner = familyWorkspace.ownMemberId;
       if (!owner || (editing && editing.memberId !== owner) || txData.memberId !== owner)
         throw new Error('В личном режиме доступны только собственные операции');
     }
@@ -598,6 +614,7 @@ export default function App() {
       ? { ...txData, id: editing.id, userId: editing.userId }
       : { ...txData, id: Date.now().toString() + Math.random().toString(36).slice(2, 7) };
 
+    if(editing)assertOrdinaryEditKeepsExplicitLinks(editing,transaction);
     // The transaction form does not expose goal metadata. Preserve a reviewed external transfer on edit.
     if(editing?.externalSavingsConfirmed===true&&!editing.linkedGoalId&&!transaction.linkedGoalId&&isSavingsTransfer(transaction))transaction.externalSavingsConfirmed=true;
     // Persist the goal link so future edits/deletions cannot select a different account.
@@ -619,7 +636,7 @@ export default function App() {
     // Never report a saved operation without an acknowledged family write.
     if (!familyId) throw new Error('Семейное пространство не загружено. Операция не сохранена.');
     if(warmScopeRef.current===initiatingScope)warmStatus.publish('pending','Сохраняем операцию…');
-    try{await saveTransactionWithGoal(familyId, transaction, Boolean(editing), affectedGoal);}catch(error){if(warmScopeRef.current===initiatingScope)warmStatus.publish('error',String((error as {code?:string})?.code).includes('permission-denied')?'Операция не сохранена':'Сохранение не подтверждено');throw error;}
+    try{await saveTransactionWithGoal(familyId, transaction, Boolean(editing), affectedGoal,false,editing?{linkedExpenseId:editing.linkedExpenseId,linkedDebtId:editing.linkedDebtId}:undefined);}catch(error){if(warmScopeRef.current===initiatingScope)warmStatus.publish('error',String((error as {code?:string})?.code).includes('permission-denied')?'Операция не сохранена':'Сохранение не подтверждено');throw error;}
     if(warmScopeRef.current===initiatingScope){const uid=user?.uid,own=members.find(m=>m.userId===uid)?.id;
       const undo=!editing&&manualOptions?.allowUndo&&uid&&own&&warmOrdinaryOwnTransaction(transaction,uid,own)&&warmOrdinaryCategory(transaction.category,categories)&&!matchesWarmObligation(transaction,financialSettings.mandatoryExpenses)&&!matchesWarmObligation(transaction,financialSettings.personalMandatoryExpenses)?{scope:initiatingScope,familyId,uid,memberId:own,personalPolicy:householdPersonal,snapshot:transaction,createdAt:Date.now()}:undefined;
       warmStatus.publish('success',editing?'Изменения сохранены':repeatSource?'Повторная операция сохранена':'Операция сохранена',undo);
@@ -685,7 +702,26 @@ export default function App() {
     }
   };
 
-  const feedOwner=members.find(m=>m.userId===user?.uid)?.id;
+  const feedOwner=familyId?familyWorkspace.ownMemberId??undefined:members.find(m=>m.userId===user?.uid)?.id;
+  const canEditExplicitPaymentLink=Boolean(selectedTx&&familyId&&user?.uid&&feedOwner&&selectedTx.memberId===feedOwner&&selectedTx.type==='expense'&&!isOfflineMode&&isOnline&&!settings.privacyMode&&!personalDisplayOnly&&financialDataStatus==='ready'&&settingsReady&&familyWorkspace.membersStatus==='ready'&&familyWorkspace.ownMemberId===feedOwner);
+  const explicitLinkUnavailableReason=canEditExplicitPaymentLink?undefined:personalDisplayOnly||settings.privacyMode?'Явная связь редактируется в открытом общем бюджете.':!familyId||!user?.uid||isOfflineMode?'Для изменения явной связи нужен подключённый профиль.':!isOnline||!settingsReady||financialDataStatus!=='ready'?'Дождитесь подключения и подтверждения финансовых данных.':selectedTx?.type!=='expense'?'Явная связь доступна только для расходов.':'Изменять связь можно только для собственной операции в подтверждённом профиле.';
+  const prepareExplicitPaymentLink=(targetBillId:string|null):ExplicitPaymentLinkReview=>{
+    if(!canEditExplicitPaymentLink||!selectedTx||!feedOwner)throw new Error('Изменение связи недоступно в текущем режиме.');
+    const current=transactions.find(row=>row.id===selectedTx.id);
+    if(!current)throw new Error('Операция недоступна.');
+    assertExplicitLinkSourceUnchanged(selectedTx,current);
+    const snapshot=structuredClone({source:current,expectedSettings:{mandatoryExpenses:financialSettings.mandatoryExpenses??[],manualPaidExpenses:financialSettings.manualPaidExpenses},expectedDebts:debts});
+    const plan=planExplicitPaymentLinkEdit({source:snapshot.source,targetBillId,bills:snapshot.expectedSettings.mandatoryExpenses,debts:snapshot.expectedDebts,manualPaidExpenses:snapshot.expectedSettings.manualPaidExpenses,ownerId:feedOwner,asOfDay:budgetToday});
+    return {...snapshot,plan};
+  };
+  const submitExplicitPaymentLink=async(review:ExplicitPaymentLinkReview)=>{
+    if(!canEditExplicitPaymentLink||!selectedTx||selectedTx.id!==review.source.id||!familyId||!user?.uid||!feedOwner)throw new Error('Изменение связи недоступно в текущем режиме.');
+    const initiatingScope=warmScopeRef.current,uid=user.uid;
+    const assertScope=()=>{if(warmScopeRef.current!==initiatingScope||auth.currentUser?.uid!==uid||!editorOpen.current)throw new Error('Профиль изменился. Откройте операцию заново.');};
+    await commitExplicitPaymentLinkEdit({familyId,uid,ownerId:feedOwner,householdPersonal,...review},assertScope);
+    assertScope();warmStatus.publish('success','Связь операции сохранена');
+  };
+
   const overviewLedgerSequence=useRef(0),[overviewLedgerIntent,setOverviewLedgerIntent]=useState<SolisLedgerIntent|null>(null);
   const openOverviewLedger=()=>{
     if(financialDataStatus!=='ready')return;
@@ -716,10 +752,11 @@ export default function App() {
     const paid = !monthIds.includes(expenseId);
     const nextMonthIds = paid ? [...monthIds, expenseId] : monthIds.filter(id => id !== expenseId);
     const bill = (financialSettings.mandatoryExpenses || []).find(item => item.id === expenseId);
-    if(!bill){toast.error('Платёж недоступен');return;}
+    if(!bill||personalDisplayOnly&&!displaySettings.mandatoryExpenses?.some(item=>item.id===expenseId)){toast.error('Платёж недоступен');return;}
     pendingMandatoryPaid.current.add(expenseId);
     try {
       const {debtChanges,balanceRestored}=planMandatoryDebtChanges([expenseId],debts,transactions,financialSettings,currentMonth,paid);
+      if(personalDisplayOnly&&debtChanges.some(change=>!displayDebts.some(debt=>debt.id===change.id)))throw new Error('Связанный долг недоступен в личном режиме.');
       await updateMandatoryPaymentBundle({
         mandatoryExpenses: financialSettings.mandatoryExpenses || [],
         manualPaidExpenses: {[monthKey]: nextMonthIds}
@@ -741,6 +778,7 @@ export default function App() {
   const handleDeleteEvent = async (id: string, scope: 'single'|'series' = 'series') => {
       const initiatingScope=warmScopeRef.current;
       if (!familyId) throw new Error('Family is not ready: event was not deleted');
+      const currentWorkspace=beginWorkspaceMutation('plans');
       const snapshot=selectedEvent?eventEditSnapshot.current:capturePlanEdit(events.find(ev=>ev.id===id),events);
       const source = snapshot?.source;
       const baseId = source?.seriesId || source?.id || id;
@@ -753,6 +791,7 @@ export default function App() {
           if(!old||old.id!==baseId) throw new Error('Событие уже удалено');
           await deleteFamilyPlanEvent(familyId,old.id,old);
       }
+      if(!currentWorkspace())throw new Error('Сеанс календаря изменился. Удаление подтверждено в предыдущем сеансе. Проверьте обновлённый календарь.');
       if(warmScopeRef.current===initiatingScope)warmStatus.publish('success','Событие удалено',undefined,undefined,'remove');
   };
 
@@ -871,8 +910,10 @@ export default function App() {
 
   const handleMoveToPantry = async (item: ShoppingItem) => {
       if (!familyId) throw new Error('Family is not ready: item was not moved');
+      const currentWorkspace=beginWorkspaceMutation('shopping');
       const pantryItem: PantryItem = { id: generateUniqueId(), title: item.title, amount: item.amount || '1', unit: item.unit, category: item.category, addedDate: new Date().toISOString() };
       await moveShoppingToPantry(familyId, item.id, pantryItem);
+      if(!currentWorkspace())return;
       setShoppingItems(prev => prev.filter(i => i.id !== item.id));
       // Pantry is updated through the Firestore subscription after the batch commits.
   };
@@ -917,14 +958,17 @@ export default function App() {
 
   const shoppingTelegramConfig=useMemo(()=>({botToken:settings.telegramBotToken,chatId:settings.telegramChatId,apiUrl:settings.telegramApiUrl}),[settings.telegramBotToken,settings.telegramChatId,settings.telegramApiUrl]);
   const shoppingTelegramReady=Boolean(familyId&&user?.uid&&!isAuthLoading&&settingsReady&&workspaceStatuses.shopping==='ready');
+  const shoppingTelegramSubscriptionReady=Boolean(familyId&&user?.uid&&!isAuthLoading&&settingsReady&&workspaceConfirmed.shopping);
   const shoppingTelegramBinding=settings.telegramState?.binding;
   const shoppingTelegramId=settings.telegramState?.lastShoppingMessageId;
   const handleSendShoppingToTelegram = async (_itemsListToUse?: ShoppingItem[]) => {
     const initiatingScope=warmScopeRef.current;
     if(!shoppingTelegramReady||!familyId||!user?.uid){toast.error('Дождитесь загрузки списка и настроек Telegram.');return false;}
+    let stillCurrent:()=>boolean;try{stillCurrent=beginWorkspaceMutation('shopping');}catch(error){toast.error(error instanceof Error?error.message:'Список покупок не подтверждён');return false;}
     const loading=toast.loading('Синхронизация списка с Telegram…');
     const result=await syncShoppingTelegram(familyId,user.uid,shoppingTelegramConfig,true).catch(()=>({status:'failed' as const,error:'Не удалось синхронизировать список'}));
     toast.dismiss(loading);
+    if(!stillCurrent())return false;
     if(result.status==='sent'||result.status==='edited'){
       toast.success(result.status==='sent'?'Список отправлен. Автообновление включено.':'Список в Telegram обновлён.');
       if(warmScopeRef.current===initiatingScope)warmStatus.publish('success',result.status==='sent'?'Список отправлен в Telegram':'Список обновлён в Telegram');
@@ -934,7 +978,7 @@ export default function App() {
     return false;
   };
   useEffect(()=>{
-    if(!shoppingTelegramReady||!familyId||!user?.uid||!shoppingTelegramBinding||!shoppingTelegramId)return;
+    if(!shoppingTelegramSubscriptionReady||!familyId||!user?.uid||!shoppingTelegramBinding||!shoppingTelegramId)return;
     const uid=user.uid, fid=familyId;
     let disposed=false, timer:ReturnType<typeof setTimeout>|undefined, retries=0;
     const schedule=(delay=1200)=>{if(timer)clearTimeout(timer);timer=setTimeout(run,delay);};
@@ -955,7 +999,7 @@ export default function App() {
     },()=>{});
     window.addEventListener('online',online);
     return ()=>{disposed=true;stop();if(timer)clearTimeout(timer);window.removeEventListener('online',online);};
-  },[shoppingTelegramReady,familyId,user?.uid,shoppingTelegramConfig,shoppingTelegramBinding,shoppingTelegramId,settings.shoppingTemplate]);
+  },[shoppingTelegramSubscriptionReady,familyId,user?.uid,shoppingTelegramConfig,shoppingTelegramBinding,shoppingTelegramId,settings.shoppingTemplate]);
 
   const handleSendEventToTelegram = async (event: FamilyEvent) => {
       // Use richer default template and include {description} for flexibility
@@ -1047,6 +1091,7 @@ export default function App() {
   const handleSaveEvent = async (e: FamilyEvent) => {
       const initiatingScope=warmScopeRef.current;
       if (!familyId) throw new Error('Family is not ready: event was not saved');
+      const currentWorkspace=beginWorkspaceMutation('plans');
       const expected=eventEditSnapshot.current?.record??null;
       if(e.seriesId){
           const parent=expected;
@@ -1057,6 +1102,7 @@ export default function App() {
           await saveFamilyPlanEvent(familyId,e,expected);
       }
       // Firestore subscription updates the list only after server acknowledgement.
+      if(!currentWorkspace())throw new Error('Сеанс календаря изменился. Сохранение подтверждено в предыдущем сеансе. Проверьте обновлённый календарь.');
       if(warmScopeRef.current!==initiatingScope)return;
       setIsAddEventModalOpen(false);
       if (settings.autoSendEventsToTelegram) void handleSendEventToTelegram(e);
@@ -1244,12 +1290,12 @@ export default function App() {
                     onOpenNotifications={()=>setShowNotifications(true)}
                     onOpenAddModal={()=>{setIslandOrigin(null);setNewTransactionDate(null);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);setIsAddModalOpen(true);}}
                     onOpenAddModalForDate={date=>{setIslandOrigin(null);setNewTransactionDate(date);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);setIsAddModalOpen(true);}}
-                    onAddCategory={handleAddCategory}
+                    onAddCategory={handleAddCategory} onAddCategoryBundle={handleAddCategoryBundle}
                     onOpenAIChat={() => setIsAIChatOpen(true)}
                     onOpenSettings={() => setIsSettingsOpen(true)}
                     onEditTransaction={handleEditTransaction}
                     onNavigateTab={navigateMenu} onNavigateSolis={goSolis} onOpenSolisHistory={openOverviewLedger} solisActive={activeTab==='overview'&&!pendingHub}
-                    onDrillDown={(catId) => setDrillDownState({ categoryId: catId })}
+                    onDrillDown={(catId) => {if(personalHistoryKnown)setDrillDownState({ categoryId: catId,actualOnly:true });}}
                     onEditMandatoryExpense={(expense) => {
                         mandatoryEditSnapshot.current={settings:financialSettings,debts};
                         setSelectedMandatoryExpense(financialSettings.mandatoryExpenses.find(item=>item.id===expense.id)??expense);
@@ -1258,10 +1304,12 @@ export default function App() {
                     currentMonth={currentMonth}
                     onMonthChange={setCurrentMonth}
                     onOpenAddEventModal={() => {
+                        if(!familyCalendarReady||familyId&&!familyWorkspace.ownMemberId)return;
                         eventEditSnapshot.current=capturePlanEdit(null,events);setSelectedEvent(null);
                         setIsAddEventModalOpen(true);
                     }}
                     onEditEvent={(ev) => {
+                        if(!familyCalendarReady||familyId&&!familyWorkspace.ownMemberId)return;
                         try{eventEditSnapshot.current=capturePlanEdit(ev,events);setSelectedEvent(ev);setIsAddEventModalOpen(true);}catch(error){toast.error(error instanceof Error?error.message:'Событие недоступно');}
                     }}
                 />}
@@ -1293,12 +1341,12 @@ export default function App() {
                     onOpenAddModal={()=>{setIslandOrigin(null);setNewTransactionDate(null);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);setIsAddModalOpen(true);}}
                     onOpenAddModalForDate={date=>{setIslandOrigin(null);setNewTransactionDate(date);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);setIsAddModalOpen(true);}}
                     onOpenSettings={() => setIsSettingsOpen(true)}
-                    onAddCategory={handleAddCategory}
+                    onAddCategory={handleAddCategory} onAddCategoryBundle={handleAddCategoryBundle}
                     onOpenTrainModal={() => setDrillDownState({ categoryId: 'other' })}
                     onImportClick={() => {if(!importingRef.current)document.getElementById('import-input')?.click();}}
                     onPreviewAlfaFile={previewAlfaFile}
                     onToggleMandatoryPaid={handleToggleMandatoryPaid}
-                    onSelectCategory={(catId,memberId) => setDrillDownState({ categoryId: catId, budgetMemberId:memberId,budgetMonthScope:true })}
+                    onSelectCategory={(catId,memberId) => setDrillDownState({ categoryId: catId, budgetMemberId:memberId,budgetMonthScope:true,actualOnly:true })}
                     onAddMandatoryExpense={() => {
                         mandatoryEditSnapshot.current={settings:financialSettings,debts};
                         setSelectedMandatoryExpense(null);
@@ -1339,7 +1387,7 @@ export default function App() {
                     <SolisCategories solis settings={displaySettings} categories={categories}
                       onUpdateCategories={updateCategoriesFromSettings} onDeleteCategory={deleteCategoryFromSettings}
                       learnedRules={learnedRules} onUpdateRules={setLearnedRules} localRuleIds={localRuleIds} onDeleteRule={deleteLearnedRule}
-                      canDeleteCategory={financialDataStatus==='ready'&&Boolean(user&&!isOfflineMode&&isOnline)}
+                      canDeleteCategory={catalogReady&&!householdPersonal&&!personalDisplayOnly&&familyWorkspace.isOwner&&familyWorkspace.members.length===1&&financialDataStatus==='ready'&&Boolean(user&&!isOfflineMode&&isOnline)}
                       transactions={transactions} categoryReadOnly={!familyId||isOfflineMode||!isOnline} onOpenLimits={()=>goSolis({hub:'operations',section:'limits',tab:'budget'})}/>
                   </div></div>}
                 {activeTab==='budget'&&solisRoute.hub==='operations'&&solisRoute.section==='import'&&
@@ -1349,11 +1397,11 @@ export default function App() {
                     onChoose={()=>{if(!importingRef.current)document.getElementById('import-input')?.click();}} onFile={file=>void handleImport(file)}
                     onPreviewFile={previewAlfaFile}/>}
                 {activeTab==='budget'&&solisRoute.hub==='finance'&&solisRoute.section==='analytics'&&
-                  <SolisFinanceAnalytics key={warmScope} transactions={filteredTransactions} categories={categories}
-                    members={householdPersonal||personalDisplayOnly?displayMembers:members} month={currentMonth} privacy={Boolean(settings.privacyMode)}
+                  (catalogReady?<SolisFinanceAnalytics key={warmScope} transactions={filteredTransactions} categories={categories}
+                    members={householdPersonal||personalDisplayOnly?displayMembers:members} month={currentMonth} budgetToday={budgetToday} privacy={Boolean(settings.privacyMode)}
                     scopeLabel={householdPersonal||personalDisplayOnly||budgetMode==='personal'?'Личные операции':'Все участники'}
-                    scopeKnown={!(householdPersonal||personalDisplayOnly||budgetMode==='personal')||Boolean(feedOwner)}
-                    onDetail={categoryId=>{if(!(householdPersonal||personalDisplayOnly)&&budgetMode==='personal'&&!feedOwner)return;setDrillDownState({categoryId,initialView:'analytics',budgetMonthScope:true,budgetMemberId:!householdPersonal&&!personalDisplayOnly&&budgetMode==='personal'?feedOwner:undefined});}}/>}
+                    scopeKnown={personalHistoryKnown}
+                    onDetail={categoryId=>{if(!personalHistoryKnown)return;setDrillDownState({categoryId,initialView:'analytics',budgetMonthScope:true,actualOnly:true,budgetMemberId:!householdPersonal&&!personalDisplayOnly&&budgetMode==='personal'?feedOwner:undefined});}}/>:<FinancialDataState status={catalogStatus==='ready'?'loading':catalogStatus} section="категории" onRetry={retryWorkspace} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>)}
                 {activeTab==='budget'&&solisRoute.hub==='finance'&&solisRoute.section==='subscriptions'&&<SolisSubscriptionsGap onPayments={()=>goSolis({hub:'finance',section:'payments',tab:'budget'})}/>}
                   </>}
                 </Suspense>}
@@ -1361,7 +1409,7 @@ export default function App() {
             </div>
             
             <div key={tabScope+'-plans'} data-tab-panel="plans" {...routeMotionAttrs('plans')} className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'plans' ? 'flex' : 'hidden'}`}>
-              {workspaceStatuses.plans!=='ready'?<FinancialDataState status={workspaceStatuses.plans} section="планы" onRetry={retryWorkspace} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<FamilyPlans active={activeTab==='plans'&&!pendingHub}
+              {workspaceStatuses.plans!=='ready'&&!(workspaceStatuses.plans==='pending'&&workspaceConfirmed.plans)?<FinancialDataState status={workspaceStatuses.plans} section="планы" onRetry={retryWorkspace} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<>{workspaceStatuses.plans==='pending'&&<p role="status" className="text-xs text-[var(--terra-muted)] p-2">Календарь синхронизируется. Показаны подтверждённые записи.</p>}<FamilyPlans active={activeTab==='plans'&&!pendingHub}
                 events={events} 
                 focusEvent={notificationFocusEvent}
                 setEvents={setEvents} 
@@ -1372,12 +1420,12 @@ export default function App() {
                 onOpenSettings={() => setIsSettingsOpen(true)}
                 onOpenNotifications={() => setShowNotifications(true)}
                 onOpenBudget={() => navigateMenu('budget-dashboard')}
-              />}
+              /></>}
             </div>
 
             <div key={tabScope+'-shopping'} data-tab-panel="shopping" {...routeMotionAttrs('shopping')} className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'shopping' ? 'flex' : 'hidden'}`}>
               {mountTab('shopping') && <Suspense fallback={<TabLoading/>}>
-                  {workspaceStatuses.shopping!=='ready'?<FinancialDataState status={workspaceStatuses.shopping} section="покупки" onRetry={retryWorkspace} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<ShoppingList active={activeTab==='shopping'&&!pendingHub} solisPantry={solisRoute.section==='pantry'} onSolisPantryChange={open=>setSolisRoute(previous=>previous.tab==='shopping'?{hub:'home',section:open?'pantry':'shopping',tab:'shopping'}:previous)}
+                  {workspaceStatuses.shopping!=='ready'&&!(workspaceStatuses.shopping==='pending'&&workspaceConfirmed.shopping)?<FinancialDataState status={workspaceStatuses.shopping} section="покупки" onRetry={retryWorkspace} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<>{workspaceStatuses.shopping==='pending'&&<p role="status" className="text-xs text-[var(--terra-muted)] p-2">Покупки синхронизируются. Показаны подтверждённые записи.</p>}<ShoppingList active={activeTab==='shopping'&&!pendingHub} solisPantry={solisRoute.section==='pantry'} onSolisPantryChange={open=>setSolisRoute(previous=>previous.tab==='shopping'?{hub:'home',section:open?'pantry':'shopping',tab:'shopping'}:previous)}
                 items={shoppingItems} 
                 setItems={setShoppingItems} 
                 settings={settings} 
@@ -1386,7 +1434,7 @@ export default function App() {
                 onSendToTelegram={handleSendShoppingToTelegram}
                 onOpenSettings={() => setIsSettingsOpen(true)}
                 onOpenNotifications={()=>setShowNotifications(true)}
-              />}
+              /></>}
                 </Suspense>}
 
             </div>
@@ -1434,7 +1482,10 @@ export default function App() {
                 islandOrigin={islandOrigin??undefined}
                 onDiscard={()=>warmStatus.publish('cancel','Ввод отменён')}
                 onClose={() => { const wasIsland=Boolean(islandOrigin);setIsAddModalOpen(false); setIslandOrigin(null);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);setNewTransactionDate(null);if(wasIsland)requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('[data-testid=warm-island-add]')?.focus({preventScroll:true})); }}
-                onSubmit={handleTransactionSubmit} 
+                onSubmit={handleTransactionSubmit}
+                onPrepareExplicitLink={canEditExplicitPaymentLink?prepareExplicitPaymentLink:undefined}
+                explicitLinkUnavailableReason={explicitLinkUnavailableReason}
+                onCommitExplicitLink={canEditExplicitPaymentLink?submitExplicitPaymentLink:undefined}
                 settings={personalDisplayOnly?{...financialSettings,mandatoryExpenses:displaySettings.mandatoryExpenses}:financialSettings}
                 initialSavingsDirection={initialSavingsDirection}
                 savingsScope={financialDataStatus==='ready'&&displaySettings.savingsAccountOpening?(householdPersonal||personalDisplayOnly?'personal':'shared'):undefined}
@@ -1443,11 +1494,12 @@ export default function App() {
                 learnedRules={learnedRules}
                 initialTransaction={selectedTx} repeatSource={repeatSource} initialDeleteRequested={Boolean(feedDeleteSource)} initialDate={newTransactionDate??undefined}
                 onLearnRule={handleLearnRule} 
-                onAddCategory={handleAddCategory} 
+                onAddCategory={handleAddCategory} onAddCategoryBundle={handleAddCategoryBundle}
                 transactions={personalDisplayOnly?displayTransactions:transactions} 
                 onDelete={async (id) => { 
                   const initiatingScope=warmScopeRef.current;
                   if (!familyId) throw new Error('Семейное пространство не загружено. Удаление не выполнено.');
+                  if(financialDataStatus!=='ready')throw new Error('Дождитесь подтверждения финансовых данных.');
                   // A second family device may have already removed the selected row.
                   // The selected editor is reset on a family/account/policy change.
                   const transactionToDelete = transactions.find(t => t.id === id) || (selectedTx?.id===id?selectedTx:null);
@@ -1647,7 +1699,7 @@ export default function App() {
                 onUpdateAll={(items) => setImportPreview(items)} 
                 onLearnRule={handleLearnRule} 
                 learnedRules={learnedRules}
-                onAddCategory={handleAddCategory} 
+                onAddCategory={handleAddCategory} onAddCategoryBundle={handleAddCategoryBundle}
                 transactions={transactions}
                 members={members}
                 goals={goals}
@@ -1689,9 +1741,11 @@ export default function App() {
                   if(e.linkedDebtId){
                     const target=snapshot.debts.find(item=>item.id===e.linkedDebtId);
                     if(!target)throw new Error('Связанный долг недоступен. Откройте редактор заново.');
+                    if(linkedPaymentAmountState(e.amount,target.monthlyPayment).amountMismatch)throw new Error('Суммы платежа и взноса не совпадают. Согласуйте их в разделе «Долги».');
                     const link=resolveDebtExpenseLink(target,bills,snapshot.debts);
                     if(link.conflict||(link.expense&&link.expense.id!==e.id))throw new Error('Долг уже связан с другим платежом.');
-                    const result=planLinkedDebtPaymentChange({...target,linkedExpenseId:e.id},e,transactions,financialSettings,currentMonth,manuallyPaid);
+                    const prospectiveDebts=snapshot.debts.map(debt=>debt.id===target.id?{...debt,linkedExpenseId:e.id}:oldLink.debt?.id===debt.id&&oldDebtId!==e.linkedDebtId?{...debt,linkedExpenseId:null}:debt);
+                    const result=planLinkedDebtPaymentChange({...target,linkedExpenseId:e.id},e,transactions,financialSettings,currentMonth,manuallyPaid,{bills:updated,debts:prospectiveDebts,asOfDay:budgetToday});
                     debtChanges.push({id:target.id,changes:{linkedExpenseId:e.id,...result.changes},expected:target});
                     balanceRestored=result.balanceRestored;
                   }
@@ -1762,20 +1816,18 @@ export default function App() {
                 setSavingsRate={setSavingsRate} 
                 members={members} 
                 onUpdateMembers={async (m) => {
-                  // Do not acknowledge a family profile change until Firestore
-                  // has accepted it; a stale local overwrite misattributes purchases.
-                  if(tabScopeRef.current!==tabScope)throw new Error('Семейный аккаунт изменился');
-                  if (familyId) {
-                    await updateItemsBatch(familyId, 'members', m);
+                  const stillCurrent=beginMemberMutation();
+                  if(familyId){
+                    const previous=new Map(members.map(item=>[item.id,item]));
+                    const changed=m.filter(item=>JSON.stringify(previous.get(item.id))!==JSON.stringify(item));
+                    if(changed.length)await updateItemsBatch(familyId,'members',changed);
+                    if(!stillCurrent())throw new Error('Семейный аккаунт изменился. Проверьте обновлённый профиль.');
+                    // Only confirmed subscription data is published for authenticated members.
+                    return;
                   }
-                  // A completed old-scope write must never hydrate a new account.
-                  if(tabScopeRef.current!==tabScope)return;
+                  if(!stillCurrent())return;
                   setMembers(m);
-                  try {
-                    localStorage.setItem('local_members', JSON.stringify(m));
-                  } catch (storageErr) {
-                    console.warn('Failed to save members to localStorage:', storageErr);
-                  }
+                  try{localStorage.setItem('local_members',JSON.stringify(m));}catch(storageErr){console.warn('Failed to save members to localStorage:',storageErr);}
                 }}
                 categories={categories} 
                 onUpdateCategories={updateCategoriesFromSettings}
@@ -1796,7 +1848,7 @@ export default function App() {
             />}</AnimatePresence>
         {/* Scope changes discard retained geometry; closed visits never retain financial content. */}
         <AnimatePresence key={warmScope+':drill:'+Boolean(settings.privacyMode)}>
-            {drillDownState && <DrillDownModal
+            {personalHistoryKnown&&drillDownState && <DrillDownModal
                 key="drilldown-modal"
                 categoryId={drillDownState.categoryId} initialView={drillDownState.initialView}
                 feedActions={drillDownState.categoryId==='all'&&!drillDownState.merchantName?{canRepeat:canFeedRepeat,canDelete:canFeedDelete,onRepeat:row=>openFeedAction(row,'repeat'),onDelete:row=>openFeedAction(row,'delete'),confirmedDeletes:confirmedFeedDeletes}:undefined}
@@ -1811,7 +1863,8 @@ export default function App() {
                 onLearnRule={handleLearnRule}
                 onEditTransaction={handleEditTransaction}
                 currentMonth={currentMonth} onPeriodChange={setCurrentMonth}
-                selectedDate={drillDownState.budgetMonthScope?null:selectedDate}
+                actualAsOfDay={drillDownState.actualOnly?budgetToday:undefined}
+                selectedDate={drillDownState.budgetMonthScope||drillDownState.actualOnly?null:selectedDate}
             />}</AnimatePresence>
 
         {/* Hidden input for importing statements */}

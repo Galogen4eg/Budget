@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useRef } from 'react';
+import { useState, useMemo, useCallback, useRef,useEffect } from 'react';
 import { ShoppingItem } from '../types';
 import { parseQuickShoppingInput, createShoppingItemsFromQuickText, QUICK_SHOPPING_CLARIFY } from '../utils/quickShoppingParser';
 import { recordCommittedShoppingEvents, applyCommittedShoppingChanges } from '../utils/shoppingManager';
@@ -12,6 +12,8 @@ export interface UseQuickShoppingInput {
   familyId: string | null;
   currentMemberId: string;
   uid?:string;
+  ready:boolean;
+  beginMutation:()=>()=>boolean;
 }
 
 export interface UseQuickShoppingOutput {
@@ -33,12 +35,14 @@ export function useQuickShopping({
   shoppingItems,
   setShoppingItems,
   familyId,
-  currentMemberId,uid,
+  currentMemberId,uid,ready,beginMutation,
 }: UseQuickShoppingInput): UseQuickShoppingOutput {
   const [newShoppingTitle, setNewShoppingTitle] = useState('');
   const [isAddingShopping, setIsAddingShopping] = useState(false);
   const addingRef=useRef(false);
-  const completion=useWarmShoppingCompletion(shoppingItems,familyId,uid);
+  const completion=useWarmShoppingCompletion(shoppingItems,familyId,uid,beginMutation);
+  const scope=JSON.stringify([familyId,uid]),scopeRef=useRef(scope);scopeRef.current=scope;
+  useEffect(()=>{setNewShoppingTitle('');setIsAddingShopping(false);addingRef.current=false;},[scope]);
   const pendingShoppingIds=shoppingItems.filter(item=>completion.disabled(item.id)).map(item=>item.id);
   const presentedShoppingItems=completion.rows(shoppingItems);
 
@@ -51,7 +55,9 @@ export function useQuickShopping({
   const handleAddShoppingInline = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
     const raw = newShoppingTitle.trim();
-    if (!raw || addingRef.current) return;
+    if (!raw || addingRef.current||!ready) return;
+    let stillCurrent:()=>boolean;
+    try{stillCurrent=beginMutation();}catch(error){toast.error(error instanceof Error?error.message:'Список покупок не подтверждён');return;}
     addingRef.current=true;
 
     try {
@@ -69,18 +75,19 @@ export function useQuickShopping({
         itemsToAddInDb,
         purchaseEvents
       } = await saveShoppingMerge(familyId, shoppingItems, parsedItems, targetMemberId);
+      if(!stillCurrent())return;
       recordCommittedShoppingEvents(purchaseEvents);
       setShoppingItems(prev => applyCommittedShoppingChanges(prev, itemsToUpdateInDb, itemsToAddInDb));
       setNewShoppingTitle('');
       toast.success('Покупка успешно добавлена!');
     } catch (err) {
+      if(!stillCurrent())return;
       console.error('Failed to add shopping item inline:', err);
       toast.error(err instanceof Error ? err.message : 'Ошибка добавления покупок');
     } finally {
-      addingRef.current=false;
-      setIsAddingShopping(false);
+      if(scopeRef.current===scope){addingRef.current=false;setIsAddingShopping(false);}
     }
-  }, [newShoppingTitle, isAddingShopping, shoppingItems, currentMemberId, familyId, setShoppingItems]);
+  }, [newShoppingTitle, isAddingShopping, shoppingItems, currentMemberId, familyId, setShoppingItems,ready,beginMutation,scope]);
 
   return {
     newShoppingTitle,

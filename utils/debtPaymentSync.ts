@@ -1,5 +1,6 @@
+import {paymentDueDay} from './paymentDueCalendar.ts';
 import type { Debt, MandatoryExpense, Transaction, AppSettings } from '../types';
-import { cents, money, formatBudgetMoney, parseBudgetTransactionDate } from './budgetFinancialMath.ts';
+import { cents, money, formatBudgetMoney, parseBudgetTransactionDate, budgetTransactionDay, budgetTransactionMonth, actualTransactionsThrough,allocatePaymentEvidence,linkedPaymentAmountState,hasNoScheduledDebtPayment } from './budgetFinancialMath.ts';
 import { planDebtPaymentToggle } from './debtPaymentToggle.ts';
 
 /** Обязательство считается закрытым только при 100% суммы. */
@@ -13,7 +14,7 @@ export const DEBT_TRANSACTION_CATEGORY = 'debts';
  */
 export type DebtPaymentSource = 'transaction' | 'mandatory_expense' | 'manual_debt' | 'none';
 
-export type PaymentStatusCode = 'paid' | 'partially_paid' | 'unpaid';
+export type PaymentStatusCode = 'paid' | 'partially_paid' | 'unpaid' | 'no_due';
 
 /**
  * Расширенная информация о статусе погашения долга за указанный месяц
@@ -28,6 +29,12 @@ export interface DebtMonthPaymentStatus {
   linkedExpense?: MandatoryExpense;
   matchedTransactions: Transaction[];
   lastPaymentDate?: string;
+  /** Unallocated/invalid/ambiguous or future evidence is never permission to change principal. */
+  evidenceIssue?:boolean;
+  allocationIssue?:boolean;
+  legacyMarkMismatch?:boolean;
+  amountMismatch?:boolean;
+  noScheduledPayment?:boolean;
   displayStatusText: string;
 }
 
@@ -95,6 +102,17 @@ export function resolveExpenseDebtLink(bill:MandatoryExpense,debts:readonly Debt
  const debt=candidates[0],link=resolveDebtExpenseLink(debt,expenses,debts);
  return !link.conflict&&link.expense?.id===bill.id?{debt,conflict:false}:{conflict:true};
 }
+/** Presentation-only permission gate. Full catalogue remains authoritative for
+ * calculation. In a personal lens, neither forward nor reverse hidden records
+ * may expose their values, including inferred reserve/remaining amounts. */
+export function hasHiddenLinkedDebt(bill:Pick<MandatoryExpense,'id'|'linkedDebtId'>,allDebts:readonly Pick<Debt,'id'|'linkedExpenseId'>[],visibleDebts:readonly Pick<Debt,'id'>[]):boolean{
+ const visible=new Set(visibleDebts.map(d=>d.id));
+ return allDebts.some(d=>(d.id===bill.linkedDebtId||d.linkedExpenseId===bill.id)&&!visible.has(d.id));
+}
+export function hasHiddenLinkedBill(debt:Pick<Debt,'id'|'linkedExpenseId'>,allBills:readonly Pick<MandatoryExpense,'id'|'linkedDebtId'>[],visibleBills:readonly Pick<MandatoryExpense,'id'>[]):boolean{
+ const visible=new Set(visibleBills.map(b=>b.id));
+ return allBills.some(b=>(b.id===debt.linkedExpenseId||b.linkedDebtId===debt.id)&&!visible.has(b.id));
+}
 export function projectResolvedDebtLinks(bills:readonly MandatoryExpense[],debts:readonly Debt[],allBills:readonly MandatoryExpense[]=bills):MandatoryExpense[]{
  return bills.map(bill=>{
   const link=resolveExpenseDebtLink(bill,debts,allBills);
@@ -102,52 +120,29 @@ export function projectResolvedDebtLinks(bills:readonly MandatoryExpense[],debts
  });
 }
 
-/**
- * Находит все транзакции расходов за указанный месяц, относящиеся к долгу или связанному платежу
- */
-export function getDebtMatchingTransactions(
-  debt: Debt,
-  linkedExpense: MandatoryExpense | undefined,
-  transactions: Transaction[] = [],
-  month: Date = new Date()
-): Transaction[] {
-  const targetYear = month.getFullYear();
-  const targetMonth = month.getMonth();
-  const debtNameLower = debt.name.trim().toLowerCase();
-  const keywords = linkedExpense?.keywords || [];
-
-  return transactions.filter(tx => {
-    if (tx.type !== 'expense') return false;
-
-    const txDate = parseBudgetTransactionDate(tx.date);
-    if (txDate.getFullYear() !== targetYear || txDate.getMonth() !== targetMonth) {
-      return false;
-    }
-
-    // Explicit links are authoritative. Conflicting links never fall back to text.
-    if(tx.linkedDebtId || tx.linkedExpenseId){
-      return (!tx.linkedDebtId || tx.linkedDebtId===debt.id)
-        && (!tx.linkedExpenseId || tx.linkedExpenseId===linkedExpense?.id);
-    }
-
-    const note = (tx.note || '').toLowerCase();
-    const rawNote = (tx.rawNote || '').toLowerCase();
-
-    // Совпадение по ключевым словам связанного обязательного платежа
-    if (keywords.length > 0) {
-      const matchKeyword = keywords.some(
-        k => k.trim() && (note.includes(k.toLowerCase()) || rawNote.includes(k.toLowerCase()))
-      );
-      if (matchKeyword) return true;
-    }
-
-    // Совпадение по имени долга при категории "Долги"
-    if (tx.category === DEBT_TRANSACTION_CATEGORY && debtNameLower) {
-      return note.includes(debtNameLower) || rawNote.includes(debtNameLower);
-    }
-
-    return false;
-  });
+/** Complete authorized catalog required by live consumers. Standalone
+ * callers/tests can pass a minimal target, but never invent competing rows. */
+type PaymentAllocation=ReturnType<typeof allocatePaymentEvidence<Transaction>>;
+export type DebtMonthlyEvidence={monthKey:string;asOfDay:string;sourceBills:readonly MandatoryExpense[];sourceDebts:readonly Debt[];sourceTransactions:readonly Transaction[];actual:PaymentAllocation;all:PaymentAllocation};
+export type DebtPaymentContext={bills:readonly MandatoryExpense[];debts:readonly Debt[];asOfDay:string;monthlyEvidence?:DebtMonthlyEvidence};
+export function buildDebtMonthlyEvidence(bills:readonly MandatoryExpense[],debts:readonly Debt[],transactions:readonly Transaction[],monthKey:string,asOfDay:string):DebtMonthlyEvidence{
+ const selected=transactions.filter(tx=>budgetTransactionMonth(tx.date)===monthKey);
+ const actualRows=actualTransactionsThrough(selected,asOfDay);
+ return {monthKey,asOfDay,sourceBills:bills,sourceDebts:debts,sourceTransactions:transactions,actual:allocatePaymentEvidence({bills,debts,transactions:actualRows}),all:allocatePaymentEvidence({bills,debts,transactions:selected})};
+}
+function debtPaymentEvidence(debt:Debt,linkedExpense:MandatoryExpense|undefined,transactions:readonly Transaction[],month:Date,context?:DebtPaymentContext){
+  const monthKey=getMonthKey(month),asOfDay=context?.asOfDay??budgetTransactionDay(new Date().toISOString())!;
+  const bills=context?.bills??(linkedExpense?[linkedExpense]:[]),debts=context?.debts??[debt];
+  const prepared=context?.monthlyEvidence;
+  const allocation=prepared?.monthKey===monthKey&&prepared.asOfDay===asOfDay&&prepared.sourceBills===bills&&prepared.sourceDebts===debts&&prepared.sourceTransactions===transactions?prepared:buildDebtMonthlyEvidence(bills,debts,transactions,monthKey,asOfDay);
+  const actual=allocation.actual.byDebt.get(debt.id);
+  // Future booked payments do not count as actual. Still forbid an implicit
+  // principal adjustment when there's a known scheduled/conflicting payment.
+  const all=allocation.all.byDebt.get(debt.id);
+  return {matchedTransactions:[...(actual?.rows??[])],issue:Boolean(actual?.issue||all?.issue||(all?.rows.length??0)>(actual?.rows.length??0))};
+}
+export function getDebtMatchingTransactions(debt:Debt,linkedExpense:MandatoryExpense|undefined,transactions:Transaction[]=[],month:Date=new Date(),context?:DebtPaymentContext):Transaction[]{
+ return debtPaymentEvidence(debt,linkedExpense,transactions,month,context).matchedTransactions;
 }
 
 /**
@@ -158,16 +153,26 @@ export function computeDebtMonthPaymentStatus(
   linkedExpense: MandatoryExpense | undefined,
   transactions: Transaction[] = [],
   settings: AppSettings,
-  month: Date = new Date()
+  month: Date = new Date(),context?:DebtPaymentContext
 ): DebtMonthPaymentStatus {
   const expectedKopecks = Math.max(0, cents(debt.monthlyPayment || linkedExpense?.amount || 0));
   const expectedAmount = money(expectedKopecks);
   const monthKey = getMonthKey(month);
+  const noScheduledPayment=hasNoScheduledDebtPayment(debt.currentBalance,{monthKey,asOfDay:context?.asOfDay??budgetTransactionDay(new Date().toISOString())!});
+  const closedFlag=noScheduledPayment?{noScheduledPayment:true}:{};
   const manualPaidList = settings.manualPaidExpenses?.[monthKey] || [];
 
-  const matchedTransactions = getDebtMatchingTransactions(debt, linkedExpense, transactions, month);
+  const evidence=debtPaymentEvidence(debt,linkedExpense,transactions,month,context);
+  const matchedTransactions=evidence.matchedTransactions;
   const paidKopecks = matchedTransactions.reduce((acc, tx) => acc + Math.max(0, cents(tx.amount)), 0);
   const totalPaidByTx = money(paidKopecks);
+  const amountState=linkedExpense?linkedPaymentAmountState(linkedExpense.amount,debt.monthlyPayment):undefined;
+  if(amountState?.amountMismatch)return {
+    isPaid:false,status:noScheduledPayment?'no_due':'unpaid',paidAmount:totalPaidByTx,expectedAmount:money(amountState.requiredKopecks),
+    remainingAmount:noScheduledPayment?0:money(Math.max(0,amountState.requiredKopecks-paidKopecks)),source:paidKopecks>0?'transaction':'none',
+    linkedExpense,matchedTransactions,evidenceIssue:true,amountMismatch:true,...closedFlag,
+    displayStatusText:noScheduledPayment?'Долг закрыт. Взнос не предусмотрен.':'Суммы платежа и взноса не совпадают. Согласуйте их в разделе «Долги».'
+  };
 
   const isFullyPaidByTx = expectedKopecks > 0
     ? paidKopecks >= expectedKopecks
@@ -181,16 +186,20 @@ export function computeDebtMonthPaymentStatus(
 
   // The legacy flag represents only the real current month. It must not
   // overwrite historical month status when browsing past obligations.
-  const isManualDebtPaid = getMonthKey(month) === getMonthKey(new Date()) && Boolean(debt.paidThisMonth) && (!debt.manualPaymentAdjustment || debt.manualPaymentAdjustment.month === monthKey);
+  const legacyManualPaid = monthKey === (context?.asOfDay.slice(0,7)??getMonthKey(new Date())) && Boolean(debt.paidThisMonth) && (!debt.manualPaymentAdjustment || debt.manualPaymentAdjustment.month === monthKey);
+  const isManualDebtPaid=legacyManualPaid&&!linkedExpense;
+  const legacyMarkMismatch=Boolean(legacyManualPaid&&linkedExpense&&!isLinkedExpenseManualPaid&&!isFullyPaidByTx);
+  const evidenceIssue=evidence.issue||legacyMarkMismatch;
 
   // Сортируем транзакции по дате (последняя первая)
   const sortedTxs = [...matchedTransactions].sort(
-    (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()
+    (a, b) => parseBudgetTransactionDate(b.date).getTime() - parseBudgetTransactionDate(a.date).getTime()
   );
   const lastTx = sortedTxs[0];
 
   if (isFullyPaidByTx) {
     return {
+      ...closedFlag,
       isPaid: true,
       status: 'paid',
       paidAmount: totalPaidByTx,
@@ -199,6 +208,9 @@ export function computeDebtMonthPaymentStatus(
       source: 'transaction',
       linkedExpense,
       matchedTransactions: sortedTxs,
+      ...(evidenceIssue?{evidenceIssue:true}:{}),
+      ...(evidence.issue?{allocationIssue:true}:{}),
+      ...(legacyMarkMismatch?{legacyMarkMismatch:true}:{}),
       lastPaymentDate: lastTx?.date,
       displayStatusText: `Оплачено операцией (${formatBudgetMoney(totalPaidByTx)} ₽)`
     };
@@ -206,6 +218,7 @@ export function computeDebtMonthPaymentStatus(
 
   if (isLinkedExpenseManualPaid) {
     return {
+      ...closedFlag,
       isPaid: true,
       status: 'paid',
       paidAmount: totalPaidByTx,
@@ -214,12 +227,16 @@ export function computeDebtMonthPaymentStatus(
       source: 'mandatory_expense',
       linkedExpense,
       matchedTransactions: sortedTxs,
+      ...(evidenceIssue?{evidenceIssue:true}:{}),
+      ...(evidence.issue?{allocationIssue:true}:{}),
+      ...(legacyMarkMismatch?{legacyMarkMismatch:true}:{}),
       displayStatusText: `Отмечено через «${linkedExpense?.name || 'обязательный платёж'}»`
     };
   }
 
   if (isManualDebtPaid) {
     return {
+      ...closedFlag,
       isPaid: true,
       status: 'paid',
       paidAmount: totalPaidByTx,
@@ -228,13 +245,17 @@ export function computeDebtMonthPaymentStatus(
       source: 'manual_debt',
       linkedExpense,
       matchedTransactions: sortedTxs,
+      ...(evidenceIssue?{evidenceIssue:true}:{}),
+      ...(evidence.issue?{allocationIssue:true}:{}),
+      ...(legacyMarkMismatch?{legacyMarkMismatch:true}:{}),
       displayStatusText: 'Взнос отмечен вручную'
     };
   }
 
   if (isPartiallyPaidByTx) {
-    const remainingAmount = money(Math.max(0, expectedKopecks - paidKopecks));
+    const remainingAmount = noScheduledPayment?0:money(Math.max(0, expectedKopecks - paidKopecks));
     return {
+      ...closedFlag,
       isPaid: false,
       status: 'partially_paid',
       paidAmount: totalPaidByTx,
@@ -243,23 +264,30 @@ export function computeDebtMonthPaymentStatus(
       source: 'transaction',
       linkedExpense,
       matchedTransactions: sortedTxs,
+      ...(evidenceIssue?{evidenceIssue:true}:{}),
+      ...(evidence.issue?{allocationIssue:true}:{}),
+      ...(legacyMarkMismatch?{legacyMarkMismatch:true}:{}),
       lastPaymentDate: lastTx?.date,
-      displayStatusText: `Частично оплачено (${formatBudgetMoney(totalPaidByTx)} из ${formatBudgetMoney(expectedAmount)} ₽, остаток ${formatBudgetMoney(remainingAmount)} ₽)`
+      displayStatusText: noScheduledPayment?`Долг закрыт; подтверждено операциями ${formatBudgetMoney(totalPaidByTx)} ₽`:`Частично оплачено (${formatBudgetMoney(totalPaidByTx)} из ${formatBudgetMoney(expectedAmount)} ₽, остаток ${formatBudgetMoney(remainingAmount)} ₽)`
     };
   }
 
-  const remainingAmount = expectedAmount;
+  const remainingAmount = noScheduledPayment?0:expectedAmount;
   return {
+    ...closedFlag,
     isPaid: false,
-    status: 'unpaid',
+    status: noScheduledPayment?'no_due':'unpaid',
     paidAmount: totalPaidByTx,
     expectedAmount,
     remainingAmount,
     source: 'none',
     linkedExpense,
     matchedTransactions: sortedTxs,
-    displayStatusText: linkedExpense 
-      ? `Ожидает оплаты (до ${linkedExpense.day}-го числа)` 
+    ...(evidenceIssue?{evidenceIssue:true}:{}),
+      ...(evidence.issue?{allocationIssue:true}:{}),
+      ...(legacyMarkMismatch?{legacyMarkMismatch:true}:{}),
+    displayStatusText: noScheduledPayment?'Долг закрыт. Взнос не предусмотрен.':evidenceIssue?'Проверьте назначение или дату операции':linkedExpense
+      ? paymentDueDay(monthKey,linkedExpense.day)===null?'Дата платежа не указана':`Ожидает оплаты (до ${paymentDueDay(monthKey,linkedExpense.day)}-го числа)`
       : 'Ожидает платежа в этом месяце'
   };
 }
@@ -268,15 +296,20 @@ export function computeDebtMonthPaymentStatus(
  * Historical marks never change today's principal. */
 export function planLinkedDebtPaymentChange(
   debt: Debt, bill: MandatoryExpense, transactions: Transaction[],
-  settings: AppSettings, month: Date, paid: boolean
+  settings: AppSettings, month: Date, paid: boolean,context?:DebtPaymentContext
 ): {changes: Partial<Debt>; balanceRestored: boolean | null} {
   if((bill.linkedDebtId&&bill.linkedDebtId!==debt.id)||(debt.linkedExpenseId&&debt.linkedExpenseId!==bill.id)||(!bill.linkedDebtId&&debt.linkedExpenseId!==bill.id))throw new Error('Связь платежа с долгом изменилась.');
   const key=getMonthKey(month);
   const unchanged={changes:{},balanceRestored:null};
-  if(key!==getMonthKey(new Date()))return unchanged;
   const wasMarked=(settings.manualPaidExpenses?.[key]||[]).includes(bill.id);
+  if(paid&&!wasMarked&&hasNoScheduledDebtPayment(debt.currentBalance,{monthKey:key,asOfDay:context?.asOfDay??budgetTransactionDay(new Date().toISOString())!}))throw new Error('Долг закрыт. Новый взнос не предусмотрен.');
+  if(wasMarked!==paid&&linkedPaymentAmountState(bill.amount,debt.monthlyPayment).amountMismatch)throw new Error('Суммы платежа и взноса не совпадают. Согласуйте их в разделе «Долги».');
+  if(key!==(context?.asOfDay.slice(0,7)??getMonthKey(new Date())))return unchanged;
   if(wasMarked===paid)return unchanged;
-  const status=computeDebtMonthPaymentStatus(debt,bill,transactions,settings,month);
+  const status=computeDebtMonthPaymentStatus(debt,bill,transactions,settings,month,context);
+  // Explicitly syncing an existing same-month manual debt mark is not another payment.
+  if(paid&&status.legacyMarkMismatch&&!status.allocationIssue&&status.paidAmount===0)return unchanged;
+  if(status.evidenceIssue)throw new Error('Проверьте назначение или дату операции перед изменением остатка долга.');
   if(status.source==='transaction'||status.paidAmount>0)throw new Error('Платёж связан с операциями. Проверьте записи в бюджете перед изменением остатка.');
   if(status.isPaid===paid)return unchanged;
   const result=planDebtPaymentToggle(debt,status.isPaid,status.expectedAmount,key);
@@ -295,7 +328,7 @@ export function planMandatoryDebtChanges(billIds:readonly string[],debts:readonl
   const link=resolveExpenseDebtLink(bill,debts,bills);
   if(link.conflict)throw new Error('Связь платежа с долгом неоднозначна. Проверьте связи.');
   if(!link.debt)continue;
-  const result=planLinkedDebtPaymentChange(link.debt,bill,transactions,settings,month,paid);
+  const result=planLinkedDebtPaymentChange(link.debt,bill,transactions,settings,month,paid,{bills,debts,asOfDay:budgetTransactionDay(new Date().toISOString())!});
   changes.push({id:link.debt.id,changes:result.changes,expected:link.debt});
   if(result.balanceRestored===false)balanceRestored=false;
  }

@@ -292,7 +292,20 @@ try{
   await a.context().setOffline(false);
  }
  await a.waitForFunction(()=>navigator.onLine===true);
- console.log('PASS TERRA offline draft retained and no attempted write');
+ // Connectivity alone does not establish a confirmed family/financial read.
+ // D03 intentionally exposes no cached member identity while the snapshot is stale.
+ // Keep the SAME open draft until both authoritative UI gates recover.
+ await a.locator('[data-financial-state]').filter({visible:true}).waitFor({state:'hidden',timeout:30000});
+ const confirmedAssignee=form.getByRole('button',{name:'Исполнитель',exact:true}).getByText('QA A',{exact:true});
+ await confirmedAssignee.waitFor({state:'visible',timeout:30000});
+ await form.getByRole('button',{name:'Выбрать категорию',exact:true}).getByText('Продукты',{exact:true}).waitFor({state:'visible',timeout:30000});
+ // The existing draft and selected local date survive recovery; no implicit save.
+ assert.equal(await amount.inputValue(),'45,67');
+ assert.equal(await nameField(a).inputValue(),'QA новая операция');
+ assert.equal(await dateField.inputValue(),selectedDay);
+ assert.equal((await rows.get()).size,countBefore,'Reconnect must not submit the retained draft');
+ assert.equal((await rows.where('note','==','QA новая операция').get()).size,0,'Reconnect must not create the draft operation');
+ console.log('PASS TERRA offline draft retained and no attempted write; confirmed financial data, assignee and category restored');
  // Two programmatic clicks in the same event loop exercise the synchronous guard.
  await form.getByRole('button',{name:'Добавить операцию',exact:true}).evaluate(button=>{button.click();button.click();});
  await form.waitFor({state:'hidden',timeout:20000});

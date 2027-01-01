@@ -1,3 +1,4 @@
+import {sameManualReserveSnapshot,type ManualReserveSnapshot} from '../utils/manualReserveMutation';
 import {SolisModalVisit,type ModalVisitPhase} from './SolisModalVisit';
 import {TerraDialogHeader,TerraDialogBody,TerraDialogFooter} from './TerraDialogParts';
 import {TerraCloseButton} from './TerraIconButton';
@@ -28,6 +29,10 @@ export interface DetailedMandatoryExpense {
   isPaid: boolean;
   isManuallyPaid: boolean;
   isOverdue?: boolean;
+  amountMismatch?:boolean;
+  restrictedLink?:boolean;
+  dueDay?:number|null;
+  noScheduledPayment?:boolean;
   subtitle?: string;
 }
 
@@ -35,6 +40,7 @@ export interface ReserveDetailsModalProps {
   isOpen?: boolean;
   onClose: () => void;
   totalBalance: number;
+  reserveRestricted?:boolean;
   reservedAmount: number;
   totalReserved?: number;
   savingsAmount?: number;
@@ -43,13 +49,15 @@ export interface ReserveDetailsModalProps {
   mandatoryAmount?: number;
   unpaidMandatoryTotal: number;
   availableBalance: number;
+  availableBalanceKnown?:boolean;
   availableForSavings?: number;
   dailyBudget?: number;
   daysRemaining?: number;
   savingsRate?: number;
   settings?: any;
   futureExpenses: DetailedMandatoryExpense[];
-  onUpdateManualSavings?: (amount: number) => void | Promise<any>;
+  manualReserveSnapshot?:ManualReserveSnapshot;
+  onUpdateManualSavings?: (amount: number,expected?:ManualReserveSnapshot) => void | Promise<any>;
   onTogglePaid?: (expenseId: string, isPaid: boolean) => Promise<boolean>;
   onPayExpenses?: (expenseIds: string[]) => Promise<boolean>;
   onEditExpense?: (expense: MandatoryExpense) => void;
@@ -68,9 +76,10 @@ const ReserveDetailsModalContents: React.FC<ReserveDetailsModalProps & ModalVisi
   manualReserved = 0,
   unpaidMandatoryTotal,
   availableBalance,
+  availableBalanceKnown=true,reserveRestricted=false,
   savingsRate = 0,
   futureExpenses,
-  onUpdateManualSavings,
+  onUpdateManualSavings,manualReserveSnapshot,
   onTogglePaid,
   onPayExpenses,
   onEditExpense,
@@ -93,31 +102,48 @@ const ReserveDetailsModalContents: React.FC<ReserveDetailsModalProps & ModalVisi
 
   const [manualInput, setManualInput] = useState<string>(() => String(manualReserved || 0));
   const [busy,setBusy]=useState(false);
-  const manualChanged=manualInput!==String(manualReserved || 0);
+  const [manualBase,setManualBase]=useState({amount:manualReserved,snapshot:manualReserveSnapshot});
+  const manualChanged=manualInput!==String(manualBase.amount||0);
+  const manualStale=manualChanged&&(!sameManualReserveSnapshot(manualBase.snapshot,manualReserveSnapshot)||manualBase.amount!==manualReserved);
+  const ackEcho=useRef<{previous:typeof manualBase;next:number}|null>(null);
+  const manualAwaitingEcho=Boolean(ackEcho.current&&manualReserved===ackEcho.current.previous.amount&&sameManualReserveSnapshot(ackEcho.current.previous.snapshot,manualReserveSnapshot));
   const [actionError,setActionError]=useState('');
+  const [manualSuccess,setManualSuccess]=useState(false);
 
   const rawBillsList=futureExpenses;
 
   // Selected bills for payment
   const [selectedBillIds, setSelectedBillIds] = useState<Set<string>>(() => {
-    return new Set(rawBillsList.filter(b => !b.isPaid).map(b => b.expense.id));
+    return new Set(rawBillsList.filter(b => !b.isPaid&&!b.amountMismatch&&!b.restrictedLink&&!b.noScheduledPayment).map(b => b.expense.id));
   });
 
-  useEffect(() => {
-    setManualInput(String(manualReserved || 0));
-  }, [manualReserved]);
+  const reloadManual=()=>{
+    ackEcho.current=null;setManualBase({amount:manualReserved,snapshot:manualReserveSnapshot});
+    setManualInput(String(manualReserved||0));setActionError('');setManualSuccess(false);
+  };
+  useEffect(()=>{
+    // A dirty or pending draft is never replaced by a remote snapshot.
+    if(manualChanged||pending.current)return;
+    const echo=ackEcho.current;
+    if(echo&&manualReserved===echo.previous.amount&&sameManualReserveSnapshot(echo.previous.snapshot,manualReserveSnapshot))return;
+    if(echo&&manualReserved!==echo.next)setManualSuccess(false);
+    ackEcho.current=null;
+    setManualBase({amount:manualReserved,snapshot:manualReserveSnapshot});setManualInput(String(manualReserved||0));
+  },[manualReserved,manualReserveSnapshot?.token,manualReserveSnapshot?.scope,manualReserveSnapshot?.expected,manualChanged,busy]);
 
   async function saveManual(raw:string){
-    if(pending.current||!onUpdateManualSavings)return;
-    setActionError('');
+    if(pending.current||!onUpdateManualSavings||manualStale||manualAwaitingEcho)return;
+    setActionError('');setManualSuccess(false);
     try{
       const value=parseDebtAmount(raw);
       if(value===manualReserved){setManualInput(String(value));return;}
       pending.current=true;setBusy(true);
-      await onUpdateManualSavings(value);
-      setManualInput(String(value));
+      await onUpdateManualSavings(value,manualBase.snapshot);
+      ackEcho.current={previous:manualBase,next:value};
+      setManualBase({amount:value,snapshot:manualBase.snapshot?{...manualBase.snapshot,expected:value}:undefined});
+      setManualInput(String(value));setManualSuccess(true);
     }catch(error){
-      setActionError(pending.current?'Не удалось сохранить резерв. Повторите попытку.':error instanceof Error?error.message:'Проверьте сумму.');
+      setActionError(pending.current?'Не удалось подтвердить сохранение резерва. Проверьте данные и повторите попытку.':error instanceof Error?error.message:'Проверьте сумму.');
       setManualInput(raw);
     }finally{pending.current=false;setBusy(false);}
   }
@@ -174,23 +200,24 @@ const ReserveDetailsModalContents: React.FC<ReserveDetailsModalProps & ModalVisi
           <section aria-label="Состав резерва" className="terra-reserve-composition space-y-3">
             <div className="rounded-xl bg-[var(--terra-primary-soft)] p-3">
               <h3 className="text-sm text-[var(--terra-muted)]">Всего в резерве</h3>
-              <p data-testid="reserve-total" className="text-2xl font-headline font-semibold tabular-nums [overflow-wrap:anywhere]">{formatMoney(reservedAmount)} {!privacyMode&&currency}</p>
-              <p className="text-xs text-[var(--terra-muted)]">Исключено из доступных средств при расчёте бюджета.</p>
+              <p data-testid="reserve-total" className="text-2xl font-headline font-semibold tabular-nums [overflow-wrap:anywhere]">{reserveRestricted?'Недоступно':formatMoney(reservedAmount)} {!reserveRestricted&&!privacyMode&&currency}</p>
+              <p className="text-xs text-[var(--terra-muted)]">{reserveRestricted?'Связанные обязательства недоступны в личном режиме. Откройте общий бюджет.':availableBalanceKnown?'Исключено из доступных средств при расчёте бюджета.':'Расчёт выбранного периода по текущим настройкам, не текущий остаток.'}</p>
             </div>
             <dl className="terra-reserve-composition-list grid gap-2 border-b border-[var(--terra-border)] pb-3">
               <div className="terra-reserve-composition-row"><dt className="text-sm text-[var(--terra-muted)]">Автокопилка{!privacyMode&&(" · "+savingsRate.toLocaleString("ru-RU")+"%")}<span className="block text-xs">Осталось отложить</span></dt><dd className="text-base font-semibold tabular-nums text-right [overflow-wrap:anywhere]">{formatMoney(savingsAmount)} {!privacyMode&&currency}</dd></div>
-              <div className="terra-reserve-composition-row"><dt className="text-sm text-[var(--terra-muted)]">Обязательные платежи</dt><dd className="text-base font-semibold tabular-nums text-right [overflow-wrap:anywhere]">{formatMoney(unpaidMandatoryTotal)} {!privacyMode&&currency}</dd></div>
+              <div className="terra-reserve-composition-row"><dt className="text-sm text-[var(--terra-muted)]">Обязательные платежи</dt><dd className="text-base font-semibold tabular-nums text-right [overflow-wrap:anywhere]">{reserveRestricted?'Недоступно':formatMoney(unpaidMandatoryTotal)} {!reserveRestricted&&!privacyMode&&currency}</dd></div>
               <div className="min-w-0 border-t border-[var(--terra-border)] pt-2"><dt className="text-sm text-[var(--terra-muted)]">Ручной резерв</dt><dd className="min-w-0">{privacyMode?<span>••••</span>:<div className="flex items-center gap-2 mt-1">
-                <input type="text" inputMode="decimal" disabled={busy||!onUpdateManualSavings} value={manualInput} onChange={e=>setManualInput(e.target.value)}
+                <input type="text" inputMode="decimal" disabled={busy||manualAwaitingEcho||!onUpdateManualSavings} value={manualInput} onChange={e=>{setManualInput(e.target.value);setManualSuccess(false);}}
                   onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();saveManualDraft();}}} aria-label="Сумма вручную"
                   className="w-full min-w-0 min-h-[44px] bg-[var(--terra-surface)] rounded-lg border border-[var(--terra-control-border)] px-2 text-base tabular-nums focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"/>
                 <span className="text-sm text-[var(--terra-muted)]">{currency}</span>
-                <button type="button" aria-label="Сохранить ручной резерв" disabled={busy||!manualChanged||!onUpdateManualSavings} onClick={saveManualDraft}
+                <button type="button" aria-label="Сохранить ручной резерв" disabled={busy||manualAwaitingEcho||!manualChanged||manualStale||!onUpdateManualSavings} onClick={saveManualDraft}
                   className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' shrink-0'}>Сохранить</button>
-              </div>}</dd></div>
-              <div className="terra-reserve-composition-row border-t border-[var(--terra-border)] pt-2"><dt className="text-sm text-[var(--terra-muted)]">Свободно после резервов</dt><dd className="text-lg font-semibold tabular-nums text-right text-[var(--terra-primary-text)] [overflow-wrap:anywhere]">{formatMoney(availableBalance)} {!privacyMode&&currency}</dd></div>
+              </div>}{!privacyMode&&manualStale&&<p role="alert" className="text-sm text-[var(--terra-offline-text)]">Резерв изменился в другой сессии. Черновик сохранён. <button type="button" disabled={busy} onClick={reloadManual} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}>Загрузить сохранённую сумму</button></p>}
+                {!privacyMode&&manualSuccess&&!manualChanged&&<p role="status" className="text-xs text-[var(--terra-muted)]">Резерв сохранён.</p>}</dd></div>
+              <div className="terra-reserve-composition-row border-t border-[var(--terra-border)] pt-2"><dt className="text-sm text-[var(--terra-muted)]">Свободно после резервов</dt><dd className="text-lg font-semibold tabular-nums text-right text-[var(--terra-primary-text)] [overflow-wrap:anywhere]">{reserveRestricted?'Недоступно':privacyMode?formatMoney(availableBalance):availableBalanceKnown?formatMoney(availableBalance):'Не рассчитано'} {!reserveRestricted&&!privacyMode&&availableBalanceKnown&&currency}</dd></div>
             </dl>
-            <button type="button" disabled={busy||manualChanged||privacyMode||!onUpdateManualSavings||availableBalance<=0} onClick={()=>void saveManual(String(Math.round((manualReserved+availableBalance)*100)/100))}
+            <button type="button" disabled={busy||manualAwaitingEcho||manualChanged||manualStale||privacyMode||!availableBalanceKnown||!onUpdateManualSavings||availableBalance<=0} onClick={()=>void saveManual(String(Math.round((manualReserved+availableBalance)*100)/100))}
               className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' max-w-full h-auto min-h-[44px] whitespace-normal py-2 text-left'}>Добавить свободную сумму в резерв</button>
             <p className="text-xs text-[var(--terra-muted)]">Свободная сумма — расчётный остаток по текущим данным, не гарантия достаточности средств.</p>
           </section>
@@ -199,20 +226,20 @@ const ReserveDetailsModalContents: React.FC<ReserveDetailsModalProps & ModalVisi
             <div className="divide-y divide-[var(--terra-border)] border-y border-[var(--terra-border)]">
               {rawBillsList.length===0&&<p className="py-3 text-sm text-[var(--terra-muted)]">Нет обязательных платежей</p>}
               {rawBillsList.map(item=>{
-                const isChecked=selectedBillIds.has(item.expense.id),isPaid=item.isPaid;
+                const isChecked=!item.restrictedLink&&!item.noScheduledPayment&&selectedBillIds.has(item.expense.id),isPaid=!item.restrictedLink&&item.isPaid;
                 const isDebt=item.expense.expenseType==='debt'||Boolean(item.expense.linkedDebtId);
                 return <div key={item.expense.id} data-reserve-bill className="terra-reserve-bill grid items-center gap-2 py-2 min-w-0">
-                  {isPaid?<span className="w-11 h-11 flex items-center justify-center text-[var(--terra-primary-text)]"><Check size={18} aria-hidden="true"/></span>:
-                    <label className="w-11 h-11 flex items-center justify-center rounded-lg hover:bg-[var(--terra-soft)]"><input type="checkbox" checked={isChecked} disabled={busy} aria-label={`Выбрать платёж: ${item.expense.name}`} onChange={()=>handleToggleBill(item.expense.id)} className="terra-checkbox"/></label>}
+                  {item.noScheduledPayment?<span className="w-11 h-11 flex items-center justify-center text-[var(--terra-muted)]">—</span>:isPaid?<span className="w-11 h-11 flex items-center justify-center text-[var(--terra-primary-text)]"><Check size={18} aria-hidden="true"/></span>:
+                    <label className="w-11 h-11 flex items-center justify-center rounded-lg hover:bg-[var(--terra-soft)]"><input type="checkbox" checked={isChecked} disabled={busy||item.amountMismatch||item.restrictedLink} aria-label={`Выбрать платёж: ${item.expense.name}`} onChange={()=>handleToggleBill(item.expense.id)} className="terra-checkbox"/></label>}
                   <div className="min-w-0"><p className="text-sm font-semibold [overflow-wrap:anywhere]">{item.expense.name}</p>
                     <p className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">{item.subtitle|| (isDebt?'Кредит / долг':'Бытовой счёт')}</p>
-                    <p className={`text-xs ${isPaid?'text-[var(--terra-primary-text)]':item.isOverdue?'text-[var(--terra-danger-text)]':'text-[var(--terra-muted)]'}`}>{isPaid?(item.isManuallyPaid?'Отмечено вручную':'Оплачено операцией'):item.isOverdue?'Просрочено':`До ${item.expense.day} числа`}</p>
+                    <p className={`text-xs ${isPaid?'text-[var(--terra-primary-text)]':item.isOverdue?'text-[var(--terra-danger-text)]':'text-[var(--terra-muted)]'}`}>{item.restrictedLink?'Связь недоступна':item.noScheduledPayment?'Долг закрыт':item.amountMismatch?'Требуется сверка суммы':isPaid?(item.isManuallyPaid?'Отмечено вручную':'Оплачено операцией'):item.isOverdue?'Просрочено':item.dueDay===null?'Дата не указана':`До ${item.dueDay??item.expense.day} числа`}</p>
                   </div>
-                  <span className="text-sm font-semibold tabular-nums text-right min-w-0 [overflow-wrap:anywhere]">{!isPaid&&<span className="block text-xs font-normal text-[var(--terra-muted)]">К оплате</span>}{formatMoney(isPaid?item.expense.amount:item.amountNeeded)} {!privacyMode&&currency}{(!isPaid||item.isManuallyPaid)&&(item.paidAmount??0)>0&&<span className="block text-xs font-normal text-[var(--terra-muted)]">Оплачено: {formatMoney(item.paidAmount!)} {!privacyMode&&currency}</span>}</span>
+                  <span className="text-sm font-semibold tabular-nums text-right min-w-0 [overflow-wrap:anywhere]">{!isPaid&&<span className="block text-xs font-normal text-[var(--terra-muted)]">{item.restrictedLink?'Сумма платежа':item.noScheduledPayment?'Взнос не предусмотрен':item.amountMismatch?'Резерв до сверки':'К оплате'}</span>}{item.noScheduledPayment?'—':formatMoney(item.restrictedLink||isPaid?item.expense.amount:item.amountNeeded)} {!item.noScheduledPayment&&!privacyMode&&currency}{!item.restrictedLink&&(item.noScheduledPayment||!isPaid||item.isManuallyPaid)&&(item.paidAmount??0)>0&&<span className="block text-xs font-normal text-[var(--terra-muted)]">Оплачено: {formatMoney(item.paidAmount!)} {!privacyMode&&currency}</span>}</span>
                   <div className="terra-reserve-bill-actions flex flex-wrap justify-end gap-1 min-w-0">
                     {onEditExpense&&<button type="button" disabled={busy} onClick={e=>{e.preventDefault();e.stopPropagation();e.currentTarget.focus({preventScroll:true});onEditExpense(item.expense);}}
                       aria-label={`Редактировать обязательный платеж: ${item.expense.name}`} className={ICON_ACTION+' '+TOOLBAR_ACTION_IDLE}><Edit3 size={16}/></button>}
-                    {item.isManuallyPaid&&<button type="button" onClick={e=>handleCancelExpense(e,item.expense.id)} disabled={busy||!onTogglePaid}
+                    {!item.restrictedLink&&item.isManuallyPaid&&!item.amountMismatch&&<button type="button" onClick={e=>handleCancelExpense(e,item.expense.id)} disabled={busy||!onTogglePaid}
                       aria-label={`Снять ручную отметку оплаты: ${item.expense.name}`} className={ICON_ACTION+' '+TOOLBAR_ACTION_IDLE}><RotateCcw size={16}/></button>}
                   </div>
                 </div>;

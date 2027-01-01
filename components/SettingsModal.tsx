@@ -307,7 +307,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const [telegramDeliveryResult, setTelegramDeliveryResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [isTestingDelivery, setIsTestingDelivery] = useState(false);
 
-  const { householdPersonal, settingsReady, hideSharedBudget, setHideSharedBudget, personalDisplayOnly, displayGoals, displayTransactions, financialDataStatus, localRuleIds, deleteLearnedRule } = useData();
+  const { householdPersonal, settingsReady, hideSharedBudget, setHideSharedBudget, personalDisplayOnly, displayGoals, displayTransactions, financialDataStatus, familyWorkspace,catalogReady, localRuleIds, deleteLearnedRule } = useData();
   const personalOnly=householdPersonal||hideSharedBudget;
 
   const handleTestTelegramConnection = async () => {
@@ -748,7 +748,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
             {personalizationTab==='overview'&&<section className="terra-settings-group">
               <h3 className="text-base font-semibold">Блоки обзора</h3>
               <p className="text-sm text-gray-500 dark:text-gray-400">Скрытие карточек не удаляет данные и не меняет основной раздел.</p>
-              <p className="text-xs text-[var(--terra-muted)]">Финансовая сводка остаётся первой. На телефоне порядок общий; на ПК перестановки действуют внутри указанных колонок. Настройки сохраняются только для вашего аккаунта.</p>
+              <p className="text-xs text-[var(--terra-muted)]">Финансовая сводка остаётся первой; её мини-график не входит в этот список. Ниже порядок общий для ПК и телефона. Настройки сохраняются только для вашего аккаунта.</p>
               <div className="divide-y divide-[var(--terra-border)]" data-testid="overview-widget-settings" aria-busy={widgetsSaving}>
                 <div className="min-h-[44px] flex items-center justify-between gap-2 text-sm"><span>Финансовая сводка</span><Lock size={16} aria-label="Обязательная карточка"/></div>
                 {overviewWidgetOrder(settings.widgets).map((id,index,order)=>{
@@ -760,7 +760,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
                         const next={id,mobile:{colSpan:2,rowSpan:1},desktop:{colSpan:1,rowSpan:1},...widget,isVisible:e.target.checked};
                         void saveOverviewWidgets([...(settings.widgets??[]).filter(w=>w.id!==id),next]);
                       }} className="terra-checkbox"/>
-                      <span className="min-w-0 [overflow-wrap:anywhere]"><span id={`overview-widget-name-${id}`}>{label}</span><span id={`overview-widget-description-${id}`} className="block text-xs font-normal text-[var(--terra-muted)]">{id==='category_analysis'||id==='week_events'?'ПК · левая колонка':'ПК · правая колонка'}</span></span>
+                      <span className="min-w-0 [overflow-wrap:anywhere]"><span id={`overview-widget-name-${id}`}>{label}</span><span id={`overview-widget-description-${id}`} className="block text-xs font-normal text-[var(--terra-muted)]">{'Позиция ниже сводки: '+(index+1)}</span></span>
                     </label>
                     <button type="button" disabled={!settingsReady||widgetsSaving||index===0} aria-label={'Выше: '+label} onClick={()=>void saveOverviewWidgets(moveOverviewWidget(settings.widgets??[],id,-1))} className="h-11 w-11 rounded-lg flex items-center justify-center hover:bg-[var(--terra-soft)] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><ArrowUp size={18}/></button>
                     <button type="button" disabled={!settingsReady||widgetsSaving||index===order.length-1} aria-label={'Ниже: '+label} onClick={()=>void saveOverviewWidgets(moveOverviewWidget(settings.widgets??[],id,1))} className="h-11 w-11 rounded-lg flex items-center justify-center hover:bg-[var(--terra-soft)] disabled:opacity-40 focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"><ArrowDown size={18}/></button>
@@ -1139,7 +1139,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
         const savingsScopes:('personal'|'shared')[]=householdPersonal||hideSharedBudget?['personal']:['shared','personal'];
         const sharedAllowed=!householdPersonal&&!hideSharedBudget;
         const scope=sharedAllowed?financeTab:'personal';
-        const savingsDisabled=!accountAvailable||!ownMember||!settingsReady||financialDataStatus!=='ready';
+        const savingsDisabled=!accountAvailable||!ownMember||familyWorkspace.ownMemberId!==ownMember.id||!settingsReady||financialDataStatus!=='ready';
         const financeDisabled=!isOfflineMode&&savingsDisabled;
         const privacy=Boolean(settings.privacyMode);
         const personalFields = <div key="personal" data-finance-scope="personal" className="terra-settings-stack">
@@ -1214,7 +1214,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
               onDeleteCategory={onDeleteCategory}
               learnedRules={learnedRules}
               onUpdateRules={onUpdateRules}
-              localRuleIds={localRuleIds} onDeleteRule={deleteLearnedRule} canDeleteCategory={financialDataStatus==='ready'&&accountAvailable}
+              localRuleIds={localRuleIds} onDeleteRule={deleteLearnedRule} canDeleteCategory={catalogReady&&!householdPersonal&&!personalDisplayOnly&&familyWorkspace.isOwner&&familyWorkspace.members.length===1&&financialDataStatus==='ready'&&accountAvailable}
               settings={settings}
               transactions={transactions}
               onUpdateTransactions={onUpdateTransactions}

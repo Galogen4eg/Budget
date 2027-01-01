@@ -81,6 +81,8 @@ export interface AssistantContext {
   readonly categories: Category[];
   readonly members: FamilyMember[];
   readonly shoppingItems: ShoppingItem[];
+  readonly shoppingReady?:boolean;
+  readonly plansReady?:boolean;
   readonly events: FamilyEvent[];
   readonly currency: string;
 }
@@ -174,6 +176,8 @@ export const buildSystemPrompt = (context: AssistantContext): string => {
   return `Ты — семейный финансовый ассистент Terra.
 Сегодня: ${todayStr} (${todayDay}).
 Валюта: ${context.currency}.
+${context.shoppingReady===false?'Список покупок не подтверждён: пустой массив не означает отсутствие покупок. Не утверждай его содержимое.':''}
+${context.plansReady===false?'Календарь не подтверждён: пустой массив не означает отсутствие событий. Не утверждай его содержимое.':''}
 
 ДОСТУПНЫЕ КАТЕГОРИИ:
 ${categoriesList}

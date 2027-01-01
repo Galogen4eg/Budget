@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {overviewDensityIssues,dayDensityIssues,chatDensityIssues,dailyPairGeometryIssues} from './densityAcceptance.mjs';
+import {overviewDensityIssues,dayDensityIssues,chatDensityIssues,dailyPairGeometryIssues,monthlyTileGeometryIssues} from './densityAcceptance.mjs';
 import {scrollEvidenceIssues} from './firstScreenEvidence.mjs';
 test('financial rail and period band have independent scope, common rails and no waste',()=>{
  const zone=(role,left,top,width,height)=>({role,left,top,right:left+width,bottom:top+height,width,height});
@@ -92,6 +92,7 @@ test('daily metric geometry accepts the new columns and responsive stacking, rej
  assert.ok(dailyPairGeometryIssues({...narrow,rects:[narrow.rects[0],rect(0,18,250,24)]}).length);
  assert.ok(dailyPairGeometryIssues({...columns,rects:[columns.rects[0],rect(154,0,146,40,8)]}).length);
  assert.ok(dailyPairGeometryIssues({...columns,rects:[]}).length);
+ const mobilePeriod={width:336,wide:false,mobilePeriodStack:true,gap:4,rects:[rect(0,0,336,22),rect(0,26,336,22)]};assert.deepEqual(dailyPairGeometryIssues(mobilePeriod),[]);assert.ok(dailyPairGeometryIssues({...mobilePeriod,rects:[rect(0,0,336,22),rect(0,40,336,22)]}).length);assert.ok(dailyPairGeometryIssues({...mobilePeriod,rects:[rect(0,0,330,22),rect(0,26,330,22)]}).length);
 });
 
 
@@ -106,8 +107,30 @@ test('SOLIS reference density requires real shared context, 7:5 lead rails and s
  assert.ok(overviewDensityIssues({...m,expectWideMonthlyRows:true,moneyRows:wideRows.map((row,i)=>i===1?{...row,aligned:false}:row)}).includes('known wide monthly totals must retain three aligned real rows'));
  assert.ok(overviewDensityIssues({...m,expectWideMonthlyRows:true,moneyRows:[...wideRows,{sameLine:true,gap:400}]}).includes('amounts unnecessarily detached from labels'));
  for(const invalid of [{globalHeaderCount:2},{toolLabelsValid:false},{scopeButtons:0},{headingGeometry:false},{fundsContentFits:false},{monthControls:0},{scopeSelected:0},{contextOverlap:true},{todayVisible:false},{reservePeriodMatches:false},{overflows:[3]},{headerHitIssues:['AI Ассистент']},{headerOverlaps:[['Следующий месяц','AI Ассистент']]},{hero:{...hero,width:500,right:500}},{period:{...period,left:655}},{moneyRows:[{gap:-8,sameLine:true}]}])assert.ok(overviewDensityIssues({...m,...invalid}).length,JSON.stringify(invalid));
+ const independent={...m,independent:true,scopeSemanticsValid:true,todayCount:1,todayInPeriod:true,todayScopeValid:true,period:{...period,bottom:390,height:390},lead:{...lead,bottom:390}};
+ assert.deepEqual(overviewDensityIssues(independent),[]);
+ for(const invalid of [{scopeSemanticsValid:false},{todayCount:2},{todayInPeriod:false},{todayScopeValid:false},{lead:{...lead,bottom:430}},{period:{...independent.period,left:675}},{period:{...independent.period,top:12}}])assert.ok(overviewDensityIssues({...independent,...invalid}).length,JSON.stringify(invalid));
+ assert.deepEqual(overviewDensityIssues({...independent,current:false,todayVisible:false,todayCount:0,todayInPeriod:false}),[]);
+ assert.ok(overviewDensityIssues({...independent,current:false}).length);
+ assert.deepEqual(overviewDensityIssues({...independent,moneyRows:[{gap:450,sameLine:true,fullWidthResult:true,aligned:true}]}),[]);
+ assert.ok(overviewDensityIssues({...independent,moneyRows:[{gap:450,sameLine:true,fullWidthResult:true,aligned:false}]}).length);
  const stacked={...m,split:false,hero:{left:0,right:362,top:20,bottom:340,width:362},period:{left:0,right:362,top:360,bottom:620,width:362},lead:{left:0,right:362,width:362}};
  assert.deepEqual(overviewDensityIssues(stacked),[]);
  assert.ok(overviewDensityIssues({...stacked,period:{...stacked.period,top:330}}).length);
  assert.ok(overviewDensityIssues({...stacked,period:{...stacked.period,left:3}}).length);
+});
+
+
+test('R2 ordinary monthly tiles accept valid text fragments with unequal label/value alignment but reject clipping and overlap; wide rows remain strict',()=>{
+ const box=(left,top,width,height)=>({left,right:left+width,top,bottom:top+height,width,height});
+ const row=(role,b,l,v)=>({role,box:b,labels:[l],values:[v],labelText:role,valueText:'123 ₽',overflow:0});
+ const ordinary={desktop:true,wide:false,group:box(0,0,500,130),rows:[row('income',box(0,0,244,80),box(12,12,120,14),box(12,34,90,18)),row('expense',box(256,0,244,80),box(268,12,100,14),box(280,36,110,18)),row('result',box(0,90,500,30),box(0,96,125,14),box(390,92,110,22))]};
+ assert.deepEqual(monthlyTileGeometryIssues(ordinary),[]);
+ assert.ok(monthlyTileGeometryIssues({...ordinary,rows:ordinary.rows.map((r,i)=>i===1?{...r,values:[box(270,15,100,20)]}:r)}).length);
+ assert.ok(monthlyTileGeometryIssues({...ordinary,rows:ordinary.rows.map((r,i)=>i===1?{...r,values:[box(440,36,100,20)]}:r)}).length);
+ assert.ok(monthlyTileGeometryIssues({...ordinary,rows:ordinary.rows.map((r,i)=>i===2?{...r,values:[box(350,92,110,22)]}:r)}).length);
+ assert.ok(monthlyTileGeometryIssues({...ordinary,wide:true}).length,'ordinary two tiles cannot pass wide-row contract');
+ const wide={...ordinary,wide:true,rows:['income','expense','result'].map((role,i)=>row(role,box(0,i*40,500,30),box(0,i*40+5,120,15),box(350,i*40+2,150,22)))};
+ assert.deepEqual(monthlyTileGeometryIssues(wide),[]);
+ assert.ok(monthlyTileGeometryIssues({...wide,rows:wide.rows.map((r,i)=>i===1?{...r,values:[box(300,42,150,22)]}:r)}).length);
 });

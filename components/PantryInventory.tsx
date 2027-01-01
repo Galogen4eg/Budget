@@ -5,11 +5,13 @@ import {updateItem,deleteItem} from '../utils/db';
 import {normalizePantryEdit} from '../utils/pantryMove';
 import {solisPantryExpiry,solisPantryCategory} from '../utils/solisHomePresentation';
 import {toast} from 'sonner';
+import {useData} from '../contexts/DataContext';
 type Props={familyId:string|null;items:PantryItem[];ready:boolean;solis?:boolean};
 type Draft={id:string;amount:string;unit:string;expiryDate:string};
 const field='w-full min-w-0 min-h-[44px] rounded-lg border border-[var(--terra-border)] bg-[var(--terra-surface)] px-3 text-sm text-[var(--terra-ink)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]';
 const action='min-h-[44px] min-w-[44px] px-3 rounded-lg text-sm font-medium focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] disabled:opacity-50';
 export default function PantryInventory({familyId,items,ready,solis=false}:Props){
+ const {beginWorkspaceMutation}=useData();
  const [draft,setDraft]=useState<Draft|null>(null);
  const [confirmId,setConfirmId]=useState<string|null>(null);
  const [busy,setBusy]=useState(false);
@@ -23,7 +25,7 @@ export default function PantryInventory({familyId,items,ready,solis=false}:Props
  const run=async(work:(id:string)=>Promise<void>)=>{
   if(pending.current||!familyId||!ready)return;
   pending.current=true;setBusy(true);setError('');
-  try{await work(familyId);setDraft(null);setConfirmId(null);}
+  try{const currentWorkspace=beginWorkspaceMutation('shopping');await work(familyId);if(currentWorkspace()){setDraft(null);setConfirmId(null);}}
   catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить изменения');}
   finally{pending.current=false;setBusy(false);}
  };

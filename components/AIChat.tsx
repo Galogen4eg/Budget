@@ -1,4 +1,6 @@
+import {hasHiddenLinkedDebt,hasHiddenLinkedBill,projectResolvedDebtLinks} from '../utils/debtPaymentSync';
 import {AnimatePresence} from 'framer-motion';
+import {calculateFamilyBudgetProjection} from '../utils/familyBudgetProjection';
 /**
  * @file components/AIChat.tsx
  * AI-ассистент Terra — Полная адаптивная реализация (мобильная оптимизация + ПК модальный вид).
@@ -14,7 +16,7 @@ import {
 import { toast } from 'sonner';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { addItem, addItemsBatch, saveTransactionWithGoal,saveFamilyPlanEvent } from '../utils/db';
+import { addItem, addItemsBatch, saveTransactionWithGoal,saveFamilyPlanEvent,setShoppingCompletion } from '../utils/db';
 import {warmLocalProposal} from '../utils/warmSmartProposal';
 import {decodeGrokAction} from '../utils/grokActions';
 import { queryGrokAssistant } from '../utils/grokAssistant';
@@ -26,7 +28,7 @@ import {queryCloudflarePersonalAssistant} from '../utils/cloudflarePersonalAssis
 import type {EditProposal} from '../utils/assistantTransactionEdit';
 import {commitAssistantEdit} from '../utils/assistantTransactionEditStore';
 import {auth} from '../firebase';
-import {ledgerBalance,budgetTransactionDay} from '../utils/budgetFinancialMath';
+import {ledgerBalanceAsOf,budgetTransactionDay,budgetTransactionMonth,actualTransactionsThrough,mandatoryPaymentStates,daysUntilNextSalary} from '../utils/budgetFinancialMath';
 import { ConfirmationModal } from './ConfirmationModal';
 import {useModalSurface} from '../hooks/useDialogFocus';
 import useModalBackHandler from '../hooks/useModalBackHandler';
@@ -96,7 +98,7 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
     events, setEvents, 
     members, categories, 
     settings, householdPersonal, personalDisplayOnly,
-    currentMonthSpent, totalBalance, displayTransactions, displayMembers, financialDataStatus,displaySettings,displayGoals,displayDebts,budgetMode,financialSettings,personalOpeningKnown,shoppingReady,familyCalendarReady,aiKnowledge
+    actualBalance, displayTransactions, displayMembers, financialDataStatus,catalogReady,displaySettings,displayGoals,displayDebts,debts:allDebts,budgetMode,financialSettings,familyPersonalOpeningKnown,familyWorkspace,shoppingReady,familyCalendarReady,beginWorkspaceMutation,aiKnowledge
   } = useData();
   const { familyId, user, isOfflineMode } = useAuth();
   const [provider,setProvider]=useState<'loading'|'existing'|'grok'|'cloudflare'|'unavailable'>(user&&!isOfflineMode?'loading':'existing');
@@ -191,21 +193,6 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
     }, 2200);
   };
 
-  // Financial calculations
-  const freeBalance = useMemo(() => {
-    return Math.max(0, totalBalance - currentMonthSpent);
-  }, [totalBalance, currentMonthSpent]);
-
-  const daysLeftInMonth = useMemo(() => {
-    const now = new Date();
-    const totalDays = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-    return Math.max(1, totalDays - now.getDate());
-  }, []);
-
-  const dailyLimit = useMemo(() => {
-    return Math.round(freeBalance / daysLeftInMonth);
-  }, [freeBalance, daysLeftInMonth]);
-
   // Voice is a draft input, never a fabricated or automatic financial command.
   const closeVoiceModal = () => {
     const recognition=recognitionRef.current;
@@ -255,10 +242,11 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
   // Assistant Actions
   const executeAssistantAction = async (output: AIAssistantOutput, proposalId?:string) => {
     if(proposalId&&(!familyId||!activeScopeRef.current||auth.currentUser?.uid!==user?.uid))throw new Error('Семейное пространство не подтверждено');
-    const confirmedOwner=proposalId?members.find(m=>m.userId===user?.uid)?.id:undefined;
+    const confirmedOwner=familyId?familyWorkspace.ownMemberId??undefined:undefined;
     if(proposalId&&!confirmedOwner)throw new Error('Личный профиль не подтверждён');
     if (output.actionType === 'add_shopping' && output.shoppingPayload?.items?.length) {
-      if(proposalId&&!shoppingReady)throw new Error('Список покупок не синхронизирован');
+      if(!shoppingReady)throw new Error('Список покупок не синхронизирован');
+      const stillCurrent=familyId?beginWorkspaceMutation('shopping'):()=>activeScopeRef.current;
       const targetMemberId = confirmedOwner || members[0]?.id || user?.uid || 'all';
       const newItems: ShoppingItem[] = output.shoppingPayload.items.map((item,index) => ({
         id: proposalId?'shop_'+proposalId+'_'+index:`shop_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -274,24 +262,28 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
       if (familyId) {
         await addItemsBatch(familyId, 'shopping', newItems);
       }
-      if(activeScopeRef.current)setShoppingItems(prev => [...newItems.filter(item=>!prev.some(old=>old.id===item.id)), ...prev]);
+      if(!stillCurrent()||!activeScopeRef.current)return;
+      setShoppingItems(prev => [...newItems.filter(item=>!prev.some(old=>old.id===item.id)), ...prev]);
       showToast(`Добавлено в покупки: ${newItems.length} шт.`);
     }
 
     if (output.actionType === 'create_event' && output.eventPayload) {
+      if(!familyCalendarReady)throw new Error('Календарь не синхронизирован');
+      const stillCurrent=familyId?beginWorkspaceMutation('plans'):()=>activeScopeRef.current;
       const newEvent: FamilyEvent = {
         id: proposalId?'ev_'+proposalId:`ev_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         title: output.eventPayload.title,
         description: output.eventPayload.description || 'Создано через AI-ассистента',
         date: output.eventPayload.date,
         time: output.eventPayload.time,
-        memberIds: confirmedOwner?[confirmedOwner]:members.map(m => m.id),
+        memberIds: proposalId&&confirmedOwner?[confirmedOwner]:(familyId?familyWorkspace.members:members).map(m => m.id),
       };
 
       if (familyId) {
-        if(proposalId){if(!familyCalendarReady)throw new Error('Календарь не синхронизирован');await saveFamilyPlanEvent(familyId,newEvent,null);}else await addItem(familyId, 'events', newEvent);
+        await saveFamilyPlanEvent(familyId,newEvent,null);
       }
-      if(activeScopeRef.current)setEvents(prev => prev.some(e=>e.id===newEvent.id)?prev:[...prev,newEvent]);
+      if(!stillCurrent()||!activeScopeRef.current)return;
+      setEvents(prev => prev.some(e=>e.id===newEvent.id)?prev:[...prev,newEvent]);
       showToast(`Событие создано: «${newEvent.title}»`);
     }
 
@@ -347,23 +339,47 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
     try {
       const historyPayload = entryMode&&settings.privacyMode?[]:requestHistory.filter(m=>!m.isError).map(m => ({ role: m.role, text: m.text }));
       const context={
-        transactions:entryMode?(settings.privacyMode?[]:displayTransactions):provider==='grok'?(settings.privacyMode?[]:displayTransactions):personalDisplayOnly?displayTransactions:transactions,
+        transactions:financialDataStatus!=='ready'||settings.privacyMode?[]:entryMode||provider==='grok'||personalDisplayOnly||householdPersonal?displayTransactions:transactions,
         categories,
-        members:entryMode||provider==='grok'||personalDisplayOnly?displayMembers:householdPersonal?members.filter(m=>m.userId&&m.userId===user?.uid):members,
-        shoppingItems,events,currency:settings.currency||'₽',
+        members:entryMode||provider==='grok'||personalDisplayOnly||householdPersonal?displayMembers:members,
+        shoppingItems:shoppingReady?shoppingItems:[],events:familyCalendarReady?events:[],shoppingReady,plansReady:familyCalendarReady,currency:settings.currency||'₽',
       };
       let assistantOutput:AIAssistantOutput;
       if(provider==='cloudflare'&&user){
-        const own=members.find(m=>m.userId===user.uid)?.id;
+        const own=familyWorkspace.ownMemberId??undefined;
         const personal=householdPersonal||personalDisplayOnly||budgetMode==='personal';
         const onlyFilter=personal&&!householdPersonal&&!personalDisplayOnly;
-        const scopedSettings=onlyFilter?{...displaySettings,mandatoryExpenses:financialSettings.personalMandatoryExpenses??[],manualPaidExpenses:financialSettings.personalManualPaidExpenses??{},manualReservedAmount:financialSettings.personalManualReservedAmount,enableSmartReserve:financialSettings.personalEnableSmartReserve,targetMonthlyBudget:financialSettings.personalMonthlyBudget}:displaySettings;
-        const balance=onlyFilter?(own&&typeof financialSettings.personalInitialBalance==='number'?ledgerBalance(displayTransactions.filter(t=>t.memberId===own),financialSettings.personalInitialBalance,financialSettings.personalInitialBalanceDate):null):personalDisplayOnly&&!personalOpeningKnown?null:totalBalance;
+        const scopedSettings=onlyFilter?{...displaySettings,mandatoryExpenses:financialSettings.personalMandatoryExpenses??[],manualPaidExpenses:financialSettings.personalManualPaidExpenses??{},manualReservedAmount:financialSettings.personalManualReservedAmount,enableSmartReserve:financialSettings.personalEnableSmartReserve,targetMonthlyBudget:financialSettings.personalMonthlyBudget,initialBalance:financialSettings.personalInitialBalance??0,initialBalanceDate:financialSettings.personalInitialBalanceDate,savingsRate:financialSettings.personalSavingsRate??0,startOfMonthDay:financialSettings.personalStartOfMonthDay??1}:displaySettings;
+        const actualToday=budgetTransactionDay(new Date().toISOString())!;
+        // Allocate locally using the complete legally readable catalog before
+        // personal presentation filtering. Only visible aggregate bill states
+        // travel to the assistant tools; never hidden transaction records.
+        const paymentMonth=actualToday.slice(0,7);
+        const billCatalog=onlyFilter?scopedSettings.mandatoryExpenses??[]:financialSettings.mandatoryExpenses??[];
+        const evidenceRows=actualTransactionsThrough(onlyFilter?displayTransactions.filter(tx=>tx.memberId===own):transactions,actualToday).filter(tx=>budgetTransactionMonth(tx.date)===paymentMonth);
+        const paymentStates=settings.privacyMode?[]:mandatoryPaymentStates(billCatalog,evidenceRows,(onlyFilter?scopedSettings:financialSettings).manualPaidExpenses?.[paymentMonth]??[],onlyFilter?displayDebts.filter(debt=>debt.memberId===own):allDebts,{monthKey:paymentMonth,asOfDay:actualToday}).filter(state=>(scopedSettings.mandatoryExpenses??[]).some(bill=>bill.id===state.id));
+        const scopedDebts=onlyFilter?displayDebts.filter(debt=>debt.memberId===own):displayDebts;
+        const restrictedPaymentIds=personalDisplayOnly||onlyFilter?(scopedSettings.mandatoryExpenses??[]).filter(bill=>hasHiddenLinkedDebt(bill,allDebts,scopedDebts)).map(bill=>bill.id):[];
+        const scopedBills=scopedSettings.mandatoryExpenses??[];
+        const restrictedDebtIds=personalDisplayOnly||onlyFilter?displayDebts.filter(debt=>hasHiddenLinkedBill(debt,financialSettings.mandatoryExpenses??[],scopedBills)||scopedBills.some(bill=>(bill.id===debt.linkedExpenseId||bill.linkedDebtId===debt.id)&&hasHiddenLinkedDebt(bill,allDebts,onlyFilter?displayDebts.filter(item=>item.memberId===own):displayDebts))).map(debt=>debt.id):[];
+        const balance=financialDataStatus!=='ready'?null:onlyFilter?(own&&familyPersonalOpeningKnown&&typeof financialSettings.personalInitialBalance==='number'?ledgerBalanceAsOf(displayTransactions.filter(t=>t.memberId===own),financialSettings.personalInitialBalance,financialSettings.personalInitialBalanceDate,actualToday):null):actualBalance;
+        const budgetProjection=(()=>{
+          if(settings.privacyMode||financialDataStatus!=='ready'||!catalogReady||personal&&!own||restrictedPaymentIds.length)return undefined;
+          const rows=onlyFilter?displayTransactions.filter(tx=>tx.memberId===own):displayTransactions;
+          const scopedGoals=onlyFilter?displayGoals.filter(goal=>goal.memberId===own):displayGoals;
+          const debtsForProjection=onlyFilter?scopedDebts:allDebts;
+          const dayCount=daysUntilNextSalary(new Date(actualToday+'T12:00:00'),scopedSettings.salaryDates?.length?scopedSettings.salaryDates:[scopedSettings.startOfMonthDay||1]);
+          const p=calculateFamilyBudgetProjection({transactions:rows,monthTransactions:rows.filter(tx=>budgetTransactionMonth(tx.date)===paymentMonth),asOfDay:actualToday,monthKey:paymentMonth,dailyGuideDays:dayCount,
+            bills:projectResolvedDebtLinks(scopedBills,debtsForProjection,onlyFilter?scopedBills:financialSettings.mandatoryExpenses),debts:debtsForProjection,categories,manuallyPaidIds:scopedSettings.manualPaidExpenses?.[paymentMonth]??[],
+            initialBalance:scopedSettings.initialBalance,initialBalanceDate:scopedSettings.initialBalanceDate,openingKnown:balance!==null,enableSmartReserve:scopedSettings.enableSmartReserve,savingsRate:scopedSettings.savingsRate??0,manualReservedAmount:scopedSettings.manualReservedAmount,goalSavedAmounts:scopedGoals.map(goal=>goal.currentAmount||0),
+            paymentContext:personalDisplayOnly?{bills:projectResolvedDebtLinks(financialSettings.mandatoryExpenses,allDebts),transactions:transactions.filter(tx=>budgetTransactionMonth(tx.date)===paymentMonth),manuallyPaidIds:financialSettings.manualPaidExpenses?.[paymentMonth]??[]}:undefined});
+          return {scope:personal?'personal' as const:'family' as const,ownerId:own,reserve:p.reservedAmount,available:p.actualAvailableBalance,daily:p.dailyGuide,days:dayCount};
+        })();
         const assertScope=()=>{if(!activeScopeRef.current||controller.signal.aborted||auth.currentUser?.uid!==user.uid)throw new Error('Область данных изменилась.');};
         const result=await queryCloudflarePersonalAssistant(user.uid,prompt,requestHistory,{
-          privateView:Boolean(settings.privacyMode),personal,ownerId:own,scope:personal?'personal':'family',today:budgetTransactionDay(new Date().toISOString())!,currency:context.currency,
-          financialReady:financialDataStatus==='ready',plansReady:familyCalendarReady,shoppingReady,settings:scopedSettings,transactions:displayTransactions,categories,members:displayMembers,
-          goals:displayGoals,debts:displayDebts,events,shopping:shoppingItems,knowledge:personal&&!householdPersonal?[]:aiKnowledge,balance
+          privateView:Boolean(settings.privacyMode),personal,ownerId:own,scope:personal?'personal':'family',today:actualToday,currency:context.currency,
+          financialReady:financialDataStatus==='ready'&&(!personal||Boolean(own)),financialCatalogReady:catalogReady,plansReady:familyCalendarReady,shoppingReady,settings:scopedSettings,transactions:displayTransactions,categories,members:displayMembers,
+          goals:displayGoals,debts:displayDebts,events,shopping:shoppingItems,knowledge:personal&&!householdPersonal?[]:aiKnowledge,balance,paymentStates,restrictedPaymentIds,restrictedDebtIds,budgetProjection
         },assertScope,controller.signal);
         assertScope();
         if(result.actionType==='assistant_edit'){setEditProposal(result.edit);return;}
@@ -453,15 +469,16 @@ const ScopedAIChat: React.FC<AIChatProps&{historyKey:string}> = ({ onClose, onOp
   };
 
   const toggleRealShoppingItem = async (title: string) => {
+    if(!shoppingReady)return;
     const existing = shoppingItems.find(i => i.title.toLowerCase() === title.toLowerCase());
-    if (existing) {
-      const updated = shoppingItems.map(i => i.id === existing.id ? { ...i, completed: !i.completed } : i);
-      setShoppingItems(updated);
-      if (familyId) {
-        await addItem(familyId, 'shopping', { ...existing, completed: !existing.completed });
-      }
+    if(!existing)return;
+    try{
+      const stillCurrent=familyId?beginWorkspaceMutation('shopping'):()=>activeScopeRef.current;
+      if(familyId&&user?.uid)await setShoppingCompletion(familyId,user.uid,existing,!existing.completed);
+      if(!stillCurrent()||!activeScopeRef.current)return;
+      if(!familyId)setShoppingItems(prev=>prev.map(i=>i.id===existing.id?{...i,completed:!existing.completed}:i));
       toast.success(`Статус покупки «${title}» изменен`);
-    }
+    }catch(error){toast.error(error instanceof Error?error.message:'Не удалось подтвердить статус покупки');}
   };
 
   return (

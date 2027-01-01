@@ -42,6 +42,16 @@ jobs:
         run: npx playwright install --with-deps --only-shell chromium
       - name: Browser smoke at mobile, tablet and desktop widths
         run: node tests/budgetBrowserSmoke.mjs
+      - name: Verify SOLIS overview layout across fixed viewport and theme matrix
+        env:
+          CI: 'true'
+          PILOT_EVIDENCE: artifacts/budget-browser/overview-layout
+        run: node tests/solisOverviewLayoutBrowser.mjs
+      - name: Verify SOLIS overview controls and isolated financial state
+        env:
+          CI: 'true'
+          PILOT_EVIDENCE: artifacts/budget-browser/overview-controls
+        run: node tests/solisOverviewLayoutControlsBrowser.mjs
       - name: Upload screenshots when available
         if: always()
         uses: actions/upload-artifact@v6

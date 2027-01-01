@@ -220,7 +220,7 @@ test('all dedicated budget regressions run in the existing browser smoke job wit
  const runner=read('scripts/runBudgetNativeBrowserSmoke.sh');
  assert.match(browser,/run: bash scripts\/runBudgetNativeBrowserSmoke\.sh/);
  assert.match(browser,/if: always\(\) && !cancelled\(\) && steps\.preview\.outcome == 'success' && steps\.chromium\.outcome == 'success'/);
- for(const script of ['budgetPrivacyLimitBrowser','transactionPeriodSelectionBrowser','bulkTransactionDeleteBrowser','bulkDuplicatePendingBrowser','mandatoryPaymentTotalsBrowser','futureManualPaymentBrowser','budgetHistoryDateBrowser','futureBookedPresentationBrowser']){
+ for(const script of ['budgetPrivacyLimitBrowser','overviewDailyPrivacyBrowser','transactionPeriodSelectionBrowser','bulkTransactionDeleteBrowser','bulkDuplicatePendingBrowser','mandatoryPaymentTotalsBrowser','futureManualPaymentBrowser','budgetHistoryDateBrowser','futureBookedPresentationBrowser']){
   assert.match(runner,new RegExp('^  '+script+'$','m'));assert.ok(read('tests/'+script+'.mjs').includes('playwright'));
  }
  assert.match(runner,/export CI=true/);

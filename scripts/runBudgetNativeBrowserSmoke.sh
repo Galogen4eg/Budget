@@ -8,6 +8,7 @@ mkdir -p "$root"
 : > "$root/summary.txt"
 scripts=(
   budgetPrivacyLimitBrowser
+  overviewDailyPrivacyBrowser
   transactionPeriodSelectionBrowser
   bulkTransactionDeleteBrowser
   bulkDuplicatePendingBrowser
@@ -26,7 +27,7 @@ for script in "${scripts[@]}"; do
   if (
     set -o pipefail
     timeout --signal=TERM --kill-after=15s 180s env \
-      PILOT_EVIDENCE="$evidence" BUDGET_HISTORY_DATE_EVIDENCE="$evidence" BUDGET_FUTURE_EVIDENCE="$evidence" \
+      PILOT_EVIDENCE="$evidence" BUDGET_HISTORY_DATE_EVIDENCE="$evidence" BUDGET_FUTURE_EVIDENCE="$evidence" QA_EVIDENCE="$evidence" \
       node "tests/$script.mjs" 2>&1 | tee "$evidence/run.log"
   ); then
     outcome=PASS

@@ -822,7 +822,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     </div>)}
     {categoryBudgetRows.length>6&&<button type="button" className="terra-overview-link min-h-[44px]" onClick={openSolisLimits}>Все лимиты</button>}
   </section>:null;
-  const dailyStatusText=settings.privacyMode?'Суммы скрыты.':reserveRestricted?'Ориентир недоступен в личном режиме.':reserveUnreliable?'Уточните суммы обязательных платежей.':overviewDailyStatusText(Boolean(settings.privacyMode),guideKnown,dailyLimit,isOverDailyLimit,overLimitDelta,remainingToday);
+  const dailyStatusText=settings.privacyMode?'':reserveRestricted?'Ориентир недоступен в личном режиме.':reserveUnreliable?'Уточните суммы обязательных платежей.':overviewDailyStatusText(Boolean(settings.privacyMode),guideKnown,dailyLimit,isOverDailyLimit,overLimitDelta,remainingToday);
   const wideDailyMoney = !settings.privacyMode && Math.max(formatAmount(dailyLimit).length,formatAmount(guideSpent).length,formatAmount(spentToday).length)>12;
   const monthlyLimitEditor=!settings.privacyMode&&guideApplicable&&isCurrentCalendarMonth&&<WarmMonthlyLimitEditor
         confirmed={totalMonthlyLimit} spent={displayMonthSpent} scopeLabel={personalOnly?'Личный бюджет':'Семейный бюджет'}

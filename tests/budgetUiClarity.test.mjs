@@ -11,11 +11,11 @@ test('desktop daily cards use calm shared Terra surfaces, not a decorative AI gr
 });
 test('unspent daily allowance is not mislabeled money saved in the family ledger',()=>{
  assert.doesNotMatch(desktop,/Сэкономлено/);
- assert.match(desktop,/Ниже ориентира на/);
+ assert.match(desktop,/До ориентира:/);
 });
 test('missing daily budget never renders full progress or asserts no overrun',()=>{
- assert.match(desktop,/safeDailyLimit > 0 \? Math\.min\(100, \(todaySpent \/ safeDailyLimit\) \* 100\) : 0/);
- assert.match(desktop,/safeDailyLimit <= 0 \? 'Ориентир не задан'/);
+ assert.match(desktop,/safeDailyLimit > 0 \? Math\.min\(100, \(guideSpent \/ safeDailyLimit\) \* 100\) : 0/);
+ assert.match(desktop,/!guideKnown \? 'Ориентир не рассчитан'/);
 });
 test('desktop section labels remain readable, no 8–9px text',()=>{
  assert.doesNotMatch(desktop,/text-\[8px\]|text-\[9px\]/);

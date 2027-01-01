@@ -26,7 +26,7 @@ test('adaptive category router owns the closing picker on both budget and overvi
  assert.doesNotMatch(router,/if\s*\(!isOpen\)\s*return null/);
  for(const p of ['TerraOverview.tsx','TerraBudget.tsx']){
   const content=read('components/'+p);
-  assert.match(content,/<CategoriesModal\s+isOpen=\{isCatModalOpen\}/);
+  assert.match(content,p==='TerraOverview.tsx'?/<CategoriesModal\s+isOpen=\{personalHistoryKnown&&isCatModalOpen\}/:/<CategoriesModal\s+isOpen=\{isCatModalOpen\}/);
   assert.doesNotMatch(content,/\{isCatModalOpen\s*&&\s*\(\s*<CategoriesModal/);
  }
 });

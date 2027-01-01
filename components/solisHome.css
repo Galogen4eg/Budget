@@ -3,7 +3,7 @@
 [data-solis-shell] [data-warm-shopping]{--terra-surface:var(--solis-popover);--terra-soft:var(--solis-subtle);--terra-primary-solid:#14776b;--terra-primary-text:var(--solis-primary);--terra-primary-hover:#0e6258;--terra-ink:var(--solis-ink);--terra-muted:var(--solis-muted);--terra-border:color-mix(in srgb,var(--solis-muted) 24%,transparent);--terra-control-border:var(--terra-border);--terra-focus:var(--solis-primary);color:var(--solis-ink);}
 [data-solis-home-view]{min-width:0;}
 [data-solis-home-view=shopping] [data-testid=shopping-scroll-container]{padding:0!important;background:transparent!important;scrollbar-width:thin;scrollbar-color:var(--solis-muted) transparent;}
-[data-solis-home-view=shopping] .terra-shopping-layout,.solis-home-page,.solis-home-mobile-page{width:min(100%,1200px)!important;max-width:1200px!important;margin-inline:auto;padding:24px!important;display:flex;flex-direction:column;gap:16px;min-width:0;color:var(--solis-ink);}
+[data-solis-home-view=shopping] .terra-shopping-layout,.solis-home-page,.solis-home-mobile-page{width:min(100%,var(--solis-frame-width,1200px))!important;max-width:var(--solis-frame-width,1200px)!important;margin-inline:auto;padding:24px!important;display:flex;flex-direction:column;gap:16px;min-width:0;color:var(--solis-ink);}
 [data-solis-home-view=shopping] .terra-shopping-layout{gap:16px!important;}
 [data-solis-home-view=shopping] .terra-shopping-columns{grid-template-columns:minmax(0,1fr)!important;gap:16px!important;}
 [data-solis-home-view=shopping] .terra-shopping-columns>div:first-child{gap:16px!important;}
@@ -67,7 +67,7 @@
 .solis-pantry-editor{margin-top:12px;}
 [data-solis-shopping-editor-overlay]{z-index:2500!important;}
 [data-solis-shopping-editor-overlay] .solis-shopping-editor{background:var(--solis-popover)!important;border:1px solid var(--solis-card-border)!important;box-shadow:var(--solis-shadow);}
-[data-solis-home-view=shopping] [data-terra-mobile-header]{position:static;background:transparent!important;border:0!important;width:min(100%,1200px);margin-inline:auto;padding:14px 24px 0;min-height:44px;}
+[data-solis-home-view=shopping] [data-terra-mobile-header]{position:static;background:transparent!important;border:0!important;width:min(100%,var(--solis-frame-width,1200px));margin-inline:auto;padding:14px 24px 0;min-height:44px;}
 @media (min-width:640px) and (max-width:1023px){.solis-pantry-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.solis-home-mobile-input{grid-template-columns:minmax(0,1fr) 44px auto;}.solis-home-mobile-input>button[type=submit]{grid-column:auto;width:auto;}}
 @media(max-width:639px){
  [data-solis-home-view=shopping] .terra-shopping-layout,.solis-home-page,.solis-home-mobile-page{padding:10px 14px 20px!important;gap:12px;}
@@ -133,3 +133,15 @@ html.dark [data-solis-home-view=shopping] [data-solis-clear-purchased=confirm]{c
 [data-solis-shopping-editor-overlay] [data-solis-shopping-delete]{color:var(--solis-danger)!important;background:var(--solis-subtle)!important;min-width:44px;min-height:44px;}
 html.dark [data-solis-shopping-editor-overlay] [data-solis-shopping-delete]{color:#ffb1aa!important;}
 [data-solis-shopping-editor-overlay][data-solis-shopping-keyboard=true] .solis-shopping-editor{max-height:100%!important;}
+
+/* On wide desktops use two real department lanes instead of sending item
+   quantity controls across a nearly 1600px single row. Keep DOM order. */
+@media(min-width:1500px){
+ [data-solis-home-view=shopping] .terra-shopping-layout [data-solis-home-list]:has(>[data-solis-shopping-category]~[data-solis-shopping-category]){
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px;align-items:start;
+ }
+ [data-solis-home-view=shopping] .terra-shopping-layout [data-solis-home-list]>.warm-shopping-completed{grid-column:1/-1;}
+ [data-solis-home-view=shopping] .terra-shopping-layout [data-solis-home-list]:not(:has(>[data-solis-shopping-category]~[data-solis-shopping-category]))>[data-solis-shopping-category]{max-inline-size:1100px;width:100%;}
+ [data-solis-home-view=shopping] #desktop-completed-shopping-items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;}
+ [data-solis-home-view=shopping] #desktop-completed-shopping-items>div{min-width:0;border-top:0;}
+}

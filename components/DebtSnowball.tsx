@@ -1,3 +1,4 @@
+import {paymentCalendarDaysBetween,localPaymentMonth,paymentDueDay} from '../utils/paymentDueCalendar';
 import {currentWarmFeedbackScope,triggerWarmFeedback} from '../utils/warmFeedback';
 import {TerraDialogHeader, TerraDialogBody, TerraDialogFooter} from './TerraDialogParts';
 import {TerraEmptyState} from './TerraEmptyState';
@@ -15,18 +16,19 @@ import { toast } from 'sonner';
 import { assertDebtDeletionSafe } from '../utils/familyWorkspace';
 import { resolveDebtOwnerForSave } from '../utils/debtOwner';
 import { generateUniqueId, updateItem, deleteItem } from '../utils/db';
-import { parseDebtAmount, parseDebtAmounts, planDebtExpenseLink, assertDebtLinkHistorySafe, projectDebtHistoryLinks } from '../utils/debtEdit';
+import { parseDebtAmount, parseDebtAmounts, planDebtExpenseLink, assertDebtLinkHistorySafe, projectDebtHistoryLinks,assertLinkedAmountRepairConfirmed,type MandatoryPaymentSnapshot } from '../utils/debtEdit';
 import { planDebtPaymentToggle } from '../utils/debtPaymentToggle';
 import { estimateDebtPayoff } from '../utils/debtPayoffEstimate';
-import { forecastDebtDates } from '../utils/debtForecastDates';
+import { forecastDebtDates,resolveDebtDueDate } from '../utils/debtForecastDates';
 import {privateAmount,privatePercentage} from '../utils/financialPrivacy';
 import { SURFACE_CARD, PAGE_HEADING, TOOLBAR_ACTION, TOOLBAR_ACTION_PRIMARY, TOOLBAR_ACTION_IDLE, ICON_ACTION, FIELD_CONTROL } from './filterUiTokens';
 import { 
-  resolveDebtExpenseLink, 
-  computeDebtMonthPaymentStatus, 
+  resolveDebtExpenseLink,hasHiddenLinkedBill,
+  computeDebtMonthPaymentStatus,buildDebtMonthlyEvidence,
   getMonthKey 
 } from '../utils/debtPaymentSync';
 import { formatCurrencyWithKopecks } from '../utils/typography';
+import {budgetTransactionDay,parseBudgetTransactionDate,linkedPaymentAmountState,formatBudgetMoney} from '../utils/budgetFinancialMath';
 
 interface Props {
   solisFinance?:boolean;
@@ -113,29 +115,46 @@ const DebtSnowball: React.FC<Props> = ({
   const [notifyError,setNotifyError]=useState('');
   const openPaymentAction=(id:string,reverse:boolean)=>{setPaymentActionError('');setPaymentAction({id,reverse});};
   const openDebtDelete=(debt:Debt)=>{setDeleteError('');setDebtToDelete(debt);};
+  const { familyId, user } = useAuth();
+  const { updateSettings, updateMandatoryPaymentBundle, saveDebtEdit, householdPersonal, personalDisplayOnly, members, financialSettings, debts:allDebts, transactions:allTransactions,budgetToday } = useData();
+  const debtPaymentContext=useMemo(()=>{const bills=financialSettings.mandatoryExpenses??[];return {bills,debts:allDebts,asOfDay:budgetToday,monthlyEvidence:buildDebtMonthlyEvidence(bills,allDebts,allTransactions,budgetToday.slice(0,7),budgetToday)};},[financialSettings.mandatoryExpenses,allDebts,allTransactions,budgetToday]);
+  const fullLink=(debt:Debt)=>resolveDebtExpenseLink(debt,debtPaymentContext.bills,debtPaymentContext.debts);
+  const dueForDebt=(debt:Debt)=>resolveDebtDueDate(debt,budgetToday.slice(0,7),personalDisplayOnly&&hasHiddenLinkedBill(debt,debtPaymentContext.bills,settings.mandatoryExpenses??[])?undefined:fullLink(debt).expense?.day);
+  const statusForDebt=(debt:Debt,month:Date)=>{
+    const link=fullLink(debt),status=computeDebtMonthPaymentStatus(debt,link.expense,allTransactions,financialSettings,month,debtPaymentContext);
+    // Shared allocation is authoritative; personal display must not expose
+    // hidden related objects or another participant's transaction details.
+    if(personalDisplayOnly){
+      const visibleIds=new Set(transactions.map(tx=>tx.id));
+      const hiddenBill=hasHiddenLinkedBill(debt,financialSettings.mandatoryExpenses??[],settings.mandatoryExpenses??[]);
+      return {...status,restrictedLink:false,linkedExpense:hiddenBill?undefined:status.linkedExpense,matchedTransactions:status.matchedTransactions.filter(tx=>visibleIds.has(tx.id)),...(hiddenBill?{evidenceIssue:true,amountMismatch:false,noScheduledPayment:false,expectedAmount:debt.monthlyPayment??0,remainingAmount:0,paidAmount:0,isPaid:false,status:'unpaid' as const,source:'none' as const,matchedTransactions:[],displayStatusText:'Связанный платёж недоступен в личном режиме',restrictedLink:true}:{})};
+    }
+    return {...status,restrictedLink:false};
+  };
   const paymentActionDebt=debts.find(debt=>debt.id===paymentAction?.id);
-  const paymentActionLink=paymentActionDebt?resolveDebtExpenseLink(paymentActionDebt,settings.mandatoryExpenses??[],debts):null;
-  const paymentActionStatus=paymentActionDebt?computeDebtMonthPaymentStatus(paymentActionDebt,paymentActionLink?.expense,transactions,settings,new Date()):null;
+  const paymentActionLink=paymentActionDebt?fullLink(paymentActionDebt):null;
+  const paymentActionStatus=paymentActionDebt?statusForDebt(paymentActionDebt,new Date(budgetToday+'T12:00:00')):null;
   const paymentActionChanged=Boolean(paymentActionDebt&&paymentActionStatus&&(
     paymentActionStatus.isPaid!==paymentAction?.reverse||
-    paymentActionStatus.source==='transaction'||paymentActionStatus.paidAmount>0||paymentActionLink?.conflict||
+    paymentActionStatus.source==='transaction'||paymentActionStatus.paidAmount>0||paymentActionStatus.evidenceIssue||paymentActionLink?.conflict||
     (!paymentAction?.reverse&&(paymentActionStatus.expectedAmount<=0||(paymentActionDebt.currentBalance??paymentActionDebt.totalAmount)<=0))
   ));
   const [sortBy, setSortBy] = useState<DebtSortOption>('date');
   
-  const { familyId, user } = useAuth();
-  const { updateSettings, updateMandatoryPaymentBundle, saveDebtEdit, householdPersonal, personalDisplayOnly, members, financialSettings, debts:allDebts, transactions:allTransactions } = useData();
+
   // The view can be filtered; write guards and payment bundles cannot.
   const assertOwnLink=(debt:Debt)=>{
     if(!personalDisplayOnly)return;
     const link=resolveDebtExpenseLink(debt,financialSettings.mandatoryExpenses??[],allDebts);
-    if(link.conflict||(link.expense&&!settings.mandatoryExpenses.some(exp=>exp.id===link.expense?.id)))throw new Error('Связь платежа недоступна в личном режиме. Проверьте настройки.');
+    if(link.conflict||hasHiddenLinkedBill(debt,financialSettings.mandatoryExpenses??[],settings.mandatoryExpenses??[]))throw new Error('Связь платежа недоступна в личном режиме. Проверьте настройки.');
   };
   const savingDebt=useRef(false);
   const pendingDebtPayment=useRef(new Set<string>());
   const [pendingPaymentIds,setPendingPaymentIds]=useState<ReadonlySet<string>>(()=>new Set());
   const newDebtId=useRef<string|null>(null);
   const debtAtEditorOpen=useRef<Debt|null>(null);
+  const debtSettingsAtEditorOpen=useRef<MandatoryPaymentSnapshot|null>(null);
+  const [confirmAmountRepair,setConfirmAmountRepair]=useState(false);
   const [isSavingDebt,setIsSavingDebt]=useState(false);
   const [debtError,setDebtError]=useState('');
   const [totalDraft,setTotalDraft]=useState<string|null>(null);
@@ -144,10 +163,15 @@ const DebtSnowball: React.FC<Props> = ({
   const openDebtEditor=(debt:Partial<ExtendedDebt>)=>{
     setMode(debt.strategy==='auto'?'auto':'manual');
     debtAtEditorOpen.current=debts.find(item=>item.id===debt.id)??null;
+    debtSettingsAtEditorOpen.current={mandatoryExpenses:financialSettings.mandatoryExpenses??[],manualPaidExpenses:financialSettings.manualPaidExpenses};
+    setConfirmAmountRepair(false);
     setDebtError('');setTotalDraft(null);setMonthlyDraft(null);newDebtId.current=null;
     setPaidDraft(String(Math.max(0,Math.round((debt.totalAmount??0)*100)-Math.round((debt.currentBalance??debt.totalAmount??0)*100))/100));
     setEditingDebt({...debt,linkedExpenseId:debt.linkedExpenseId??(debtAtEditorOpen.current?resolveDebtExpenseLink(debtAtEditorOpen.current,settings.mandatoryExpenses??[],debts).expense?.id:null)??null});
   };
+  const restrictedEditorLink=Boolean(personalDisplayOnly&&debtAtEditorOpen.current&&(hasHiddenLinkedBill(debtAtEditorOpen.current,financialSettings.mandatoryExpenses??[],settings.mandatoryExpenses??[])||hasHiddenLinkedBill(debtAtEditorOpen.current,debtSettingsAtEditorOpen.current?.mandatoryExpenses??[],settings.mandatoryExpenses??[])));
+  const originalLinkedBill=!restrictedEditorLink&&debtAtEditorOpen.current?resolveDebtExpenseLink(debtAtEditorOpen.current,debtSettingsAtEditorOpen.current?.mandatoryExpenses??[],allDebts).expense:undefined;
+  const needsAmountRepair=Boolean(originalLinkedBill&&debtAtEditorOpen.current&&editingDebt?.linkedExpenseId===originalLinkedBill.id&&linkedPaymentAmountState(originalLinkedBill.amount,debtAtEditorOpen.current.monthlyPayment).amountMismatch);
   const changeDebtAmount=(field:'total'|'paid'|'monthly',raw:string)=>{
     if(field==='total')setTotalDraft(raw);else if(field==='paid')setPaidDraft(raw);else setMonthlyDraft(raw);
     setDebtError('');
@@ -262,20 +286,21 @@ const DebtSnowball: React.FC<Props> = ({
 
   const getForecastDates = (debt: Debt, count=6) => {
     const monthly=debt.monthlyPayment||0;
-    if(!Number.isFinite(monthly)||monthly<=0)return [];
-    const now=new Date();
-    let dueDate=debt.dueDate;
+    if(debt.currentBalance===0||!Number.isFinite(monthly)||monthly<=0)return [];
+    const now=new Date(budgetToday+'T12:00:00');
+    let dueDate=dueForDebt(debt);
     if(!dueDate&&(debt as ExtendedDebt).strategy==='auto'){
       const salary=getNextSalaryDate(now);
       dueDate=getMonthKey(salary)+'-'+String(salary.getDate()).padStart(2,'0');
     }
-    const link=resolveDebtExpenseLink(debt,settings.mandatoryExpenses??[],debts);
-    const status=computeDebtMonthPaymentStatus(debt,link.expense,transactions,settings,now);
-    return forecastDebtDates(dueDate,now,count).map(row=>({
+    const link=fullLink(debt);
+    const status=statusForDebt(debt,now);
+    return forecastDebtDates(dueDate,now,count,status.restrictedLink?undefined:link.expense?.day??debt.paymentDay).map(row=>({
       ...row,
       amount:monthly,
       isPaid:row.isCurrentMonth&&status.isPaid,
-      canToggle:!link.conflict&&row.isCurrentMonth&&status.source!=='transaction'&&status.paidAmount===0&&!pendingPaymentIds.has(debt.id)&&((debt.currentBalance??debt.totalAmount)>0||status.isPaid)
+      restrictedLink:status.restrictedLink,amountMismatch:status.amountMismatch,
+      canToggle:!link.conflict&&!status.evidenceIssue&&row.isCurrentMonth&&status.source!=='transaction'&&status.paidAmount===0&&!pendingPaymentIds.has(debt.id)&&((debt.currentBalance??debt.totalAmount)>0||status.isPaid)
     }));
   };
 
@@ -293,28 +318,28 @@ const DebtSnowball: React.FC<Props> = ({
       payment: 0
     });
 
-    let simDate = new Date(editingDebt.dueDate);
+    const simulationDates=forecastDebtDates(editingDebt.dueDate,new Date(budgetToday+'T12:00:00'),60,editingDebt.paymentDay);
     let safety = 0;
     
-    while (currentBal > 0 && safety < 60) { 
+    while (currentBal > 0 && safety < simulationDates.length) {
       const payment = Math.min(currentBal, monthly);
       currentBal -= payment;
       
       data.push({
-        month: simDate.toLocaleDateString('ru-RU', { month: 'short', year: '2-digit' }),
+        month: simulationDates[safety].date.toLocaleDateString('ru-RU', { month: 'short', year: '2-digit' }),
         balance: Math.max(0, Math.round(currentBal)),
         payment: Math.round(payment)
       });
       
-      simDate.setMonth(simDate.getMonth() + 1);
       safety++;
     }
     return data;
-  }, [mode, editingDebt?.monthlyPayment, editingDebt?.dueDate, editingDebt?.totalAmount, editingDebt?.currentBalance]);
+  }, [mode, editingDebt?.monthlyPayment, editingDebt?.dueDate, editingDebt?.totalAmount, editingDebt?.currentBalance,editingDebt?.paymentDay,budgetToday]);
 
   const handleUpdateDebt = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if(savingDebt.current||!editingDebt)return;
+    if(restrictedEditorLink){setDebtError('Связанный платёж недоступен в личном режиме.');return;}
     setDebtError('');
     const data=new FormData(e.currentTarget);
     const field=(name:string)=>String(data.get(name)??'');
@@ -340,8 +365,9 @@ const DebtSnowball: React.FC<Props> = ({
       if(debtAtEditorOpen.current){assertOwnLink(debtAtEditorOpen.current);if(resolveDebtExpenseLink(debtAtEditorOpen.current,expenses,allDebts).conflict)throw new Error('Связь долга неоднозначна. Проверьте связи.');}
       if(personalDisplayOnly&&linkedExpenseId&&!settings.mandatoryExpenses.some(exp=>exp.id===linkedExpenseId))throw new Error('Платёж недоступен в личном режиме');
       assertDebtLinkHistorySafe(projectDebtHistoryLinks(expenses,debtAtEditorOpen.current),projectDebtHistoryLinks(planDebtExpenseLink(expenses,newDebt),newDebt),financialSettings.manualPaidExpenses,allTransactions);
+      assertLinkedAmountRepairConfirmed(expenses,debtAtEditorOpen.current,newDebt,confirmAmountRepair);
       savingDebt.current=true;setIsSavingDebt(true);
-      await saveDebtEdit(newDebt,creating,debtAtEditorOpen.current);
+      await saveDebtEdit(newDebt,creating,debtAtEditorOpen.current,debtSettingsAtEditorOpen.current??undefined,confirmAmountRepair);
       setEditingDebt(null);
     }catch(error){
       const message=error instanceof Error?error.message:'Не удалось сохранить долг.';
@@ -362,7 +388,8 @@ const DebtSnowball: React.FC<Props> = ({
     const link=resolveDebtExpenseLink(debt,financialSettings.mandatoryExpenses??[],allDebts);
     if(link.conflict)throw new Error('Связь долга неоднозначна. Проверьте связи.');
     const linkedExpense=link.expense;
-    const paymentStatus = computeDebtMonthPaymentStatus(debt, linkedExpense, allTransactions, financialSettings, currentMonth);
+    const paymentStatus = computeDebtMonthPaymentStatus(debt, linkedExpense, allTransactions, financialSettings, currentMonth,{bills:financialSettings.mandatoryExpenses??[],debts:allDebts,asOfDay:budgetTransactionDay(new Date().toISOString())!});
+    if(paymentStatus.evidenceIssue){reportError('Проверьте назначение или дату операции перед изменением остатка долга.');return;}
 
     if(paymentStatus.source==='transaction'||paymentStatus.paidAmount>0){reportError('Платёж связан с операциями. Измените запись в бюджете, чтобы не учесть платёж дважды.');return;}
     const isCurrentlyPaid = paymentStatus.isPaid;
@@ -411,34 +438,36 @@ const DebtSnowball: React.FC<Props> = ({
 
   const formatDate = (dateStr?: string) => {
     if (!dateStr) return 'Не указана';
-    return new Date(dateStr).toLocaleDateString('ru-RU');
+    const date=parseBudgetTransactionDate(dateStr);return Number.isFinite(date.getTime())?date.toLocaleDateString('ru-RU'):'Не указана';
   };
 
   const formatDateLong = (dateStr?: string) => {
     if (!dateStr) return 'Не указана';
-    return new Date(dateStr).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+    const date=parseBudgetTransactionDate(dateStr);return Number.isFinite(date.getTime())?date.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'}):'Не указана';
   };
 
   const isOverdue = (dateStr?: string, isPaid?: boolean) => {
     if (!dateStr || isPaid) return false;
-    const due = new Date(dateStr);
-    due.setHours(23, 59, 59, 999);
-    return due < new Date();
+    const due=budgetTransactionDay(dateStr);
+    return Boolean(due&&due<budgetToday);
   };
 
   const getPaidAmount = (d: { totalAmount: number, currentBalance: number }) => Math.max(0, d.totalAmount - d.currentBalance);
 
   // Аналитические агрегаты
-  const { totalRemaining, totalOriginal, totalPaid, overallProgress, monthlyDebtLoad, nextUpcomingDebt, unpaidDebtsWithDates } = useMemo(() => {
+  const { totalRemaining, totalOriginal, totalPaid, overallProgress, monthlyDebtLoad, nextUpcomingDebt, unpaidDebtsWithDates,unconfirmedSchedules } = useMemo(() => {
     const totalRemaining = debts.reduce((acc, d) => acc + (d.currentBalance ?? d.totalAmount), 0);
     const totalOriginal = debts.reduce((acc, d) => acc + (d.totalAmount || 0), 0);
     const totalPaid = Math.max(0, totalOriginal - totalRemaining);
     const overallProgress = totalOriginal > 0 ? Math.min(100, Math.round((totalPaid / totalOriginal) * 100)) : 0;
-    const monthlyDebtLoad = debts.reduce((acc, d) => acc + (d.monthlyPayment || 0), 0);
+    const monthlyDebtLoad = debts.reduce((acc, d) => acc + (d.currentBalance===0?0:d.monthlyPayment || 0), 0);
 
-    const unpaidDebtsWithDates = debts
-      .filter(d => (d.currentBalance??d.totalAmount)>0 && d.dueDate && Number.isFinite(new Date(d.dueDate).getTime()) && !computeDebtMonthPaymentStatus(d,resolveDebtExpenseLink(d,settings.mandatoryExpenses??[],debts).expense,transactions,settings,new Date()).isPaid)
-      .sort((a, b) => new Date(a.dueDate!).getTime() - new Date(b.dueDate!).getTime());
+    const statuses=debts.map(debt=>({debt,status:statusForDebt(debt,new Date(budgetToday+'T12:00:00'))}));
+    const unconfirmedSchedules=statuses.filter(({debt,status})=>(debt.currentBalance??debt.totalAmount)>0&&(status.restrictedLink||status.amountMismatch)).length;
+    const unpaidDebtsWithDates = statuses
+      .filter(({debt:d,status}) => (d.currentBalance??d.totalAmount)>0 && Boolean(dueForDebt(d)) && !status.isPaid&&!status.restrictedLink&&!status.amountMismatch)
+      .map(({debt})=>debt)
+      .sort((a,b)=>(dueForDebt(a)??'').localeCompare(dueForDebt(b)??''));
 
     const nextUpcomingDebt = unpaidDebtsWithDates[0];
 
@@ -448,18 +477,14 @@ const DebtSnowball: React.FC<Props> = ({
       totalPaid,
       overallProgress,
       monthlyDebtLoad,
-      nextUpcomingDebt,unpaidDebtsWithDates
+      nextUpcomingDebt,unpaidDebtsWithDates,unconfirmedSchedules
     };
-  }, [debts,settings,transactions]);
+  }, [debts,settings,transactions,allTransactions,debtPaymentContext,financialSettings,budgetToday,personalDisplayOnly]);
 
   const daysToNextPayment = useMemo(() => {
-    if (!nextUpcomingDebt?.dueDate) return null;
-    const due = new Date(nextUpcomingDebt.dueDate);
-    const now = new Date();
-    now.setHours(0, 0, 0, 0);
-    due.setHours(0, 0, 0, 0);
-    return Math.ceil((due.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
-  }, [nextUpcomingDebt]);
+    const due=nextUpcomingDebt?dueForDebt(nextUpcomingDebt):undefined;
+    return due?paymentCalendarDaysBetween(budgetToday,due):null;
+  }, [nextUpcomingDebt,budgetToday,debtPaymentContext,settings.mandatoryExpenses,personalDisplayOnly]);
 
 
 
@@ -480,7 +505,7 @@ const DebtSnowball: React.FC<Props> = ({
 
   // Display only recorded conditions and payment status.
   const getDebtBadgeText=(debt:Debt,paid:boolean,overdue:boolean)=>{
-    if((debt.currentBalance??debt.totalAmount)<=0)return 'Погашен';
+    if(debt.currentBalance===0)return 'Погашен';
     if(paid)return 'Оплачено';
     if(overdue)return 'Просрочено';
     return debt.dueDate?'Ожидает оплаты':'Дата не указана';
@@ -552,15 +577,15 @@ const DebtSnowball: React.FC<Props> = ({
             <p className={'text-xs '+(daysToNextPayment!==null&&daysToNextPayment<0?'text-[var(--terra-danger-text)]':'text-[var(--terra-muted)]')}>{daysToNextPayment!==null&&daysToNextPayment<0?'Просроченный платёж':'Следующий платёж'}</p>
             <p className="text-base font-semibold tabular-nums [overflow-wrap:anywhere]">{nextUpcomingDebt?money(nextUpcomingDebt.monthlyPayment||0):'—'}</p>
             <p className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">
-              {nextUpcomingDebt?nextUpcomingDebt.name+' · '+formatDate(nextUpcomingDebt.dueDate):'Нет неоплаченных платежей с датой'}
+              {nextUpcomingDebt?nextUpcomingDebt.name+' · '+formatDate(dueForDebt(nextUpcomingDebt)):unconfirmedSchedules?'Нет подтверждённых ближайших взносов':'Нет неоплаченных платежей с датой'}
             </p>
             {daysToNextPayment!==null&&daysToNextPayment>=0&&
               <p className="text-xs text-[var(--terra-primary-text)]">{daysToNextPayment===0?'Сегодня':`Через ${daysToNextPayment} ${new Intl.PluralRules('ru').select(daysToNextPayment)==='one'?'день':new Intl.PluralRules('ru').select(daysToNextPayment)==='few'?'дня':'дней'}`}</p>}
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-[var(--terra-muted)]">Взносы по записям</p>
+            <p className="text-xs text-[var(--terra-muted)]">Взносы по действующим записям</p>
             <p className="text-base font-semibold tabular-nums [overflow-wrap:anywhere]">{money(monthlyDebtLoad)}</p>
-            {debts.some(debt=>(debt.currentBalance??debt.totalAmount)<=0&&(debt.monthlyPayment??0)>0)&&<p className="text-xs text-[var(--terra-muted)]">Включая взносы закрытых долгов</p>}
+            {debts.some(debt=>debt.currentBalance===0&&(debt.monthlyPayment??0)>0)&&<p className="text-xs text-[var(--terra-muted)]">Без взносов закрытых долгов</p>}
             {debts.length>0&&<p className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">Выплачено {money(totalPaid)} из {money(totalOriginal)}</p>}
           </div>
         </div>
@@ -582,15 +607,15 @@ const DebtSnowball: React.FC<Props> = ({
         ):(
           <>
             <div className="terra-debt-grid grid items-start gap-3">
-              {[...sortedDebts.filter(debt=>(debt.currentBalance??debt.totalAmount)>0),...sortedDebts.filter(debt=>(debt.currentBalance??debt.totalAmount)<=0)].map((debt) => {
-                const link=resolveDebtExpenseLink(debt,settings.mandatoryExpenses??[],debts);
-                const linkedExpense=link.expense;
-                const paymentStatus = computeDebtMonthPaymentStatus(debt, linkedExpense, transactions, settings, new Date());
+              {[...sortedDebts.filter(debt=>debt.currentBalance!==0),...sortedDebts.filter(debt=>debt.currentBalance===0)].map((debt) => {
+                const link=fullLink(debt);
+                const linkedExpense=personalDisplayOnly&&!settings.mandatoryExpenses?.some(bill=>bill.id===link.expense?.id)?undefined:link.expense;
+                const paymentStatus = statusForDebt(debt,new Date(budgetToday+'T12:00:00'));
                 const isPaidThisMonth = paymentStatus.isPaid;
-                const completed=(debt.currentBalance??debt.totalAmount)<=0;
-                const overdue = !completed&&isOverdue(debt.dueDate, isPaidThisMonth);
+                const completed=debt.currentBalance===0;
+                const overdue = !paymentStatus.restrictedLink&&!paymentStatus.amountMismatch&&!completed&&isOverdue(dueForDebt(debt), isPaidThisMonth);
                 const paymentPending=pendingPaymentIds.has(debt.id);
-                const paymentLocked=link.conflict||paymentStatus.source==='transaction'||paymentStatus.paidAmount>0||(completed&&!isPaidThisMonth)||(!isPaidThisMonth&&paymentStatus.expectedAmount<=0);
+                const paymentLocked=link.conflict||paymentStatus.evidenceIssue||paymentStatus.source==='transaction'||paymentStatus.paidAmount>0||(completed&&!isPaidThisMonth)||(!isPaidThisMonth&&paymentStatus.expectedAmount<=0);
                 const paidAmt = getPaidAmount(debt);
                 const progress = debt.totalAmount > 0 ? Math.min(100, Math.round((paidAmt / debt.totalAmount) * 100)) : 0;
                 const extendedDebt = debt as unknown as ExtendedDebt; 
@@ -604,7 +629,7 @@ const DebtSnowball: React.FC<Props> = ({
                       <div className="min-w-0 flex-1">
                         <h2 className="text-base font-semibold leading-tight [overflow-wrap:anywhere]">{debt.name}</h2>
                         <p className="text-xs text-[var(--terra-muted)] mt-1 [overflow-wrap:anywhere]">
-                          {completed?'Долг закрыт':debt.dueDate?'Платёж до '+formatDateLong(debt.dueDate):'Дата платежа не указана'}
+                          {completed?'Долг закрыт':paymentStatus.restrictedLink?'Связь недоступна':dueForDebt(debt)?'Платёж до '+formatDateLong(dueForDebt(debt)):'Дата платежа не указана'}
                           {!completed&&debt.finalClosingDate&&<span className="block">План закрытия: {formatDate(debt.finalClosingDate)}</span>}
                         </p>
                       </div>
@@ -624,14 +649,15 @@ const DebtSnowball: React.FC<Props> = ({
                     {!completed&&<div className={'flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-xs [overflow-wrap:anywhere] '+(overdue?'text-[var(--terra-danger-text)]':isPaidThisMonth?'text-[var(--terra-primary-text)]':'text-[var(--terra-muted)]')}>
                       <span className="min-w-0">
                         {overdue&&<span className="font-semibold">Просрочено · </span>}
-                        {settings.privacyMode?(paymentStatus.isPaid?'Оплачено':paymentStatus.status==='partially_paid'?'Частичная оплата':'Ожидает оплаты'):paymentStatus.displayStatusText}
+                        {paymentStatus.restrictedLink?'Связанный платёж недоступен в личном режиме':paymentStatus.amountMismatch?'Суммы платежа и взноса не совпадают. Согласуйте их в редакторе долга.':settings.privacyMode?(paymentStatus.isPaid?'Оплачено':paymentStatus.status==='partially_paid'?'Частичная оплата':'Ожидает оплаты'):paymentStatus.displayStatusText}
                       </span>
                       {isPaidThisMonth&&paymentStatus.paidAmount>0&&<span className="font-semibold tabular-nums">{money(paymentStatus.paidAmount)}</span>}
                     </div>}
 
+                    {completed&&!paymentStatus.restrictedLink&&paymentStatus.paidAmount>0&&<p className="text-xs text-[var(--terra-muted)]">{settings.privacyMode?'В периоде есть подтверждённая операция':`Подтверждено операциями в месяце: ${money(paymentStatus.paidAmount)}`}</p>}
                     {linkedExpense&&<p className="flex items-start gap-1.5 text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">
                       <Link2 size={14} aria-hidden="true" className="shrink-0"/>
-                      <span>Обязательный платёж: «{linkedExpense.name}» (до {linkedExpense.day}-го)</span>
+                      <span>Обязательный платёж: «{linkedExpense.name}»{!completed&&<> ({paymentDueDay(budgetToday.slice(0,7),linkedExpense.day)===null?'дата не указана':'до '+paymentDueDay(budgetToday.slice(0,7),linkedExpense.day)+'-го'})</>}</span>
                     </p>}
 
                     <div className="space-y-1">
@@ -646,8 +672,8 @@ const DebtSnowball: React.FC<Props> = ({
                     </div>
 
                     <div className="flex flex-wrap justify-end gap-1 border-t border-[var(--terra-border)] pt-1">
-                      <button type="button" onClick={()=>{setNotifyError('');setShowNotifySettings(debt);}} aria-label="Напоминания" title="Напоминания"
-                        className={ICON_ACTION+' text-[var(--terra-muted)] hover:bg-[var(--terra-soft)]'}><Bell size={16} aria-hidden="true"/></button>
+                      {!completed&&<button type="button" onClick={()=>{setNotifyError('');setShowNotifySettings(debt);}} aria-label="Напоминания" title="Напоминания"
+                        className={ICON_ACTION+' text-[var(--terra-muted)] hover:bg-[var(--terra-soft)]'}><Bell size={16} aria-hidden="true"/></button>}
                       <button type="button" onClick={()=>setShowDebtStatsId(debt.id)} aria-label="История" title="История и график платежей"
                         className={ICON_ACTION+' text-[var(--terra-muted)] hover:bg-[var(--terra-soft)]'}><CalendarDays size={16} aria-hidden="true"/></button>
                       <button type="button" onClick={()=>openDebtDelete(debt)} aria-label="Удалить карточку" title="Удалить"
@@ -665,7 +691,7 @@ const DebtSnowball: React.FC<Props> = ({
                           isPaidThisMonth ? TOOLBAR_ACTION_IDLE : TOOLBAR_ACTION_PRIMARY
                         }`}
                       >
-                        {paymentPending?'Сохранение…':paymentLocked?(link.conflict?'Проверьте связь':paymentStatus.paidAmount>0?'Связано с операцией':completed?'Погашен':'Укажите взнос'):isPaidThisMonth ? (
+                        {paymentPending?'Сохранение…':paymentLocked?(paymentStatus.restrictedLink?'Связь недоступна':paymentStatus.amountMismatch?'Согласуйте сумму':link.conflict||paymentStatus.evidenceIssue?'Проверьте связь':paymentStatus.paidAmount>0?'Связано с операцией':completed?'Погашен':'Укажите взнос'):isPaidThisMonth ? (
                           <>
                             <RotateCcw className="w-4 h-4" />
                             <span className="text-sm leading-tight">Снять отметку</span>
@@ -699,10 +725,11 @@ const DebtSnowball: React.FC<Props> = ({
 
       <section className={SURFACE_CARD+' space-y-3'} aria-label="Ближайшие платежи">
         <h2 className="text-base font-semibold">Ближайшие платежи</h2>
-        {unpaidDebtsWithDates.length===0?<p className="text-sm text-[var(--terra-muted)]">Нет неоплаченных платежей с указанной датой.</p>:
+        {unconfirmedSchedules>0&&<p className="text-xs text-[var(--terra-muted)]">Часть взносов требует сверки или недоступна. Они не включены в этот список.</p>}
+        {unpaidDebtsWithDates.length===0?<p className="text-sm text-[var(--terra-muted)]">{unconfirmedSchedules?'Нет подтверждённых ближайших взносов.':'Нет неоплаченных платежей с указанной датой.'}</p>:
           <div className="divide-y divide-[var(--terra-border)]">{unpaidDebtsWithDates.map(d=><div key={d.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
             <div className="min-w-0 flex-1"><div className="font-semibold text-sm [overflow-wrap:anywhere]">{d.name}</div>
-            <div className="text-xs text-[var(--terra-muted)]">{formatDate(d.dueDate)}</div></div>
+            <div className="text-xs text-[var(--terra-muted)]">{formatDate(dueForDebt(d))}</div></div>
             <span className="font-semibold tabular-nums text-sm [overflow-wrap:anywhere]">{money(d.monthlyPayment||0)}</span>
           </div>)}</div>}
       </section>
@@ -732,7 +759,7 @@ const DebtSnowball: React.FC<Props> = ({
                       const debt = debts.find(d => d.id === editingDebt.id);
                       if (debt) openDebtDelete(debt);
                     }}
-                    disabled={isSavingDebt} title="Удалить этот долг"
+                    disabled={isSavingDebt||restrictedEditorLink} title="Удалить этот долг"
                     aria-label="Удалить запись" 
                     className={ICON_ACTION+' text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40'}
                   >
@@ -743,6 +770,7 @@ const DebtSnowball: React.FC<Props> = ({
               </div>
             </TerraDialogHeader>
             <TerraDialogBody className="space-y-4">
+              {restrictedEditorLink&&<p role="alert" className="text-sm text-[var(--terra-offline-text)]">Связанный платёж недоступен в личном режиме. Для изменения откройте общий бюджет.</p>}
 
               <div role="group" aria-label="Расчёт взноса" className="grid grid-cols-2 gap-1 rounded-xl bg-[var(--terra-soft)] p-1">
                 <button type="button" disabled={isSavingDebt} aria-pressed={mode==='manual'} onClick={()=>setMode('manual')}
@@ -751,7 +779,7 @@ const DebtSnowball: React.FC<Props> = ({
                   className={TOOLBAR_ACTION+' min-w-0 px-2 '+(mode==='auto'?'bg-[var(--terra-surface)] text-[var(--terra-primary-text)] shadow-sm':'text-[var(--terra-muted)]')}>Авторасчёт</button>
               </div>
               <form id="debt-editor-form" onSubmit={handleUpdateDebt} aria-busy={isSavingDebt}>
-                <fieldset disabled={isSavingDebt} className="grid gap-3 min-w-0">
+                <fieldset disabled={isSavingDebt||restrictedEditorLink} className="grid gap-3 min-w-0">
               <div className="flex min-w-0 flex-col gap-1.5">
                 <label htmlFor="debt-name" className={DEBT_LABEL}>Название</label>
                 <input
@@ -950,8 +978,9 @@ const DebtSnowball: React.FC<Props> = ({
                   ))}
                 </select>
                 <p className="text-xs text-[var(--terra-muted)]">
-                  При оплате связанного обязательного платежа статус погашения долга за текущий месяц отметится автоматически.
+                  Месячный взнос сохраняется одновременно в долге и связанном платеже; история операций и отметок не изменяется.
                 </p>
+                {!restrictedEditorLink&&needsAmountRepair&&<div className="grid gap-2 text-sm text-[var(--terra-ink)]"><p>Суммы не совпадают: платёж {settings.privacyMode?'•••':formatBudgetMoney(originalLinkedBill!.amount)} ₽, взнос {settings.privacyMode?'•••':formatBudgetMoney(debtAtEditorOpen.current?.monthlyPayment??0)} ₽.</p><label className="flex items-start gap-2"><input type="checkbox" checked={confirmAmountRepair} onChange={e=>setConfirmAmountRepair(e.target.checked)}/>Согласовать сумму платежа с указанным месячным взносом</label></div>}
               </div>
 
               {debtError&&<p role="alert" className="rounded-xl p-3 text-sm bg-[var(--terra-danger-soft)] text-[var(--terra-danger-text)]">{debtError}</p>}
@@ -960,7 +989,7 @@ const DebtSnowball: React.FC<Props> = ({
             </TerraDialogBody>
             <TerraDialogFooter>
               <button type="button" onClick={()=>setEditingDebt(null)} disabled={isSavingDebt} className={ACTION_SECONDARY+' flex-1'}>Отмена</button>
-              <button type="submit" form="debt-editor-form" disabled={isSavingDebt} className={ACTION_PRIMARY+' flex-1'}>
+              <button type="submit" form="debt-editor-form" disabled={isSavingDebt||restrictedEditorLink} className={ACTION_PRIMARY+' flex-1'}>
                 {isSavingDebt?'Сохранение…':'Сохранить'}
               </button>
             </TerraDialogFooter>
@@ -1029,16 +1058,16 @@ const DebtSnowball: React.FC<Props> = ({
               <section aria-label="Расчётный календарь взносов">
                 <h3 className="mb-1 text-sm font-semibold">Расчётный календарь взносов</h3>
                 <p className="mb-2 text-xs text-[var(--terra-muted)]">Даты рассчитаны без новых процентов и комиссий.</p>
-                {!forecastList.length?<p className={SOFT_PANEL+' text-sm text-[var(--terra-muted)]'}>Нет взносов для расчёта графика.</p>:
+                {!forecastList.length?<p className={SOFT_PANEL+' text-sm text-[var(--terra-muted)]'}>{showDebtStats.currentBalance===0?'Долг закрыт. Взносов не предусмотрено.':'Нет взносов для расчёта графика.'}</p>:
                   <ul className="divide-y divide-[var(--terra-border)]">
                   {forecastList.map((item,idx)=>{
                     const dateTitle=item.date.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
-                    return <li key={idx} data-testid="debt-forecast-row" data-current-month={item.isCurrentMonth} data-paid={item.isPaid}
+                    return <li key={idx} data-testid="debt-forecast-row" data-current-month={item.isCurrentMonth} data-paid={item.restrictedLink||item.amountMismatch?undefined:item.isPaid}
                       className="flex flex-wrap items-center justify-between gap-2 py-2">
                       <div className="min-w-0 flex-1 text-sm">
                         <p className="font-semibold [overflow-wrap:anywhere]">{dateTitle}</p>
                         <p className={'text-xs '+(item.isPaid?'text-[var(--terra-primary-text)]':'text-[var(--terra-muted)]')}>
-                          {item.isPaid?'Оплачен':item.isCurrentMonth?'Текущий взнос':'Плановый взнос'}
+                          {item.restrictedLink?'Взнос по записи · связь недоступна':item.amountMismatch?'Взнос по записи · требуется сверка':item.isPaid?'Оплачен':item.isCurrentMonth?'Текущий взнос':'Плановый взнос'}
                         </p>
                       </div>
                       <span className="text-sm font-semibold tabular-nums [overflow-wrap:anywhere]">{money(item.amount)}</span>
@@ -1056,7 +1085,7 @@ const DebtSnowball: React.FC<Props> = ({
         );
       })()}
 
-      {showNotifySettings && (
+      {showNotifySettings && debts.find(debt=>debt.id===showNotifySettings.id)?.currentBalance!==0 && (
         <DebtDialog titleId="debt-notify-title" onDismiss={()=>setShowNotifySettings(null)}>
           <TerraDialogHeader>
             <div className="min-w-0">

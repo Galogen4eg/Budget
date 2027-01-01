@@ -7,12 +7,14 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 
 test('Overview uses a real independent month report with known scope, actual flow and current-only account projection',()=>{
  const source=read('components/TerraOverview.tsx'),dialog=read('components/overview/SolisMonthlyReport.tsx'),header=read('components/overview/OverviewHeaderBar.tsx');
- assert.match(source,/buildMonthlyBudgetReport\(filteredTransactions,categories,settings.categoryBudgets\?\?\{\},activeMonth\)/);
- assert.match(source,/currentMonthTransactions.filter\(t=>t.type==='expense'&&isSavingsAccountTransfer\(t\)\)/);
+ assert.match(source,/actualTransactionsThrough\(filteredTransactions,budgetToday\)/);
+ assert.match(source,/actualTransactionsThrough\(currentMonthTransactions,budgetToday\)/);
+ assert.match(source,/buildMonthlyBudgetReport\(actualFilteredTransactions,categories,settings.categoryBudgets\?\?\{\},activeMonth\)/);
+ assert.match(source,/actualMonthTransactions.filter\(t=>t.type==='expense'&&isSavingsAccountTransfer\(t\)\)/);
  assert.match(source,/reportBalanceKnown=isCurrentCalendarMonth/);
  assert.match(source,/familyId\?familyPersonalOpeningKnown:personalOpeningKnown/);
  assert.match(source,/budgetMode==='family'&&personalOpeningKnown/);
- assert.match(source,/value:reportBalanceKnown\?sharedLedger:null/);assert.match(source,/value:reportBalanceKnown\?reservedAmount:null/);assert.match(source,/value:reportBalanceKnown\?availableBalance:null/);
+ assert.match(source,/value:reportBalanceKnown\?sharedLedger:null/);assert.match(source,/value:reportBalanceKnown&&!reserveRestricted&&catalogReady\?reservedAmount:null/);assert.match(source,/value:reportBalanceKnown&&!reserveRestricted&&catalogReady\?availableBalance:null/);
  assert.match(source,/reportVisible=solisActive&&financialDataStatus==='ready'&&settingsReady&&monthReport\?\.scope===reportScopeKey/);
  assert.match(source,/onOpenBudget=\{\(\)=>\{setMonthReport\(null\);onNavigateTab\('budget-dashboard'\);\}\}/);
  assert.match(header,/Отчёт месяца/);assert.match(dialog,/Месячный финансовый отчёт/);
@@ -50,9 +52,9 @@ test('Explicit limits workspace reuses the actual existing editor, independent s
  assert.match(app,/onOpenLimits=\{\(\)=>goSolis\(\{hub:'operations',section:'limits',tab:'budget'\}\)\}/);
  assert.match(overview,/onNavigateSolis\(\{hub:'operations',section:'limits',tab:'budget'\}\)/);
  assert.match(budget,/if\(solisLimits\)return <div data-solis-operations-view="limits"/);
- assert.match(budget,/<BudgetPlanningPanel limitsOnly settings=\{settings\} categories=\{categories\} transactions=\{transactions\} monthTransactions=\{familyMonthTransactions\}/);
+ assert.match(budget,/<BudgetPlanningPanel limitsOnly settings=\{settings\} categories=\{categories\} transactions=\{transactions\} monthTransactions=\{actualFamilyMonthTransactions\}/);
  assert.match(budget,/budgetWidgetOrder\(settings.widgets,'mobile'\).filter\(budgetBlocksVisible\)/);
- assert.match(panel,/await updateSettings\(personalDisplayOnly\?\{personalCategoryBudgets:next\}:\{categoryBudgets:next\}\)/);
+ assert.match(panel,/await updateCategoryLimit\(categoryId,draft.expected,limit\)/);
  assert.match(panel,/privateLimits=limitsOnly&&Boolean\(settings.privacyMode\|\|!settingsReady\)/);
  assert.match(panel,/\{editing&&!privateLimits&&/);
  assert.match(panel,/\{!limitsOnly&&<div[^>]*aria-label="Месячный отчёт бюджета"/);
@@ -100,7 +102,7 @@ test('Standalone limit save holds only an actual focused keyboard action and ret
  assert.match(panel,/if\(event.target===event.currentTarget\)limitFocus.current=null/);
  assert.match(panel,/const target=editing\?amountInput.current:liveLimitControl\(row,hold.root\)\?row:newLimitButton.current/);
  assert.match(panel,/ref=\{limitsOnly\?limitsRoot:undefined\} tabIndex=\{limitsOnly\?-1:undefined\}/);
- assert.match(panel,/await updateSettings\(personalDisplayOnly\?\{personalCategoryBudgets:next\}:\{categoryBudgets:next\}\)/);
+ assert.match(panel,/await updateCategoryLimit\(categoryId,draft.expected,limit\)/);
 });
 
 

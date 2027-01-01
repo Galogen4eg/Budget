@@ -326,7 +326,7 @@ async function overviewGeometryCase(page,{theme,width,height}){
    assert.equal(await monthPicker.evaluate(el=>Boolean(el.closest('[data-solis-header]'))),true,label+' selected period belongs to shared SOLIS context');
    const setup=overview.getByTestId('overview-savings-setup').filter({visible:true}),savings=overview.getByTestId('overview-savings-account').filter({visible:true});
    assert.equal((await setup.count())+(await savings.count()),1,label+' savings state missing');
-   if(await setup.isVisible())await targetSize(setup,label+' savings setup');
+   if(await setup.isVisible())await targetSize(setup.locator('xpath=ancestor::button'),label+' savings setup');
    if(await savings.isVisible())await noOverflow(savings,label+' savings row');
    assert.notEqual(await financialSummary.getAttribute('data-overview-financial-summary'),null);
    const summaryStyle=await financialSummary.evaluate(el=>({bg:getComputedStyle(el).backgroundColor,shadow:getComputedStyle(el).boxShadow}));

@@ -1,5 +1,5 @@
 import {AnimatePresence} from 'framer-motion';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { Search, X, ChevronDown, ChevronRight, Check, Plus, Tag, FolderPlus, Maximize2 } from 'lucide-react';
 import { Category, TransactionType } from '../types';
 import { categoriesForType } from '../utils/categoryCatalog';
@@ -13,6 +13,7 @@ interface CategoryPickerAccordionProps {
   selectedCategoryId?: string;
   onSelectCategory: (categoryId: string) => void;
   onAddCategory?: (category: Category) => void | Promise<void>;
+  onAddCategoryBundle?:(categories:readonly Category[])=>Promise<void>;
   categoryUsage?: Record<string, number>;
   transactionType?: TransactionType;
   placeholder?: string;
@@ -26,7 +27,7 @@ export const CategoryPickerAccordion: React.FC<CategoryPickerAccordionProps> = (
   categories,
   selectedCategoryId,
   onSelectCategory,
-  onAddCategory,
+  onAddCategory,onAddCategoryBundle,
   categoryUsage,
   transactionType,
   placeholder = "Поиск категории или подкатегории...",
@@ -43,6 +44,7 @@ export const CategoryPickerAccordion: React.FC<CategoryPickerAccordionProps> = (
   const [selectedParentId, setSelectedParentId] = useState<string>(initialParentCategoryId || (transactionType === 'income' ? 'income' : ''));
   const [isDesktopModalOpen, setIsDesktopModalOpen] = useState(false);
   const [isSavingCategory, setIsSavingCategory] = useState(false);
+  const categorySavePending=useRef(false);
 
   const PRESET_COLORS = [
     '#4A7C59', '#3D6B4C', '#D95C48', '#C4A66A', '#2D5540',
@@ -117,7 +119,7 @@ export const CategoryPickerAccordion: React.FC<CategoryPickerAccordionProps> = (
   };
 
   const handleSaveCategory = async () => {
-    if (!newCatName.trim() || !onAddCategory || isSavingCategory) return;
+    if (!newCatName.trim() || !onAddCategory || categorySavePending.current) return;
 
     const parentId = createType === 'subcategory'
       ? parentCategories.find(p => p.id === selectedParentId)?.id
@@ -126,9 +128,9 @@ export const CategoryPickerAccordion: React.FC<CategoryPickerAccordionProps> = (
       toast.error('Сначала выберите родительскую категорию');
       return;
     }
-    const duplicate = categories.find(category =>
+    const duplicate = categoriesForType(categories,transactionType??'expense').find(category =>
       (category.parentId || undefined) === parentId &&
-      category.label.trim().toLocaleLowerCase('ru-RU') === newCatName.trim().toLocaleLowerCase('ru-RU')
+      category.label.trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU') === newCatName.trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU')
     );
     if (duplicate) {
       onSelectCategory(duplicate.id);
@@ -163,7 +165,7 @@ export const CategoryPickerAccordion: React.FC<CategoryPickerAccordionProps> = (
       };
     }
 
-    setIsSavingCategory(true);
+    categorySavePending.current=true;setIsSavingCategory(true);
     try {
       await onAddCategory(newCategory);
       // Assign only after the new category was persisted successfully.
@@ -175,7 +177,7 @@ export const CategoryPickerAccordion: React.FC<CategoryPickerAccordionProps> = (
       console.error('Category creation failed:', error);
       toast.error('Не удалось сохранить категорию. Попробуйте ещё раз.');
     } finally {
-      setIsSavingCategory(false);
+      categorySavePending.current=false;setIsSavingCategory(false);
     }
   };
 
@@ -536,7 +538,7 @@ export const CategoryPickerAccordion: React.FC<CategoryPickerAccordionProps> = (
             onSelectCategory(catId);
             setIsDesktopModalOpen(false);
           }}
-          onAddCategory={onAddCategory}
+          onAddCategory={onAddCategory} onAddCategoryBundle={onAddCategoryBundle}
         />
       )}</AnimatePresence>
     </div>

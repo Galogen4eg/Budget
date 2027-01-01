@@ -60,7 +60,7 @@ html.dark .solis-horizon-dark{opacity:1;}
 @keyframes solis-sun{to{transform:scale(1.05);filter:brightness(1.06);}}
 /* Keep the current menu and mechanics. Apply only the reference dock material. */
 [data-solis-shell][data-solis-active-tab="overview"] :is(.warm-island-shell,.warm-island){background:var(--solis-dock);color:var(--solis-ink);backdrop-filter:blur(30px) saturate(195%);}
-[data-solis-overview] .terra-overview-layout{max-width:1152px;}
+[data-solis-overview] .terra-overview-layout{max-width:calc(var(--solis-frame-width,1200px) - 48px);}
 [data-solis-overview] .terra-overview-toolbar{margin-block:4px 14px;}
 [data-solis-overview] [data-overview-toolbar] h1{font-size:clamp(22px,2vw,26px)!important;font-weight:600;line-height:1.2;letter-spacing:-.025em;}
 .solis-overview-subtitle{font-size:13px;color:var(--solis-muted);margin-top:5px;}
@@ -299,7 +299,7 @@ html[data-warm-reduced-motion=true] .solis-trend [data-solis-trend-reveal]{anima
  [data-solis-overview] .solis-hero .terra-overview-funds-accounts{gap:4px!important;}
  [data-solis-overview] .solis-hero .solis-allocation{margin-top:4px;}
  [data-solis-overview] .solis-hero .solis-allocation-rail{margin-block:7px;}
- [data-solis-overview] .solis-period svg{height:128px;max-height:128px;}
+ [data-solis-overview] .solis-period .solis-trend svg{height:128px;max-height:128px;}
 }
 @media(max-width:767px){
  [data-solis-overview] .solis-hero .terra-overview-funds-accounts{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important;gap:5px!important;}
@@ -325,7 +325,7 @@ html[data-warm-reduced-motion=true] .solis-trend [data-solis-trend-reveal]{anima
 [data-solis-overview] .solis-trend-metrics dt,.solis-trend-metrics dd{line-height:1.25;}
 [data-solis-overview] .solis-trend-dates{font-size:11px;}
 [data-solis-overview] .solis-trend-legend{line-height:1.25;}
-[data-solis-overview] .solis-period svg,.solis-mobile-trend svg{height:114px;max-height:114px;}
+[data-solis-overview] .solis-period .solis-trend svg,.solis-mobile-trend .solis-trend svg{height:114px;max-height:114px;}
 [data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-funds-core{gap:6px!important;}
 [data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-funds-identity{gap:4px 12px!important;}
 [data-solis-overview][data-overview-composition][data-heritage] .solis-hero .terra-overview-funds-accounts{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:5px!important;padding:0!important;align-items:center!important;}
@@ -403,3 +403,98 @@ html[data-warm-reduced-motion=true] .solis-trend [data-solis-trend-reveal]{anima
 .solis-report-values>div[data-report-row=available]{border-top:1px solid var(--solis-card-border);margin-top:5px;padding-top:10px;}
 .solis-report-budget{justify-self:end;}
 @media(max-width:359px){.solis-month-report-panel{padding:12px;}.solis-report-icon{display:none;}.solis-report-values{padding-inline:9px;}}
+
+/* The wider period card has a real measured SVG; give its grid the available
+   track instead of leaving the original intrinsic graph width at the left. */
+@media(min-width:1200px){
+ [data-solis-overview] .solis-period .solis-trend{grid-template-columns:minmax(0,1fr);justify-content:stretch;}
+}
+
+/* R4 presentation pilot: one primary balance, a clear period/flow ledger, and compact routes.
+   Values and permission guards remain in the existing React projection. */
+[data-solis-overview][data-overview-layout-pilot][data-overview-composition][data-heritage] .solis-hero .terra-overview-funds-identity{
+ display:grid!important;grid-template-columns:minmax(0,1fr)!important;min-height:0!important;gap:6px!important;
+}
+[data-solis-overview][data-overview-layout-pilot] .solis-hero .terra-overview-balance-accent{padding:10px 0 16px}
+[data-solis-overview][data-overview-layout-pilot] .solis-hero h2[data-overview-summary-heading]{font-size:13px;letter-spacing:.04em}
+[data-solis-overview][data-overview-layout-pilot] .solis-hero .terra-overview-main-amount:not([data-wide-money=true]){font-size:clamp(34px,4.2vw,64px)!important;line-height:1.04}
+[data-solis-overview][data-overview-layout-pilot][data-overview-composition][data-heritage] .solis-hero .terra-overview-funds-accounts{
+ grid-template-columns:minmax(0,1fr) 18px minmax(0,1fr)!important;gap:7px!important;align-items:center!important;
+}
+[data-solis-overview][data-overview-layout-pilot] .solis-hero .terra-overview-funds-accounts:not(:has(.heritage-ledger)),[data-solis-overview][data-overview-layout-pilot] .solis-hero .terra-overview-funds-accounts[data-wide-money=true]{grid-template-columns:minmax(0,1fr)!important}
+[data-solis-overview][data-overview-layout-pilot] .solis-hero .terra-overview-funds-accounts[data-wide-money=true]>.solis-equation-minus{display:none!important}
+[data-solis-overview][data-overview-layout-pilot] .solis-equation-minus{font-size:19px;color:var(--solis-muted);text-align:center;line-height:1}
+[data-solis-overview][data-overview-layout-pilot] .solis-hero .heritage-ledger,[data-solis-overview][data-overview-layout-pilot] .solis-hero .terra-overview-reserve-link{min-height:51px!important;border-radius:12px!important;background:var(--solis-subtle);border:1px solid var(--solis-border);padding:9px 12px!important}
+[data-solis-overview][data-overview-layout-pilot] .solis-reserve-breakdown{margin-top:12px;border-top:1px solid var(--solis-border)}
+[data-solis-overview][data-overview-layout-pilot] .solis-reserve-breakdown>summary{list-style:none;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;cursor:pointer;color:var(--terra-primary-text);border-radius:8px}
+[data-solis-overview][data-overview-layout-pilot] .solis-reserve-breakdown>summary::-webkit-details-marker{display:none}
+[data-solis-overview][data-overview-layout-pilot] .solis-reserve-breakdown>summary:focus-visible{outline:2px solid var(--terra-focus);outline-offset:2px}
+[data-solis-overview][data-overview-layout-pilot] .solis-reserve-breakdown[open]>summary svg{transform:rotate(180deg)}
+[data-solis-overview][data-overview-layout-pilot] .solis-period,[data-solis-overview][data-overview-layout-pilot] .solis-mobile-period-pilot{display:grid;align-content:start;gap:12px;padding:18px!important;min-width:0}
+[data-solis-overview][data-overview-layout-pilot] .solis-period>.terra-overview-summary-today,[data-solis-overview][data-overview-layout-pilot] .solis-mobile-period-pilot>.terra-overview-summary-today{padding:0 0 12px!important;border-bottom:1px solid var(--solis-border);min-width:0}
+[data-solis-overview][data-overview-layout-pilot] .solis-actual-month{display:grid;gap:6px;min-width:0}
+[data-solis-overview][data-overview-layout-pilot] .solis-actual-month>h3{font-size:13px;font-weight:600}
+[data-solis-overview][data-overview-layout-pilot] .solis-actual-month .terra-overview-month-group{display:grid;gap:6px}
+[data-solis-overview][data-overview-layout-pilot] .solis-actual-month .terra-overview-money-pair{gap:10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+[data-solis-overview][data-overview-layout-pilot] .solis-actual-month .terra-overview-month-result{margin:0;padding:0;justify-content:space-between}
+[data-solis-overview][data-overview-layout-pilot] .solis-period>.solis-trend{border-top:1px solid var(--solis-border);padding-top:12px}
+[data-solis-overview][data-overview-layout-pilot] .solis-trend-empty{min-height:0!important;margin:0;padding:8px 0}
+[data-solis-overview][data-overview-layout-pilot] .solis-period .solis-trend svg{height:92px;max-height:92px}
+[data-solis-overview][data-overview-layout-pilot][data-overview-composition][data-heritage] .solis-actions .solis-action{min-height:88px;padding:11px 14px!important;gap:4px!important}
+[data-solis-overview][data-overview-layout-pilot] .solis-actions .solis-action strong{font-size:17px}
+.solis-overview-filter-label{font-size:11px;color:var(--solis-muted);white-space:nowrap;font-weight:600}
+@media(min-width:1024px){
+ [data-solis-overview][data-overview-layout-pilot] .solis-lead-grid{align-items:stretch}
+ [data-solis-overview][data-overview-layout-pilot] .solis-hero{align-self:stretch!important}
+ [data-solis-overview][data-overview-layout-pilot] .solis-hero .terra-overview-funds-core{gap:14px!important}
+}
+@media(max-width:767px){
+ .solis-overview-filter-label{font-size:10px}
+ [data-solis-overview][data-overview-layout-pilot] .solis-mobile-period-pilot{padding:14px!important}
+ [data-solis-overview][data-overview-layout-pilot] .solis-hero .terra-overview-balance-accent{padding:3px 0 6px}
+ [data-solis-overview][data-overview-layout-pilot] .solis-hero .terra-overview-funds-accounts{grid-template-columns:minmax(0,1fr) 14px minmax(0,1fr)!important}
+ [data-solis-overview][data-overview-layout-pilot] .solis-reserve-breakdown{margin-top:5px}
+}
+[data-solis-overview][data-overview-layout-pilot] .solis-actions[data-solis-action-group]{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}
+[data-solis-overview][data-overview-layout-pilot] .solis-hero .solis-actions[data-solis-action-group=finance]{margin-top:auto}
+[data-solis-overview][data-overview-layout-pilot][data-overview-composition][data-heritage] .solis-hero .solis-actions .solis-action{background:var(--solis-subtle)!important;box-shadow:none;border:1px solid var(--solis-border)!important;border-radius:14px;min-height:84px}
+[data-solis-overview][data-overview-layout-pilot] .solis-actions[data-solis-action-group=planning]{grid-column:1/-1}
+[data-solis-overview][data-overview-layout-pilot] .solis-actions[data-solis-action-group=planning] .solis-action{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"label value" "detail value";align-items:center;text-align:left;min-height:64px!important;gap:4px 14px!important}
+[data-solis-overview][data-overview-layout-pilot] .solis-actions[data-solis-action-group=planning] .solis-action-top{grid-area:label;justify-content:flex-start;gap:8px}
+[data-solis-overview][data-overview-layout-pilot] .solis-actions[data-solis-action-group=planning] .solis-action strong{grid-area:value;text-align:right}
+[data-solis-overview][data-overview-layout-pilot] .solis-actions[data-solis-action-group=planning] .solis-action-detail{grid-area:detail}
+[data-solis-overview][data-overview-layout-pilot] .solis-forecast-disclosure{border-top:1px solid var(--solis-border);padding-top:8px;min-width:0}
+[data-solis-overview][data-overview-layout-pilot] .solis-forecast-disclosure>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;list-style:none;cursor:pointer;border-radius:8px;font-size:13px;font-weight:600}
+[data-solis-overview][data-overview-layout-pilot] .solis-forecast-disclosure>summary::-webkit-details-marker{display:none}
+[data-solis-overview][data-overview-layout-pilot] .solis-forecast-disclosure>summary:focus-visible{outline:2px solid var(--terra-focus);outline-offset:2px}
+[data-solis-overview][data-overview-layout-pilot] .solis-forecast-disclosure>summary small{display:block;color:var(--solis-muted);font-size:11px;font-weight:400;margin-top:3px}
+[data-solis-overview][data-overview-layout-pilot] .solis-forecast-summary-value{display:flex;align-items:center;gap:6px;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;color:var(--terra-primary-text)}
+[data-solis-overview][data-overview-layout-pilot] .solis-forecast-disclosure[open]>summary svg{transform:rotate(180deg)}
+[data-solis-overview][data-overview-layout-pilot] .solis-forecast-disclosure .solis-trend{padding-top:8px}
+@media(max-width:767px){
+ [data-solis-overview][data-overview-layout-pilot] .solis-actions[data-solis-action-group=planning] .solis-action{display:flex;flex-direction:column;align-items:stretch}
+ [data-solis-overview][data-overview-layout-pilot] .solis-actions[data-solis-action-group=planning] .solis-action strong{text-align:left}
+ [data-solis-overview][data-overview-layout-pilot] .solis-mobile-trend{padding:10px 14px!important}
+ [data-solis-overview][data-overview-layout-pilot] .solis-mobile-trend .solis-forecast-disclosure{border:0;padding:0}
+}
+[data-solis-overview][data-overview-layout-pilot][data-overview-composition][data-heritage] .solis-hero .solis-actions[data-solis-action-group=finance],
+[data-solis-overview][data-overview-layout-pilot] .solis-reserve-breakdown{width:100%;max-width:none;align-self:stretch}
+[data-solis-overview][data-overview-layout-pilot] .solis-period,[data-solis-overview][data-overview-layout-pilot] .solis-mobile-period-pilot{grid-template-columns:minmax(0,1fr);justify-items:stretch;justify-content:stretch}
+[data-solis-overview][data-overview-layout-pilot] .solis-period>*{width:100%;max-width:none;min-width:0}
+[data-solis-overview][data-overview-layout-pilot] .solis-actual-month .terra-overview-money-pair{width:100%;max-width:none}
+[data-solis-overview][data-overview-layout-pilot] .solis-period .terra-overview-daily-status h3{font-weight:600;color:var(--terra-ink)}
+[data-solis-overview][data-overview-layout-pilot] .solis-period .terra-overview-daily-status{justify-content:space-between}
+[data-solis-overview][data-overview-layout-pilot] .solis-mobile-trend{min-height:0!important}
+[data-solis-overview][data-overview-layout-pilot] .solis-forecast-disclosure>summary{width:100%}
+
+/* R2: independent natural-height cards, truthful disclosure indicators and compact controls. */
+[data-solis-overview][data-overview-layout-pilot] .solis-lead-grid{align-items:start!important}
+[data-solis-overview][data-overview-layout-pilot] .solis-hero{align-self:start!important;min-height:0!important}
+[data-solis-overview][data-overview-layout-pilot] .solis-period{align-self:start;min-height:0!important}
+[data-solis-overview][data-overview-layout-pilot] .solis-reserve-breakdown>summary svg,[data-solis-overview][data-overview-layout-pilot] .solis-forecast-disclosure>summary svg{width:16px!important;height:16px!important;max-height:16px!important;flex:0 0 16px}
+[data-solis-overview][data-overview-layout-pilot] .solis-actual-month .terra-overview-month-result{display:flex!important;flex-direction:row!important;align-items:baseline!important;justify-content:space-between!important;gap:8px;flex-wrap:wrap}
+[data-solis-overview][data-overview-layout-pilot] .solis-actual-month .terra-overview-month-result strong{margin-inline-start:auto;text-align:right}
+[data-solis-overview][data-overview-layout-pilot] .solis-actions[data-solis-action-group=planning] .solis-action-detail svg{width:14px;height:14px;flex:none;margin-inline-start:4px}
+[data-solis-overview][data-overview-layout-pilot] .solis-actions[data-solis-action-group=planning] .solis-action-detail{display:flex;align-items:center;justify-content:flex-start;gap:4px}
+
+@media(max-width:767px){[data-solis-overview][data-overview-layout-pilot] .solis-hero{width:100%;align-self:stretch!important}}

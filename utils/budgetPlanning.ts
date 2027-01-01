@@ -9,7 +9,7 @@ export type CategoryBudgetRow={
 };
 
 export function normalizeCategoryBudget(value:number):number|null{
- if(!Number.isFinite(value)||value<=0)return null;
+ if(!Number.isFinite(value)||value<0.01||!Number.isSafeInteger(cents(value))||cents(value)<=0)return null;
  return money(cents(value));
 }
 
@@ -20,6 +20,11 @@ export function parseCategoryBudgetInput(raw:string):number|null{
  const value=Number(normalized);
  if(!Number.isFinite(value)||value<=0||!Number.isSafeInteger(Math.round(value*100)))return null;
  return money(Math.round(value*100));
+}
+
+export function categoryBudgetIssues(categories:readonly CategoryLike[],limits:Readonly<Record<string,number>>){
+ const byId=new Map(categories.map(c=>[c.id,c]));
+ return Object.entries(limits).flatMap(([id,amount])=>{const category=byId.get(id);const issue=!category?'orphan':normalizeCategoryBudget(amount)===null?'invalid':null;return issue?[{id,label:category?.label??'Недоступная категория',issue}]:[];});
 }
 
 export function buildCategoryBudgetRows(

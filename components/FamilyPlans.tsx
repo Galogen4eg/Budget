@@ -79,7 +79,7 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
   const calendarScope=JSON.stringify([familyId,user?.uid]);
   const calendarScopeRef=useRef(calendarScope);calendarScopeRef.current=calendarScope;
   useEffect(()=>{setActiveEvent(null);conflictSnapshot.current=null;},[familyId,user?.uid]);
-  const { familyCalendarReady, setNotifications, dismissedNotificationIds } = useData();
+  const { familyCalendarReady,workspaceConfirmed,settingsReady, setNotifications, dismissedNotificationIds,beginWorkspaceMutation } = useData();
   const [telegramStatusKey,setTelegramStatusKey]=useState<string|null>(null);
   const [telegramStatusAttempt,setTelegramStatusAttempt]=useState(0);
   const [telegramStatusFailed,setTelegramStatusFailed]=useState(false);
@@ -191,7 +191,7 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
   telegramScopeRef.current=familyId&&user?.uid?telegramKey:null;
   useEffect(()=>{
     setTelegramStatusKey(null);setTelegramRemindersEnabled(false);setTelegramStatusFailed(false);
-    if(!user?.uid||!familyId||!familyCalendarReady)return;
+    if(!user?.uid||!familyId||!workspaceConfirmed.plans||!settingsReady)return;
     let cancelled=false;
     void getTelegramScheduleStatus().then(status=>{
       if(cancelled)return;
@@ -202,7 +202,7 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
       if(!cancelled){setTelegramStatusFailed(true);console.warn('Telegram schedule status unavailable',error);}
     });
     return ()=>{cancelled=true;};
-  },[familyId,user?.uid,telegramKey,familyCalendarReady,telegramStatusAttempt]);
+  },[familyId,user?.uid,telegramKey,workspaceConfirmed.plans,settingsReady,telegramStatusAttempt]);
 
   const toggleTelegramReminders=async()=>{
     if(!familyCalendarReady||telegramStatusKey!==telegramKey){
@@ -237,11 +237,15 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
     }
   };
 
+  const lastTelegramSnapshot=useRef<string|null>(null);
   useEffect(()=>{
     if(!familyId||!user?.uid||!familyCalendarReady||telegramStatusKey!==telegramKey)return;
+    const signature=JSON.stringify([telegramKey,telegramRemindersEnabled,telegramConfigured,events,members,settings.telegramBotToken,settings.telegramChatId]);
+    if(lastTelegramSnapshot.current===signature)return;
     // A second family member can edit shared plans while the first is offline.
     // Send a snapshot only when Firestore data changes; do not poll.
     const timer=window.setTimeout(()=>{
+      lastTelegramSnapshot.current=signature;
       telegramPendingRef.current=()=>{
         if(telegramScopeRef.current!==telegramKey)return Promise.resolve();
         return telegramRemindersEnabled&&telegramConfigured
@@ -408,6 +412,7 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
   const handleSaveEvent=async (next:FamilyEvent)=>{
     const initiatingScope=calendarScopeRef.current;
     if(!familyId)throw new Error('Семейный аккаунт недоступен');
+    const stillCurrent=beginWorkspaceMutation('plans');
     const expected=activeEvent?.snapshot.record??null;
     if(next.seriesId){
       if(!expected||expected.id!==next.seriesId)throw new Error('Повторяющаяся серия недоступна');
@@ -416,7 +421,7 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
       if(expected&&expected.id!==next.id)throw new Error('Выбранная запись изменилась');
       await saveFamilyPlanEvent(familyId,next,expected);
     }
-    if(calendarScopeRef.current!==initiatingScope)return;
+    if(!stillCurrent()||calendarScopeRef.current!==initiatingScope)throw new Error('Сеанс календаря изменился. Сохранение подтверждено в предыдущем сеансе. Проверьте обновлённый календарь.');
     if(activeEvent)closePlanEditor(activeEvent.request);
     toast.success('План сохранён');
     if(settings.autoSendEventsToTelegram)void onSendToTelegram(next);
@@ -425,6 +430,7 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
   const handleDeleteEvent=async (id:string,scope:'single'|'series'='series')=>{
     const initiatingScope=calendarScopeRef.current;
     if(!familyId)throw new Error('Семейный аккаунт недоступен');
+    const stillCurrent=beginWorkspaceMutation('plans');
     const source=activeEvent?.snapshot.source,expected=activeEvent?.snapshot.record;
     const parentId=source?.seriesId||source?.id;
     if(source&&(source.seriesId||source.recurrence&&source.recurrence!=='none')&&scope==='single'&&parentId){
@@ -434,13 +440,14 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
       if(!expected||expected.id!==(scope==='series'&&parentId?parentId:id))throw new Error('Событие уже удалено');
       await deleteFamilyPlanEvent(familyId,expected.id,expected);
     }
-    if(calendarScopeRef.current!==initiatingScope)return;
+    if(!stillCurrent()||calendarScopeRef.current!==initiatingScope)throw new Error('Сеанс календаря изменился. Удаление подтверждено в предыдущем сеансе. Проверьте обновлённый календарь.');
     if(activeEvent)closePlanEditor(activeEvent.request);
     toast.success('Событие удалено');
   };
 
   const handleUpdateEvent=async (next:FamilyEvent)=>{
     if(!familyId)throw new Error('Семейный аккаунт недоступен');
+    const stillCurrent=beginWorkspaceMutation('plans');
     const pair=conflictSnapshot.current,snapshot=pair?.a;
     if(pair?.b.source)capturePlanEdit(pair.b.source,events);
     if(!snapshot?.record||!snapshot.source||snapshot.source.id!==next.id)throw new Error('Событие изменилось. Откройте конфликт заново.');
@@ -449,17 +456,20 @@ const FamilyPlans: React.FC<FamilyPlansProps> = ({
       const sourceDate=snapshot.source.occurrenceDate||snapshot.source.date;
       await saveFamilyPlanOccurrence(familyId,parent,sourceDate,next);
     }else await saveFamilyPlanEvent(familyId,next,parent);
+    if(!stillCurrent())throw new Error('Сеанс календаря изменился. Изменение подтверждено в предыдущем сеансе. Проверьте обновлённый календарь.');
     conflictSnapshot.current=null;
   };
 
   const handleToggleTask=async (task:FamilyEvent)=>{
     if(!familyId)throw new Error('Семейный аккаунт недоступен');
+    const stillCurrent=beginWorkspaceMutation('plans');
     const snapshot=capturePlanEdit(task,events),base=snapshot.record;
     if(!base)throw new Error('Задача больше недоступна');
     const updated={...task,completed:!task.completed,completedAt:!task.completed?new Date().toISOString():undefined};
     if(task.seriesId||task.recurrence&&task.recurrence!=='none'){
       await saveFamilyPlanOccurrence(familyId,base,task.occurrenceDate||task.date,updated);
     }else await saveFamilyPlanEvent(familyId,updated,base);
+    if(!stillCurrent())throw new Error('Сеанс календаря изменился. Изменение подтверждено в предыдущем сеансе. Проверьте обновлённый календарь.');
   };
 
   const monthIntent=useRef({currentDate,selectedDate});

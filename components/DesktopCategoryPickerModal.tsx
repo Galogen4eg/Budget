@@ -22,6 +22,7 @@ export interface DesktopCategoryPickerModalProps {
   selectedCategoryId?: string | null;
   onSelectCategory: (categoryId: string) => void;
   onAddCategory?: (category: Category) => void | Promise<void>;
+  onAddCategoryBundle?:(categories:readonly Category[])=>Promise<void>;
   categoryUsage?: Record<string, number>;
   transactionType?: TransactionType;
   transactions?: Transaction[];
@@ -37,7 +38,7 @@ const DesktopCategoryPickerModalVisit:React.FC<DesktopCategoryPickerModalProps &
   categories,
   selectedCategoryId,
   onSelectCategory,
-  onAddCategory,
+  onAddCategory,onAddCategoryBundle,
   categoryUsage,
   transactionType,
   transactions = []
@@ -88,6 +89,7 @@ const DesktopCategoryPickerModalVisit:React.FC<DesktopCategoryPickerModalProps &
   // Active selected subcategory or category ID
   const [activeSelectedId, setActiveSelectedId] = useState<string | null>(selectedCategoryId || null);
   const [isConfirming, setIsConfirming] = useState(false);
+  const categorySavePending=useRef(false);
 
   // Moving subcategory state
   const [movingSubcategory, setMovingSubcategory] = useState<Category | null>(null);
@@ -241,14 +243,14 @@ const DesktopCategoryPickerModalVisit:React.FC<DesktopCategoryPickerModalProps &
 
   // Persist only the category and subcategories the user explicitly entered.
   const handleSaveCategoryBundle = async () => {
-    if (isConfirming || !onAddCategory) return;
+    if (categorySavePending.current || !onAddCategory) return;
     const trimmedName = newCategoryName.trim();
     if (!trimmedName) {
       newCatNameInputRef.current?.focus();
       return;
     }
 
-    setIsConfirming(true);
+    categorySavePending.current=true;setIsConfirming(true);
     try {
       const existingParent = categories.find(c =>
         !c.parentId && (!transactionType || categoriesForType([c], transactionType).length > 0) && c.label.trim().toLocaleLowerCase('ru-RU') === trimmedName.toLocaleLowerCase('ru-RU')
@@ -260,7 +262,7 @@ const DesktopCategoryPickerModalVisit:React.FC<DesktopCategoryPickerModalProps &
         icon: 'Folder',
         ...(transactionType === 'income' ? { transactionType: 'income' as const } : {})
       };
-      if (!existingParent) await onAddCategory(parentToUse);
+      const pendingCategories:Category[]=existingParent?[]:[parentToUse];
 
       let selectedId = parentToUse.id;
       let createdCount = 0;
@@ -283,11 +285,12 @@ const DesktopCategoryPickerModalVisit:React.FC<DesktopCategoryPickerModalProps &
           isCustom: true,
           ...(transactionType === 'income' ? { transactionType: 'income' as const } : {})
         };
-        await onAddCategory(subObj);
+        pendingCategories.push(subObj);
         if (createdCount === 0) selectedId = subObj.id;
         createdCount++;
       }
 
+      if(pendingCategories.length){if(onAddCategoryBundle)await onAddCategoryBundle(pendingCategories);else for(const category of pendingCategories)await onAddCategory(category);}
       setCategorySaveStatus(createdCount ? `Создано подкатегорий: ${createdCount}` :
         existingParent ? 'Категория уже существует' : `Создана категория «${trimmedName}»`);
       setActiveSelectedId(selectedId);
@@ -301,7 +304,7 @@ const DesktopCategoryPickerModalVisit:React.FC<DesktopCategoryPickerModalProps &
       console.error('Could not save category bundle:', error);
       toast.error('Не удалось сохранить категорию в Firebase');
     } finally {
-      setIsConfirming(false);
+      categorySavePending.current=false;setIsConfirming(false);
     }
   };
 

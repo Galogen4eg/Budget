@@ -31,3 +31,38 @@ export function financialWaitStage(policyReady:boolean,settingsReady:boolean,nee
 export function hasPendingFinancialReads(state:FinancialReadState,scope:string|null):boolean {
  return Boolean(scope&&state.scope===scope&&Object.values(state.pendingWrites).some(Boolean));
 }
+
+/** A loaded collection is not a confirmed financial workspace when its
+ * settings, policy, or required personal identity are still unconfirmed.
+ * Local-demo flow intentionally remains separate from authenticated data. */
+export function confirmedFinancialReadStatus(input:{
+ local:boolean;records:FinancialReadStatus;settings:FinancialReadStatus|'local';policyReady:boolean;policyPending:boolean;
+ personalScope:boolean;membersStatus:FinancialReadStatus|'local';ownerConfirmed:boolean;
+}):FinancialReadStatus{
+ if(input.local)return input.records;
+ const status:FinancialReadStatus[]=[input.records,input.settings==='local'?'loading':input.settings,input.policyPending?'pending':input.policyReady?'ready':'loading'];
+ if(input.personalScope)status.push(input.membersStatus==='local'?'loading':input.membersStatus,input.ownerConfirmed?'ready':'loading');
+ for(const condition of ['error','stale','pending','loading'] as const)if(status.includes(condition))return condition;
+ return 'ready';
+}
+
+/** Only positively identified local cosmetic intents can retain a last-confirmed
+ * financial projection while settings metadata is pending. Unknown, cached,
+ * changed, or mixed intents fail closed. No result validates a financial write. */
+const SAFE_PRESENTATION_SETTINGS=new Set(['theme','widgets','enabledTabs','startTab']);
+export function financialSettingsReadStatus<T extends object>(
+ status:FinancialReadStatus|'local',confirmed:T|null,loaded:T,
+ patches:Iterable<Partial<T>>
+):FinancialReadStatus|'local'{
+ const intents=[...patches];
+ if(status!=='pending')return status;
+ if(!confirmed||!intents.length||intents.some(patch=>Object.keys(patch).some(key=>!SAFE_PRESENTATION_SETTINGS.has(key))))return status;
+ const strip=(value:T)=>Object.fromEntries(Object.entries(value).filter(([key])=>!SAFE_PRESENTATION_SETTINGS.has(key)).sort(([a],[b])=>a.localeCompare(b)));
+ return JSON.stringify(strip(confirmed))===JSON.stringify(strip(loaded))?'ready':'pending';
+}
+
+/** Central write classification; unknown preference fields are not finance keys. */
+const FINANCIAL_SETTINGS_KEYS=new Set(['initialBalance','initialBalanceDate','savingsAccountOpening','personalSavingsAccountOpening','personalInitialBalance','personalInitialBalanceDate','savingsRate','personalSavingsRate','personalMonthlyBudget','targetMonthlyBudget','personalCategoryBudgets','categoryBudgets','personalIgnoredDuplicatePairs','ignoredDuplicatePairs','personalEnableSmartReserve','enableSmartReserve','personalStartOfMonthDay','startOfMonthDay','personalMandatoryExpenses','mandatoryExpenses','personalManualPaidExpenses','manualPaidExpenses','personalManualReservedAmount','manualReservedAmount','salaryDates','currency']);
+export function requiresConfirmedFinancialSettingsWrite(patch:object):boolean{
+ return Object.keys(patch).some(key=>FINANCIAL_SETTINGS_KEYS.has(key));
+}

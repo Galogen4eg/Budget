@@ -61,9 +61,10 @@ export function SolisHeader({route,month,onMonthChange,showScope,mode,onModeChan
   <div className="solis-header-inner">
    <div className="solis-brand" aria-label="SOLIS"><span className="solis-brand-emblem" aria-hidden="true"/><span className="solis-brand-text">SOLIS</span></div>
    {finance&&<div className="solis-header-context">
-    {showScope&&<div ref={modeRef} className="solis-scope-control" role="group" aria-label="Область бюджета" data-testid={compact?'overview-scope-mobile':'overview-scope-desktop'}>
+    {showScope&&route.tab==='overview'&&<span className="solis-overview-filter-label">Операции:</span>}
+    {showScope&&<div ref={modeRef} className="solis-scope-control" role="group" aria-label={route.tab==='overview'?'Операции':'Область бюджета'} data-testid={compact?'overview-scope-mobile':'overview-scope-desktop'}>
       <SolisLens owner={modeRef} active={mode} kind="mode"/>
-      {(['family','personal'] as const).map(item=><button type="button" key={item} data-solis-lens-target={item} aria-pressed={mode===item} onClick={()=>{if(mode!==item){onModeChange(item);triggerWarmFeedback('switch');}}}>{item==='family'?'Семейный':'Личный'}</button>)}
+      {(['family','personal'] as const).map(item=><button type="button" key={item} data-solis-lens-target={item} aria-pressed={mode===item} onClick={()=>{if(mode!==item){onModeChange(item);triggerWarmFeedback('switch');}}}>{route.tab==='overview'?(item==='family'?'Семьи':'Мои'):(item==='family'?'Семейный':'Личный')}</button>)}
     </div>}
     {compact?<TerraMobileMonthPicker label={solisMonthLabel(month)} testId={prefix+'-month-selector'} controlsId={'solis-'+prefix+'-months'} open={open} setOpen={setOpen} onPrevious={()=>change(-1)} onNext={()=>change(1)} onCurrent={()=>onMonthChange(new Date())}
       options={options.map(item=>({...item,selected:item.date.getFullYear()===month.getFullYear()&&item.date.getMonth()===month.getMonth(),onSelect:()=>onMonthChange(item.date)}))}/>:

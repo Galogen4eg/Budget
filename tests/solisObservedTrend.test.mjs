@@ -13,3 +13,11 @@ test('current rolling trend is fourteen actual days including previous month, no
 test('weighted smoothing uses adjacent factual points including edge replication and no floor',()=>{
  const points=[{label:'a',amount:0},{label:'b',amount:34},{label:'c',amount:0}];const trend=solisWeightedTrend(points);assert.deepEqual(trend,[10,14,10]);assert.deepEqual(solisWeightedTrend([{label:'empty',amount:0}]),[0]);
 });
+
+test('unambiguous inferred obligation remains excluded from discretionary forecast even without persisted link',async()=>{
+ const {allocatedPaymentIds}=await import('../utils/budgetFinancialMath.ts');
+ const {solisEligibleExpenses}=await import('../utils/solisTrend.ts');
+ const now=new Date(2027,0,15,12);const rows=[{id:'p',type:'expense',date:'2027-01-10',amount:100,note:'Аренда',category:'food'},{id:'ordinary',type:'expense',date:'2027-01-10',amount:20,note:'Продукты',category:'food'}];
+ const ids=allocatedPaymentIds({bills:[{id:'rent',name:'Аренда',amount:100}],debts:[],transactions:rows});
+ assert.deepEqual([...ids],['p']);assert.deepEqual(solisEligibleExpenses(rows,now,ids).map(t=>t.id),['ordinary']);
+});

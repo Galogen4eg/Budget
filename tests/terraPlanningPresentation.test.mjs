@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 test('archive or unknown opening balance does not present a zero daily target as a real calculation',()=>{
  const s=read('components/TerraBudget.tsx');
- assert.equal((s.match(/!isCurrentMonthView\|\|!personalOpeningKnown\?'—'/g)||[]).length,2);
+ assert.equal((s.match(/!guideKnown\?'—'/g)||[]).length,2);
  assert.match(s,/isCurrentMonthView&&personalOpeningKnown&&<p/);
 });
 test('limits have unique form identities and use the canonical category classifier',()=>{
@@ -21,7 +21,7 @@ test('reserve and linked obligation keep kopecks, and private limit and reserve 
  const r=read('components/ReserveDetailsModal.tsx'),m=read('components/MandatoryExpenseModal.tsx'),p=read('components/BudgetPlanningPanel.tsx');
  assert.match(r,/return formatBudgetMoney\(val\)/);
  assert.doesNotMatch(r,/val.toFixed\(1\)/);
- assert.match(m,/setAmount\(String\(payment\)\)/);
+ assert.match(m,/setAmount\(targetDebt\.monthlyPayment===undefined\?'':String\(targetDebt\.monthlyPayment\)\)/);
  assert.doesNotMatch(m,/Math.round\(payment\)/);
  assert.match(p,/!settings\.privacyMode&&<CategoryShareRail percent=\{state.barWidth\}/);
  const rail=read("components/CategoryShareRail.tsx");

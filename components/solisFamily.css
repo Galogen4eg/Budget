@@ -1,6 +1,6 @@
 /* Family uses the same SOLIS materials and one persistent canonical chat panel. */
 .solis-family-scroll{width:100%;height:100%;scrollbar-width:thin;scrollbar-color:var(--solis-muted) transparent;}
-.solis-family-page{width:min(100%,1200px);padding:24px;min-width:0;margin-inline:auto;display:flex;flex-direction:column;gap:20px;color:var(--solis-ink);}
+.solis-family-page{width:min(100%,var(--solis-frame-width,1200px));padding:24px;min-width:0;margin-inline:auto;display:flex;flex-direction:column;gap:20px;color:var(--solis-ink);}
 .solis-family-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;min-width:0;}
 .solis-family-heading h1{font-size:clamp(20px,2.4vw,27px);line-height:1.2;font-weight:650;letter-spacing:-.025em;margin:0;}
 .solis-family-heading p,.solis-family-card-head p{font-size:13px;line-height:1.5;color:var(--solis-muted);margin:4px 0 0;}
@@ -42,7 +42,7 @@
 @keyframes solis-family-stagger-in{from{opacity:0;transform:translateY(16px) scale(.984);}to{opacity:1;transform:translateY(0) scale(1);}}
 @media(prefers-reduced-motion:no-preference){html:not([data-warm-reduced-motion=true]) [data-family-stagger-enter=true] .solis-family-stagger{animation:solis-family-stagger-in .52s var(--solis-ease) backwards;animation-delay:calc(18ms + var(--solis-family-index,0)*52ms);}html:not([data-warm-reduced-motion=true]) :is([data-solis-family-view=chat][data-family-active=true],[data-solis-family-view=space])[data-family-section-enter=true]{animation:solis-sub-in .38s cubic-bezier(.19,1,.22,1) backwards;}}
 /* Actual chat retains scroll/virtualization/draft ownership, just its glass layout. */
-[data-solis-shell] [data-solis-family-view=chat]{width:min(100%,1200px);padding:16px 24px;gap:14px;align-self:center;}
+[data-solis-shell] [data-solis-family-view=chat]{width:min(100%,var(--solis-frame-width,1200px));padding:16px 24px;gap:14px;align-self:center;}
 [data-solis-shell] [data-solis-family-view=chat][data-warm-family-chat]{border:0!important;border-radius:0!important;background:transparent!important;}
 [data-solis-shell] [data-solis-family-view=chat]>aside,[data-solis-shell] [data-solis-family-view=chat]>section{min-width:0;border:1px solid var(--solis-card-border)!important;border-radius:20px!important;background:var(--solis-surface)!important;box-shadow:inset 0 1px 0 var(--solis-rim-top),var(--solis-shadow);backdrop-filter:blur(20px) saturate(160%);overflow:hidden;}
 [data-solis-shell] [data-solis-family-view=chat] :is(main,footer,[data-terra-mobile-header],#chat-search){background:transparent!important;}
@@ -71,4 +71,10 @@
  .solis-family-avatar,.solis-family-integration-icon{width:36px;height:36px;border-radius:12px;}
  .solis-family-detail{padding:10px 0;}
  .solis-family-integration{padding:8px;}
+}
+
+/* Wide conversation panels give room to the interface, not to unbounded
+   prose. Both sent and received messages retain their original anchors. */
+@media(min-width:1200px){
+ [data-solis-shell] [data-solis-family-view=chat] :is([data-chat-bubble],[data-chat-direction=sent]>div:has(>[data-testid=chat-message-text])){max-inline-size:70ch;}
 }

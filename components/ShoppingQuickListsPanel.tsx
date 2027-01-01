@@ -43,7 +43,7 @@ const BUILTIN: Pick<SavedShoppingList,'id'|'name'|'items'>[] = [
 
 export const ShoppingQuickListsPanel: React.FC<Props> = ({ items, members, dedicatedPantry=false, pantryOpen, onPantryChange }) => {
   const { familyId, user } = useAuth();
-  const { shoppingReady, pantry } = useData();
+  const { shoppingReady, pantry,beginWorkspaceMutation } = useData();
   const [section, setSection] = useState<'templates' | 'history' | 'pantry' | null>(!dedicatedPantry&&pantryOpen?'pantry':null);
   useEffect(()=>{if(!dedicatedPantry&&pantryOpen!==undefined)setSection(current=>pantryOpen?'pantry':current==='pantry'?null:current);},[pantryOpen,dedicatedPantry]);
   const [templates, setTemplates] = useState<SavedShoppingList[]>([]);
@@ -120,7 +120,9 @@ export const ShoppingQuickListsPanel: React.FC<Props> = ({ items, members, dedic
     if (products.length === 0) throw new Error('Нет товаров для добавления');
     const memberId = resolveShoppingMemberId(members, user?.uid);
     const incoming = products.map(p => ({ ...p, memberId, completed: false }));
+    const currentWorkspace=beginWorkspaceMutation('shopping');
     const changes = await saveShoppingMerge(familyId, items, incoming, memberId);
+    if(!currentWorkspace())return;
     recordCommittedShoppingEvents(changes.purchaseEvents);
     // Firestore listener updates the actual shared list; do not replace another
     // family member's fresh list with our outdated local snapshot.
@@ -130,14 +132,18 @@ export const ShoppingQuickListsPanel: React.FC<Props> = ({ items, members, dedic
 
   const saveTemplate = () => execute(async () => {
     if (!familyId) throw new Error('Семейный аккаунт ещё не подключён');
+    const currentWorkspace=beginWorkspaceMutation('shopping');
     await saveFamilyShoppingTemplate(familyId, templateName, items, generateUniqueId());
+    if(!currentWorkspace())return;
     setTemplateName('');
     toast.success('Быстрый список сохранён для семьи');
   });
 
   const removeTemplate = (id: string) => execute(async () => {
     if (!familyId) throw new Error('Семейный аккаунт ещё не подключён');
+    const currentWorkspace=beginWorkspaceMutation('shopping');
     await deleteFamilyShoppingTemplate(familyId, id);
+    if(!currentWorkspace())return;
     toast.success('Быстрый список удалён');
   });
 
@@ -171,7 +177,7 @@ export const ShoppingQuickListsPanel: React.FC<Props> = ({ items, members, dedic
                   <Plus size={13} className="inline mr-1"/>{t.name} · {t.items.length}
                 </button>
                 {!t.id.startsWith('preset-') && (
-                  <button type="button" disabled={saving} onClick={() => void removeTemplate(t.id)}
+                  <button type="button" disabled={saving||!shoppingReady} onClick={() => void removeTemplate(t.id)}
                     className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg p-2 text-[var(--terra-danger-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" aria-label={`Удалить шаблон ${t.name}`}><Trash2 size={14}/></button>
                 )}
               </div>
@@ -180,13 +186,13 @@ export const ShoppingQuickListsPanel: React.FC<Props> = ({ items, members, dedic
           {previewTemplate&&<section aria-label="Состав быстрого списка" className="rounded-xl border border-[var(--terra-border)] p-3 space-y-2">
             <h3 className="font-semibold text-sm">{previewTemplate.name}</h3>
             <ul className="divide-y divide-[var(--terra-border)] max-h-[min(32dvh,16rem)] overflow-y-auto overscroll-contain">{previewTemplate.items.map((product,index)=><li key={index} className="flex flex-wrap justify-between gap-2 py-2 text-sm"><span className="min-w-0 break-words">{product.title}</span><span className="tabular-nums">{product.amount} {product.unit}</span></li>)}</ul>
-            <div className="flex flex-wrap gap-2"><button type="button" disabled={saving} onClick={()=>void addProducts(previewTemplate.items)} className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_PRIMARY}>Добавить в список ({previewTemplate.items.length})</button><button type="button" onClick={()=>setPreviewId(null)} disabled={saving} className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_IDLE}>Отмена</button></div>
+            <div className="flex flex-wrap gap-2"><button type="button" disabled={saving||!shoppingReady} onClick={()=>void addProducts(previewTemplate.items)} className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_PRIMARY}>Добавить в список ({previewTemplate.items.length})</button><button type="button" onClick={()=>setPreviewId(null)} disabled={saving} className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_IDLE}>Отмена</button></div>
           </section>}
           <form onSubmit={e => { e.preventDefault(); void saveTemplate(); }} className="flex gap-2 flex-wrap">
             <input value={templateName} onChange={e=>setTemplateName(e.target.value)}
               maxLength={60} placeholder="Название своего списка" aria-label="Название нового списка"
               className="min-h-[44px] min-w-0 flex-1 rounded-xl bg-[var(--terra-soft)] text-[var(--terra-ink)] border border-[var(--terra-border)] px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"/>
-            <button type="submit" disabled={saving || !templateName.trim() || !items.some(item=>!item.completed&&item.title.trim())}
+            <button type="submit" disabled={saving || !shoppingReady || !templateName.trim() || !items.some(item=>!item.completed&&item.title.trim())}
               className="min-h-[44px] rounded-xl bg-[var(--terra-primary-solid)] px-3 py-2 text-xs font-semibold text-[var(--terra-on-primary)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
               {saving ? <Loader2 size={16} className="animate-spin"/> : 'Сохранить текущие'}
             </button>
@@ -199,7 +205,7 @@ export const ShoppingQuickListsPanel: React.FC<Props> = ({ items, members, dedic
           {libraryFamily===familyId&&!libraryError&&<section aria-label="Частые покупки" data-testid="family-frequent-purchases" className="space-y-2 border-b border-[var(--terra-border)] pb-3">
             <h3 className="text-sm font-semibold">Частые покупки</h3>
             {frequent.length?<><p className="text-xs text-[var(--terra-muted)]">По последним {history.length} покупкам семьи</p>
-              <div className="flex flex-wrap gap-2">{frequent.map(({purchaseCount,...product})=><button type="button" key={product.title.toLocaleLowerCase('ru-RU')+'|'+product.unit} disabled={saving}
+              <div className="flex flex-wrap gap-2">{frequent.map(({purchaseCount,...product})=><button type="button" key={product.title.toLocaleLowerCase('ru-RU')+'|'+product.unit} disabled={saving||!shoppingReady}
                 aria-label={'Повторить частую покупку: '+product.title+' '+product.unit} onClick={()=>void addProducts([product])}
                 className={TOOLBAR_ACTION_IDLE+" min-h-[44px] min-w-0 max-w-full flex items-center gap-2 rounded-xl border border-[var(--terra-border)] px-3 py-2 text-sm text-left focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] disabled:opacity-50"}>
                 <span className="min-w-0 [overflow-wrap:anywhere]">{product.title} · {product.amount} {product.unit}</span>
@@ -208,7 +214,7 @@ export const ShoppingQuickListsPanel: React.FC<Props> = ({ items, members, dedic
           </section>}
           <div className="flex justify-between gap-2 items-center flex-wrap">
             <p className="text-sm font-semibold">Недавние покупки</p>
-            <button type="button" disabled={saving || recent.length===0}
+            <button type="button" disabled={saving || !shoppingReady || recent.length===0}
               onClick={() => void addProducts(recent)}
               className="min-h-[44px] px-3 py-2 bg-[var(--terra-primary-solid)] text-white rounded-xl text-xs font-semibold disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
               Повторить последние ({recent.length})
@@ -217,7 +223,7 @@ export const ShoppingQuickListsPanel: React.FC<Props> = ({ items, members, dedic
           {libraryError?<p role="alert" className="text-sm text-[var(--terra-danger-text)]">Не удалось загрузить историю покупок.</p>:recent.length===0&&<p className="text-sm text-[var(--terra-muted)]">{familyId&&libraryFamily!==familyId?'История загружается.':'Купленных товаров пока нет.'}</p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-[min(32dvh,16rem)] overflow-y-auto overscroll-contain">
             {recent.map(p=>(
-              <button key={p.title.toLowerCase()+'|'+p.unit} type="button" disabled={saving}
+              <button key={p.title.toLowerCase()+'|'+p.unit} type="button" disabled={saving||!shoppingReady}
                 onClick={() => void addProducts([p])}
                 className="min-h-[44px] flex justify-between items-center text-left gap-2 rounded-xl border border-[var(--terra-border)] px-3 py-2 text-sm text-[var(--terra-ink)] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
                 <span className="min-w-0 break-words">

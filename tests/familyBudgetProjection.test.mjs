@@ -49,8 +49,8 @@ test('Budget uses family projection for shared available money, independent of m
  assert.match(source,/calculateFamilyBudgetProjection\(/);
  assert.match(source,/monthTransactions: familyMonthTransactions/);
  assert.match(source,/transactions: transactions/);
- assert.match(source,/Семейный ориентир в день/);
- assert.match(source,/Доступно семье до зарплаты/);
+ assert.match(source,/Семейный утренний ориентир/);
+ assert.match(source,/Семье доступно сейчас после резерва/);
 });
 
 test('display-only projection credits a family payment without adding the other member income or bills',()=>{

@@ -1,6 +1,6 @@
 
 import { 
-  collection, doc, setDoc, addDoc, updateDoc, deleteDoc, deleteField, getDoc, getDocFromServer,
+  collection, doc, setDoc, addDoc, updateDoc, deleteDoc, deleteField, FieldPath, getDoc, getDocFromServer,
   onSnapshot, query, orderBy, where, limit, getDocs, getDocsFromServer, writeBatch, runTransaction, arrayUnion, arrayRemove 
 } from 'firebase/firestore';
 import type { DocumentReference, DocumentData } from 'firebase/firestore';
@@ -10,10 +10,13 @@ import { assertAlfaSavedOwner, verifyAlfaSavedRows } from './alfaSavedOwner';
 import { nextShoppingAmount } from './shoppingAmount';
 import { planShoppingCompletion,planShoppingEdit } from './warmShoppingCompletion';
 import { mergeOrRestoreShoppingItems, sameShoppingProduct } from './shoppingManager';
-import { planDebtExpenseLink, assertDebtLinkHistorySafe, assertDebtEditUnchanged, assertMandatoryPaymentUnchanged, projectDebtHistoryLinks, type MandatoryPaymentSnapshot } from './debtEdit';
+import { planDebtExpenseLink, assertDebtLinkHistorySafe, assertDebtEditUnchanged, assertMandatoryPaymentUnchanged, projectDebtHistoryLinks,assertLinkedAmountRepairConfirmed,assertLinkedAmountBundleSafe, type MandatoryPaymentSnapshot } from './debtEdit';
 import { savingsGoalDetailsPatch } from './savingsGoalDetails';
 import {assertSavingsAccountOpening,sameSavingsAccountOpening,savingsAccountOpeningKey,assertSavingsTransferWrite,assertSavingsTransferOpening} from './savingsAccount';
 import {budgetTransactionDay} from './budgetFinancialMath';
+import {categoryLimitKey,assertCategoryLimitUnchanged,validCategoryLimitWrite,assertCategoryDeletionWithoutLimit,type CategoryLimitEntry,type CategoryLimitScope} from './categoryLimitMutation';
+import {assertExplicitLinkSourceUnchanged,assertExplicitLinkCatalogUnchanged,planExplicitPaymentLinkEdit,assertOrdinaryEditKeepsExplicitLinks,type ExplicitPaymentLinkPlan} from './explicitPaymentLinkEdit';
+import {assertPaymentLinksUnchanged,type PaymentLinkSnapshot} from './transactionMutation';
 import type {SavingsAccountOpening,SavingsAccountScope} from '../types';
 import { savingsContributionKopecks, nextSavingsGoalAmount, assertGoalDeletionSafe } from './transactionSavingsConsistency';
 import { isSavingsTransfer as isSavingsTransferForRepair } from './savingsSync';
@@ -197,6 +200,53 @@ export const saveAppSettingsPatch = async (
   if (Object.keys(sharedPart).length || Object.keys(userPart).length) await batch.commit();
 };
 
+/** One explicit map-key mutation, with confirmed policy and compare-and-set. */
+export async function saveCategoryLimit(
+ familyId:string,uid:string,memberId:string,householdPolicy:'family'|'personal',
+ scope:CategoryLimitScope,id:string,expected:CategoryLimitEntry,next:number|null
+):Promise<void>{
+ if(!familyId||!uid||!memberId||!id||auth.currentUser?.uid!==uid||householdPolicy==='personal'&&scope!=='personal'||next!==null&&!validCategoryLimitWrite(next))throw new Error('Неверные параметры лимита или область бюджета.');
+ const key=categoryLimitKey(scope);
+ const ref=scope==='personal'?doc(db,'families',familyId,'members',uid,'config','settings'):doc(db,'families',familyId,'config','settings');
+ await runTransaction(db,async t=>{
+  const family=await t.get(doc(db,'families',familyId));
+  const profile=await t.get(doc(db,'families',familyId,'members',memberId));
+  const current=await t.get(ref);
+  const category=next===null?null:await t.get(doc(db,'families',familyId,'categories',id));
+  if(category&&!category.exists())throw new Error('Категория уже удалена. Обновите список.');
+  if(auth.currentUser?.uid!==uid||!family.exists()||!family.data().members?.includes(uid)||(family.data().budgetPolicy??'family')!==householdPolicy||!profile.exists()||profile.data().userId!==uid)throw new Error('Область бюджета изменилась.');
+  assertCategoryLimitUnchanged(current.data()?.[key],id,expected);
+  // FieldPath treats ids containing dots literally. Never replace the whole map.
+  if(next===null){
+   if(expected.exists&&current.exists())t.update(ref,new FieldPath(key,id),deleteField());
+  }else if(current.exists())t.update(ref,new FieldPath(key,id),next);
+  else t.set(ref,{[key]:{[id]:next}});
+ });
+}
+
+/**
+ * Serialize category deletion against simultaneous scoped category-limit writes.
+ * Only one actual household account is allowed; no other member's private reads.
+ * Other dependencies are still conservatively checked by the existing caller.
+ */
+export async function deleteCategoryWithoutLimits(familyId:string,uid:string,memberId:string,expected:Category):Promise<void>{
+ if(!familyId||!uid||!memberId||!expected.id||auth.currentUser?.uid!==uid)throw new Error('Область бюджета изменилась.');
+ const ref=doc(db,'families',familyId,'categories',expected.id);
+ await runTransaction(db,async t=>{
+  const family=await t.get(doc(db,'families',familyId));
+  if(auth.currentUser?.uid!==uid||!family.exists()||family.data().ownerId!==uid||(family.data().budgetPolicy??'family')!=='family'||!Array.isArray(family.data().members)||family.data().members.length!==1||family.data().members[0]!==uid)throw new Error('Удаление общей категории доступно только владельцу одиночного бюджета.');
+  const profile=await t.get(doc(db,'families',familyId,'members',memberId));
+  const category=await t.get(ref);
+  const shared=await t.get(doc(db,'families',familyId,'config','settings'));
+  const personal=await t.get(doc(db,'families',familyId,'members',uid,'config','settings'));
+  if(auth.currentUser?.uid!==uid||!profile.exists()||profile.data().userId!==uid||!category.exists())throw new Error('Категория или личный профиль изменились.');
+  const stored=category.data();
+  if(stored.label!==expected.label||(stored.parentId??null)!==(expected.parentId??null)||(stored.transactionType??null)!==(expected.transactionType??null))throw new Error('Категория изменена в другой сессии.');
+  assertCategoryDeletionWithoutLimit(shared.data()?.categoryBudgets,personal.data()?.personalCategoryBudgets,expected.id);
+  t.delete(ref);
+ });
+}
+
 /** Replace one coherent opening map; reject a stale draft. */
 export async function saveSavingsAccountOpening(
  familyId:string,uid:string,scope:SavingsAccountScope,
@@ -249,6 +299,7 @@ export const commitMandatoryPaymentBundle = async (
     for (let i=0; i<existingDebts.length; i++) {
       if (!existingDebts[i].exists()) throw new Error('Связанный долг удалён. Обновите данные и повторите.');
       if(expected||debtChanges[i].expected)assertDebtEditUnchanged(debtChanges[i].expected??null,{...existingDebts[i].data(),id:debtChanges[i].id} as Debt,'Данные долга изменились. Повторите действие.');
+      if(expected)assertLinkedAmountBundleSafe(storedExpenses,changes.mandatoryExpenses,config.data()?.manualPaidExpenses,changes.manualPaidExpenses,{...existingDebts[i].data(),id:debtChanges[i].id} as Debt,debtChanges[i].changes);
     }
     const paid=changes.manualPaidExpenses??{};
     if(!expected||Object.keys(paid).length||JSON.stringify(changes.mandatoryExpenses)!==JSON.stringify(expected.mandatoryExpenses))transaction.set(configRef, cleanForFirestore({mandatoryExpenses:changes.mandatoryExpenses,...(Object.keys(paid).length?{manualPaidExpenses:paid}:{})}), {merge: true});
@@ -259,7 +310,7 @@ export const commitMandatoryPaymentBundle = async (
 };
 
 /** Atomic create/edit of a debt and its reciprocal mandatory-expense link. */
-export async function commitDebtEdit(familyId:string,uid:string,personalMemberId:string|undefined,debt:Debt,creating:boolean,expected:Debt|null):Promise<void>{
+export async function commitDebtEdit(familyId:string,uid:string,personalMemberId:string|undefined,debt:Debt,creating:boolean,expected:Debt|null,expectedSettings?:MandatoryPaymentSnapshot,confirmAmountRepair=false):Promise<void>{
   if(!familyId||!uid||auth.currentUser?.uid!==uid||!debt.id)throw new Error('Семейный профиль недоступен');
   const familyRef=doc(db,'families',familyId);
   const configRef=personalMemberId?doc(db,'families',familyId,'members',uid,'config','settings'):doc(db,'families',familyId,'config','settings');
@@ -282,8 +333,10 @@ export async function commitDebtEdit(familyId:string,uid:string,personalMemberId
     if(personalMemberId&&!Array.isArray(stored))throw new Error('Личные платежи ещё не перенесены');
     if(stored!==undefined&&!Array.isArray(stored))throw new Error('Список обязательных платежей повреждён');
     const expenses=(stored??[]) as AppSettings['mandatoryExpenses'];
-    const updated=planDebtExpenseLink(expenses,debt);
     const paidField=personalMemberId?'personalManualPaidExpenses':'manualPaidExpenses';
+    if(expectedSettings)assertMandatoryPaymentUnchanged(expectedSettings,expenses,config.data()?.[paidField]);
+    assertLinkedAmountRepairConfirmed(expenses,creating?null:{...previous.data(),id:debt.id} as Debt,debt,confirmAmountRepair);
+    const updated=planDebtExpenseLink(expenses,debt);
     assertDebtLinkHistorySafe(projectDebtHistoryLinks(expenses,creating?null:{...previous.data(),id:debt.id} as Debt),projectDebtHistoryLinks(updated,debt),config.data()?.[paidField]);
     if(personalMemberId&&updated.some(e=>e.memberId!==personalMemberId))throw new Error('Обязательный платёж принадлежит другому участнику');
     // Only change the link list; never overwrite concurrently updated payment history.
@@ -598,8 +651,61 @@ export async function updateSavingsGoalDetails(familyId:string,uid:string,origin
  });
 }
 
+/** Dedicated link-only mutation. Query is a preflight membership/catalog check;
+ * web Firestore cannot transactionally query a collection. Reread all known debt
+ * docs and the entire authoritative config in the transaction. Canonical app
+ * link writers update that config atomically; arbitrary rogue-client phantoms
+ * cannot be proved absent, so unsupported legacy graph shapes stay blocked. */
+export async function commitExplicitPaymentLinkEdit(input:{
+ familyId:string;uid:string;ownerId:string;householdPersonal:boolean;source:Transaction;expectedSettings:MandatoryPaymentSnapshot;expectedDebts:readonly Debt[];plan:ExplicitPaymentLinkPlan;
+},assertScope:()=>void):Promise<void>{
+ const {familyId,uid,ownerId,householdPersonal,source,expectedSettings,expectedDebts,plan}=input;
+ const check=()=>{assertScope();if(auth.currentUser?.uid!==uid||!familyId||!ownerId||source.memberId!==ownerId)throw new Error('Профиль изменился. Откройте операцию заново.');};
+ check();
+ if(expectedDebts.length>100)throw new Error('Список долгов слишком велик для безопасной сверки.');
+ const debtsCollection=collection(db,'families',familyId,'debts');
+ const readable=householdPersonal?query(debtsCollection,where('memberId','==',ownerId),limit(101)):query(debtsCollection,limit(101));
+ const complete=await getDocsFromServer(readable);check();
+ if(complete.size>100)throw new Error('Список долгов слишком велик для безопасной сверки.');
+ const serverDebts=complete.docs.map(row=>({...row.data(),id:row.id} as Debt));
+ assertExplicitLinkCatalogUnchanged(expectedDebts,serverDebts);
+ const familyRef=doc(db,'families',familyId),memberRef=doc(db,'families',familyId,'members',ownerId);
+ const configRef=householdPersonal?doc(db,'families',familyId,'members',uid,'config','settings'):doc(db,'families',familyId,'config','settings');
+ const sourceRef=doc(db,'families',familyId,'transactions',source.id);
+ const billField=householdPersonal?'personalMandatoryExpenses':'mandatoryExpenses',markField=householdPersonal?'personalManualPaidExpenses':'manualPaidExpenses';
+ await runTransaction(db,async transaction=>{
+  check();
+  const [family,member,config,saved,...debtSnapshots]=await Promise.all([
+    transaction.get(familyRef),transaction.get(memberRef),transaction.get(configRef),transaction.get(sourceRef),
+    ...serverDebts.map(debt=>transaction.get(doc(debtsCollection,debt.id)))
+  ]);
+  check();
+  const policy=family.data()?.budgetPolicy??'family';
+  if(!family.exists()||!family.data()?.members?.includes(uid)||policy!==(householdPersonal?'personal':'family')||!member.exists()||member.data()?.userId!==uid||!saved.exists())throw new Error('Профиль или операция недоступны.');
+  const current={...saved.data(),id:saved.id} as Transaction;
+  assertExplicitLinkSourceUnchanged(source,current);
+  const storedBills=config.data()?.[billField],history=config.data()?.[markField];
+  if(!Array.isArray(storedBills))throw new Error('Каталог обязательств недоступен.');
+  assertMandatoryPaymentUnchanged(expectedSettings,storedBills,history);
+  if(debtSnapshots.some(row=>!row.exists()))throw new Error('Список долгов изменился. Откройте операцию заново.');
+  const actualDebts=debtSnapshots.map(row=>({...row.data(),id:row.id} as Debt));
+  assertExplicitLinkCatalogUnchanged(expectedDebts,actualDebts);
+  const verified=planExplicitPaymentLinkEdit({source:current,targetBillId:plan.next?.billId??null,bills:storedBills,debts:actualDebts,manualPaidExpenses:history,ownerId,asOfDay:budgetTransactionDay(new Date().toISOString())??''});
+  if(JSON.stringify(verified)!==JSON.stringify(plan))throw new Error('Назначение операции изменилось. Подтвердите его заново.');
+  check();
+  transaction.update(sourceRef,{linkedExpenseId:verified.patch.linkedExpenseId??deleteField(),linkedDebtId:verified.patch.linkedDebtId??deleteField()});
+ });
+ check();
+ const verified=await getDocFromServer(sourceRef);check();
+ if(!verified.exists())throw new Error('Результат сохранения не подтверждён. Проверьте историю операций.');
+ const actual={...verified.data(),id:verified.id} as Transaction;
+ // Verify all original fields except the two intentionally changed links.
+ const expectedAfter={...source,linkedExpenseId:plan.patch.linkedExpenseId??undefined,linkedDebtId:plan.patch.linkedDebtId??undefined};
+ try{assertExplicitLinkSourceUnchanged(expectedAfter,actual);}catch{throw new Error('Изменение отправлено, но результат сверки изменился. Проверьте историю операций.');}
+}
+
 export const saveTransactionWithGoal = async (
-  familyId: string, transaction: Transaction, isEdit: boolean, goal?: SavingsGoal, idempotentInternalImport=false
+  familyId: string, transaction: Transaction, isEdit: boolean, goal?: SavingsGoal, idempotentInternalImport=false,expectedPaymentLinks?:PaymentLinkSnapshot
 ) => {
   if (!familyId) throw new Error('No family ID');
   const txRef=doc(db,'families',familyId,'transactions',transaction.id);
@@ -614,6 +720,7 @@ export const saveTransactionWithGoal = async (
     if(isEdit && !saved.exists())throw new Error('Операция была удалена другим пользователем');
     if(!isEdit && saved.exists())throw new Error('Операция уже существует');
     const previous=saved.exists()?saved.data() as Transaction:null;
+    if(isEdit&&previous){if(expectedPaymentLinks)assertPaymentLinksUnchanged(expectedPaymentLinks,previous);assertOrdinaryEditKeepsExplicitLinks(previous,transaction);}
     assertSavingsTransferWrite(previous,transaction);
     if(transaction.savingsAccountScope!==undefined){
       const uid=auth.currentUser?.uid;
@@ -1244,6 +1351,7 @@ export async function commitPersonalMandatoryPaymentBundle(
       const debt=debts[i];
       if(!debt.exists()||debt.data()?.memberId!==memberId)throw new Error('Связанный долг недоступен');
       if(expected||debtChanges[i].expected)assertDebtEditUnchanged(debtChanges[i].expected??null,{...debt.data(),id:debtChanges[i].id} as Debt,'Данные долга изменились. Повторите действие.');
+      if(expected)assertLinkedAmountBundleSafe(config.data()!.personalMandatoryExpenses,changes.mandatoryExpenses,config.data()?.personalManualPaidExpenses,paid,{...debt.data(),id:debtChanges[i].id} as Debt,debtChanges[i].changes);
     }
     const mergedPaid={...(config.data()?.personalManualPaidExpenses??{}),...paid} as Record<string,string[]>;
     for(const entries of Object.values(mergedPaid)){

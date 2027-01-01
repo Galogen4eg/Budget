@@ -1,3 +1,5 @@
+import {paymentDueDate,localPaymentMonth} from './paymentDueCalendar.ts';
+import {allocatePaymentEvidence,hasNoScheduledDebtPayment,budgetTransactionDay,type PaymentDebtRef} from './budgetFinancialMath.ts';
 import type { FamilyEvent, MandatoryExpense } from '../types';
 import { eventDateTime, formatLocalCalendarDate } from './calendarDates.ts';
 
@@ -17,17 +19,19 @@ export function dueCalendarNotifications(
      .map(lead=>({id:`${event.id}:${event.date}:${lead}`,eventId:event.seriesId||event.id,title:event.title,date:event.date,leadMinutes:lead}));
  });
 }
-export function paymentAgenda(payments:readonly MandatoryExpense[],month:Date,paidByMonth:Record<string,string[]>={}):FamilyEvent[]{
+export function paymentAgenda(payments:readonly MandatoryExpense[],month:Date,paidByMonth:Record<string,string[]>={},debts?:readonly PaymentDebtRef[],asOfDay:string=budgetTransactionDay(new Date().toISOString())??''):FamilyEvent[]{
  const year=month.getFullYear(),m=month.getMonth();
- const days=new Date(year,m+1,0).getDate();
- const monthKey=`${year}-${String(m+1).padStart(2,'0')}`;
+ const monthKey=localPaymentMonth(month);
+ const evidence=debts?allocatePaymentEvidence({bills:payments,debts,transactions:[]}).byBill:undefined;
  const paid=new Set(paidByMonth[monthKey]||[]);
- return payments.filter(p=>Number.isFinite(p.day)&&p.day>0&&!paid.has(p.id)).map(p=>({
-  id:`mandatory:${p.id}:${year}:${m+1}`,date:formatLocalCalendarDate(new Date(year,m,Math.min(p.day,days))),
+ return payments.flatMap(p=>{const date=paymentDueDate(monthKey,p.day);
+ if(!date||paid.has(p.id)||hasNoScheduledDebtPayment(evidence?.get(p.id)?.linkedDebtBalance,{monthKey,asOfDay}))return [];
+ return [{
+  id:`mandatory:${p.id}:${year}:${m+1}`,date,
   title:`Оплатить: ${p.name}`,description:`Плановый платёж: ${p.amount} ₽`,
   time:'09:00',duration:0.25,memberIds:p.memberId?[p.memberId]:[],
   linkedExpenseId:p.id,kind:'task' as const,reminders:p.remind?[1440]:[]
- }));
+ }];});
 }
 
 export function parseCustomCalendarReminder(value:string,unit:'min'|'hour'|'day'):number|null {

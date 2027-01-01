@@ -38,7 +38,7 @@ test('readiness, private isolation, scoped memory and forbidden filters',()=>{
 test('budget reserve, calendar, payment state, goals and shopping use app data',()=>{
  const results=executeAssistantTools([{tool:'payments'},{tool:'budget'},{tool:'agenda'},{tool:'goals'},{tool:'shopping'}],base);
  assert.equal(results[0].items.items[0].amountNeeded,100);
- assert.equal(results[1].available,4900);assert.equal(results[1].daysUntilSalary,9);
+ assert.equal(results[1].available,4800);assert.equal(results[1].daysUntilSalary,9);
  assert.equal(results[2].items.total,2);assert.equal(results[3].items.items[0].remaining,100);
  assert.equal(results[4].items.total,2);
  assert.ok(JSON.parse(buildAnswerContext(results,[],base)).results.length===5);

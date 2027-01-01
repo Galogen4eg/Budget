@@ -26,14 +26,14 @@ test('iteration 72: nested expense categories count once and preserve kopecks',(
 });
 
 test('iteration 72: overview uses same category allocation as Budget',()=>{
- assert.ok(source.includes('buildBudgetCategoryBreakdown(currentMonthTransactions, categories)'));
+ assert.ok(source.includes('buildBudgetCategoryBreakdown(actualMonthTransactions, categories)'));
  assert.ok(source.includes('const total = sumMoney(grouped.map(category => category.sum))'));
  assert.ok(!source.includes('const effectiveCatId = cat?.parentId || t.category'));
 });
 
 test('iteration 72: personal chart does not pretend family daily/monthly limit is personal',()=>{
  assert.match(source,/const guideApplicable = budgetMode === 'family' \|\| personalOnly;/);
- assert.match(source,/const chartDailyLimit = overviewChartGuide\('day', settings\.targetMonthlyBudget, dailyLimit, guideApplicable\)\.value;/);
+ assert.match(source,/const chartDailyLimit = 0;/);
  assert.match(source,/const actualMonthlyLimit=overviewChartGuide\('month',settings\.targetMonthlyBudget,dailyLimit,guideApplicable\)\.value;/);
  assert.match(source,/const monthlyLimit = previewMonthlyLimit;/);
  assert.match(source,/const previewMonthlyLimit=parsedPreview\?\?totalMonthlyLimit;/);

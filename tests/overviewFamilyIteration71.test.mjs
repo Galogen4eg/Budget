@@ -33,7 +33,7 @@ test('iteration 71: overview computes shared money outside filtered personal his
  assert.ok(src.includes('const sharedLedger = familyProjection.ledger'));
  assert.ok(src.includes('const reservedAmount = familyProjection.reservedAmount'));
  assert.ok(src.includes('const availableBalance = familyProjection.availableBalance'));
- assert.ok(src.includes('budgetDailyLimit(sharedLedger, reservedAmount, daysRemaining)'));
+ assert.ok(src.includes('const dailyGuide=familyProjection.dailyGuide'));
  assert.ok(src.includes('totalBalance={sharedLedger}'));
 });
 
@@ -50,7 +50,7 @@ test('iteration 71: overview manual bill status is shared and atomic with linked
  assert.match(bulk,/planMandatoryDebtChanges\(expenseIds,debts,allTransactions,financialSettings,activeMonth,true\)/);
  assert.match(bulk,/}, debtChanges\);/);
  const planner=readFileSync(new URL('../utils/debtPaymentSync.ts',import.meta.url),'utf8');
- assert.match(planner,/planLinkedDebtPaymentChange\(link\.debt,bill,transactions,settings,month,paid\)/);
+ assert.match(planner,/planLinkedDebtPaymentChange\(link\.debt,bill,transactions,settings,month,paid,\{bills,debts,asOfDay:/);
  assert.match(planner,/expected:link\.debt/);
  assert.ok(!src.includes('const myMemberId = currentMember.id;'));
 });
@@ -60,15 +60,16 @@ test('iteration 71: reserve UI remains family wide, keyboard accessible, and mon
  assert.ok(src.includes('Открыть подробности семейного резерва'));
  assert.match(src,/personalOnly\?'Резерв':'Семейный резерв'/i);
  assert.match(src,/personalOnly\?'Открыть подробности резерва':'Открыть подробности семейного резерва'/i);
- assert.match(src,/onClick=\{\(\) => personalOpeningKnown\?setIsReserveModalOpen\(true\):onOpenSettings\(\)\}/);
+ assert.match(src,/reserveLinkAvailable=catalogReady&&personalOpeningKnown/);
+ assert.match(src,/onClick=\{\(\) => reserveLinkAvailable\?setIsReserveModalOpen\(true\):onOpenSettings\(\)\}/);
  assert.ok(src.includes('return formatBudgetMoney(num)'));
  assert.ok(!src.includes("return Math.round(num).toLocaleString('ru-RU')"));
 });
 
 test('iteration 71: today spend is compared against shared daily allowance',()=>{
- assert.ok(src.includes("return transactions.filter(t => {"));
- assert.ok(src.includes('sumMoney(todayTransactions.map(t => t.amount))'));
- assert.ok(src.includes('budgetDailyLimit(sharedLedger, reservedAmount, daysRemaining)'));
+ assert.ok(src.includes("dailyGuide?.actualSpent??0"));
+ assert.ok(src.includes('dailyGuide!.outsideReserveSpent'));
+ assert.ok(src.includes('const dailyGuide=familyProjection.dailyGuide'));
 });
 
 test('personal display filters finance without changing shared bill writes',()=>{
@@ -76,5 +77,5 @@ test('personal display filters finance without changing shared bill writes',()=>
  assert.ok(src.includes('displayGoals:goals'));
  assert.ok(src.includes('mandatoryExpenses:financialSettings.mandatoryExpenses'));
  assert.ok(src.includes('financialSettings.manualPaidExpenses?.[currentMonthKey]'));
- assert.ok(src.includes('personalOpeningKnown ? budgetDailyLimit'));
+ assert.ok(src.includes('const guideKnown=reserveKnown&&dailyGuide?.allowance!=null'));
 });

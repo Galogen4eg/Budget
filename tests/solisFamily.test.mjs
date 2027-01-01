@@ -27,7 +27,7 @@ test('Unconfirmed and previous scopes never surface member rows or prior owner',
 test('Summary only consumes authoritative member read and explicitly known personal opening',()=>{
  const data=read('contexts/DataContext.tsx'),view=read('components/SolisFamilyWorkspace.tsx'),db=read('utils/db.ts');
  assert.match(data,/ownerUid:value.ownerUid/);assert.match(db,/sharedRead=readStatus\(doc.metadata\);sharedPending=doc.metadata.hasPendingWrites;reportRead\(\)/);assert.match(db,/userRead=readStatus\(doc.metadata\);userPending=doc.metadata.hasPendingWrites;reportRead\(\)/);assert.match(data,/familySettingsRead.status!=='ready'\?familySettingsRead.status/);assert.match(view,/disabled=\{!membersReady\}/);assert.match(data,/metadata.fromCache\?'stale':metadata.hasPendingWrites\?'pending':'ready';setFamilyMemberView/);
- assert.match(data,/hasConfirmedPersonalOpening\(familySettingsStatus,familyWorkspace.ownMemberId,linkedMemberId,baseSettings.personalInitialBalance\)/);
+ assert.match(data,/hasConfirmedPersonalOpening\(financeSettingsStatus,familyWorkspace.ownMemberId,linkedMemberId,baseSettings.personalInitialBalance\)/);
  assert.equal(hasConfirmedPersonalOpening('ready','m1','m1',0),true);assert.equal(hasConfirmedPersonalOpening('ready','m1','m1',undefined),false);assert.equal(hasConfirmedPersonalOpening('ready','m1','m2',10),false);assert.equal(hasConfirmedPersonalOpening('pending','m1','m1',10),false);
  assert.match(view,/membersReady\?familyWorkspace.members.filter\(member=>!ownOnly\|\|member.id===familyWorkspace.ownMemberId\)/);
  assert.match(view,/policyReady&&familySettingsStatus==='ready'&&financialDataStatus==='ready'/);
@@ -142,6 +142,6 @@ test('Family Settings consumes only current confirmed roster and existing rule-a
  assert.match(source,/await createFamilyMemberWithInvitation\(currentFamilyId, newMember, confirmedMembers\)/);
  assert.match(source,/value=\{latestEditableMember\?editName:''\}/);assert.match(source,/value=\{latestEditableMember\?editEmail:''\}/);
  assert.match(source,/pendingMemberId\?\[\{id:pendingMemberId,name:''/);assert.match(source,/aria-disabled=\{!memberAuthorityReady\|\|undefined\}/);
- assert.match(app,/if\(tabScopeRef.current!==tabScope\)throw new Error\('Семейный аккаунт изменился'\);[\s\S]*?await updateItemsBatch\(familyId, 'members', m\);[\s\S]*?if\(tabScopeRef.current!==tabScope\)return;\s*setMembers\(m\)/);
+ assert.match(app,/const stillCurrent=beginMemberMutation\(\);[\s\S]*?await updateItemsBatch\(familyId,'members',changed\);[\s\S]*?if\(!stillCurrent\(\)\)throw new Error\('Семейный аккаунт изменился/);
  assert.match(settings,/await onJoinFamily\(targetId\);\s*\} catch \(e: any\) \{\s*toast.error\('Не удалось подключиться к семейному пространству/);
 });

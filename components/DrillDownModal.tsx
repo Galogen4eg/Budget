@@ -5,7 +5,7 @@ import {WarmFlowPeriod} from './drilldown/WarmFlowPeriod';
 import {warmFinancialRows,warmTransferRows,warmCategoryComparisons} from '../utils/warmFlows';
 import { buildAnalyticsSeries, chartBarPercent, analyticsPayeeName, scopeAnalyticsPayee, formatAnalyticsShare } from '../utils/analyticsPresentation';
 import {budgetCategoryDescendantIds,isUncategorizedBudgetExpense} from '../utils/budgetCategoryBreakdown';
-import { formatBudgetMoney, monthlyMoneyTotals, sumMoney, parseBudgetTransactionDate } from '../utils/budgetFinancialMath';
+import { formatBudgetMoney, monthlyMoneyTotals, sumMoney, parseBudgetTransactionDate,actualTransactionsThrough } from '../utils/budgetFinancialMath';
 import { groupBudgetTransactions } from '../utils/budgetUi';
 import {resolveAnalyticsCategoryLimit} from '../utils/analyticsCategoryLimit';
 import {overviewPeriodComparison,formatPeriodComparisonLabel} from '../utils/overviewPresentation';
@@ -52,6 +52,7 @@ interface DrillDownModalProps {
   onPeriodChange?:(date:Date)=>void;
   selectedDate?: Date | null;
   categoryBudgetScopeMatches:boolean;
+  actualAsOfDay?:string;
 }
 
 // A breakpoint crossing remounts the visual surface, not the live filters.
@@ -62,7 +63,7 @@ const DrillDownVisit: React.FC<DrillDownModalProps & {phase:ModalVisitPhase}> = 
   categoryId, merchantName, onClose, initialView, feedActions,
   transactions, setTransactions, settings, members, categories, 
   onLearnRule, onApplyRuleToExisting, onEditTransaction,
-  currentMonth, selectedDate, categoryBudgetScopeMatches,onPeriodChange
+  currentMonth, selectedDate, categoryBudgetScopeMatches,onPeriodChange,actualAsOfDay
 }) => {
   const open=phase.present;
   const formatAmount=(value:number)=>settings.privacyMode?'•••':formatBudgetMoney(value);
@@ -165,7 +166,7 @@ const DrillDownVisit: React.FC<DrillDownModalProps & {phase:ModalVisitPhase}> = 
   }, [parentCategory, categories, categoryId, isAllTransactions]);
 
   // Keep the initial category/merchant scope across both compared months.
-  const allScopeTransactions=useMemo(()=>transactions.filter(t=>{
+  const allScopeTransactions=useMemo(()=>(actualAsOfDay?actualTransactionsThrough(transactions,actualAsOfDay):transactions).filter(t=>{
     if(isAllTransactions)return true;
     if(merchantName){
       const query=merchantName.toLowerCase();
@@ -173,7 +174,7 @@ const DrillDownVisit: React.FC<DrillDownModalProps & {phase:ModalVisitPhase}> = 
     }
     if(isUncategorized)return isUncategorizedBudgetExpense(t,categoryById);
     return familyCategoryIds.includes(t.category);
-  }),[transactions,isAllTransactions,merchantName,isUncategorized,categoryById,familyCategoryIds]);
+  }),[transactions,actualAsOfDay,isAllTransactions,merchantName,isUncategorized,categoryById,familyCategoryIds]);
   const withinPeriod=useCallback((t:Transaction)=>{
     const date=parseBudgetTransactionDate(t.date);
     if(!Number.isFinite(date.getTime()))return false;
@@ -475,7 +476,7 @@ const DrillDownVisit: React.FC<DrillDownModalProps & {phase:ModalVisitPhase}> = 
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#EAF2EC] dark:bg-green-950/40 text-[#2A4C34] dark:text-green-300 tracking-wide uppercase">
-                  {viewMode === 'inspector' ? 'История операций' : 'Аналитика трат'}
+                  {actualAsOfDay?'Фактические операции':viewMode === 'inspector' ? 'История операций' : 'Аналитика трат'}
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-headline font-semibold text-[#2E3230] dark:text-white tracking-tight leading-snug truncate mt-0.5">

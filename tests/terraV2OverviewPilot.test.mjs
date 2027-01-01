@@ -71,7 +71,7 @@ test('empty month and week scope share presentation logic on mobile and desktop'
  assert.equal((overview.match(/onClick=\{openEmptyMonthOperation\}/g)||[]).length,2);
  assert.match(overview,/if\(date&&onOpenAddModalForDate\)onOpenAddModalForDate\(date\)/);
  assert.match(overview,/overviewUpcomingWeek\(realToday\)/);
- assert.match(overview,/e\.date >= weekStart && e\.date <= weekEnd/);
+ assert.match(overview,/upcomingAgenda\(events,weekStart,Math.round\(\(Date.parse\(weekEnd\)-Date.parse\(weekStart\)\)\/86400000\)\+1\)/);
  assert.equal((overview.match(/data-testid="overview-events-period"/g)||[]).length,2);
  assert.match(overview,/role="status" aria-atomic="true" data-testid="overview-daily-live-status"/);
  assert.match(overview,/overviewDailyStatusText\(Boolean\(settings\.privacyMode\)/);
@@ -112,10 +112,11 @@ test('two distinct financial zones keep the current funds and monthly controls s
  const balance=desktop.indexOf('data-overview-summary-zone="balance"'),period=desktop.indexOf('data-overview-summary-zone="period"');
  assert.ok(balance>=0&&period>balance);
  assert.equal((desktop.match(/data-overview-summary-zone=/g)||[]).length,2);
- assert.ok(desktop.indexOf('data-testid="overview-daily-desktop"')<period);
+ assert.ok(desktop.indexOf('data-testid="overview-daily-desktop"')>period);
  assert.ok(desktop.indexOf('<OverviewDesktopMonthPicker')>period);
- assert.match(s,/data-testid="overview-savings-setup" onClick=\{onOpenSettings\}/);
- assert.match(s,/data-testid="overview-savings-account"/);
+ assert.match(s,/testState:settings.savingsAccountOpening!=null\?'overview-savings-account':'overview-savings-setup'/);
+ assert.match(s,/onClick:\(\)=>settings.savingsAccountOpening==null\?onOpenSettings\(\)/);
+ assert.match(read('components/overview/SolisPresentation.tsx'),/data-testid=\{testState\}/);
  assert.match(s,/solisSavingsLabel\(savingsProjection,Boolean\(settings\.privacyMode\),formatBudgetMoney\)/);
  assert.doesNotMatch(css.slice(css.indexOf('/* qa-scope:overview-summary:begin */')),/grid-template-columns:minmax\(0,100px\)|padding-bottom:8px/);
 });
@@ -131,13 +132,13 @@ test('chart view has explicit week navigation, retains recorded future values an
  assert.match(chart,/sumMoney\(allPoints.map/);
  assert.match(chart,/aria-label="Предыдущая неделя" disabled=\{!weekWindow.previous\}/);
  assert.match(chart,/aria-label="Следующая неделя" disabled=\{!weekWindow.next\}/);
- assert.match(source,/detail=\{overviewHistoryDetail\(title,catLabel,/);
+ assert.match(source,/detail=\{\[overviewHistoryDetail\(title,catLabel,/);assert.match(source,/budgetTransactionDay\(tx.date\).*Будущая запись/);
 });
 
 test('approved financial rail places scope and month in the period band and keeps reserve period explicit',()=>{
  const source=read('components/TerraOverview.tsx'),header=read('components/overview/OverviewHeaderBar.tsx');
  for(const [suffix,anchor] of [['mobile','overview-balance-mobile'],['desktop','overview-metrics-desktop']]){
-  const block=source.split('data-testid="'+anchor+'"')[1].split('</section>')[0];
+  const block=source.split('data-testid="'+anchor+'"')[1].split(suffix==='mobile'?'DESKTOP VIEW':'{hiddenSections}')[0];
   const balance=block.indexOf('data-overview-summary-zone="balance"'),period=block.indexOf('data-overview-summary-zone="period"');
   assert.ok(balance>=0&&period>=0);
   const scope=block.indexOf('data-testid="overview-scope-'+suffix+'"');
@@ -147,10 +148,10 @@ test('approved financial rail places scope and month in the period band and keep
   if(suffix==='mobile'){
    assert.ok(period<scope&&scope<balance,'Warm context precedes the amount in reading and focus order');
    assert.match(block,/\{mobileAccountDetails\}/);
-   assert.match(source,/\{mobileAccountDetails\}[\s\S]*?<\/section>[\s\S]*?mobileChartLeads&&<div className="solis-surface solis-mobile-trend">\{solisTrend\('mobile'\)\}/);
+   assert.match(source,/\{mobileAccountDetails\}[\s\S]*?<\/section>[\s\S]*?mobileChartLeads&&<div className="solis-surface solis-mobile-trend">\{forecastSummary\('mobile'\)\}/);
    assert.match(source.split('const mobileAccountDetails =')[1].split('return (')[0],/terra-overview-reserve-period"> · \{currentMonthName\}/);
   }else{
-   assert.ok(reserve>balance&&daily<reserve&&period>reserve,'Desktop financial controls retain explicit selected-period semantics');
+   assert.ok(reserve>balance&&daily>period&&period>reserve,'Desktop financial controls retain explicit selected-period semantics');
    assert.match(block,/terra-overview-reserve-period"> · \{currentMonthName\}/);
   }
  }

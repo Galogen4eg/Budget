@@ -38,3 +38,9 @@ export function transactionDeleteError(error:unknown):string{
  if(typeof e?.message==='string'&&known.includes(e.message))return e.message;
  return 'Удаление не подтверждено. Проверьте историю операций. Код: TX-DELETE.';
 }
+
+/** An editor cannot silently overwrite a payment link repaired after opening. */
+export type PaymentLinkSnapshot={linkedExpenseId?:string|null;linkedDebtId?:string|null};
+export function assertPaymentLinksUnchanged(expected:PaymentLinkSnapshot,stored:PaymentLinkSnapshot){
+ if((expected.linkedExpenseId||null)!==(stored.linkedExpenseId||null)||(expected.linkedDebtId||null)!==(stored.linkedDebtId||null))throw new Error('Связь операции изменилась. Откройте её заново.');
+}

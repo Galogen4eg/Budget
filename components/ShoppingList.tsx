@@ -26,11 +26,11 @@ export interface ShoppingListProps {
 
 export const ShoppingList: React.FC<ShoppingListProps> = (props) => {
   const {familyId,user}=useAuth();
-  const {shoppingReady,pantry}=useData();
+  const {shoppingReady,pantry,beginWorkspaceMutation}=useData();
   const pantryView=props.solisPantry===true,shoppingVisible=props.active!==false&&!pantryView;
   const shoppingPane=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{if(shoppingPane.current)shoppingPane.current.inert=pantryView;},[pantryView]);
-  const completion=useWarmShoppingCompletion(props.items,familyId,user?.uid);
+  const completion=useWarmShoppingCompletion(props.items,familyId,user?.uid,()=>beginWorkspaceMutation('shopping'));
   const [isDesktop, setIsDesktop] = useState(() => 
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : false
   );

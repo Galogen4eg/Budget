@@ -36,6 +36,7 @@ interface UnrecognizedAnalyzerModalProps {
   onApplyCategoryWithRule: (itemId: string, categoryId: string, ruleToLearn?: LearnedRule) => void;
   onApplyAllSuggestions: (results: Array<{ itemId: string; categoryId: string; ruleToLearn?: LearnedRule }>) => void;
   onAddCategory?: (category: Category) => void | Promise<void>;
+  onAddCategoryBundle?:(categories:readonly Category[])=>Promise<void>;
   onEditItem?: (item: UnrecognizedAnalyzerItem) => void;
 }
 
@@ -70,7 +71,7 @@ function AnalyzerSurface(props:SurfaceProps){return <SolisModalVisit>{phase=><An
 
 export const UnrecognizedAnalyzerModal: React.FC<UnrecognizedAnalyzerModalProps> = ({
   isOpen, onClose, items, categories, categoryUsage, learnedRules,
-  onApplyCategoryWithRule, onApplyAllSuggestions, onAddCategory, onEditItem
+  onApplyCategoryWithRule, onApplyAllSuggestions, onAddCategory,onAddCategoryBundle, onEditItem
 }) => {
   const [viewMode, setViewMode] = useState<'single' | 'list'>('list');
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -322,7 +323,7 @@ export const UnrecognizedAnalyzerModal: React.FC<UnrecognizedAnalyzerModalProps>
                         <CategoryPickerAccordion
                           key={`${item.id}-${quickCreateId === item.id ? 'create' : 'choose'}`}
                           categories={categories} categoryUsage={categoryUsage} transactionType={item.type} selectedCategoryId={chosen}
-                          onAddCategory={onAddCategory} maxHeightClass="max-h-[360px]"
+                          onAddCategory={onAddCategory} onAddCategoryBundle={onAddCategoryBundle} maxHeightClass="max-h-[360px]"
                           startCreateSubcategory={quickCreateId === item.id}
                           initialNewSubcategoryName={suggestedSubcategoryName(item)}
                           initialParentCategoryId={suggestedParent(item)}
@@ -394,7 +395,7 @@ export const UnrecognizedAnalyzerModal: React.FC<UnrecognizedAnalyzerModalProps>
                   <CategoryPickerAccordion
                     key={`${activeItem.id}-${quickCreateId === activeItem.id ? 'create' : 'choose'}`}
                     categories={categories} categoryUsage={categoryUsage} transactionType={activeItem.type} selectedCategoryId={chosenCategory(activeItem)}
-                    onAddCategory={onAddCategory} maxHeightClass="max-h-[310px]"
+                    onAddCategory={onAddCategory} onAddCategoryBundle={onAddCategoryBundle} maxHeightClass="max-h-[310px]"
                     startCreateSubcategory={quickCreateId === activeItem.id}
                     initialNewSubcategoryName={suggestedSubcategoryName(activeItem)}
                     initialParentCategoryId={suggestedParent(activeItem)}

@@ -38,14 +38,14 @@ test('overview presents only actionable scope switches and preserves important b
  assert.match(s,/\{canSwitchScope&&<div[^>]*data-testid="overview-scope-mobile"/);
  assert.match(s,/\{canSwitchScope&&<div[^>]*data-testid="overview-scope-desktop"/);
  assert.doesNotMatch(h,/data-testid="overview-scope-desktop"/);
- assert.match(s,/const balanceExplanation/);assert.match(s,/personalOpeningKnown \? null/);assert.match(s,/Баланс и дневной ориентир остаются семейными/);
+ assert.match(s,/const balanceExplanation/);assert.match(s,/personalOpeningKnown \? \(!isCurrentCalendarMonth/);assert.match(s,/Учётный баланс на сегодня/);assert.match(s,/Баланс и дневной ориентир остаются семейными/);
  assert.match(s,/data-testid="overview-balance-value-mobile"/);
 });
 test('overview list actions use readable semantic colors and short shopping previews',()=>{
  const s=read('components/TerraOverview.tsx'),q=read('components/QuickShoppingWidget.tsx'),c=read('components/overview/OverviewExpenseChart.tsx');
  for(const id of ['overview-history-all-mobile','overview-history-all-desktop'])assert.match(s,new RegExp('data-testid="'+id+'"[^>]*text-\\[var\\(--terra-primary-text\\)\\]'));
  assert.doesNotMatch(s,/style=\{\{ color: txMember.color \}\}/);
- assert.match(q,/displayShoppingItems.slice\(0, 4\)/);assert.match(c,/width=\{analyticsMoneyAxisWidth\(axis\.domainMax,mobile\)\}/);
+ assert.match(q,/\(confirmed\?displayShoppingItems:\[\]\).slice\(0, 4\)/);assert.match(c,/width=\{analyticsMoneyAxisWidth\(axis\.domainMax,mobile\)\}/);
 });
 
 test('SOLIS keeps daily guidance with funds, period context and accessible full analytics',()=>{
@@ -56,14 +56,13 @@ test('SOLIS keeps daily guidance with funds, period context and accessible full 
   assert.ok(daily>=0,id);
   const identity=s.lastIndexOf('terra-overview-funds-identity',daily);
   const accounts=id==='overview-daily-mobile'?s.lastIndexOf('{mobileAccountDetails}',daily):s.indexOf('terra-overview-funds-accounts',daily);
-  assert.ok(identity>=0&&(id==='overview-daily-mobile'?accounts>identity&&accounts<daily:accounts>daily),id+' keeps actual accounts and daily guidance inside hero in the specified reading order');
+  assert.ok(identity>=0&&(id==='overview-daily-mobile'?accounts>identity&&accounts<daily:s.lastIndexOf('terra-overview-funds-accounts',daily)>identity),id+' keeps actual accounts and daily guidance after balance in the separate period card');
  }
  assert.match(s,/const solisDefaultLowerOrder=\['recent_transactions','category_analysis','month_chart','shopping','week_events'\]/);
  assert.match(s,/const solisReferenceOrder=!settings.widgets\?\.some\(w=>Number.isInteger\(w.overviewOrder\)\)/);
- assert.match(s,/const chartInSummary=firstAsideWidget==='month_chart'/);
- assert.match(s,/const firstAsideWidget=widgetOrder.find\(id=>widgetVisible\(id\)\)/);
+ assert.match(s,/const chartInSummary=widgetVisible\('month_chart'\)/);
  assert.match(s,/data-overview-layout=\{wideDesktop\?'split-a-plus':'stack-a-plus'\}/);
- assert.match(s,/\{chartInSummary\?solisTrend\('desktop'\):/);
+ assert.match(s,/\{chartInSummary&&forecastSummary\('desktop'\)\}/);
  assert.match(css,/\[data-overview-layout="split-a-plus"\]\{\s*grid-template-columns:minmax\(0,2fr\) minmax\(0,3fr\)/);
  assert.match(css,/\[data-overview-layout\]\[data-terra-grid="summary"\] \.terra-overview-summary-main\{[^}]*align-self:start/);
  assert.match(s,/renderWidgets\(desktopWidgets,\['recent_transactions','category_analysis'\]/);
@@ -86,5 +85,5 @@ test('SOLIS pairs actual history and category limits on the reference default an
  assert.match(s,/data-single-widget=\{!widgetVisible\('recent_transactions'\)\|\|!widgetVisible\('category_analysis'\)\}/);
  assert.match(read('components/overview/solis.css'),/\.solis-lower-pair\{display:grid;grid-template-columns:minmax\(0,7fr\) minmax\(0,5fr\)/);
  assert.match(read('components/overview/solis.css'),/@media\(max-width:1023px\)\{\[data-solis-overview\] \.solis-lower-pair\{grid-template-columns:minmax\(0,1fr\)/);
- assert.match(s,/categoryBudgetRows=guideApplicable\?buildCategoryBudgetRows/);
+ assert.match(s,/categoryBudgetRows=guideApplicable&&catalogReady\?buildCategoryBudgetRows/);
 });

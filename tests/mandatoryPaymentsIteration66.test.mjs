@@ -50,12 +50,12 @@ test('iteration 66: desktop Budget paid presentation reads the shared monthly pa
   const source=readFileSync(new URL('../components/TerraBudget.tsx',import.meta.url),'utf8');
   assert.match(source,/const displayMandatoryExpenses = \[\.\.\.mandatoryExpenses\]\.sort/);
   assert.match(source,/Number\(checkMandatoryPaid\(a\)\)-Number\(checkMandatoryPaid\(b\)\)/);
-  assert.match(source,/const checkMandatoryPaid = \(exp: MandatoryExpense\): boolean =>\s*monthlyPaymentStates\.find\(state=>state\.id===exp\.id\)\?\.isPaid \?\? false/);
+  assert.match(source,/const checkMandatoryPaid = \(exp: MandatoryExpense\): boolean =>\s*!restrictedPaymentIds\.has\(exp\.id\)&&\(monthlyPaymentStates\.find\(state=>state\.id===exp\.id\)\?\.isPaid \?\? false\)/);
   assert.match(source,/displayMandatoryExpenses\.map\(exp=>\{/);
   assert.match(source,/renderMandatoryPayments\('desktop'\)/);
   assert.match(source,/renderMandatoryPayments\('mobile'\)/);
   assert.match(source,/const state=monthlyPaymentStates\.find\(item=>item\.id===exp\.id\)/);
-  assert.match(source,/const paid=state\?\.isPaid\?\?false/);
+  assert.match(source,/const paid=!restrictedLink&&\(state\?\.isPaid\?\?false\)/);
   assert.doesNotMatch(source,/const isPaid = \(settings\.manualPaidExpenses\?\.\[currentMonthKey\] \|\| \[\]\)\.includes\(expense\.id\)/);
 });
 
@@ -165,5 +165,5 @@ test('manual acknowledgment is reversible with a partial payment and cannot eras
  assert.match(toggle,/!isPaid&&!existing.includes\(expenseId\)/);
  assert.doesNotMatch(toggle,/const recorded/);
  const modal=readFileSync(new URL('../components/ReserveDetailsModal.tsx',import.meta.url),'utf8');
- assert.match(modal,/item.isManuallyPaid&&<button type="button" onClick=\{e=>handleCancelExpense/);
+ assert.match(modal,/item.isManuallyPaid&&!item.amountMismatch&&<button type="button" onClick=\{e=>handleCancelExpense/);
 });

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import {overviewVisibleChartPoints,overviewChartRepeatsMonthTotal} from '../../utils/overviewPresentation';
+import {overviewVisibleChartPoints,overviewChartRepeatsMonthTotal,formatPeriodComparisonPercent} from '../../utils/overviewPresentation';
 import {sumMoney} from '../../utils/budgetFinancialMath';
 import {WarmFiscalWave} from './WarmFiscalWave';
 import type {WarmWaveDue,WarmWavePoint} from '../../utils/warmFiscalWave';
@@ -131,7 +131,7 @@ export function OverviewExpenseChart({
       <p className="text-xs text-[var(--terra-muted)]">{elapsedCount>0?complianceText:'В этом периоде пока нет прошедших дней'}</p>
       {comparison&&<div data-testid="overview-period-comparison" className="border-t border-[var(--terra-border)] pt-2 space-y-1 text-xs">
         <p className="text-[var(--terra-muted)]">Расходы за первые {comparison.days} дн. каждого месяца</p>
-        <div className="flex flex-wrap justify-between items-baseline gap-2"><span className="tabular-nums [overflow-wrap:anywhere]">{amount(comparison.current)} / {amount(comparison.previous)}</span><strong className={'tabular-nums '+(comparison.percent>0?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]')}>{comparison.percent>0?'+':''}{comparison.percent.toLocaleString('ru-RU',{maximumFractionDigits:1})}%</strong></div>
+        <div className="flex flex-wrap justify-between items-baseline gap-2"><span className="tabular-nums [overflow-wrap:anywhere]">{amount(comparison.current)} / {amount(comparison.previous)}</span><strong className={'tabular-nums '+(comparison.percent>0?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]')}>{formatPeriodComparisonPercent(comparison.percent)}</strong></div>
       </div>}
       <div data-testid="overview-chart-values" className="divide-y divide-[var(--terra-border)]">
         {tablePoints.length===0&&<p className="py-2 text-sm text-[var(--terra-muted)]">За этот период ещё нет прошедших дат.</p>}

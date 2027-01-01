@@ -37,7 +37,7 @@ test('overview chart uses restrained focus handling with a text alternative',()=
  assert.match(chart,/onClick=\{\(\) => onPointSelect\(point\)\}/);
  assert.match(chart,/График скрыт в режиме приватности/);
  assert.doesNotMatch(overview,/complianceRate \|\| 87/);
- assert.match(overview,/Лимит на день не задан/);
+ assert.match(overview,/Утренний ориентир относится только к сегодняшним расходам вне резерва/);
  assert.match(overview,/Месячный лимит не задан/);
  assert.match(overview,/Семейный лимит не применяется к личному графику/);
  assert.equal((overview.match(/complianceText=\{dynamicsData\.complianceText\}/g)||[]).length,2);

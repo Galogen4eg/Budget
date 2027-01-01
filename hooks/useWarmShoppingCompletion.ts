@@ -5,19 +5,20 @@ import type {ShoppingItem} from '../types';
 import {setShoppingCompletion} from '../utils/db';
 import {recordPurchaseEvent} from '../utils/frequentPurchases';
 import {toast} from 'sonner';
+import {removeExactShoppingTransition} from '../utils/shoppingTransitionGuard';
 type Transition={source:ShoppingItem;target:boolean;phase:'pending'|'acked'|'moving';stamp?:number|null;focus:boolean;focusRoot?:HTMLElement;scope:string;sourceRow?:HTMLElement;visualOwner?:HTMLElement};
 export type ShoppingMotionLifecycle={token:object;start:(owner:HTMLElement)=>boolean;finish:(owner:HTMLElement)=>void};
 const visibleRow=(row?:HTMLElement|null):row is HTMLElement=>Boolean(row?.isConnected&&row.getClientRects().length&&!row.closest('[inert],[aria-hidden=true]'));
-export function useWarmShoppingCompletion(items:ShoppingItem[],familyId:string|null|undefined,uid:string|undefined){
+export function useWarmShoppingCompletion(items:ShoppingItem[],familyId:string|null|undefined,uid:string|undefined,beginMutation?:()=>()=>boolean){
  const reduced=useWarmReducedMotion();
  const scope=JSON.stringify([familyId,uid]),scopeRef=useRef(scope);scopeRef.current=scope;
  const transitions=useRef(new Map<string,Transition>()),timers=useRef(new Map<string,number>()),[revision,setRevision]=useState(0);
  const refresh=()=>setRevision(v=>v+1);
  const focusFrames=useRef(new Set<number>());
- const release=(id:string,expected?:Transition)=>{
-  const entry=transitions.current.get(id);if(!entry||(expected&&entry!==expected))return;
-  window.clearTimeout(timers.current.get(id));timers.current.delete(id);transitions.current.delete(id);refresh();
-  if(!entry?.focus||entry.scope!==scopeRef.current||!entry.focusRoot)return;
+ const release=(id:string,expected?:Transition,restoreFocus=true)=>{
+  const entry=removeExactShoppingTransition(transitions.current,id,expected);if(!entry)return;
+  window.clearTimeout(timers.current.get(id));timers.current.delete(id);refresh();
+  if(!restoreFocus||!entry?.focus||entry.scope!==scopeRef.current||!entry.focusRoot)return;
   const root=entry.focusRoot,started=performance.now(),rowSelector=`[data-shopping-id="${CSS.escape(id)}"]`;
   const visible=(el:HTMLElement)=>el.getClientRects().length>0&&!el.closest('[inert]')&&!el.matches(':disabled');
   const attempt=()=>{
@@ -53,6 +54,7 @@ export function useWarmShoppingCompletion(items:ShoppingItem[],familyId:string|n
  },[items,scope,reduced,revision]);
  const toggle=async (item:ShoppingItem)=>{
   if(transitions.current.has(item.id))return false;if(!familyId||!uid){toast.error('Семейный аккаунт недоступен');return false;}
+  let current=()=>true;try{if(beginMutation)current=beginMutation();}catch(error){toast.error(error instanceof Error?error.message:'Список покупок не подтверждён');return false;}
   const actual=items.find(i=>i.id===item.id);if(!actual)return false;
   const target=!Boolean(actual.completed),id=actual.id,rowSelector=`[data-shopping-id="${CSS.escape(id)}"]`,activeRow=document.activeElement?.closest<HTMLElement>(rowSelector),focus=!!activeRow;
   const sourceRow=visibleRow(activeRow)?activeRow:Array.from(document.querySelectorAll<HTMLElement>(rowSelector)).find(visibleRow);
@@ -60,11 +62,13 @@ export function useWarmShoppingCompletion(items:ShoppingItem[],familyId:string|n
   toast.dismiss('shopping-status-'+id);transitions.current.set(id,entry);refresh();
   try{
    const plan=await setShoppingCompletion(familyId,uid,actual,target);
+   if(!current()){release(id,entry,false);return false;}
    if(scopeRef.current!==scope||transitions.current.get(id)!==entry)return false;
    if(plan.changed){triggerWarmFeedback(target?"success":"switch");const committed=plan.item;recordPurchaseEvent(committed.title,target?'completed':'restored',{category:committed.category,amount:committed.amount,unit:committed.unit,price:committed.estimatedPrice});}
    transitions.current.set(id,{...entry,phase:'acked',stamp:plan.completedAt});refresh();
    timers.current.set(id,window.setTimeout(()=>{release(id);toast.info('Статус получен. Обновите список, если отметка ещё не появилась.',{id:'shopping-status-'+id});},5000));return true;
-  }catch(error){if(scopeRef.current!==scope||transitions.current.get(id)!==entry)return false;release(id);toast.error(error instanceof Error&&/изменился|недоступен/.test(error.message)?error.message:'Не удалось подтвердить статус покупки. Повторите попытку.',{id:'shopping-status-'+id});return false;}
+  }catch(error){if(!current()){release(id,entry,false);return false;}
+   if(scopeRef.current!==scope||transitions.current.get(id)!==entry)return false;release(id);toast.error(error instanceof Error&&/изменился|недоступен/.test(error.message)?error.message:'Не удалось подтвердить статус покупки. Повторите попытку.',{id:'shopping-status-'+id});return false;}
  };
  const find=(id:string)=>{const entry=transitions.current.get(id);return entry?.scope===scope?entry:undefined;};
  const motionLifecycle=(id:string):ShoppingMotionLifecycle|undefined=>{

@@ -23,5 +23,5 @@ test('goal and reserve use a new editable visit after interruption, immediately 
  const visit=read('components/SolisModalVisit.tsx');
  assert.match(visit,/usePresence\(\)/);assert.match(visit,/PresenceContext.Provider value=\{null\}/);
  assert.match(visit,/visit.key\+\(open\?1:0\)/);
- assert.match(read('components/TerraOverview.tsx'),/<AnimatePresence>\{isReserveModalOpen && \(/);
+ assert.match(read('components/TerraOverview.tsx'),/<AnimatePresence>\{catalogReady&&isReserveModalOpen && \(/);
 });

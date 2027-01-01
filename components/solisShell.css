@@ -1,8 +1,14 @@
 /* Shared reference chrome, using real application state rather than a second
    navigation or data model. Inner route styling stays in its own stage. */
 [data-solis-shell]{isolation:isolate;}
+/* Give desktop financial surfaces more useful room while keeping a readable
+   shared frame and the established 24px inner inset. Tablet/mobile unchanged. */
+@media(min-width:1200px){
+ [data-solis-shell],[data-solis-portal]{--solis-frame-width:clamp(1200px,calc(100vw - 32px),1680px);}
+ [data-solis-shell] :is(.solis-finance-heading,.solis-family-heading,.solis-operations-heading,.solis-service-heading) p{max-inline-size:70ch;}
+}
 .solis-header{position:relative;z-index:60;flex:none;color:var(--solis-ink);background:var(--solis-glass);backdrop-filter:blur(26px) saturate(185%);box-shadow:inset 0 -1px 0 var(--solis-border),inset 0 1px 0 var(--solis-rim-side);}
-.solis-header-inner{max-width:1200px;margin:auto;padding:6px 24px;min-height:59px;display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.solis-header-inner{max-width:var(--solis-frame-width,1200px);margin:auto;padding:6px 24px;min-height:59px;display:flex;align-items:center;justify-content:space-between;gap:12px;}
 .solis-header .solis-brand{flex:none;display:flex;align-items:center;gap:9px;font-size:18px;font-weight:650;letter-spacing:.13em;}
 .solis-header-context{display:flex;min-width:0;align-items:center;justify-content:center;gap:10px;}
 .solis-header-tools{display:flex;align-items:center;gap:2px;flex:none;color:var(--solis-ink);}
@@ -23,7 +29,7 @@
 [data-solis-shell] .warm-island-tab:hover,[data-solis-shell] .warm-island-list-item:hover,[data-solis-shell] .warm-island-close:hover{background:var(--solis-subtle);}
 [data-solis-shell] .warm-island-status-text,[data-solis-shell] .warm-island-status button{color:var(--solis-ink);}
 [data-solis-shell] .warm-island-status-text svg{color:var(--solis-primary);}
-.solis-section-strip{display:flex;align-items:center;gap:6px;flex:none;min-height:46px;overflow-x:auto;padding:3px max(14px,calc((100vw - 1152px)/2));background:var(--solis-glass);color:var(--solis-ink);scrollbar-width:none;}
+.solis-section-strip{display:flex;align-items:center;gap:6px;flex:none;min-height:46px;overflow-x:auto;padding:3px max(14px,calc((100vw - var(--solis-frame-width,1200px))/2 + 24px));background:var(--solis-glass);color:var(--solis-ink);scrollbar-width:none;}
 .solis-section-strip button{display:inline-flex;align-items:center;justify-content:center;flex:none;min-height:44px;padding:0 12px;font-size:13px;border-radius:999px;color:var(--solis-muted);white-space:nowrap;}
 .solis-section-strip button[aria-current=page]{background:var(--solis-lens);color:var(--solis-ink);box-shadow:inset 0 0 0 1px var(--solis-lens-border);}
 .solis-section-strip button:disabled{opacity:.5;}

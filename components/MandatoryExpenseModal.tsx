@@ -12,7 +12,8 @@ import { X, Trash2, Edit3, Send, CheckCircle2, CheckSquare, CreditCard, Home, Li
 import { MandatoryExpense, MandatoryExpenseType, AppSettings, FamilyMember } from '../types';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { formatBudgetMoney } from '../utils/budgetFinancialMath';
+import { formatBudgetMoney,linkedPaymentAmountState,hasNoScheduledDebtPayment,parseBudgetTransactionDate } from '../utils/budgetFinancialMath';
+import {hasHiddenLinkedDebt} from '../utils/debtPaymentSync';
 import { ICON_ACTION, TOOLBAR_ACTION_IDLE } from './filterUiTokens';
 
 interface MandatoryExpenseModalProps {
@@ -59,7 +60,8 @@ const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> 
   const pose=useSolisModalMotion(present,onMotionExit,surface.ref);
   const viewport=useMobileViewport();
 
-  const { displayDebts: debts } = useData();
+  const {displayDebts:debts,debts:allDebts,personalDisplayOnly,budgetToday}=useData();
+  const restrictedLink=Boolean(personalDisplayOnly&&expense&&hasHiddenLinkedDebt(expense,allDebts,debts));
   const { user: firebaseUser } = useAuth();
   
   const currentMonthKey = `${selectedMonth.getFullYear()}-${String(selectedMonth.getMonth() + 1).padStart(2, '0')}`;
@@ -103,14 +105,11 @@ const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> 
       if (!name.trim()) {
         setName(targetDebt.name);
       }
-      if (!amount || amount === '0') {
-        const payment = targetDebt.monthlyPayment || targetDebt.minPayment;
-        if (payment) setAmount(String(payment));
-      }
+      setAmount(targetDebt.monthlyPayment===undefined?'':String(targetDebt.monthlyPayment));
       if (targetDebt.paymentDay) {
         setDay(String(targetDebt.paymentDay));
       } else if (targetDebt.dueDate) {
-        const parsedDay = new Date(targetDebt.dueDate).getDate();
+        const parsedDay = parseBudgetTransactionDate(targetDebt.dueDate).getDate();
         if (!isNaN(parsedDay)) setDay(String(parsedDay));
       }
     }
@@ -119,10 +118,13 @@ const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> 
   const handleSave = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (isSaving) return;
+    if(restrictedLink){setFormError('Связанный долг недоступен в личном режиме.');return;}
     setFormError('');
     const normalizedAmount = String(amount).trim().replace(',', '.');
     const parsedAmount = Number(normalizedAmount);
     const parsedDay = Number(day);
+    if(noScheduledPayment&&isPaidCurrentMonth&&!(settings.manualPaidExpenses?.[currentMonthKey]??[]).includes(expense?.id??'')){setFormError('Долг закрыт. Новый взнос не предусмотрен.');return;}
+    if(expenseType==='debt'&&linkedDebtId&&(!selectedDebt||linkedPaymentAmountState(parsedAmount,selectedDebt.monthlyPayment).amountMismatch)){setFormError('Суммы платежа и взноса не совпадают. Согласуйте их в разделе «Долги».');return;}
     if (!name.trim() || !/^\d+(?:\.\d{1,2})?$/.test(normalizedAmount) || !Number.isFinite(parsedAmount) || parsedAmount <= 0 ||
         !Number.isSafeInteger(Math.round(parsedAmount * 100)) ||
         Math.abs(parsedAmount * 100 - Math.round(parsedAmount * 100)) > 0.000001 ||
@@ -157,7 +159,7 @@ const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> 
   };
 
   const handleDelete = async () => {
-    if (!expense || !onDelete || isSaving) return;
+    if (!expense || !onDelete || isSaving||restrictedLink) return;
     if (!isConfirmingDelete) {
       setIsConfirmingDelete(true);
       return;
@@ -174,6 +176,10 @@ const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> 
   };
 
   const selectedDebt = debts.find(d => d.id === linkedDebtId);
+  const linkedAmountLocked=expenseType==='debt'&&Boolean(linkedDebtId);
+  const noScheduledPayment=!restrictedLink&&linkedAmountLocked&&hasNoScheduledDebtPayment(selectedDebt?.currentBalance,{monthKey:currentMonthKey,asOfDay:budgetToday});
+  const hasExistingManualMark=Boolean(expense&&(settings.manualPaidExpenses?.[currentMonthKey]??[]).includes(expense.id));
+  const linkedAmountMismatch=linkedAmountLocked&&(!selectedDebt||linkedPaymentAmountState(Number(amount.replace(',','.')),selectedDebt.monthlyPayment).amountMismatch);
 
   return createPortal(
     <div data-solis-portal="true" data-solis-overlay-present={present} aria-hidden={!present||undefined} {...(!present?{inert:''}:{})}
@@ -256,14 +262,14 @@ const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> 
                 >
                   <option value="">-- Выберите долг для синхронизации --</option>
                   {debts.map(d => (
-                    <option key={d.id} value={d.id}>
+                    <option key={d.id} value={d.id} disabled={d.currentBalance===0&&d.id!==expense?.linkedDebtId}>
                       {d.name} (остаток: {settings.privacyMode?'•••':formatBudgetMoney(d.currentBalance ?? d.totalAmount)} ₽, взнос: {settings.privacyMode?'•••':formatBudgetMoney(d.monthlyPayment || 0)} ₽)
                     </option>
                   ))}
                 </select>
               )}
 
-              {selectedDebt && (
+              {!restrictedLink&&selectedDebt && (
                 <div className="flex items-start gap-2 pt-1 text-[11px] text-amber-800 dark:text-amber-300/90 leading-relaxed">
                   <Info size={14} className="shrink-0 mt-0.5" />
                   <span>
@@ -295,6 +301,9 @@ const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> 
             </div>
           </div>
 
+          {restrictedLink&&<p role="alert" className="text-xs text-[var(--terra-offline-text)]">Связанный долг недоступен в личном режиме. Для изменения откройте общий бюджет.</p>}
+          {noScheduledPayment&&<p className="text-xs text-[var(--terra-muted)]">Долг закрыт. В текущем и будущих периодах взнос не предусмотрен.</p>}
+          {!restrictedLink&&linkedAmountLocked&&<p className="text-xs text-[var(--terra-muted)]">Месячный взнос изменяется в разделе «Долги». {linkedAmountMismatch?'Суммы не согласованы. Откройте редактор связанного долга.':'Сумма платежа синхронизируется с долгом.'}</p>}
           {/* Две колонки: СУММА & ДЕНЬ МЕСЯЦА */}
           <div className="terra-payment-fields grid grid-cols-2 gap-2 min-w-0">
             {/* Колонка 1: СУММА */}
@@ -307,7 +316,7 @@ const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> 
                   id="paymentAmount" 
                   name="paymentAmount" 
                   type="text" inputMode="decimal"
-                  value={amount} 
+                  value={amount} readOnly={linkedAmountLocked||restrictedLink}
                   onChange={e => setAmount(e.target.value)}
                   placeholder="0"
                   className="w-full min-w-0 min-h-[44px] bg-[var(--terra-surface)] text-[var(--terra-ink)] tabular-nums font-semibold text-base px-3 py-2 rounded-xl border border-[var(--terra-control-border)]  focus:outline-none focus:ring-2 focus:ring-[var(--terra-focus)] transition-colors pr-8"
@@ -344,7 +353,7 @@ const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> 
                 const isSelected = memberId === m.id;
                 const initial = m.name ? m.name.charAt(0).toUpperCase() : 'У';
                 return (
-                  <button type="button" key={m.id} disabled={isSaving}
+                  <button type="button" key={m.id} disabled={isSaving||restrictedLink}
                     aria-pressed={isSelected} onClick={() => setMemberId(m.id)}
                     className={`min-h-[44px] min-w-0 flex items-center gap-2 px-2 py-2 rounded-xl border text-left transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] ${isSelected?'bg-[var(--terra-primary-soft)] border-[var(--terra-primary-text)] text-[var(--terra-primary-text)]':'bg-[var(--terra-surface)] border-[var(--terra-control-border)] text-[var(--terra-ink)]'}`}>
                     <span aria-hidden="true" className="w-6 h-6 rounded-full bg-[var(--terra-soft)] text-[var(--terra-ink)] text-xs font-semibold shrink-0 flex items-center justify-center">{initial}</span>
@@ -359,7 +368,7 @@ const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> 
           {/* Переключатель 1: Напоминать в Telegram */}
           <button
             type="button"
-            aria-pressed={remind}
+            aria-pressed={remind} disabled={isSaving||noScheduledPayment||restrictedLink}
             onClick={() => setRemind(!remind)}
             className="w-full min-h-[44px] text-left bg-[var(--terra-surface)] rounded-xl p-3 border border-[var(--terra-border)] flex items-center justify-between gap-2 cursor-pointer group hover:border-[var(--terra-control-border)] transition-colors focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
           >
@@ -368,7 +377,7 @@ const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> 
                 <Send size={18} />
               </div>
               <div>
-                <div className="text-sm font-semibold text-stone-900 dark:text-white">Напоминать в Telegram</div>
+                <div className="text-sm font-semibold text-stone-900 dark:text-white">{noScheduledPayment?'Настройка напоминания (сохранена)':'Напоминать в Telegram'}</div>
                 <div className="text-xs text-[var(--terra-muted)]">За 1 день до оплаты</div>
               </div>
             </div>
@@ -387,7 +396,7 @@ const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> 
             type="button"
             aria-pressed={isPaidCurrentMonth}
             onClick={() => setIsPaidCurrentMonth(!isPaidCurrentMonth)}
-            disabled={isSaving}
+            disabled={isSaving||linkedAmountMismatch||restrictedLink||(noScheduledPayment&&!hasExistingManualMark)}
             className="w-full min-h-[44px] text-left bg-[var(--terra-surface)] rounded-xl p-3 border border-[var(--terra-border)] flex items-center justify-between gap-2 cursor-pointer group hover:border-[var(--terra-control-border)] transition-colors focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"
           >
             <div className="flex items-center gap-2 min-w-0">
@@ -414,7 +423,7 @@ const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> 
             {formError && <p role="alert" className="text-xs text-[var(--terra-danger-text)]">{formError}</p>}
             <button
               type="submit"
-              disabled={isSaving}
+              disabled={isSaving||restrictedLink}
               className="w-full min-h-[44px] font-semibold py-3 px-6 rounded-xl transition-colors text-sm bg-[var(--terra-primary-solid)] hover:bg-[var(--terra-primary-hover)] text-[var(--terra-on-primary)] focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] disabled:opacity-60 disabled:cursor-wait"
             >
               {isSaving ? 'Сохранение…' : expense ? 'Сохранить изменения' : 'Добавить платёж'}
@@ -425,7 +434,7 @@ const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> 
                 <button 
                   type="button"
                   onClick={handleDelete}
-                  disabled={isSaving}
+                  disabled={isSaving||restrictedLink}
                   className="flex items-center justify-center gap-1.5 min-h-[44px] py-2.5 text-sm font-semibold text-[var(--terra-danger-text)] hover:bg-[var(--terra-danger-soft)] rounded-xl transition-colors cursor-pointer"
                 >
                   <Trash2 size={16} />
@@ -436,7 +445,7 @@ const MandatoryContents: React.FC<MandatoryExpenseModalProps & ModalVisitPhase> 
                   <button 
                     type="button"
                     onClick={handleDelete}
-                  disabled={isSaving}
+                  disabled={isSaving||restrictedLink}
                     className="flex-1 flex items-center justify-center gap-1.5 min-h-[44px] py-2.5 text-sm font-semibold text-[var(--terra-on-danger)] bg-[var(--terra-danger-solid)] hover:bg-[var(--terra-danger-hover)] rounded-xl shadow-xs transition-colors cursor-pointer"
                   >
                     <Trash2 size={16} />

@@ -90,12 +90,12 @@ test('desktop metric cards use shared surfaces and readable wrapping labels',()=
  assert.match(section,/data-overview-summary-zone="balance"/);
  assert.match(section,/data-overview-summary-zone="period"/);
  assert.equal((section.match(/data-overview-summary-zone=/g)||[]).length,2);
- assert.ok(section.indexOf('data-testid="overview-daily-desktop"')<section.indexOf('data-overview-summary-zone="period"'));
+ assert.ok(section.indexOf('data-testid="overview-daily-desktop"')>section.indexOf('data-overview-summary-zone="period"'));
  assert.match(section,/\{monthMoneyGroup\}/);
  const mobileSummary=overview.split('data-testid="overview-balance-mobile"')[1]?.split('</section>')[0];
  assert.ok(mobileSummary);
  assert.match(mobileSummary,/data-overview-summary-zone="balance"/);
- const mobileTotals=overview.split("data-warm-month-totals>")[1]?.split("</section>")[0];
+ const mobileTotals=overview.split('className="solis-surface solis-mobile-period-pilot')[1]?.split("</section>")[0];
  assert.ok(mobileTotals);
  assert.match(mobileTotals,/\{monthMoneyGroup\}/);
  const group=overview.split('const monthMoneyGroup=')[1]?.split(';')[0];
@@ -110,16 +110,19 @@ test('desktop metric cards use shared surfaces and readable wrapping labels',()=
  assert.match(result,/formatAmount\(monthResult\)/);
  assert.match(section,/data-testid="overview-daily-reserve-desktop"/);
  assert.match(section,/\{monthlySummary\}/);
- assert.match(section,/Открыть подробности семейного резерва/);
+ assert.match(section,/aria-label=\{reserveLinkLabel\}/);
+ assert.match(overview,/reserveLinkLabel=reserveLinkAvailable\?\(personalOnly\?'Открыть подробности резерва':'Открыть подробности семейного резерва'\)/);
  assert.doesNotMatch(section,/whitespace-nowrap|uppercase tracking-wider|shadow-sm/);
  assert.match(section,/focus-visible:ring-2/);
- for(const name of ['sharedLedger','reservedAmount'])assert.match(section,new RegExp('formatAmount\\('+name+'\\)'));
+ assert.match(section,/ledgerDetail\(formatAmount\(sharedLedger\)\)/);
+ assert.match(section,/\{reserveLinkValue\}/);
+ assert.match(overview,/reserveLinkValue=[^;]*formatAmount\(reservedAmount\)/);
  assert.match(section,/\{dailySummary\}/);
  const summary=overview.split('const dailySummary = (')[1]?.split('return (')[0];
  assert.ok(summary);
  for(const name of ['dailyLimit','spentToday'])assert.match(summary,new RegExp('formatAmount\\('+name+'\\)'));
  assert.equal((summary.match(/role="progressbar"/g)||[]).length,1);
- assert.match(summary,/!settings\.privacyMode&&personalOpeningKnown&&dailyLimit>0/);
+ assert.match(summary,/!settings\.privacyMode&&guideKnown&&dailyLimit>0/);
 });
 
 
@@ -193,8 +196,8 @@ test('budget metric cards simplify labels and hide derived money in privacy mode
  assert.match(desktop,/renderMonthTotals\(false\)/);
  assert.doesNotMatch(mobile,/Рассчитан|shadow-xs/);
  assert.doesNotMatch(desktop,/Ориентир рассчитан|>факт<|truncate block|uppercase tracking-wider/);
- assert.ok(shared.includes("safeDailyLimit <= 0 || settings.privacyMode ? ''"));
- assert.ok(shared.includes('!settings.privacyMode && safeDailyLimit > 0 && yesterdaySpent < safeDailyLimit'));
+ assert.ok(shared.includes("!guideKnown || settings.privacyMode ? ''"));
+ assert.ok(shared.includes('!settings.privacyMode&&guideKnown&&safeDailyLimit>0'));
  for(const section of [mobile,desktop]){
   assert.ok(section.includes('formatBudgetMoney(safeDailyLimit)'));
   assert.ok(shared.includes('terra-progress'));
@@ -256,10 +259,10 @@ test('budget calendar, operations and category cards retain stable actions and p
 
 test('overview shopping guards duplicate submissions and toggles at the shared hook boundary',()=>{
  const h=read('hooks/useQuickShopping.ts'),w=read('components/QuickShoppingWidget.tsx');
- assert.match(h,/if \(!raw \|\| addingRef\.current\) return;/);
- assert.match(h,/useWarmShoppingCompletion\(shoppingItems,familyId,uid\)/);
+ assert.match(h,/if \(!raw \|\| addingRef\.current\|\|!ready\) return;/);
+ assert.match(h,/useWarmShoppingCompletion\(shoppingItems,familyId,uid,beginMutation\)/);
  assert.match(h,/await completion\.toggle\(item\)/);
  assert.match(read('hooks/useWarmShoppingCompletion.ts'),/if\(transitions\.current\.has\(item\.id\)\)return false/);
- assert.match(w,/disabled=\{pendingShoppingIds\.includes\(item\.id\)\}/);
- assert.match(w,/disabled=\{isAddingShopping\}/);
+ assert.match(w,/disabled=\{!ready\|\|pendingShoppingIds\.includes\(item\.id\)\}/);
+ assert.match(w,/disabled=\{isAddingShopping\|\|!ready\}/);
 });

@@ -904,7 +904,7 @@ const EventEditor: React.FC<EventModalProps> = ({
                         onClose();
                       } catch (error) {
                         console.error('Event delete failed:', error);
-                        setSaveError('Не удалось удалить событие. Повторите попытку.');
+                        setSaveError(error instanceof Error&&error.message.startsWith('Сеанс календаря изменился.')?error.message:'Не удалось удалить событие. Повторите попытку.');
                       } finally {
                         savePending.current=false;
       setIsSaving(false);

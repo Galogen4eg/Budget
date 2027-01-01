@@ -59,7 +59,7 @@ test('financial result is not labelled available cash or always declared normal'
  const budget=readFileSync(new URL('../components/TerraBudget.tsx',import.meta.url),'utf8');
  assert.match(budget,/Результат месяца/);
  assert.doesNotMatch(budget,/block">В норме<\/span>/);
- assert.match(budget,/buildBudgetCategoryBreakdown\(monthTransactions, categories\)/);
+ assert.match(budget,/buildBudgetCategoryBreakdown\(actualMonthTransactions, categories\)/);
  const drilldown=readFileSync(new URL('../components/DrillDownModal.tsx',import.meta.url),'utf8');
  assert.match(budget,/data-budget-category-row=\{cat\.id\}/);
  assert.equal((budget.match(/\{renderBudgetCategories\(\)\}/g)||[]).length,2);

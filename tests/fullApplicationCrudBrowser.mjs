@@ -1,3 +1,4 @@
+import {runStage5CategoryPersistence} from './stage5CategoryPersistenceBrowser.mjs';
 import {localCrudBundle} from './localCrudBundle.mjs';
 import {clickIslandRoute,openIslandManual,waitForSolisEntry} from './islandNavigation.mjs';
 import {createQaCollector} from './qaCaseCollector.mjs';
@@ -201,6 +202,11 @@ try{
  const a=await openUser(users[0],{width:390,height:844});
  const b=await openUser(users[1],{width:1440,height:900});
 
+// Run in the existing authenticated modules job, not every geometry/navigation run.
+if(!geometryOnly&&!process.argv.includes('--navigation')&&!process.argv.includes('--ux-system-audit')){
+ await runStage5CategoryPersistence({a,b,db,family,users,openOwner:()=>openUser(users[0],{width:390,height:844})});
+}
+
 if(process.argv.includes('--ux-system-audit')){
  if(!populated)throw new Error('UX system audit requires the populated fixture');
  await a.emulateMedia({reducedMotion:'reduce'});
@@ -275,8 +281,39 @@ if(process.argv.includes('--ux-system-audit')){
   await a.waitForFunction(()=>Array.from(document.querySelectorAll('[data-testid="budget-planning"]')).some(el=>el.getClientRects().length&&/12[\s\u00a0\u202f]345,67/.test(el.textContent??'')),null,{timeout:20000});
   await food(a).click();
   assert.equal(Number(await amount(a).inputValue()),12345.67);
+  // Keep the editor's expected value open while the other account commits a newer one.
+  await food(b).click();await savedLimit(b,'12345,68');
+  const latest={...beforeLimits,food:12345.68};
+  assert.deepEqual((await limitSettings.get()).data().categoryBudgets,latest,'other account CAS winner');
+  await a.waitForFunction(()=>Array.from(document.querySelectorAll('[data-testid="budget-planning"]')).some(el=>el.getClientRects().length&&/12[\s\u00a0\u202f]345,68/.test(el.textContent??'')),null,{timeout:20000});
+  await amount(a).fill('6789,01');
+  await planning(a).getByRole('button',{name:'Сохранить лимит',exact:true}).click();
+  await planning(a).getByRole('alert').filter({hasText:'Не удалось сохранить лимит'}).waitFor({state:'visible',timeout:20000});
+  assert.equal(await amount(a).inputValue(),'6789,01','Stale CAS must preserve entered form');
+  assert.deepEqual((await limitSettings.get()).data().categoryBudgets,latest,'Stale CAS must not overwrite winner');
+  assert.equal(await a.locator('[data-sonner-toast][data-type="success"]').filter({hasText:'Лимит сохранён'}).filter({visible:true}).count(),0,'Stale CAS must not report success');
+  await close(a).click();await food(a).click();assert.equal(Number(await amount(a).inputValue()),12345.68);
   await savedLimit(a,String(beforeLimits.food));
   assert.deepEqual((await limitSettings.get()).data().categoryBudgets,beforeLimits);
+  // Retain every unrelated key on deletion, across full reload.
+  assert.ok(Object.keys(beforeLimits).some(key=>key!=='food'),'Populated fixture must include another limit');
+  await food(b).click();await amount(b).fill('');
+  await planning(b).getByRole('button',{name:'Удалить лимит',exact:true}).click();
+  await amount(b).waitFor({state:'hidden',timeout:20000});
+  const withoutFood={...beforeLimits};delete withoutFood.food;
+  assert.deepEqual((await limitSettings.get()).data().categoryBudgets,withoutFood);
+  await b.reload({waitUntil:'domcontentloaded'});await b.locator('[data-solis-shell]').waitFor({state:'visible',timeout:30000});await waitForSolisEntry(b);
+  await clickIslandRoute(b,'Бюджет');await planning(b).waitFor({state:'visible'});
+  const retainedKey=Object.keys(withoutFood)[0];await planning(b).locator('button[data-limit-category]').filter({hasText:/.+/}).first().waitFor({state:'visible',timeout:20000});
+  await planning(b).locator('button[data-limit-category='+JSON.stringify(retainedKey)+']').waitFor({state:'visible'});
+  assert.equal(await food(b).count(),0,'Removed limit must stay absent after confirmed catalog and remaining limit load');
+  assert.deepEqual((await limitSettings.get()).data().categoryBudgets,withoutFood,'Unrelated limits survive reload');
+  // Restore fixture through the authenticated CAS operation, never replace the whole map.
+  const restored=await b.evaluate(args=>window.__budgetCrudTest.categoryLimit(args),[fid,users[1].uid,'b','family','shared','food',{exists:false},beforeLimits.food]);
+  assert.equal(restored.ok,true,JSON.stringify(restored));
+  assert.deepEqual((await limitSettings.get()).data().categoryBudgets,beforeLimits);
+  await food(b).waitFor({state:'visible'});
+  console.log('PASS stale limit conflict and per-key remove/reload with exact persisted maps');
   await food(b).click();
   await close(b).click();
   assert.equal(JSON.stringify((await rows.get()).docs.map(doc=>[doc.id,doc.data()])),beforeLedger,'Limit editor changed financial ledger');
@@ -310,7 +347,7 @@ if(process.argv.includes('--ux-system-audit')){
   await createPanel.getByRole('textbox',{name:'Название категории',exact:true}).fill(categoryLabel);
   const saveCategory=createPanel.getByRole('button',{name:'Сохранить категорию',exact:true});
   assert.equal(await saveCategory.isEnabled(),true,'Budget category creation has a working save handler');
-  await saveCategory.click();
+  await saveCategory.evaluate(button=>{button.click();button.click();});
   const categoryStatus=picker.getByTestId('category-save-status');
   await categoryStatus.filter({hasText:'Создана категория «'+categoryLabel+'»'}).waitFor({state:'visible',timeout:20000});
   assert.equal(await categoryStatus.getAttribute('role'),'status');
@@ -318,6 +355,9 @@ if(process.argv.includes('--ux-system-audit')){
   assert.equal(await b.locator('[data-sonner-toast]').filter({hasText:'Создана категория «'+categoryLabel+'»'}).count(),0,'Category success leaked into global toast');
   const createdCategories=await family.collection('categories').where('label','==',categoryLabel).get();
   assert.equal(createdCategories.size,1,'Budget category was persisted exactly once');
+  const normalized=label=>label.trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU');
+  const exactKey=(await family.collection('categories').get()).docs.filter(doc=>{const c=doc.data();return !c.parentId&&(c.transactionType??'expense')==='expense'&&normalized(c.label)===normalized(categoryLabel);});
+  assert.equal(exactKey.length,1,'Two fast clicks create exactly one normalized label/parent/type');
   await createPanel.waitFor({state:'hidden'});
   await mkdir('artifacts/terra-v2-pilot',{recursive:true});
   await b.screenshot({path:'artifacts/terra-v2-pilot/category-save-inline-desktop.png',animations:'disabled'});
@@ -331,7 +371,19 @@ if(process.argv.includes('--ux-system-audit')){
   await b.keyboard.press('Escape');
   await picker.waitFor({state:'hidden'});
   assert.equal(await categoryStatus.isVisible(),false,'Category success leaked beyond its dialog');
+  // Actual desktop parent+subcategory creation with two rapid native clicks.
+  const bundleParent=categoryLabel+' bundle',bundleChild=categoryLabel+' child';
+  await categoryTrigger.click();await picker.waitFor({state:'visible'});await create.click();
+  await createPanel.getByRole('textbox',{name:'Название категории',exact:true}).fill(bundleParent);
+  await createPanel.getByPlaceholder('Добавить подкатегорию...').fill(bundleChild);
+  await saveCategory.evaluate(button=>{button.click();button.click();});
+  await categoryStatus.filter({hasText:'Создано подкатегорий: 1'}).waitFor({state:'visible',timeout:20000});
+  const parentDocs=await family.collection('categories').where('label','==',bundleParent).get(),childDocs=await family.collection('categories').where('label','==',bundleChild).get();
+  assert.equal(parentDocs.size,1);assert.equal(childDocs.size,1);assert.equal(childDocs.docs[0].data().parentId,parentDocs.docs[0].id);assert.equal(parentDocs.docs[0].data().parentId,undefined);assert.equal(childDocs.docs[0].data().transactionType??'expense','expense');
+  await b.keyboard.press('Escape');await picker.waitFor({state:'hidden'});
+  await childDocs.docs[0].ref.delete();await parentDocs.docs[0].ref.delete();
   await createdCategories.docs[0].ref.delete();
+  console.log('PASS actual desktop category bundle both documents confirmed with exact parent link');
   console.log('PASS Budget category creation via actual application handler and Firestore emulator');
   const previousCategoryViewport=b.viewportSize();
   const mobileLabel=categoryLabel+' mobile';
@@ -1483,6 +1535,59 @@ await scenario('OVR-drilldown privacy on desktop and mobile',async()=>{
    await dialog.waitFor({state:'hidden'});
   }
  }finally{await Promise.all(refs.map(ref=>ref.set({privacyMode:false},{merge:true})));await record.delete();}
+});
+await scenario('Stage5 actual import Accordion distinct same-label income and expense',async()=>{
+ phase='same-label category fixture';
+ const suffix=id.slice(0,8),label='QA одинаковая категория '+suffix,expenseId='qa-exp-'+suffix,incomeId='qa-inc-'+suffix;
+ const exp=family.collection('categories').doc(expenseId),inc=family.collection('categories').doc(incomeId);
+ const oppositeLabel='QA opposite-only '+suffix,oppositeId='qa-opposite-'+suffix,opposite=family.collection('categories').doc(oppositeId);
+ const oppositeRecord={id:oppositeId,label:oppositeLabel,color:'#4A7C59',icon:'tag',transactionType:'income'};
+ const notes=['QA Accordion expense '+suffix,'QA Accordion income '+suffix,'QA Accordion create opposite '+suffix];
+ const baseline=(await rows.get()).size;
+ try{
+  await Promise.all([exp.set({id:expenseId,label,color:'#4A7C59',icon:'tag',transactionType:'expense'}),inc.set({id:incomeId,label,color:'#4A7C59',icon:'tag',transactionType:'income'}),opposite.set(oppositeRecord)]);
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['Дата','Сумма','Тип','Описание','MCC код','Категория'],['25.11.2026 10:11:12','32.17','Расход',notes[0],'9999',''],['25.11.2026 10:11:13','54.28','Доход',notes[1],'',''],['25.11.2026 10:11:14','76.39','Расход',notes[2],'9999','']]),'QA');
+  await a.locator('#import-input').setInputFiles({name:'qa-accordion-'+suffix+'.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:XLSX.write(wb,{type:'buffer',bookType:'xlsx'})});
+  const dialog=a.getByRole('dialog',{name:'Проверка выписки',exact:true});await dialog.waitFor({state:'visible',timeout:60000});
+  assert.equal(await dialog.locator('[data-import-row]').count(),3);
+  for(const note of notes.slice(0,2)){
+   const row=dialog.locator('[data-import-row]').filter({hasText:note});assert.equal(await row.count(),1);
+   // The row may already have a predicted category; open the actual unique
+   // category disclosure, then search within its rendered Accordion.
+   const disclosure=row.locator('button[aria-expanded]:has(svg.lucide-tag)');
+   assert.equal(await disclosure.count(),1,'Expected one actual category disclosure for '+note);
+   await disclosure.click();
+   const search=row.getByPlaceholder('Поиск категории или подкатегории...');
+   if(note===notes[1]){await search.fill(oppositeLabel);await row.getByRole('button',{name:oppositeLabel,exact:true}).waitFor({state:'visible',timeout:20000});}
+   await search.fill(label);
+   const target=row.getByRole('button',{name:label,exact:true});await target.waitFor({state:'visible'});
+   assert.equal(await target.count(),1,'Expense/income same-label category must not duplicate inside one typed picker');await target.click();
+   await row.getByRole('button',{name:label,exact:true}).waitFor({state:'visible'});
+  }
+  // Regression: creating an expense label must not reuse the hidden matching
+  // income category, even though its normalized label/parent are identical.
+  const creationRow=dialog.locator('[data-import-row]').filter({hasText:notes[2]});
+  await creationRow.locator('button[aria-expanded]:has(svg.lucide-tag)').click();
+  await creationRow.getByPlaceholder('Поиск категории или подкатегории...').fill(oppositeLabel);
+  assert.equal(await creationRow.getByRole('button',{name:oppositeLabel,exact:true}).count(),0,'Opposite-type category must not be offered as a selectable expense');
+  await creationRow.getByTitle('Создать новую категорию',{exact:true}).click();
+  await creationRow.getByRole('button',{name:'Создать и назначить',exact:true}).evaluate(button=>{button.click();button.click();});
+  await creationRow.getByRole('button',{name:oppositeLabel,exact:true}).waitFor({state:'visible'});
+  const same=(await family.collection('categories').where('label','==',oppositeLabel).get()).docs;
+  assert.equal(same.length,2,'Same label must persist two different typed categories');
+  assert.deepEqual((await opposite.get()).data(),oppositeRecord,'Existing income category unchanged');
+  const newExpense=same.find(d=>d.id!==oppositeId);assert.ok(newExpense);assert.equal(newExpense.data().transactionType??'expense','expense');assert.equal(newExpense.data().parentId,undefined);
+  await btn(dialog,'Импортировать все (3)').click();await dialog.waitFor({state:'hidden',timeout:30000});
+  for(const [index,category] of [expenseId,incomeId,newExpense.id].entries()){
+   const saved=await findOne('transactions','note',notes[index]);assert.equal(saved.data().category,category);assert.equal(saved.data().type,index===1?'income':'expense');assert.equal(saved.data().amount,[32.17,54.28,76.39][index]);
+  }
+  assert.equal((await rows.get()).size,baseline+3);
+  console.log('PASS Stage5 typed Accordion same-label choices and opposite-only creation persist exact distinct category IDs');
+ }finally{
+  for(const note of notes){const docs=await rows.where('note','==',note).get();await Promise.all(docs.docs.map(d=>d.ref.delete()));}
+  const created=(await family.collection('categories').where('label','==',oppositeLabel).get()).docs;await Promise.all([exp.delete(),inc.delete(),...created.map(d=>d.ref.delete())]);
+ }
 });
 await scenario('ALFA large manual preview pagination, global search and cancel',async()=>{
  phase='large preview setup';const before=(await rows.get()).size;

@@ -18,7 +18,7 @@ const ReadValue=({state}:{state:string})=><span data-solis-read-state={state} cl
 export function SolisFamilyWorkspace({online,active=true,entryKey,sectionMotion=false,onSettings,onAI,onNotifications}:{online:boolean;active?:boolean;entryKey:string;sectionMotion?:boolean;onSettings:(section:Section)=>void;onAI:()=>void;onNotifications:()=>void}){
  const entry=useSolisFamilyEntry(entryKey,active,sectionMotion,true);
  const {familyId,isOfflineMode}=useAuth();
- const {familyWorkspace,householdPersonal,personalDisplayOnly,familyPersonalOpeningKnown,familySettingsStatus,displaySettings,settings,settingsReady,financialDataStatus,retryWorkspace,retryFinancialData}=useData();
+ const {familyWorkspace,householdPersonal,personalDisplayOnly,familyPersonalOpeningKnown,familySettingsStatus,displaySettings,settings,settingsReady,financialDataStatus,financialReadDelayed,financialReadRetryAllowed,financialProfileMissing,retryWorkspace,retryFinancialData}=useData();
  const familyAvailable=Boolean(familyId&&!isOfflineMode);
  const policyReady=familyAvailable&&online&&familyWorkspace.policyStatus==='ready';
  const membersReady=policyReady&&familyWorkspace.membersStatus==='ready';
@@ -55,7 +55,7 @@ export function SolisFamilyWorkspace({online,active=true,entryKey,sectionMotion=
     <section className="solis-surface solis-family-card" data-solis-family-card="diagnostics" aria-label="Подключение и данные">
      <div className="solis-family-card-head"><div><h2><Activity size={18}/>Подключение и данные</h2><p>Только фактическое состояние этого сеанса</p></div><button type="button" className="solis-action-quiet" onClick={()=>onSettings('diagnostics')}>Диагностика <ChevronRight size={16}/></button></div>
      <dl className="solis-family-details"><Detail label="Сеть устройства" value={<span className="solis-family-read-value">{online?<Wifi size={16}/>:<WifiOff size={16}/>} {online?'Доступна по браузеру':'Нет сети'}</span>}/><Detail label="Финансовые данные" value={<ReadValue state={financialState}/>}/><Detail label="Участники" value={<ReadValue state={memberState}/>}/><Detail label="Настройки" value={<ReadValue state={settingsState}/>}/></dl>
-     {(familyAvailable&&online&&(financialState==='error'||financialState==='stale'||memberState==='error'||memberState==='stale'))&&<div className="solis-family-actions"><button type="button" className="solis-action-quiet" onClick={()=>{if(financialState==='error'||financialState==='stale')retryFinancialData();if(memberState==='error'||memberState==='stale')retryWorkspace();}}>Повторить чтение</button></div>}
+     {(familyAvailable&&online&&((financialReadRetryAllowed&&(financialState==='error'||financialState==='stale'||financialReadDelayed||financialProfileMissing))||memberState==='error'||memberState==='stale'))&&<div className="solis-family-actions"><button type="button" className="solis-action-quiet" onClick={()=>{if(financialReadRetryAllowed&&(financialState==='error'||financialState==='stale'||financialReadDelayed||financialProfileMissing))retryFinancialData();else if(memberState==='error'||memberState==='stale')retryWorkspace();}}>Повторить чтение</button></div>}
      <p className="solis-family-note">Состояние чтения не означает подтверждение каждой записи или доставки сообщения.</p>
     </section>
     <section className="solis-surface solis-family-card" data-solis-family-card="integrations" aria-label="Интеграции и уведомления">

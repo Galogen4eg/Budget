@@ -5,6 +5,7 @@ import {
 } from 'firebase/firestore';
 import type { DocumentReference, DocumentData } from 'firebase/firestore';
 import { db, auth } from '../firebase';
+import {observeConfirmedPolicy} from './confirmedPolicyRead';
 import { assertAlfaSavedOwner, verifyAlfaSavedRows } from './alfaSavedOwner';
 import { nextShoppingAmount } from './shoppingAmount';
 import { planShoppingCompletion,planShoppingEdit } from './warmShoppingCompletion';
@@ -104,7 +105,7 @@ const USER_SPECIFIC_KEYS: (keyof AppSettings)[] = [
 
 // Subscribe to both Shared Settings (Family) and User Settings (Member)
 export type AppSettingsReadStatus='loading'|'ready'|'stale'|'pending'|'error';
-export const subscribeToAppSettings = (familyId: string, userId: string, callback: (settings: AppSettings) => void, onError?: (error: Error)=>void, onReadStatus?: (status:AppSettingsReadStatus)=>void) => {
+export const subscribeToAppSettings = (familyId: string, userId: string, callback: (settings: AppSettings) => void, onError?: (error: Error)=>void, onReadStatus?: (status:AppSettingsReadStatus,pendingWrites:boolean)=>void) => {
   if (!familyId || !userId) return () => {};
 
   let sharedSettings: Partial<AppSettings> = {};
@@ -112,8 +113,8 @@ export const subscribeToAppSettings = (familyId: string, userId: string, callbac
   let sharedReady=false,userReady=false;
   // Optional read-only metadata for Family overview; the existing merged settings
   // callback, write ownership and all previous consumers remain unchanged.
-  let sharedRead:AppSettingsReadStatus='loading',userRead:AppSettingsReadStatus='loading';
-  const reportRead=()=>{const states=[sharedRead,userRead];onReadStatus?.(states.includes('error')?'error':states.includes('stale')?'stale':states.includes('pending')?'pending':states.every(status=>status==='ready')?'ready':'loading');};
+  let sharedRead:AppSettingsReadStatus='loading',userRead:AppSettingsReadStatus='loading',sharedPending=false,userPending=false;
+  const reportRead=()=>{const states=[sharedRead,userRead];onReadStatus?.(states.includes('error')?'error':states.includes('stale')?'stale':states.includes('pending')?'pending':states.every(status=>status==='ready')?'ready':'loading',sharedPending||userPending);};
   const readStatus=(metadata:{fromCache:boolean;hasPendingWrites:boolean}):AppSettingsReadStatus=>metadata.fromCache?'stale':metadata.hasPendingWrites?'pending':'ready';
   const selectKeys=(value:Record<string,unknown>,personal:boolean)=>Object.fromEntries(Object.entries(value).filter(([key])=>USER_SPECIFIC_KEYS.includes(key as keyof AppSettings)===personal)) as Partial<AppSettings>;
 
@@ -122,7 +123,7 @@ export const subscribeToAppSettings = (familyId: string, userId: string, callbac
   };
 
   const unsubShared = onSnapshot(doc(db, 'families', familyId, 'config', 'settings'), {includeMetadataChanges:true}, (doc) => {
-    sharedRead=readStatus(doc.metadata);reportRead();
+    sharedRead=readStatus(doc.metadata);sharedPending=doc.metadata.hasPendingWrites;reportRead();
     if(doc.metadata.fromCache&&!sharedReady)return;
     sharedReady=true;
     sharedSettings=selectKeys(doc.data()??{},false);
@@ -130,7 +131,7 @@ export const subscribeToAppSettings = (familyId: string, userId: string, callbac
   },error=>{sharedRead='error';reportRead();sharedReady=false;onError?.(error);});
 
   const unsubUser = onSnapshot(doc(db, 'families', familyId, 'members', userId, 'config', 'settings'), {includeMetadataChanges:true}, (doc) => {
-    userRead=readStatus(doc.metadata);reportRead();
+    userRead=readStatus(doc.metadata);userPending=doc.metadata.hasPendingWrites;reportRead();
     if(doc.metadata.fromCache&&!userReady)return;
     userReady=true;
     userSettings=selectKeys(doc.data()??{},true);
@@ -1087,10 +1088,11 @@ export async function deleteUnusedFamilyProfile(familyId:string,memberId:string)
 export function subscribeToHouseholdBudgetPolicy(
   familyId:string,
   onValue:(value:{ownerUid:string;policy:'family'|'personal'})=>void,
-  onError:(error:Error)=>void
+  onError:(error:Error)=>void,
+  onInitialPending?:(pending:boolean)=>void
 ):()=>void {
-  return onSnapshot(doc(db,'families',familyId),{includeMetadataChanges:true},snapshot=>{
-    if(snapshot.metadata.fromCache||snapshot.metadata.hasPendingWrites)return;
+  const ref=doc(db,'families',familyId);
+  return observeConfirmedPolicy((value,error)=>onSnapshot(ref,{includeMetadataChanges:true},value,error),()=>getDocFromServer(ref),snapshot=>{
     const data=snapshot.data();
     if(!data||typeof data.ownerId!=='string'||!data.ownerId){
       onError(new Error('Владелец семьи не определён'));
@@ -1101,7 +1103,7 @@ export function subscribeToHouseholdBudgetPolicy(
       return;
     }
     onValue({ownerUid:data.ownerId,policy:data.budgetPolicy==='personal'?'personal':'family'});
-  },onError);
+  },onError,onInitialPending);
 }
 
 type HouseholdBudgetChangeResult={policy:'family'|'personal';enabled:boolean;issues:string[];warnings?:string[];linkIssues?:BudgetLinkIssue[];savingsLinkIssues?:SavingsLinkIssue[];ownershipIssues?:BudgetOwnershipIssue[]};

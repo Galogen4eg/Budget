@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 const visible=locator=>locator.filter({visible:true}).first();
-const ids=['month_chart','category_analysis','recent_transactions','shopping','week_events'];
+const ids=['recent_transactions','category_analysis','month_chart','shopping','week_events'];
 const labels={recent_transactions:'Последние операции',month_chart:'Динамика расходов',category_analysis:'Категории расходов',shopping:'Список покупок',week_events:'События недели'};
 export async function runOverviewPersonalization(page,otherPage,{family,settingsRef,otherSettingsRef}){
  if(process.env.FIRESTORE_EMULATOR_HOST!=='127.0.0.1:8080'||process.env.FIREBASE_AUTH_EMULATOR_HOST!=='127.0.0.1:9099'||!family.id.startsWith('crud-'))throw new Error('Overview personalization requires isolated emulator');
@@ -50,29 +50,32 @@ export async function runOverviewPersonalization(page,otherPage,{family,settings
    const row=section.locator('[data-widget-id="'+id+'"]');
    const control=row.getByRole('checkbox',{name:labels[id],exact:true});
    assert.equal(await control.count(),1,'widget accessible name: '+id);
-   const description=id==='category_analysis'||id==='week_events'?'ПК · левая колонка':'ПК · правая колонка';
+   const description='Позиция ниже сводки: '+(ids.indexOf(id)+1);
    assert.equal(await control.getAttribute('aria-describedby'),'overview-widget-description-'+id);
    assert.equal(await row.locator('#overview-widget-description-'+id).innerText(),description);
   }
   await section.getByRole('button',{name:'Ниже: Динамика расходов',exact:true}).click();
-  await waitSaved(w=>w.some(x=>x.id==='month_chart'&&x.overviewOrder===1),'move chart down');
+  await waitSaved(w=>w.some(x=>x.id==='month_chart'&&x.overviewOrder===3),'move chart down');
   await page.waitForFunction(()=>document.querySelector('[data-testid="overview-widget-settings"]')?.getAttribute('aria-busy')==='false');
-  assert.deepEqual(await readOrder(),['category_analysis','month_chart','recent_transactions','shopping','week_events']);
+  assert.deepEqual(await readOrder(),['recent_transactions','category_analysis','shopping','month_chart','week_events']);
   await page.screenshot({path:'artifacts/terra-v2-pilot/overview-widget-settings-mobile.png',animations:'disabled'});
   await close();
   const actualOrder=()=>overview.locator('[data-terra-grid="mobile"]>section').filter({visible:true}).evaluateAll(nodes=>nodes.map(el=>el.dataset.testid));
-  assert.ok((await actualOrder()).indexOf('overview-categories-mobile')<(await actualOrder()).indexOf('overview-chart-mobile'));
+  const mobileOrder=['overview-history-mobile','overview-categories-mobile','overview-shopping-card','overview-chart-mobile','overview-events-mobile'];
+  assert.deepEqual((await actualOrder()).filter(id=>mobileOrder.includes(id)),mobileOrder);
   await page.reload({waitUntil:'domcontentloaded'});await nav(page).waitFor({state:'visible',timeout:60000});await nav(page).click();
   await overview.getByTestId('overview-chart-mobile').waitFor({state:'visible'});
-  assert.ok((await actualOrder()).indexOf('overview-categories-mobile')<(await actualOrder()).indexOf('overview-chart-mobile'),'order lost after reload');
+  assert.deepEqual((await actualOrder()).filter(id=>mobileOrder.includes(id)),mobileOrder,'order lost after reload');
   await page.setViewportSize({width:1440,height:900});
   const summary=overview.getByTestId('overview-metrics-desktop');
   await overview.getByTestId('overview-chart-desktop').waitFor({state:'visible'});
   assert.equal(await overview.getByTestId('overview-chart-desktop').count(),1,'promoted chart must not be duplicated');
-  assert.equal(await summary.getAttribute('data-chart-in-summary'),'false','custom rank below category must not promote chart');
+  assert.equal(await summary.getAttribute('data-chart-in-summary'),'true','Visible forecast summary independent of lower chart ordering');
+  assert.equal(await summary.locator('.solis-period .solis-forecast-disclosure').count(),1,'One independent forecast summary');
   const customStack=summary.locator('[data-overview-lane=stack]');await customStack.waitFor({state:'visible'});
   const customOrder=await customStack.locator(':scope > [data-testid]').evaluateAll(nodes=>nodes.map(el=>el.dataset.testid));
-  assert.ok(customOrder.indexOf('overview-categories-desktop')>=0&&customOrder.indexOf('overview-categories-desktop')<customOrder.indexOf('overview-chart-desktop'),'actual desktop custom rank lost');
+  const desktopOrder=['overview-history-desktop','overview-categories-desktop','overview-shopping-card','overview-chart-desktop','overview-events-desktop'];
+  assert.deepEqual(customOrder.filter(id=>desktopOrder.includes(id)),desktopOrder,'actual desktop custom rank lost');
   await page.setViewportSize({width:390,height:844});
   await open();await setVisible('month_chart',false);await setVisible('category_analysis',false);
   // Reset belongs to the enclosing settings section, not the widget list.

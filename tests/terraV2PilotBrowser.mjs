@@ -201,7 +201,7 @@ async function budgetGeometryCase(page,{theme,width,height}){
    });
    assert.ok(g.overflow<=2,label+' page overflow');
    assert.ok(g.cards.length>=5,label+' missing surfaces');
-   if(!mobile&&width>=1440){assert.equal(g.layoutWidth,1200,label+' SOLIS dashboard width');assert.deepEqual(g.padding,[24,24]);assert.equal(g.contentWidth,1152);}
+   if(!mobile&&width>=1440){const expectedWidth=Math.min(1680,width-32);assert.equal(g.layoutWidth,expectedWidth,label+' SOLIS dashboard width');assert.deepEqual(g.padding,[24,24]);assert.equal(g.contentWidth,expectedWidth-48);}
    for(const card of g.cards){assert.ok(Number.isFinite(card.padding)&&card.padding>=0&&card.padding<=16&&Math.abs(card.padding-card.paddingRight)<=1,label+' inconsistent SOLIS/dashboard rails '+card.id);if(card.material)assert.ok(Math.abs(card.padding-(mobile?10:14))<=1,label+' actual SOLIS/dashboard card inset '+card.id);assert.ok(card.overflow<=2,label+' overflowing card '+card.id);}
    for(const grid of g.grids){
     assert.equal(grid.gap,gap,label+' grid gap');
@@ -364,9 +364,9 @@ async function overviewGeometryCase(page,{theme,width,height}){
       const amounts=await group.locator('dd,[data-testid="overview-month-result"]>strong').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
       assert.equal(labels.length,3,label+' missing monthly values');assert.equal(amounts.length,3);
       const bounds=await group.boundingBox(),right=bounds.x+bounds.width,bottom=bounds.y+bounds.height;
-      assert.ok(labels.every((x,i)=>amounts[i].top>=x.bottom-1&&Math.abs(amounts[i].left-x.left)<=1&&x.width>0&&amounts[i].width>0&&[x,amounts[i]].every(r=>r.left>=bounds.x-1&&r.right<=right+1&&r.top>=bounds.y-1&&r.bottom<=bottom+1)),label+' all three actual monthly labels/amounts aligned within own surface');
+      assert.ok(labels.every((x,i)=>(i===2?amounts[i].left>=x.right-1&&Math.abs(amounts[i].top-x.top)<=8:amounts[i].top>=x.bottom-1&&Math.abs(amounts[i].left-x.left)<=1)&&x.width>0&&amounts[i].width>0&&[x,amounts[i]].every(r=>r.left>=bounds.x-1&&r.right<=right+1&&r.top>=bounds.y-1&&r.bottom<=bottom+1)),label+' all three actual monthly labels/amounts aligned within own surface');
       assert.ok(Math.abs(labels[0].top-labels[1].top)<=1&&Math.abs(amounts[0].top-amounts[1].top)<=1&&labels[1].left>=Math.max(labels[0].right,amounts[0].right)+1,label+' actual income/expense column axes');
-      assert.ok(labels[2].top>=Math.max(amounts[0].bottom,amounts[1].bottom)-1&&amounts[2].top>=labels[2].bottom-1,label+' monthly result must occupy its separate nonoverlapping row');
+      assert.ok(labels[2].top>=Math.max(amounts[0].bottom,amounts[1].bottom)-1&&amounts[2].left>=labels[2].right-1&&Math.abs(amounts[2].right-right)<=2,label+' monthly result must occupy its separate nonoverlapping aligned row');
      }
      const zones=await summary.locator('.solis-lead-grid > :is(.solis-hero,.solis-period)').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
      assert.equal(zones.length,2,label+' two primary SOLIS zones');

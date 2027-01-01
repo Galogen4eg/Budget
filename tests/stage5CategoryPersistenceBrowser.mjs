@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 
+// The fixture CAS endpoints accept one Parameters<> tuple; bundle/read
+// probes accept positional arguments. Preserve the adapter contract exactly.
+export const stage5ProbeArguments=(method,args)=>method==='categoryLimit'||method==='categoryDelete'?[args]:args;
+
 // Called only by the existing authenticated emulator modules job, with already
 // signed-in browser sessions. A second disposable family isolates these probes.
 export async function runStage5CategoryPersistence({a,b,db,users,openOwner}){
@@ -10,7 +14,7 @@ export async function runStage5CategoryPersistence({a,b,db,users,openOwner}){
  const [ua,ub]=users.map(u=>u.uid),shared=ref.collection('config').doc('settings'),pa=ref.collection('members').doc(ua).collection('config').doc('settings'),pb=ref.collection('members').doc(ub).collection('config').doc('settings');
  const cat=(id,label,parentId)=>({id,label,color:'#4A7C59',icon:'tag',transactionType:'expense',...(parentId?{parentId}:{})});
  const bundle=[cat('qa.parent','QA bundle parent'),cat('qa.child','QA bundle child','qa.parent')];
- const invoke=(page,method,args)=>page.evaluate(({method,args})=>window.__budgetCrudTest[method](...args),{method,args});
+ const invoke=(page,method,args)=>page.evaluate(({method,args})=>window.__budgetCrudTest[method](...args),{method,args:stage5ProbeArguments(method,args)});
  const exact=(actual,expected)=>assert.deepEqual(actual,expected);
  const okay=r=>assert.equal(r.ok,true,JSON.stringify(r));
  try{

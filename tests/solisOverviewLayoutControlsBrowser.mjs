@@ -1,3 +1,4 @@
+import {measureOverviewDensity,overviewDensityIssues} from './densityAcceptance.mjs';
 import {chromium} from 'playwright';
 import http from 'node:http';import {readFile,mkdir,writeFile} from 'node:fs/promises';import path from 'node:path';import assert from 'node:assert/strict';
 const dist=path.resolve('dist'),out=path.resolve(process.env.PILOT_EVIDENCE||'evidence-layout');await mkdir(out,{recursive:true});
@@ -71,9 +72,17 @@ try{
   checkEq('family amount remains',14900,await m(hero.locator('[data-warm-money-value]')));await sums(s,5000,1000);
   checkEq('family cash is explicitly labeled',true,await vis(root.getByText('Баланс и дневной ориентир остаются семейными.',{exact:true})).isVisible());
   checkEq('personal history does not show family projection',0,await root.locator('.solis-estimate-detail').count());
+  const density=await measureOverviewDensity(root.getByTestId('overview-metrics-desktop'));assert.equal(density.todayScopeValid,true);assert.equal(density.todayInPeriod,true);assert.deepEqual(overviewDensityIssues(density),[],JSON.stringify(density));
+  await p.getByRole('button',{name:'Предыдущий месяц',exact:true}).filter({visible:true}).click();await p.waitForFunction(()=>document.querySelector('[data-testid=overview-metrics-desktop]').dataset.currentPeriod==='false');const archived=await measureOverviewDensity(root.getByTestId('overview-metrics-desktop'));assert.equal(archived.todayCount,0);assert.deepEqual(overviewDensityIssues(archived),[],JSON.stringify(archived));
+  await p.getByRole('button',{name:'Следующий месяц',exact:true}).filter({visible:true}).click();await p.waitForFunction(()=>document.querySelector('[data-testid=overview-metrics-desktop]').dataset.currentPeriod==='true');
   await vis(root.getByTestId('solis-action-mandatory')).click();await p.locator('[data-solis-shell][data-solis-section="payments"]').waitFor();await nav(p,'overview');
   checkEq('financial records unchanged',before,await state(p));
  }finally{await s.ctx.close()}
+ for(const theme of ['light','dark'])for(const negative of [false,true]){
+  const caseName='forecast-'+theme+'-'+(negative?'deficit':'positive');
+  const sample=negative?records.map(r=>r.type==='expense'?{...r,amount:r.amount*100}:r):records;
+  const f=await profile(caseName,sample,{theme},1440);try{const p=f.p,root=ov(p),value=vis(root.locator('.solis-forecast-summary-value'));assert.equal(await value.getAttribute('data-negative'),String(negative));assert.equal(await value.evaluate(e=>{const s=getComputedStyle(e),probe=document.createElement('span');probe.style.color='var('+ (e.dataset.negative==='true'?'--solis-danger':'--terra-primary-text') +')';e.append(probe);const correct=s.color===getComputedStyle(probe).color;probe.remove();return correct;}),true,'Semantic forecast tone');await snap(f,'tone');}finally{await f.ctx.close()}
+ }
  const t=await profile('personal-unknown',records,{},390,'UTC','2027-01-15T13:00:00Z',[da,db],true);
  try{const p=t.p,root=ov(p);assert.equal(await p.locator('[data-solis-header] [data-solis-lens-target]').count(),0);assert.equal((await vis(root.locator('.solis-hero [data-warm-money-value]')).textContent()).trim(),'Не рассчитано');assert.equal(await root.locator('.solis-reserve-breakdown').count(),0);assert.equal(await root.getByRole('button',{name:'Настроить начальный остаток'}).filter({visible:true}).count(),1);assert.match(await vis(root.getByRole('button',{name:'Настроить начальный остаток'})).innerText(),/Не рассчитано/);assert.match(await vis(root.locator('[data-testid=overview-daily-summary]')).innerText(),/Укажите начальный остаток/);assert.doesNotMatch(await root.innerText(),/other-income|other-expense|Семейный календарь/);await sums(t,5000,1000);await vis(root.getByRole('button',{name:'Настроить начальный остаток'})).click();await p.getByRole('dialog',{name:'Настройки',exact:true}).waitFor({state:'visible'});await snap(t,'setup-open')}finally{await t.ctx.close()}
 }finally{await writeFile(out+'/results-controls.json',JSON.stringify({results,errors},null,2));await browser.close();await new Promise(r=>server.close(r));if(errors.length)process.exitCode=1}

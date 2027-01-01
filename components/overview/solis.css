@@ -469,6 +469,7 @@ html[data-warm-reduced-motion=true] .solis-trend [data-solis-trend-reveal]{anima
 [data-solis-overview][data-overview-layout-pilot] .solis-forecast-disclosure>summary:focus-visible{outline:2px solid var(--terra-focus);outline-offset:2px}
 [data-solis-overview][data-overview-layout-pilot] .solis-forecast-disclosure>summary small{display:block;color:var(--solis-muted);font-size:11px;font-weight:400;margin-top:3px}
 [data-solis-overview][data-overview-layout-pilot] .solis-forecast-summary-value{display:flex;align-items:center;gap:6px;min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;color:var(--terra-primary-text)}
+[data-solis-overview][data-overview-layout-pilot] .solis-forecast-summary-value[data-negative=true]{color:var(--solis-danger)}
 [data-solis-overview][data-overview-layout-pilot] .solis-forecast-disclosure[open]>summary svg{transform:rotate(180deg)}
 [data-solis-overview][data-overview-layout-pilot] .solis-forecast-disclosure .solis-trend{padding-top:8px}
 @media(max-width:767px){
@@ -498,3 +499,9 @@ html[data-warm-reduced-motion=true] .solis-trend [data-solis-trend-reveal]{anima
 [data-solis-overview][data-overview-layout-pilot] .solis-actions[data-solis-action-group=planning] .solis-action-detail{display:flex;align-items:center;justify-content:flex-start;gap:4px}
 
 @media(max-width:767px){[data-solis-overview][data-overview-layout-pilot] .solis-hero{width:100%;align-self:stretch!important}}
+/* Preserve three complete label/value rows when large amounts no longer fit the compact tiles. */
+@media(min-width:768px){
+ [data-solis-overview][data-overview-layout-pilot][data-overview-composition][data-heritage] .solis-period .terra-overview-month-group[data-wide-money=true] .terra-overview-money-pair{grid-template-columns:minmax(0,1fr)!important;gap:4px!important;}
+ [data-solis-overview][data-overview-layout-pilot][data-overview-composition][data-heritage] .solis-period .terra-overview-month-group[data-wide-money=true] .terra-overview-money-pair>div{display:flex!important;flex-direction:row!important;justify-content:space-between!important;align-items:baseline!important;gap:8px!important;min-width:0;background:transparent!important;border:0!important;padding:4px 0!important;}
+ [data-solis-overview][data-overview-layout-pilot] .solis-period .terra-overview-month-group[data-wide-money=true] .terra-overview-money-pair dd{margin:0;text-align:right;white-space:nowrap;}
+}

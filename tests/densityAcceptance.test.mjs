@@ -106,6 +106,13 @@ test('SOLIS reference density requires real shared context, 7:5 lead rails and s
  assert.ok(overviewDensityIssues({...m,expectWideMonthlyRows:true,moneyRows:wideRows.map((row,i)=>i===1?{...row,aligned:false}:row)}).includes('known wide monthly totals must retain three aligned real rows'));
  assert.ok(overviewDensityIssues({...m,expectWideMonthlyRows:true,moneyRows:[...wideRows,{sameLine:true,gap:400}]}).includes('amounts unnecessarily detached from labels'));
  for(const invalid of [{globalHeaderCount:2},{toolLabelsValid:false},{scopeButtons:0},{headingGeometry:false},{fundsContentFits:false},{monthControls:0},{scopeSelected:0},{contextOverlap:true},{todayVisible:false},{reservePeriodMatches:false},{overflows:[3]},{headerHitIssues:['AI Ассистент']},{headerOverlaps:[['Следующий месяц','AI Ассистент']]},{hero:{...hero,width:500,right:500}},{period:{...period,left:655}},{moneyRows:[{gap:-8,sameLine:true}]}])assert.ok(overviewDensityIssues({...m,...invalid}).length,JSON.stringify(invalid));
+ const independent={...m,independent:true,scopeSemanticsValid:true,todayCount:1,todayInPeriod:true,todayScopeValid:true,period:{...period,bottom:390,height:390},lead:{...lead,bottom:390}};
+ assert.deepEqual(overviewDensityIssues(independent),[]);
+ for(const invalid of [{scopeSemanticsValid:false},{todayCount:2},{todayInPeriod:false},{todayScopeValid:false},{lead:{...lead,bottom:430}},{period:{...independent.period,left:675}},{period:{...independent.period,top:12}}])assert.ok(overviewDensityIssues({...independent,...invalid}).length,JSON.stringify(invalid));
+ assert.deepEqual(overviewDensityIssues({...independent,current:false,todayVisible:false,todayCount:0,todayInPeriod:false}),[]);
+ assert.ok(overviewDensityIssues({...independent,current:false}).length);
+ assert.deepEqual(overviewDensityIssues({...independent,moneyRows:[{gap:450,sameLine:true,fullWidthResult:true,aligned:true}]}),[]);
+ assert.ok(overviewDensityIssues({...independent,moneyRows:[{gap:450,sameLine:true,fullWidthResult:true,aligned:false}]}).length);
  const stacked={...m,split:false,hero:{left:0,right:362,top:20,bottom:340,width:362},period:{left:0,right:362,top:360,bottom:620,width:362},lead:{left:0,right:362,width:362}};
  assert.deepEqual(overviewDensityIssues(stacked),[]);
  assert.ok(overviewDensityIssues({...stacked,period:{...stacked.period,top:330}}).length);

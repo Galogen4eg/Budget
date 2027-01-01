@@ -258,6 +258,11 @@ export default function AddTransactionModal({
   const handleSave = async () => {
     if (mutationPending.current || savedMutation.current || isConfirmingDelete) return;
     setValidationError(null);
+    // An unconfirmed member catalog while offline is not proof of a missing owner.
+    if(!previewMode&&typeof navigator!=='undefined'&&!navigator.onLine){
+      setValidationError('Нет соединения. Операция не отправлена. Восстановите сеть, не закрывая форму.');
+      return;
+    }
     if(initialTransaction&&(boundExpenseId!==(initialTransaction.linkedExpenseId||'')||((initialTransaction.linkedExpenseId||initialTransaction.linkedDebtId)&&type!==initialTransaction.type))){setValidationError('Сначала снимите явную связь с обязательством. Изменяйте связь отдельно от других полей операции.');return;}
     if (!members.some(m => m.id === memberId)) {
       setValidationError(members.length>1?'Выберите участника, для которого сохраняется операция.':'Не удалось определить владельца операции. Проверьте профиль.');
@@ -278,10 +283,6 @@ export default function AddTransactionModal({
       return;
     }
     finalAmount=Math.round(finalAmount*100)/100;
-    if(!previewMode&&typeof navigator!=='undefined'&&!navigator.onLine){
-      setValidationError('Нет соединения. Операция не отправлена. Восстановите сеть, не закрывая форму.');
-      return;
-    }
     const savedDate=transactionEditorTimestamp(date,initialTransaction?.date,new Date());
     if(savedDate===null){
       setValidationError('Выберите корректную дату операции.');

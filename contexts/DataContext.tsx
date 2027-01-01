@@ -24,7 +24,7 @@ import { ledgerBalance, sumMoney,isSavingsAccountTransfer } from '../utils/budge
 import { planDebtExpenseLink, assertDebtEditUnchanged, assertMandatoryPaymentUnchanged, type MandatoryPaymentSnapshot, type DebtPaymentWrite } from '../utils/debtEdit';
 import { initialWorkspaceRead, updateWorkspaceRead, workspaceStatus, type WorkspaceCollection, type WorkspaceStatus } from '../utils/workspaceReadState';
 import {selectFamilyWorkspace,hasConfirmedPersonalOpening,type FamilyPolicyRead,type FamilyMemberRead,type FamilyWorkspaceView} from '../utils/solisFamilyScope';
-import { initialFinancialRead, updateFinancialRead, financialReadStatus, financialSnapshotStatus, type FinancialCollection, type FinancialReadStatus } from '../utils/financialReadState';
+import { initialFinancialRead, updateFinancialRead, financialReadStatus, financialSnapshotStatus, financialWaitStage, hasPendingFinancialReads, FINANCIAL_SLOW_READ_MS, type FinancialWaitStage, type FinancialCollection, type FinancialReadStatus } from '../utils/financialReadState';
 import { reconnectReadPlan } from '../utils/reconnectReadPlan';
 import { useLocalNotifications } from '../hooks/useLocalNotifications';
 
@@ -85,6 +85,10 @@ interface DataContextType {
   setCategories: React.Dispatch<React.SetStateAction<Category[]>>;
   importSourcesReady: boolean;
   financialDataStatus: FinancialReadStatus;
+  financialReadDelayed: boolean;
+  financialReadStage: FinancialWaitStage;
+  financialReadRetryAllowed: boolean;
+  financialProfileMissing: boolean;
   retryFinancialData: () => void;
   workspaceStatuses: {plans:WorkspaceStatus;shopping:WorkspaceStatus;wallet:WorkspaceStatus};
   retryWorkspace:()=>void;
@@ -196,6 +200,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setWorkspaceRead(initialWorkspaceRead(null));setWorkspaceRetry(n=>n+1);
   };
   const [policyReadError,setPolicyReadError]=useState(false);
+  const [policyReadPending,setPolicyReadPending]=useState(false);
+  const [delayedReadKey,setDelayedReadKey]=useState<string|null>(null);
   const [settingsReadError,setSettingsReadError]=useState(false);
   const financialRetryAfter=useRef(0);
   const rememberReadFailure=(error:Error)=>{
@@ -203,6 +209,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       financialRetryAfter.current=Math.max(financialRetryAfter.current,Date.now()+300_000);
   };
   const retryFinancialData=()=>{
+    if(!financialReadRetryAllowed||pendingSettings.current?.scope===settingsScope&&pendingSettings.current.patches.size){toast.info('Ожидаем подтверждение сервера. Не повторяйте изменения.');return;}
     if(!navigator.onLine){toast.info('Нет подключения к сети.');return;}
     if(Date.now()<financialRetryAfter.current){toast.info('Повторная проверка временно недоступна. Попробуйте позже.');return;}
     financialRetryAfter.current=Date.now()+10_000;
@@ -210,6 +217,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setFinancialRead(initialFinancialRead(null));
     setPolicyReadError(false);setSettingsReadError(false);
     setFinancialRetry(n=>n+1);
+    if(policyReady&&householdPersonal&&!linkedMemberId){setWorkspaceRead(initialWorkspaceRead(null));setWorkspaceRetry(n=>n+1);}
   };
   const [catalogReady, setCatalogReady] = useState(false);
   const [localRules, setLocalRules] = useState<LearnedRule[]>([]);
@@ -259,7 +267,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [preferredBudgetMode, setBudgetMode] = useState<'personal' | 'family'>('personal');
   const [householdPolicy,setHouseholdPolicy]=useState<FamilyPolicyRead|null>(null);
   const [familyMemberView,setFamilyMemberView]=useState<FamilyMemberRead|null>(null);
-  const [familySettingsRead,setFamilySettingsRead]=useState<{scope:string;status:FinancialReadStatus}|null>(null);
+  const [familySettingsRead,setFamilySettingsRead]=useState<{scope:string;status:FinancialReadStatus;pendingWrites?:boolean}|null>(null);
   const policyReady=!familyId||(householdPolicy?.familyId===familyId&&householdPolicy?.actorUid===user?.uid);
   const householdPersonal=Boolean(familyId&&(!policyReady||householdPolicy?.policy==='personal'));
   // Local device preference scoped to the signed-in account and household.
@@ -306,11 +314,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const familyPersonalOpeningKnown=hasConfirmedPersonalOpening(familySettingsStatus,familyWorkspace.ownMemberId,linkedMemberId,baseSettings.personalInitialBalance);
   useEffect(()=>{
     if(!familyId||!user?.uid)return;
-    setHouseholdPolicy(null);setPolicyReadError(false);
+    setHouseholdPolicy(null);setPolicyReadError(false);setPolicyReadPending(false);
     let active=true;
     const stop=subscribeToHouseholdBudgetPolicy(familyId,
       value=>{if(active){setPolicyReadError(false);setHouseholdPolicy({familyId,actorUid:user.uid,policy:value.policy,ownerUid:value.ownerUid});}},
-      error=>{if(active){rememberReadFailure(error);setPolicyReadError(true);setHouseholdPolicy(null);}});
+      error=>{if(active){rememberReadFailure(error);setPolicyReadError(true);setHouseholdPolicy(null);}},
+      pending=>{if(active)setPolicyReadPending(pending);});
     return ()=>{active=false;stop();};
   },[familyId,user?.uid,financialRetry]);
   const financialSettings=useMemo(()=>householdPersonal?projectPersonalFinance(baseSettings,policyReady&&settingsReady?linkedMemberId:undefined):baseSettings,[householdPersonal,baseSettings,linkedMemberId,policyReady,settingsReady]);
@@ -325,7 +334,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       entry.base={...DEFAULT_SETTINGS,...data,widgets:mergeWidgets(data.widgets)};
       publishSettings(entry);setSettingsReadError(false);
       setLoadedSettingsScope(settingsScope);
-    },error=>{if(active){rememberReadFailure(error);setSettingsReadError(true);setLoadedSettingsScope(null);}},status=>{if(active&&settingsScopeRef.current===settingsScope)setFamilySettingsRead({scope:settingsViewScope,status});});
+    },error=>{if(active){rememberReadFailure(error);setSettingsReadError(true);setLoadedSettingsScope(null);}},(status,pendingWrites)=>{if(active&&settingsScopeRef.current===settingsScope)setFamilySettingsRead({scope:settingsViewScope,status,pendingWrites});});
     return ()=>{active=false;if(pendingSettings.current===entry)pendingSettings.current=null;stop();};
   },[familyId,user?.uid,settingsScope,financialRetry]);
   // A settings snapshot for an unrelated field must not reset the current mode.
@@ -334,11 +343,28 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const financialQueryMemberId=householdPersonal?linkedMemberId:undefined;
   const financialScope=familyId?JSON.stringify([familyId,user?.uid??null,policyReady,householdPersonal,financialQueryMemberId??null,financialRetry]):null;
   const financialScopeMatches=!familyId||financialRead.scope===financialScope;
+  const financialDataStatus:FinancialReadStatus=familyId&&(policyReadError||settingsReadError)?'error':financialReadStatus(financialRead,financialScope,settingsReady&&policyReady);
+  const financialReadStage=financialWaitStage(policyReady,settingsReady,householdPersonal&&!linkedMemberId);
+  const financialProfileMissing=Boolean(familyId&&policyReady&&householdPersonal&&familyWorkspace.membersStatus==='ready'&&!linkedMemberId);
+  const initialReadKey=memberScope?JSON.stringify([memberScope,financialRetry]):null;
+  const financialReadLoading=financialDataStatus==='loading'&&Boolean(initialReadKey);
+  const financialReadDelayed=financialReadLoading&&delayedReadKey===initialReadKey;
+  useEffect(()=>{
+    setDelayedReadKey(null);
+    if(!financialReadLoading||!initialReadKey)return;
+    const timer=setTimeout(()=>setDelayedReadKey(initialReadKey),FINANCIAL_SLOW_READ_MS);
+    return ()=>clearTimeout(timer);
+  },[initialReadKey,financialReadLoading]);
+  const financialReadRetryAllowed=Boolean(familyId&&!policyReadPending&&!hasPendingFinancialReads(financialRead,financialScope)&&
+    !(familySettingsRead?.scope===settingsViewScope&&(familySettingsRead.status==='pending'||familySettingsRead.pendingWrites))&&
+    !(pendingSettings.current?.scope===settingsScope&&pendingSettings.current.patches.size)&&
+    !(householdPersonal&&familyWorkspace.membersStatus==='pending'));
+
   // Cached snapshots recover through Firestore itself. Only restart terminal
   // subscriptions on a real offline -> online transition, respecting quota backoff.
   const reconnectState=useRef({familyId,uid:user?.uid,financialError:false,workspaceError:false});
   reconnectState.current={familyId,uid:user?.uid,
-    financialError:Boolean(policyReadError||settingsReadError||financialRead.scope===financialScope&&Object.values(financialRead.collections).includes('error')),
+    financialError:financialReadRetryAllowed&&Boolean(policyReadError||settingsReadError||financialRead.scope===financialScope&&Object.values(financialRead.collections).includes('error')),
     workspaceError:workspaceRead.scope===workspaceScope&&Object.values(workspaceRead.states).includes('error')};
   useEffect(()=>{
     let wasOffline=!navigator.onLine;
@@ -347,7 +373,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if(!wasOffline)return;
       wasOffline=false;
       const state=reconnectState.current;
-      const plan=reconnectReadPlan({authenticated:Boolean(state.familyId&&state.uid),financialError:state.financialError,workspaceError:state.workspaceError,now:Date.now(),retryAfter:financialRetryAfter.current});
+      const plan=reconnectReadPlan({authenticated:Boolean(state.familyId&&state.uid),financialError:state.financialError&&!pendingSettings.current?.patches.size,workspaceError:state.workspaceError,now:Date.now(),retryAfter:financialRetryAfter.current});
       if(!plan.financial&&!plan.workspace)return;
       financialRetryAfter.current=Date.now()+10_000;
       if(plan.financial){
@@ -359,7 +385,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     window.addEventListener('offline',offline);window.addEventListener('online',online);
     return ()=>{window.removeEventListener('offline',offline);window.removeEventListener('online',online);};
   },[]);
-  const financialDataStatus:FinancialReadStatus=familyId&&(policyReadError||settingsReadError)?'error':financialReadStatus(financialRead,financialScope,settingsReady&&policyReady);
+
   const visibleTransactions=useMemo(()=>!financialScopeMatches?[]:householdPersonal?visibleBudgetRecords(transactions,'personal',policyReady?linkedMemberId:undefined):transactions,[financialScopeMatches,householdPersonal,transactions,linkedMemberId,policyReady]);
   const visibleGoals=useMemo(()=>!financialScopeMatches?[]:householdPersonal?visibleBudgetRecords(goals,'personal',policyReady?linkedMemberId:undefined):goals,[financialScopeMatches,householdPersonal,goals,linkedMemberId,policyReady]);
   const visibleDebts=useMemo(()=>!financialScopeMatches?[]:householdPersonal?visibleBudgetRecords(debts,'personal',policyReady?linkedMemberId:undefined):debts,[financialScopeMatches,householdPersonal,debts,linkedMemberId,policyReady]);
@@ -383,7 +409,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const receive=(kind:FinancialCollection,apply:(items:any[])=>void)=>(items:any[],metadata:{fromCache:boolean;hasPendingWrites:boolean})=>{
       if(!active)return;
       apply(items);
-      setFinancialRead(previous=>updateFinancialRead(previous,scope,kind,financialSnapshotStatus(metadata)));
+      setFinancialRead(previous=>updateFinancialRead(previous,scope,kind,financialSnapshotStatus(metadata),metadata.hasPendingWrites));
       if(kind==='transactions')setTransactionsReady(!metadata.fromCache&&!metadata.hasPendingWrites);
     };
     const fail=(kind:FinancialCollection)=>(error:Error)=>{
@@ -790,7 +816,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     members, setMembers,
     categories, setCategories,
     importSourcesReady: transactionsReady && catalogReady && settingsReady && financialDataStatus==='ready',
-    financialDataStatus,retryFinancialData,workspaceStatuses,retryWorkspace,
+    financialDataStatus,financialReadDelayed,financialReadStage,financialReadRetryAllowed,financialProfileMissing,retryFinancialData,workspaceStatuses,retryWorkspace,
     settingsReady, familyCalendarReady, shoppingReady, familyWorkspace, familySettingsStatus, familyPersonalOpeningKnown,
     learnedRules, setLearnedRules: updateRules, localRuleIds:localRules.map(rule=>rule.id), deleteLearnedRule,
     aiKnowledge, addAIKnowledge, deleteAIKnowledge,

@@ -158,7 +158,7 @@ export default function App() {
     goals, debts,
     members, setMembers,
     categories, setCategories,
-    importSourcesReady, settingsReady, financialDataStatus,retryFinancialData,workspaceStatuses,retryWorkspace,familyWorkspace,
+    importSourcesReady, settingsReady, financialDataStatus,financialReadDelayed,financialReadStage,financialReadRetryAllowed,financialProfileMissing,retryFinancialData,workspaceStatuses,retryWorkspace,familyWorkspace,
     settings, financialSettings, householdPersonal, personalDisplayOnly, displaySettings, displayTransactions, displayMembers, displayDebts, updateSettings, updateMandatoryPaymentBundle,
     setLearnedRules, learnedRules, localRuleIds, deleteLearnedRule,
     filteredTransactions,
@@ -1240,7 +1240,7 @@ export default function App() {
         {isImporting&&<div role="status" className="shrink-0 px-4 py-2 text-sm bg-[var(--terra-pending-soft)] text-[var(--terra-pending-text)]">Чтение выписки…</div>}
         <div className="w-full flex-1 min-h-0 flex flex-col overflow-hidden">
             <div key={tabScope+'-overview'} data-tab-panel="overview" {...routeMotionAttrs('overview')} className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'overview' ? 'flex' : 'hidden'}`}>
-                {financialDataStatus!=='ready'?<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<TerraOverview 
+                {financialDataStatus!=='ready'?<FinancialDataState status={financialDataStatus} slow={financialReadDelayed} stage={financialReadStage} retryAllowed={financialReadRetryAllowed} profileMissing={financialProfileMissing} onRetry={retryFinancialData} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>:<TerraOverview
                     onOpenNotifications={()=>setShowNotifications(true)}
                     onOpenAddModal={()=>{setIslandOrigin(null);setNewTransactionDate(null);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);setIsAddModalOpen(true);}}
                     onOpenAddModalForDate={date=>{setIslandOrigin(null);setNewTransactionDate(date);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);setIsAddModalOpen(true);}}
@@ -1269,7 +1269,7 @@ export default function App() {
             
             <div key={tabScope+'-budget'} data-tab-panel="budget" {...routeMotionAttrs('budget')} className={`h-full min-h-0 w-full flex-1 flex-col overflow-hidden ${activeTab === 'budget' ? 'flex' : 'hidden'}`}>
                 {mountTab('budget') && <Suspense fallback={<TabLoading/>}>
-                  {financialDataStatus!=='ready'?(activeTab==='budget'&&solisRoute.hub==='finance'&&solisRoute.section==='subscriptions'?<SolisSubscriptionsGap onPayments={()=>goSolis({hub:'finance',section:'payments',tab:'budget'})}/>:<FinancialDataState status={financialDataStatus} onRetry={retryFinancialData} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>):<>
+                  {financialDataStatus!=='ready'?(activeTab==='budget'&&solisRoute.hub==='finance'&&solisRoute.section==='subscriptions'?<SolisSubscriptionsGap onPayments={()=>goSolis({hub:'finance',section:'payments',tab:'budget'})}/>:<FinancialDataState status={financialDataStatus} slow={financialReadDelayed} stage={financialReadStage} retryAllowed={financialReadRetryAllowed} profileMissing={financialProfileMissing} onRetry={retryFinancialData} onSettings={()=>setIsSettingsOpen(true)} onNotifications={()=>setShowNotifications(true)}/>):<>
                   <div className={(solisRoute.hub==='operations'&&['categories','import'].includes(solisRoute.section)||solisRoute.hub==='finance'&&['analytics','subscriptions'].includes(solisRoute.section))?'hidden':'flex flex-col min-h-0 min-w-0 flex-1 overflow-hidden'}>
                   <TerraBudget solisFinance={solisRoute.hub==='finance'&&(solisRoute.section==='payments'||solisRoute.section==='savings')?solisRoute.section:undefined}
                     solisLimits={solisRoute.hub==='operations'&&solisRoute.section==='limits'} onCloseSolisLimits={()=>goSolis({hub:'operations',section:'categories',tab:'budget'})}

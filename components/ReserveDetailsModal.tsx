@@ -1,3 +1,4 @@
+import {sameManualReserveSnapshot,type ManualReserveSnapshot} from '../utils/manualReserveMutation';
 import {SolisModalVisit,type ModalVisitPhase} from './SolisModalVisit';
 import {TerraDialogHeader,TerraDialogBody,TerraDialogFooter} from './TerraDialogParts';
 import {TerraCloseButton} from './TerraIconButton';
@@ -55,7 +56,8 @@ export interface ReserveDetailsModalProps {
   savingsRate?: number;
   settings?: any;
   futureExpenses: DetailedMandatoryExpense[];
-  onUpdateManualSavings?: (amount: number) => void | Promise<any>;
+  manualReserveSnapshot?:ManualReserveSnapshot;
+  onUpdateManualSavings?: (amount: number,expected?:ManualReserveSnapshot) => void | Promise<any>;
   onTogglePaid?: (expenseId: string, isPaid: boolean) => Promise<boolean>;
   onPayExpenses?: (expenseIds: string[]) => Promise<boolean>;
   onEditExpense?: (expense: MandatoryExpense) => void;
@@ -77,7 +79,7 @@ const ReserveDetailsModalContents: React.FC<ReserveDetailsModalProps & ModalVisi
   availableBalanceKnown=true,reserveRestricted=false,
   savingsRate = 0,
   futureExpenses,
-  onUpdateManualSavings,
+  onUpdateManualSavings,manualReserveSnapshot,
   onTogglePaid,
   onPayExpenses,
   onEditExpense,
@@ -100,8 +102,13 @@ const ReserveDetailsModalContents: React.FC<ReserveDetailsModalProps & ModalVisi
 
   const [manualInput, setManualInput] = useState<string>(() => String(manualReserved || 0));
   const [busy,setBusy]=useState(false);
-  const manualChanged=manualInput!==String(manualReserved || 0);
+  const [manualBase,setManualBase]=useState({amount:manualReserved,snapshot:manualReserveSnapshot});
+  const manualChanged=manualInput!==String(manualBase.amount||0);
+  const manualStale=manualChanged&&(!sameManualReserveSnapshot(manualBase.snapshot,manualReserveSnapshot)||manualBase.amount!==manualReserved);
+  const ackEcho=useRef<{previous:typeof manualBase;next:number}|null>(null);
+  const manualAwaitingEcho=Boolean(ackEcho.current&&manualReserved===ackEcho.current.previous.amount&&sameManualReserveSnapshot(ackEcho.current.previous.snapshot,manualReserveSnapshot));
   const [actionError,setActionError]=useState('');
+  const [manualSuccess,setManualSuccess]=useState(false);
 
   const rawBillsList=futureExpenses;
 
@@ -110,21 +117,33 @@ const ReserveDetailsModalContents: React.FC<ReserveDetailsModalProps & ModalVisi
     return new Set(rawBillsList.filter(b => !b.isPaid&&!b.amountMismatch&&!b.restrictedLink&&!b.noScheduledPayment).map(b => b.expense.id));
   });
 
-  useEffect(() => {
-    setManualInput(String(manualReserved || 0));
-  }, [manualReserved]);
+  const reloadManual=()=>{
+    ackEcho.current=null;setManualBase({amount:manualReserved,snapshot:manualReserveSnapshot});
+    setManualInput(String(manualReserved||0));setActionError('');setManualSuccess(false);
+  };
+  useEffect(()=>{
+    // A dirty or pending draft is never replaced by a remote snapshot.
+    if(manualChanged||pending.current)return;
+    const echo=ackEcho.current;
+    if(echo&&manualReserved===echo.previous.amount&&sameManualReserveSnapshot(echo.previous.snapshot,manualReserveSnapshot))return;
+    if(echo&&manualReserved!==echo.next)setManualSuccess(false);
+    ackEcho.current=null;
+    setManualBase({amount:manualReserved,snapshot:manualReserveSnapshot});setManualInput(String(manualReserved||0));
+  },[manualReserved,manualReserveSnapshot?.token,manualReserveSnapshot?.scope,manualReserveSnapshot?.expected,manualChanged,busy]);
 
   async function saveManual(raw:string){
-    if(pending.current||!onUpdateManualSavings)return;
-    setActionError('');
+    if(pending.current||!onUpdateManualSavings||manualStale||manualAwaitingEcho)return;
+    setActionError('');setManualSuccess(false);
     try{
       const value=parseDebtAmount(raw);
       if(value===manualReserved){setManualInput(String(value));return;}
       pending.current=true;setBusy(true);
-      await onUpdateManualSavings(value);
-      setManualInput(String(value));
+      await onUpdateManualSavings(value,manualBase.snapshot);
+      ackEcho.current={previous:manualBase,next:value};
+      setManualBase({amount:value,snapshot:manualBase.snapshot?{...manualBase.snapshot,expected:value}:undefined});
+      setManualInput(String(value));setManualSuccess(true);
     }catch(error){
-      setActionError(pending.current?'Не удалось сохранить резерв. Повторите попытку.':error instanceof Error?error.message:'Проверьте сумму.');
+      setActionError(pending.current?'Не удалось подтвердить сохранение резерва. Проверьте данные и повторите попытку.':error instanceof Error?error.message:'Проверьте сумму.');
       setManualInput(raw);
     }finally{pending.current=false;setBusy(false);}
   }
@@ -188,16 +207,17 @@ const ReserveDetailsModalContents: React.FC<ReserveDetailsModalProps & ModalVisi
               <div className="terra-reserve-composition-row"><dt className="text-sm text-[var(--terra-muted)]">Автокопилка{!privacyMode&&(" · "+savingsRate.toLocaleString("ru-RU")+"%")}<span className="block text-xs">Осталось отложить</span></dt><dd className="text-base font-semibold tabular-nums text-right [overflow-wrap:anywhere]">{formatMoney(savingsAmount)} {!privacyMode&&currency}</dd></div>
               <div className="terra-reserve-composition-row"><dt className="text-sm text-[var(--terra-muted)]">Обязательные платежи</dt><dd className="text-base font-semibold tabular-nums text-right [overflow-wrap:anywhere]">{reserveRestricted?'Недоступно':formatMoney(unpaidMandatoryTotal)} {!reserveRestricted&&!privacyMode&&currency}</dd></div>
               <div className="min-w-0 border-t border-[var(--terra-border)] pt-2"><dt className="text-sm text-[var(--terra-muted)]">Ручной резерв</dt><dd className="min-w-0">{privacyMode?<span>••••</span>:<div className="flex items-center gap-2 mt-1">
-                <input type="text" inputMode="decimal" disabled={busy||!onUpdateManualSavings} value={manualInput} onChange={e=>setManualInput(e.target.value)}
+                <input type="text" inputMode="decimal" disabled={busy||manualAwaitingEcho||!onUpdateManualSavings} value={manualInput} onChange={e=>{setManualInput(e.target.value);setManualSuccess(false);}}
                   onKeyDown={e=>{if(e.key==='Enter'&&!e.nativeEvent.isComposing){e.preventDefault();saveManualDraft();}}} aria-label="Сумма вручную"
                   className="w-full min-w-0 min-h-[44px] bg-[var(--terra-surface)] rounded-lg border border-[var(--terra-control-border)] px-2 text-base tabular-nums focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]"/>
                 <span className="text-sm text-[var(--terra-muted)]">{currency}</span>
-                <button type="button" aria-label="Сохранить ручной резерв" disabled={busy||!manualChanged||!onUpdateManualSavings} onClick={saveManualDraft}
+                <button type="button" aria-label="Сохранить ручной резерв" disabled={busy||manualAwaitingEcho||!manualChanged||manualStale||!onUpdateManualSavings} onClick={saveManualDraft}
                   className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' shrink-0'}>Сохранить</button>
-              </div>}</dd></div>
+              </div>}{!privacyMode&&manualStale&&<p role="alert" className="text-sm text-[var(--terra-offline-text)]">Резерв изменился в другой сессии. Черновик сохранён. <button type="button" disabled={busy} onClick={reloadManual} className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE}>Загрузить сохранённую сумму</button></p>}
+                {!privacyMode&&manualSuccess&&!manualChanged&&<p role="status" className="text-xs text-[var(--terra-muted)]">Резерв сохранён.</p>}</dd></div>
               <div className="terra-reserve-composition-row border-t border-[var(--terra-border)] pt-2"><dt className="text-sm text-[var(--terra-muted)]">Свободно после резервов</dt><dd className="text-lg font-semibold tabular-nums text-right text-[var(--terra-primary-text)] [overflow-wrap:anywhere]">{reserveRestricted?'Недоступно':privacyMode?formatMoney(availableBalance):availableBalanceKnown?formatMoney(availableBalance):'Не рассчитано'} {!reserveRestricted&&!privacyMode&&availableBalanceKnown&&currency}</dd></div>
             </dl>
-            <button type="button" disabled={busy||manualChanged||privacyMode||!availableBalanceKnown||!onUpdateManualSavings||availableBalance<=0} onClick={()=>void saveManual(String(Math.round((manualReserved+availableBalance)*100)/100))}
+            <button type="button" disabled={busy||manualAwaitingEcho||manualChanged||manualStale||privacyMode||!availableBalanceKnown||!onUpdateManualSavings||availableBalance<=0} onClick={()=>void saveManual(String(Math.round((manualReserved+availableBalance)*100)/100))}
               className={TOOLBAR_ACTION+' '+TOOLBAR_ACTION_IDLE+' max-w-full h-auto min-h-[44px] whitespace-normal py-2 text-left'}>Добавить свободную сумму в резерв</button>
             <p className="text-xs text-[var(--terra-muted)]">Свободная сумма — расчётный остаток по текущим данным, не гарантия достаточности средств.</p>
           </section>

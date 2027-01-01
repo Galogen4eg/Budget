@@ -35,7 +35,7 @@ async function inspect(page,root,label){
  await page.screenshot({path:out+'/profile-'+label+'.png',animations:'disabled'});
 }
 // Exercise the real drilldown for each synthetic data class, not only its overview card.
-async function inspectAnalytics(page,trigger,{label,width,expected,elapsedDays,future=false}){
+export async function inspectAnalytics(page,trigger,{label,width,expected,elapsedDays,future=false}){
  const mobile=width<768;
  await trigger.click();
  const dialog=page.getByTestId('transaction-drilldown');
@@ -123,6 +123,37 @@ async function inspectAnalytics(page,trigger,{label,width,expected,elapsedDays,f
  await dialog.getByRole('button',{name:mobile?'Закрыть или вернуться назад':'Закрыть',exact:true}).click();
  await dialog.waitFor({state:'hidden'});
  console.log('PASS ANALYTICS PROFILE '+label+' exact sums, elapsed average, empty series and responsive geometry');
+}
+
+/** Selected future-month operation is booked, not factual cash or spending. */
+export async function assertFutureActualBudget(page,label){
+ const panel=page.locator('[data-tab-panel="budget"]');
+ const totals='[data-tab-panel="budget"] [data-testid="budget-month-totals"]';
+ await assertMoney(page,totals,[0,0,0],label+' budget actual',true);
+ const visibleTotals=visible(page.locator(totals));
+ await visibleTotals.getByText('Будущий период',{exact:true}).waitFor({state:'visible'});
+ const note=visibleTotals.getByText(/^Будущие записи не входят в факт:/);
+ await note.waitFor({state:'visible'});
+ assert.equal(norm(await note.innerText()),'Будущие записи не входят в факт: доходы 0 ₽, расходы 123,45 ₽',label+' recorded budget amount');
+ return panel;
+}
+export async function assertFutureActualOverview(page,label){
+ const panel=page.locator('[data-tab-panel="overview"]');
+ await assertMoney(page,'[data-tab-panel="overview"] [data-overview-month-money]',[0,0],label+' overview actual');
+ const net=visible(panel.getByTestId('overview-month-result')).locator('strong');
+ await net.waitFor({state:'visible'});
+ assert.equal(norm(await net.innerText()),'0 ₽',label+' actual net');
+ const note=visible(panel.getByTestId('overview-future-booked'));
+ await note.waitFor({state:'visible'});
+ assert.equal(norm(await note.innerText()),'Будущие записи не входят в факт: доходы 0 ₽, расходы 123,45 ₽',label+' recorded overview amount');
+ // The monthly report also separates future booked operations from factual totals.
+ await visible(panel.getByRole('button',{name:'Отчёт месяца',exact:true})).click();
+ const report=page.getByRole('dialog',{name:'Месячный финансовый отчёт'});
+ await report.waitFor({state:'visible'});
+ for(const key of ['income','expense'])assert.equal(norm(await report.getByTestId('solis-report-'+key).innerText()),'0 ₽',label+' report fact '+key);
+ assert.equal(norm(await report.getByTestId('solis-report-future-expense').innerText()),'123,45 ₽',label+' report booked expense');
+ await report.getByRole('button',{name:'Закрыть отчёт'}).click();await report.waitFor({state:'hidden'});
+ return panel;
 }
 
 export async function runVisualDataProfiles(page,{db,family,settingsRef,members,now,sections=['overview']}){
@@ -377,20 +408,37 @@ export async function runVisualDataProfiles(page,{db,family,settingsRef,members,
   const totals='[data-tab-panel="budget"] [data-testid="budget-month-totals"]';
   await assertMoney(page,totals,[0,0,0],'future fixture current month',true);
   await toolbar.getByRole('button',{name:'Следующий месяц',exact:true}).click();
-  await assertMoney(page,totals,[0,12345,-12345],'future month',true);
+  await assertFutureActualBudget(page,'future month');
   for(const theme of ['light','dark']){
    await settingsRef.set({theme,privacyMode:false,defaultBudgetMode:'family'},{merge:true});
    await page.waitForFunction(t=>document.documentElement.classList.contains('dark')===(t==='dark'),theme);
    for(const [width,height] of [[320,568],[1440,900]]){
     await page.setViewportSize({width,height});
+    const label='future-only-'+theme+'-'+width;
+    await clickIslandRoute(page,'Бюджет');
+    await assertFutureActualBudget(page,label);
+    // Category analysis launched from the Budget/Overview factual views is
+    // actual-only. The booked future amount remains visible separately above.
     await inspectAnalytics(page,visible(budget.getByRole('button',{name:'Аналитика трат',exact:true})),{
-      label:'future-only-'+theme+'-'+width,width,expected:{incomeCents:0,expenseCents:12345},elapsedDays:0,future:true
+      label:label+'-budget',width,expected:{incomeCents:0,expenseCents:0},elapsedDays:0,future:false
+    });
+    await clickIslandRoute(page,'Фокус');
+    const overview=await assertFutureActualOverview(page,label);
+    await inspectAnalytics(page,visible(overview.getByRole('button',{name:'Аналитика всех категорий',exact:true})),{
+      label:label+'-overview',width,expected:{incomeCents:0,expenseCents:0},elapsedDays:0,future:false
     });
    }
   }
+  // Recorded future row has not vanished or been rewritten by factual filtering.
+  const storedFuture=(await rows.doc(futureRow.id).get()).data();
+  assert.equal(storedFuture?.date,futureRow.date);assert.equal(storedFuture?.amount,123.45);assert.equal(storedFuture?.type,futureRow.type);
   // Restore the original month after testing both responsive layouts.
+  await clickIslandRoute(page,'Бюджет');
   await toolbar.getByRole('button',{name:'Предыдущий месяц',exact:true}).click();
   await assertMoney(page,totals,[0,0,0],'return from future month',true);
+  await visible(page.locator(totals)).getByText(/^Будущие записи не входят в факт:/).waitFor({state:'hidden'});
+  await visible(page.locator(totals)).getByText('Будущий период',{exact:true}).waitFor({state:'hidden'});
+  console.log('PASS future recorded 123.45 separately; both factual views and actual analyses remain zero');
   }
  }finally{
   await replace(db,rows,originalRows);

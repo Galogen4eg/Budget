@@ -1,5 +1,5 @@
 import {clickIslandRoute} from './islandNavigation.mjs';
-import {measureOverviewDensity,overviewDensityIssues} from './densityAcceptance.mjs';
+import {measureOverviewDensity,overviewDensityIssues,assertMonthlyTileGeometry,assertDailyPairGeometry} from './densityAcceptance.mjs';
 import {chromium} from 'playwright';
 import http from 'node:http';import {readFile,mkdir,writeFile} from 'node:fs/promises';import path from 'node:path';import assert from 'node:assert/strict';
 const dist=path.resolve('dist'),out=path.resolve(process.env.PILOT_EVIDENCE||'evidence-layout');await mkdir(out,{recursive:true});
@@ -58,11 +58,25 @@ try {
    if(w===1440||w===1920){await clickIslandRoute(p,'Бюджет');const budget=vis(p.locator('[data-tab-panel=budget] [data-terra-layout=desktop].terra-budget-layout'));await budget.waitFor({state:'visible'});const box=await budget.evaluate(el=>({width:el.clientWidth,pad:[parseFloat(getComputedStyle(el).paddingLeft),parseFloat(getComputedStyle(el).paddingRight)],overflow:el.scrollWidth-el.clientWidth}));assert.deepEqual(box,{width:Math.min(1680,w-32),pad:[24,24],overflow:0});await snap(s,'budget-width');}
   }finally{await s.ctx.close()}
  }
+ // The authenticated dense fixture reported these exact nonwide monthly sums.
+ // Recreate only the values in an isolated demo, not its private data.
+ for(const theme of ['light','dark'])for(const width of [390,1440,1920]){
+  const sample=[tx('dense-income-own',100000,'income','salary','2027-01-05'),tx('dense-income-other',74245.12,'income','salary','2027-01-05',{memberId:'m2',userId:'other-local-user'}),tx('dense-expense-own',400000,'expense','food','2027-01-06'),tx('dense-expense-other',475041.84,'expense','food','2027-01-07',{memberId:'m2',userId:'other-local-user'}),tx('dense-expense-today',1511.64,'expense','food','2027-01-15')];
+  const t=await profile('dense-'+theme+'-'+width,sample,{theme},width);try{
+   const p=t.p,root=ov(p),group=vis(root.locator('.terra-overview-month-group'));
+   const before=await assertMonthlyTileGeometry(group,t.name);assert.equal(before.wide,false);assert.deepEqual(before.rows.map(r=>money(r.valueText)),[174245.12,876553.48,-702308.36]);
+   const scope=p.getByTestId(width<768?'overview-scope-mobile':'overview-scope-desktop');const personal=scope.getByRole('button',{name:'Мои',exact:true}),family=scope.getByRole('button',{name:'Семьи',exact:true});assert.equal(await family.getAttribute('aria-pressed'),'true');
+   const today=root.getByTestId(width<768?'overview-daily-mobile':'overview-daily-desktop').filter({visible:true}),daily=()=>today.locator('dd').allTextContents(),originalDaily=await daily(),cash=vis(root.locator('.solis-hero .terra-overview-main-amount')),originalCash=await cash.innerText();await assertDailyPairGeometry(today.locator('.terra-daily-pair'),t.name+' daily pair');
+   await personal.click();await group.getByText('Личные доходы',{exact:true}).waitFor();assert.equal(await personal.getAttribute('aria-pressed'),'true');assert.equal(await family.getAttribute('aria-pressed'),'false');assert.equal(await cash.innerText(),originalCash);assert.deepEqual(await daily(),originalDaily);assert.equal(await today.getByText('Сегодня · семья',{exact:true}).isVisible(),true);assert.equal(await root.getByText('Баланс и дневной ориентир остаются семейными.',{exact:true}).filter({visible:true}).count(),1);
+   const own=await assertMonthlyTileGeometry(group,t.name+' personal');assert.deepEqual(own.rows.map(r=>money(r.valueText)),[100000,401511.64,-301511.64]);await snap(t,'personal');
+   await family.click();await group.getByText('Доходы за месяц',{exact:true}).waitFor();assert.equal(await family.getAttribute('aria-pressed'),'true');assert.deepEqual(await daily(),originalDaily);assert.deepEqual((await assertMonthlyTileGeometry(group,t.name+' restored')).rows.map(r=>money(r.valueText)),[174245.12,876553.48,-702308.36]);await snap(t,'top');
+  }finally{await t.ctx.close()}
+ }
  // The existing visual-data contract still requires all three complete rows
  // for very large monthly values; measure actual elements and numeric content.
  for(const width of [768,1440,1920]){
   const sample=[tx('large-income',1234567.89,'income','salary','2027-01-05'),tx('large-expense',987654321.09,'expense','food','2027-01-06'),tx('tiny-expense',1,'expense','food','2027-01-07')];
-  const t=await profile('wide-'+width,sample,{},width);try{const m=await measureOverviewDensity(ov(t.p).getByTestId('overview-metrics-desktop'));m.expectWideMonthlyRows=true;assert.deepEqual(overviewDensityIssues(m),[],JSON.stringify(m));const actual=m.moneyRows.filter(r=>r.wideMonth).map(r=>money(r.value));assert.deepEqual(actual,[1234567.89,987654322.09,-986419754.20]);await snap(t,'top');}finally{await t.ctx.close()}
+  const t=await profile('wide-'+width,sample,{},width);try{const m=await measureOverviewDensity(ov(t.p).getByTestId('overview-metrics-desktop'));m.expectWideMonthlyRows=true;assert.deepEqual(overviewDensityIssues(m),[],JSON.stringify(m));const actual=m.moneyRows.filter(r=>r.wideMonth).map(r=>money(r.value));assert.deepEqual(actual,[1234567.89,987654322.09,-986419754.20]);const measured=await assertMonthlyTileGeometry(vis(ov(t.p).locator('.terra-overview-month-group')),t.name);assert.equal(measured.wide,true);assert.deepEqual(measured.rows.map(r=>money(r.valueText)),actual);await snap(t,'top');}finally{await t.ctx.close()}
  }
  for(const [name,patch,hide] of [['family-filter',{},false],['personal-missing',{},true],['personal-future-dark',{theme:'dark',personalInitialBalance:9999,personalInitialBalanceDate:'2027-01-16'},true]]){
   const s=await profile(name,records,patch,390,'UTC','2027-01-15T13:00:00Z',[da,db],hide);try{if(name==='family-filter'){await vis(s.p.locator('[data-solis-lens-target="personal"]')).click();await s.p.waitForTimeout(300)}await snap(s,'top')}finally{await s.ctx.close()}

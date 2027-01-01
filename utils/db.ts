@@ -14,6 +14,7 @@ import { planDebtExpenseLink, assertDebtLinkHistorySafe, assertDebtEditUnchanged
 import { savingsGoalDetailsPatch } from './savingsGoalDetails';
 import {assertSavingsAccountOpening,sameSavingsAccountOpening,savingsAccountOpeningKey,assertSavingsTransferWrite,assertSavingsTransferOpening} from './savingsAccount';
 import {budgetTransactionDay} from './budgetFinancialMath';
+import {manualReserveKey,validManualReserveWrite,assertManualReserveUnchanged,type ManualReserveScope} from './manualReserveMutation';
 import {categoryLimitKey,assertCategoryLimitUnchanged,validCategoryLimitWrite,assertCategoryDeletionWithoutLimit,type CategoryLimitEntry,type CategoryLimitScope} from './categoryLimitMutation';
 import {assertExplicitLinkSourceUnchanged,assertExplicitLinkCatalogUnchanged,planExplicitPaymentLinkEdit,assertOrdinaryEditKeepsExplicitLinks,type ExplicitPaymentLinkPlan} from './explicitPaymentLinkEdit';
 import {assertPaymentLinksUnchanged,type PaymentLinkSnapshot} from './transactionMutation';
@@ -244,6 +245,25 @@ export async function deleteCategoryWithoutLimits(familyId:string,uid:string,mem
   if(stored.label!==expected.label||(stored.parentId??null)!==(expected.parentId??null)||(stored.transactionType??null)!==(expected.transactionType??null))throw new Error('Категория изменена в другой сессии.');
   assertCategoryDeletionWithoutLimit(shared.data()?.categoryBudgets,personal.data()?.personalCategoryBudgets,expected.id);
   t.delete(ref);
+ });
+}
+
+/** Confirm one manual reserve field using the same scope and amount observed by the editor. */
+export async function saveManualReserve(
+ familyId:string,uid:string,memberId:string,householdPolicy:'family'|'personal',
+ scope:ManualReserveScope,expected:unknown,next:number
+):Promise<void>{
+ if(!familyId||!uid||!memberId||auth.currentUser?.uid!==uid||!['shared','personal'].includes(scope)||householdPolicy==='personal'&&scope!=='personal'||!validManualReserveWrite(next))throw new Error('Неверные параметры резерва или область бюджета.');
+ const key=manualReserveKey(scope);
+ const ref=scope==='personal'?doc(db,'families',familyId,'members',uid,'config','settings'):doc(db,'families',familyId,'config','settings');
+ await runTransaction(db,async t=>{
+  const family=await t.get(doc(db,'families',familyId));
+  const profile=await t.get(doc(db,'families',familyId,'members',memberId));
+  const current=await t.get(ref);
+  if(auth.currentUser?.uid!==uid||!family.exists()||!family.data().members?.includes(uid)||(family.data().budgetPolicy??'family')!==householdPolicy||!profile.exists()||profile.data().userId!==uid)throw new Error('Область бюджета изменилась.');
+  assertManualReserveUnchanged(current.data()?.[key],expected);
+  if(current.exists())t.update(ref,{[key]:next});
+  else t.set(ref,{[key]:next});
  });
 }
 

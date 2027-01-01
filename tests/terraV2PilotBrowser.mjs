@@ -1,8 +1,9 @@
+import {assertDailyGuidePresentation} from './dailyGuideAcceptance.mjs';
 import {clickIslandRoute,waitForSolisEntry} from './islandNavigation.mjs';
 import {createQaCollector} from './qaCaseCollector.mjs';
 import {NAVIGATION_SECTIONS,expectedModalPointerSamples} from '../scripts/navigationImpact.mjs';
 import {meetsTouchTarget} from './touchTargetGeometry.mjs';
-import {assertOverviewDensity,measureChatDensity,chatDensityIssues,assertDailyPairGeometry} from './densityAcceptance.mjs';
+import {assertOverviewDensity,measureChatDensity,chatDensityIssues,assertDailyPairGeometry,assertMonthlyTileGeometry} from './densityAcceptance.mjs';
 import assert from 'node:assert/strict';
 import {mkdir,readFile,stat,writeFile} from 'node:fs/promises';
 import {execFileSync} from 'node:child_process';
@@ -333,7 +334,7 @@ async function overviewGeometryCase(page,{theme,width,height}){
    assert.equal(summaryStyle.bg,'rgba(0, 0, 0, 0)',label+' financial rail should use open Warm canvas');
    assert.ok(await financialSummary.locator('[data-warm-money-value]').filter({visible:true}).count()>0,label+' real financial anchor');
    assert.equal(summaryStyle.shadow,'none',label+' decorative summary shadow');
-   const dailyPair=financialSummary.locator('.terra-daily-pair');
+   const dailyPair=overview.locator('.solis-period .terra-daily-pair,.solis-mobile-period-pilot .terra-daily-pair').filter({visible:true});
    if(await dailyPair.isVisible())await assertDailyPairGeometry(dailyPair,label);
    await noOverflow(financialSummary,label+' unified summary');
    for(const box of controlBoxes)assert.ok(meetsTouchTarget(box),label+' too small control '+JSON.stringify(box));
@@ -359,15 +360,7 @@ async function overviewGeometryCase(page,{theme,width,height}){
      assert.ok(pads.every(px=>px>=15)&&Math.abs(pads[2]-pads[3])<=1,label+' funds retain equal horizontal inset and no content clipping: '+pads.join(', '));
      const group=overview.locator('.terra-overview-month-group').filter({visible:true});
      await noOverflow(group,label+' monthly group');
-     if(await group.getAttribute('data-wide-money')==='false'){
-      const labels=await group.locator('dt,[data-testid="overview-month-result"]>span').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
-      const amounts=await group.locator('dd,[data-testid="overview-month-result"]>strong').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
-      assert.equal(labels.length,3,label+' missing monthly values');assert.equal(amounts.length,3);
-      const bounds=await group.boundingBox(),right=bounds.x+bounds.width,bottom=bounds.y+bounds.height;
-      assert.ok(labels.every((x,i)=>(i===2?amounts[i].left>=x.right-1&&Math.abs(amounts[i].top-x.top)<=8:amounts[i].top>=x.bottom-1&&Math.abs(amounts[i].left-x.left)<=1)&&x.width>0&&amounts[i].width>0&&[x,amounts[i]].every(r=>r.left>=bounds.x-1&&r.right<=right+1&&r.top>=bounds.y-1&&r.bottom<=bottom+1)),label+' all three actual monthly labels/amounts aligned within own surface');
-      assert.ok(Math.abs(labels[0].top-labels[1].top)<=1&&Math.abs(amounts[0].top-amounts[1].top)<=1&&labels[1].left>=Math.max(labels[0].right,amounts[0].right)+1,label+' actual income/expense column axes');
-      assert.ok(labels[2].top>=Math.max(amounts[0].bottom,amounts[1].bottom)-1&&amounts[2].left>=labels[2].right-1&&Math.abs(amounts[2].right-right)<=2,label+' monthly result must occupy its separate nonoverlapping aligned row');
-     }
+     await assertMonthlyTileGeometry(group,label+' factual monthly tiles');
      const zones=await summary.locator('.solis-lead-grid > :is(.solis-hero,.solis-period)').evaluateAll(nodes=>nodes.map(el=>el.getBoundingClientRect().toJSON()));
      assert.equal(zones.length,2,label+' two primary SOLIS zones');
      assert.ok(Math.abs(zones[1].left-zones[0].right-20)<=2&&Math.abs(zones[0].top-zones[1].top)<=2,label+' funds and analytics share the SOLIS lead rails');
@@ -391,17 +384,28 @@ async function overviewGeometryCase(page,{theme,width,height}){
    const scopedEvidence=[];
    if([390,1440,1920].includes(width)){
     const scope=page.locator('[data-solis-header]').getByTestId(width<768?'overview-scope-mobile':'overview-scope-desktop');
-    const personal=scope.getByRole('button',{name:'Личный',exact:true}),family=scope.getByRole('button',{name:'Семейный',exact:true});
+    assert.equal(await scope.getAttribute('aria-label'),'Операции');
+    const personal=scope.getByRole('button',{name:'Мои',exact:true}),family=scope.getByRole('button',{name:'Семьи',exact:true});
+    assert.equal(await family.getAttribute('aria-pressed'),'true');assert.equal(await personal.getAttribute('aria-pressed'),'false');
     const balance=financialSummary.locator('.terra-overview-main-amount');
     const monthly=overview.locator('.terra-overview-month-group').filter({visible:true});
     const originalBalance=await balance.innerText();
+    const daily=overview.getByTestId(width<768?'overview-daily-mobile':'overview-daily-desktop').filter({visible:true});
+    const dailyAmounts=()=>daily.locator('dd').allTextContents();const initialDaily=await dailyAmounts();
+    const amounts=async()=>{const text=await monthly.locator('dd,[data-testid=overview-month-result]>strong').allTextContents();assert.equal(text.length,3);const cents=text.map(v=>Math.round(Number(v.replace(/[^0-9,\-−]/g,'').replace('−','-').replace(',','.'))*100));assert.ok(cents.every(Number.isSafeInteger));assert.equal(cents[0]-cents[1],cents[2]);return cents;};
+    const initialMonthly=await amounts();
     try{
      await personal.click();
      await monthly.getByText('Личные доходы',{exact:true}).waitFor({state:'visible'});
      assert.equal(await balance.innerText(),originalBalance,label+' shared balance changed by personal history filter');
      assert.equal(await financialSummary.getByText('Семейный баланс',{exact:true}).isVisible(),true,label+' funds scope label');
      assert.equal(await monthly.getByText('Личные расходы',{exact:true}).isVisible(),true,label+' personal period label');
-     assert.equal(await financialSummary.getByText('Сегодня · семья',{exact:true}).isVisible(),true,label+' daily scope label');
+     assert.equal(await daily.getByText('Сегодня · семья',{exact:true}).isVisible(),true,label+' daily scope label');
+     assert.equal(await personal.getAttribute('aria-pressed'),'true');assert.equal(await family.getAttribute('aria-pressed'),'false');
+     assert.equal(await overview.getByText('Баланс и дневной ориентир остаются семейными.',{exact:true}).filter({visible:true}).count(),1);
+     assert.deepEqual(await dailyAmounts(),initialDaily,label+' daily family amounts unchanged under operations filter');
+     const personalMonthly=await amounts();assert.ok(personalMonthly[0]<=initialMonthly[0]&&personalMonthly[1]<=initialMonthly[1]&&(personalMonthly[0]<initialMonthly[0]||personalMonthly[1]<initialMonthly[1]),label+' populated other-member history excluded');
+     await assertMonthlyTileGeometry(monthly,label+' personal monthly tiles');
      assert.equal(await overview.getByTestId('overview-month-limit').filter({visible:true}).count(),0,label+' family limit must not be shown as personal');
      await noOverflow(financialSummary,label+' personal mode summary');
      const history=overview.getByTestId(width<768?'overview-history-mobile':'overview-history-desktop');
@@ -414,6 +418,7 @@ async function overviewGeometryCase(page,{theme,width,height}){
     }finally{
      await family.click();
      await monthly.getByText('Доходы за месяц',{exact:true}).waitFor({state:'visible'});
+     assert.equal(await family.getAttribute('aria-pressed'),'true');assert.equal(await personal.getAttribute('aria-pressed'),'false');assert.deepEqual(await amounts(),initialMonthly,label+' family monthly facts restored');assert.deepEqual(await dailyAmounts(),initialDaily,label+' family daily facts restored');
     }
    }
    if((width===390||width===1440)&&theme==='light'){
@@ -442,7 +447,7 @@ async function overviewGeometryCase(page,{theme,width,height}){
     await controls.waitFor({state:'hidden'});
    }
    if(width===390&&theme==='light'&&await setup.isVisible()){
-    await setup.click();
+    await setup.locator('xpath=ancestor::button').click();
     const settings=page.getByRole('dialog',{name:'Настройки',exact:true});
     await settings.waitFor({state:'visible'});
     await button(settings.getByRole('navigation',{name:'Разделы настроек'}),/^Счета и остатки/,false).click();
@@ -853,15 +858,7 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
     const daily=overview.getByTestId(mobile?'overview-daily-mobile':'overview-daily-desktop');
     if(await daily.isVisible()){
      await noOverflow(daily,label+' daily comparison');
-     assert.equal(await daily.locator('dl dd').count(),2);
-     assert.ok(await daily.getByRole('progressbar').count()<=1,label+' duplicate daily progress');
-     const liveStatus=daily.getByTestId('overview-daily-live-status');
-     assert.equal(await liveStatus.getAttribute('role'),'status',label+' daily live region missing');
-     assert.equal(await liveStatus.getAttribute('aria-atomic'),'true',label+' daily status must be read as a whole');
-     const [guide,spent]=(await daily.locator('dl dd').allTextContents()).map(text=>Number(text.replace(/[^\d,.-]/g,'').replace(',','.')));
-     if(guide>0)assert.match(await liveStatus.textContent(),spent>guide?/Превышение:/:/Осталось /,label+' daily threshold status');
-     else assert.equal(await liveStatus.textContent(),'',label+' invalid or zero guide announced');
-     await assertDailyPairGeometry(daily.locator('dl'),label);
+     await assertDailyGuidePresentation(daily,label);
     }
     // Exercise modal focus and real UI states without contacting AI providers or writing a ledger.
     const notificationTrigger=button(globalHeader,'Уведомления');

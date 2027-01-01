@@ -40,6 +40,10 @@ Object.assign(window, {__budgetCrudTest: {
   try{const {deleteCategoryWithoutLimits}=await import('../../utils/db');await deleteCategoryWithoutLimits(...args);return {ok:true};}
   catch(error){return {ok:false,code:(error as {code?:string}).code??'unknown',message:String(error)};}
  },
+ manualReserve:async(args:Parameters<typeof import('../../utils/db').saveManualReserve>)=>{
+  try{const {saveManualReserve}=await import('../../utils/db');await saveManualReserve(...args);return {ok:true};}
+  catch(error){return {ok:false,code:(error as {code?:string}).code??'unknown',message:String(error)};}
+ },
  categoryLimitRead:async(familyId:string,uid:string)=>{
   try{const snapshot=await getDocFromServer(doc(db,'families',familyId,'members',uid,'config','settings'));return {ok:true,exists:snapshot.exists(),limits:snapshot.data()?.personalCategoryBudgets??null};}
   catch(error){return {ok:false,code:(error as {code?:string}).code??'unknown'};}

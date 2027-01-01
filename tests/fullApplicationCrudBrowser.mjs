@@ -2051,6 +2051,12 @@ await scenario('OVR-reserve actual empty state and confirmed mark',async()=>{
  await reserveInput.fill('43,21');await saveReserve.click();
  await currentDoc(ref,x=>x.data()?.manualReservedAmount===43.21,'reserve saved exact kopecks');
  await saveReserve.waitFor({state:'visible'});
+ await dialog.getByText('Резерв сохранён.',{exact:true}).waitFor({state:'visible'});
+ assert.equal(await reserveInput.inputValue(),'43.21');
+ const staleReserve=await b.evaluate(args=>window.__budgetCrudTest.manualReserve(args),[fid,users[1].uid,'b','family','shared',0,99.99]);
+ assert.equal(staleReserve.ok,false);assert.match(staleReserve.message,/Ручной резерв изменён/);
+ assert.equal((await ref.get()).data().manualReservedAmount,43.21,'stale manual reserve CAS must not overwrite');
+ await dialog.waitFor({state:'visible'});
  await btn(dialog,'Закрыть').click();
  await dialog.waitFor({state:'hidden'});
  phase='real reserve payment';await ref.set({mandatoryExpenses:[{id:'qa-reserve',name:'QA резерв',amount:100.25,day:10,remind:false},{id:'qa-reserve-auto',name:'QA операция оплаты',amount:20.01,day:10,remind:false}]},{merge:true});

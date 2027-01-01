@@ -1,3 +1,4 @@
+import {manualReserveKey,manualReserveExpected,validManualReserveWrite,assertManualReserveUnchanged,type ManualReserveSnapshot} from '../utils/manualReserveMutation';
 import {categoryLimitKey,assertCategoryLimitUnchanged,replaceCategoryLimit,validCategoryLimitWrite,type CategoryLimitEntry} from '../utils/categoryLimitMutation';
 
 
@@ -13,7 +14,7 @@ import {
 } from '../constants';
 import { 
   subscribeToCollection, subscribeToWorkspaceCollection, subscribeToGlobalRules,
-  addItemsBatch, deleteItemsBatch, addItem, deleteItem, createCategoriesIfMissing, saveAppSettingsPatch, saveCategoryLimit, commitMandatoryPaymentBundle, commitPersonalMandatoryPaymentBundle, commitDebtEdit, subscribeToAppSettings, subscribeToHouseholdBudgetPolicy, subscribeToScopedFinancialCollection, subscribeToPersonalCollection, savePersonalItems, deletePersonalItem
+  addItemsBatch, deleteItemsBatch, addItem, deleteItem, createCategoriesIfMissing, saveAppSettingsPatch, saveCategoryLimit, saveManualReserve, commitMandatoryPaymentBundle, commitPersonalMandatoryPaymentBundle, commitDebtEdit, subscribeToAppSettings, subscribeToHouseholdBudgetPolicy, subscribeToScopedFinancialCollection, subscribeToPersonalCollection, savePersonalItems, deletePersonalItem
 } from '../utils/db';
 import { useAuth } from './AuthContext';
 import {auth} from '../firebase';
@@ -118,6 +119,8 @@ interface DataContextType {
   deleteAIKnowledge: (id: string) => Promise<void>;
   settings: AppSettings;
   setSettings: React.Dispatch<React.SetStateAction<AppSettings>>;
+  manualReserveSnapshot:ManualReserveSnapshot;
+  updateManualReserve:(expected:ManualReserveSnapshot,next:number)=>Promise<void>;
   updateCategoryLimit:(id:string,expected:CategoryLimitEntry,next:number|null)=>Promise<void>;
   updateSettings: (newSettings: Partial<AppSettings>) => Promise<void>; // Patch only modified fields
   updateMandatoryPaymentBundle: (
@@ -540,6 +543,26 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     settingsRef.current=merged;setSettings(merged);
   };
 
+  const manualReserveScope=householdPersonal||personalDisplayOnly?'personal':'shared';
+  const manualReserveField=manualReserveKey(manualReserveScope);
+  const manualReserveToken=JSON.stringify([workspaceVisit.generation,workspaceScope,settingsViewScope,manualReserveScope]);
+  const manualReserveScopeRef=useRef(manualReserveToken);manualReserveScopeRef.current=manualReserveToken;
+  const manualReserveSnapshot:ManualReserveSnapshot={token:manualReserveToken,scope:manualReserveScope,expected:manualReserveExpected(baseSettings[manualReserveField])};
+  const updateManualReserve=async(expected:ManualReserveSnapshot,next:number)=>{
+    const stillCurrent=startCatalogMutation();
+    if(!validManualReserveWrite(next)||expected.token!==manualReserveScopeRef.current||expected.scope!==manualReserveScope)throw new Error('Область бюджета или сумма изменилась.');
+    if(familyId){
+      if(!user?.uid||!confirmedOwnMemberId||financialDataStatus!=='ready'||familySettingsStatus!=='ready'||!policyReady||!currentSettingsEntry?.confirmed)throw new Error('Дождитесь подтверждения настроек и финансовых данных.');
+      assertManualReserveUnchanged(currentSettingsEntry.confirmed[manualReserveField],expected.expected);
+      // Firestore transaction commits without an optimistic settings intent.
+      await saveManualReserve(familyId,user.uid,confirmedOwnMemberId,householdPersonal?'personal':'family',manualReserveScope,expected.expected,next);
+      if(!stillCurrent()||manualReserveScopeRef.current!==expected.token)throw new Error('Область бюджета изменилась. Проверьте сохранённый резерв.');
+      return;
+    }
+    assertManualReserveUnchanged(settingsRef.current[manualReserveField],expected.expected);
+    await updateSettings({[manualReserveField]:next});
+  };
+
   // One atomic commit across family obligations and linked debts.
   // Optimistic state is intentionally avoided: errors leave the UI editable.
   const updateMandatoryPaymentBundle = async (
@@ -877,7 +900,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     settingsReady, familyCalendarReady, shoppingReady, familyWorkspace, familySettingsStatus, familyPersonalOpeningKnown,
     learnedRules, setLearnedRules: updateRules, localRuleIds:localRules.map(rule=>rule.id), deleteLearnedRule,
     aiKnowledge, addAIKnowledge, deleteAIKnowledge,
-    settings:financialSettings, setSettings, updateSettings, updateCategoryLimit, updateMandatoryPaymentBundle, saveDebtEdit, // Expose scoped settings
+    settings:financialSettings, setSettings, updateSettings, updateCategoryLimit, manualReserveSnapshot,updateManualReserve, updateMandatoryPaymentBundle, saveDebtEdit, // Expose scoped settings
     debts: visibleDebts, setDebts,
     loyaltyCards:!familyId||workspaceRead.scope===workspaceScope&&workspaceRead.states.loyalty==='ready'?loyaltyCards:[], setLoyaltyCards,
     notifications, setNotifications,

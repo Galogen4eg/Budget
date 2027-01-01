@@ -111,7 +111,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     currentMonthSpent, 
     displayGoals:goals, debts,displayDebts,
     financialSettings, displaySettings:settings, householdPersonal, personalDisplayOnly, personalOpeningKnown:profileOpeningKnown,budgetToday,familyWorkspace,familyPersonalOpeningKnown,
-    updateSettings, updateMandatoryPaymentBundle, settingsReady, financialDataStatus,
+    updateSettings, manualReserveSnapshot,updateManualReserve, updateMandatoryPaymentBundle, settingsReady, financialDataStatus,
     members, displayMembers,
     categories, 
     shoppingItems, shoppingReady,familyCalendarReady,workspaceConfirmed,beginWorkspaceMutation,
@@ -1478,8 +1478,10 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           unpaidMandatoryTotal={unpaidMandatoryTotal}
           futureExpenses={detailedMandatoryExpenses}
           manualReserved={manualReserved}
-          onUpdateManualSavings={isCurrentCalendarMonth&&reserveKnown?async (amt) => {
-            await updateSettings(personalOnly ? { personalManualReservedAmount: amt } : { manualReservedAmount: amt });
+          manualReserveSnapshot={manualReserveSnapshot}
+          onUpdateManualSavings={isCurrentCalendarMonth&&reserveKnown?async (amt,expected) => {
+            if(!expected)throw new Error('Настройки резерва не подтверждены.');
+            await updateManualReserve(expected,amt);
           }:undefined}
           onTogglePaid={handleToggleMandatoryPaid}
           onPayExpenses={handlePayMandatoryExpenses}

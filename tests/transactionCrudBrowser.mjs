@@ -439,8 +439,16 @@ try{
  await fresh.getByRole('button',{name:'Выбрать категорию'}).click();
  const choose=b.getByRole('dialog',{name:'Выбор категории',exact:true});
  const foodParent=choose.getByRole('button',{name:'Продукты',exact:true});
- await foodParent.waitFor({state:'visible'});if((await foodParent.getAttribute('aria-expanded'))!=='true')await foodParent.click();
- await choose.getByRole('button',{name:/Все расходы \(Продукты\)/}).click();await choose.getByRole('button',{name:'Подтвердить выбор',exact:true}).click();
+ // The selected leaf must auto-expand its parent on open. Do not toggle a
+ // transient collapsed aria state while React initializes the accordion:
+ // Playwright's stability wait can otherwise click after it has expanded.
+ await foodParent.and(choose.locator('[aria-expanded="true"]')).waitFor({state:'visible',timeout:20000});
+ const selectedLeaf=choose.getByRole('button',{name:/^QA leaf/});
+ assert.equal(await selectedLeaf.getAttribute('aria-pressed'),'true','The original leaf must remain selected on open');
+ const rootCategory=choose.getByRole('button',{name:/Все расходы \(Продукты\)/});
+ await rootCategory.click();
+ assert.equal(await rootCategory.getAttribute('aria-pressed'),'true','Explicit parent selection must be active before confirmation');
+ await choose.getByRole('button',{name:'Подтвердить выбор',exact:true}).click();
  await choose.waitFor({state:'hidden',timeout:20000});await save(b,true);
  newer=(await rows.doc(staleRow.id).get()).data();
  assert.equal(newer.category,'food');assert.equal(Object.hasOwn(newer,'subcategory'),false);assert.equal(newer.amount,200);assert.equal(newer.payee,staleRow.payee);assert.equal(newer.rawNote,staleRow.rawNote);assert.equal(newer.date,dateOnly);assert.deepEqual(newer.bankMeta,staleRow.bankMeta);

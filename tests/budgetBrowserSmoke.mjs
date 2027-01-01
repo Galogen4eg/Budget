@@ -747,17 +747,23 @@ try{
       await closeDay.click();
       await dayDialog.waitFor({state:'hidden'});
       await openIslandManual(page);
-      await page.getByRole('heading',{name:'Новая операция'}).waitFor({state:'visible'});
-      const amountField=page.getByRole('textbox',{name:'Сумма операции'});
+      const transactionEditor=page.getByRole('dialog',{name:'Новая операция',exact:true});
+      await transactionEditor.getByRole('heading',{name:'Новая операция',exact:true}).waitFor({state:'visible'});
+      assert.equal(await transactionEditor.getAttribute('aria-modal'),'true');
+      const amountField=transactionEditor.getByRole('textbox',{name:'Сумма операции'});
       await amountField.fill('1250');
       assert.equal(await amountField.inputValue(),'1250','1920: amount field does not accept expense');
-      const incomeTab=page.getByRole('button',{name:/Доход/i}).filter({visible:true}).first();
+      // The visible ledger also contains income rows; it must stay inert while
+      // the modal is open. Select the actual transaction-type control, not a row.
+      assert.equal(await budgetPanel.locator('[data-history-row="qa-desktop-other-income"]').filter({visible:true}).evaluate(el=>Boolean(el.closest('[inert]'))),true,'1920: background ledger must remain inert');
+      const incomeTab=transactionEditor.getByRole('button',{name:'+ Доход',exact:true});
+      assert.equal(await incomeTab.count(),1,'1920: unique income type control');
       await incomeTab.click();
       assert.equal(await incomeTab.getAttribute('aria-pressed'),'true','1920: income mode not selected');
-      await page.getByRole('button',{name:'Закрыть модальное окно'}).click();
-      await page.getByText('Закрыть без сохранения?',{exact:true}).waitFor();
-      await page.getByRole('button',{name:'Отменить ввод',exact:true}).click();
-      await page.getByRole('heading',{name:'Новая операция'}).waitFor({state:'hidden'});
+      await transactionEditor.getByRole('button',{name:'Закрыть модальное окно',exact:true}).click();
+      await transactionEditor.getByText('Закрыть без сохранения?',{exact:true}).waitFor();
+      await transactionEditor.getByRole('button',{name:'Отменить ввод',exact:true}).click();
+      await transactionEditor.waitFor({state:'hidden'});
       assert.deepEqual(errors,[],'1920: calendar or transaction dialog raised runtime errors');
       console.log('PASS desktop-1920 calendar day details and unsaved transaction form');
 

@@ -38,10 +38,12 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
     // Fix: Properly accessing state property
     if (this.state.hasError) {
       return (
-        <main className="terra-boot-error" role="alert">
-          <h2>Не удалось загрузить приложение</h2>
-          <p>Обновите страницу. Если ошибка повторяется, проверьте соединение.</p>
-          <button type="button" onClick={()=>window.location.reload()}>Попробовать снова</button>
+        <main className="terra-splash" data-startup-state="failed" role="alert">
+          <div className="terra-splash-compact">
+            <div className="terra-splash-lockup"><span className="terra-splash-emblem" aria-hidden="true"/><span className="terra-splash-brand">SOLIS</span></div>
+            <h1 className="terra-splash-caption">Не удалось загрузить приложение</h1>
+            <div className="terra-splash-help"><p>Обновите страницу. Если ошибка повторяется, проверьте соединение.</p><div className="terra-splash-actions"><button type="button" onClick={()=>window.location.reload()}>Попробовать снова</button></div></div>
+          </div>
         </main>
       );
     }

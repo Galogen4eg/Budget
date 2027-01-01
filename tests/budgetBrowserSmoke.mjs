@@ -436,9 +436,11 @@ try{
         await splash.waitFor({state:'visible',timeout:15000});
         assert.equal(await dark.evaluate(()=>document.documentElement.classList.contains('dark')),true,'dark startup must respect stored theme');
         await splash.locator('.terra-splash-compact').waitFor({state:'visible'});
-        assert.equal(await splash.evaluate(el=>getComputedStyle(el).backgroundColor),await dark.evaluate(()=>{const probe=document.createElement('div');probe.style.backgroundColor='var(--terra-canvas,#151716)';document.body.append(probe);const color=getComputedStyle(probe).backgroundColor;probe.remove();return color;}));
-        assert.equal(await splash.locator('.terra-splash-logo:visible,.terra-splash-brand:visible,.terra-splash-caption:visible,.terra-splash-art').count(),0);
-        assert.equal(await splash.locator('.terra-splash-dots i').first().evaluate(el=>getComputedStyle(el).animationName),'none');
+        assert.equal(await splash.evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(18, 18, 20)');
+        assert.equal(await splash.locator('.terra-splash-emblem:visible,.terra-splash-brand:visible,.terra-splash-caption:visible').count(),3);
+        assert.equal(await splash.locator('.terra-splash-brand').innerText(),'SOLIS');
+        assert.equal(await splash.getByRole('status').innerText(),'Запускаем приложение…');
+        assert.equal(await splash.locator('.terra-splash-motion i').first().evaluate(el=>getComputedStyle(el).animationName),'none');
         await dark.screenshot({path:'artifacts/budget-browser/phone-390-startup-dark.png',animations:'disabled'});
       }finally{await dark.close();}
     }
@@ -457,19 +459,18 @@ try{
       assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').filter(entry=>entry.name.includes('terra-mobile.webp')).length),0);
       const bounds=await compact.boundingBox();
       assert.ok(bounds&&Math.abs(bounds.x+bounds.width/2-width/2)<=2&&Math.abs(bounds.y+bounds.height/2-height/2)<=2,label+': centered startup geometry');
-      if(width<768){
-        assert.equal(await compact.locator('.terra-splash-logo:visible,.terra-splash-brand:visible,.terra-splash-caption:visible').count(),0);
-      }else{
-        const logo=compact.locator('img');
-        assert.ok(await logo.evaluate(async el=>{await el.decode();return el.naturalWidth>0;}));
-        const icon=await logo.boundingBox();
-        assert.ok(icon&&icon.width===56&&icon.height===56,label+': compact brand geometry');
-      }
-      const visibleDots=boot.locator('.terra-splash-dots i').filter({visible:true});
-      assert.equal(await visibleDots.count(),3);
-      assert.equal(await visibleDots.first().evaluate(el=>getComputedStyle(el).animationName),'terra-dot-pulse');
+      assert.equal(await compact.locator('.terra-splash-emblem:visible,.terra-splash-brand:visible,.terra-splash-caption:visible').count(),3);
+      assert.equal(await compact.locator('.terra-splash-brand').innerText(),'SOLIS');
+      assert.equal(await compact.getByRole('status').innerText(),'Запускаем приложение…');
+      const emblem=await compact.locator('.terra-splash-emblem').boundingBox();
+      const emblemSize=height<=420?44:68;
+      assert.ok(emblem&&emblem.width===emblemSize&&emblem.height===emblemSize,label+': compact brand geometry');
+      const motion=boot.locator('.terra-splash-motion i').filter({visible:true});
+      assert.equal(await motion.count(),1);
+      assert.equal(await motion.first().evaluate(el=>getComputedStyle(el).animationName),'solis-startup-scan');
+      assert.equal(await boot.locator('[role=progressbar],[aria-valuenow]').count(),0);
       await page.screenshot({path:'artifacts/budget-browser/'+label+'-startup.png',animations:'disabled',timeout:15000});
-      console.log('PASS',label,'responsive startup',width<768?'animation only':'compact brand');
+      console.log('PASS',label,'responsive SOLIS startup');
     }finally{releaseBoot();}
 
     await page.getByRole('button',{name:/Войти/i}).waitFor({state:'visible',timeout:30000});
@@ -485,7 +486,8 @@ try{
         const boot=page.locator('[data-terra-boot]');
         await boot.locator('.terra-splash-compact').waitFor({state:'visible',timeout:15000});
         assert.equal(await boot.locator('.terra-splash-art,.terra-splash-image').count(),0);
-        assert.equal(await boot.locator('.terra-splash-logo:visible,.terra-splash-brand:visible,.terra-splash-caption:visible').count(),0);
+        assert.equal(await boot.locator('.terra-splash-emblem:visible,.terra-splash-brand:visible,.terra-splash-caption:visible').count(),3);
+        assert.equal(await boot.locator('.terra-splash-brand').innerText(),'SOLIS');
         await page.screenshot({path:'artifacts/budget-browser/phone-390-reload.png',animations:'disabled'});
       }finally{releaseReload();}
       await page.getByRole('button',{name:/Войти/i}).waitFor({state:'visible',timeout:30000});

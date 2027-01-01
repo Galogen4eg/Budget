@@ -9,7 +9,7 @@ const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 });
 
-function membershipFixture(getDoc) {
+function membershipFixture(getDoc, { timers = { setTimeout, clearTimeout }, writes = false } = {}) {
   const calls = [];
   const telemetryErrors = [];
   let rejectTelemetry;
@@ -18,13 +18,18 @@ function membershipFixture(getDoc) {
     collection: (_, name) => name,
     doc: (_, ...path) => path.join('/'),
     addDoc: path => { calls.push(['addDoc', path]); return telemetry; },
-    getDoc: path => { calls.push(['getDoc', path]); return getDoc(); },
-    writeBatch: () => { throw new Error('an existing membership must not be written'); },
+    getDoc: () => { throw new Error('membership must use server read, not cache'); },
+    getDocFromServer: path => { calls.push(['getDocFromServer', path]); return getDoc(path); },
+    writeBatch: () => {
+      if (!writes) throw new Error('an existing membership must not be written');
+      return { set(path) { calls.push(['set', path]); }, async commit() { calls.push(['commit']); } };
+    },
   };
   const exports = {};
   runInNewContext(outputText, {
     exports,
     require: name => name === 'firebase/firestore' ? firestore : name === '../firebase' ? { db: {} } : {},
+    ...timers,
     navigator: { userAgent: 'test' },
     console: { log() {}, error(...args) { telemetryErrors.push(args); } },
   });
@@ -34,7 +39,7 @@ function membershipFixture(getDoc) {
 test('existing family lookup does not wait for a pending diagnostic write', { timeout: 1000 }, async () => {
   const f = membershipFixture(async () => ({ exists: () => true, data: () => ({ familyId: 'verified-family' }) }));
   const result = f.read({ uid: 'synthetic-user', email: 'synthetic@example.test' });
-  assert.deepEqual(f.calls, [['addDoc', 'system_logs'], ['getDoc', 'users/synthetic-user']]);
+  assert.deepEqual(f.calls, [['addDoc', 'system_logs'], ['getDocFromServer', 'users/synthetic-user']]);
   assert.equal(await result, 'verified-family');
   f.rejectTelemetry(new Error('diagnostics unavailable'));
   await new Promise(resolve => setImmediate(resolve));
@@ -42,18 +47,57 @@ test('existing family lookup does not wait for a pending diagnostic write', { ti
 });
 
 test('the verified family read is still awaited and its errors still propagate', { timeout: 1000 }, async () => {
-  const expected = new Error('Firestore permission denied');
+  const expected = Object.assign(new Error('Firestore permission denied'),{code:'permission-denied'});
   let rejectMembership;
   const membership = new Promise((_, reject) => { rejectMembership = reject; });
   const f = membershipFixture(() => membership);
   let settled = false;
   const result = f.read({ uid: 'synthetic-user' }).finally(() => { settled = true; });
-  assert.deepEqual(f.calls, [['addDoc', 'system_logs'], ['getDoc', 'users/synthetic-user']]);
+  assert.deepEqual(f.calls, [['addDoc', 'system_logs'], ['getDocFromServer', 'users/synthetic-user']]);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(settled, false, 'do not expose a family before the real read settles');
   rejectMembership(expected);
   await assert.rejects(result, error => error === expected);
+  assert.equal(f.calls.filter(([kind])=>kind==='getDocFromServer').length,1);
 });
+
+const serverSnap=(familyId,metadata={fromCache:false,hasPendingWrites:false})=>({exists:()=>Boolean(familyId),data:()=>({familyId}),metadata});
+const unavailable=()=>Object.assign(new Error('temporary network failure'),{code:'unavailable'});
+const fastTimers={setTimeout:(fn,delay)=>setTimeout(fn,delay>=8000?50:0),clearTimeout};
+test('transient membership read retries; cached and pending snapshots never publish', async()=>{
+ let attempts=0;
+ const f=membershipFixture(async()=>{
+  attempts++;if(attempts===1)throw unavailable();
+  if(attempts===2)return serverSnap('stale',{fromCache:true,hasPendingWrites:false});
+  return serverSnap('verified-family');
+ },{timers:fastTimers});
+ assert.equal(await f.read({uid:'a'}),'verified-family');assert.equal(attempts,3);
+ assert.deepEqual(f.calls.filter(([k])=>k==='getDocFromServer').map(([,p])=>p),['users/a','users/a','users/a']);
+});
+test('persistent unavailable and pending writes stop after three server reads',async()=>{
+ const f=membershipFixture(async()=>serverSnap('pending',{fromCache:false,hasPendingWrites:true}),{timers:fastTimers});
+ await assert.rejects(f.read({uid:'a'}),error=>error.code==='unavailable');
+ assert.equal(f.calls.filter(([k])=>k==='getDocFromServer').length,3);
+});
+test('a hanging network is bounded without writing or accepting stale responses',async()=>{
+ const f=membershipFixture(()=>new Promise(()=>{}),{timers:fastTimers});
+ await assert.rejects(f.read({uid:'a'}),error=>error.code==='deadline-exceeded');
+ assert.equal(f.calls.filter(([k])=>k==='getDocFromServer').length,3);
+});
+test('owner change during backoff stops all subsequent reads and writes',async()=>{
+ let active=true;
+ const f=membershipFixture(async()=>{active=false;throw unavailable();},{timers:fastTimers});
+ await assert.rejects(f.read({uid:'a'},()=>active),/no longer active/);
+ assert.equal(f.calls.filter(([k])=>k==='getDocFromServer').length,1);
+});
+test('new family creation requires server-proven absence and commits exactly once',async()=>{
+ const f=membershipFixture(async()=>serverSnap(null),{writes:true,timers:fastTimers});
+ assert.equal(await f.read({uid:'new-owner'}),'new-owner');
+ assert.deepEqual(f.calls.filter(([k])=>k==='getDocFromServer').map(([,p])=>p),['users/new-owner','families/new-owner']);
+ assert.deepEqual(f.calls.filter(([k])=>k==='set').map(([,p])=>p),['users/new-owner','families/new-owner','families/new-owner/members/new-owner','families/new-owner/config/settings']);
+ assert.equal(f.calls.filter(([k])=>k==='commit').length,1);
+});
+
 
 const authSource=readFileSync(new URL('../contexts/AuthContext.tsx',import.meta.url),'utf8');
 const authJs=ts.transpileModule(authSource,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText;

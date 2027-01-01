@@ -135,7 +135,7 @@ const pageVariants = {
 
 export default function App() {
   const mobileViewport=useMobileViewport();
-  const { user, familyId, loading: isAuthLoading, isOfflineMode, logout } = useAuth();
+  const { user, familyId, loading: isAuthLoading, isOfflineMode, logout, retryMembership } = useAuth();
   const installedApp=isInstalledApp(Capacitor.isNativePlatform());
   const [showSlowLoadFallback, setShowSlowLoadFallback] = useState(false);
   const importFileDigestRef = useRef<string | null>(null);
@@ -1171,7 +1171,7 @@ export default function App() {
   }, [shoppingItems]);
 
   if (isAuthLoading) return <TerraSplash slow={showSlowLoadFallback} />;
-  if(user&&!familyId&&!isOfflineMode)return <TerraSplash failed onLogout={()=>void logout()} />;
+  if(user&&!familyId&&!isOfflineMode)return <TerraSplash failed onRetry={retryMembership} onLogout={()=>void logout()} />;
   if (!user) return <LoginScreen installedApp={installedApp} />;
   if (pinMode === 'unlock') return <Suspense fallback={null}><PinScreen mode="unlock" savedPin={settings.pinCode} onSuccess={() => setPinMode(null)} onForgot={() => logout()} /></Suspense>;
 

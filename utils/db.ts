@@ -3,6 +3,7 @@ import {
   collection, doc, setDoc, addDoc, updateDoc, deleteDoc, deleteField, getDoc, getDocFromServer,
   onSnapshot, query, orderBy, where, limit, getDocs, getDocsFromServer, writeBatch, runTransaction, arrayUnion, arrayRemove 
 } from 'firebase/firestore';
+import type { DocumentReference, DocumentData } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import { assertAlfaSavedOwner, verifyAlfaSavedRows } from './alfaSavedOwner';
 import { nextShoppingAmount } from './shoppingAmount';
@@ -374,13 +375,45 @@ export const checkFamilyExists = async (familyId: string): Promise<boolean> => {
     return snap.exists();
 };
 
-export const getOrInitUserFamily = async (user: FirebaseUser): Promise<string> => {
+// Only retry read-only, server-authoritative membership lookups. A family must
+// never be synthesized from a failed, cached or stale-owner lookup.
+const MEMBERSHIP_READ_TIMEOUT_MS = 8000;
+const MEMBERSHIP_BACKOFF_MS = [300, 800] as const;
+const assertMembershipActive = (active: () => boolean) => {
+  if (!active()) throw new Error('Membership request no longer active');
+};
+const membershipReadError = (code: string) => Object.assign(new Error('Membership read unavailable'), { code });
+async function readMembershipDoc(ref: DocumentReference<DocumentData>, active: () => boolean) {
+  for (let attempt = 0; ; attempt++) {
+    assertMembershipActive(active);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const snap = await Promise.race([
+        getDocFromServer(ref),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(membershipReadError('deadline-exceeded')), MEMBERSHIP_READ_TIMEOUT_MS);
+        })
+      ]);
+      assertMembershipActive(active);
+      if (snap.metadata?.fromCache || snap.metadata?.hasPendingWrites) throw membershipReadError('unavailable');
+      return snap;
+    } catch (error) {
+      assertMembershipActive(active);
+      const code = (error as {code?: unknown})?.code;
+      if (attempt >= MEMBERSHIP_BACKOFF_MS.length || !['unavailable', 'deadline-exceeded', 'aborted'].includes(String(code))) throw error;
+    } finally { if (timer !== undefined) clearTimeout(timer); }
+    await new Promise<void>(resolve => setTimeout(resolve, MEMBERSHIP_BACKOFF_MS[attempt]));
+  }
+}
+
+export const getOrInitUserFamily = async (user: FirebaseUser, active: () => boolean = () => true): Promise<string> => {
+  assertMembershipActive(active);
   // Diagnostic writes are best effort; a queued write must not hold up the
   // verified membership read. logDebug handles its own errors.
   void logDebug(user, 'getOrInitUserFamily_START', { email: user.email });
 
   const userRef = doc(db, 'users', user.uid);
-  const userSnap = await getDoc(userRef);
+  const userSnap = await readMembershipDoc(userRef, active);
   const existingFamilyId = userSnap.exists() ? userSnap.data().familyId as string | undefined : undefined;
 
   // Do not switch families merely because someone created an invitation.
@@ -390,7 +423,8 @@ export const getOrInitUserFamily = async (user: FirebaseUser): Promise<string> =
 
   const defaultFamilyId = user.uid;
   const familyRef = doc(db, 'families', defaultFamilyId);
-  const famSnap = await getDoc(familyRef);
+  const famSnap = await readMembershipDoc(familyRef, active);
+  assertMembershipActive(active);
   const batch = writeBatch(db);
   batch.set(userRef, {
     email: user.email,
@@ -404,7 +438,9 @@ export const getOrInitUserFamily = async (user: FirebaseUser): Promise<string> =
     batch.set(doc(db, 'families', defaultFamilyId, 'members', user.uid), newMember);
     batch.set(doc(db, 'families', defaultFamilyId, 'config', 'settings'), { currency: '₽', familyName: 'Моя семья' });
   }
+  assertMembershipActive(active);
   await batch.commit();
+  assertMembershipActive(active);
   return defaultFamilyId;
 };
 

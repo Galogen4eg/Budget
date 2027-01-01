@@ -26,10 +26,12 @@ test('slow startup offers retry, not local data, including installed mobile app'
  assert.match(data,/if\(!isOfflineMode\)return unsubGlobal/);
  assert.match(data,/!authLoading && !isInitialLoad.current && !familyId && isOfflineMode/);
  assert.match(splash,/window.location.reload\(\)/);
- for(const source of [splash,html])assert.match(source,/src="\/icons\/terra-icon.svg"/);
+ for(const source of [splash,html])assert.match(source,/class(?:Name)?="terra-splash-brand">SOLIS</);
  assert.doesNotMatch(css,/terra-desktop\.webp/);
  for(const source of [splash,html,css,app])assert.doesNotMatch(source,/terra-splash-art|terra-splash-image|terra-mobile\.webp|terraStartupMode/);
- assert.match(css,/@media\(max-width:767px\)\s*\{\s*\.terra-splash-logo,\.terra-splash-brand,\.terra-splash-caption\{display:none;\}/);
- for(const source of [splash,html])assert.match(source,/class(?:Name)?="terra-splash-dots"/);
+ for(const source of [splash,html]){assert.match(source,/class(?:Name)?="terra-splash-emblem" aria-hidden="true"/);assert.match(source,/class(?:Name)?="terra-splash-motion" aria-hidden="true"/);assert.match(source,/class(?:Name)?="terra-splash-caption" role="status"/);assert.doesNotMatch(source,/aria-valuenow|aria-valuemax|role="progressbar"|Terra\. Загружаем/);}
+ assert.match(splash,/\{!failed&&<div className="terra-splash-motion"/);
+ assert.match(css,/min-height:44px;min-width:44px/);
+ assert.match(css,/\.terra-splash-actions button:focus-visible/);
  assert.match(css,/prefers-reduced-motion:reduce/);
 });

@@ -30,6 +30,7 @@ interface AuthContextType {
   resetPassword: (email: string) => Promise<void>;
   enterDemoMode: () => void;
   logout: () => Promise<void>;
+  retryMembership: () => void;
 }
 
 const AuthContext = createContext<AuthContextType>({ 
@@ -43,7 +44,8 @@ const AuthContext = createContext<AuthContextType>({
     registerWithEmail: async () => {},
     resetPassword: async () => {},
     enterDemoMode: () => {},
-    logout: async () => {}
+    logout: async () => {},
+    retryMembership: () => {}
 });
 
 export const useAuth = () => useContext(AuthContext);
@@ -53,6 +55,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [familyId, setFamilyId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [isOfflineMode, setIsOfflineMode] = useState(false);
+  const [membershipRetry, setMembershipRetry] = useState(0);
+  const retryMembership = () => {
+    if (loading || familyId || isOfflineMode || !user?.uid || auth.currentUser?.uid !== user.uid) return;
+    setLoading(true);
+    setMembershipRetry(value => value + 1);
+  };
 
   useEffect(() => {
     if(!user?.uid || !messaging) return;
@@ -89,7 +97,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // The loading state is cleared only after the auth callback finishes.
 
     // Run getRedirectResult in background without blocking onAuthStateChanged
-    getRedirectResult(auth).catch((e) => {
+    if (membershipRetry === 0) getRedirectResult(auth).catch((e) => {
       console.warn("Background redirect auth check:", e);
     });
 
@@ -125,7 +133,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             if(!active())return;
             try{localStorage.removeItem('pending_join_family');}catch{}
           }
-          const fid=await getOrInitUserFamily(currentUser);
+          const fid=await getOrInitUserFamily(currentUser, active);
           if(!active())return;
           publish(fid);
           // Let React mount the verified workspace before nonessential work.
@@ -143,11 +151,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               try{
                 await joinFamily(currentUser,invitation.familyId);
                 if(!active())return;
-                publish(await getOrInitUserFamily(currentUser));
+                publish(await getOrInitUserFamily(currentUser, active));
               }catch(e){
                 if(!active())return;
                 // Re-read authoritative membership; do not restore an assumed family.
-                try{publish(await getOrInitUserFamily(currentUser));}
+                try{publish(await getOrInitUserFamily(currentUser, active));}
                 catch{if(active()){setFamilyId(null);setLoading(false);}}
                 if(active())toast.error('Не удалось обработать приглашение.');
               }
@@ -170,7 +178,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       isMounted = false;
       if (unsubscribe) unsubscribe();
     };
-  }, []); 
+  }, [membershipRetry]);
 
   const loginWithGoogle = async (targetFamilyId?: string) => {
       if (targetFamilyId?.trim()) {
@@ -281,7 +289,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <AuthContext.Provider value={{ 
         user, familyId, loading, isOfflineMode, 
         loginWithGoogle, loginAnonymously, loginWithEmail, registerWithEmail, 
-        resetPassword, enterDemoMode, logout 
+        resetPassword, enterDemoMode, logout, retryMembership
     }}>
       {children}
     </AuthContext.Provider>

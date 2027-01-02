@@ -23,6 +23,19 @@ export function clampBudgetDay(month: Date,selectedDay:number):number{
   return Math.min(max,Math.max(1,Number.isFinite(selectedDay)?Math.floor(selectedDay):1));
 }
 
+/** Native history picker is scoped to the currently selected month; date-only
+ * values describe a local calendar day (never UTC midnight). */
+export function budgetHistoryDayBounds(month:Date,requestedDay:number){
+  const key=[String(month.getFullYear()).padStart(4,'0'),String(month.getMonth()+1).padStart(2,'0')].join('-');
+  const max=new Date(month.getFullYear(),month.getMonth()+1,0).getDate();
+  return {value:key+'-'+String(clampBudgetDay(month,requestedDay)).padStart(2,'0'),min:key+'-01',max:key+'-'+String(max).padStart(2,'0')};
+}
+export function budgetHistoryDayChoice(month:Date,value:string):number|null{
+  const bounds=budgetHistoryDayBounds(month,1);
+  if(budgetTransactionDay(value)!==value||value<bounds.min||value>bounds.max)return null;
+  return Number(value.slice(8,10));
+}
+
 export type BudgetPeriod = 'context'|'all'|'current_month'|'last_month'|'7_days'|'30_days'|'custom';
 
 function localDay(value:string):Date|null{

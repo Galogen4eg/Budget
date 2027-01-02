@@ -1,3 +1,4 @@
+import {assertNoNewFutureManualMarks,currentManualPaymentDay} from '../utils/manualPaymentPeriod';
 import {manualReserveKey,manualReserveExpected,validManualReserveWrite,assertManualReserveUnchanged,type ManualReserveSnapshot} from '../utils/manualReserveMutation';
 import {categoryLimitKey,assertCategoryLimitUnchanged,replaceCategoryLimit,validCategoryLimitWrite,type CategoryLimitEntry} from '../utils/categoryLimitMutation';
 
@@ -18,6 +19,7 @@ import {
 } from '../utils/db';
 import { useAuth } from './AuthContext';
 import {auth} from '../firebase';
+import {maintenanceRowsForScope,reconcileLocalMaintenanceRows,type MaintenanceTransaction} from '../utils/transactionMaintenanceSource';
 import {hasLegacyAmountIssue} from '../utils/legacyAmountDiagnostics';
 import { toast } from 'sonner';
 import { missingMerchantCategories } from '../utils/merchantCategoryCatalog';
@@ -25,7 +27,7 @@ import { missingIncomeCategories } from '../utils/categoryCatalog';
 import { displayBudgetMode, budgetDisplayPreferenceKey, projectPersonalDisplayFinance, projectPersonalFinance, visibleBudgetRecords, toPersonalSettingsPatch } from '../utils/familyBudgetPolicy';
 import { diffSettings, personalTransactions, projectPendingSettings } from '../utils/budgetConsistency';
 import { ledgerBalance, ledgerBalanceAsOf, actualTransactionsThrough, budgetTransactionMonth, sumMoney,isSavingsAccountTransfer } from '../utils/budgetFinancialMath';
-import { planDebtExpenseLink, assertDebtEditUnchanged, assertMandatoryPaymentUnchanged, type MandatoryPaymentSnapshot, type DebtPaymentWrite,assertLinkedAmountRepairConfirmed,assertLinkedAmountBundleSafe } from '../utils/debtEdit';
+import { planDebtExpenseLink, assertDebtEditUnchanged, assertMandatoryPaymentUnchanged, type MandatoryPaymentSnapshot, type DebtPaymentWrite,assertLinkedAmountRepairConfirmed,assertLinkedAmountBundleSafe,assertFutureManualRemovalSafe } from '../utils/debtEdit';
 import { initialWorkspaceRead, updateWorkspaceRead, workspaceStatus, workspaceSnapshotStatus,workspaceHasConfirmed,hasPendingWorkspaceRead,beginWorkspaceMutation,advanceWorkspaceVisit,type WorkspaceVisit,type WorkspaceMutationSection,type WorkspaceMutationState, type WorkspaceCollection, type WorkspaceStatus } from '../utils/workspaceReadState';
 import {selectFamilyWorkspace,hasConfirmedPersonalOpening,hasDisplayCashOpening,hasConfirmedPersonalHistory,type FamilyPolicyRead,type FamilyMemberRead,type FamilyWorkspaceView} from '../utils/solisFamilyScope';
 import { initialFinancialRead, updateFinancialRead, financialReadStatus,confirmedFinancialReadStatus,financialSettingsReadStatus,requiresConfirmedFinancialSettingsWrite, financialSnapshotStatus, financialWaitStage, hasPendingFinancialReads, FINANCIAL_SLOW_READ_MS, type FinancialWaitStage, type FinancialCollection, type FinancialReadStatus } from '../utils/financialReadState';
@@ -75,6 +77,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
 interface DataContextType {
   transactions: Transaction[];
+  maintenanceTransactions:MaintenanceTransaction[];
+  maintenanceReady:boolean;
+  maintenanceGeneration:string;
   setTransactions: React.Dispatch<React.SetStateAction<Transaction[]>>;
   shoppingItems: ShoppingItem[];
   setShoppingItems: React.Dispatch<React.SetStateAction<ShoppingItem[]>>;
@@ -200,6 +205,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // --- Data State ---
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [confirmedMaintenance,setConfirmedMaintenance]=useState<{scope:string;rows:MaintenanceTransaction[]}|null>(null);
+  const [localMaintenance,setLocalMaintenance]=useState<{scope:string;rows:MaintenanceTransaction[];normalized:Transaction[]}|null>(null);
   const [shoppingItems, setShoppingItems] = useState<ShoppingItem[]>([]);
   const [pantry, setPantryState] = useState<PantryItem[]>([]);
   const [events, setEvents] = useState<FamilyEvent[]>([]);
@@ -396,6 +403,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // Each account, family and ledger policy owns an independent snapshot scope.
   const financialQueryMemberId=householdPersonal?confirmedOwnMemberId:undefined;
   const financialScope=familyId?JSON.stringify([familyId,user?.uid??null,policyReady,householdPersonal,financialQueryMemberId??null,financialRetry]):null;
+  const maintenanceScope=JSON.stringify([workspaceVisit.generation,financialScope,isOfflineMode]);
   const financialScopeMatches=!familyId||financialRead.scope===financialScope;
   const recordsStatus=financialReadStatus(financialRead,financialScope,settingsReady&&policyReady);
   const financialDataStatus:FinancialReadStatus=confirmedFinancialReadStatus({local:!familyId,records:recordsStatus,settings:financeSettingsStatus,policyReady,policyPending:policyReadPending,personalScope,membersStatus:familyWorkspace.membersStatus,ownerConfirmed:Boolean(confirmedOwnMemberId)});
@@ -446,6 +454,12 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const visibleDebts=useMemo(()=>!financialScopeMatches?[]:householdPersonal?visibleBudgetRecords(debts,'personal',policyReady?confirmedOwnMemberId:undefined):debts,[financialScopeMatches,householdPersonal,debts,confirmedOwnMemberId,policyReady]);
 
 
+  const localMaintenanceRows=useMemo(()=>!familyId&&isOfflineMode&&localMaintenance?.scope===maintenanceScope?reconcileLocalMaintenanceRows(localMaintenance,transactions):null,[familyId,isOfflineMode,localMaintenance,maintenanceScope,transactions]);
+  const maintenance=useMemo(()=>maintenanceRowsForScope({scope:maintenanceScope,
+   snapshot:familyId?confirmedMaintenance:localMaintenanceRows?{scope:maintenanceScope,rows:localMaintenanceRows}:null,
+   confirmed:familyId?Boolean(financialScopeMatches&&transactionsReady&&financialDataStatus==='ready'&&user?.uid&&auth.currentUser?.uid===user.uid):isOfflineMode&&!authLoading,
+   personal:personalScope,ownerId:confirmedOwnMemberId}),[maintenanceScope,familyId,confirmedMaintenance,localMaintenanceRows,financialScopeMatches,transactionsReady,financialDataStatus,user?.uid,isOfflineMode,authLoading,personalScope,confirmedOwnMemberId]);
+
   const displaySettings=useMemo(()=>personalDisplayOnly?projectPersonalDisplayFinance(financialSettings,confirmedOwnMemberId):financialSettings,[personalDisplayOnly,financialSettings,confirmedOwnMemberId]);
   const displayTransactions=useMemo(()=>personalDisplayOnly?visibleBudgetRecords(visibleTransactions,'personal',confirmedOwnMemberId):visibleTransactions,[personalDisplayOnly,visibleTransactions,confirmedOwnMemberId]);
   const displayGoals=useMemo(()=>personalDisplayOnly?visibleBudgetRecords(visibleGoals,'personal',confirmedOwnMemberId):visibleGoals,[personalDisplayOnly,visibleGoals,confirmedOwnMemberId]);
@@ -458,7 +472,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if(!familyId||!financialScope)return;
     const scope=financialScope;
     setFinancialRead(initialFinancialRead(scope));
-    setTransactions([]);setLegacyAmountIssueCount(0);setGoals([]);setDebts([]);setTransactionsReady(false);
+    setTransactions([]);setConfirmedMaintenance(null);setLegacyAmountIssueCount(0);setGoals([]);setDebts([]);setTransactionsReady(false);
     if(!policyReady||(householdPersonal&&!financialQueryMemberId))return;
     let active=true;
     const mode=householdPersonal?'personal':'family';
@@ -466,13 +480,17 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if(!active)return;
       apply(items);
       setFinancialRead(previous=>updateFinancialRead(previous,scope,kind,financialSnapshotStatus(metadata),metadata.hasPendingWrites));
-      if(kind==='transactions')setTransactionsReady(!metadata.fromCache&&!metadata.hasPendingWrites);
+      if(kind==='transactions'){
+       const confirmed=!metadata.fromCache&&!metadata.hasPendingWrites;
+       setConfirmedMaintenance(confirmed?{scope:maintenanceScope,rows:items as MaintenanceTransaction[]}:null);
+       setTransactionsReady(confirmed);
+      }
     };
     const fail=(kind:FinancialCollection)=>(error:Error)=>{
       if(!active)return;
       rememberReadFailure(error);
       setFinancialRead(previous=>updateFinancialRead(previous,scope,kind,'error'));
-      if(kind==='transactions')setTransactionsReady(false);
+      if(kind==='transactions'){setConfirmedMaintenance(null);setTransactionsReady(false);}
       console.error('Financial subscription failed',kind,error);
     };
     const unsubs=[
@@ -500,6 +518,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const changes=diffSettings(householdPersonal?projectPersonalFinance(current,confirmedOwnMemberId):current,newSettings);
       const patch=householdPersonal?toPersonalSettingsPatch<AppSettings>(changes):changes;
       if (!Object.keys(patch).length) return;
+      if(patch.manualPaidExpenses!==undefined||patch.personalManualPaidExpenses!==undefined){
+        const asOfDay=currentManualPaymentDay();
+        assertNoNewFutureManualMarks(current.manualPaidExpenses,patch.manualPaidExpenses,asOfDay);
+        assertNoNewFutureManualMarks(current.personalManualPaidExpenses,patch.personalManualPaidExpenses,asOfDay);
+        assertFutureManualRemovalSafe(current.mandatoryExpenses??[],patch.mandatoryExpenses??current.mandatoryExpenses??[],current.manualPaidExpenses,patch.manualPaidExpenses,[],asOfDay,Boolean(familyId));
+        assertFutureManualRemovalSafe(current.personalMandatoryExpenses??[],patch.personalMandatoryExpenses??current.personalMandatoryExpenses??[],current.personalManualPaidExpenses,patch.personalManualPaidExpenses,[],asOfDay,true);
+      }
       if(familyId&&requiresConfirmedFinancialSettingsWrite(patch)&&(financialDataStatus!=='ready'||!confirmedOwnMemberId))throw new Error('Дождитесь подтверждения финансовых данных и личного профиля.');
       if (familyId && user) {
           const entry=pendingSettings.current;
@@ -584,7 +609,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     const current = settingsRef.current;
     assertMandatoryPaymentUnchanged(expected,current.mandatoryExpenses??[],current.manualPaidExpenses);
-    for(const item of debtChanges){const saved=debts.find(d=>d.id===item.id);if(!saved)throw new Error('Связанный долг удалён.');assertDebtEditUnchanged(item.expected,saved);assertLinkedAmountBundleSafe(current.mandatoryExpenses??[],changes.mandatoryExpenses,current.manualPaidExpenses,changes.manualPaidExpenses,saved,item.changes);}
+    const asOfDay=currentManualPaymentDay();
+    assertNoNewFutureManualMarks(current.manualPaidExpenses,changes.manualPaidExpenses,asOfDay);
+    assertFutureManualRemovalSafe(current.mandatoryExpenses??[],changes.mandatoryExpenses,current.manualPaidExpenses,changes.manualPaidExpenses,debts.filter(d=>debtChanges.some(c=>c.id===d.id)).map(stored=>({stored,changes:debtChanges.find(c=>c.id===stored.id)!.changes})),asOfDay);
+    for(const item of debtChanges){const saved=debts.find(d=>d.id===item.id);if(!saved)throw new Error('Связанный долг удалён.');assertDebtEditUnchanged(item.expected,saved);assertLinkedAmountBundleSafe(current.mandatoryExpenses??[],changes.mandatoryExpenses,current.manualPaidExpenses,changes.manualPaidExpenses,saved,item.changes,asOfDay);}
     const merged = {...current, ...changes,
       manualPaidExpenses: {...(current.manualPaidExpenses || {}), ...(changes.manualPaidExpenses || {})}
     };
@@ -706,7 +734,8 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
             setLegacyAmountIssueCount(Array.isArray(items)?items.filter(hasLegacyAmountIssue).length:0);
             const list = Array.isArray(items) ? items.map(sanitizeTransaction) : [];
             setTransactions(list);
-        }, demoTransactions.map(sanitizeTransaction));
+            setLocalMaintenance({scope:maintenanceScope,rows:Array.isArray(items)?items as MaintenanceTransaction[]:[],normalized:list});
+        }, demoTransactions);
         loadLocal('shopping', setShoppingItems, demoShopping);
         loadLocal('events', setEvents, demoEvents);
         loadLocal('goals', setGoals, demoGoals);
@@ -810,7 +839,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if(!familyId&&isOfflineMode)try { localStorage.setItem('local_rules', JSON.stringify(localRules)); } catch {}
 
       if (!authLoading && !isInitialLoad.current && !familyId && isOfflineMode) {
-          localStorage.setItem('local_transactions', JSON.stringify(transactions));
+          if(localMaintenanceRows!==null)localStorage.setItem('local_transactions', JSON.stringify(localMaintenanceRows));
           localStorage.setItem('local_shopping', JSON.stringify(shoppingItems));
           localStorage.setItem('local_events', JSON.stringify(events));
           localStorage.setItem('local_pantry', JSON.stringify(pantry));
@@ -823,7 +852,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
           localStorage.setItem('local_knowledge', JSON.stringify(aiKnowledge));
       }
   }, [
-      authLoading, familyId, isOfflineMode, transactions, shoppingItems, events, pantry, 
+      authLoading, familyId, isOfflineMode, transactions, localMaintenanceRows, shoppingItems, events, pantry,
       goals, debts, loyaltyCards, settings, demoMembers, demoCategories,
       aiKnowledge, localRules
   ]);
@@ -888,7 +917,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const scopedCategoriesSetter:DataContextType['setCategories']=value=>{if(sameWorkspaceVisit())(familyId?setCategories:setDemoCategories)(previous=>sameWorkspaceVisit()?(typeof value==='function'?value(previous):value):previous);};
   const value = {
     householdPersonal, financialSettings, hideSharedBudget, setHideSharedBudget, personalDisplayOnly, personalOpeningKnown, displaySettings, displayTransactions, displayGoals, displayDebts, displayMembers,
-    transactions: visibleTransactions, setTransactions,
+    transactions: visibleTransactions, maintenanceTransactions:maintenance.rows,maintenanceReady:maintenance.ready,maintenanceGeneration:maintenanceScope,setTransactions,
     shoppingItems:!familyId||workspaceRead.scope===workspaceScope&&loadedShoppingScope===memberScope?shoppingItems:[], setShoppingItems:scopedShoppingSetter,
     pantry:!familyId||workspaceRead.scope===workspaceScope&&workspaceRead.confirmed.pantry?pantry:[], setPantry: handlePantryUpdate,
     events:!familyId||workspaceRead.scope===workspaceScope&&loadedEventsScope===memberScope?events:[], setEvents:scopedEventsSetter,

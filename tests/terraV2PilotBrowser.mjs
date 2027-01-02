@@ -744,14 +744,20 @@ export async function runTerraV2Pilot(page,{settingsRef,transactionsRef,shopping
      healthy=await qa.run(label+'/'+section,execute,evidence(section));
     };
     if(selected.has('overview'))await sectionCase('overview',async()=>{
-    await noOverflow(overview,label+' overview');await noOverflow(chart,label+' chart');
     const plot=chart.getByTestId('overview-chart-plot');
+    // The populated fixture must be rendered before the invariant is sampled.
+    // Its finite route entrance intentionally scales ancestors, so visibility
+    // alone does not mean the physical plot has reached its resting height.
+    await chart.locator('[data-testid="overview-chart-plot"][data-terra-chart-visual="true"]:not([data-compact-empty="true"])').waitFor({state:'visible',timeout:30000});
+    await waitForSolisEntry(page);
+    await noOverflow(overview,label+' overview');await noOverflow(chart,label+' chart');
     const beforeHeight=(await plot.boundingBox()).height;
     const periods=chart.getByRole('group',{name:'Период динамики расходов'});
     for(const period of ['Неделя','Месяц','День']){
      const tab=button(periods,period);await targetSize(tab,label+' '+period);await tab.click();
      assert.equal(await tab.getAttribute('aria-pressed'),'true');
-     assert.ok(Math.abs((await plot.boundingBox()).height-beforeHeight)<=1,label+' chart height changed');
+     const afterHeight=(await plot.boundingBox()).height;
+     assert.ok(Math.abs(afterHeight-beforeHeight)<=1,label+' chart height changed '+period+': '+beforeHeight+' → '+afterHeight);
     }
     // Reproduce the reported monthly-chart selection after scrolling the actual page.
     await button(periods,'Месяц').click();

@@ -1,6 +1,11 @@
+import {validMandatoryPaymentAmount,INVALID_MANDATORY_PAYMENT_AMOUNT} from './utils/budgetFinancialMath';
+import {assertNoNewFutureManualMarks} from './utils/manualPaymentPeriod';
 import {planExplicitPaymentLinkEdit,assertOrdinaryEditKeepsExplicitLinks,assertExplicitLinkSourceUnchanged,type ExplicitPaymentLinkReview} from './utils/explicitPaymentLinkEdit';
-import {commitExplicitPaymentLinkEdit,deleteCategoryWithoutLimits} from './utils/db';
+import {commitExplicitPaymentLinkEdit,deleteCategoryWithoutLimits,saveOrdinaryTransactionEdit} from './utils/db';
+import {captureTransactionEditSnapshot,LEGACY_TRANSACTION_EDIT,TRANSACTION_EDIT_SCOPE_CHANGED,TRANSACTION_EDIT_CONFIRMED_OLD_SCOPE,STALE_TRANSACTION_EDIT,type TransactionEditSnapshot,type TransactionEditScope,type EditCategoryChoice} from './utils/transactionEditMutation';
 import {linkedPaymentAmountState} from './utils/budgetFinancialMath';
+import {planPeriodDeletion,planDuplicateDeletion,duplicateReviewRows,BULK_DELETE_SCOPE,type BulkDeleteReview,type BulkDeletePlan,type BulkDeleteScope} from './utils/bulkTransactionDelete';
+import {commitBulkTransactionDeletion} from './utils/db';
 import {WarmSoundToggle} from './components/WarmSoundToggle';
 import './components/warmFinal.css';
 import './components/overview/solis.css';
@@ -88,8 +93,9 @@ import { auth } from './firebase';
 import {categoryMutationKey,beginCategoryWrite} from './utils/categoryMutationGuard';
 import { isSavingsTransfer, applySavingsTransferToGoals } from './utils/savingsSync';
 import {reconcileConfirmedTransaction,transactionDeleteError} from './utils/transactionMutation';
-import { assertBulkDeleteSafe, isGoalSavingsTransfer, savingsContributionKopecks, assertGoalDeletionSafe } from './utils/transactionSavingsConsistency';
-import { learnedRuleChangesSavings } from './utils/importSafety';
+import { isGoalSavingsTransfer, savingsContributionKopecks, assertGoalDeletionSafe } from './utils/transactionSavingsConsistency';
+import {learnedRuleCandidateIds,type LearnedRuleScope} from './utils/learnedRuleMutation';
+import {appendLearnedRule,applyLearnedRuleToExistingTransactions} from './utils/learnedRuleStore';
 import { resolveImportMemberId, assertImportRowsBelongToMember } from './utils/importMemberIdentity';
 import { assertImportBatchReady, assertImportSavingsReady } from './utils/importSafety';
 import { 
@@ -154,7 +160,7 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [isAuthLoading]);
   const { 
-    transactions, setTransactions,
+    transactions, setTransactions,maintenanceTransactions,maintenanceReady,maintenanceGeneration,
     shoppingItems, setShoppingItems,
     loyaltyCards,
     setPantry,
@@ -390,10 +396,11 @@ export default function App() {
   const [isAddModalOpen,setAddOpen]=useState(false);
   const [editorEpoch,setEditorEpoch]=useState(0);
   const [initialSavingsDirection,setInitialSavingsDirection]=useState<'expense'|'income'|undefined>();
-  const editorOpen=useRef(false),editorScope=useRef('');
+  const editorOpen=useRef(false),editorScope=useRef(''),editorEpochRef=useRef(0);
+  const transactionEditSnapshot=useRef<TransactionEditSnapshot|null>(null);
   const setIsAddModalOpen=(open:boolean,savingsDirection?:'expense'|'income')=>{
-    if(open&&!editorOpen.current){editorScope.current=warmScopeRef.current;setEditorEpoch(n=>n+1);setInitialSavingsDirection(savingsDirection);}
-    if(!open)setInitialSavingsDirection(undefined);
+    if(open&&!editorOpen.current){editorScope.current=warmScopeRef.current;setEditorEpoch(++editorEpochRef.current);setInitialSavingsDirection(savingsDirection);}
+    if(!open){setInitialSavingsDirection(undefined);transactionEditSnapshot.current=null;}
     editorOpen.current=open;setAddOpen(open);
   };
   useLayoutEffect(()=>{if(editorOpen.current&&editorScope.current!==warmScope)setIsAddModalOpen(false);},[warmScope]);
@@ -417,8 +424,26 @@ export default function App() {
   const [isGoalModalOpen, setIsGoalModalOpen] = useState(false);
   const [editingGoal, setEditingGoal] = useState<SavingsGoal|null>(null);
   const [isDuplicatesOpen, setIsDuplicatesOpen] = useState(false);
+  const duplicateMaintenanceRows=useMemo(()=>!settings.privacyMode&&!personalDisplayOnly&&maintenanceReady?duplicateReviewRows(maintenanceTransactions):[],[maintenanceTransactions,settings.privacyMode,personalDisplayOnly,maintenanceReady]);
   const [assistantReconciliation,setAssistantReconciliation]=useState(false);
   const reconcileStatementRef=useRef<{scope:string;fid:string;uid:string;memberId:string;rows:Transaction[]}|null>(null);
+  const duplicateVisitKey=JSON.stringify([warmScope,maintenanceGeneration,Boolean(settings.privacyMode)]);
+  const duplicateVisitRef=useRef<string|null>(null);
+  const duplicateVisitEpoch=useRef(0);
+  const duplicateCurrentKey=useRef(duplicateVisitKey);duplicateCurrentKey.current=duplicateVisitKey;
+  const duplicateRenderEpoch=duplicateVisitEpoch.current;
+  const duplicateVisitCurrent=()=>duplicateVisitEpoch.current===duplicateRenderEpoch&&duplicateVisitRef.current===duplicateVisitKey&&duplicateCurrentKey.current===duplicateVisitKey&&(!familyId||auth.currentUser?.uid===user?.uid);
+  const duplicateReviewVisible=isDuplicatesOpen&&duplicateVisitRef.current===duplicateVisitKey&&!settings.privacyMode&&(assistantReconciliation||!personalDisplayOnly);
+  const closeDuplicateReview=()=>{duplicateVisitEpoch.current++;duplicateVisitRef.current=null;reconcileStatementRef.current=null;setIsDuplicatesOpen(false);setAssistantReconciliation(false);};
+  useLayoutEffect(()=>{
+    if(isDuplicatesOpen&&!duplicateReviewVisible)closeDuplicateReview();
+  },[isDuplicatesOpen,duplicateReviewVisible]);
+  const openDuplicateReview=(reconciliationOnly:boolean)=>{
+    if(settings.privacyMode||(!reconciliationOnly&&(personalDisplayOnly||!maintenanceReady)))return;
+    duplicateVisitEpoch.current++;duplicateVisitRef.current=duplicateVisitKey;
+    setAssistantReconciliation(reconciliationOnly);setIsDuplicatesOpen(true);
+  };
+
   const [importPreview, setImportPreview] = useState<Omit<Transaction, 'id'>[] | null>(null);
   const [alfaReviewOpen,setAlfaReviewOpen]=useState(false);
   const openAlfaReview=()=>{
@@ -600,9 +625,18 @@ export default function App() {
   };
   const handleAddCategory=async(newCategory:Category)=>handleAddCategoryBundle([newCategory]);
 
-  const handleTransactionSubmit = async (txData: Omit<Transaction, 'id'>, manualOptions?:{allowUndo:boolean}) => {
+  const handleTransactionSubmit = async (txData: Omit<Transaction, 'id'>, manualOptions?:{allowUndo:boolean;subcategoryTouched?:boolean;categoryChoice?:EditCategoryChoice}) => {
     const initiatingScope=warmScopeRef.current;
     const editing = selectedTx;
+    const expectedEdit=transactionEditSnapshot.current;
+    const editUid=user?.uid,editMember=familyWorkspace.ownMemberId;
+    let editScope:TransactionEditScope|undefined;let editCurrent=()=>false;
+    if(editing){
+      if(!familyId||!editUid||!editMember||!expectedEdit||expectedEdit.id!==editing.id||editorEpochRef.current!==editorEpoch||!editorOpen.current||editorScope.current!==initiatingScope)throw new Error(TRANSACTION_EDIT_SCOPE_CHANGED);
+      const stillCurrent=beginCatalogMutation();
+      editScope={uid:editUid,actorMemberId:editMember,policy:householdPersonal?'personal':'family',displayScope:householdPersonal||personalDisplayOnly?'own':'all'};
+      editCurrent=()=>stillCurrent()&&warmScopeRef.current===initiatingScope&&auth.currentUser?.uid===editUid&&editorEpochRef.current===editorEpoch&&editorOpen.current;
+    }
     if(familyId&&financialDataStatus!=='ready')throw new Error('Дождитесь подтверждения финансовых данных.');
     if(repeatSource){const current=transactions.find(t=>t.id===repeatSource.id);if(!current||!sameWarmRow(repeatSource,current)||!canFeedRepeat(current))throw new Error('Исходная операция изменилась. Откройте её заново.');}
     if (householdPersonal) {
@@ -636,20 +670,22 @@ export default function App() {
     // Never report a saved operation without an acknowledged family write.
     if (!familyId) throw new Error('Семейное пространство не загружено. Операция не сохранена.');
     if(warmScopeRef.current===initiatingScope)warmStatus.publish('pending','Сохраняем операцию…');
-    try{await saveTransactionWithGoal(familyId, transaction, Boolean(editing), affectedGoal,false,editing?{linkedExpenseId:editing.linkedExpenseId,linkedDebtId:editing.linkedDebtId}:undefined);}catch(error){if(warmScopeRef.current===initiatingScope)warmStatus.publish('error',String((error as {code?:string})?.code).includes('permission-denied')?'Операция не сохранена':'Сохранение не подтверждено');throw error;}
+    try{
+      if(editing&&expectedEdit&&editScope){
+        const assertCurrent=()=>{if(!editCurrent())throw new Error(TRANSACTION_EDIT_SCOPE_CHANGED);};
+        await saveOrdinaryTransactionEdit(familyId,transaction,{expected:expectedEdit,subcategoryTouched:Boolean(manualOptions?.subcategoryTouched),categoryChoice:manualOptions?.categoryChoice},editScope,assertCurrent,affectedGoal);
+      }else await saveTransactionWithGoal(familyId,transaction,false,affectedGoal);
+    }catch(error){if(warmScopeRef.current===initiatingScope&&(!editing||editCurrent()))warmStatus.publish('error',error instanceof Error&&error.message===STALE_TRANSACTION_EDIT?STALE_TRANSACTION_EDIT:String((error as {code?:string})?.code).includes('permission-denied')?'Операция не сохранена':'Сохранение не подтверждено');throw error;}
+    if(editing&&!editCurrent())throw new Error(TRANSACTION_EDIT_CONFIRMED_OLD_SCOPE);
     if(warmScopeRef.current===initiatingScope){const uid=user?.uid,own=members.find(m=>m.userId===uid)?.id;
       const undo=!editing&&manualOptions?.allowUndo&&uid&&own&&warmOrdinaryOwnTransaction(transaction,uid,own)&&warmOrdinaryCategory(transaction.category,categories)&&!matchesWarmObligation(transaction,financialSettings.mandatoryExpenses)&&!matchesWarmObligation(transaction,financialSettings.personalMandatoryExpenses)?{scope:initiatingScope,familyId,uid,memberId:own,personalPolicy:householdPersonal,snapshot:transaction,createdAt:Date.now()}:undefined;
       warmStatus.publish('success',editing?'Изменения сохранены':repeatSource?'Повторная операция сохранена':'Операция сохранена',undo);
     }
 
     if(warmScopeRef.current!==initiatingScope)return; // A confirmed old-scope write must not patch the new view.
-    // Firestore goal snapshots now carry authoritative balances after an atomic write.
-    if (editing) {
-      setTransactions(prev => prev.map(t => t.id === editing.id ? transaction : t));
-      setSelectedTx(null);
-    } else {
-      setTransactions(prev => reconcileConfirmedTransaction(prev,transaction));
-    }
+    // A confirmed edit must not overwrite a newer listener snapshot or drop
+    // preserved server metadata. The scoped Firestore listener publishes it.
+    if(!editing)setTransactions(prev=>reconcileConfirmedTransaction(prev,transaction));
   };
 
   const handleWarmUndo=async()=>{
@@ -663,42 +699,42 @@ export default function App() {
     finally{undoPendingRef.current=false;setUndoBusy(false);}
   };
 
+  const learnedRuleScopeKey=JSON.stringify([warmScope,Boolean(settings.privacyMode)]);
+  const learnedRuleVisitRef=useRef({key:learnedRuleScopeKey,generation:0});
+  if(learnedRuleVisitRef.current.key!==learnedRuleScopeKey)learnedRuleVisitRef.current={key:learnedRuleScopeKey,generation:learnedRuleVisitRef.current.generation+1};
+  const learnedRuleVisit=learnedRuleVisitRef.current.generation;
+  const ruleHistoryRef=useRef<{visit:number;rows:Transaction[]}|null>(null);
+  const ruleOwnOnly=householdPersonal||personalDisplayOnly||budgetMode==='personal';
+  // Hold only last confirmed candidate references within the same visit. The
+  // just-saved editor may be pending on the listener; the server rechecks all
+  // current rows before any updates, and the previous visit is never reused.
+  if(ruleHistoryRef.current?.visit!==learnedRuleVisit)ruleHistoryRef.current=null;
+  if(financialDataStatus==='ready'&&catalogReady&&familyWorkspace.ownMemberId)ruleHistoryRef.current={visit:learnedRuleVisit,rows:ruleOwnOnly?displayTransactions.filter(row=>row.memberId===familyWorkspace.ownMemberId):displayTransactions};
   const handleLearnRule = async (rule: LearnedRule) => {
+    let ruleSaved=false;
+    const uid=user?.uid,memberId=familyWorkspace.ownMemberId;
+    let current=()=>learnedRuleVisitRef.current.generation===learnedRuleVisit&&Boolean(uid&&auth.currentUser?.uid===uid);
     try {
-      if (!familyId) throw new Error('Семья ещё не готова');
-      if (!rule.keyword?.trim()) throw new Error('Нельзя сохранить пустое правило');
-      // Do not report a learned rule as saved when Firestore rejected it.
-      await setLearnedRules(prev => prev.some(r => r.id === rule.id) ? prev : [...prev, rule]);
-
-      const keyword = rule.keyword.trim().toLowerCase();
-      let needsIndividualReview = 0;
-      const changed: Transaction[] = [];
-      for (const original of transactions) {
-        const raw = (original.rawNote || original.note || '').toLowerCase();
-        if (!raw.includes(keyword) || !isCategoryForType(rule.categoryId, categories, original.type)) continue;
-        const updated = {...original,category:rule.categoryId,note:rule.cleanName || original.note};
-        if (updated.category === original.category && updated.note === original.note) continue;
-        // Reclassification must never secretly create, move or reverse a savings
-        // transfer. Individual editing uses Firestore transaction+goal handling.
-        if (isSavingsTransfer(original) || isSavingsTransfer(updated) ||
-            learnedRuleChangesSavings(original, updated)) {
-          needsIndividualReview++;
-          continue;
-        }
-        changed.push(updated);
-      }
-      if (changed.length) {
-        await updateItemsBatch(familyId, 'transactions', changed);
-        const ids = new Map(changed.map(tx=>[tx.id,tx]));
-        setTransactions(prev=>prev.map(tx=>ids.get(tx.id)||tx));
-      }
-      if (needsIndividualReview) toast.warning(
-        `Правило сохранено. ${needsIndividualReview} переводов в накопления оставлены для отдельного редактирования.`
-      );
-      toast.success(`Правило сохранено. Обновлено обычных операций: ${changed.length}`);
+      if(!familyId||!uid||!memberId||!ruleHistoryRef.current||ruleHistoryRef.current.visit!==learnedRuleVisit)throw new Error('Дождитесь подтверждения операций и профиля.');
+      const stillCurrent=beginCatalogMutation();const visitCurrent=current;current=()=>visitCurrent()&&stillCurrent();
+      const assertCurrent=()=>{if(!current()||!navigator.onLine)throw new Error('Область бюджета изменилась.');};
+      const scope:LearnedRuleScope={familyId,uid,memberId,policy:householdPersonal?'personal':'family',displayScope:ruleOwnOnly?'own':'all'};
+      assertCurrent();
+      const candidateIds=learnedRuleCandidateIds(ruleHistoryRef.current.rows,rule,scope);
+      await appendLearnedRule(scope,rule,assertCurrent);
+      ruleSaved=true;assertCurrent();
+      const result=await applyLearnedRuleToExistingTransactions({...scope,rule,candidateIds},assertCurrent);
+      if(!current())return;
+      const summary=`Правило сохранено. Обновлено обычных операций: ${result.changed}.`;
+      // Do not patch stale full transaction records here: the confirmed scoped
+      // listener remains the authority, including concurrent edits/deletions.
+      if(result.denied||result.unprocessed)toast.warning(`${summary} Не подтверждено: ${result.denied}; не обработано: ${result.unprocessed}. Проверьте историю.`);
+      else if(result.skipped||result.missing)toast.warning(`${summary} Для отдельной проверки: ${result.skipped}; уже отсутствуют: ${result.missing}.`);
+      else toast.success(summary);
     } catch (error) {
+      if(!current())return;
       console.error('Failed to learn bank category rule',error);
-      toast.error('Правило не сохранено полностью. Проверьте соединение и повторите.');
+      toast.error(ruleSaved?'Правило сохранено; обновление истории не подтверждено. Проверьте историю операций.':'Сохранение правила не подтверждено. Проверьте соединение и список правил.');
     }
   };
 
@@ -741,7 +777,10 @@ export default function App() {
     setRepeatSource(kind==='repeat'?current:null);setFeedDeleteSource(kind==='delete'?current:null);
     setSelectedTx(kind==='delete'?current:null);setIsAddModalOpen(true);
   };
-  const handleEditTransaction = (tx: Transaction) => { setRepeatSource(null);setFeedDeleteSource(null);setIslandOrigin(null);setNewTransactionDate(null);setSelectedTx(tx); setIsAddModalOpen(true); };
+  const handleEditTransaction = (tx: Transaction) => {
+    try{transactionEditSnapshot.current=captureTransactionEditSnapshot(tx);}catch{toast.error(LEGACY_TRANSACTION_EDIT);return;}
+    setRepeatSource(null);setFeedDeleteSource(null);setIslandOrigin(null);setNewTransactionDate(null);setSelectedTx({...tx});setIsAddModalOpen(true);
+  };
 
   const pendingMandatoryPaid=useRef(new Set<string>());
   const handleToggleMandatoryPaid = async (expenseId: string) => {
@@ -755,7 +794,7 @@ export default function App() {
     if(!bill||personalDisplayOnly&&!displaySettings.mandatoryExpenses?.some(item=>item.id===expenseId)){toast.error('Платёж недоступен');return;}
     pendingMandatoryPaid.current.add(expenseId);
     try {
-      const {debtChanges,balanceRestored}=planMandatoryDebtChanges([expenseId],debts,transactions,financialSettings,currentMonth,paid);
+      const {debtChanges,balanceRestored}=planMandatoryDebtChanges([expenseId],debts,transactions,financialSettings,currentMonth,paid,budgetToday);
       if(personalDisplayOnly&&debtChanges.some(change=>!displayDebts.some(debt=>debt.id===change.id)))throw new Error('Связанный долг недоступен в личном режиме.');
       await updateMandatoryPaymentBundle({
         mandatoryExpenses: financialSettings.mandatoryExpenses || [],
@@ -1109,33 +1148,43 @@ export default function App() {
       toast.success('Событие сохранено');if(warmScopeRef.current===initiatingScope)warmStatus.publish('success','Событие сохранено');
   };
 
-  const handleDeleteTransactionsByPeriod = async (startDate: string, endDate: string) => {
-      if (!startDate || !endDate || startDate>endDate) throw new Error('Некорректный период');
-      const start = new Date(startDate+'T00:00:00');
-      const end = new Date(endDate+'T23:59:59.999');
-      if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) throw new Error('Некорректные даты');
-      
-      const startTime = start.getTime();
-      const endTime = end.getTime();
-      
-      const toDelete = transactions.filter(t => {
-          const tDate = new Date(t.date).getTime();
-          return tDate >= startTime && tDate <= endTime;
-      });
-
-      if (toDelete.length === 0) {
-          toast.info("Нет операций за этот период");
-          return;
-      }
-
-      const ids = toDelete.map(t => t.id);
-      if (!familyId) throw new Error('Family is not ready: transactions were not deleted');
-      // Deleting a savings transfer without adjusting its goal would corrupt balances.
-      assertBulkDeleteSafe(transactions,ids);
-      await deleteItemsBatch(familyId, 'transactions', ids);
-      setTransactions(prev => prev.filter(t => !ids.includes(t.id)));
-      toast.success(`Удалено ${ids.length} операций`);
+  const bulkScope=(mode:'period'|'duplicates'):BulkDeleteScope=>{
+    if(!maintenanceReady||personalDisplayOnly||settings.privacyMode||mode==='period'&&householdPersonal)throw Error(BULK_DELETE_SCOPE);
+    const demo=!familyId&&isOfflineMode;
+    const owner=familyWorkspace.ownMemberId??(demo?members.find(m=>m.userId===user?.uid)?.id:undefined);
+    if(!user?.uid||!owner||(!demo&&(!familyId||!navigator.onLine||auth.currentUser?.uid!==user.uid)))throw Error(BULK_DELETE_SCOPE);
+    return {familyId:familyId??'demo',uid:user.uid,actorMemberId:owner,policy:householdPersonal?'personal':'family',displayScope:householdPersonal?'own':'all'};
   };
+  const bulkScopeKey=JSON.stringify([warmScope,maintenanceGeneration,Boolean(settings.privacyMode)]);
+  const bulkReviewScope=useRef({key:bulkScopeKey,epoch:0});
+  if(bulkReviewScope.current.key!==bulkScopeKey)bulkReviewScope.current={key:bulkScopeKey,epoch:bulkReviewScope.current.epoch+1};
+  const maintenanceReadyRef=useRef({ready:maintenanceReady,epoch:0});
+  if(maintenanceReadyRef.current.ready!==maintenanceReady)maintenanceReadyRef.current={ready:maintenanceReady,epoch:maintenanceReadyRef.current.epoch+(maintenanceReady?0:1)};
+  const reviewBulkDeletion=(plan:BulkDeletePlan):BulkDeleteReview=>{
+    const epoch=bulkReviewScope.current.epoch,readEpoch=maintenanceReadyRef.current.epoch;
+    if(!familyId)return {count:plan.selected.length,canCommit:false,isScopeCurrent:()=>bulkReviewScope.current.epoch===epoch,isCurrent:()=>bulkReviewScope.current.epoch===epoch&&maintenanceReadyRef.current.epoch===readEpoch,commit:async()=>{throw Error('Семейное пространство не загружено. Удаление не выполнено.');}};
+    const fid=familyId,uid=plan.scope.uid,scope=warmScopeRef.current,visit=beginMemberMutation();
+    let running=false,finished=false;
+    const current=()=>visit()&&warmScopeRef.current===scope&&auth.currentUser?.uid===uid&&bulkReviewScope.current.epoch===epoch;
+    const reviewCurrent=()=>current()&&(running||finished||maintenanceReadyRef.current.epoch===readEpoch);
+    const assertCurrent=()=>{if(!current()||!navigator.onLine)throw Error(BULK_DELETE_SCOPE);};
+    return {count:plan.selected.length,canCommit:true,isScopeCurrent:current,isCurrent:reviewCurrent,commit:async()=>{
+      if(running||finished)throw Error(BULK_DELETE_SCOPE);
+      if(!current())return 'superseded';
+      if(!maintenanceReadyRef.current.ready||maintenanceReadyRef.current.epoch!==readEpoch)throw Error('Дождитесь подтверждения истории операций.');
+      running=true;
+      try{
+        const count=await commitBulkTransactionDeletion(fid,plan,assertCurrent);
+        finished=true;
+        if(!current())return 'superseded';
+        toast.success(`Удалено ${count} операций`);
+        return 'committed';
+      }catch(error){if(!current())return 'superseded';throw Error(transactionDeleteError(error));}
+      finally{running=false;}
+    }};
+  };
+  const preparePeriodDeletion=(startDate:string,endDate:string)=>reviewBulkDeletion(planPeriodDeletion(maintenanceTransactions,startDate,endDate,bulkScope('period')));
+  const prepareDuplicateDeletion=(ids:string[],groups:readonly {key:string;items:readonly {id:string}[]}[],ignored:readonly string[])=>reviewBulkDeletion(planDuplicateDeletion(maintenanceTransactions,groups,ids,bulkScope('duplicates'),ignored));
 
   const readReconciliation=async(file:File)=>{
       reconcileStatementRef.current=null;
@@ -1164,24 +1213,6 @@ export default function App() {
         return count;
       }finally{importingRef.current=false;}
   };
-  const handleBatchDelete = async (ids: string[]): Promise<boolean> => {
-      if (!familyId) {
-        toast.error('Семья ещё не подключена');
-        return false;
-      }
-      try {
-        if (ids.some(id=>!transactions.some(t=>t.id===id))) throw new Error('Операция недоступна');
-        assertBulkDeleteSafe(transactions,ids);
-        await deleteItemsBatch(familyId, 'transactions', ids);
-        setTransactions(prev => prev.filter(t => !ids.includes(t.id)));
-        toast.success(`Удалено ${ids.length} записей`);
-        return true;
-      } catch(error) {
-        toast.error(transactionDeleteError(error));
-        return false;
-      }
-  };
-
   const handleGoalSave = async (goal: SavingsGoal) => {
       if(!familyId||!user?.uid||!navigator.onLine||financialDataStatus!=='ready')throw new Error('Дождитесь подключения и синхронизации бюджета');
       const owner = members.find(m => m.userId && m.userId === user?.uid)?.id;
@@ -1539,7 +1570,7 @@ export default function App() {
               <AIChatModal 
                 key={'ai-chat-modal-'+(user?.uid??'demo')+'-'+(familyId??'local')+'-'+(householdPersonal?'personal':personalDisplayOnly?'personal-display':'family')} 
                 entryMode={islandAiMode??undefined} onConfirmedAction={()=>warmStatus.publish('success','Действие подтверждено и сохранено')} onClose={() => {setIsAIChatOpen(false);setIslandAiMode(null);}}  
-                onOpenReconciliation={()=>{setIsAIChatOpen(false);setIslandAiMode(null);setAssistantReconciliation(true);setIsDuplicatesOpen(true);}}
+                onOpenReconciliation={()=>{if(settings.privacyMode)return;setIsAIChatOpen(false);setIslandAiMode(null);openDuplicateReview(true);}}
                 onOpenSettings={() => {
                   setIsAIChatOpen(false);setIslandAiMode(null);
                   setIsSettingsOpen(true);
@@ -1732,6 +1763,8 @@ export default function App() {
                   const monthKey=`${currentMonth.getFullYear()}-${String(currentMonth.getMonth()+1).padStart(2,'0')}`;
                   const monthIds=financialSettings.manualPaidExpenses?.[monthKey]||[];
                   const nextMonthIds=manuallyPaid?Array.from(new Set([...monthIds,e.id])):monthIds.filter(id=>id!==e.id);
+                  if(manuallyPaid&&!monthIds.includes(e.id)&&!validMandatoryPaymentAmount(e.amount))throw new Error(INVALID_MANDATORY_PAYMENT_AMOUNT);
+                  assertNoNewFutureManualMarks(financialSettings.manualPaidExpenses,{[monthKey]:nextMonthIds},budgetToday);
                   const debtChanges:DebtPaymentWrite[]=[];
                   const historyBefore=projectResolvedDebtLinks(bills,snapshot.debts);
                   const historyAfter=updated.map(item=>item.id===e.id?{...item,linkedDebtId:e.linkedDebtId??null}:historyBefore.find(old=>old.id===item.id)??item);
@@ -1775,7 +1808,7 @@ export default function App() {
                 }}
             />}
 
-            {isDuplicatesOpen && <DuplicatesModal key={assistantReconciliation?'assistant-reconcile':'duplicates-modal'} reconciliationOnly={assistantReconciliation} transactions={assistantReconciliation?[]:transactions} onClose={() => {reconcileStatementRef.current=null;setIsDuplicatesOpen(false);setAssistantReconciliation(false);}} reconciliation={{categories,onRead:readReconciliation,onApply:applyReconciliation}} onDelete={handleBatchDelete} onIgnore={async (pairs) => { const ignored = [...(settings.ignoredDuplicatePairs || []), ...pairs]; await updateSettings({ ignoredDuplicatePairs: ignored }); }} ignoredPairs={settings.ignoredDuplicatePairs} />}
+            {duplicateReviewVisible && <DuplicatesModal key={assistantReconciliation?'assistant-reconcile':'duplicates-modal'} reconciliationOnly={assistantReconciliation} reviewReady={maintenanceReady} isVisitCurrent={duplicateVisitCurrent} transactions={assistantReconciliation?[]:duplicateMaintenanceRows} onClose={closeDuplicateReview} reconciliation={{categories,onRead:readReconciliation,onApply:applyReconciliation}} onPrepareDelete={prepareDuplicateDeletion} onIgnore={async (pairs) => { const ignored = [...(settings.ignoredDuplicatePairs || []), ...pairs]; await updateSettings({ ignoredDuplicatePairs: ignored }); }} ignoredPairs={settings.ignoredDuplicatePairs} />}
             {isGoalModalOpen && <GoalModal key={editingGoal ? `edit-goal-${editingGoal.id}` : 'goal-modal'} goal={editingGoal} onClose={() => { setIsGoalModalOpen(false); setEditingGoal(null); }} onSave={handleGoalSave} onDelete={editingGoal ? () => handleGoalDelete(editingGoal.id) : undefined} settings={settings} />}
             {isAddEventModalOpen && (
                 <EventModal 
@@ -1842,8 +1875,8 @@ export default function App() {
                     setTransactions(updatedTxs); // Update local state immediately!
                     if (familyId) await updateItemsBatch(familyId, 'transactions', updatedTxs); 
                 }} 
-                onDeleteTransactionsByPeriod={handleDeleteTransactionsByPeriod} 
-                onOpenDuplicates={() => {setAssistantReconciliation(false);setIsDuplicatesOpen(true);}}
+                onPreparePeriodDeletion={householdPersonal||personalDisplayOnly||settings.privacyMode?undefined:preparePeriodDeletion}
+                onOpenDuplicates={()=>openDuplicateReview(false)}
                 onEditGoal={goal=>{setEditingGoal(goal);setIsGoalModalOpen(true);}} 
             />}</AnimatePresence>
         {/* Scope changes discard retained geometry; closed visits never retain financial content. */}

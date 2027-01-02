@@ -1,3 +1,4 @@
+import {isFuturePaymentMonth,FUTURE_MANUAL_PAYMENT} from '../utils/manualPaymentPeriod';
 import {paymentDueDay,localPaymentMonth} from '../utils/paymentDueCalendar';
 import {AnimatePresence} from 'framer-motion';
 import {NoOrphanMoney} from './NoOrphanMoney';
@@ -31,12 +32,12 @@ import { FILTER_RAIL, FILTER_CHIP, FILTER_CHIP_ACTIVE, FILTER_CHIP_IDLE, SURFACE
 import BudgetPlanningPanel from './BudgetPlanningPanel';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { clampBudgetDay, formatBudgetMonthLabel, formatBudgetCalendarNetBadge, groupBudgetTransactions, budgetSpendForDay } from '../utils/budgetUi';
+import { clampBudgetDay, budgetHistoryDayBounds, budgetHistoryDayChoice, formatBudgetMonthLabel, formatBudgetCalendarNetBadge, groupBudgetTransactions, budgetSpendForDay } from '../utils/budgetUi';
 import { shiftCalendarMonth } from '../utils/calendarMonthNavigation';
 import { buildBudgetCategoryBreakdown } from '../utils/budgetCategoryBreakdown';
 import { overviewCategoryShare } from '../utils/overviewPresentation';
-import { formatBudgetMoney } from '../utils/budgetFinancialMath';
-import { monthlyMoneyTotals, sumMoney, daysUntilNextSalary, parseBudgetTransactionDate, budgetTransactionMonth,budgetTransactionDay,actualTransactionsThrough,isSavingsAccountTransfer } from '../utils/budgetFinancialMath';
+import { formatBudgetMoney,mandatoryPaymentTotals,validMandatoryPaymentAmount,isMandatoryScheduleUnknown } from '../utils/budgetFinancialMath';
+import { monthlyMoneyTotals, sumMoney, daysUntilNextSalary, parseBudgetTransactionDate, budgetTransactionMonth,budgetTransactionDay,isFutureBudgetTransaction,actualTransactionsThrough,isSavingsAccountTransfer } from '../utils/budgetFinancialMath';
 import { calculateFamilyBudgetProjection } from '../utils/familyBudgetProjection';
 import { projectResolvedDebtLinks,hasHiddenLinkedDebt } from '../utils/debtPaymentSync';
 import { filterBudgetHistory, budgetHistoryWindow, BUDGET_HISTORY_PAGE_SIZE } from '../utils/budgetHistory';
@@ -158,6 +159,12 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
   // Keep the selected day valid when switching from a 31-day month to February.
   const selectedDay = clampBudgetDay(currentMonth, requestedDay);
+  const historyDateControl={...budgetHistoryDayBounds(currentMonth,requestedDay),onChange:(value:string)=>{
+    const day=budgetHistoryDayChoice(currentMonth,value);
+    if(day===null)return;
+    setSelectedDay(day);
+    setHistoryLimit(BUDGET_HISTORY_PAGE_SIZE);
+  }};
   // History may be above the calendar and change height when its date changes.
   // Preserve the actual clicked date's viewport position across that React commit.
   const calendarAnchor=useRef<{cell:HTMLButtonElement;scroller:HTMLElement;top:number}|null>(null);
@@ -216,7 +223,10 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
   const actualMonthTransactions=useMemo(()=>actualTransactionsThrough(monthTransactions,budgetToday),[monthTransactions,budgetToday]);
   const actualFamilyMonthTransactions=useMemo(()=>actualTransactionsThrough(familyMonthTransactions,budgetToday),[familyMonthTransactions,budgetToday]);
-  const futureMonthTotals=monthlyMoneyTotals(monthTransactions.filter(t=>{const day=budgetTransactionDay(t.date);return day!==null&&day>budgetToday;}));
+  const futureMonthTransactions=monthTransactions.filter(tx=>isFutureBudgetTransaction(tx.date,budgetToday));
+  const futureMonthTotals=monthlyMoneyTotals(futureMonthTransactions);
+  const futureDeposits=sumMoney(futureMonthTransactions.filter(tx=>tx.type==='expense'&&isSavingsAccountTransfer(tx)).map(tx=>tx.amount));
+  const futureWithdrawals=sumMoney(futureMonthTransactions.filter(tx=>tx.type==='income'&&isSavingsAccountTransfer(tx)).map(tx=>tx.amount));
   // Money is summed in integer kopecks; full ledger balance carries income
   // and expenses from preceding months rather than resetting on the 1st.
   const {income: monthIncome, expense: monthExpense, net: monthBalance} =
@@ -256,9 +266,10 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
     manualReserve, reservedAmount, ledger, availableBalance } = familyProjection;
   const restrictedPaymentIds=useMemo(()=>new Set(personalDisplayOnly?mandatoryExpenses.filter(bill=>hasHiddenLinkedDebt(bill,debts,displayDebts)).map(bill=>bill.id):[]),[personalDisplayOnly,mandatoryExpenses,debts,displayDebts]);
   const reserveRestricted=restrictedPaymentIds.size>0;
+  const reserveUnreliable=settings.enableSmartReserve!==false&&monthlyPaymentStates.some(isMandatoryScheduleUnknown);
   const personalOpeningKnown=profileOpeningKnown&&familyProjection.ledgerKnown&&!reserveRestricted&&catalogReady;
   const dailyGuide=familyProjection.dailyGuide;
-  const guideKnown=isCurrentMonthView&&personalOpeningKnown&&dailyGuide?.allowance!=null;
+  const guideKnown=isCurrentMonthView&&personalOpeningKnown&&!reserveUnreliable&&dailyGuide?.allowance!=null;
   const safeDailyLimit=guideKnown?dailyGuide!.allowance!:0;
   const todaySpent=dailyGuide?.actualSpent??0;
   const guideSpent=guideKnown?dailyGuide!.outsideReserveSpent:0;
@@ -340,6 +351,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
     monthTransactions.length===0?'В этом месяце операций нет.':
     historyScope==='day'?'В выбранный день операций нет. Переключитесь на «Весь месяц».':'В этом месяце операций нет.';
 
+  const selectedDayFuture=isFutureBudgetTransaction(activeSelectedDate.toISOString(),budgetToday);
   const selectedDayNet = useMemo(() => {
     return monthlyMoneyTotals(selectedDayTransactions).net;
   }, [selectedDayTransactions]);
@@ -428,9 +440,10 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
     return settings.manualPaidExpenses?.[currentMonthKey] || [];
   }, [settings.manualPaidExpenses, currentMonthKey]);
 
+  const futureManualBlocked=isFuturePaymentMonth(currentMonthKey,budgetToday);
   // Helper to check if a mandatory expense is paid
   const checkMandatoryPaid = (exp: MandatoryExpense): boolean =>
-    !restrictedPaymentIds.has(exp.id)&&(monthlyPaymentStates.find(state=>state.id===exp.id)?.isPaid ?? false);
+    !restrictedPaymentIds.has(exp.id)&&!monthlyPaymentStates.find(state=>state.id===exp.id)?.scheduleAmountUnknown&&(monthlyPaymentStates.find(state=>state.id===exp.id)?.isPaid ?? false);
 
   // Previous month trailing days
   const prevMonthDaysCount = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), 0).getDate();
@@ -527,7 +540,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       const title=tx.note||tx.payee||category?.label||(tx.type==='income'?'Доход':'Расход');
       return <TerraTransactionRow key={tx.id} tx={tx} category={category} title={title}
         detail={(!personalOnly&&selectedMember==='all'?(member?.name||'Семья')+' · ':'')+(category?.label||'Неизвестная категория')}
-        privacy={Boolean(settings.privacyMode)} hideAccountScope={personalOnly} onEdit={onEditTransaction} variant="budget" solisPulse={solisLedger&&!settings.privacyMode&&!reducedMotion&&ledgerPulse.has(tx.id)} onSolisPulseEnd={finishLedgerPulse}/>;
+        future={isFutureBudgetTransaction(tx.date,budgetToday)} privacy={Boolean(settings.privacyMode)} hideAccountScope={personalOnly} onEdit={onEditTransaction} variant="budget" solisPulse={solisLedger&&!settings.privacyMode&&!reducedMotion&&ledgerPulse.has(tx.id)} onSolisPulseEnd={finishLedgerPulse}/>;
     })}
   </div>);
 
@@ -539,6 +552,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       </div>
       {onAddMandatoryExpense&&<button type="button" onClick={onAddMandatoryExpense} aria-label="Добавить обязательный платёж" className="min-h-[44px] px-3 rounded-xl bg-[var(--terra-primary-solid)] text-[var(--terra-on-primary)] text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">Добавить</button>}
     </header>
+    {futureManualBlocked&&displayMandatoryExpenses.length>0&&<p className="text-xs text-[var(--terra-muted)]">{FUTURE_MANUAL_PAYMENT}</p>}
     <div className="divide-y divide-[var(--terra-border)]">
       {displayMandatoryExpenses.length===0&&<TerraEmptyState compact message="Обязательных платежей пока нет."/>}
       {displayMandatoryExpenses.map(exp=>{
@@ -546,9 +560,10 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         const day=paymentDueDay(localPaymentMonth(currentMonth),exp.day??(exp as any).dayOfMonth??1);
         const state=monthlyPaymentStates.find(item=>item.id===exp.id);
         const restrictedLink=restrictedPaymentIds.has(exp.id);
-        const paid=!restrictedLink&&(state?.isPaid??false);
+        const paid=!restrictedLink&&!state?.scheduleAmountUnknown&&(state?.isPaid??false);
         const noScheduledPayment=!restrictedLink&&Boolean(state?.noScheduledPayment);
         const debt=exp.expenseType==='debt'||Boolean(exp.linkedDebtId);
+        const validStoredAmount=validMandatoryPaymentAmount(exp.amount);
         return <div key={exp.id} data-budget-payment-row={exp.id} className="terra-budget-payment-row grid grid-cols-[minmax(0,1fr)_minmax(0,auto)] items-start gap-x-3 gap-y-1 py-2">
           <button type="button" disabled={!onEditMandatoryExpense} onClick={()=>onEditMandatoryExpense?.(exp)} aria-label={'Редактировать обязательный платёж: '+title} className="min-h-[44px] min-w-0 flex items-start gap-2 text-left rounded-lg focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]">
             <span className="shrink-0 w-8 h-8 rounded-lg bg-[var(--terra-soft)] text-[var(--terra-muted)] flex items-center justify-center" aria-hidden="true">{getMandatoryIcon(title)}</span>
@@ -558,15 +573,18 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             </span>
           </button>
           <div className="min-w-0 text-right">
-            <span className="block text-sm font-semibold tabular-nums [overflow-wrap:anywhere]" data-payment-amount>{settings.privacyMode?'•••':solisFinance==='payments'?<NoOrphanMoney formatted={formatBudgetMoney(exp.amount)}/>:formatBudgetMoney(exp.amount)+' ₽'}</span>
-            {!restrictedLink&&!noScheduledPayment&&!paid&&state&&!state.amountMismatch&&state.paidAmount>0&&<span className="block text-xs text-[var(--terra-muted)]">{settings.privacyMode?'Частичная оплата':'Осталось '+formatBudgetMoney(state.amountNeeded)+' ₽'}</span>}
+            {!restrictedLink&&!settings.privacyMode&&state?.amountMismatch&&!noScheduledPayment&&<span className="block text-xs text-[var(--terra-muted)]">По записи</span>}
+            <span className="block text-sm font-semibold tabular-nums [overflow-wrap:anywhere]" data-payment-amount>{settings.privacyMode?'•••':noScheduledPayment?'—':!validStoredAmount?'Сумма не указана':solisFinance==='payments'?<NoOrphanMoney formatted={formatBudgetMoney(exp.amount)}/>:formatBudgetMoney(exp.amount)+' ₽'}</span>
+            {!restrictedLink&&state&&!settings.privacyMode&&state.paidAmount>0&&<span data-payment-actual className="block text-xs text-[var(--terra-muted)]">Операциями: {formatBudgetMoney(state.paidAmount)} ₽</span>}
+            {!restrictedLink&&!noScheduledPayment&&!paid&&state&&!state.scheduleAmountUnknown&&!state.amountMismatch&&state.paidAmount>0&&<span className="block text-xs text-[var(--terra-muted)]">{settings.privacyMode?'Частичная оплата':'Осталось '+formatBudgetMoney(state.amountNeeded)+' ₽'}</span>}
           </div>
-          <span data-budget-payment-status className={'col-span-2 text-xs font-medium '+(paid?'text-[var(--terra-primary-text)]':'text-[var(--terra-muted)]')}>{restrictedLink?'Связанный долг недоступен в личном режиме':noScheduledPayment?'Долг закрыт':state?.amountMismatch?'Требуется сверка суммы':state?.isManuallyPaid?'Отмечено вручную':paid?'Оплачено операцией':state&&state.paidAmount>0?'Частичная оплата':'Не оплачено'}</span>
-          {!restrictedLink&&noScheduledPayment&&state&&state.paidAmount>0&&<p className="col-span-2 text-xs text-[var(--terra-muted)]">{settings.privacyMode?'В периоде есть подтверждённая операция':`Оплачено операциями в периоде: ${formatBudgetMoney(state.paidAmount)} ₽`}</p>}
-          {!restrictedLink&&!noScheduledPayment&&state?.amountMismatch&&<p className="col-span-2 text-xs text-[var(--terra-offline-text)]">Суммы платежа и взноса не совпадают. Согласуйте их в разделе «Долги». {!settings.privacyMode&&<>Резерв до сверки: {formatBudgetMoney(state.amountNeeded)} ₽. Оплачено операциями: {formatBudgetMoney(state.paidAmount)} ₽.</>}</p>}
+          <span data-budget-payment-status className={'col-span-2 text-xs font-medium '+(paid?'text-[var(--terra-primary-text)]':'text-[var(--terra-muted)]')}>{settings.privacyMode?'Состояние скрыто':restrictedLink?'Связанный долг недоступен в личном режиме':noScheduledPayment?'Долг закрыт':state?.scheduleAmountUnknown?'Сумма требует проверки':state?.amountMismatch?'Требуется сверка суммы':state?.isManuallyPaid?'Отмечено вручную':paid?'Оплачено операцией':state&&state.paidAmount>0?'Частичная оплата':'Не оплачено'}</span>
+          {!settings.privacyMode&&!restrictedLink&&!noScheduledPayment&&state?.scheduleAmountUnknown&&<p className="col-span-2 text-xs text-[var(--terra-offline-text)]">Корректная сумма не определена. Укажите её в редакторе платежа.</p>}
+          {!settings.privacyMode&&!restrictedLink&&!noScheduledPayment&&state?.amountMismatch&&<p className="col-span-2 text-xs text-[var(--terra-offline-text)]">Суммы платежа и взноса не совпадают. Согласуйте их в разделе «Долги». {!settings.privacyMode&&<>{state.requiredAmount>0?<span data-payment-estimate>Оценка плана: {formatBudgetMoney(state.requiredAmount)} ₽. Оценка остатка: {formatBudgetMoney(state.amountNeeded)} ₽.</span>:<span data-payment-estimate>Корректная сумма не определена.</span>}</>}</p>}
+          {!restrictedLink&&!noScheduledPayment&&state?.isManuallyPaid&&!state.amountMismatch&&<p className="col-span-2 text-xs text-[var(--terra-muted)]">Ручная отметка не является расходной операцией.</p>}
           {!restrictedLink&&!noScheduledPayment&&state?.matchingIssue&&<p className="col-span-2 text-xs text-[var(--terra-offline-text)]">Проверьте назначение или связь операции.</p>}
-          {solisFinance==='payments'&&!settings.privacyMode&&state&&!restrictedLink&&!noScheduledPayment&&!state.amountMismatch&&Number.isFinite(exp.amount)&&exp.amount>0&&<div className="solis-finance-rail col-span-2" role="progressbar" aria-label={'Оплата операциями: '+title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0,Math.min(100,state.paidAmount/exp.amount*100))}><span data-solis-finance-progress style={{width:Math.max(0,Math.min(100,state.paidAmount/exp.amount*100))+'%'}}/></div>}
-          {!restrictedLink&&!state?.amountMismatch&&((!noScheduledPayment&&!paid)||state?.isManuallyPaid)&&onToggleMandatoryPaid&&<button type="button" onClick={()=>void onToggleMandatoryPaid(exp.id)} aria-label={state?.isManuallyPaid?'Снять ручную отметку оплаты':'Отметить платёж оплаченным вручную'} className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_IDLE+" terra-press col-span-2 justify-self-end"}>{state?.isManuallyPaid?'Снять отметку':'Отметить вручную'}</button>}
+          {solisFinance==='payments'&&!settings.privacyMode&&state&&!restrictedLink&&!noScheduledPayment&&!state.amountMismatch&&!state.scheduleAmountUnknown&&state.requiredAmount>0&&<div className="solis-finance-rail col-span-2" role="progressbar" aria-label={'Оплата операциями: '+title} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.max(0,Math.min(100,state.paidAmount/state.requiredAmount*100))}><span data-solis-finance-progress style={{width:Math.max(0,Math.min(100,state.paidAmount/state.requiredAmount*100))+'%'}}/></div>}
+          {!restrictedLink&&(!state?.amountMismatch||(futureManualBlocked&&state?.isManuallyPaid))&&((!futureManualBlocked&&!noScheduledPayment&&!paid&&!state?.scheduleAmountUnknown)||state?.isManuallyPaid)&&onToggleMandatoryPaid&&<button type="button" onClick={()=>void onToggleMandatoryPaid(exp.id)} aria-label={state?.isManuallyPaid?'Снять ручную отметку оплаты':'Отметить платёж оплаченным вручную'} className={TOOLBAR_ACTION+" "+TOOLBAR_ACTION_IDLE+" terra-press col-span-2 justify-self-end"}>{state?.isManuallyPaid?'Снять отметку':'Отметить вручную'}</button>}
         </div>;
       })}
     </div>
@@ -633,7 +651,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             <div><dt>Расходы</dt><dd className="text-[var(--terra-ink)]">{settings.privacyMode ? '•••' : <NoOrphanMoney formatted={formatBudgetMoney(monthExpense)}/>}</dd></div>
             <div><dt title="Доходы − расходы" aria-label="Результат месяца: доходы минус расходы">Результат месяца</dt><dd className={!settings.privacyMode&&monthBalance<0?'text-[var(--terra-danger-text)]':'text-[var(--terra-ink)]'}>{settings.privacyMode ? '•••' : <NoOrphanMoney formatted={(monthBalance>0?'+':'')+formatBudgetMoney(monthBalance)}/>}</dd></div>
           </dl>
-          {!settings.privacyMode&&(futureMonthTotals.income!==0||futureMonthTotals.expense!==0)&&<p className="text-xs text-[var(--terra-muted)]">Будущие записи не входят в факт: доходы {formatBudgetMoney(futureMonthTotals.income)} ₽, расходы {formatBudgetMoney(futureMonthTotals.expense)} ₽</p>}
+          {futureMonthTransactions.length>0&&<p data-testid="budget-future-booked" className="text-xs text-[var(--terra-muted)]">Будущие записи не входят в факт{settings.privacyMode?'.':<>: доходы {formatBudgetMoney(futureMonthTotals.income)} ₽, расходы {formatBudgetMoney(futureMonthTotals.expense)} ₽{futureDeposits||futureWithdrawals?<> · в накопления {formatBudgetMoney(futureDeposits)} ₽, из накоплений {formatBudgetMoney(futureWithdrawals)} ₽</>:null}</>}</p>}
 
           <div className="pt-1.5 border-t border-surface-border/70 dark:border-white/5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
             <span className="text-graphite-muted dark:text-gray-400">Расходы к доходам:</span>
@@ -669,14 +687,19 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   // and mutation callbacks. The original dashboard remains available under
   // Finance and retains its saved widget order; this is not a second ledger.
   if(solisFinance==='payments'){
-    const planned=sumMoney(mandatoryExpenses.filter(exp=>!monthlyPaymentStates.find(state=>state.id===exp.id)?.noScheduledPayment).map(exp=>Math.max(0,exp.amount)));
-    const fact=sumMoney(mandatoryExpenses.map(exp=>Math.min(Math.max(0,exp.amount),monthlyPaymentStates.find(row=>row.id===exp.id)?.paidAmount??0)));
-    const outstanding=sumMoney(monthlyPaymentStates.map(row=>row.amountNeeded));
-    const manual=monthlyPaymentStates.filter(row=>!restrictedPaymentIds.has(row.id)&&row.isManuallyPaid&&!row.amountMismatch).length,mismatches=monthlyPaymentStates.filter(row=>row.amountMismatch&&!row.noScheduledPayment).length,privacy=Boolean(settings.privacyMode);
+    const {planned,actualPaid:fact,coveredByOperations,coveredByManual,outstanding,outsidePlan,mismatchCount:mismatches,unknownEstimateCount}=mandatoryPaymentTotals(monthlyPaymentStates);
+    const privacy=Boolean(settings.privacyMode);
     const amount=(value:number)=>financeMoney(value,privacy);
+    const incomplete=unknownEstimateCount>0,hasKnownPlan=planned>0;
+    const confidentialDetail=reserveRestricted?'Связанные обязательства недоступны в личном режиме':privacy?'Суммы скрыты':undefined;
     return <SolisFinancePage view="payments"><SolisFinanceHeading title="Обязательные платежи" description={mobileMonthName+' · '+(personalOnly?'Личные обязательства':'Общие обязательства семьи')}/>
-      <div className="solis-finance-kpis"><SolisFinanceMetric label="План обязательств" id="solis-payments-planned" value={reserveRestricted?'Недоступно':amount(planned)}/><SolisFinanceMetric label="Фактически оплачено" id="solis-payments-paid" value={reserveRestricted?'Недоступно':amount(fact)} detail={reserveRestricted?'Связанные обязательства недоступны в личном режиме':monthlyPaymentStates.some(row=>!restrictedPaymentIds.has(row.id)&&row.noScheduledPayment&&row.paidAmount>0)?'Включая операции закрытых долгов':manual>0?'В пределах плана · ручные отметки отдельно':'В пределах плана'} tone="positive"/><SolisFinanceMetric label="Осталось по обязательствам" id="solis-payments-outstanding" value={reserveRestricted?'Недоступно':amount(outstanding)} detail={reserveRestricted?'Связанные обязательства недоступны в личном режиме':settings.enableSmartReserve===false?'Умный резерв отключён':'В резерве: '+amount(mandatoryReserve)} tone="primary"/></div>
-      {!reserveRestricted&&mismatches>0&&<p className="text-sm text-[var(--terra-offline-text)]">Требуют сверки: {mismatches}. До сверки резерв рассчитан по большей сумме взноса и платежа, за вычетом подтверждённых операций.</p>}
+      <div className="solis-finance-kpis">
+        <SolisFinanceMetric label={!confidentialDetail&&incomplete?'План · неполная оценка':!confidentialDetail&&mismatches>0?'План обязательств · оценка':'План обязательств'} id="solis-payments-planned" value={reserveRestricted?'Недоступно':!privacy&&incomplete&&!hasKnownPlan?'Не рассчитано':amount(planned)} detail={confidentialDetail??(unknownEstimateCount>0?'Есть платежи без корректной суммы':mismatches>0?'До сверки — по большей корректной сумме':undefined)}/>
+        <SolisFinanceMetric label="Фактически оплачено" id="solis-payments-paid" value={reserveRestricted?'Недоступно':amount(fact)} detail={confidentialDetail??('В счёт плана: '+amount(coveredByOperations)+(outsidePlan>0?' · не зачтено: '+amount(outsidePlan):''))} tone="positive"/>
+        <SolisFinanceMetric label={!confidentialDetail&&incomplete?'Осталось · неполная оценка':!confidentialDetail&&mismatches>0?'Осталось · оценка':'Осталось по обязательствам'} id="solis-payments-outstanding" value={reserveRestricted?'Недоступно':!privacy&&incomplete&&!hasKnownPlan?'Не рассчитано':amount(outstanding)} detail={confidentialDetail??(settings.enableSmartReserve===false?'Умный резерв отключён':reserveUnreliable||incomplete&&!hasKnownPlan?'Резерв требует проверки':(mismatches>0||incomplete?'Оценка резерва: ':'В резерве: ')+amount(mandatoryReserve))} tone="primary"/>
+      </div>
+      {!confidentialDetail&&coveredByManual>0&&<p data-testid="solis-payments-manual-coverage" className="text-sm text-[var(--terra-muted)]">Закрыто ручными отметками: {amount(coveredByManual)}. Это не расходные операции.</p>}
+      {!confidentialDetail&&(mismatches>0||incomplete)&&<p className="text-sm text-[var(--terra-offline-text)]">{mismatches>0?`Требуют сверки: ${mismatches}. Оценка по большей корректной сумме за вычетом операций. `:''}{incomplete?`Платежи без корректной суммы (${unknownEstimateCount}) не учтены; итог неполный.`:''}</p>}
       {renderMandatoryPayments(solisCompact?'mobile':'desktop')}
     </SolisFinancePage>;
   }
@@ -691,7 +714,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
   if(solisLimits)return <div data-solis-operations-view="limits" data-testid="solis-limits-workspace" className="solis-operations-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"><div className="solis-operations-page">
     <header className="solis-operations-heading"><div><h1>Лимиты бюджета</h1><p>{mobileMonthName} · {personalOnly?'Личный бюджет':'Общие семейные лимиты'}</p></div><button type="button" className="solis-action-quiet" onClick={onCloseSolisLimits}>Категории и правила</button></header>
-    <BudgetPlanningPanel limitsOnly settings={settings} categories={categories} transactions={transactions} monthTransactions={actualFamilyMonthTransactions} currentMonth={currentMonth} isCurrentMonth={isCurrentMonthView} totalBalance={ledger} actualCashKnown={personalOpeningKnown} reservedAmount={reservedAmount} daysToSalary={remainingDays}/>
+    <BudgetPlanningPanel limitsOnly settings={settings} categories={categories} transactions={transactions} monthTransactions={actualFamilyMonthTransactions} currentMonth={currentMonth} isCurrentMonth={isCurrentMonthView} totalBalance={ledger} actualCashKnown={personalOpeningKnown&&!reserveUnreliable} reservedAmount={reservedAmount} daysToSalary={remainingDays}/>
     </div></div>;
   if(solisLedger)return <div data-warm-budget="true" data-solis-operations-view="txs" data-terra-editorial="budget" data-editorial-private={Boolean(settings.privacyMode)}
      data-testid="budget-scroll-container" data-terra-layout={solisCompact?'mobile':'desktop'} className="solis-operations-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
@@ -699,10 +722,10 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
       <header className="solis-operations-heading solis-ledger-heading"><div><h1>Операции и учёт</h1><p>Доходы, расходы и переводы</p></div>
         {onOpenFeed&&<button type="button" aria-label="Расширенная лента" title="Расширенная лента" className="solis-action-quiet solis-feed-link" onClick={onOpenFeed}><span className="solis-feed-full">Расширенная лента</span><span className="solis-feed-short" aria-hidden="true">Действия</span></button>}</header>
       <section className="solis-surface solis-ledger-filter-card">
-        <BudgetHistoryControls solis onAdd={onOpenAddModal} context={renderMemberFilter()} historyScope={historyScope} setHistoryScope={setHistoryScope}
+        <BudgetHistoryControls solis onAdd={historyScope==='day'?(onOpenAddModalForDate?()=>onOpenAddModalForDate(activeSelectedDate):undefined):onOpenAddModal} context={renderMemberFilter()} historyScope={historyScope} setHistoryScope={setHistoryScope}
           historyType={historyType} setHistoryType={setHistoryType} historySearch={historySearch} setHistorySearch={setHistorySearch}
           historyCategory={historyCategory} setHistoryCategory={setHistoryCategory} categoryOptions={historyCategoryOptions} personalOnly={!canSelectMember}
-          selectedDay={selectedDay} selectedDateLabel={activeSelectedDate.toLocaleDateString('ru-RU',{day:'numeric',month:'short'})} count={visibleHistory.length} total={historyScope==='day'?selectedDayTransactions.length:monthTransactions.length}/>
+          selectedDay={selectedDay} dateControl={historyDateControl} selectedDateLabel={activeSelectedDate.toLocaleDateString('ru-RU',{day:'numeric',month:'short'})} count={visibleHistory.length} total={historyScope==='day'?selectedDayTransactions.length:monthTransactions.length}/>
       </section>
       <section id={solisCompact?'budget-history-mobile':'budget-history-desktop'} aria-label="История операций бюджета" data-testid={solisCompact?'budget-history-mobile':'budget-history-desktop'} data-budget-block="budget_history" className="solis-surface solis-ledger-list">
         <div className="terra-budget-history-list min-w-0">
@@ -744,17 +767,17 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                 <span className="text-xs font-semibold text-[var(--terra-muted)] dark:text-gray-400 terra-budget-daily-label">{isCurrentMonthView ? (personalOnly?'Утренний ориентир':'Семейный утренний ориентир') : 'История бюджета'}</span>
                 <div className="terra-budget-daily-value flex flex-wrap items-baseline gap-1.5">
                   <span data-testid="family-daily-limit-mobile" className="text-xl font-headline font-semibold text-[var(--terra-ink)] dark:text-white tabular-nums terra-budget-money min-w-0">
-                    {!guideKnown?'—':settings.privacyMode ? '•••' : <NoOrphanMoney formatted={formatBudgetMoney(safeDailyLimit)}/>}
+                    {settings.privacyMode ? '•••' : !guideKnown?'—': <NoOrphanMoney formatted={formatBudgetMoney(safeDailyLimit)}/>}
                   </span>
                   
                 </div>
-                {isCurrentMonthView&&personalOpeningKnown&&<span className="terra-budget-daily-available text-xs text-[var(--terra-muted)]">
+                {!settings.privacyMode&&isCurrentMonthView&&personalOpeningKnown&&!reserveUnreliable&&<span className="terra-budget-daily-available text-xs text-[var(--terra-muted)]">
                   {personalOnly?'Доступно сейчас после резерва':'Семье доступно сейчас после резерва'} ({remainingDays} дн.): <strong className="text-[var(--terra-ink)] font-semibold">{settings.privacyMode ? '•••' : <NoOrphanMoney formatted={formatBudgetMoney(availableBalance)}/>}</strong>
                 </span>}
               </div>
-              {!guideKnown && (
+              {!settings.privacyMode&&!guideKnown && (
                 <span className="text-xs text-[var(--terra-muted)] dark:text-gray-400">
-                  {reserveRestricted?'Расчёт недоступен в личном режиме':!catalogReady?'Ожидаем категории':'Укажите остаток'}
+                  {reserveRestricted?'Расчёт недоступен в личном режиме':reserveUnreliable?'Проверьте суммы обязательных платежей':!catalogReady?'Ожидаем категории':'Укажите остаток'}
                 </span>
               )}
             </div>}
@@ -770,7 +793,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             <BudgetHistoryControls historyScope={historyScope} setHistoryScope={setHistoryScope}
               historyType={historyType} setHistoryType={setHistoryType} historySearch={historySearch} setHistorySearch={setHistorySearch}
               historyCategory={historyCategory} setHistoryCategory={setHistoryCategory} categoryOptions={historyCategoryOptions} personalOnly={!canSelectMember}
-              selectedDay={selectedDay} selectedDateLabel={activeSelectedDate.toLocaleDateString("ru-RU",{day:"numeric",month:"short"})} count={visibleHistory.length} total={historyScope==='day'?selectedDayTransactions.length:monthTransactions.length}/>
+              selectedDay={selectedDay} dateControl={historyDateControl} selectedDateLabel={activeSelectedDate.toLocaleDateString("ru-RU",{day:"numeric",month:"short"})} count={visibleHistory.length} total={historyScope==='day'?selectedDayTransactions.length:monthTransactions.length}/>
             {/* Transactions List */}
             <div className="terra-budget-history-list min-w-0">
               {visibleHistory.length===0&&<TerraEmptyState compact message={historyEmptyText}/>}
@@ -827,6 +850,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                   const isToday = isCurrentMonthView && dayNum === today.getDate();
                   const isSelected = dayNum === selectedDay;
                   const dayDate = new Date(currentMonth.getFullYear(), currentMonth.getMonth(), dayNum);
+                  const futureBooked=stat.count>0&&isFutureBudgetTransaction(dayDate.toISOString(),budgetToday);
                   const isWeekend = dayDate.getDay() === 0 || dayDate.getDay() === 6;
                   const badgeText = formatBudgetCalendarNetBadge(stat.net, stat.count);
 
@@ -835,8 +859,8 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                       key={`day-${dayNum}`} data-budget-date-count={stat.count}
                       onClick={event=>selectCalendarDay(dayNum,event.currentTarget)}
                       aria-pressed={isSelected}
-                      aria-label={`Выбрать ${dayNum} ${mobileMonthName}`} aria-current={isToday?"date":undefined}
-                      title={settings.privacyMode ? undefined : `Доходы: ${formatBudgetMoney(stat.income)} ₽, расходы: ${formatBudgetMoney(stat.expense)} ₽, итог: ${formatBudgetMoney(stat.net)} ₽`}
+                      aria-label={`Выбрать ${dayNum} ${mobileMonthName}${futureBooked?' · Будущие записи, не входят в факт':''}`} aria-current={isToday?"date":undefined}
+                      title={settings.privacyMode ? (futureBooked?'Будущие записи не входят в факт':undefined) : `${futureBooked?'Будущие записи, не входят в факт · Внесённые доходы':'Доходы'}: ${formatBudgetMoney(stat.income)} ₽, ${futureBooked?'внесённые расходы':'расходы'}: ${formatBudgetMoney(stat.expense)} ₽, ${futureBooked?'внесённый итог':'итог'}: ${formatBudgetMoney(stat.net)} ₽`}
                       className={`terra-budget-calendar-cell min-h-[48px] rounded-lg p-1 flex flex-col justify-between relative cursor-pointer transition-colors motion-reduce:transition-none select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] ${
                         isSelected ? 'ring-2 ring-inset ring-[var(--terra-focus)]' : ''
                       } ${isToday?'bg-[var(--terra-primary-soft)]':'bg-transparent'}`}
@@ -852,8 +876,9 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                         )}
                       </span>
 
+                      {futureBooked&&<span data-budget-calendar-future className="block text-[8px] leading-none text-center font-medium text-[var(--terra-muted)]">Буд.</span>}
                       <span data-budget-calendar-amount className={`terra-budget-calendar-amount rounded text-center leading-tight ${
-                        stat.net < 0
+                        futureBooked&&settings.privacyMode ? 'text-[var(--terra-muted)] dark:text-gray-400' : stat.net < 0
                           ? 'text-[var(--terra-danger-text)] bg-[var(--terra-danger-soft)]'
                           : stat.net > 0
                           ? 'text-[var(--terra-primary-text)] bg-[var(--terra-primary-soft)]'
@@ -877,7 +902,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
               </div>
             </div>
-            <p className="text-xs text-[var(--terra-muted)]">Итог дня, ₽: доходы − расходы</p>
+            <p className="text-xs text-[var(--terra-muted)]">Итог дня, ₽: доходы − расходы. Буд. — будущие записи, не входят в факт.</p>
             {/* Calendar Legend */}
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 pt-1.5 text-xs text-[var(--terra-muted)] dark:text-gray-400">
               <div className="flex items-center gap-1.5">
@@ -911,8 +936,9 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                   )}
                 </div>
                 <span className="text-xs text-[var(--terra-muted)] dark:text-gray-400 mt-0.5">
-                  Результат дня: <strong className="text-[var(--terra-ink)] dark:text-white font-semibold">{settings.privacyMode ? '•••' : `${selectedDayNet > 0 ? '+' : ''}${formatBudgetMoney(selectedDayNet)} ₽`}</strong> • {personalOnly?'Личные операции':selectedMember === 'all' ? 'Все участники' : 'Выбранный участник'}
+                  {(!selectedDayFuture||selectedDayTransactions.length>0)&&<>{selectedDayFuture?'Внесённый итог дня:':'Результат дня:'} <strong className="text-[var(--terra-ink)] dark:text-white font-semibold">{settings.privacyMode ? '•••' : `${selectedDayNet > 0 ? '+' : ''}${formatBudgetMoney(selectedDayNet)} ₽`}</strong> • </>}{personalOnly?'Личные операции':selectedMember === 'all' ? 'Все участники' : 'Выбранный участник'}
                 </span>
+                {selectedDayFuture&&<span data-budget-selected-future className="text-xs text-[var(--terra-muted)]">{selectedDayTransactions.length?'Будущие записи не входят в факт.':'Будущий день · записей нет.'}</span>}
               </div>
               <button 
                 type="button"
@@ -945,7 +971,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           <div id="budget-limits-mobile" tabIndex={-1} data-budget-block="budget_limits"><BudgetPlanningPanel settings={settings} categories={categories}
             transactions={transactions} monthTransactions={actualFamilyMonthTransactions} showScopeTotals={canSelectMember&&selectedMember!=='all'}
             currentMonth={currentMonth} isCurrentMonth={isCurrentMonthView}
-            totalBalance={ledger} actualCashKnown={personalOpeningKnown} reservedAmount={reservedAmount} daysToSalary={remainingDays}/></div>
+            totalBalance={ledger} actualCashKnown={personalOpeningKnown&&!reserveUnreliable} reservedAmount={reservedAmount} daysToSalary={remainingDays}/></div>
           </>)}
         </div>
       </div>
@@ -1021,18 +1047,18 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           <div className="py-1">
             <div className="flex flex-wrap items-baseline gap-1.5">
               <span data-testid="family-daily-limit-desktop" className="text-2xl lg:text-3xl font-semibold font-headline text-[var(--terra-ink)] tracking-tight tabular-nums terra-budget-money min-w-0">
-                {!guideKnown?'—':settings.privacyMode ? '•••' : <NoOrphanMoney formatted={formatBudgetMoney(safeDailyLimit)}/>}
+                {settings.privacyMode ? '•••' : !guideKnown?'—': <NoOrphanMoney formatted={formatBudgetMoney(safeDailyLimit)}/>}
               </span>
               <span className="text-xs font-semibold text-graphite-muted dark:text-gray-400">/ день</span>
             </div>
-            {isCurrentMonthView&&personalOpeningKnown&&<p className="text-xs text-[var(--terra-muted)] mt-0.5">
+            {!settings.privacyMode&&isCurrentMonthView&&personalOpeningKnown&&!reserveUnreliable&&<p className="text-xs text-[var(--terra-muted)] mt-0.5">
               Доступно сейчас после резерва: {settings.privacyMode ? '•••' : <NoOrphanMoney formatted={formatBudgetMoney(availableBalance)}/>}
             </p>}
           </div>
 
-          {(!guideKnown || safeDailyLimit <= 0) && (
+          {!settings.privacyMode&&(!guideKnown || safeDailyLimit <= 0) && (
             <p className="text-xs text-graphite-muted dark:text-gray-400">
-              {!isCurrentMonthView ? 'Лимит не рассчитывается' : !guideKnown ? (reserveRestricted?'Расчёт недоступен в личном режиме':!catalogReady?'Ожидаем категории':'Укажите начальный остаток') : 'Утренний ориентир равен нулю'}
+              {!isCurrentMonthView ? 'Лимит не рассчитывается' : !guideKnown ? (reserveRestricted?'Расчёт недоступен в личном режиме':reserveUnreliable?'Проверьте суммы обязательных платежей':!catalogReady?'Ожидаем категории':'Укажите начальный остаток') : 'Утренний ориентир равен нулю'}
             </p>
           )}
         </div>
@@ -1049,7 +1075,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
             <BudgetHistoryControls historyScope={historyScope} setHistoryScope={setHistoryScope}
               historyType={historyType} setHistoryType={setHistoryType} historySearch={historySearch} setHistorySearch={setHistorySearch}
               historyCategory={historyCategory} setHistoryCategory={setHistoryCategory} categoryOptions={historyCategoryOptions} personalOnly={!canSelectMember}
-              selectedDay={selectedDay} selectedDateLabel={activeSelectedDate.toLocaleDateString("ru-RU",{day:"numeric",month:"short"})} count={visibleHistory.length} total={historyScope==='day'?selectedDayTransactions.length:monthTransactions.length}/>
+              selectedDay={selectedDay} dateControl={historyDateControl} selectedDateLabel={activeSelectedDate.toLocaleDateString("ru-RU",{day:"numeric",month:"short"})} count={visibleHistory.length} total={historyScope==='day'?selectedDayTransactions.length:monthTransactions.length}/>
             <div className="terra-budget-history-list min-w-0 max-h-[420px] overflow-y-auto overscroll-contain">
               {visibleHistory.length===0&&<TerraEmptyState compact message={historyEmptyText}/>}
               {renderBudgetHistoryRows()}
@@ -1090,7 +1116,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               </div>
             </div>
 
-            <p className="text-xs text-[var(--terra-muted)] mb-1">Итог дня, ₽: доходы − расходы</p>
+            <p className="text-xs text-[var(--terra-muted)] mb-1">Итог дня, ₽: доходы − расходы. Буд. — будущие записи, не входят в факт.</p>
             <p className="terra-budget-calendar-scroll-hint text-xs text-[var(--terra-muted)]">Прокрутите календарь по горизонтали</p>
             <div className="min-w-0 overflow-x-auto overscroll-x-contain focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)]" role="region" aria-label="Сетка календаря расходов" tabIndex={0} data-testid="budget-calendar-grid-scroll-desktop">
               <div className="terra-budget-calendar-grid min-w-[346px]">
@@ -1122,6 +1148,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
 
                 const isSelected = selectedDay === dayNum;
                 const isCurrentToday = isCurrentMonthView && today.getDate() === dayNum;
+                const futureBooked=dayCount>0&&isFutureBudgetTransaction(new Date(currentMonth.getFullYear(),currentMonth.getMonth(),dayNum).toISOString(),budgetToday);
 
 
                 const dayBgClass=isCurrentToday?'bg-[var(--terra-primary-soft)]':'bg-[var(--terra-surface)] hover:bg-[var(--terra-soft)]';
@@ -1133,9 +1160,9 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                     key={dayNum} data-budget-date-count={dayCount}
                     onClick={event=>selectCalendarDay(dayNum,event.currentTarget)}
                     aria-pressed={isSelected}
-                    aria-label={`Выбрать ${dayNum} ${monthTitle}`}
+                    aria-label={`Выбрать ${dayNum} ${monthTitle}${futureBooked?' · Будущие записи, не входят в факт':''}`}
                     aria-current={isCurrentToday ? "date" : undefined}
-                    title={settings.privacyMode ? undefined : `Доходы: ${formatBudgetMoney(dayIncome)} ₽, расходы: ${formatBudgetMoney(dayExpense)} ₽, итог: ${formatBudgetMoney(dayNet)} ₽`}
+                    title={settings.privacyMode ? (futureBooked?'Будущие записи не входят в факт':undefined) : `${futureBooked?'Будущие записи, не входят в факт · Внесённые доходы':'Доходы'}: ${formatBudgetMoney(dayIncome)} ₽, ${futureBooked?'внесённые расходы':'расходы'}: ${formatBudgetMoney(dayExpense)} ₽, ${futureBooked?'внесённый итог':'итог'}: ${formatBudgetMoney(dayNet)} ₽`}
                     className={`terra-budget-calendar-cell min-h-[56px] sm:min-h-[64px] p-1 sm:p-1.5 rounded-xl border transition-colors flex flex-col justify-between cursor-pointer select-none relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--terra-focus)] motion-reduce:transition-none ${dayBgClass} ${dayBorderClass} ${daySelectionClass}`}
                   >
                     <span className="flex justify-between items-start min-w-0">
@@ -1151,16 +1178,17 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                           <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-[var(--terra-offline-text)]" title={hasPaidMandatory?"Срок обязательного платежа; есть отметка об оплате":"Срок обязательного платежа"} />
                         )}
                         {!settings.privacyMode&&dayIncome > 0 && (
-                          <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-[var(--terra-income-chart)]" title="Доход" />
+                          <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-[var(--terra-income-chart)]" title={futureBooked?"Внесённый будущий доход":"Доход"} />
                         )}
                         {!settings.privacyMode&&dayExpense > 0 && (
-                          <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-[var(--terra-expense-chart)]" title="Траты" />
+                          <span className="w-1 sm:w-1.5 h-1 sm:h-1.5 rounded-full bg-[var(--terra-expense-chart)]" title={futureBooked?"Внесённый будущий расход":"Траты"} />
                         )}
                       </span>
                     </span>
 
+                    {futureBooked&&<span data-budget-calendar-future className="block text-[9px] leading-none text-right font-medium text-[var(--terra-muted)]">Буд.</span>}
                     {/* The number is the ledger net, never the scheduled or manually marked amount. */}
-                    <span data-budget-calendar-amount className={'terra-budget-calendar-amount rounded text-right leading-tight '+(dayNet>0?'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)]':dayNet<0?'bg-[var(--terra-danger-soft)] text-[var(--terra-danger-text)]':'text-[var(--terra-muted)]')}>
+                    <span data-budget-calendar-amount className={'terra-budget-calendar-amount rounded text-right leading-tight '+(futureBooked&&settings.privacyMode?'text-[var(--terra-muted)]':dayNet>0?'bg-[var(--terra-primary-soft)] text-[var(--terra-primary-text)]':dayNet<0?'bg-[var(--terra-danger-soft)] text-[var(--terra-danger-text)]':'text-[var(--terra-muted)]')}>
                       {settings.privacyMode?'•••':formatBudgetCalendarNetBadge(dayNet,dayCount)}
                     </span>
                   </button>
@@ -1188,15 +1216,15 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                <span className={`text-xs font-bold font-headline ${
-                  selectedDayNet > 0 ? 'text-primary dark:text-green-400' : selectedDayNet < 0 ? 'text-[#D95C48]' : 'text-graphite-muted'
+              <div className="flex flex-wrap items-center gap-2">
+                {(!selectedDayFuture||selectedDayTransactions.length>0)&&<><span className={`text-xs font-bold font-headline ${
+                  selectedDayFuture&&settings.privacyMode ? 'text-graphite-muted' : selectedDayNet > 0 ? 'text-primary dark:text-green-400' : selectedDayNet < 0 ? 'text-[#D95C48]' : 'text-graphite-muted'
                 }`}>
                   {settings.privacyMode ? '•••' : `${selectedDayNet > 0 ? '+' : ''}${formatBudgetMoney(selectedDayNet)} ₽`}
                 </span>
                 <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-primary-light dark:bg-green-950/40 text-primary dark:text-green-400">
-                  Результат выбранного дня
-                </span>
+                  {selectedDayFuture?'Внесённый итог дня':'Результат выбранного дня'}
+                </span></>}
                 <button 
                   onClick={() => setIsDayModalOpen(true)}
                   className="inline-flex min-h-[44px] items-center px-2 text-xs font-bold text-primary hover:underline ml-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
@@ -1206,6 +1234,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
               </div>
             </div>
 
+            {selectedDayFuture&&<p data-budget-selected-future className="text-xs text-[var(--terra-muted)]">{selectedDayTransactions.length?'Будущие записи не входят в факт.':'Будущий день · записей нет.'}</p>}
             {/* List of day's operations */}
             <div className="py-1 divide-y divide-[var(--terra-border)]" data-budget-day-preview>
               {historyScope==='day'&&budgetBlocksVisible('budget_history')&&!historySearch.trim()&&historyType==='all'&&historyCategory===null ? (
@@ -1219,7 +1248,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
                   const displayTitle = tx.note || category?.label || 'Операция';
                   return <TerraTransactionRow key={tx.id} tx={tx} category={category} title={displayTitle}
                     detail={[!personalOnly?member?.name:undefined,category?.label,tx.type==='income'?'Доход':'Расход'].filter(Boolean).join(' · ')}
-                    privacy={Boolean(settings.privacyMode)} hideAccountScope={personalOnly} onEdit={onEditTransaction}/>;
+                    future={isFutureBudgetTransaction(tx.date,budgetToday)} privacy={Boolean(settings.privacyMode)} hideAccountScope={personalOnly} onEdit={onEditTransaction}/>;
                 })
               )}
             </div>
@@ -1309,7 +1338,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
           <div data-budget-block="budget_limits"><BudgetPlanningPanel settings={settings} categories={categories}
             transactions={transactions} monthTransactions={actualFamilyMonthTransactions} showScopeTotals={canSelectMember&&selectedMember!=='all'}
             currentMonth={currentMonth} isCurrentMonth={isCurrentMonthView}
-            totalBalance={ledger} actualCashKnown={personalOpeningKnown} reservedAmount={reservedAmount} daysToSalary={remainingDays}/></div>
+            totalBalance={ledger} actualCashKnown={personalOpeningKnown&&!reserveUnreliable} reservedAmount={reservedAmount} daysToSalary={remainingDays}/></div>
           
                     {/* 2. Mandatory Payments Card */}
           {renderMandatoryPayments('desktop')}
@@ -1335,6 +1364,7 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
         isOpen={isDayModalOpen}
         onClose={() => setIsDayModalOpen(false)}
         date={activeSelectedDate}
+        asOfDay={budgetToday}
         transactions={monthTransactions}
         categories={categories}
         members={members}

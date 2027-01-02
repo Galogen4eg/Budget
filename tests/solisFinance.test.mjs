@@ -26,8 +26,8 @@ test('Finance presentation preserves actual ledger totals, partial and manual pa
  assert.equal(ordinary.paidAmount,4.5);assert.equal(ordinary.amountNeeded,15.5);assert.equal(manual.paidAmount,4.5);assert.equal(manual.amountNeeded,0);
  const totals=monthlyMoneyTotals(rows);assert.deepEqual({income:totals.income,expense:totals.expense,net:totals.net},{income:100.2,expense:4.5,net:95.7});
  const finance=read('components/SolisFinanceWorkspace.tsx'),budget=read('components/TerraBudget.tsx');
- assert.match(budget,/const fact=sumMoney\(mandatoryExpenses.map\(exp=>Math.min\(/);
- assert.match(budget,/const outstanding=sumMoney\(monthlyPaymentStates.map\(row=>row.amountNeeded\)\)/);
+ assert.match(budget,/actualPaid:fact,coveredByOperations,coveredByManual,outstanding,outsidePlan[\s\S]*=mandatoryPaymentTotals\(monthlyPaymentStates\)/);
+ assert.match(budget,/id="solis-payments-outstanding" value=\{reserveRestricted\?'Недоступно':!privacy&&incomplete&&!hasKnownPlan\?'Не рассчитано':amount\(outstanding\)\}/);
  assert.match(finance,/const realRows=useMemo\(\(\)=>warmFinancialRows\(periodRows\)/);
  assert.match(finance,/monthlyMoneyTotals\(periodRows\)/);assert.match(finance,/buildBudgetCategoryBreakdown\(realRows,categories\)/);assert.match(finance,/buildAnalyticsSeries\(realRows,month,'daily'\)/);
  assert.match(finance,/scopeKnown/);assert.match(finance,/privacy\?<div className="solis-goal-well solis-private-panel"/);

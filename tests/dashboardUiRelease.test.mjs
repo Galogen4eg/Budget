@@ -221,7 +221,7 @@ test('budget calendar, operations and category cards retain stable actions and p
   assert.match(calendar,/focus-visible:ring-2/);
   assert.doesNotMatch(calendar,/active:scale|transition-all/);
  }
- assert.match(desktop,/title=\{settings\.privacyMode \? undefined :/);
+ assert.match(desktop,/title=\{settings\.privacyMode \? \(futureBooked\?'Будущие записи не входят в факт':undefined\) :/);
  const detail=budget.split('{/* Selected Day Detail Box')[1]?.split('{/* RIGHT: Analytics Sidebar')[0];
  assert.doesNotMatch(detail,/bg-gradient-to-b|↗ карточка/);
  assert.match(detail,/onEdit=\{onEditTransaction\}/);

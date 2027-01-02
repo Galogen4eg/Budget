@@ -6,12 +6,13 @@ import { toast } from 'sonner';
 import type { AppSettings, Category, Transaction } from '../types';
 import { useData } from '../contexts/DataContext';
 import { useAuth } from '../contexts/AuthContext';
-import { buildCategoryBudgetRows, categoryBudgetIssues, forecastUntilSalary, parseCategoryBudgetInput } from '../utils/budgetPlanning';
+import { buildCategoryBudgetRows, categoryBudgetIssues, forecastUntilSalary, forecastHasSufficientHistory, parseCategoryBudgetInput } from '../utils/budgetPlanning';
 import { formatBudgetMoney,actualTransactionsThrough,budgetTransactionDay,budgetTransactionMonth,monthlyMoneyTotals,allocatedPaymentIds } from '../utils/budgetFinancialMath';
 import { overviewLimitState } from '../utils/overviewLimitState';
 import { CategoryShareRail } from './CategoryShareRail';
 import { formatBudgetMonthLabel } from '../utils/budgetUi';
-import { buildMonthlyBudgetReport } from '../utils/budgetMonthlyReport';
+import { buildMonthlyBudgetReport,budgetExpenseComparison } from '../utils/budgetMonthlyReport';
+import {formatPeriodComparisonPercent} from '../utils/overviewPresentation';
 
 interface Props {
  settings:AppSettings;categories:Category[];transactions:Transaction[];
@@ -26,7 +27,8 @@ export default function BudgetPlanningPanel({
  totalBalance,actualCashKnown=true,reservedAmount,daysToSalary,showScopeTotals=true,limitsOnly=false
 }:Props){
  const {updateCategoryLimit,householdPersonal,personalDisplayOnly,personalOpeningKnown,settingsReady,catalogReady,catalogStatus,budgetToday,financialSettings,debts,transactions:allTransactions}=useData();
- const privateLimits=limitsOnly&&Boolean(settings.privacyMode||!settingsReady);
+ // The same editor is embedded in the dashboard and the standalone route.
+ const privateLimits=Boolean(settings.privacyMode||!settingsReady);
  const personalOnly=householdPersonal||personalDisplayOnly;
  const [categoryId,setCategoryId]=useState('');
  const [amount,setAmount]=useState('');
@@ -43,7 +45,7 @@ export default function BudgetPlanningPanel({
  },[editing,categoryId]);
  const mutationPending=useRef(false);
  const draftLimit=useRef<{id:string;scope:string;expected:CategoryLimitEntry}|null>(null);
- useEffect(()=>{if(privateLimits&&!mutationPending.current){setEditing(false);setAmount('');}},[privateLimits,saving]);
+ useEffect(()=>{if(privateLimits){draftLimit.current=null;focusRequest.current=null;setEditing(false);setCategoryId('');setAmount('');setError('');}},[privateLimits]);
  const [error,setError]=useState('');
  const {user,familyId,isOfflineMode}=useAuth();
  const limitFocusScope=JSON.stringify([user?.uid??null,familyId,isOfflineMode,personalOnly,currentMonth.getFullYear(),currentMonth.getMonth()]);
@@ -83,9 +85,10 @@ export default function BudgetPlanningPanel({
  const issues=useMemo(()=>catalogReady?categoryBudgetIssues(categories,limits):[],[catalogReady,categories,limits]);
  const monthlyReport=useMemo(()=>buildMonthlyBudgetReport(actualRows,categories,limits,currentMonth),
   [actualRows,categories,limits,currentMonth]);
+ const expenseComparison=useMemo(()=>budgetExpenseComparison(actualRows,currentMonth,budgetToday),[actualRows,currentMonth,budgetToday]);
  const observedPaymentIds=useMemo(()=>allocatedPaymentIds({bills:financialSettings.mandatoryExpenses??[],debts,transactions:actualTransactionsThrough(allTransactions,budgetToday)}),[financialSettings.mandatoryExpenses,debts,allTransactions,budgetToday]);
  const forecast=useMemo(()=>forecastUntilSalary({
-   transactions:actualRows.filter(tx=>!observedPaymentIds.has(tx.id)),now:new Date(budgetToday+'T12:00:00'),daysRemaining:daysToSalary,totalBalance,reservedAmount
+   transactions:actualRows,paymentIds:observedPaymentIds,now:new Date(budgetToday+'T12:00:00'),daysRemaining:daysToSalary,totalBalance,reservedAmount
  }),[actualRows,observedPaymentIds,budgetToday,daysToSalary,totalBalance,reservedAmount]);
  const currency=(value:number)=>settings.privacyMode?'•••':formatBudgetMoney(value)+' ₽';
  const openLimit=(id:string,focusForm=true)=>{
@@ -238,24 +241,23 @@ export default function BudgetPlanningPanel({
          Расходы вне категорий с лимитами: {currency(monthlyReport.unplannedSpent)}
        </p>
      )}
-     <div className="border-t border-surface-border dark:border-white/10 pt-2">
-       <p className="text-xs text-graphite-muted dark:text-gray-400">
-         Прошлый месяц: {currency(monthlyReport.previousMonthExpense)} расходов.
-         {settings.privacyMode?'':monthlyReport.expenseChangePercent===null
-           ? ' Нет базы для процентного сравнения.'
-           : ` Изменение: ${monthlyReport.expenseChangePercent>0?'+':''}${monthlyReport.expenseChangePercent}%.`}
-       </p>
+     <div data-testid="budget-expense-comparison" className="border-t border-surface-border dark:border-white/10 pt-2 text-xs text-graphite-muted dark:text-gray-400">
+       {settings.privacyMode?<p>Сравнение расходов скрыто.</p>:expenseComparison.kind==='future'?<p>Будущий период: фактическое сравнение ещё недоступно.</p>:expenseComparison.kind==='unknown'?<p>Сравнение расходов недоступно.</p>:<>
+         <p>{expenseComparison.kind==='elapsed'?`Расходы · первые ${expenseComparison.days} дн. каждого месяца`:'Расходы · полные календарные месяцы'}</p>
+         <p>Выбранный месяц: {currency(expenseComparison.current)}. Предыдущий месяц: {currency(expenseComparison.previous)}.</p>
+         <p>{expenseComparison.percent===null?'Нет базы для процентного сравнения.':'Изменение: '+formatPeriodComparisonPercent(expenseComparison.percent)+'.'}</p>
+       </>}
      </div>
    </div>}
-   {!limitsOnly&&isCurrentMonth&&personalOpeningKnown&&actualCashKnown&&(
-    <div className="border-t border-surface-border dark:border-white/10 pt-3 space-y-1.5">
+   {!limitsOnly&&isCurrentMonth&&personalOpeningKnown&&actualCashKnown&&!settings.privacyMode&&(
+    <div data-testid="budget-salary-forecast" className="border-t border-surface-border dark:border-white/10 pt-3 space-y-1.5">
      <h3 className="text-sm font-bold text-graphite dark:text-white">Прогноз до зарплаты</h3>
-     <p className="text-xs text-graphite-muted dark:text-gray-400">Через {daysToSalary} дн. · средний расход за последние 14 дней</p>
-     {!forecast.hasHistory?<p className="text-sm text-graphite-muted dark:text-gray-400">Недостаточно расходов для прогноза.</p>:(
+     <p className="text-xs text-graphite-muted dark:text-gray-400">До следующей зарплаты: {daysToSalary} дн. · обычные расходы за последние 14 дней</p>
+     {!forecastHasSufficientHistory(forecast)?<p className="text-sm text-graphite-muted dark:text-gray-400">Недостаточно расходов для прогноза.</p>:(
       <>
        <div className="flex flex-wrap justify-between gap-2 text-sm"><span>Средний расход за день</span><b>{currency(forecast.averageDaily)}</b></div>
        <div className="flex flex-wrap justify-between gap-2 text-sm"><span>Ожидаемые расходы</span><b>{currency(forecast.projectedSpending!)}</b></div>
-       <div className="flex flex-wrap justify-between gap-2 text-sm"><span>Прогноз свободного остатка</span><b>{currency(forecast.projectedFreeBalance!)}</b></div>
+       <div className="flex flex-wrap justify-between gap-2 text-sm"><span>{forecast.projectedFreeBalance!<0?'Прогноз дефицита':'Прогноз свободного остатка'}</span><b className={forecast.projectedFreeBalance!<0?'text-[var(--terra-danger-text)]':undefined}>{currency(forecast.projectedFreeBalance!)}</b></div>
        <p className="text-xs text-[var(--terra-muted)]">
          Оценка по прошлым тратам без будущих операций. Уже учтённые резервы не вычитаются повторно.
        </p>

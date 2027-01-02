@@ -20,7 +20,7 @@ test('iteration 69: daily calendar preserves kopecks and family member totals',(
 test('iteration 69: calendar presents exact day amounts without privacy leakage',()=>{
  const source=readFileSync(new URL('../components/TerraBudget.tsx',import.meta.url),'utf8');
  assert.match(source,/buildBudgetDayMoney\(monthTransactions,currentMonth\)/);
- assert.match(source,/settings\.privacyMode \? undefined/);
+ assert.match(source,/settings\.privacyMode \? \(futureBooked\?'Будущие записи не входят в факт':undefined\) :/);
  assert.doesNotMatch(source,/map\[d\]\.income = Math\.round/);
  assert.doesNotMatch(source,/map\[d\]\.expense = Math\.round/);
 });

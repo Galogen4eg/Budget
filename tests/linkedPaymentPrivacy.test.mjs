@@ -52,13 +52,13 @@ test('presentation guards cover both editors, overview reserve math, report, for
  assert.match(modal,/if\(restrictedLink\)\{setFormError/);
  assert.match(modal,/type="submit"\s+disabled=\{isSaving\|\|restrictedLink\}/);
  assert.match(overview,/reserveKnown=personalOpeningKnown&&!reserveRestricted/);
- assert.match(overview,/value:reportBalanceKnown&&!reserveRestricted&&catalogReady\?reservedAmount:null/);
+ assert.match(overview,/value:reportBalanceKnown&&!reserveRestricted&&catalogReady&&!reserveUnreliable\?reservedAmount:null/);
  assert.match(overview,/periodEstimate=!settings\.privacyMode&&isCurrentCalendarMonth&&reserveKnown/);
  assert.match(overview,/reserveLinkValue=reserveRestricted\?'Недоступно':!catalogReady\?'—':!reserveKnown&&!settings\.privacyMode\?'Не рассчитано':formatAmount\(reservedAmount\)/);
- assert.match(budget,/reserveRestricted\?'Недоступно':amount\(outstanding\)/);
+ assert.match(budget,/reserveRestricted\?'Недоступно':!privacy&&incomplete&&!hasKnownPlan\?'Не рассчитано':amount\(outstanding\)/);
  assert.match(budget,/personalOpeningKnown=profileOpeningKnown&&familyProjection\.ledgerKnown&&!reserveRestricted/);
- assert.match(reserve,/reserveRestricted\?'Недоступно':formatMoney\(reservedAmount\)/);
- assert.match(reserve,/item\.restrictedLink\|\|isPaid\?item\.expense\.amount:item\.amountNeeded/);
+ assert.match(reserve,/reserveRestricted\?'Недоступно':mandatoryReserveUnreliable&&!privacyMode\?'Не рассчитано':formatMoney\(reservedAmount\)/);
+ assert.match(reserve,/item\.restrictedLink\?item\.expense\.amount:isPaid\?item\.requiredAmount\?\?item\.expense\.amount:item\.amountNeeded/);
 });
 
 test('restricted schedules are excluded from due lists and shown as unknown in forecast',()=>{
@@ -70,5 +70,8 @@ test('restricted schedules are excluded from due lists and shown as unknown in f
 });
 test('hidden closure cannot change payments KPI detail; generic restriction takes precedence',()=>{
  const budget=readFileSync(new URL('../components/TerraBudget.tsx',import.meta.url),'utf8');
- assert.match(budget,/id="solis-payments-paid" value=\{reserveRestricted\?'Недоступно':amount\(fact\)\} detail=\{reserveRestricted\?'Связанные обязательства недоступны в личном режиме':monthlyPaymentStates.some\(row=>!restrictedPaymentIds.has\(row.id\)&&row.noScheduledPayment&&row.paidAmount>0\)/);
+ assert.match(budget,/confidentialDetail=reserveRestricted\?'Связанные обязательства недоступны в личном режиме':privacy\?'Суммы скрыты':undefined/);
+ assert.match(budget,/id="solis-payments-paid" value=\{reserveRestricted\?'Недоступно':amount\(fact\)\} detail=\{confidentialDetail\?\?/);
+ assert.match(budget,/!confidentialDetail&&coveredByManual>0/);
+ assert.match(budget,/!confidentialDetail&&mismatches>0/);
 });

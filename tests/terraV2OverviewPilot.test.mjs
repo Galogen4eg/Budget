@@ -132,7 +132,7 @@ test('chart view has explicit week navigation, retains recorded future values an
  assert.match(chart,/sumMoney\(allPoints.map/);
  assert.match(chart,/aria-label="Предыдущая неделя" disabled=\{!weekWindow.previous\}/);
  assert.match(chart,/aria-label="Следующая неделя" disabled=\{!weekWindow.next\}/);
- assert.match(source,/detail=\{\[overviewHistoryDetail\(title,catLabel,/);assert.match(source,/budgetTransactionDay\(tx.date\).*Будущая запись/);
+ assert.match(source,/detail=\{overviewHistoryDetail\(title,catLabel,/);assert.match(source,/future=\{isFutureBudgetTransaction\(tx.date,budgetToday\)\}/);assert.match(read('components/TerraTransactionRow.tsx'),/future&&<span[^>]*data-budget-future-label[^>]*>Будущая запись/);
 });
 
 test('approved financial rail places scope and month in the period band and keeps reserve period explicit',()=>{

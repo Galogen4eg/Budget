@@ -29,7 +29,7 @@ test('settings separate budget parameters from history tools without removing ha
  assert.match(budget,/mode !== 'history' && mode !== 'accounts'/);
  assert.match(budget,/mode === 'history' \|\| mode === 'all'/);
  assert.match(settings,/mode="history"/);
- assert.match(budget,/onDeleteTransactionsByPeriod\(archiveStart, archiveEnd\)/);
+ assert.match(budget,/onPreparePeriodDeletion\(archiveStart,archiveEnd\)/);
  assert.match(budget,/onClick=\{onOpenDuplicates\}/);
  assert.match(app,/navigateMenu=\(id:string\)/);
  assert.doesNotMatch(app,/if\(!visibleTabs.some\(t=>t.id===activeTab\)\)/);

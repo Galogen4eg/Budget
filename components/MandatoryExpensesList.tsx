@@ -1,3 +1,4 @@
+import {isFuturePaymentMonth,FUTURE_MANUAL_PAYMENT} from '../utils/manualPaymentPeriod';
 import React, { useState, useMemo } from 'react';
 import { Check, AlertCircle, DollarSign, Edit2, Plus, Home, CreditCard, Link2 } from 'lucide-react';
 import { MandatoryExpense, Transaction, AppSettings, FamilyMember, Debt } from '../types';
@@ -38,9 +39,10 @@ export const MandatoryExpensesList: React.FC<MandatoryExpensesListProps> = ({
 }) => {
   const [filterType, setFilterType] = useState<ExpenseFilterType>('all');
   const [updatingPaidId, setUpdatingPaidId] = useState<string | null>(null);
-  const { updateMandatoryPaymentBundle, debts, financialSettings, transactions:allTransactions } = useData();
+  const { updateMandatoryPaymentBundle, debts, financialSettings, transactions:allTransactions,budgetToday } = useData();
 
   const currentMonthKey = `${currentMonth.getFullYear()}-${String(currentMonth.getMonth() + 1).padStart(2, '0')}`;
+  const futureManualBlocked=isFuturePaymentMonth(currentMonthKey,budgetToday);
   const isCurrentMonthNow = useMemo(() => {
     const today = new Date();
     return today.getMonth() === currentMonth.getMonth() && today.getFullYear() === currentMonth.getFullYear();
@@ -55,7 +57,7 @@ export const MandatoryExpensesList: React.FC<MandatoryExpensesListProps> = ({
     const nextMonthIds = paid ? [...monthIds, expenseId] : monthIds.filter(id => id !== expenseId);
     setUpdatingPaidId(expenseId);
     try {
-      const {debtChanges,balanceRestored}=planMandatoryDebtChanges([expenseId],debts,allTransactions,financialSettings,currentMonth,paid);
+      const {debtChanges,balanceRestored}=planMandatoryDebtChanges([expenseId],debts,allTransactions,financialSettings,currentMonth,paid,budgetToday);
       await updateMandatoryPaymentBundle({
         mandatoryExpenses:financialSettings.mandatoryExpenses || [],
         manualPaidExpenses:{[currentMonthKey]:nextMonthIds}
@@ -282,7 +284,7 @@ export const MandatoryExpensesList: React.FC<MandatoryExpensesListProps> = ({
                   <button
                     onClick={(e) => void toggleManualPaid(e, expense.id)}
                     type="button"
-                    disabled={Boolean(updatingPaidId) || (expense.isAutoPaid && !expense.isManuallyPaid)}
+                    disabled={Boolean(updatingPaidId) || (expense.isAutoPaid && !expense.isManuallyPaid)||(futureManualBlocked&&!expense.isManuallyPaid)}
                     aria-label={expense.isManuallyPaid ? 'Снять ручную отметку оплаты' : expense.isAutoPaid ? 'Оплачено операцией' : 'Отметить платёж оплаченным вручную'}
                     className={`w-11 h-11 disabled:opacity-60 rounded-xl flex items-center justify-center shrink-0 border transition-all active:scale-95 cursor-pointer ${
                       expense.isPaid 
@@ -293,7 +295,7 @@ export const MandatoryExpensesList: React.FC<MandatoryExpensesListProps> = ({
                             ? 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-900/40 text-[#8C3A3A] dark:text-rose-400 hover:border-[#4A7C59]'
                             : 'bg-[#FAF8F5] dark:bg-[#2C2C2E] border-surface-border dark:border-white/10 text-graphite-muted hover:border-[#4A7C59] hover:text-[#4A7C59]'
                     }`}
-                    title={expense.isManuallyPaid ? "Снять ручную отметку" : expense.isAutoPaid ? "Закрыто операцией" : "Отметить вручную"}
+                    title={futureManualBlocked&&!expense.isManuallyPaid?FUTURE_MANUAL_PAYMENT:expense.isManuallyPaid ? "Снять ручную отметку" : expense.isAutoPaid ? "Закрыто операцией" : "Отметить вручную"}
                   >
                     {expense.isPaid ? <Check size={16} strokeWidth={2.5} /> : <span className="text-xs font-headline font-bold">{expense.day}</span>}
                   </button>

@@ -1,3 +1,4 @@
+import {isFuturePaymentMonth} from '../utils/manualPaymentPeriod';
 import {paymentDueDay} from '../utils/paymentDueCalendar';
 import {AnimatePresence} from 'framer-motion';
 import {triggerWarmFeedback} from '../utils/warmFeedback';
@@ -10,7 +11,7 @@ import {solisShoppingEstimate} from '../utils/solisHomePresentation';
 import {buildMonthlyBudgetReport} from '../utils/budgetMonthlyReport';
 import type {SolisRoute} from '../utils/solisNavigation';
 import {SolisMonthlyReport,type SolisReportItem} from './overview/SolisMonthlyReport';
-import {solisObservedTrend,solisEligibleExpenses} from '../utils/solisTrend';
+import {solisObservedTrend} from '../utils/solisTrend';
 import {WarmRollingMoney} from './overview/WarmRollingMoney';
 import {WarmMonthlyLimitEditor, type WarmLimitDraft} from './overview/WarmMonthlyLimitEditor';
 import {parseWarmMonthlyTarget,warmMonthlyTargetPatch} from '../utils/warmKineticMoney';
@@ -52,11 +53,11 @@ import { getMerchantBrandKey } from '../utils/categorizer';
 import { shiftCalendarMonth } from '../utils/calendarMonthNavigation';
 import { getIconById } from '../constants';
 import { fixPrepositions } from '../utils/typography';
-import { sumMoney, daysUntilNextSalary, formatBudgetMoney, cents, money, parseBudgetTransactionDate, budgetTransactionMonth, budgetTransactionDay,actualTransactionsThrough,allocatedPaymentIds,monthlyMoneyTotals,isSavingsAccountTransfer } from '../utils/budgetFinancialMath';
+import { sumMoney, daysUntilNextSalary, formatBudgetMoney, cents, money, parseBudgetTransactionDate, budgetTransactionMonth, budgetTransactionDay,isFutureBudgetTransaction,actualTransactionsThrough,allocatedPaymentIds,monthlyMoneyTotals,isSavingsAccountTransfer,mandatoryPaymentTotals,isMandatoryScheduleUnknown } from '../utils/budgetFinancialMath';
 import {projectSavingsAccount} from '../utils/savingsAccount';
 import { buildBudgetCategoryBreakdown } from '../utils/budgetCategoryBreakdown';
 import {analyticsDateElapsed} from '../utils/analyticsPresentation';
-import {buildCategoryBudgetRows,categoryBudgetIssues,forecastUntilSalary} from '../utils/budgetPlanning';
+import {buildCategoryBudgetRows,categoryBudgetIssues,forecastUntilSalary,forecastHasSufficientHistory} from '../utils/budgetPlanning';
 import {overviewLimitState} from '../utils/overviewLimitState';
 import { calculateFamilyBudgetProjection } from '../utils/familyBudgetProjection';
 import { planMandatoryDebtChanges, projectResolvedDebtLinks,hasHiddenLinkedDebt } from '../utils/debtPaymentSync';
@@ -304,9 +305,11 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       settings.savingsRate, savingsRate, settings.manualReservedAmount, goals]);
 
   const paymentStates = familyProjection.monthlyPaymentStates;
+  const paymentSummary=mandatoryPaymentTotals(paymentStates);
   const unpaidMandatoryTotal = familyProjection.mandatoryReserve;
   const restrictedPaymentIds=useMemo(()=>new Set(personalDisplayOnly?relevantMandatoryExpenses.filter(bill=>hasHiddenLinkedDebt(bill,debts,displayDebts)).map(bill=>bill.id):[]),[personalDisplayOnly,relevantMandatoryExpenses,debts,displayDebts]);
   const reserveRestricted=restrictedPaymentIds.size>0;
+  const reserveUnreliable=settings.enableSmartReserve!==false&&paymentStates.some(isMandatoryScheduleUnknown);
   const detailedMandatoryExpenses = useMemo(() => {
     const states = new Map(paymentStates.map(state => [state.id, state]));
     const day = isCurrentCalendarMonth ? now.getDate() : 0;
@@ -318,13 +321,15 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       return {
         expense,
         amountNeeded: status.amountNeeded,
+        requiredAmount: status.requiredAmount,
+        scheduleAmountUnknown: !restrictedLink&&status.scheduleAmountUnknown,
         paidAmount: status.paidAmount,
-        isPaid: status.isPaid,
+        isPaid: status.isPaid&&!status.scheduleAmountUnknown,
         isManuallyPaid: status.isManuallyPaid,
-        isOverdue: !restrictedLink && !noScheduledPayment && !status.amountMismatch && !status.isPaid && day > 0 && dueDay!==null&&dueDay < day,
+        isOverdue: !restrictedLink && !noScheduledPayment && !status.amountMismatch && !status.scheduleAmountUnknown && !status.isPaid && day > 0 && dueDay!==null&&dueDay < day,
         dueDay,noScheduledPayment,
         restrictedLink,amountMismatch:!restrictedLink&&status.amountMismatch,
-        subtitle: restrictedLink?'Связанный долг недоступен в личном режиме':noScheduledPayment?'Долг закрыт. Взнос не предусмотрен.':status.amountMismatch?'Суммы платежа и взноса не совпадают':status.matchingIssue?'Проверьте назначение или связь операции':`Обязательный регулярный платёж (${dueDay??'дата не указана'}${dueDay===null?'':' число'})`
+        subtitle: restrictedLink?'Связанный долг недоступен в личном режиме':noScheduledPayment?'Долг закрыт. Взнос не предусмотрен.':status.scheduleAmountUnknown?'Корректная сумма не определена':status.amountMismatch?'Суммы платежа и взноса не совпадают':status.matchingIssue?'Проверьте назначение или связь операции':`Обязательный регулярный платёж (${dueDay??'дата не указана'}${dueDay===null?'':' число'})`
       };
     });
   }, [relevantMandatoryExpenses, paymentStates, isCurrentCalendarMonth, now,restrictedPaymentIds,currentMonthKey]);
@@ -339,7 +344,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     const bill = relevantMandatoryExpenses.find(expense => expense.id === expenseId);
     if(!bill)return false;
     try {
-      const {debtChanges,balanceRestored}=planMandatoryDebtChanges([expenseId],debts,allTransactions,financialSettings,activeMonth,isPaid);
+      const {debtChanges,balanceRestored}=planMandatoryDebtChanges([expenseId],debts,allTransactions,financialSettings,activeMonth,isPaid,budgetToday);
       if(personalDisplayOnly&&debtChanges.some(change=>!displayDebts.some(debt=>debt.id===change.id)))throw new Error('Связанный долг недоступен в личном режиме.');
       await updateMandatoryPaymentBundle({
         mandatoryExpenses:financialSettings.mandatoryExpenses,
@@ -352,14 +357,14 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       return false;
     }
     return true;
-  }, [financialSettings, currentMonthKey, relevantMandatoryExpenses, debts, allTransactions, activeMonth, updateMandatoryPaymentBundle,personalDisplayOnly,displayDebts]);
+  }, [financialSettings, currentMonthKey, relevantMandatoryExpenses, debts, allTransactions, activeMonth, budgetToday,updateMandatoryPaymentBundle,personalDisplayOnly,displayDebts]);
 
   const handlePayMandatoryExpenses = useCallback(async (expenseIds: string[]) => {
     const existing = financialSettings.manualPaidExpenses?.[currentMonthKey] || [];
     const updated = Array.from(new Set([...existing,...expenseIds]));
     try {
       if(!expenseIds.every(id=>relevantMandatoryExpenses.some(bill=>bill.id===id)))throw new Error('Платёж недоступен.');
-      const {debtChanges}=planMandatoryDebtChanges(expenseIds,debts,allTransactions,financialSettings,activeMonth,true);
+      const {debtChanges}=planMandatoryDebtChanges(expenseIds,debts,allTransactions,financialSettings,activeMonth,true,budgetToday);
       if(personalDisplayOnly&&debtChanges.some(change=>!displayDebts.some(debt=>debt.id===change.id)))throw new Error('Связанный долг недоступен в личном режиме.');
       await updateMandatoryPaymentBundle({
         mandatoryExpenses:financialSettings.mandatoryExpenses,
@@ -371,11 +376,11 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
       return false;
     }
     return true;
-  }, [financialSettings,currentMonthKey,debts,allTransactions,activeMonth,updateMandatoryPaymentBundle,personalDisplayOnly,displayDebts,relevantMandatoryExpenses]);
+  }, [financialSettings,currentMonthKey,debts,allTransactions,activeMonth,budgetToday,updateMandatoryPaymentBundle,personalDisplayOnly,displayDebts,relevantMandatoryExpenses]);
 
   const sharedLedger = familyProjection.ledger;
   const personalOpeningKnown=profileOpeningKnown&&familyProjection.ledgerKnown;
-  const reserveKnown=personalOpeningKnown&&!reserveRestricted&&catalogReady;
+  const reserveKnown=personalOpeningKnown&&!reserveRestricted&&catalogReady&&!reserveUnreliable;
   const savingsAmount = familyProjection.savingsReserve;
   const manualReserved = familyProjection.manualReserve;
   const reservedAmount = familyProjection.reservedAmount;
@@ -399,7 +404,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
 
   // A family budget target must not be reported as a personal spending target.
   const guideApplicable = budgetMode === 'family' || personalOnly;
-  const futureDues=warmFutureDues(detailedMandatoryExpenses.filter(item=>!item.amountMismatch&&!item.restrictedLink&&!item.noScheduledPayment),new Date(activeMonth.getFullYear(),activeMonth.getMonth()+1,0).getDate(),currentDay,guideApplicable);
+  const futureDues=warmFutureDues(detailedMandatoryExpenses.filter(item=>!item.amountMismatch&&!item.scheduleAmountUnknown&&!item.restrictedLink&&!item.noScheduledPayment),new Date(activeMonth.getFullYear(),activeMonth.getMonth()+1,0).getDate(),currentDay,guideApplicable);
   const chartDailyLimit = 0; // Actual historical expense bars include mandatory payments; no retrospective daily-guide comparison.
   const actualMonthlyLimit=overviewChartGuide('month',settings.targetMonthlyBudget,dailyLimit,guideApplicable).value;
   // The financial draft is month-specific; the visual odometer retains its
@@ -419,10 +424,10 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     {id:'deposits',label:'Переводы в накопления (отдельно)',value:reportDeposits},
     ...(reportFlowKnown&&futureMonthTransactions.length?[{id:'future-income',label:'Будущие внесённые доходы',value:futureMonthTotals.income},{id:'future-expense',label:'Будущие внесённые расходы',value:futureMonthTotals.expense},{id:'future-deposits',label:'Будущие переводы в накопления',value:futureDeposits},{id:'future-withdrawals',label:'Будущие переводы из накоплений',value:futureWithdrawals}]:[]),
     {id:'balance',label:'Текущий учётный остаток',value:reportBalanceKnown?sharedLedger:null},
-    {id:'reserve',label:'Общий резерв',value:reportBalanceKnown&&!reserveRestricted&&catalogReady?reservedAmount:null},
-    {id:'available',label:'Доступно к тратам',value:reportBalanceKnown&&!reserveRestricted&&catalogReady?availableBalance:null}
+    {id:'reserve',label:'Общий резерв',value:reportBalanceKnown&&!reserveRestricted&&catalogReady&&!reserveUnreliable?reservedAmount:null},
+    {id:'available',label:'Доступно к тратам',value:reportBalanceKnown&&!reserveRestricted&&catalogReady&&!reserveUnreliable?availableBalance:null}
   ];
-  const reportNote=reserveRestricted?'Резерв и доступная сумма скрыты: связанные обязательства недоступны в личном режиме.':!reportFlowKnown?'Личный профиль не подтверждён. Дождитесь синхронизации или проверьте привязку участника.':!reportBalanceKnown?(reportPersonal&&!personalOnly?'Семейный остаток не относится к фильтру личных операций.':!isCurrentCalendarMonth?'Учётный остаток и резерв показаны только для текущего месяца; исторический остаток не рассчитывается.':personalOnly&&!profileOpeningKnown?'Начальный остаток личного бюджета не задан или не подтверждён.':!familyProjection.ledgerKnown?'Начальный остаток ещё не действует или его дата некорректна.':'Начальный остаток личного бюджета не подтверждён.'):'Резерв не является расходом. Остаток рассчитан по операциям по сегодня, это не банковская выписка.';
+  const reportNote=settings.privacyMode?'Суммы скрыты.':reserveRestricted?'Резерв и доступная сумма скрыты: связанные обязательства недоступны в личном режиме.':reserveUnreliable?'Резерв и доступная сумма требуют проверки: есть платежи без корректной суммы.':!reportFlowKnown?'Личный профиль не подтверждён. Дождитесь синхронизации или проверьте привязку участника.':!reportBalanceKnown?(reportPersonal&&!personalOnly?'Семейный остаток не относится к фильтру личных операций.':!isCurrentCalendarMonth?'Учётный остаток и резерв показаны только для текущего месяца; исторический остаток не рассчитывается.':personalOnly&&!profileOpeningKnown?'Начальный остаток личного бюджета не задан или не подтверждён.':!familyProjection.ledgerKnown?'Начальный остаток ещё не действует или его дата некорректна.':'Начальный остаток личного бюджета не подтверждён.'):'Резерв не является расходом. Остаток рассчитан по операциям по сегодня, это не банковская выписка.';
   useEffect(()=>{if(!solisActive||financialDataStatus!=='ready'||!settingsReady||monthReport&&monthReport.scope!==reportScopeKey)setMonthReport(null);},[solisActive,financialDataStatus,settingsReady,reportScopeKey,monthReport]);
   const openMonthReport=()=>{if(solisActive&&financialDataStatus==='ready'&&settingsReady)setMonthReport({scope:reportScopeKey,open:true});};
   const closeMonthReport=()=>setMonthReport(previous=>previous?{...previous,open:false}:null);
@@ -747,8 +752,8 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     scope:personalOnly?{kind:'personal',memberId:members.find(m=>m.userId===firebaseUser?.uid)?.id||''}:{kind:'shared'},
     asOf:budgetToday
   });
-  const wideAccountMoney=!settings.privacyMode&&(!reserveRestricted&&formatAmount(reservedAmount).length>12||(savingsProjection.balance!==null&&formatBudgetMoney(savingsProjection.balance).length>12));
-  const balanceExplanation = reserveRestricted?'Резерв и расчёт доступных средств недоступны из-за связи с другими обязательствами. Откройте общий бюджет.':!profileOpeningKnown&&personalOnly?'Начальный остаток личного бюджета не задан или не подтверждён. Доходы и расходы показаны по операциям.':!familyProjection.ledgerKnown?'Начальный остаток ещё не действует или его дата некорректна.':personalOnly
+  const wideAccountMoney=!settings.privacyMode&&(!reserveRestricted&&!reserveUnreliable&&formatAmount(reservedAmount).length>12||(savingsProjection.balance!==null&&formatBudgetMoney(savingsProjection.balance).length>12));
+  const balanceExplanation = reserveRestricted?'Резерв и расчёт доступных средств недоступны из-за связи с другими обязательствами. Откройте общий бюджет.':reserveUnreliable&&!settings.privacyMode?'Резерв и доступные средства требуют проверки суммы обязательных платежей.':!profileOpeningKnown&&personalOnly?'Начальный остаток личного бюджета не задан или не подтверждён. Доходы и расходы показаны по операциям.':!familyProjection.ledgerKnown?'Начальный остаток ещё не действует или его дата некорректна.':personalOnly
     ? (personalOpeningKnown ? (!isCurrentCalendarMonth?'Учётный баланс на сегодня.':null) : 'Начальный остаток не задан. Это итог операций, а не остаток на счетах.')
     : budgetMode==='personal' ? 'Баланс и дневной ориентир остаются семейными.' : !isCurrentCalendarMonth?'Учётный баланс на сегодня.':null;
   const monthLimit=overviewLimitState(displayMonthSpent,totalMonthlyLimit);
@@ -789,8 +794,8 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   const historyStatus=<p role="status" data-testid="overview-personal-history-pending" className="text-sm text-[var(--terra-muted)]">Личный профиль не подтверждён. Дождитесь синхронизации или проверьте привязку участника.</p>;
   const legacyAmountNotice=legacyAmountIssueCount>0&&!personalDisplayOnly?<p role="status" data-testid="overview-legacy-amount" className="text-xs text-[var(--terra-muted)]">Есть записи со старым или некорректным форматом суммы. Для расчёта используется существующая нормализация. Автоматическое исправление исходных записей не выполняется.</p>:null;
   const monthMoneyGroup=<div className="terra-overview-month-group min-w-0" data-wide-money={wideMonthlyMoney||(!settings.privacyMode&&formatAmount(monthResult).length>12)}>{monthMoneyPair}{monthResultRow}{legacyAmountNotice}{!personalHistoryKnown&&historyStatus}{personalHistoryKnown&&!settings.privacyMode&&futureMonthTransactions.length>0&&<p data-testid="overview-future-booked" className="text-xs text-[var(--terra-muted)]">Будущие записи не входят в факт: доходы {formatAmount(futureMonthTotals.income)} ₽, расходы {formatAmount(futureMonthTotals.expense)} ₽{futureDeposits||futureWithdrawals?<> · в накопления {formatAmount(futureDeposits)} ₽, из накоплений {formatAmount(futureWithdrawals)} ₽</>:null}</p>}</div>;
-  const amountMismatches=detailedMandatoryExpenses.filter(item=>!item.noScheduledPayment&&(item.amountMismatch||item.restrictedLink));
-  const attention=overviewAttention(detailedMandatoryExpenses.filter(item=>!item.amountMismatch&&!item.restrictedLink&&!item.noScheduledPayment).map(x=>({id:x.expense.id,name:x.expense.name,day:x.expense.day,amountNeeded:x.amountNeeded,isPaid:x.isPaid})),catalogReady?actualMonthTransactions:[],categories.map(c=>c.id),realToday,0);
+  const amountMismatches=detailedMandatoryExpenses.filter(item=>!item.noScheduledPayment&&(item.amountMismatch||item.scheduleAmountUnknown||item.restrictedLink));
+  const attention=overviewAttention(detailedMandatoryExpenses.filter(item=>!item.amountMismatch&&!item.scheduleAmountUnknown&&!item.restrictedLink&&!item.noScheduledPayment).map(x=>({id:x.expense.id,name:x.expense.name,day:x.expense.day,amountNeeded:x.amountNeeded,isPaid:x.isPaid})),catalogReady?actualMonthTransactions:[],categories.map(c=>c.id),realToday,0);
   const categoryBudgetRows=guideApplicable&&catalogReady?buildCategoryBudgetRows(actualMonthTransactions,categories,settings.categoryBudgets??{}):[];
   const categoryOverages=categoryBudgetRows.filter(x=>x.overLimit);
   const limitIssues=catalogReady?categoryBudgetIssues(categories,settings.categoryBudgets??{}):[];
@@ -817,7 +822,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     </div>)}
     {categoryBudgetRows.length>6&&<button type="button" className="terra-overview-link min-h-[44px]" onClick={openSolisLimits}>Все лимиты</button>}
   </section>:null;
-  const dailyStatusText=reserveRestricted?'Ориентир недоступен в личном режиме.':overviewDailyStatusText(Boolean(settings.privacyMode),guideKnown,dailyLimit,isOverDailyLimit,overLimitDelta,remainingToday);
+  const dailyStatusText=settings.privacyMode?'':reserveRestricted?'Ориентир недоступен в личном режиме.':reserveUnreliable?'Уточните суммы обязательных платежей.':overviewDailyStatusText(Boolean(settings.privacyMode),guideKnown,dailyLimit,isOverDailyLimit,overLimitDelta,remainingToday);
   const wideDailyMoney = !settings.privacyMode && Math.max(formatAmount(dailyLimit).length,formatAmount(guideSpent).length,formatAmount(spentToday).length)>12;
   const monthlyLimitEditor=!settings.privacyMode&&guideApplicable&&isCurrentCalendarMonth&&<WarmMonthlyLimitEditor
         confirmed={totalMonthlyLimit} spent={displayMonthSpent} scopeLabel={personalOnly?'Личный бюджет':'Семейный бюджет'}
@@ -852,7 +857,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           <div className={`h-full rounded-full terra-progress ${isOverDailyLimit?'bg-[var(--terra-danger-text)]':'bg-[var(--terra-primary-solid)]'}`} style={{width:dailyUsagePercent+'%'}}/>
         </div>
       </div>}
-      {!reserveKnown&&<p className="text-xs text-[var(--terra-muted)]">{reserveRestricted?'Ориентир недоступен в личном режиме.':!catalogReady?'Ориентир ожидает подтверждения категорий.':'Укажите начальный остаток для расчёта ориентира.'}</p>}
+      {!settings.privacyMode&&!reserveKnown&&<p className="text-xs text-[var(--terra-muted)]">{reserveRestricted?'Ориентир недоступен в личном режиме.':reserveUnreliable?'Проверьте суммы обязательных платежей.':!catalogReady?'Ориентир ожидает подтверждения категорий.':'Укажите начальный остаток для расчёта ориентира.'}</p>}
       {!settings.privacyMode&&guideKnown&&dailyLimit<=0&&<p className="text-xs text-[var(--terra-muted)]">Утренний ориентир равен нулю. Текущий доступный остаток показан отдельно.</p>}
       {!settings.privacyMode&&guideKnown&&isOverDailyLimit&&<button type="button" onClick={onOpenSettings} className="terra-overview-daily-settings min-h-[44px] justify-self-start text-sm font-semibold text-[var(--terra-primary-text)] rounded-lg hover:underline">Настройки бюджета</button>}
     </div>
@@ -864,7 +869,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
     const title=tx.note||tx.rawNote||catLabel;
     const member=members.find(m=>m.id===tx.memberId)?.name||'Участник';
     return <TerraTransactionRow key={tx.id||idx} tx={tx} category={cat} title={title}
-      detail={[overviewHistoryDetail(title,catLabel,!personalOnly&&budgetMode==='family'?member:undefined),(budgetTransactionDay(tx.date)??'')>budgetToday?'Будущая запись':''].filter(Boolean).join(' · ')} privacy={Boolean(settings.privacyMode)} hideAccountScope={personalOnly}
+      detail={overviewHistoryDetail(title,catLabel,!personalOnly&&budgetMode==='family'?member:undefined)} future={isFutureBudgetTransaction(tx.date,budgetToday)} privacy={Boolean(settings.privacyMode)} hideAccountScope={personalOnly}
       onEdit={onEditTransaction} variant="overview"/>;
   })}</div>);
   const renderCategoryRows=()=>mobileCategories.slice(0,OVERVIEW_CATEGORY_PREVIEW_LIMIT).map((cat,idx)=><button type="button" key={cat.id||idx} onClick={()=>onDrillDown(cat.id||'all')}
@@ -1221,10 +1226,10 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   const solisPreviewPoints=solisObservedTrend(filteredTransactions,activeMonth,realToday,observedPaymentIds);
   // The canonical pace estimator is read-only. Month-end horizon is explicit,
   // and a private history cannot be projected against the shared cash balance.
-  const periodEstimate=!settings.privacyMode&&isCurrentCalendarMonth&&reserveKnown&&(personalOnly||budgetMode==='family')&&currentDay<new Date(activeMonth.getFullYear(),activeMonth.getMonth()+1,0).getDate()&&solisEligibleExpenses(filteredTransactions,realToday,observedPaymentIds).length>=2
-    ?forecastUntilSalary({transactions:solisEligibleExpenses(filteredTransactions,realToday,observedPaymentIds),now:realToday,daysRemaining:new Date(activeMonth.getFullYear(),activeMonth.getMonth()+1,0).getDate()-currentDay,totalBalance:sharedLedger,reservedAmount}):null;
+  const periodEstimate=!settings.privacyMode&&isCurrentCalendarMonth&&reserveKnown&&(personalOnly||budgetMode==='family')&&currentDay<new Date(activeMonth.getFullYear(),activeMonth.getMonth()+1,0).getDate()
+    ?forecastUntilSalary({transactions:filteredTransactions,paymentIds:observedPaymentIds,now:realToday,daysRemaining:new Date(activeMonth.getFullYear(),activeMonth.getMonth()+1,0).getDate()-currentDay,totalBalance:sharedLedger,reservedAmount}):null;
   const [solisTrendReveal,setSolisTrendReveal]=useState<SolisTrendReveal>({token:'',owner:null,phase:'waiting'});
-  const solisEstimate=periodEstimate?.hasHistory&&periodEstimate.projectedFreeBalance!==null&&periodEstimate.projectedSpending!==null?{balance:money(cents(sharedLedger)-cents(reservedAmount)-cents(periodEstimate.projectedSpending)),spending:periodEstimate.projectedSpending}:undefined;
+  const solisEstimate=periodEstimate&&forecastHasSufficientHistory(periodEstimate)?{balance:periodEstimate.projectedFreeBalance!,spending:periodEstimate.projectedSpending!}:undefined;
   const solisTrend=(owner:'mobile'|'desktop')=>!personalHistoryKnown?<section data-testid='overview-personal-trend-pending'><h3 className={SECTION_HEADING}>Динамика расходов</h3>{historyStatus}</section>:<SolisTrend owner={owner} reveal={solisTrendReveal} setReveal={setSolisTrendReveal} points={solisPreviewPoints} average={solisPreviewPoints.length?money(Math.round(cents(sumMoney(solisPreviewPoints.map(p=>p.amount)))/solisPreviewPoints.length)):0} guide={guideKnown&&guideApplicable?dailyLimit:null} estimate={solisEstimate} privateMode={Boolean(settings.privacyMode)} format={formatAmount} periodKey={rollingMoneyScopeKey+':'+currentMonthKey}/>;
   const forecastSummary=(owner:'mobile'|'desktop')=><details className="solis-forecast-disclosure"><summary><span><strong>{solisEstimate&&!settings.privacyMode?(solisEstimate.balance<0?'Прогноз дефицита':'Прогноз остатка'):'Динамика расходов'}</strong>{solisEstimate&&!settings.privacyMode&&<small>До конца месяца · динамика расходов</small>}</span><span className="solis-forecast-summary-value" data-negative={Boolean(solisEstimate&&!settings.privacyMode&&solisEstimate.balance<0)}>{solisEstimate&&!settings.privacyMode?formatAmount(solisEstimate.balance)+' ₽':'Подробнее'}<ChevronDown size={16} aria-hidden="true"/></span></summary>{solisTrend(owner)}</details>;
   const mobileChartLeads=widgetVisible('month_chart');
@@ -1242,7 +1247,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
             </div>);
   const solisParts=[
     {label:'Доступно',amount:availableBalance,kind:'free' as const},
-    {label:'Обязательные',amount:unpaidMandatoryTotal,kind:'mandatory' as const},
+    {label:settings.enableSmartReserve!==false&&paymentSummary.unknownEstimateCount>0?'Обязательные · неполная оценка':settings.enableSmartReserve!==false&&amountMismatches.length>0?'Обязательные · оценка':'Обязательные',amount:unpaidMandatoryTotal,kind:'mandatory' as const},
     {label:'Резерв на накопления',amount:savingsAmount,kind:'saving' as const},
     {label:'Ручной резерв',amount:manualReserved,kind:'manual' as const}
   ];
@@ -1258,7 +1263,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
   const shoppingEstimate=solisShoppingEstimate(presentedShoppingItems);
   const shoppingDetail=!shoppingReady?'Список пока не подтверждён':settings.privacyMode?'Оценка скрыта':shoppingEstimate.known?(shoppingEstimate.unknown?'От ':'Оценка: ')+formatBudgetMoney(money(shoppingEstimate.totalCents))+' ₽'+(shoppingEstimate.unknown?' · без цены '+shoppingEstimate.unknown:''):shoppingEstimate.unknown?'Нет цен':'Оценка: 0 ₽';
   const solisActions=(group:'finance'|'planning')=><SolisActions group={group}
-    mandatory={{label:'Обязательные',value:reserveRestricted?'Недоступно':displayMoney(sumMoney(detailedMandatoryExpenses.filter(item=>!item.isPaid&&!item.noScheduledPayment).map(item=>item.amountNeeded))),detail:settings.privacyMode?'Открыть платежи':amountMismatches.length>0?amountMismatches.length+' требуют сверки':detailedMandatoryExpenses.filter(item=>!item.isPaid&&!item.noScheduledPayment).length+' не оплачено',onClick:()=>onNavigateSolis?onNavigateSolis({hub:'finance',section:'payments',tab:'budget'}):reserveLinkAvailable?setIsReserveModalOpen(true):onOpenSettings()}}
+    mandatory={{label:'Обязательные',value:reserveRestricted?'Недоступно':!settings.privacyMode&&paymentSummary.unknownEstimateCount>0&&paymentSummary.planned===0?'Не рассчитано':displayMoney(paymentSummary.outstanding),detail:reserveRestricted?'Открыть общий бюджет':settings.privacyMode?'Открыть платежи':paymentSummary.unknownEstimateCount>0?'Неполная оценка · проверьте суммы':amountMismatches.length>0?amountMismatches.length+' требуют сверки · оценка остатка':detailedMandatoryExpenses.filter(item=>!item.isPaid&&!item.noScheduledPayment).length+' не оплачено',onClick:()=>onNavigateSolis?onNavigateSolis({hub:'finance',section:'payments',tab:'budget'}):reserveLinkAvailable?setIsReserveModalOpen(true):onOpenSettings()}}
     savings={{testState:settings.savingsAccountOpening!=null?'overview-savings-account':'overview-savings-setup',label:'Накопительный счёт',value:solisSavingsLabel(savingsProjection,Boolean(settings.privacyMode),formatBudgetMoney),detail:settings.savingsAccountOpening==null?'Настроить счёт':!settings.privacyMode&&savingsProjection.status==='overdrawn'?'Проверьте начальный остаток и переводы':'Открыть счёт',onClick:()=>settings.savingsAccountOpening==null?onOpenSettings():onNavigateSolis?onNavigateSolis({hub:'finance',section:'savings',tab:'budget'}):onOpenSettings()}}
     shopping={showShopping?{label:'Список покупок',value:shoppingReady?activeShoppingItems.length+' поз.':'—',detail:shoppingDetail,onClick:()=>onNavigateTab('shopping')}:undefined}
     calendar={showWeekEvents?{label:personalOnly?'Календарь':'Семейный календарь',value:!familyCalendarReady?'—':upcomingWeekEvents[0]?.title||'Нет событий',detail:!familyCalendarReady?'Календарь пока не подтверждён':upcomingWeekEvents[0]?.date?new Date(/^\d{4}-\d{2}-\d{2}$/.test(upcomingWeekEvents[0].date)?upcomingWeekEvents[0].date+'T12:00:00':upcomingWeekEvents[0].date).toLocaleDateString('ru-RU',{day:'numeric',month:'short'}):'Открыть планы',onClick:()=>onNavigateTab('plans')}:undefined}/>
@@ -1476,15 +1481,22 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           savingsAmount={savingsAmount}
           savingsRate={settings.savingsRate}
           unpaidMandatoryTotal={unpaidMandatoryTotal}
+          mandatoryEstimate={settings.enableSmartReserve!==false&&!reserveRestricted&&amountMismatches.length>0}
+          mandatoryIncomplete={settings.enableSmartReserve!==false&&!reserveRestricted&&paymentSummary.unknownEstimateCount>0}
+          mandatoryHasKnownPlan={paymentSummary.planned>0}
+          mandatoryReserveUnreliable={reserveUnreliable}
+          knownMandatorySubtotal={paymentSummary.outstanding}
+          mandatoryReserveEnabled={settings.enableSmartReserve!==false}
           futureExpenses={detailedMandatoryExpenses}
           manualReserved={manualReserved}
           manualReserveSnapshot={manualReserveSnapshot}
-          onUpdateManualSavings={isCurrentCalendarMonth&&reserveKnown?async (amt,expected) => {
+          onUpdateManualSavings={isCurrentCalendarMonth&&personalOpeningKnown&&!reserveRestricted&&catalogReady?async (amt,expected) => {
             if(!expected)throw new Error('Настройки резерва не подтверждены.');
             await updateManualReserve(expected,amt);
           }:undefined}
           onTogglePaid={handleToggleMandatoryPaid}
-          onPayExpenses={handlePayMandatoryExpenses}
+          futureManualBlocked={isFuturePaymentMonth(currentMonthKey,budgetToday)}
+          onPayExpenses={isFuturePaymentMonth(currentMonthKey,budgetToday)?undefined:handlePayMandatoryExpenses}
           onEditExpense={onEditMandatoryExpense}
           privacyMode={settings.privacyMode}
           currency="₽" period={currentMonthName}
@@ -1519,6 +1531,7 @@ const TerraOverview: React.FC<TerraOverviewProps> = ({
           isOpen={!!selectedDayDetailDate}
           onClose={() => setSelectedDayDetailDate(null)}
           date={selectedDayDetailDate}
+          asOfDay={budgetToday}
           transactions={filteredTransactions}
           categories={categories}
           members={displayMembers}

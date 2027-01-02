@@ -1,6 +1,7 @@
+import {assertNoNewFutureManualMarks,currentManualPaymentDay,isFuturePaymentMonth} from './manualPaymentPeriod.ts';
 import {paymentDueDay} from './paymentDueCalendar.ts';
 import type { Debt, MandatoryExpense, Transaction, AppSettings } from '../types';
-import { cents, money, formatBudgetMoney, parseBudgetTransactionDate, budgetTransactionDay, budgetTransactionMonth, actualTransactionsThrough,allocatePaymentEvidence,linkedPaymentAmountState,hasNoScheduledDebtPayment } from './budgetFinancialMath.ts';
+import { cents, money, formatBudgetMoney, parseBudgetTransactionDate, budgetTransactionDay, budgetTransactionMonth, actualTransactionsThrough,allocatePaymentEvidence,linkedPaymentAmountState,hasNoScheduledDebtPayment,validMandatoryPaymentAmount,INVALID_MANDATORY_PAYMENT_AMOUNT } from './budgetFinancialMath.ts';
 import { planDebtPaymentToggle } from './debtPaymentToggle.ts';
 
 /** Обязательство считается закрытым только при 100% суммы. */
@@ -302,9 +303,13 @@ export function planLinkedDebtPaymentChange(
   const key=getMonthKey(month);
   const unchanged={changes:{},balanceRestored:null};
   const wasMarked=(settings.manualPaidExpenses?.[key]||[]).includes(bill.id);
-  if(paid&&!wasMarked&&hasNoScheduledDebtPayment(debt.currentBalance,{monthKey:key,asOfDay:context?.asOfDay??budgetTransactionDay(new Date().toISOString())!}))throw new Error('Долг закрыт. Новый взнос не предусмотрен.');
+  const asOfDay=context?.asOfDay??currentManualPaymentDay();
+  if(paid&&!wasMarked&&hasNoScheduledDebtPayment(debt.currentBalance,{monthKey:key,asOfDay}))throw new Error('Долг закрыт. Новый взнос не предусмотрен.');
+  if(paid)assertNoNewFutureManualMarks(settings.manualPaidExpenses,{[key]:[bill.id]},asOfDay);
+  // Removing an existing future marker is not a principal change, even if its linked amounts disagree.
+  if(!paid&&wasMarked&&isFuturePaymentMonth(key,asOfDay))return unchanged;
   if(wasMarked!==paid&&linkedPaymentAmountState(bill.amount,debt.monthlyPayment).amountMismatch)throw new Error('Суммы платежа и взноса не совпадают. Согласуйте их в разделе «Долги».');
-  if(key!==(context?.asOfDay.slice(0,7)??getMonthKey(new Date())))return unchanged;
+  if(key!==asOfDay.slice(0,7))return unchanged;
   if(wasMarked===paid)return unchanged;
   const status=computeDebtMonthPaymentStatus(debt,bill,transactions,settings,month,context);
   // Explicitly syncing an existing same-month manual debt mark is not another payment.
@@ -318,7 +323,8 @@ export function planLinkedDebtPaymentChange(
 
 /** A single plan for both overview and budget marks, including bulk selections.
  * Capture the source debt even when only the mark (not the principal) changes. */
-export function planMandatoryDebtChanges(billIds:readonly string[],debts:readonly Debt[],transactions:Transaction[],settings:AppSettings,month:Date,paid:boolean){
+export function planMandatoryDebtChanges(billIds:readonly string[],debts:readonly Debt[],transactions:Transaction[],settings:AppSettings,month:Date,paid:boolean,asOfDay=currentManualPaymentDay()){
+ if(paid)assertNoNewFutureManualMarks(settings.manualPaidExpenses,{[getMonthKey(month)]:[...billIds]},asOfDay);
  const changes:Array<{id:string;changes:Partial<Debt>;expected:Debt}>=[];
  let balanceRestored:boolean|null=null;
  const bills=settings.mandatoryExpenses??[];
@@ -327,8 +333,11 @@ export function planMandatoryDebtChanges(billIds:readonly string[],debts:readonl
   if(!bill)throw new Error('Платёж недоступен.');
   const link=resolveExpenseDebtLink(bill,debts,bills);
   if(link.conflict)throw new Error('Связь платежа с долгом неоднозначна. Проверьте связи.');
-  if(!link.debt)continue;
-  const result=planLinkedDebtPaymentChange(link.debt,bill,transactions,settings,month,paid,{bills,debts,asOfDay:budgetTransactionDay(new Date().toISOString())!});
+  if(!link.debt){
+   if(paid&&!(settings.manualPaidExpenses?.[getMonthKey(month)]??[]).includes(id)&&!validMandatoryPaymentAmount(bill.amount))throw new Error(INVALID_MANDATORY_PAYMENT_AMOUNT);
+   continue;
+  }
+  const result=planLinkedDebtPaymentChange(link.debt,bill,transactions,settings,month,paid,{bills,debts,asOfDay:asOfDay});
   changes.push({id:link.debt.id,changes:result.changes,expected:link.debt});
   if(result.balanceRestored===false)balanceRestored=false;
  }

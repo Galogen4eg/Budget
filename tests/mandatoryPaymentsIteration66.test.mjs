@@ -50,12 +50,12 @@ test('iteration 66: desktop Budget paid presentation reads the shared monthly pa
   const source=readFileSync(new URL('../components/TerraBudget.tsx',import.meta.url),'utf8');
   assert.match(source,/const displayMandatoryExpenses = \[\.\.\.mandatoryExpenses\]\.sort/);
   assert.match(source,/Number\(checkMandatoryPaid\(a\)\)-Number\(checkMandatoryPaid\(b\)\)/);
-  assert.match(source,/const checkMandatoryPaid = \(exp: MandatoryExpense\): boolean =>\s*!restrictedPaymentIds\.has\(exp\.id\)&&\(monthlyPaymentStates\.find\(state=>state\.id===exp\.id\)\?\.isPaid \?\? false\)/);
+  assert.match(source,/const checkMandatoryPaid = \(exp: MandatoryExpense\): boolean =>\s*!restrictedPaymentIds\.has\(exp\.id\)&&!monthlyPaymentStates\.find\(state=>state\.id===exp\.id\)\?\.scheduleAmountUnknown&&\(monthlyPaymentStates\.find\(state=>state\.id===exp\.id\)\?\.isPaid \?\? false\)/);
   assert.match(source,/displayMandatoryExpenses\.map\(exp=>\{/);
   assert.match(source,/renderMandatoryPayments\('desktop'\)/);
   assert.match(source,/renderMandatoryPayments\('mobile'\)/);
   assert.match(source,/const state=monthlyPaymentStates\.find\(item=>item\.id===exp\.id\)/);
-  assert.match(source,/const paid=!restrictedLink&&\(state\?\.isPaid\?\?false\)/);
+  assert.match(source,/const paid=!restrictedLink&&!state\?\.scheduleAmountUnknown&&\(state\?\.isPaid\?\?false\)/);
   assert.doesNotMatch(source,/const isPaid = \(settings\.manualPaidExpenses\?\.\[currentMonthKey\] \|\| \[\]\)\.includes\(expense\.id\)/);
 });
 
@@ -118,10 +118,12 @@ test('iteration 66: acknowledgment in debt service is not fabricated transaction
 
 test('iteration 66: required amount must be a safe positive ruble-and-kopeck sum',()=>{
   const modal=readFileSync(new URL('../components/MandatoryExpenseModal.tsx',import.meta.url),'utf8');
-  assert.match(modal,/Number\.isSafeInteger\(Math\.round\(parsedAmount \* 100\)\)/);
+  assert.match(modal,/!validMandatoryPaymentAmount\(parsedAmount\)/);
+  const math=readFileSync(new URL('../utils/budgetFinancialMath.ts',import.meta.url),'utf8');
+  assert.match(math,/Number\.isSafeInteger\(n\)/);
   assert.match(modal,/type="text" inputMode="decimal"/);
   assert.match(modal,/normalizedAmount/);
-  assert.match(modal,/Math\.abs\(parsedAmount \* 100 - Math\.round\(parsedAmount \* 100\)\)/);
+  assert.match(math,/Math\.abs\(value\*100-n\)<=0.000001/);
   assert.match(modal,/const requestClose=\(\)=>\{if\(!isSaving\)onClose\(\);\}/);
   assert.match(modal,/onClick=\{present\?requestClose:undefined\}/);
 });
@@ -165,5 +167,5 @@ test('manual acknowledgment is reversible with a partial payment and cannot eras
  assert.match(toggle,/!isPaid&&!existing.includes\(expenseId\)/);
  assert.doesNotMatch(toggle,/const recorded/);
  const modal=readFileSync(new URL('../components/ReserveDetailsModal.tsx',import.meta.url),'utf8');
- assert.match(modal,/item.isManuallyPaid&&!item.amountMismatch&&<button type="button" onClick=\{e=>handleCancelExpense/);
+ assert.match(modal,/item.isManuallyPaid&&\(!item.amountMismatch\|\|futureManualBlocked\)&&<button type="button" onClick=\{e=>handleCancelExpense/);
 });

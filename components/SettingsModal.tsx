@@ -76,7 +76,7 @@ interface SettingsModalProps {
   installPrompt?: {prompt:()=>Promise<void>;userChoice:Promise<{outcome:'accepted'|'dismissed'}>} | null;
   onInstallPromptConsumed?:()=>void;
   transactions?: Transaction[];
-  onDeleteTransactionsByPeriod?: (startDate: string, endDate: string) => void|Promise<void>;
+  onPreparePeriodDeletion?: (start: string, end: string) => import('../utils/bulkTransactionDelete').BulkDeleteReview;
   onUpdateTransactions?: (transactions: Transaction[]) => void;
   onOpenDuplicates?: () => void;
   onEditGoal?: (goal:SavingsGoal|null)=>void;
@@ -136,7 +136,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   members, onUpdateMembers, categories, onUpdateCategories, 
   onDeleteCategory, learnedRules, onUpdateRules, currentFamilyId, 
   onJoinFamily, onLogout, installPrompt, onInstallPromptConsumed, transactions = [], 
-  onDeleteTransactionsByPeriod, onUpdateTransactions, onOpenDuplicates, onEditGoal, initialSection
+  onPreparePeriodDeletion, onUpdateTransactions, onOpenDuplicates, onEditGoal, initialSection
 }) => {
   const [activeSection, setActiveSection] = useState<SectionType>(initialSection??'accounts');
   const [financeTab,setFinanceTab]=useState<'shared'|'personal'>('shared');
@@ -307,7 +307,7 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
   const [telegramDeliveryResult, setTelegramDeliveryResult] = useState<{ ok: boolean; message: string } | null>(null);
   const [isTestingDelivery, setIsTestingDelivery] = useState(false);
 
-  const { householdPersonal, settingsReady, hideSharedBudget, setHideSharedBudget, personalDisplayOnly, displayGoals, displayTransactions, financialDataStatus, familyWorkspace,catalogReady, localRuleIds, deleteLearnedRule } = useData();
+  const { householdPersonal, settingsReady, hideSharedBudget, setHideSharedBudget, personalDisplayOnly, displayGoals, displayTransactions, maintenanceTransactions,maintenanceReady, financialDataStatus, familyWorkspace,catalogReady, localRuleIds, deleteLearnedRule } = useData();
   const personalOnly=householdPersonal||hideSharedBudget;
 
   const handleTestTelegramConnection = async () => {
@@ -1202,8 +1202,8 @@ const SettingsModal: React.FC<SettingsModalProps> = ({
       case 'data':
         return <BudgetSettingsSection settings={settings} onUpdateSetting={handleChange} onSavePatch={saveSettingsPatch}
           savingsRate={savingsRate} setSavingsRate={setSavingsRate} mode="history"
-          transactions={personalOnly?displayTransactions:transactions} onOpenDuplicates={personalDisplayOnly?undefined:onOpenDuplicates}
-          onDeleteTransactionsByPeriod={personalDisplayOnly?undefined:onDeleteTransactionsByPeriod} hideUnscopedHistoryActions={personalDisplayOnly}/>;
+          transactions={maintenanceTransactions} historyReady={maintenanceReady} onOpenDuplicates={personalDisplayOnly||!maintenanceReady||settings.privacyMode?undefined:onOpenDuplicates}
+          onPreparePeriodDeletion={personalDisplayOnly||householdPersonal?undefined:onPreparePeriodDeletion} periodDeleteUnavailable={householdPersonal?'Удаление за период недоступно в личной политике бюджета.':settings.privacyMode?'Выключите скрытие сумм для подтверждения удаления.':undefined} hideUnscopedHistoryActions={personalDisplayOnly}/>;
 
       case 'categories':
         return (

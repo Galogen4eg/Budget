@@ -42,5 +42,5 @@ test('parser uses header recognition without removing import guards', async()=>{
  assert.match(source,/findAlfaTypeColumn\(headers\)/);
  assert.match(source,/Возможная операция перед заголовком/);
  assert.match(source,/assertAlfaFileSize\(file.size\)/);
- assert.match(source,/createAlfaDuplicateLookup\(existingTransactions\)/);
+ assert.match(source,/planAlfaDuplicates\(allParsedTransactions,existingTransactions\)/);
 });

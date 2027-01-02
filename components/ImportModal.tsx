@@ -1,3 +1,4 @@
+import {AlfaLegacyReview} from './AlfaLegacyReview';
 import {SolisImportReviewMotion} from './SolisImportReviewMotion';
 import {TerraSearchField,TerraSelect} from './TerraFields';
 import {TerraDialogBody} from './TerraDialogParts';
@@ -151,7 +152,7 @@ const ImportReviewLive:React.FC<ImportModalProps & {motionRoot:React.RefObject<H
 
   // Автор для всей выписки
   const [globalMemberId, setGlobalMemberId] = useState<string>(() => {
-    return preview[0]?.memberId || '';
+    return preview[0]?.memberId || report?.legacyReview?.[0]?.memberId || '';
   });
 
   // Фильтры и поиск
@@ -696,7 +697,7 @@ const ImportReviewLive:React.FC<ImportModalProps & {motionRoot:React.RefObject<H
           <div className="flex items-start justify-between gap-2 min-w-0">
             <div className="min-w-0 flex-1">
               <h2 id="modal-headline" className="text-lg font-semibold font-headline text-[var(--terra-ink)]">{reviewMode?'Операции на разбор':'Проверка выписки'}</h2>
-              <p className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">{items.length} {items.length===1?'операция':'операций'} · {dateRangeString}</p>
+              <p className="text-xs text-[var(--terra-muted)] [overflow-wrap:anywhere]">{report?.legacyReview?.length?'К импорту: ':''}{items.length} {items.length===1?'операция':'операций'}{items.length>0?' · '+dateRangeString:''}</p>
             </div>
             <TerraCloseButton label="Закрыть модальное окно" onClick={requestClose} disabled={isConfirmingImport}/>
           </div>
@@ -733,6 +734,7 @@ const ImportReviewLive:React.FC<ImportModalProps & {motionRoot:React.RefObject<H
 
         {/* СПИСОК ОПЕРАЦИЙ */}
         <TerraDialogBody data-testid="import-scroll" padding="list" className="py-3 space-y-2 bg-[var(--terra-canvas)]">
+          {report?.legacyReview?.length ? <AlfaLegacyReview rows={report.legacyReview} privacy={Boolean(settings.privacyMode)}/> : null}
           {unassignedCount>0&&<div ref={isBatchCategoryOpen?batchDropdownRef:undefined} data-testid="import-review-actions" className="min-w-0 space-y-1">
             <div role="group" aria-label="Действия с операциями без категории" className="terra-import-review-tools flex flex-wrap items-center gap-1.5 min-w-0">
               <button type="button" disabled={isConfirmingImport} onClick={()=>{setIsBatchCategoryOpen(false);setIsAnalyzerOpen(true);}}

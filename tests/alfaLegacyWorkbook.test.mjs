@@ -1,0 +1,24 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {fileURLToPath} from 'node:url';
+import {build} from 'esbuild';
+import * as XLSX from 'xlsx';
+const bundle=await build({entryPoints:[fileURLToPath(new URL('../utils/alfaParser.ts',import.meta.url))],platform:'node',bundle:true,format:'cjs',write:false});
+const cjs={exports:{}};new Function('module','exports','require',bundle.outputFiles[0].text)(cjs,cjs.exports,createRequire(import.meta.url));
+const parse=cjs.exports.parseAlfaStatement;
+test('real XLSX file: two purchases plus one historical row opens review, not empty/double duplicate; no mixed-scope assumption',async()=>{
+ globalThis.FileReader=class{readAsArrayBuffer(f){f.arrayBuffer().then(result=>this.onload({target:{result}}))}};
+ const book=XLSX.utils.book_new();
+ const row=['2026-03-19','10:09:10','-50.00','Магазин ТЕСТ','Расход'];
+ const createFile=(extra=false)=>{const book=XLSX.utils.book_new();XLSX.utils.book_append_sheet(book,XLSX.utils.aoa_to_sheet([['Дата операции','Время','Сумма','Описание','Тип операции'],row,row,...(extra?[[...row.slice(0,2),'-28','Другая покупка','Расход']]:[])]),'Тест');
+  return new File([XLSX.write(book,{type:'buffer',bookType:'xlsx'})],'synthetic.xlsx');};
+ const file=createFile(),members='synthetic-owner';let report;
+ const read=(file,saved)=>parse(file,{date:'Дата операции',time:'Время',amount:'Сумма',note:'Описание'},members,[],[],saved,r=>report=r);
+ const rows=await read(file,[]);assert.equal(new Set(rows.map(r=>r.id)).size,2);const l={...rows[0],id:'legacy-copy-1'};
+ assert.deepEqual(await read(file,[l]),[]);assert.equal(report.duplicates,0);assert.equal(report.legacyReview.length,2);assert.ok(report.legacyReview.every(r=>r.ambiguous));assert.equal(report.operationRows,2);
+ assert.equal((await read(createFile(true),[l])).length,1);assert.equal(report.legacyReview.length,2);
+ assert.equal((await read(file,[rows[0]])).length,1);assert.equal(report.duplicates,1);assert.equal(report.legacyReview,undefined);
+ assert.equal((await read(file,[{...l,memberId:'other'}])).length,2);
+ await assert.rejects(read(file,rows),/Новых уникальных операций не найдено/);assert.equal(report.duplicates,2);
+});

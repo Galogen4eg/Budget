@@ -285,7 +285,7 @@ export default function AddTransactionModal({
     const hasMathOperators=/[+*/]/.test(normalizedAmount) || /-(?!^)/.test(normalizedAmount);
     let finalAmount=hasMathOperators ? evaluateMathExpression(amount) : Number(normalizedAmount);
     if (finalAmount === null || !normalizedAmount || !Number.isFinite(finalAmount) ||
-        finalAmount <= 0 || !Number.isSafeInteger(Math.round(finalAmount*100)) ||
+        finalAmount <= 0 || Math.round(finalAmount*100) < 1 || !Number.isSafeInteger(Math.round(finalAmount*100)) ||
         (!hasMathOperators && (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(normalizedAmount) || Math.abs(finalAmount*100-Math.round(finalAmount*100))>0.000001))) {
       setValidationError('Введите положительную сумму с точностью до копейки или корректное выражение.');
       setIsSubmitting(false);

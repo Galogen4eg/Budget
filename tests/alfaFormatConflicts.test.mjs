@@ -58,7 +58,9 @@ test('only ambiguous rows are excluded, including when multiple real transfers s
 });
 test('blocked rows cannot reach automatic writes or receive a complete XLSX ACK',()=>{
   const app=readFileSync(new URL('../App.tsx',import.meta.url),'utf8');
-  assert.match(app,/plan\.filter\(\(\{row\}\)=>!blockedIds\.has\(row\.id\)&&!duplicate\(row\)\)/);
+  const admission=readFileSync(new URL('../utils/alfaDuplicates.ts',import.meta.url),'utf8');
+  assert.match(app,/admitAlfaReviewRows\(allRows,transactions,plan,format\.blockedIds\)/);
+  assert.match(admission,/plan\.filter\(\(\{row\}\)=>!blockedIds\.has\(row\.id\)&&!duplicate\(row\)\)/);
   assert.match(app,/unverified:verified\.unverified\+blockedIds\.size/);
   assert.match(app,/if\(!result\.queued&&!result\.unverified\)window\.dispatchEvent/);
   assert.ok(app.indexOf('const conflicts=findAlfaFormatConflicts(originalRows,')<app.indexOf('await addAlfaItemsIdempotent(familyId,normalRows)'));

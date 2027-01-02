@@ -47,7 +47,7 @@ export function assertTransactionEditUnchanged(expected:TransactionEditSnapshot,
  if(!expected||expected.id!==current.id||expected.fingerprint!==fingerprint(current))throw new Error(STALE_TRANSACTION_EDIT);
 }
 export function assertValidEditedTransaction(next:Transaction){
- if(typeof next.amount!=='number'||!Number.isFinite(next.amount)||next.amount<=0||!Number.isSafeInteger(cents(next.amount))||Math.abs(next.amount*100-cents(next.amount))>0.000001||!['income','expense'].includes(next.type)||!budgetTransactionDay(next.date))throw new Error('Проверьте сумму и дату операции.');
+ if(typeof next.amount!=='number'||!Number.isFinite(next.amount)||next.amount<=0||cents(next.amount)<1||!Number.isSafeInteger(cents(next.amount))||Math.abs(next.amount*100-cents(next.amount))>0.000001||!['income','expense'].includes(next.type)||!budgetTransactionDay(next.date))throw new Error('Проверьте сумму и дату операции.');
 }
 /** An explicit catalog choice is the only permission to update subcategory. */
 export function planEditedSubcategory(previous:Transaction,next:Transaction,subcategoryTouched:boolean,categories:readonly Category[],choice?:EditCategoryChoice):{kind:'preserve'}|{kind:'set';value:string}|{kind:'delete'}{

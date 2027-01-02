@@ -1,5 +1,6 @@
 export type AlfaRowIssue={sheet:string;row:number;reason:string};
-export type AlfaParseReport={operationRows:number;ready:number;needsReview:number;duplicates:number;errors:AlfaRowIssue[];serviceRows:number};
+export type AlfaLegacyReviewRow={id:string;amount:number;type:"expense"|"income";date:string;note:string;memberId:string;ambiguous:boolean};
+export type AlfaParseReport={legacyReview?:AlfaLegacyReviewRow[];operationRows:number;ready:number;needsReview:number;duplicates:number;errors:AlfaRowIssue[];serviceRows:number};
 export function newAlfaReport():AlfaParseReport{return {operationRows:0,ready:0,needsReview:0,duplicates:0,errors:[],serviceRows:0};}
 export class AlfaStatementRowsError extends Error{
  readonly report:AlfaParseReport;

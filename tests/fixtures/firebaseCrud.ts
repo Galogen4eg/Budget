@@ -54,8 +54,12 @@ Object.assign(window, {__budgetCrudTest: {
   try{const {commitPersonalMandatoryPaymentBundle}=await import('../../utils/db');await commitPersonalMandatoryPaymentBundle(...args);return {ok:true};}
   catch(error){return {ok:false,code:(error as {code?:string}).code??'unknown',message:String(error)};}
  },
- ordinaryTransactionEdit:async(input:{familyId:string;next:import('../../types').Transaction;expected:import('../../types').Transaction;subcategoryTouched:boolean;scope:import('../../utils/transactionEditMutation').TransactionEditScope})=>{
-  try{const {saveOrdinaryTransactionEdit}=await import('../../utils/db');const {captureTransactionEditSnapshot}=await import('../../utils/transactionEditMutation');await saveOrdinaryTransactionEdit(input.familyId,input.next,{expected:captureTransactionEditSnapshot(input.expected),subcategoryTouched:input.subcategoryTouched},input.scope,()=>{});return {ok:true};}
+ ordinaryTransactionEdit:async(input:{familyId:string;next:import('../../types').Transaction;expected:import('../../types').Transaction;subcategoryTouched:boolean;scope:import('../../utils/transactionEditMutation').TransactionEditScope;goal?:import('../../types').SavingsGoal;allowNewGoal?:boolean})=>{
+  try{const {saveOrdinaryTransactionEdit}=await import('../../utils/db');const {captureTransactionEditSnapshot}=await import('../../utils/transactionEditMutation');await saveOrdinaryTransactionEdit(input.familyId,input.next,{expected:captureTransactionEditSnapshot(input.expected),subcategoryTouched:input.subcategoryTouched},input.scope,()=>{},input.goal,input.allowNewGoal);return {ok:true};}
+  catch(error){return {ok:false,code:(error as {code?:string}).code??'unknown',message:String(error)};}
+ },
+ ordinaryTransactionAdd:async(input:{familyId:string;next:import('../../types').Transaction;scope:import('../../utils/transactionEditMutation').TransactionEditScope;goal?:import('../../types').SavingsGoal;allowNewGoal?:boolean})=>{
+  try{const {saveOrdinaryTransactionAdd}=await import('../../utils/db');await saveOrdinaryTransactionAdd(input.familyId,input.next,input.scope,()=>{},input.goal,input.allowNewGoal);return {ok:true};}
   catch(error){return {ok:false,code:(error as {code?:string}).code??'unknown',message:String(error)};}
  },
  bulkDeleteFixture:async(input:{familyId:string;rows:import('../../utils/transactionMaintenanceSource').MaintenanceTransaction[];groups:{key:string;items:{id:string}[]}[];selected:string[];scope:import('../../utils/bulkTransactionDelete').BulkDeleteScope})=>{

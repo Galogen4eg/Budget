@@ -16,6 +16,9 @@ scripts=(
   futureManualPaymentBrowser
   budgetHistoryDateBrowser
   futureBookedPresentationBrowser
+  operationsLedgerFeedScopeBrowser
+  operationsCatalogReturnBrowser
+  operationsAlfaAmbiguousBrowser
 )
 failed=0
 for script in "${scripts[@]}"; do
@@ -27,7 +30,7 @@ for script in "${scripts[@]}"; do
   if (
     set -o pipefail
     timeout --signal=TERM --kill-after=15s 180s env \
-      PILOT_EVIDENCE="$evidence" BUDGET_HISTORY_DATE_EVIDENCE="$evidence" BUDGET_FUTURE_EVIDENCE="$evidence" QA_EVIDENCE="$evidence" \
+      PILOT_EVIDENCE="$evidence" BUDGET_HISTORY_DATE_EVIDENCE="$evidence" BUDGET_FUTURE_EVIDENCE="$evidence" QA_EVIDENCE="$evidence" OPS_FEED_EVIDENCE="$evidence" OPS_CATALOG_EVIDENCE="$evidence" \
       node "tests/$script.mjs" 2>&1 | tee "$evidence/run.log"
   ); then
     outcome=PASS

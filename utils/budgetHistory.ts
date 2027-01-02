@@ -28,6 +28,23 @@ export function filterBudgetHistory<T extends Pick<Transaction,
   });
 }
 
+/** Capture the ledger criteria, not a financial snapshot: filtering must use live,
+ * already-authorized display rows so edits, removals and empty scopes stay truthful. */
+export interface LedgerFeedScope {
+  memberId:string;
+  type:HistoryTransactionType;
+  categoryId:string|null;
+  query:string;
+  selectedDate:Date|null;
+}
+export function ledgerFeedRows(source:Transaction[],scope:LedgerFeedScope,categories:Category[],members:FamilyMember[]):Transaction[]{
+  const rows=scope.memberId==='all'?source:scope.memberId==='solis-unavailable'?[]:source.filter(row=>row.memberId===scope.memberId);
+  return filterBudgetHistory(rows,scope.type,scope.query,categories,members,scope.categoryId);
+}
+export function ledgerFeedFiltered(scope:LedgerFeedScope):boolean{
+  return scope.memberId!=='all'||scope.type!=='all'||scope.categoryId!==null||Boolean(scope.query.trim())||scope.selectedDate!==null;
+}
+
 /** Presentation-only window, applied after filtering and sorting. */
 export const BUDGET_HISTORY_PAGE_SIZE=20;
 export function budgetHistoryWindow<T>(rows:readonly T[],limit:number=BUDGET_HISTORY_PAGE_SIZE):T[]{

@@ -20,9 +20,9 @@ import {budgetTransactionDay} from './budgetFinancialMath';
 import {manualReserveKey,validManualReserveWrite,assertManualReserveUnchanged,type ManualReserveScope} from './manualReserveMutation';
 import {categoryLimitKey,assertCategoryLimitUnchanged,validCategoryLimitWrite,assertCategoryDeletionWithoutLimit,type CategoryLimitEntry,type CategoryLimitScope} from './categoryLimitMutation';
 import {assertExplicitLinkSourceUnchanged,assertExplicitLinkCatalogUnchanged,planExplicitPaymentLinkEdit,assertOrdinaryEditKeepsExplicitLinks,type ExplicitPaymentLinkPlan} from './explicitPaymentLinkEdit';
-import {assertTransactionEditUnchanged,assertValidEditedTransaction,assertTransactionEditScope,planEditedSubcategory,LEGACY_TRANSACTION_EDIT,TRANSACTION_EDIT_SCOPE_CHANGED,TRANSACTION_EDIT_CONFIRMED_OLD_SCOPE,TRANSACTION_EDIT_OWNER_UNAVAILABLE,type TransactionEditIntent,type TransactionEditScope} from './transactionEditMutation';
+import {captureTransactionEditSnapshot,STALE_TRANSACTION_EDIT,type TransactionEditSnapshot,assertTransactionEditUnchanged,assertValidEditedTransaction,assertTransactionEditScope,planEditedSubcategory,LEGACY_TRANSACTION_EDIT,TRANSACTION_EDIT_SCOPE_CHANGED,TRANSACTION_EDIT_CONFIRMED_OLD_SCOPE,TRANSACTION_EDIT_OWNER_UNAVAILABLE,type TransactionEditIntent,type TransactionEditScope} from './transactionEditMutation';
 import type {SavingsAccountOpening,SavingsAccountScope} from '../types';
-import { savingsContributionKopecks, nextSavingsGoalAmount, assertGoalDeletionSafe } from './transactionSavingsConsistency';
+import { isGoalSavingsTransfer, savingsContributionKopecks, nextSavingsGoalAmount, assertGoalDeletionSafe } from './transactionSavingsConsistency';
 import { isSavingsTransfer as isSavingsTransferForRepair } from './savingsSync';
 import { assertCalendarVersion, markOccurrenceSkipped } from './familyPlanEngine';
 import { preparePantryMove } from './pantryMove';
@@ -777,7 +777,7 @@ export async function commitExplicitPaymentLinkEdit(input:{
 }
 
 export const saveTransactionWithGoal = async (
-  familyId: string, transaction: Transaction, isEdit: boolean, goal?: SavingsGoal, idempotentInternalImport=false,editIntent?:TransactionEditIntent,editAuth?:{scope:TransactionEditScope;assertCurrent:()=>void}
+  familyId: string, transaction: Transaction, isEdit: boolean, goal?: SavingsGoal, idempotentInternalImport=false,editIntent?:TransactionEditIntent,editAuth?:{scope:TransactionEditScope;assertCurrent:()=>void;allowNewGoal?:boolean}
 ) => {
   if (!familyId) throw new Error('No family ID');
   const txRef=doc(db,'families',familyId,'transactions',transaction.id);
@@ -795,6 +795,16 @@ export const saveTransactionWithGoal = async (
     if(isEdit && !saved.exists())throw new Error('Операция была удалена другим пользователем');
     if(!isEdit && saved.exists())throw new Error('Операция уже существует');
     const previous=saved.exists()?{...saved.data(),id:saved.id} as Transaction:null;
+    if(editAuth){
+      assertValidEditedTransaction(transaction);
+      if(!previous&&transaction.userId!==undefined&&transaction.userId!==editAuth.scope.uid)throw new Error(TRANSACTION_EDIT_SCOPE_CHANGED);
+        const scope=editAuth.scope;
+        const ids=[...new Set([scope.actorMemberId,(previous??transaction).memberId,transaction.memberId])];
+        if(ids.some(id=>typeof id!=='string'||!id||id.length>1500||id.includes('/')||id==='.'||id==='..'))throw new Error(TRANSACTION_EDIT_OWNER_UNAVAILABLE);
+        const [familySnap,...profileSnaps]=await Promise.all([tx.get(doc(db,'families',familyId)),...ids.map(id=>tx.get(doc(db,'families',familyId,'members',id)))]);
+        const profiles=new Map(profileSnaps.map((snap,i)=>[ids[i],snap.exists()?snap.data():undefined]));
+        guardEdit();assertTransactionEditScope(scope,auth.currentUser?.uid,familySnap.data(),profiles.get(scope.actorMemberId),previous??transaction,transaction,profiles);
+      }
     let subcategoryEdit:ReturnType<typeof planEditedSubcategory>={kind:'preserve'};
     if(isEdit&&previous){
       if(!editIntent)throw new Error(LEGACY_TRANSACTION_EDIT);
@@ -803,14 +813,6 @@ export const saveTransactionWithGoal = async (
       assertOrdinaryEditKeepsExplicitLinks(previous,transaction);
       if(previous.userId!==transaction.userId)throw new Error(LEGACY_TRANSACTION_EDIT);
       if(previous.memberId!==transaction.memberId&&(previous.linkedExpenseId||previous.linkedDebtId||previous.linkedGoalId))throw new Error('Владелец связанной операции не может быть изменён без сверки.');
-      if(editAuth){
-        const scope=editAuth.scope;
-        const ids=[...new Set([scope.actorMemberId,previous.memberId,transaction.memberId])];
-        if(ids.some(id=>typeof id!=='string'||!id||id.length>1500||id.includes('/')||id==='.'||id==='..'))throw new Error(TRANSACTION_EDIT_OWNER_UNAVAILABLE);
-        const [familySnap,...profileSnaps]=await Promise.all([tx.get(doc(db,'families',familyId)),...ids.map(id=>tx.get(doc(db,'families',familyId,'members',id)))]);
-        const profiles=new Map(profileSnaps.map((snap,i)=>[ids[i],snap.exists()?snap.data():undefined]));
-        guardEdit();assertTransactionEditScope(scope,auth.currentUser?.uid,familySnap.data(),profiles.get(scope.actorMemberId),previous,transaction,profiles);
-      }
       const catalog:Category[]=[];
       if(editIntent.subcategoryTouched){
         let id:string|undefined=transaction.category;const seen=new Set<string>();
@@ -844,8 +846,19 @@ export const saveTransactionWithGoal = async (
     if(transaction.externalSavingsConfirmed===true&&(previous?.externalSavingsConfirmed!==true||previous.linkedGoalId||transaction.linkedGoalId))throw new Error('Подтвердите внешний перевод в настройках семьи.');
     const before=savingsContributionKopecks(previous);
     const after=savingsContributionKopecks(transaction);
-    const previousGoalId=previous?.linkedGoalId || (before!==0?goal?.id:undefined);
-    const nextGoalId=transaction.linkedGoalId || (after!==0?goal?.id:undefined);
+    const exactMoney=(value:unknown):value is number=>typeof value==='number'&&Number.isFinite(value)&&Number.isSafeInteger(Math.round(value*100))&&Math.abs(value*100-Math.round(value*100))<=0.000001;
+    if(editAuth){
+      for(const row of [previous,transaction]){
+        if(!row||(!isGoalSavingsTransfer(row)&&!row.linkedGoalId))continue;
+        if(!isGoalSavingsTransfer(row)||!exactMoney(row.amount)||row.amount<=0||Math.round(row.amount*100)<1||!['income','expense'].includes(row.type))
+          throw new Error('Некорректная сумма или связь перевода. Сначала выполните сверку.');
+        const id=row.linkedGoalId;
+        if(typeof id!=='string'||!id||id.length>1500||id.includes('/')||id==='.'||id==='..')
+          throw new Error('Перевод не привязан к накопительной цели. Сначала выполните сверку.');
+      }
+    }
+    const previousGoalId=previous?.linkedGoalId || (!editAuth&&before!==0?goal?.id:undefined);
+    const nextGoalId=transaction.linkedGoalId || (!editAuth&&after!==0?goal?.id:undefined);
     if(before!==0&&!previousGoalId)throw new Error('Не удалось определить накопительную цель предыдущей операции');
     if(after!==0&&!nextGoalId)throw new Error('Для перевода в накопления необходимо выбрать цель');
     const adjustments=new Map<string,number>();
@@ -861,6 +874,25 @@ export const saveTransactionWithGoal = async (
     if(isEdit&&previous?.linkedGoalId&&goalSnapshots.some(item=>item.goalId===previous.linkedGoalId&&!item.snapshot.exists()))throw new Error('Накопительная цель удалена другим пользователем');
     for(const {goalId,ref,snapshot} of goalSnapshots){
       const delta=adjustments.get(goalId)!;
+      if(editAuth){
+        const scope=editAuth.scope;
+        const isNew=editAuth.allowNewGoal&&nextGoalId===goalId&&goalId!==previousGoalId&&goal?.id===goalId;
+        if(!Number.isSafeInteger(delta))throw new Error('Некорректный остаток накопительной цели. Сохранение отменено.');
+        if(snapshot.exists()){
+          if(isNew)throw new Error('Накопительная цель уже существует. Откройте операцию заново.');
+          const actual=snapshot.data() as SavingsGoal;
+          if(scope.displayScope==='own'&&actual.memberId!==scope.actorMemberId)
+            throw new Error('Накопительная цель недоступна в текущем режиме. Сначала выполните сверку.');
+          if(!exactMoney(actual.currentAmount)||actual.currentAmount<0||!Number.isSafeInteger(Math.round(actual.currentAmount*100)+delta))
+            throw new Error('Некорректный остаток накопительной цели. Сохранение отменено.');
+        }else{
+          if(!isNew||!goal)throw new Error('Накопительная цель удалена другим пользователем');
+          if(scope.displayScope==='own'&&goal.memberId!==scope.actorMemberId)
+            throw new Error('Накопительная цель недоступна в текущем режиме. Сначала выполните сверку.');
+          if(!exactMoney(goal.currentAmount)||goal.currentAmount<0)
+            throw new Error('Некорректный остаток накопительной цели. Сохранение отменено.');
+        }
+      }
       if(delta===0)continue;
       if(!snapshot.exists()){
         if(!goal||goal.id!==goalId||delta<0)throw new Error('Накопительная цель удалена другим пользователем');
@@ -884,39 +916,83 @@ export const saveTransactionWithGoal = async (
 /** User-facing editor: exact snapshot compare with actual profile/scope and
  * the existing atomic goal transaction. The low-level persistence fixture
  * exercises the same compare-and-set without an authenticated UI. */
-export async function saveOrdinaryTransactionEdit(familyId:string,transaction:Transaction,intent:TransactionEditIntent,scope:TransactionEditScope,assertCurrent:()=>void,goal?:SavingsGoal){
+export async function saveOrdinaryTransactionEdit(familyId:string,transaction:Transaction,intent:TransactionEditIntent,scope:TransactionEditScope,assertCurrent:()=>void,goal?:SavingsGoal,allowNewGoal=false){
   assertCurrent();
   if(intent.subcategoryTouched&&!intent.categoryChoice)throw new Error('Категория операции изменилась. Выберите её заново.');
-  await saveTransactionWithGoal(familyId,transaction,true,goal,false,intent,{scope,assertCurrent});
+  await saveTransactionWithGoal(familyId,transaction,true,goal,false,intent,{scope,assertCurrent,allowNewGoal});
   try{assertCurrent();if(auth.currentUser?.uid!==scope.uid)throw new Error(TRANSACTION_EDIT_SCOPE_CHANGED);}
   catch{throw new Error(TRANSACTION_EDIT_CONFIRMED_OLD_SCOPE);}
 }
 
+
+
+/** Scoped manual creation (including quick add/repeat). Bank imports retain
+ * their original idempotent API and are never routed through this entry point. */
+export async function saveOrdinaryTransactionAdd(familyId:string,transaction:Transaction,scope:TransactionEditScope,assertCurrent:()=>void,goal?:SavingsGoal,allowNewGoal=false){
+  assertCurrent();
+  await saveTransactionWithGoal(familyId,transaction,false,goal,false,undefined,{scope,assertCurrent,allowNewGoal});
+  try{assertCurrent();if(auth.currentUser?.uid!==scope.uid)throw new Error(TRANSACTION_EDIT_SCOPE_CHANGED);}
+  catch{throw new Error(TRANSACTION_EDIT_CONFIRMED_OLD_SCOPE);}
+}
 
 /**
  * Remove a transaction and reverse its saved contribution atomically,
  * preventing another family member's recent savings deposit from being lost.
  */
 export const deleteTransactionWithGoal = async (
-  familyId: string,transactionId: string,goal?: SavingsGoal
+  familyId: string,transactionId: string,_legacyGoal?: SavingsGoal,
+  confirmation?: {expected:TransactionEditSnapshot;scope:TransactionEditScope;assertCurrent:()=>void}
 ) => {
   if(!familyId)throw new Error('No family ID');
+  const guard=()=>{
+    if(!confirmation)return;
+    confirmation.assertCurrent();
+    if(auth.currentUser?.uid!==confirmation.scope.uid)throw new Error(TRANSACTION_EDIT_SCOPE_CHANGED);
+  };
+  guard();
   const txRef=doc(db,'families',familyId,'transactions',transactionId);
   return runTransaction(db,async tx=>{
+    guard();
     const saved=await tx.get(txRef);
+    guard();
     // An acknowledged absence is idempotent: never reverse a goal twice.
     if(!saved.exists())return false;
-    const previous=saved.data() as Transaction;
-    const before=savingsContributionKopecks(previous);
-    const goalId=previous.linkedGoalId||goal?.id;
-    if(before!==0&&!goalId)throw new Error('Нельзя удалить перевод без привязанной накопительной цели');
-    const goalRef=before&&goalId?doc(db,'families',familyId,'goals',goalId):null;
-    const goalSnap=goalRef?await tx.get(goalRef):null;
-    if(before!==0){
-      if(!goalSnap?.exists()||!goalRef)throw new Error('Накопительная цель не найдена: удаление отменено');
+    const previous={...saved.data(),id:saved.id} as Transaction;
+    if(confirmation){
+      const {expected,scope}=confirmation;
+      // Exact content, not just amount or the current listener's version. Keep
+      // previously removable legacy rows removable if their content is unchanged.
+      if(expected.id!==previous.id || captureTransactionEditSnapshot(previous).fingerprint!==expected.fingerprint)
+        throw new Error(STALE_TRANSACTION_EDIT);
+      const ids=[...new Set([scope.actorMemberId,previous.memberId])];
+      if(ids.some(id=>typeof id!=='string'||!id||id.length>1500||id.includes('/')||id==='.'||id==='..'))throw new Error(TRANSACTION_EDIT_OWNER_UNAVAILABLE);
+      const [familySnap,...members]=await Promise.all([tx.get(doc(db,'families',familyId)),...ids.map(id=>tx.get(doc(db,'families',familyId,'members',id)))]);
+      const profiles=new Map(ids.map((id,i)=>[id,members[i].data()]));
+      guard();assertTransactionEditScope(scope,auth.currentUser?.uid,familySnap.data(),profiles.get(scope.actorMemberId),previous,previous,profiles);
+    }
+    // A heuristic match detects risky legacy rows, not their destination.
+    // Never use a caller's inferred/first goal to reverse a historical payment.
+    if(isGoalSavingsTransfer(previous)||previous.linkedGoalId){
+      const goalId=previous.linkedGoalId;
+      if(typeof goalId!=='string'||!goalId||goalId.length>1500||goalId.includes('/')||goalId==='.'||goalId==='..')
+        throw new Error('Нельзя удалить перевод без привязанной накопительной цели');
+      const exactMoney=(value:unknown):value is number=>typeof value==='number'&&Number.isFinite(value)&&Number.isSafeInteger(Math.round(value*100))&&Math.abs(value*100-Math.round(value*100))<=0.000001;
+      if(!isGoalSavingsTransfer(previous)||!exactMoney(previous.amount)||previous.amount<=0||Math.round(previous.amount*100)<1||!['income','expense'].includes(previous.type))
+        throw new Error('Некорректная сумма или связь перевода. Сначала выполните сверку.');
+      const before=savingsContributionKopecks(previous);
+      const goalRef=doc(db,'families',familyId,'goals',goalId),goalSnap=await tx.get(goalRef);
+      guard();
+      if(!goalSnap.exists())throw new Error('Накопительная цель не найдена: удаление отменено');
       const serverGoal=goalSnap.data() as SavingsGoal;
+      if(confirmation?.scope.displayScope==='own'&&serverGoal.memberId!==confirmation.scope.actorMemberId)
+        throw new Error('Накопительная цель недоступна в текущем режиме. Сначала выполните сверку.');
+      if(!exactMoney(serverGoal.currentAmount)||serverGoal.currentAmount<0||!Number.isSafeInteger(Math.round(serverGoal.currentAmount*100)-before))
+        throw new Error('Некорректный остаток накопительной цели. Удаление отменено.');
+      // Existing goal accounting clamps a negative result to zero. Preserve
+      // that established rule; never clamp or coerce malformed evidence.
       tx.update(goalRef,{currentAmount:nextSavingsGoalAmount(serverGoal.currentAmount,before,0)});
     }
+    guard();
     tx.delete(txRef);
     return true;
   });

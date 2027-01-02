@@ -5,7 +5,7 @@ import { getSmartCategory, cleanMerchantName } from './categorizer';
 import { classifyAlfaDirection } from './alfaDirection';
 import { findAlfaHeaderRow, normalizeAlfaHeader, findAlfaTypeColumn } from './alfaHeaders';
 import { alfaOperationId } from './alfaIdentity';
-import { createAlfaDuplicateLookup } from './alfaDuplicates';
+import { planAlfaDuplicates } from './alfaDuplicates';
 import {assertNoAlfaFormatConflicts} from './alfaFormatConflicts';
 import {assertAlfaFileSize,assertAlfaSheetRange,ALFA_MAX_SHEETS} from './alfaImportLimits';
 import { analyzeTransaction, matchMerchantBrand } from './analyzerHelper';
@@ -28,7 +28,7 @@ export const parseAlfaStatement = (
 ): Promise<Transaction[]> => {
   return new Promise((resolve, reject) => {
     assertAlfaFileSize(file.size);
-    const isDuplicateOperation=createAlfaDuplicateLookup(existingTransactions);
+
     const reader = new FileReader();
     
     reader.onload = async (e) => {
@@ -50,7 +50,7 @@ export const parseAlfaStatement = (
         const issue=(sheet:string,row:number,reason:string)=>{report.errors.push({sheet,row,reason});};
         const occurrenceBySignature = new Map<string, number>();
         const statementAccounts=new Set<string>();
-        const exactTransfers=new Set<string>();
+        const exactTransfers=new Set<string>(),ownTransferIds=new Set<string>();
         let invalidAccount=false;
 
         if(workbook.SheetNames.length>ALFA_MAX_SHEETS)throw new Error('Слишком много листов выписки. Разделите файл.');
@@ -200,30 +200,34 @@ export const parseAlfaStatement = (
             const id = await alfaOperationId(sourceFields, occurrence);
 
             bankIdentities.push({id,date:dateStr,amount:absAmount,type,rawNote,memberId:defaultMemberId});
-            const isDuplicate = isDuplicateOperation({
-              id, date: dateStr, amount: absAmount, type, rawNote, note, memberId: defaultMemberId
-            });
+            const transaction:Transaction={
+              id,
+              amount: absAmount,
+              type,
+              category: categoryId,
+              memberId: defaultMemberId,
+              note,
+              date: dateStr,
+              rawNote: rawNote,
+              // Preview-only metadata: stripped by ImportModal before persistence.
+              ...(mcc ? { mcc } : {})
+            };
+            allParsedTransactions.push(transaction);
+            if(exactTransfer)exactTransfers.add(id);
+            if(ownTransfer)ownTransferIds.add(id);
 
-            if (isDuplicate) {report.duplicates++;} else {
-              const transaction:Transaction={
-                id,
-                amount: absAmount,
-                type,
-                category: categoryId,
-                memberId: defaultMemberId,
-                note,
-                date: dateStr,
-                rawNote: rawNote,
-                // Preview-only metadata: stripped by ImportModal before persistence.
-                ...(mcc ? { mcc } : {})
-              };
-              allParsedTransactions.push(transaction);
-              if(exactTransfer)exactTransfers.add(id);
-              if(!ownTransfer&&isEligibleForImport(transaction,categories))report.ready++;else report.needsReview++;
-            }
           }
         }
 
+        const {exact,legacy,ambiguous}=planAlfaDuplicates(allParsedTransactions,existingTransactions);
+        report.duplicates=exact.size;
+        if(legacy.size||ambiguous.size){
+          report.legacyReview=allParsedTransactions.filter(r=>legacy.has(r.id)||ambiguous.has(r.id)).map(({id,amount,type,date,note,memberId})=>({id,amount,type,date,note,memberId,ambiguous:ambiguous.has(id)}));
+        }
+        allParsedTransactions=allParsedTransactions.filter(r=>!exact.has(r.id)&&!legacy.has(r.id)&&!ambiguous.has(r.id));
+        for(const row of allParsedTransactions){
+          if(!ownTransferIds.has(row.id)&&isEligibleForImport(row,categories))report.ready++;else report.needsReview++;
+        }
         if(!report.errors.length)await assertAlfaStatementSource(statementAccounts,sourceSettings);
         if(!report.errors.length&&autoSavings&&await matchesAlfaMainStatement(statementAccounts,invalidAccount,autoSavings)){
           allParsedTransactions=allParsedTransactions.map(row=>{
@@ -236,6 +240,11 @@ export const parseAlfaStatement = (
         if(report.errors.length)throw new AlfaStatementRowsError(report);
         // Do not silently discard or write an unmatched cross-format bank ID.
         assertNoAlfaFormatConflicts(bankIdentities,existingTransactions);
+        if (!allParsedTransactions.length && report.legacyReview?.length) {
+          // A real, non-empty statement with held rows. Manual UI displays
+          // their review, never the existing empty/duplicate-only ACK path.
+          resolve([]);return;
+        }
         if (allParsedTransactions.length === 0) {
           // A generic no-new-rows error is not proof of an empty statement.
           // For destructive cleanup, require a real XLSX container, no hidden

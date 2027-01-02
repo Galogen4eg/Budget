@@ -483,6 +483,106 @@ try{
  await malformedDialog.getByRole('alert').filter({hasText:'Исходные данные операции требуют сверки.'}).waitFor({state:'visible',timeout:20000});assert.deepEqual((await rows.doc(malformed.id).get()).data(),malformed);
  await malformedDialog.getByRole('button',{name:'Закрыть модальное окно'}).click();await malformedDialog.getByRole('button',{name:'Отменить ввод',exact:true}).click();await malformedDialog.waitFor({state:'hidden'});await rows.doc(malformed.id).delete();
  console.log('PASS TX-EDIT-02 actual wrong member/UID/own scope denial, joint positive control and legacy sign fail closed');
+ {
+ // TX-GOAL-01 actual drawer: the UI cannot silently bind an orphaned
+ // historical transfer to the first/latest available goal. A declined edit
+ // must leave the raw row unchanged. Use a valid expense category, with
+ // the legacy savings classification carried by the original note.
+ const orphanDialogRow={...original,id:'qa-goal-ui-orphan',amount:20,note:'QA перевод в копилку (без связи)'};
+ await rows.doc(orphanDialogRow.id).set(orphanDialogRow);
+ const uiGoalsBefore=(await family.collection('goals').get()).docs.map(d=>[d.id,d.data()]);
+ await edit(a,orphanDialogRow.note).waitFor({state:'visible',timeout:30000});await edit(a,orphanDialogRow.note).click();
+ const orphanDialog=a.getByRole('dialog',{name:'Редактирование операции',exact:true});
+ await orphanDialog.getByRole('textbox',{name:'Сумма операции'}).fill('50');
+ await orphanDialog.getByRole('button',{name:'Сохранить изменения',exact:true}).click();
+ await orphanDialog.getByRole('alert').filter({hasText:'Перевод не привязан к накопительной цели. Сначала выполните сверку.'}).waitFor({state:'visible',timeout:20000});
+ assert.deepEqual((await rows.doc(orphanDialogRow.id).get()).data(),orphanDialogRow);
+ assert.deepEqual((await family.collection('goals').get()).docs.map(d=>[d.id,d.data()]),uiGoalsBefore);
+ await orphanDialog.getByRole('button',{name:'Закрыть модальное окно'}).click();
+ await orphanDialog.getByRole('button',{name:'Отменить ввод',exact:true}).click();
+ await orphanDialog.waitFor({state:'hidden'});await rows.doc(orphanDialogRow.id).delete();
+ console.log('PASS TX-GOAL-01 actual drawer orphaned goal edit rejected without new link or balance write');
+
+ // TX-GOAL-02/03: isolated household with disposable real auth users.
+ // The UI's own display guard alone is not authoritative. Exercise the
+ // same exact SDK mutation wrappers through the guarded QA-only browser
+ // harness. The actual Firestore rules and transaction execute; Admin
+ // is used only to set fixtures, simulate peer changes and read back.
+ // Direct wrapper access is necessary to submit an otherwise hidden
+ // goal target or deliberately collide a new-goal ID. No production data.
+ const goalFamily=db.collection('families').doc('goal-write-qa-'+id);
+ const goalRows=goalFamily.collection('transactions'),goalRecords=goalFamily.collection('goals');
+ await goalFamily.set({ownerId:users[0].uid,members:users.map(u=>u.uid),name:'QA goal mutation',budgetPolicy:'family'});
+ for(const [i,u] of users.entries())await goalFamily.collection('members').doc(i?'b':'a').set({id:i?'b':'a',userId:u.uid,name:i?'QA B':'QA A',color:'#4A7C59',isAdmin:!i});
+ const ownerScope={uid:users[0].uid,actorMemberId:'a',policy:'family',displayScope:'own'};
+ const jointScope={...ownerScope,displayScope:'all'};
+ const peerScope={uid:users[1].uid,actorMemberId:'b',policy:'family',displayScope:'all'};
+ const expectedGoal={id:'existing-goal',memberId:'a',title:'QA goal',targetAmount:5000,currentAmount:700,color:'#4A7C59',icon:'wallet'};
+ const goalRef=goalRecords.doc(expectedGoal.id);
+ const linked={...original,id:'qa-linked',category:'savings',linkedGoalId:expectedGoal.id,amount:20,note:'QA explicit goal'};
+ const linkedRef=goalRows.doc(linked.id);
+ const fresh={...linked,id:'qa-new',amount:10,note:'QA new explicit contribution'};
+ const freshRef=goalRows.doc(fresh.id);
+ const goalEdit=(expected,next,scope=ownerScope,goal=expectedGoal,allowNewGoal=false,page=a)=>page.evaluate(input=>window.__budgetCrudTest.ordinaryTransactionEdit(input),{familyId:goalFamily.id,expected,next,scope,subcategoryTouched:false,goal,allowNewGoal});
+ const goalAdd=(next=fresh,scope=ownerScope,goal=expectedGoal,allowNewGoal=false,page=a)=>page.evaluate(input=>window.__budgetCrudTest.ordinaryTransactionAdd(input),{familyId:goalFamily.id,next,scope,goal,allowNewGoal});
+ const rejectGoal=(result,message)=>{assert.equal(result.ok,false);assert.match(result.message,message);};
+ await linkedRef.set(linked);await goalRef.set(expectedGoal);
+ // Another household member now owns the formerly own goal. Stale caller
+ // goal object is deliberately provided; only the live server doc counts.
+ const reassigned={...expectedGoal,memberId:'b'};await goalRef.set(reassigned);
+ rejectGoal(await goalEdit(linked,{...linked,amount:50}),/недоступна в текущем режиме/);
+ rejectGoal(await goalAdd(),/недоступна в текущем режиме/);
+ assert.deepEqual((await linkedRef.get()).data(),linked);assert.deepEqual((await goalRef.get()).data(),reassigned);assert.equal((await freshRef.get()).exists,false);
+ // A real second authenticated joint user may edit the explicit linkage.
+ const changed={...linked,amount:50};
+ assert.deepEqual(await goalEdit(linked,changed,peerScope,expectedGoal,false,b),{ok:true});
+ assert.deepEqual((await linkedRef.get()).data(),changed);assert.deepEqual((await goalRef.get()).data(),{...reassigned,currentAmount:730});
+ assert.deepEqual(await goalAdd(fresh,jointScope),{ok:true});
+ assert.deepEqual((await freshRef.get()).data(),fresh);assert.deepEqual((await goalRef.get()).data(),{...reassigned,currentAmount:740});
+ // Once explicitly reassigned back, positive own mode is allowed.
+ const ownNow={...expectedGoal,currentAmount:740};await goalRef.set(ownNow);
+ const ownEdit={...changed,amount:45};assert.deepEqual(await goalEdit(changed,ownEdit),{ok:true});
+ const ownAdded={...fresh,id:'qa-own-new',amount:5};assert.deepEqual(await goalAdd(ownAdded),{ok:true});
+ assert.deepEqual((await linkedRef.get()).data(),ownEdit);assert.deepEqual((await goalRows.doc(ownAdded.id).get()).data(),ownAdded);
+ assert.deepEqual((await goalRef.get()).data(),ownNow);
+ // Joint explicit legacy shared goal without memberId is still legal.
+ const shared={...ownNow};delete shared.memberId;await goalRef.set(shared);
+ const jointEdit={...ownEdit,amount:46};assert.deepEqual(await goalEdit(ownEdit,jointEdit,jointScope),{ok:true});
+ assert.deepEqual((await linkedRef.get()).data(),jointEdit);assert.deepEqual((await goalRef.get()).data(),{...shared,currentAmount:741});
+ console.log('PASS TX-GOAL-02 real authenticated SDK own-scope reassigned goal denied; valid explicit own, joint peer and legacy shared writes confirmed');
+
+ // Malformed balances, malformed links and sub-kopeck amounts cannot be
+ // erased or coerced into a new current balance by either scoped wrapper.
+ const broken={...ownNow,currentAmount:'unknown'};await goalRef.set(broken);
+ const deniedAdd={...fresh,id:'qa-never-created'};
+ rejectGoal(await goalEdit(jointEdit,{...jointEdit,amount:55}),/Некорректный остаток/);
+ rejectGoal(await goalAdd(deniedAdd),/Некорректный остаток/);
+ assert.deepEqual((await linkedRef.get()).data(),jointEdit);assert.deepEqual((await goalRef.get()).data(),broken);assert.equal((await goalRows.doc(deniedAdd.id).get()).exists,false);
+ await goalRef.set(ownNow);
+ const missingLink={...jointEdit,id:'qa-orphan'};delete missingLink.linkedGoalId;
+ const missingLinkRef=goalRows.doc(missingLink.id);await missingLinkRef.set(missingLink);
+ rejectGoal(await goalEdit(missingLink,{...missingLink,linkedGoalId:expectedGoal.id,amount:50}),/не привязан к накопительной цели/);
+ assert.deepEqual((await missingLinkRef.get()).data(),missingLink);assert.deepEqual((await goalRef.get()).data(),ownNow);
+ const invalidAmount={...jointEdit,id:'qa-invalid-amount',amount:20.001};const invalidRef=goalRows.doc(invalidAmount.id);await invalidRef.set(invalidAmount);
+ rejectGoal(await goalEdit(invalidAmount,{...invalidAmount,amount:20}),/Некорректная сумма или связь/);
+ rejectGoal(await goalAdd({...deniedAdd,amount:0.0000000001}),/Проверьте сумму/);
+ assert.deepEqual((await invalidRef.get()).data(),invalidAmount);assert.deepEqual((await goalRef.get()).data(),ownNow);assert.equal((await goalRows.doc(deniedAdd.id).get()).exists,false);
+ // A missing formerly existing target cannot be recreated from a stale
+ // caller object. Authorized new creation is subject to distinct collision
+ // semantics and permits a valid new explicit goal only once.
+ rejectGoal(await goalAdd(deniedAdd,ownerScope,expectedGoal,true),/уже существует/);
+ assert.deepEqual((await goalRef.get()).data(),ownNow);assert.equal((await goalRows.doc(deniedAdd.id).get()).exists,false);
+ const newGoal={...expectedGoal,id:'qa-new-goal',currentAmount:0};
+ const newGoalRef=goalRecords.doc(newGoal.id);
+ const newTransfer={...deniedAdd,linkedGoalId:newGoal.id,amount:20};
+ rejectGoal(await goalAdd(newTransfer,ownerScope,newGoal,false),/удалена другим пользователем/);
+ assert.equal((await newGoalRef.get()).exists,false);assert.equal((await goalRows.doc(newTransfer.id).get()).exists,false);
+ assert.deepEqual(await goalAdd(newTransfer,ownerScope,newGoal,true),{ok:true});
+ assert.deepEqual((await newGoalRef.get()).data(),{...newGoal,currentAmount:20});
+ assert.deepEqual((await goalRows.doc(newTransfer.id).get()).data(),newTransfer);
+ console.log('PASS TX-GOAL-03 real authenticated SDK malformed or orphaned records retained; new goal ID conflict, missing target and genuine new goal verified');
+ }
+
  // C + R: create a new expense on mobile and confirm it in the other session.
  await openIslandManual(a);
  await heading(a,'Новая операция').waitFor({state:'visible'});
@@ -504,7 +604,7 @@ try{
  await nameField(a).fill('QA новая операция');
  // Malformed pasted text must never silently become a different valid amount.
  const countBefore=(await rows.get()).size;
- for(const invalid of ['12abc','0x10','1e3','1.234','0']){
+ for(const invalid of ['12abc','0x10','1e3','1.234','0','1/1000','0.004+0']){
   await amount.fill(invalid);
   assert.equal(await amount.inputValue(),invalid,'Invalid input must remain visible for correction');
   await form.getByRole('button',{name:'Добавить операцию',exact:true}).click();
@@ -564,6 +664,18 @@ try{
  await a.waitForFunction(()=>Array.from(document.querySelectorAll('button[aria-label="Редактировать операцию: QA новая операция"]')).some(el=>el.getClientRects().length&&/56[,.]78/.test(el.textContent)),null,{timeout:20000});
  await edit(a,'QA новая операция').click();
  assert.equal(await a.getByRole('textbox',{name:'Сумма операции'}).inputValue(),'56.78');
+ // Hold A's old amount on screen while B commits a different one. A must
+ // not delete B's new version. Reopening confirms the new amount explicitly.
+ await edit(b,'QA новая операция').click();
+ await b.getByRole('textbox',{name:'Сумма операции'}).fill('77.77');await save(b,true);
+ const stale=a.getByRole('dialog',{name:'Редактирование операции',exact:true});
+ assert.equal(await stale.getByRole('textbox',{name:'Сумма операции'}).inputValue(),'56.78');
+ await stale.getByRole('button',{name:'Удалить операцию',exact:true}).click();
+ await stale.getByRole('button',{name:'Подтвердить удаление',exact:true}).click();
+ await stale.getByRole('alert').filter({hasText:'Операция изменилась. Откройте её заново.'}).waitFor();
+ assert.equal((await createdRef.get()).data().amount,77.77);
+ await stale.getByRole('button',{name:'Закрыть модальное окно'}).click();await stale.waitFor({state:'hidden'});
+ await edit(a,'QA новая операция').click();assert.equal(await a.getByRole('textbox',{name:'Сумма операции'}).inputValue(),'77.77');
  // D + R: delete with explicit confirmation and confirm both subscriptions.
  await a.getByRole('button',{name:'Удалить операцию',exact:true}).click();
  await a.getByRole('button',{name:'Подтвердить удаление',exact:true}).click();

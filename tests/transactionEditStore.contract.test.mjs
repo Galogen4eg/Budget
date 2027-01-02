@@ -13,7 +13,7 @@ const pre=`
 import {assertTransactionEditUnchanged,assertValidEditedTransaction,assertTransactionEditScope,planEditedSubcategory,LEGACY_TRANSACTION_EDIT,TRANSACTION_EDIT_SCOPE_CHANGED,TRANSACTION_EDIT_CONFIRMED_OLD_SCOPE,TRANSACTION_EDIT_OWNER_UNAVAILABLE} from '${uri('transactionEditMutation')}';
 import {assertOrdinaryEditKeepsExplicitLinks} from '${uri('explicitPaymentLinkEdit')}';
 import {assertSavingsTransferWrite,assertSavingsTransferOpening,savingsAccountOpeningKey} from '${uri('savingsAccount')}';
-import {savingsContributionKopecks,nextSavingsGoalAmount} from '${uri('transactionSavingsConsistency')}';
+import {isGoalSavingsTransfer,savingsContributionKopecks,nextSavingsGoalAmount} from '${uri('transactionSavingsConsistency')}';
 import {budgetTransactionDay} from '${uri('budgetFinancialMath')}';
 const assertAlfaSavedOwner=()=>{throw Error('unexpected path');};
 const db={};const auth={currentUser:{uid:'u'}};const deletion=Symbol('delete');
@@ -81,6 +81,55 @@ test('missing prior linked goal cannot be recreated from stale positive or zero 
  assert.equal(store.writes().length,0);assert.deepEqual(store.get(path(row.id)),transfer);assert.equal(store.get('families/f/goals/g'),undefined);
  const ordinary={...row,category:'food',subcategory:undefined};delete ordinary.subcategory;
  store.init({...base,[path(row.id)]:ordinary,'families/f/categories/savings':{id:'savings',label:'Savings'}});
- await store.saveOrdinaryTransactionEdit('f',{...ordinary,category:'savings',linkedGoalId:'g'}, {...intent(ordinary,true),categoryChoice:{id:'savings',label:'Savings'}},scope,()=>{},goal);
+ await store.saveOrdinaryTransactionEdit('f',{...ordinary,category:'savings',linkedGoalId:'g'}, {...intent(ordinary,true),categoryChoice:{id:'savings',label:'Savings'}},scope,()=>{},goal,true);
  assert.equal(store.get('families/f/goals/g').currentAmount,100);
+});
+
+test('scoped manual edit rejects inferred legacy goal, hidden owner and invalid goal accounting atomically',async()=>{
+ const transfer={...row,category:'savings',linkedGoalId:'g',amount:20};
+ const gp='families/f/goals/g', own={id:'g',currentAmount:700,memberId:'a'}, next={...transfer,amount:50};
+ for(const value of ['unknown',null,Infinity,NaN,-1,700.001,90071992547410]){
+  const goal={...own,currentAmount:value};store.init({...base,[path(row.id)]:transfer,[gp]:goal});
+  await assert.rejects(save(next,transfer),/Некорректный остаток/);assert.equal(store.writes().length,0);assert.deepEqual(store.get(gp),goal);
+ }
+ for(const value of [-100,0,20.001,0.000000001,NaN]){
+  const legacy={...transfer,amount:value};store.init({...base,[path(row.id)]:legacy,[gp]:own});
+  await assert.rejects(save(next,legacy));assert.equal(store.writes().length,0);
+ }
+ const orphan={...transfer,linkedGoalId:undefined};store.init({...base,[path(row.id)]:orphan,[gp]:own});
+ await assert.rejects(store.saveOrdinaryTransactionEdit('f',next,intent(orphan),scope,()=>{},own),/не привязан к накопительной цели/);
+ assert.equal(store.writes().length,0);assert.deepEqual(store.get(gp),own);
+ for(const memberId of ['b',undefined]){
+  const hidden={...own,memberId};store.init({...base,[path(row.id)]:transfer,[gp]:hidden});
+  for(const intended of [next,transfer])await assert.rejects(save(intended,transfer,false,{...scope,displayScope:'own'}),/недоступна в текущем режиме/);
+  assert.equal(store.writes().length,0);assert.deepEqual(store.get(gp),hidden);
+  await save(next,transfer);assert.equal(store.get(gp).currentAmount,730);
+ }
+ store.init({...base,[path(row.id)]:transfer,[gp]:own});
+ await save(next,transfer,false,{...scope,displayScope:'own'});assert.equal(store.get(gp).currentAmount,730);
+});
+
+test('scoped new manual transfer uses explicit valid goal; authorized new goal creation is distinct from recreating a deleted goal',async()=>{
+ const add={...row,id:'new',category:'savings',linkedGoalId:'g',amount:20};
+ const gp='families/f/goals/g', own={id:'g',currentAmount:700,memberId:'a'};
+ const create=(tx=add,goal=own,policy=scope,allowNewGoal=false,guard=()=>{})=>store.saveOrdinaryTransactionAdd('f',tx,policy,guard,goal,allowNewGoal);
+ for(const [seed,tx,policy,err] of [
+  [{...base,[gp]:{...own,memberId:'b'}},add,{...scope,displayScope:'own'},/недоступна в текущем режиме/],
+  [{...base,[gp]:{...own,currentAmount:'unknown'}},add,scope,/Некорректный остаток/],
+  [{...base,[gp]:own},{...add,amount:0.0000000001},scope,/сумму и дату/],
+  [{...base,[gp]:own},{...add,linkedGoalId:undefined},scope,/не привязан/],
+  [{...base,[gp]:own},{...add,memberId:'missing'},scope,/Участник операции недоступен/],
+  [base,add,scope,/Накопительная цель удалена/],
+ ]){
+  store.init(seed);await assert.rejects(create(tx,own,policy),err);assert.equal(store.writes().length,0);assert.equal(store.get(path(add.id)),undefined);
+ }
+ store.init({...base,[gp]:own});
+ await assert.rejects(create(add,own,scope,true),/уже существует/);assert.equal(store.writes().length,0);
+ await create(add,own,{...scope,displayScope:'own'});assert.equal(store.get(gp).currentAmount,720);assert.equal(store.get(path(add.id)).linkedGoalId,'g');
+ store.init(base);await create(add,own,{...scope,displayScope:'own'},true);assert.equal(store.get(gp).currentAmount,20);
+ store.init({...base,[gp]:{...own,memberId:undefined}});await create();assert.equal(store.get(gp).currentAmount,720);
+ store.init({...base,[gp]:{...own,currentAmount:90071992547409.9}});await assert.rejects(create(),/Некорректный остаток/);assert.equal(store.writes().length,0);
+ store.init({...base,[gp]:own});let current=true;store.hook(ref=>{if(ref===gp)current=false});
+ await assert.rejects(create(add,own,scope,false,()=>{if(!current)throw Error('scope changed')}),/scope changed/);assert.equal(store.writes().length,0);
+ const ordinary={...add,category:'food',linkedGoalId:undefined};store.init(base);await create(ordinary);assert.equal(store.get(path(add.id)).amount,20);
 });

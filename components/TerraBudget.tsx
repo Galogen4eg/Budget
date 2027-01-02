@@ -40,7 +40,7 @@ import { formatBudgetMoney,mandatoryPaymentTotals,validMandatoryPaymentAmount,is
 import { monthlyMoneyTotals, sumMoney, daysUntilNextSalary, parseBudgetTransactionDate, budgetTransactionMonth,budgetTransactionDay,isFutureBudgetTransaction,actualTransactionsThrough,isSavingsAccountTransfer } from '../utils/budgetFinancialMath';
 import { calculateFamilyBudgetProjection } from '../utils/familyBudgetProjection';
 import { projectResolvedDebtLinks,hasHiddenLinkedDebt } from '../utils/debtPaymentSync';
-import { filterBudgetHistory, budgetHistoryWindow, BUDGET_HISTORY_PAGE_SIZE } from '../utils/budgetHistory';
+import { filterBudgetHistory, budgetHistoryWindow, BUDGET_HISTORY_PAGE_SIZE, type LedgerFeedScope } from '../utils/budgetHistory';
 import { OverviewCategoriesModal } from './overview/OverviewCategoriesModal';
 import { CategoryShareRail } from './CategoryShareRail';
 import {warmCategoryComparisons} from '../utils/warmFlows';
@@ -69,7 +69,7 @@ interface TerraBudgetProps {
   onEditSavingsGoal?:(goal:import('../types').SavingsGoal|null)=>void;
   solisConfirmedPulse?:{id:number;rows:readonly string[]}|null;
   onSolisPulseConsumed?:(id:number)=>void;
-  onOpenFeed?:()=>void;
+  onOpenFeed?:(scope:LedgerFeedScope)=>void;
   onOpenAddModalForDate?: (date:Date) => void;
   onOpenCategoriesModal?: () => void;
   onAddCategory?: (category:Category)=>void|Promise<void>;
@@ -713,14 +713,14 @@ const TerraBudget: React.FC<TerraBudgetProps> = ({
   }
 
   if(solisLimits)return <div data-solis-operations-view="limits" data-testid="solis-limits-workspace" className="solis-operations-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain"><div className="solis-operations-page">
-    <header className="solis-operations-heading"><div><h1>Лимиты бюджета</h1><p>{mobileMonthName} · {personalOnly?'Личный бюджет':'Общие семейные лимиты'}</p></div><button type="button" className="solis-action-quiet" onClick={onCloseSolisLimits}>Категории и правила</button></header>
+    <header className="solis-operations-heading"><div><h1 tabIndex={-1} data-ledger-limits-heading>Лимиты бюджета</h1><p>{mobileMonthName} · {personalOnly?'Личный бюджет':'Общие семейные лимиты'}</p></div><button type="button" className="solis-action-quiet" onClick={onCloseSolisLimits}>Категории и правила</button></header>
     <BudgetPlanningPanel limitsOnly settings={settings} categories={categories} transactions={transactions} monthTransactions={actualFamilyMonthTransactions} currentMonth={currentMonth} isCurrentMonth={isCurrentMonthView} totalBalance={ledger} actualCashKnown={personalOpeningKnown&&!reserveUnreliable} reservedAmount={reservedAmount} daysToSalary={remainingDays}/>
     </div></div>;
   if(solisLedger)return <div data-warm-budget="true" data-solis-operations-view="txs" data-terra-editorial="budget" data-editorial-private={Boolean(settings.privacyMode)}
      data-testid="budget-scroll-container" data-terra-layout={solisCompact?'mobile':'desktop'} className="solis-operations-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain">
     <div className="solis-operations-page">
       <header className="solis-operations-heading solis-ledger-heading"><div><h1>Операции и учёт</h1><p>Доходы, расходы и переводы</p></div>
-        {onOpenFeed&&<button type="button" aria-label="Расширенная лента" title="Расширенная лента" className="solis-action-quiet solis-feed-link" onClick={onOpenFeed}><span className="solis-feed-full">Расширенная лента</span><span className="solis-feed-short" aria-hidden="true">Действия</span></button>}</header>
+        {onOpenFeed&&<button type="button" aria-label="Расширенная лента" title="Расширенная лента" className="solis-action-quiet solis-feed-link" onClick={()=>onOpenFeed({memberId:selectedMember,type:historyType,categoryId:historyCategory,query:historySearch,selectedDate:historyScope==='day'?activeSelectedDate:null})}><span className="solis-feed-full">Расширенная лента</span><span className="solis-feed-short" aria-hidden="true">Действия</span></button>}</header>
       <section className="solis-surface solis-ledger-filter-card">
         <BudgetHistoryControls solis onAdd={historyScope==='day'?(onOpenAddModalForDate?()=>onOpenAddModalForDate(activeSelectedDate):undefined):onOpenAddModal} context={renderMemberFilter()} historyScope={historyScope} setHistoryScope={setHistoryScope}
           historyType={historyType} setHistoryType={setHistoryType} historySearch={historySearch} setHistorySearch={setHistorySearch}

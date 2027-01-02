@@ -53,6 +53,7 @@ interface DrillDownModalProps {
   selectedDate?: Date | null;
   categoryBudgetScopeMatches:boolean;
   actualAsOfDay?:string;
+  ledgerFiltered?:boolean;
 }
 
 // A breakpoint crossing remounts the visual surface, not the live filters.
@@ -63,7 +64,7 @@ const DrillDownVisit: React.FC<DrillDownModalProps & {phase:ModalVisitPhase}> = 
   categoryId, merchantName, onClose, initialView, feedActions,
   transactions, setTransactions, settings, members, categories, 
   onLearnRule, onApplyRuleToExisting, onEditTransaction,
-  currentMonth, selectedDate, categoryBudgetScopeMatches,onPeriodChange,actualAsOfDay
+  currentMonth, selectedDate, categoryBudgetScopeMatches,onPeriodChange,actualAsOfDay,ledgerFiltered=false
 }) => {
   const open=phase.present;
   const formatAmount=(value:number)=>settings.privacyMode?'•••':formatBudgetMoney(value);
@@ -404,6 +405,7 @@ const DrillDownVisit: React.FC<DrillDownModalProps & {phase:ModalVisitPhase}> = 
         payeeFilter={payeeFilter}
         payeeOptions={payeesStats.map(item=>item.payee)}
         setPayeeFilter={setPayeeFilter}
+        ledgerFiltered={ledgerFiltered}
         categoryTitle={categoryTitle}
         currentMonthFormatted={currentMonthFormatted}
         totalExpense={totalExpense}
@@ -476,7 +478,7 @@ const DrillDownVisit: React.FC<DrillDownModalProps & {phase:ModalVisitPhase}> = 
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#EAF2EC] dark:bg-green-950/40 text-[#2A4C34] dark:text-green-300 tracking-wide uppercase">
-                  {actualAsOfDay?'Фактические операции':viewMode === 'inspector' ? 'История операций' : 'Аналитика трат'}
+                  {ledgerFiltered?'По фильтрам ленты':actualAsOfDay?'Фактические операции':viewMode === 'inspector' ? 'История операций' : 'Аналитика трат'}
                 </span>
               </div>
               <h2 className="text-xl sm:text-2xl font-headline font-semibold text-[#2E3230] dark:text-white tracking-tight leading-snug truncate mt-0.5">

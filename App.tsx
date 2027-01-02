@@ -1,7 +1,8 @@
+import {ledgerFeedRows,ledgerFeedFiltered,type LedgerFeedScope} from './utils/budgetHistory';
 import {validMandatoryPaymentAmount,INVALID_MANDATORY_PAYMENT_AMOUNT} from './utils/budgetFinancialMath';
 import {assertNoNewFutureManualMarks} from './utils/manualPaymentPeriod';
 import {planExplicitPaymentLinkEdit,assertOrdinaryEditKeepsExplicitLinks,assertExplicitLinkSourceUnchanged,type ExplicitPaymentLinkReview} from './utils/explicitPaymentLinkEdit';
-import {commitExplicitPaymentLinkEdit,deleteCategoryWithoutLimits,saveOrdinaryTransactionEdit} from './utils/db';
+import {commitExplicitPaymentLinkEdit,deleteCategoryWithoutLimits,saveOrdinaryTransactionEdit,saveOrdinaryTransactionAdd} from './utils/db';
 import {captureTransactionEditSnapshot,LEGACY_TRANSACTION_EDIT,TRANSACTION_EDIT_SCOPE_CHANGED,TRANSACTION_EDIT_CONFIRMED_OLD_SCOPE,STALE_TRANSACTION_EDIT,type TransactionEditSnapshot,type TransactionEditScope,type EditCategoryChoice} from './utils/transactionEditMutation';
 import {linkedPaymentAmountState} from './utils/budgetFinancialMath';
 import {planPeriodDeletion,planDuplicateDeletion,duplicateReviewRows,BULK_DELETE_SCOPE,type BulkDeleteReview,type BulkDeletePlan,type BulkDeleteScope} from './utils/bulkTransactionDelete';
@@ -78,7 +79,7 @@ const PinScreen = React.lazy(() => import('./components/PinScreen'));
 const NotificationsModal = React.lazy(() => import('./components/NotificationsModal'));
 
 import { confirmAlfaFile } from './utils/alfaFileConfirmation';
-import { createAlfaDuplicateLookup } from './utils/alfaDuplicates';
+import { planAlfaDuplicates, admitAlfaReviewRows, AlfaLegacyReviewError } from './utils/alfaDuplicates';
 import {assertAlfaFileSize} from './utils/alfaImportLimits';
 import { planAlfaReview, assertAlfaReviewResult, type AlfaReviewEntry } from './utils/alfaReviewPlan';
 import {readAlfaBankAccountSettings} from './utils/alfaSavingsRuleStore';
@@ -470,8 +471,32 @@ export default function App() {
   const [notificationFocusEvent,setNotificationFocusEvent]=useState<{id:string;date:string;request:number}|null>(null);
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
-  const [drillDownState, setDrillDownState] = useState<{categoryId: string, merchantName?: string, budgetMemberId?:string, budgetMonthScope?:boolean,actualOnly?:boolean,initialView?:'inspector'|'analytics'} | null>(null);
+  const [drillDownState, setDrillDownState] = useState<{categoryId: string, merchantName?: string, budgetMemberId?:string, budgetMonthScope?:boolean,actualOnly?:boolean,ledger?:{scope:LedgerFeedScope,visit:string,month:Date},initialView?:'inspector'|'analytics'} | null>(null);
   useEffect(()=>{if(!personalHistoryKnown)setDrillDownState(null);},[personalHistoryKnown]);
+  // The catalog and its limits editor are one short round trip. Put focus
+  // on the destination, not on BODY/the unrelated global navigation.
+  const catalogVisit=useRef<{scope:string,section:string}|null>(null);
+  useLayoutEffect(()=>{
+    const section=solisRoute.hub==='operations'?solisRoute.section:'';
+    const previous=catalogVisit.current;
+    catalogVisit.current={scope:warmScope,section};
+    if(previous?.scope!==warmScope||financialDataStatus!=='ready')return;
+    if(previous.section==='categories'&&section==='limits')document.querySelector<HTMLElement>('[data-ledger-limits-heading]')?.focus();
+    if(previous.section==='limits'&&section==='categories')document.querySelector<HTMLButtonElement>('[data-open-ledger-limits]')?.focus();
+  },[solisRoute.hub,solisRoute.section,warmScope,financialDataStatus]);
+  const feedLedger=drillDownState?.ledger;
+  const ledgerVisit=JSON.stringify([warmScope,Boolean(settings.privacyMode)]);
+  const ledgerOpen=Boolean(feedLedger&&feedLedger.visit===ledgerVisit&&financialDataStatus==='ready'&&personalHistoryKnown);
+  useEffect(()=>{
+    if(feedLedger&&!ledgerOpen)setDrillDownState(null);
+  },[feedLedger,ledgerOpen]);
+  const ledgerRows=useMemo(()=>{
+    if(!feedLedger||!ledgerOpen)return [];
+    // Preserve the existing pending-delete/undo visual until its own confirmation.
+    const rows=pendingFeedDelete&&!displayTransactions.some(t=>t.id===pendingFeedDelete.id)?[...displayTransactions,pendingFeedDelete]:displayTransactions;
+    return ledgerFeedRows(rows,feedLedger.scope,categories,displayMembers);
+  },[feedLedger,ledgerOpen,pendingFeedDelete,displayTransactions,categories,displayMembers]);
+
   const [memberFilter, setMemberFilter] = useState<string | 'all'>('all');
   useLayoutEffect(()=>{
     setMemberFilter('all');setIsAddEventModalOpen(false);setSelectedEvent(null);eventEditSnapshot.current=null;setRepeatSource(null);setFeedDeleteSource(null);setConfirmedFeedDeletes([]);setPendingFeedDelete(null);setSelectedTx(null);setNewTransactionDate(null);setIslandOrigin(null);setIsAddModalOpen(false);setSelectedMandatoryExpense(null);mandatoryEditSnapshot.current=null;setIsMandatoryModalOpen(false);setEditingGoal(null);setIsGoalModalOpen(false);setImportPreview(null);setAlfaReviewOpen(false);setImportIssue(null);setImportReport(null);setDrillDownState(null);setIsDuplicatesOpen(false);setAssistantReconciliation(false);
@@ -630,13 +655,13 @@ export default function App() {
     const editing = selectedTx;
     const expectedEdit=transactionEditSnapshot.current;
     const editUid=user?.uid,editMember=familyWorkspace.ownMemberId;
-    let editScope:TransactionEditScope|undefined;let editCurrent=()=>false;
-    if(editing){
-      if(!familyId||!editUid||!editMember||!expectedEdit||expectedEdit.id!==editing.id||editorEpochRef.current!==editorEpoch||!editorOpen.current||editorScope.current!==initiatingScope)throw new Error(TRANSACTION_EDIT_SCOPE_CHANGED);
-      const stillCurrent=beginCatalogMutation();
-      editScope={uid:editUid,actorMemberId:editMember,policy:householdPersonal?'personal':'family',displayScope:householdPersonal||personalDisplayOnly?'own':'all'};
-      editCurrent=()=>stillCurrent()&&warmScopeRef.current===initiatingScope&&auth.currentUser?.uid===editUid&&editorEpochRef.current===editorEpoch&&editorOpen.current;
-    }
+    if(!familyId||!editUid||!editMember)throw new Error(TRANSACTION_EDIT_SCOPE_CHANGED);
+    const drawerAction=Boolean(editing||manualOptions);
+    const editorIsCurrent=()=>editorEpochRef.current===editorEpoch&&editorOpen.current&&editorScope.current===initiatingScope;
+    if(drawerAction&&!editorIsCurrent()||editing&&(!expectedEdit||expectedEdit.id!==editing.id))throw new Error(TRANSACTION_EDIT_SCOPE_CHANGED);
+    const stillCurrent=beginCatalogMutation();
+    const editScope:TransactionEditScope={uid:editUid,actorMemberId:editMember,policy:householdPersonal?'personal':'family',displayScope:householdPersonal||personalDisplayOnly?'own':'all'};
+    const editCurrent=()=>stillCurrent()&&warmScopeRef.current===initiatingScope&&auth.currentUser?.uid===editUid&&(!drawerAction||editorIsCurrent());
     if(familyId&&financialDataStatus!=='ready')throw new Error('Дождитесь подтверждения финансовых данных.');
     if(repeatSource){const current=transactions.find(t=>t.id===repeatSource.id);if(!current||!sameWarmRow(repeatSource,current)||!canFeedRepeat(current))throw new Error('Исходная операция изменилась. Откройте её заново.');}
     if (householdPersonal) {
@@ -654,15 +679,17 @@ export default function App() {
     // Persist the goal link so future edits/deletions cannot select a different account.
     const before=editing&&isGoalSavingsTransfer(editing)?(editing.type==='expense'?editing.amount:-editing.amount):0;
     const after=isGoalSavingsTransfer(transaction)?(transaction.type==='expense'?transaction.amount:-transaction.amount):0;
-    let affectedGoal: SavingsGoal|undefined;
-    if(householdPersonal&&before!==0&&!editing?.linkedGoalId)throw new Error('Старый перевод не привязан к личной цели');
+    let affectedGoal: SavingsGoal|undefined,allowNewGoal=false;
+    if(editing&&isGoalSavingsTransfer(editing)&&!editing.linkedGoalId)
+      throw new Error('Перевод не привязан к накопительной цели. Сначала выполните сверку.');
     if(after!==0||before!==0){
       const requestedGoal=transaction.linkedGoalId||editing?.linkedGoalId;
-      if(requestedGoal&&!goals.some(g=>g.id===requestedGoal))throw new Error('Накопительная цель недоступна');
-      if(!requestedGoal&&before!==0&&goals.length===0)throw new Error('Накопительная цель предыдущего перевода не найдена');
-      const candidate=applySavingsTransferToGoals(goals,Math.abs(after||before),after>0,requestedGoal).affectedGoal;
-      affectedGoal=goals.some(g=>g.id===candidate.id)?candidate:{...candidate,memberId:transaction.memberId};
-      if(householdPersonal&&affectedGoal.memberId!==transaction.memberId)throw new Error('Цель принадлежит другому участнику');
+      const availableGoals=editScope.displayScope==='own'?goals.filter(g=>g.memberId===editMember):goals;
+      if(requestedGoal&&!availableGoals.some(g=>g.id===requestedGoal))throw new Error('Накопительная цель недоступна');
+      const candidate=applySavingsTransferToGoals(availableGoals,Math.abs(after||before),after>0,requestedGoal).affectedGoal;
+      allowNewGoal=!availableGoals.some(g=>g.id===candidate.id);
+      affectedGoal=allowNewGoal?{...candidate,memberId:transaction.memberId}:candidate;
+      if(editScope.displayScope==='own'&&affectedGoal.memberId!==editMember)throw new Error('Цель принадлежит другому участнику');
       if(after!==0)transaction.linkedGoalId=affectedGoal.id;
       else delete transaction.linkedGoalId;
     }
@@ -671,12 +698,12 @@ export default function App() {
     if (!familyId) throw new Error('Семейное пространство не загружено. Операция не сохранена.');
     if(warmScopeRef.current===initiatingScope)warmStatus.publish('pending','Сохраняем операцию…');
     try{
-      if(editing&&expectedEdit&&editScope){
-        const assertCurrent=()=>{if(!editCurrent())throw new Error(TRANSACTION_EDIT_SCOPE_CHANGED);};
-        await saveOrdinaryTransactionEdit(familyId,transaction,{expected:expectedEdit,subcategoryTouched:Boolean(manualOptions?.subcategoryTouched),categoryChoice:manualOptions?.categoryChoice},editScope,assertCurrent,affectedGoal);
-      }else await saveTransactionWithGoal(familyId,transaction,false,affectedGoal);
+      const assertCurrent=()=>{if(!editCurrent())throw new Error(TRANSACTION_EDIT_SCOPE_CHANGED);};
+      if(editing&&expectedEdit){
+        await saveOrdinaryTransactionEdit(familyId,transaction,{expected:expectedEdit,subcategoryTouched:Boolean(manualOptions?.subcategoryTouched),categoryChoice:manualOptions?.categoryChoice},editScope,assertCurrent,affectedGoal,allowNewGoal);
+      }else await saveOrdinaryTransactionAdd(familyId,transaction,editScope,assertCurrent,affectedGoal,allowNewGoal);
     }catch(error){if(warmScopeRef.current===initiatingScope&&(!editing||editCurrent()))warmStatus.publish('error',error instanceof Error&&error.message===STALE_TRANSACTION_EDIT?STALE_TRANSACTION_EDIT:String((error as {code?:string})?.code).includes('permission-denied')?'Операция не сохранена':'Сохранение не подтверждено');throw error;}
-    if(editing&&!editCurrent())throw new Error(TRANSACTION_EDIT_CONFIRMED_OLD_SCOPE);
+    if(!editCurrent())throw new Error(TRANSACTION_EDIT_CONFIRMED_OLD_SCOPE);
     if(warmScopeRef.current===initiatingScope){const uid=user?.uid,own=members.find(m=>m.userId===uid)?.id;
       const undo=!editing&&manualOptions?.allowUndo&&uid&&own&&warmOrdinaryOwnTransaction(transaction,uid,own)&&warmOrdinaryCategory(transaction.category,categories)&&!matchesWarmObligation(transaction,financialSettings.mandatoryExpenses)&&!matchesWarmObligation(transaction,financialSettings.personalMandatoryExpenses)?{scope:initiatingScope,familyId,uid,memberId:own,personalPolicy:householdPersonal,snapshot:transaction,createdAt:Date.now()}:undefined;
       warmStatus.publish('success',editing?'Изменения сохранены':repeatSource?'Повторная операция сохранена':'Операция сохранена',undo);
@@ -887,19 +914,18 @@ export default function App() {
           }
           // Isolate ambiguous rows before writes. Do not block unrelated new
           // operations, and do not acknowledge the original XLSX as complete.
-          const {allowed,blockedIds}=partitionAlfaFormatConflicts(allRows,[...transactions,...alfaReviewEntries.map(entry=>entry.row)]);
+          const format=partitionAlfaFormatConflicts(allRows,[...transactions,...alfaReviewEntries.map(entry=>entry.row)]);
           const plan=planAlfaReview(allRows,categories,memberId,autoSavings);
           assertScope();
           // Preserve legacy duplicate detection. Do not turn approximate matches into
           // confirmed server IDs or create replacements merely to acknowledge a file.
-          const duplicate=createAlfaDuplicateLookup(transactions);
-          const candidates=plan.filter(({row})=>!blockedIds.has(row.id)&&!duplicate(row));
+          const {candidates,allowed,blockedIds}=admitAlfaReviewRows(allRows,transactions,plan,format.blockedIds);
           reviewWriteStarted=true;
           const created=await stageAlfaReview(familyId,uid,memberId,candidates,assertScope,autoSavings);
           assertScope();
           const verified=await verifyAlfaReview(familyId,uid,memberId,allowed.map(row=>row.id),new Set(created.map(row=>row.id)),assertScope);
           const result={...verified,requested:allRows.length,unverified:verified.unverified+blockedIds.size,fileSha256};
-          if(blockedIds.size)toast.warning('Возможные повторы: '+blockedIds.size+'. Эти операции не записаны, XLSX оставлен для сверки.');
+          if(blockedIds.size)toast.warning('Возможные повторы: '+blockedIds.size+'. Эти операции не записаны. Откройте XLSX вручную для сверки.');
           assertScope();assertAlfaReviewResult(result,fileSha256);
           setTransactions(prev=>[...created.filter(row=>!prev.some(saved=>saved.id===row.id)),...prev]);
           window.dispatchEvent(new CustomEvent('budget:import-review-result',{detail:result}));
@@ -1358,7 +1384,7 @@ export default function App() {
                     onOpenSavingsPlan={()=>openSolisSettings('budget')}
                     onOpenSavingsTransfer={direction=>{if(financialDataStatus!=='ready'||!displaySettings.savingsAccountOpening||settings.privacyMode||!user||!familyId||!isOnline||!feedOwner||editorOpen.current)return;warmStatus.clear();setIslandOrigin(null);setNewTransactionDate(null);setSelectedTx(null);setRepeatSource(null);setFeedDeleteSource(null);setIsAddModalOpen(true,direction);}}
                     onEditSavingsGoal={goal=>{if(settings.privacyMode||financialDataStatus!=='ready'||!user||!familyId||!isOnline||!feedOwner)return;setEditingGoal(goal);setIsGoalModalOpen(true);}}
-                    solisConfirmedPulse={solisConfirmedPulse} onSolisPulseConsumed={consumeSolisConfirmedPulse} solisLedger={solisRoute.hub==='operations'&&solisRoute.section==='txs'} onOpenFeed={()=>setDrillDownState({categoryId:'all',initialView:'inspector'})}
+                    solisConfirmedPulse={solisConfirmedPulse} onSolisPulseConsumed={consumeSolisConfirmedPulse} solisLedger={solisRoute.hub==='operations'&&solisRoute.section==='txs'} onOpenFeed={scope=>setDrillDownState({categoryId:'all',initialView:'inspector',ledger:{scope,visit:ledgerVisit,month:currentMonth}})}
                     onOpenNotifications={()=>setShowNotifications(true)}
                     key={householdPersonal?'private-budget':personalDisplayOnly?'personal-display':'joint-budget'}
                     transactions={displayTransactions}
@@ -1412,8 +1438,8 @@ export default function App() {
                         }
                     }}
                 /></div>
-                {activeTab==='budget'&&solisRoute.hub==='operations'&&solisRoute.section==='categories'&&
-                  <div data-solis-operations-view="categories" className="solis-operations-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain"><div className="solis-operations-page">
+                {activeTab==='budget'&&solisRoute.hub==='operations'&&['categories','limits'].includes(solisRoute.section)&&
+                  <div key={warmScope+':catalog:'+Boolean(settings.privacyMode)} hidden={solisRoute.section==='limits'} data-solis-operations-view="categories" className={solisRoute.section==='limits'?'hidden':'solis-operations-scroll flex-1 min-h-0 overflow-y-auto overscroll-contain'}><div className="solis-operations-page">
                     <header className="solis-operations-heading"><div><h1>Категории и правила</h1><p>Справочник операций, лимиты и правила их распознавания</p></div></header>
                     <SolisCategories solis settings={displaySettings} categories={categories}
                       onUpdateCategories={updateCategoriesFromSettings} onDeleteCategory={deleteCategoryFromSettings}
@@ -1535,15 +1561,6 @@ export default function App() {
                   // The selected editor is reset on a family/account/policy change.
                   const transactionToDelete = transactions.find(t => t.id === id) || (selectedTx?.id===id?selectedTx:null);
                   if (!transactionToDelete) throw new Error('Операция недоступна');
-                  let updatedSavings: ReturnType<typeof applySavingsTransferToGoals> | null = null;
-                  if (transactionToDelete && isGoalSavingsTransfer(transactionToDelete) && goals.length > 0) {
-                    updatedSavings = applySavingsTransferToGoals(
-                      goals,
-                      transactionToDelete.amount,
-                      transactionToDelete.type !== 'expense',
-                      transactionToDelete.linkedGoalId
-                    );
-                  }
                   let deleted:boolean;
                   if(feedDeleteSource){
                     const snapshot=feedDeleteSource,uid=user?.uid,memberId=feedOwner;
@@ -1555,11 +1572,21 @@ export default function App() {
                     if(outcome==='conflict'){setPendingFeedDelete(null);throw new Error('Операция изменилась. Откройте её заново.');}
                     deleted=outcome==='deleted';
                     if(deleted&&warmScopeRef.current===initiatingScope)setConfirmedFeedDeletes(prev=>[...prev,id].slice(-30));
-                  }else deleted=await deleteTransactionWithGoal(familyId, id, updatedSavings?.affectedGoal);
+                  }else{
+                    const expected=transactionEditSnapshot.current,uid=user?.uid,actorMemberId=familyWorkspace.ownMemberId;
+                    if(!expected||expected.id!==id||selectedTx?.id!==id||!uid||!actorMemberId)throw new Error(TRANSACTION_EDIT_SCOPE_CHANGED);
+                    const currentVisit=beginCatalogMutation();
+                    const current=()=>currentVisit()&&warmScopeRef.current===initiatingScope&&auth.currentUser?.uid===uid&&editorOpen.current&&editorEpochRef.current===editorEpoch&&editorScope.current===initiatingScope;
+                    const assertCurrent=()=>{if(!current())throw new Error(TRANSACTION_EDIT_SCOPE_CHANGED);};
+                    const scope:TransactionEditScope={uid,actorMemberId,policy:householdPersonal?'personal':'family',displayScope:householdPersonal||personalDisplayOnly?'own':'all'};
+                    deleted=await deleteTransactionWithGoal(familyId,id,undefined,{expected,scope,assertCurrent});
+                    // A late resolution must never close or update a reopened editor.
+                    if(!current())throw new Error('Сеанс изменился. Проверьте историю операций.');
+                  }
                   if(warmScopeRef.current!==initiatingScope)return;
                   setPendingFeedDelete(null);setFeedDeleteSource(null);setRepeatSource(null);
                   // Firestore snapshots reconcile goals after the delete.
-                  setTransactions(prev => prev.filter(t => t.id !== id));
+                  if(feedDeleteSource)setTransactions(prev => prev.filter(t => t.id !== id));
                   setIsAddModalOpen(false);
                   setSelectedTx(null);
                   toast.success(deleted?'Операция удалена':'Операция уже удалена');
@@ -1638,11 +1665,15 @@ export default function App() {
                     if(!importSourcesReady)throw new Error('Дождитесь синхронизации истории перед импортом.');
                     if(alfaReviewOpen){
                       const selectedIds=new Set(prepared.map(row=>row.id));
+                      const queuedMatches=planAlfaDuplicates(alfaReviewEntries.map(entry=>entry.row),transactions);
+                      if([...selectedIds].some(id=>queuedMatches.legacy.has(id)||queuedMatches.ambiguous.has(id)))throw new AlfaLegacyReviewError();
                       assertNoAlfaFormatConflicts(alfaReviewEntries.filter(entry=>selectedIds.has(entry.id)).map(entry=>entry.row),transactions);
                     }else if(originalFile&&originalDigest){
                       const originalRows=await parseAlfaStatement(originalFile,settings.alfaMapping,importMemberId,learnedRules,categories,[]);
                       if(!fileStillCurrent())return false;
                       const selectedIds=new Set(prepared.map(row=>row.id));
+                      const currentMatches=planAlfaDuplicates(originalRows,transactions);
+                      if([...selectedIds].some(id=>currentMatches.ambiguous.has(id)||currentMatches.legacy.has(id)))throw new AlfaLegacyReviewError();
                       const conflicts=findAlfaFormatConflicts(originalRows,[...transactions,...alfaReviewEntries.map(entry=>entry.row)]).filter(c=>selectedIds.has(c.incomingId));
                       if(conflicts.length)throw new AlfaFormatConflictError(conflicts.length);
                     }
@@ -1716,7 +1747,7 @@ export default function App() {
                     return true;
                   } catch (err: any) {
                     console.error("Import error:", err);
-                    toast.error(err instanceof AlfaFormatConflictError?err.message:"Сохранение не подтверждено. Проверьте историю операций перед повтором.");
+                    toast.error((err instanceof AlfaFormatConflictError||err instanceof AlfaLegacyReviewError)?err.message:"Сохранение не подтверждено. Проверьте историю операций перед повтором.");
                     return false;
                   }
                 }}
@@ -1881,23 +1912,24 @@ export default function App() {
             />}</AnimatePresence>
         {/* Scope changes discard retained geometry; closed visits never retain financial content. */}
         <AnimatePresence key={warmScope+':drill:'+Boolean(settings.privacyMode)}>
-            {personalHistoryKnown&&drillDownState && <DrillDownModal
+            {personalHistoryKnown&&drillDownState&&(!feedLedger||ledgerOpen) && <DrillDownModal
                 key="drilldown-modal"
                 categoryId={drillDownState.categoryId} initialView={drillDownState.initialView}
                 feedActions={drillDownState.categoryId==='all'&&!drillDownState.merchantName?{canRepeat:canFeedRepeat,canDelete:canFeedDelete,onRepeat:row=>openFeedAction(row,'repeat'),onDelete:row=>openFeedAction(row,'delete'),confirmedDeletes:confirmedFeedDeletes}:undefined}
                 merchantName={drillDownState.merchantName}
                 onClose={() => setDrillDownState(null)}
-                transactions={drillDownState.budgetMonthScope?displayTransactions.filter(tx=>!drillDownState.budgetMemberId||tx.memberId===drillDownState.budgetMemberId):(pendingFeedDelete&&!filteredTransactions.some(t=>t.id===pendingFeedDelete.id)?[...filteredTransactions,pendingFeedDelete]:filteredTransactions)}
+                transactions={feedLedger?ledgerRows:drillDownState.budgetMonthScope?displayTransactions.filter(tx=>!drillDownState.budgetMemberId||tx.memberId===drillDownState.budgetMemberId):(pendingFeedDelete&&!filteredTransactions.some(t=>t.id===pendingFeedDelete.id)?[...filteredTransactions,pendingFeedDelete]:filteredTransactions)}
                 setTransactions={setTransactions}
                 settings={personalDisplayOnly?displaySettings:financialSettings}
-                categoryBudgetScopeMatches={!drillDownState.budgetMemberId&&(householdPersonal||personalDisplayOnly||drillDownState.budgetMonthScope===true||budgetMode==='family')}
+                ledgerFiltered={feedLedger?ledgerFeedFiltered(feedLedger.scope):false}
+                categoryBudgetScopeMatches={!drillDownState.budgetMemberId&&(!feedLedger||!ledgerFeedFiltered(feedLedger.scope))&&(householdPersonal||personalDisplayOnly||drillDownState.budgetMonthScope===true||budgetMode==='family')}
                 members={householdPersonal||personalDisplayOnly?displayMembers:members}
                 categories={categories}
                 onLearnRule={handleLearnRule}
                 onEditTransaction={handleEditTransaction}
-                currentMonth={currentMonth} onPeriodChange={setCurrentMonth}
+                currentMonth={feedLedger?.month??currentMonth} onPeriodChange={feedLedger?month=>setDrillDownState(previous=>previous?.ledger&&previous.ledger.visit===ledgerVisit?{...previous,ledger:{...previous.ledger,month}}:previous):setCurrentMonth}
                 actualAsOfDay={drillDownState.actualOnly?budgetToday:undefined}
-                selectedDate={drillDownState.budgetMonthScope||drillDownState.actualOnly?null:selectedDate}
+                selectedDate={feedLedger?feedLedger.scope.selectedDate:drillDownState.budgetMonthScope||drillDownState.actualOnly?null:selectedDate}
             />}</AnimatePresence>
 
         {/* Hidden input for importing statements */}
